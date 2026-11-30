@@ -1,0 +1,25 @@
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: kapwa
+      POSTGRES_PASSWORD: kapwa
+      POSTGRES_DB: kapwa
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    ports: ["8080:8080"]
+    environment:
+      ConnectionStrings__Kapwa: Host=db;Database=kapwa;Username=kapwa;Password=kapwa
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  db-data:

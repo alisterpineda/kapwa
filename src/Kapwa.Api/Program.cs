@@ -1,3 +1,4 @@
+using Kapwa.Api.Setup;
 using Kapwa.Core;
 
 using Microsoft.EntityFrameworkCore;
@@ -24,6 +25,8 @@ app.MapGet("/healthz", async (KapwaDbContext db, CancellationToken cancellationT
     await db.Database.CanConnectAsync(cancellationToken)
         ? Results.Json(new { status = "ok" })
         : Results.Json(new { status = "unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable));
+
+app.MapSetup();
 
 app.Run();
 

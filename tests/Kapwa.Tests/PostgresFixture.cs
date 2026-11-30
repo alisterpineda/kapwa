@@ -1,3 +1,9 @@
+using Kapwa.Core;
+
+using Microsoft.EntityFrameworkCore;
+
+using Npgsql;
+
 using Testcontainers.PostgreSql;
 
 using Xunit;
@@ -15,6 +21,22 @@ public sealed class PostgresFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await _container.StartAsync();
+
+        await using KapwaDbContext db = CreateDbContext();
+        await db.Database.MigrateAsync();
+    }
+
+    public KapwaDbContext CreateDbContext() =>
+        new(new DbContextOptionsBuilder<KapwaDbContext>().UseNpgsql(ConnectionString).Options);
+
+    public async Task<string> CreateEmptyDatabaseAsync()
+    {
+        string name = $"kapwa_{Guid.NewGuid():N}";
+        await using NpgsqlConnection connection = new(ConnectionString);
+        await connection.OpenAsync();
+        await using NpgsqlCommand create = new($"CREATE DATABASE {name}", connection);
+        await create.ExecuteNonQueryAsync();
+        return new NpgsqlConnectionStringBuilder(ConnectionString) { Database = name, Pooling = false }.ConnectionString;
     }
 
     public async ValueTask DisposeAsync()

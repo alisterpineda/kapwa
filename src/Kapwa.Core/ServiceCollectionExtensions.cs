@@ -1,3 +1,5 @@
+using Kapwa.Core.Batches;
+using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
 
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +17,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<UserService>();
         services.AddScoped<TokenService>();
         services.AddScoped<SetupService>();
+        services.AddScoped<BatchExecutor>();
+        services.TryAddScoped<IReadProjection, PassThroughReadProjection>();
+        services.AddScoped<TreeService>();
         return services;
     }
 }

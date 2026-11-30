@@ -51,5 +51,5 @@ public class TokenService(KapwaDbContext db, TimeProvider clock)
             .SingleOrDefaultAsync(ct);
     }
 
-    private static string Hash(string token) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+    private static string Hash(string token) => Sha256Hex.Of(token);
 }

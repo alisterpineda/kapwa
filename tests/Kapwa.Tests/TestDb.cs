@@ -22,4 +22,19 @@ public sealed class TestDb(string connectionString)
 
         return (long)(await command.ExecuteScalarAsync(ct))!;
     }
+
+    public async Task<List<string>> QueryStringsAsync(string sql, CancellationToken ct)
+    {
+        await using NpgsqlConnection connection = new(connectionString);
+        await connection.OpenAsync(ct);
+        await using NpgsqlCommand command = new(sql, connection);
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(ct);
+        List<string> values = [];
+        while (await reader.ReadAsync(ct))
+        {
+            values.Add(reader.GetString(0));
+        }
+
+        return values;
+    }
 }

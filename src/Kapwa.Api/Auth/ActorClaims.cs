@@ -3,6 +3,8 @@ using System.Security.Claims;
 using Kapwa.Core;
 using Kapwa.Core.Model;
 
+using Claim = System.Security.Claims.Claim;
+
 namespace Kapwa.Api.Auth;
 
 public static class ActorClaims

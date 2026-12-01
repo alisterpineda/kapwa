@@ -36,6 +36,8 @@ Setup is open until its first use, and anyone who can reach a fresh instance can
 
 The plan and its phases are in [docs/kapwa-plan.md](docs/kapwa-plan.md).
 
+The fixed term lists (claim types, fact types, participant roles and the rest) are in [docs/vocabulary.md](docs/vocabulary.md).
+
 ## Licence
 
 Kapwa is licensed under the GNU Affero General Public License, version 3 (AGPL-3.0). See [LICENSE](LICENSE).

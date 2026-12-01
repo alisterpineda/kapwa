@@ -79,7 +79,7 @@ public class QueryFilterTests(PostgresFixture postgres)
     [Fact]
     public void No_source_file_bypasses_tree_scope()
     {
-        string root = FindRepositoryRoot();
+        string root = RepositoryRoot.Find();
         string sourceRoot = Path.Combine(root, "src");
         string migrations = Path.DirectorySeparatorChar + "Migrations" + Path.DirectorySeparatorChar;
         string setupService = Path.Combine(sourceRoot, "Kapwa.Core", "Services", "SetupService.cs");
@@ -129,16 +129,5 @@ public class QueryFilterTests(PostgresFixture postgres)
             BypassKind.BulkWrite,
             Assert.Single(TreeScopeBypassScanner.Scan("await q.ExecuteDeleteAsync(ct);")).Kind);
         Assert.Empty(TreeScopeBypassScanner.Scan("q.IgnoreQueryFilters([QueryFilterNames.SoftDelete])"));
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Kapwa.slnx")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ?? throw new InvalidOperationException("Kapwa.slnx not found above the test output.");
     }
 }

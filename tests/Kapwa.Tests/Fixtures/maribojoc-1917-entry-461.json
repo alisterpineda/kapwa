@@ -1,0 +1,75 @@
+{
+  "source": {
+    "title": "Maribojoc. Baptism Records December 1915–October 1918",
+    "templateKey": "parish_register",
+    "fields": { "parish": "Maribojoc", "province": "Bohol", "diocese": "Cebú", "heldBy": "FamilySearch", "item": "5" }
+  },
+  "citation": {
+    "folio": "84",
+    "entryNumber": "461",
+    "film": "007768837",
+    "imageNumber": "113",
+    "url": "https://www.familysearch.org/ark:/61903/1:1:66KN-15FR",
+    "accessDate": "2026-11-30",
+    "templateKey": "baptism_entry",
+    "fields": {
+      "printedNumber": "396, struck through",
+      "marginName": "Alagon, Eleuterio",
+      "birthOrder": "el segundo",
+      "parentsResidence": "barrio de Jandig, Municipio de Maribojoc, Provincia de Bohol",
+      "feeCura": "P 0.30",
+      "feeIglesia": "P 0.05",
+      "indexedAs": "Eleuterio Mayon",
+      "signedBy": "Geronimo Sofranco"
+    }
+  },
+  "recordPersons": [
+    { "ref": "child", "nameAsWritten": "Eleuterio Alagon" },
+    { "ref": "father", "nameAsWritten": "Antonio Alagon" },
+    { "ref": "mother", "nameAsWritten": "Aleja Ramasola" },
+    { "ref": "paternalGrandfather", "nameAsWritten": "Agustin Alagon" },
+    { "ref": "paternalGrandmother", "nameAsWritten": "Tomasa Molina" },
+    { "ref": "maternalGrandfather", "nameAsWritten": "Fulgencio Ramasola" },
+    { "ref": "maternalGrandmother", "nameAsWritten": "Fermina Faviosa" },
+    { "ref": "godfather", "nameAsWritten": "Vicente Pantillana" },
+    { "ref": "officiant", "nameAsWritten": "Pbro. D. Silvestre Martinez" },
+    { "ref": "witness1", "nameAsWritten": "Pantaleon Descallar" },
+    { "ref": "witness2", "nameAsWritten": "Pedro Echavez" }
+  ],
+  "claims": [
+    {
+      "type": "baptism",
+      "dateAsWritten": "catorce de Octubre de mil novecientos diez y siete",
+      "placeAsWritten": "esta Iglesia de mi cargo, Maribojoc, Provincia de Bohol, Diócesis de Cebú",
+      "informant": "Geronimo Sofranco, Cura Párroco de Maribojoc",
+      "quality": "primary",
+      "participants": [
+        { "recordPerson": "child", "role": "child", "roleAsWritten": "niño", "principal": true },
+        { "recordPerson": "godfather", "role": "godparent", "roleAsWritten": "padrino" },
+        { "recordPerson": "officiant", "role": "officiant", "roleAsWritten": "con mi licencia bautizó solemnemente" },
+        { "recordPerson": "witness1", "role": "witness", "roleAsWritten": "Fiscal" },
+        { "recordPerson": "witness2", "role": "witness", "roleAsWritten": "Sacristán mayor de esta Parroquia" }
+      ]
+    },
+    {
+      "type": "birth",
+      "dateAsWritten": "nueve de Octubre de mil novecientos diez y siete",
+      "informant": "Geronimo Sofranco, Cura Párroco de Maribojoc",
+      "quality": "secondary",
+      "participants": [ { "recordPerson": "child", "role": "child", "roleAsWritten": "niño", "principal": true } ]
+    },
+    {
+      "type": "legitimacy",
+      "value": "hijo legítimo y de legítimo matrimonio",
+      "informant": "Geronimo Sofranco, Cura Párroco de Maribojoc",
+      "quality": "secondary",
+      "participants": [ { "recordPerson": "child", "role": "child", "principal": true } ]
+    },
+    { "type": "parent_child", "participants": [ { "recordPerson": "father", "role": "parent" }, { "recordPerson": "child", "role": "child", "roleAsWritten": "hijo legítimo" } ] },
+    { "type": "parent_child", "participants": [ { "recordPerson": "mother", "role": "parent" }, { "recordPerson": "child", "role": "child", "roleAsWritten": "hijo legítimo" } ] },
+    { "type": "parent_child", "participants": [ { "recordPerson": "paternalGrandfather", "role": "parent", "roleAsWritten": "Abuelos paternos" }, { "recordPerson": "father", "role": "child" } ] },
+    { "type": "parent_child", "participants": [ { "recordPerson": "paternalGrandmother", "role": "parent", "roleAsWritten": "Abuelos paternos" }, { "recordPerson": "father", "role": "child" } ] },
+    { "type": "parent_child", "participants": [ { "recordPerson": "maternalGrandfather", "role": "parent", "roleAsWritten": "y maternos" }, { "recordPerson": "mother", "role": "child" } ] },
+    { "type": "parent_child", "participants": [ { "recordPerson": "maternalGrandmother", "role": "parent", "roleAsWritten": "y maternos" }, { "recordPerson": "mother", "role": "child" } ] }
+  ]
+}

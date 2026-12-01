@@ -39,14 +39,6 @@ public class McpLinkTests(PostgresFixture postgres)
             .ToDictionary(r => r.GetProperty("ref").GetString()!, r => r.GetProperty("id").GetGuid());
     }
 
-    private static async Task<Guid> CreatePersonAsync(McpClient client, Guid treeId, string name, CancellationToken ct)
-    {
-        CallToolResult result = await McpTestClient.CallJsonAsync(
-            client, "create_conclusion", $$$"""{"treeId": "{{{treeId}}}", "kind": "person", "person": {"nameAsWritten": "{{{name}}}"}}""", ct);
-        Assert.NotEqual(true, result.IsError);
-        return result.StructuredContent!.Value.GetProperty("id").GetGuid();
-    }
-
     [Fact]
     public async Task Link_record_persons_writes_asserted_links_and_allows_one_per_record_person()
     {
@@ -58,9 +50,9 @@ public class McpLinkTests(PostgresFixture postgres)
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
         Dictionary<string, Guid> first = await LoadBundleAsync(client, treeId, "kid,dad", "F1", ct);
-        Guid ana = await CreatePersonAsync(client, treeId, "Ana", ct);
-        Guid luis = await CreatePersonAsync(client, treeId, "Luis", ct);
-        Guid pedro = await CreatePersonAsync(client, treeId, "Pedro", ct);
+        Guid ana = await McpTestClient.CreatePersonAsync(client, treeId, "Ana", ct);
+        Guid luis = await McpTestClient.CreatePersonAsync(client, treeId, "Luis", ct);
+        Guid pedro = await McpTestClient.CreatePersonAsync(client, treeId, "Pedro", ct);
 
         CallToolResult linked = await McpTestClient.CallJsonAsync(
             client,

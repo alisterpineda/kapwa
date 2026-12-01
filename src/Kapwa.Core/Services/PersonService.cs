@@ -1,0 +1,153 @@
+using Kapwa.Core.Model;
+using Kapwa.Core.Reads;
+
+using Microsoft.EntityFrameworkCore;
+
+namespace Kapwa.Core.Services;
+
+public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection projection)
+{
+    public async Task<PersonView?> GetAsync(Actor actor, Guid treeId, Guid personId, CancellationToken ct)
+    {
+        if (await trees.GetAsync(actor, treeId, ct) is null)
+        {
+            return null;
+        }
+
+        Person? person = await db.Persons.AsNoTracking().FirstOrDefaultAsync(p => p.Id == personId, ct);
+        if (person is null)
+        {
+            return null;
+        }
+
+        List<NameView> names = (await db.PersonNames.AsNoTracking()
+                .Where(n => n.PersonId == personId)
+                .OrderBy(n => n.Order)
+                .ToListAsync(ct))
+            .Select(n => new NameView(n.Id, n.Order, new UntrustedName(n.NameAsWritten)))
+            .ToList();
+
+        List<Fact> facts = await db.Facts.AsNoTracking()
+            .Where(f => db.FactParticipants.Any(p => p.FactId == f.Id && p.PersonId == personId))
+            .OrderBy(f => f.Id)
+            .ToListAsync(ct);
+        Guid[] factIds = facts.Select(f => f.Id).ToArray();
+        List<FactParticipant> participants = await db.FactParticipants.AsNoTracking()
+            .Where(p => factIds.Contains(p.FactId))
+            .OrderByDescending(p => p.IsPrincipal)
+            .ThenBy(p => p.Id)
+            .ToListAsync(ct);
+        Guid[] participantIds = participants.Select(p => p.PersonId).Distinct().ToArray();
+        Dictionary<Guid, string?> firstNames = await FirstNamesAsync(participantIds, ct);
+
+        List<Relationship> relationships = await db.Relationships.AsNoTracking()
+            .Where(r => r.FromPersonId == personId || r.ToPersonId == personId)
+            .OrderBy(r => r.Id)
+            .ToListAsync(ct);
+        Guid[] otherIds = relationships.Select(r => r.FromPersonId == personId ? r.ToPersonId : r.FromPersonId).Distinct().ToArray();
+        Dictionary<Guid, string?> otherNames = await FirstNamesAsync(otherIds, ct);
+
+        Guid[] targetIds = factIds.Concat(relationships.Select(r => r.Id)).ToArray();
+        List<SupportLink> links = await db.SupportLinks.AsNoTracking()
+            .Where(s => targetIds.Contains(s.TargetId))
+            .OrderBy(s => s.Id)
+            .ToListAsync(ct);
+        Guid[] claimIds = links.Select(s => s.ClaimId).Distinct().ToArray();
+        Dictionary<Guid, Claim> claims = await db.Claims.AsNoTracking()
+            .Where(c => claimIds.Contains(c.Id))
+            .ToDictionaryAsync(c => c.Id, ct);
+        Guid[] citationIds = claims.Values.Select(c => c.CitationId).Distinct().ToArray();
+        Dictionary<Guid, Citation> citations = await db.Citations.AsNoTracking()
+            .Where(c => citationIds.Contains(c.Id))
+            .ToDictionaryAsync(c => c.Id, ct);
+        Guid[] sourceIds = citations.Values.Select(c => c.SourceId).Distinct().ToArray();
+        Dictionary<Guid, Source> sources = await db.Sources.AsNoTracking()
+            .Where(s => sourceIds.Contains(s.Id))
+            .ToDictionaryAsync(s => s.Id, ct);
+
+        Dictionary<Guid, List<SupportView>> support = [];
+        foreach (SupportLink link in links)
+        {
+            Claim claim = claims[link.ClaimId];
+            Citation citation = citations[claim.CitationId];
+            Source source = sources[citation.SourceId];
+            if (!support.TryGetValue(link.TargetId, out List<SupportView>? list))
+            {
+                support[link.TargetId] = list = [];
+            }
+
+            list.Add(new SupportView(
+                link.Id,
+                claim.Id,
+                claim.Type,
+                link.Stance,
+                link.Note,
+                citation.Id,
+                source.Id,
+                new UntrustedClaimText(claim.Value, claim.DateAsWritten, claim.PlaceAsWritten, claim.Informant, source.Title)));
+        }
+
+        IReadOnlyList<SupportView> SupportOf(Guid targetId) => support.TryGetValue(targetId, out List<SupportView>? list) ? list : [];
+
+        List<FactView> factViews = facts
+            .Select(f => new FactView(
+                f.Id,
+                f.Type,
+                new UntrustedFactText(f.Value, f.DateAsWritten, f.PlaceAsWritten),
+                participants
+                    .Where(p => p.FactId == f.Id)
+                    .Select(p => new FactParticipantView(
+                        p.PersonId,
+                        p.Role,
+                        p.IsPrincipal,
+                        new UntrustedParticipantText(p.RoleAsWritten, firstNames.GetValueOrDefault(p.PersonId))))
+                    .ToList(),
+                SupportOf(f.Id)))
+            .ToList();
+
+        List<RelationshipView> relationshipViews = relationships
+            .Select(r =>
+            {
+                bool isParent = r.FromPersonId == personId;
+                Guid otherId = isParent ? r.ToPersonId : r.FromPersonId;
+                return new RelationshipView(
+                    r.Id,
+                    r.Kind,
+                    r.RelationshipType,
+                    r.Status,
+                    isParent ? Vocabulary.Parent : Vocabulary.Child,
+                    new RelatedPersonView(otherId, new UntrustedName(otherNames.GetValueOrDefault(otherId))),
+                    SupportOf(r.Id));
+            })
+            .ToList();
+
+        List<IdentityLink> identityLinks = await db.IdentityLinks.AsNoTracking()
+            .Where(l => l.PersonId == personId && l.Status == Vocabulary.Asserted)
+            .OrderBy(l => l.Id)
+            .ToListAsync(ct);
+        Guid[] recordPersonIds = identityLinks.Select(l => l.RecordPersonId).ToArray();
+        Dictionary<Guid, RecordPerson> recordPersons = await db.RecordPersons.AsNoTracking()
+            .Where(r => recordPersonIds.Contains(r.Id))
+            .ToDictionaryAsync(r => r.Id, ct);
+        List<LinkedRecordPersonView> linked = identityLinks
+            .Where(l => recordPersons.ContainsKey(l.RecordPersonId))
+            .Select(l =>
+            {
+                RecordPerson recordPerson = recordPersons[l.RecordPersonId];
+                return new LinkedRecordPersonView(
+                    recordPerson.Id, recordPerson.CitationId, l.Id, l.Confidence, l.Reasoning, new UntrustedName(recordPerson.NameAsWritten));
+            })
+            .ToList();
+
+        return projection.Project(actor, new PersonView(person.Id, person.Sex, person.LivingStatus, person.Version, names, factViews, relationshipViews, linked));
+    }
+
+    private async Task<Dictionary<Guid, string?>> FirstNamesAsync(Guid[] personIds, CancellationToken ct)
+    {
+        List<PersonName> names = await db.PersonNames.AsNoTracking()
+            .Where(n => personIds.Contains(n.PersonId))
+            .OrderBy(n => n.Order)
+            .ToListAsync(ct);
+        return names.GroupBy(n => n.PersonId).ToDictionary(g => g.Key, g => (string?)g.First().NameAsWritten);
+    }
+}

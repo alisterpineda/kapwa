@@ -9,13 +9,21 @@ namespace Kapwa.Core.Batches;
 public partial class BatchExecutor
 {
     private const string IdentityLinkRecordType = "identity_link";
+    private const string SupportLinkRecordType = "support_link";
 
     private static void ValidateLinks(BatchOperation operation)
     {
-        if (operation is CreateIdentityLinkOperation link)
+        switch (operation)
         {
-            CheckMember(link.Confidence, Vocabulary.Confidences, "invalid_value", "The confidence");
-            CheckText(link.Reasoning, TextLimits.Long);
+            case CreateIdentityLinkOperation link:
+                CheckMember(link.Confidence, Vocabulary.Confidences, "invalid_value", "The confidence");
+                CheckText(link.Reasoning, TextLimits.Long);
+                break;
+            case CreateSupportLinkOperation support:
+                CheckMember(support.TargetType, Vocabulary.SupportTargetTypes, "invalid_value", "The support target type");
+                CheckMember(support.Stance, Vocabulary.Stances, "invalid_value", "The stance");
+                CheckText(support.Note, TextLimits.Long);
+                break;
         }
     }
 
@@ -52,8 +60,86 @@ public partial class BatchExecutor
                         JsonSerializer.Serialize(new { recordPersonId, personId, confidence = link.Confidence, reasoning = link.Reasoning, status = link.Status }));
                 }
 
+            case CreateSupportLinkOperation create:
+                return await ApplySupportLinkAsync(create, state, ct);
+
             default:
                 throw new BatchRejectedException("unknown_operation", "The operation type is not supported.");
         }
+    }
+
+    private async Task<Applied> ApplySupportLinkAsync(CreateSupportLinkOperation create, BatchState state, CancellationToken ct)
+    {
+        Guid claimId = await ResolveAsync<Claim>(create.Claim, state, ct);
+        bool isFact = create.TargetType == Vocabulary.Fact;
+        Guid targetId = isFact
+            ? await ResolveAsync<Fact>(create.Target, state, ct)
+            : await ResolveAsync<Relationship>(create.Target, state, ct);
+
+        Claim claim = await db.Claims.SingleAsync(c => c.Id == claimId, ct);
+        List<ClaimParticipant> participants = await db.ClaimParticipants.Where(p => p.ClaimId == claimId).ToListAsync(ct);
+        List<(string Role, Guid PersonId)> resolved = new(participants.Count);
+        foreach (ClaimParticipant participant in participants)
+        {
+            resolved.Add((participant.Role, await LinkedPersonAsync(db, participant.RecordPersonId, ct)));
+        }
+
+        if (isFact)
+        {
+            Fact fact = await db.Facts.SingleAsync(f => f.Id == targetId, ct);
+            List<FactParticipant> held = await db.FactParticipants.Where(p => p.FactId == targetId).ToListAsync(ct);
+            if (fact.Type != claim.Type || !resolved.All(r => held.Any(h => h.PersonId == r.PersonId && h.Role == r.Role)))
+            {
+                throw new BatchRejectedException("support_inconsistent", "The claim's participants do not match the fact's type and participants.");
+            }
+        }
+        else
+        {
+            Relationship relationship = await db.Relationships.SingleAsync(r => r.Id == targetId, ct);
+            bool consistent = claim.Type == Vocabulary.ParentChild
+                && resolved.Any(r => r.Role == Vocabulary.Parent && r.PersonId == relationship.FromPersonId)
+                && resolved.Any(r => r.Role == Vocabulary.Child && r.PersonId == relationship.ToPersonId);
+            if (!consistent)
+            {
+                throw new BatchRejectedException("support_inconsistent", "The claim's participants do not match the relationship's parent and child.");
+            }
+        }
+
+        if (await db.SupportLinks.AnyAsync(l => l.ClaimId == claimId && l.TargetType == create.TargetType && l.TargetId == targetId, ct))
+        {
+            throw new BatchRejectedException("support_exists", "The claim already supports this target.");
+        }
+
+        SupportLink link = new()
+        {
+            TreeId = state.TreeId,
+            CreatedAt = clock.GetUtcNow(),
+            ClaimId = claimId,
+            TargetType = create.TargetType,
+            TargetId = targetId,
+            Stance = create.Stance,
+            Note = create.Note,
+        };
+        db.SupportLinks.Add(link);
+        return new Applied(
+            AuditOperationType.Link,
+            SupportLinkRecordType,
+            link.Id,
+            1,
+            null,
+            JsonSerializer.Serialize(new { claimId, targetType = link.TargetType, targetId, stance = link.Stance, note = link.Note }));
+    }
+
+    // The person a record-person stands for: the one its live asserted identity link names.
+    internal static async Task<Guid> LinkedPersonAsync(KapwaDbContext db, Guid recordPersonId, CancellationToken ct)
+    {
+        Guid? personId = await db.IdentityLinks
+            .Where(l => l.RecordPersonId == recordPersonId && l.Status == Vocabulary.Asserted)
+            .Select(l => (Guid?)l.PersonId)
+            .FirstOrDefaultAsync(ct);
+        return personId
+            ?? throw new BatchRejectedException(
+                "participant_not_linked",
+                $"The record-person {recordPersonId} has no asserted identity link.");
     }
 }

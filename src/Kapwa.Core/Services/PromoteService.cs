@@ -1,0 +1,90 @@
+using Kapwa.Core.Batches;
+using Kapwa.Core.Model;
+using Kapwa.Core.Reads;
+
+using Microsoft.EntityFrameworkCore;
+
+namespace Kapwa.Core.Services;
+
+public class PromoteService(KapwaDbContext db, TreeService trees, BatchExecutor executor)
+{
+    private const string ConclusionRef = "conclusion";
+    private const string SupportRef = "support";
+
+    public async Task<PromoteClaimResult> PromoteClaimAsync(
+        Actor actor, Guid treeId, Guid claimId, Guid? targetId, string? relationshipType, string? note, string? idempotencyKey, CancellationToken ct)
+    {
+        BatchExecutor.RequireWrite(actor);
+
+        if (await trees.GetAsync(actor, treeId, ct) is null)
+        {
+            throw new BatchRejectedException("tree_not_found", "No such tree.");
+        }
+
+        Claim claim = await db.Claims.AsNoTracking().FirstOrDefaultAsync(c => c.Id == claimId, ct)
+            ?? throw new BatchRejectedException("claim_not_found", "No such claim.");
+        List<ClaimParticipant> participants = await db.ClaimParticipants.AsNoTracking()
+            .Where(p => p.ClaimId == claimId)
+            .OrderBy(p => p.Id)
+            .ToListAsync(ct);
+
+        Dictionary<Guid, Guid> persons = [];
+        foreach (ClaimParticipant participant in participants)
+        {
+            persons[participant.Id] = await BatchExecutor.LinkedPersonAsync(db, participant.RecordPersonId, ct);
+        }
+
+        bool isRelationship = claim.Type == Vocabulary.ParentChild;
+        if (relationshipType is not null && !isRelationship)
+        {
+            throw new BatchRejectedException("invalid_argument", "A relationship type applies only to a parent_child claim.");
+        }
+
+        string kind = isRelationship ? Vocabulary.Relationship : Vocabulary.Fact;
+        List<BatchOperation> operations = [];
+        RecordRef conclusion;
+        if (targetId is { } existing)
+        {
+            bool found = isRelationship
+                ? await db.Relationships.AnyAsync(r => r.Id == existing, ct)
+                : await db.Facts.AnyAsync(f => f.Id == existing, ct);
+            if (!found)
+            {
+                throw new BatchRejectedException("target_not_found", "No such target.");
+            }
+
+            conclusion = new RecordRef(existing, null);
+        }
+        else
+        {
+            conclusion = new RecordRef(null, ConclusionRef);
+            if (isRelationship)
+            {
+                Guid Resolve(string role) => persons[participants.First(p => p.Role == role).Id];
+                operations.Add(new CreateRelationshipOperation(
+                    ConclusionRef,
+                    Vocabulary.ParentChild,
+                    new RecordRef(Resolve(Vocabulary.Parent), null),
+                    new RecordRef(Resolve(Vocabulary.Child), null),
+                    relationshipType ?? Vocabulary.Birth,
+                    Vocabulary.Proven));
+            }
+            else
+            {
+                operations.Add(new CreateFactOperation(ConclusionRef, claim.Type, claim.Value, claim.DateAsWritten, claim.PlaceAsWritten));
+                foreach (ClaimParticipant participant in participants)
+                {
+                    operations.Add(new CreateFactParticipantOperation(
+                        null, conclusion, new RecordRef(persons[participant.Id], null), participant.Role, participant.RoleAsWritten, participant.IsPrincipal));
+                }
+            }
+        }
+
+        operations.Add(new CreateSupportLinkOperation(SupportRef, new RecordRef(claimId, null), kind, conclusion, Vocabulary.Supports, note));
+
+        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(treeId, operations, idempotencyKey), ct);
+
+        Guid IdOf(string reference) => batch.Results.First(r => r.Ref == reference).RecordId;
+        return new PromoteClaimResult(batch.BatchId, kind, targetId ?? IdOf(ConclusionRef), IdOf(SupportRef), targetId is null);
+    }
+}

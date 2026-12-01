@@ -39,6 +39,24 @@ public static class McpTestClient
         return await client.CallToolAsync(tool, arguments, cancellationToken: ct);
     }
 
+    public static async Task<JsonElement> CallOkAsync(McpClient client, string tool, string argumentsJson, CancellationToken ct)
+    {
+        CallToolResult result = await CallJsonAsync(client, tool, argumentsJson, ct);
+        Assert.NotEqual(true, result.IsError);
+        return result.StructuredContent!.Value;
+    }
+
+    public static async Task<Guid> CreatePersonAsync(McpClient client, Guid treeId, string name, CancellationToken ct) =>
+        (await CallOkAsync(client, "create_conclusion", $$$"""{"treeId": "{{{treeId}}}", "kind": "person", "person": {"nameAsWritten": "{{{name}}}"}}""", ct))
+            .GetProperty("id").GetGuid();
+
+    public static async Task LinkAsync(McpClient client, Guid treeId, Guid recordPersonId, Guid personId, CancellationToken ct) =>
+        await CallOkAsync(
+            client,
+            "link_record_persons",
+            $$$"""{"treeId": "{{{treeId}}}", "links": [{"recordPersonId": "{{{recordPersonId}}}", "personId": "{{{personId}}}", "confidence": "high"}]}""",
+            ct);
+
     public static string Text(CallToolResult result) =>
         Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
 

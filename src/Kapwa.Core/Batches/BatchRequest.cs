@@ -18,6 +18,7 @@ public sealed record BatchRequest(Guid? TreeId, IReadOnlyList<BatchOperation> Op
 [JsonDerivedType(typeof(CreateFactParticipantOperation), "fact_participant.create")]
 [JsonDerivedType(typeof(CreateRelationshipOperation), "relationship.create")]
 [JsonDerivedType(typeof(CreateIdentityLinkOperation), "identity_link.create")]
+[JsonDerivedType(typeof(CreateSupportLinkOperation), "support_link.create")]
 public abstract record BatchOperation(string? Ref)
 {
     // The records this operation points at. The executor validates every one before any write.
@@ -75,6 +76,11 @@ public sealed record CreateRelationshipOperation(string? Ref, string Kind, Recor
 public sealed record CreateIdentityLinkOperation(string? Ref, RecordRef RecordPerson, RecordRef Person, string Confidence, string? Reasoning) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [RecordPerson, Person];
+}
+
+public sealed record CreateSupportLinkOperation(string? Ref, RecordRef Claim, string TargetType, RecordRef Target, string Stance, string? Note) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [Claim, Target];
 }
 
 public readonly record struct RecordRef(Guid? Id, string? Ref);

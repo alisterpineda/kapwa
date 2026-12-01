@@ -1,5 +1,6 @@
 using Kapwa.Core;
 using Kapwa.Core.Batches;
+using Kapwa.Core.Conclusions;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
@@ -49,6 +50,33 @@ public class ReadProjectionTests(PostgresFixture postgres)
         }
     }
 
+    [Fact]
+    public async Task Person_reads_pass_through_the_projection()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string id = Guid.NewGuid().ToString("N");
+        RecordingProjection recorder = new();
+
+        await using ServiceProvider provider = TestServices.Build(
+            postgres.ConnectionString,
+            services => services.AddSingleton<IReadProjection>(recorder));
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        await new UserService(scope.ServiceProvider.GetRequiredService<KapwaDbContext>(), TimeProvider.System).CreateAsync($"owner-{id}", ct);
+        Actor owner = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        BatchResult tree = await scope.ServiceProvider.GetRequiredService<TreeService>().CreateAsync(owner, $"Tree-{id}", null, ct);
+        ConclusionService conclusions = scope.ServiceProvider.GetRequiredService<ConclusionService>();
+        CreateConclusionResult created = await conclusions.CreateAsync(
+            owner, tree.TreeId, new NewConclusion("person", new NewPerson("Ana", "female"), null, null), null, ct);
+        Guid personId = created.Id;
+
+        PersonView? view = await scope.ServiceProvider.GetRequiredService<PersonService>().GetAsync(owner, tree.TreeId, personId, ct);
+
+        Assert.Equal("other", view?.Sex);
+        Assert.Equal(owner, recorder.Actor);
+        PersonView received = Assert.IsType<PersonView>(recorder.Received);
+        Assert.Equal((personId, "female"), (received.Id, received.Sex));
+    }
+
     private static async Task CreateUsersAsync(IServiceProvider services, string id, CancellationToken ct)
     {
         UserService users = services.GetRequiredService<UserService>();
@@ -66,7 +94,12 @@ public class ReadProjectionTests(PostgresFixture postgres)
         {
             Actor = actor;
             Received = value;
-            return value is TreeView view ? (T)(object)(view with { Name = "projected" }) : value;
+            return value switch
+            {
+                TreeView view => (T)(object)(view with { Name = "projected" }),
+                PersonView person => (T)(object)(person with { Sex = "other" }),
+                _ => value,
+            };
         }
     }
 }

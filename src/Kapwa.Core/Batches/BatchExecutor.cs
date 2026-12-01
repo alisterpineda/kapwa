@@ -115,7 +115,7 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
                 // The failure that ended the batch is the one to report; disposing the transaction discards it.
             }
 
-            if (LostRace(ex) is { } rejection)
+            if (UniqueIndexHit(ex) is { } index)
             {
                 // The winner may be this request's own first attempt, committed while this retry waited: that is a replay.
                 if (rolledBack && await ReplayAsync(actor, request, requestHash, ct) is { } replayed)
@@ -123,7 +123,10 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
                     return replayed;
                 }
 
-                throw rejection;
+                if (LostRace(index) is { } rejection)
+                {
+                    throw rejection;
+                }
             }
 
             throw;
@@ -156,15 +159,20 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
 
     // A write whose own duplicate check passed can still lose to a concurrent batch: the unique index then stops it,
     // and it gets the refusal that check would have raised. The names are the ones the migrations give the indexes.
-    private static BatchRejectedException? LostRace(Exception failure) =>
+    private static BatchRejectedException? LostRace(string index) =>
+        index switch
+        {
+            "IX_Citations_TreeId_SourceId_Film_ImageNumber_EntryNumber" => CitationExists(),
+            "IX_IdentityLinks_RecordPersonId" => AlreadyLinked(),
+            "IX_SupportLinks_ClaimId_TargetType_TargetId" => SupportExists(),
+            _ => null,
+        };
+
+    // The unique index that stopped a save, when that is why it failed. Any such index can mean a concurrent attempt
+    // of the same request won, the index on idempotency keys included.
+    private static string? UniqueIndexHit(Exception failure) =>
         failure is DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } violation }
-            ? violation.ConstraintName switch
-            {
-                "IX_Citations_TreeId_SourceId_Film_ImageNumber_EntryNumber" => CitationExists(),
-                "IX_IdentityLinks_RecordPersonId" => AlreadyLinked(),
-                "IX_SupportLinks_ClaimId_TargetType_TargetId" => SupportExists(),
-                _ => null,
-            }
+            ? violation.ConstraintName
             : null;
 
     internal static void RequireWrite(Actor actor)

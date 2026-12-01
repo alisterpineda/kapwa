@@ -118,32 +118,46 @@ public class LostRaceTests(PostgresFixture postgres)
             actor, new BatchRequest(treeId, [new CreateSourceOperation(null, $"Register {id}", null, null)]), ct);
         Guid sourceId = made.Results[0].RecordId;
 
-        // The first attempt runs on a context whose commit waits at a gate, so the retry starts while it is still in flight.
-        HeldCommit gate = new();
-        await using ServiceProvider slow = TestServices.Build(
-            postgres.ConnectionString,
-            services => services.AddDbContext<KapwaDbContext>(options => options.UseNpgsql(postgres.ConnectionString).AddInterceptors(gate)));
-        await using AsyncServiceScope slowScope = slow.CreateAsyncScope();
-        BatchExecutor slowExecutor = slowScope.ServiceProvider.GetRequiredService<BatchExecutor>();
+        // The first attempt runs on a context whose commit waits at a gate, so the retry starts while it is still in
+        // flight and waits on the unique index named by the table.
+        async Task RetryReplaysAsync(BatchRequest request, string table)
+        {
+            HeldCommit gate = new();
+            await using ServiceProvider slow = TestServices.Build(
+                postgres.ConnectionString,
+                services => services.AddDbContext<KapwaDbContext>(options => options.UseNpgsql(postgres.ConnectionString).AddInterceptors(gate)));
+            await using AsyncServiceScope slowScope = slow.CreateAsyncScope();
+            BatchExecutor slowExecutor = slowScope.ServiceProvider.GetRequiredService<BatchExecutor>();
 
-        BatchRequest request = new(
-            treeId,
-            [new CreateCitationOperation(null, new RecordRef(sourceId, null), null, null, null, "1", "F", "1", null, null, null, null)],
-            $"key-{id}");
-        Task<BatchResult> first = slowExecutor.ExecuteAsync(actor, request, ct);
-        await gate.Reached.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
-        Task<BatchResult> retry = executor.ExecuteAsync(actor, request, ct);
-        await WaitsOnUniqueIndexAsync(testDb, "Citations", retry, ct);
-        gate.Release.SetResult();
+            Task<BatchResult> first = slowExecutor.ExecuteAsync(actor, request, ct);
+            await gate.Reached.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+            Task<BatchResult> retry = executor.ExecuteAsync(actor, request, ct);
+            await WaitsOnUniqueIndexAsync(testDb, table, retry, ct);
+            gate.Release.SetResult();
 
-        BatchResult original = await first;
-        BatchResult replayed = await retry;
-        Assert.Equal(original.BatchId, replayed.BatchId);
-        Assert.Equal(original.Results[0].RecordId, replayed.Results[0].RecordId);
+            BatchResult original = await first;
+            BatchResult replayed = await retry;
+            Assert.Equal(original.BatchId, replayed.BatchId);
+            Assert.Equal(original.Results[0].RecordId, replayed.Results[0].RecordId);
+        }
+
+        // The retry's citation runs into the first attempt's.
+        await RetryReplaysAsync(
+            new BatchRequest(
+                treeId,
+                [new CreateCitationOperation(null, new RecordRef(sourceId, null), null, null, null, "1", "F", "1", null, null, null, null)],
+                $"citation-{id}"),
+            "Citations");
+
+        // A person collides with nothing, so the retry only runs into the first attempt's record of the key itself.
+        await RetryReplaysAsync(
+            new BatchRequest(treeId, [new CreatePersonOperation(null, "female", "unknown")], $"person-{id}"),
+            "IdempotencyRecords");
 
         await using KapwaDbContext read = postgres.CreateDbContext();
         read.CurrentTreeId = treeId;
         Assert.Equal(1, await read.Citations.CountAsync(ct));
+        Assert.Equal(1, await read.Persons.CountAsync(ct));
     }
 
     private static async Task WaitsOnUniqueIndexAsync(TestDb testDb, string table, Task write, CancellationToken ct)

@@ -43,7 +43,7 @@ public class McpToolsTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Mcp_offers_exactly_who_am_i_and_create_tree()
+    public async Task Mcp_offers_exactly_the_expected_tools()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -53,7 +53,7 @@ public class McpToolsTests(PostgresFixture postgres)
 
         IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
 
-        Assert.Equal(["create_tree", "who_am_i"], tools.Select(t => t.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["add_source_bundle", "create_tree", "who_am_i"], tools.Select(t => t.Name).Order(StringComparer.Ordinal));
     }
 
     [Fact]

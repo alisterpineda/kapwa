@@ -1,4 +1,7 @@
+using System.Text.Json;
+
 using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
 
 using Xunit;
 
@@ -22,5 +25,17 @@ public static class McpTestClient
             null,
             true);
         return await McpClient.CreateAsync(transport, cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    public static async Task<CallToolResult> CallJsonAsync(McpClient client, string tool, string argumentsJson, CancellationToken ct)
+    {
+        using JsonDocument document = JsonDocument.Parse(argumentsJson);
+        Dictionary<string, object?> arguments = [];
+        foreach (JsonProperty property in document.RootElement.EnumerateObject())
+        {
+            arguments[property.Name] = property.Value.Clone();
+        }
+
+        return await client.CallToolAsync(tool, arguments, cancellationToken: ct);
     }
 }

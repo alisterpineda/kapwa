@@ -4,6 +4,7 @@ using System.Text.Json;
 
 using Kapwa.Api.Auth;
 using Kapwa.Core.Batches;
+using Kapwa.Core.Evidence;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
 
@@ -23,19 +24,43 @@ public class KapwaTools
 
     [McpServerTool(Name = "create_tree", Destructive = false, UseStructuredContent = true, OutputSchemaType = typeof(CreateTreeResult))]
     [Description("Creates a new tree owned by the calling user.")]
-    public async Task<CallToolResult> CreateTree(
+    public Task<CallToolResult> CreateTree(
         ClaimsPrincipal? user,
         TreeService trees,
         [Description("The name of the new tree.")] string name,
         [Description("Optional key that makes the call safe to retry: a replay with the same key returns the original response.")] string? idempotencyKey = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default) =>
+        RunAsync(async () =>
+        {
+            BatchResult result = await trees.CreateAsync(ActorClaims.ToActor(user), name, idempotencyKey, ct);
+            return new CreateTreeResult(result.TreeId, result.BatchId, result.Results[0].Version);
+        });
+
+    [McpServerTool(Name = "add_source_bundle", Destructive = false, UseStructuredContent = true, OutputSchemaType = typeof(SourceBundleResult))]
+    [Description("Loads one citation of a source (a new source or an existing one), the persons the record names and the claims it makes with their participants, all in one batch. Returns the IDs of what it created. Fields must be a JSON object; template keys and fields are otherwise stored as given, with no check against a template.")]
+    public Task<CallToolResult> AddSourceBundle(
+        ClaimsPrincipal? user,
+        EvidenceService evidence,
+        [Description("The tree to load the bundle into.")] Guid treeId,
+        [Description("The citation: its locators (film, imageNumber and entryNumber are required), an optional templateKey and optional free-form fields JSON.")] NewCitation citation,
+        [Description("The persons the record names, each with a ref that claim participants use to point at it.")] IReadOnlyList<NewRecordPerson> recordPersons,
+        [Description("The claims the record makes, each with its type, its participants and a recordPerson ref and role for each participant.")] IReadOnlyList<NewClaim> claims,
+        [Description("The ID of an existing source to cite. Give this or source, not both.")] Guid? sourceId = null,
+        [Description("A new source to create and cite. Give this or sourceId, not both.")] NewSource? source = null,
+        [Description("Optional key that makes the call safe to retry: a replay with the same key returns the original response.")] string? idempotencyKey = null,
+        CancellationToken ct = default) =>
+        RunAsync(() => evidence.AddSourceBundleAsync(
+            ActorClaims.ToActor(user),
+            treeId,
+            new SourceBundle(sourceId, source, citation, recordPersons, claims),
+            idempotencyKey,
+            ct));
+
+    private static async Task<CallToolResult> RunAsync<T>(Func<Task<T>> call)
     {
         try
         {
-            BatchResult result = await trees.CreateAsync(ActorClaims.ToActor(user), name, idempotencyKey, ct);
-            JsonElement structured = JsonSerializer.SerializeToElement(
-                new CreateTreeResult(result.TreeId, result.BatchId, result.Results[0].Version),
-                McpJsonUtilities.DefaultOptions);
+            JsonElement structured = JsonSerializer.SerializeToElement(await call(), McpJsonUtilities.DefaultOptions);
             return new CallToolResult
             {
                 Content = [new TextContentBlock { Text = structured.GetRawText() }],

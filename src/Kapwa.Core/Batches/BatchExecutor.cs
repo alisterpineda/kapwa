@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Kapwa.Core.Batches;
 
-public class BatchExecutor(KapwaDbContext db, TimeProvider clock)
+public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
 {
     public const int MaxOperations = 200;
 
@@ -15,11 +15,7 @@ public class BatchExecutor(KapwaDbContext db, TimeProvider clock)
 
     public async Task<BatchResult> ExecuteAsync(Actor actor, BatchRequest request, CancellationToken ct = default)
     {
-        if (actor.Scope != TokenScope.ReadWrite)
-        {
-            throw new BatchRejectedException("forbidden_scope", "The access token is read-only and cannot write.");
-        }
-
+        RequireWrite(actor);
         Validate(request);
 
         string? requestHash = request.IdempotencyKey is null ? null : HashRequest(request);
@@ -56,45 +52,21 @@ public class BatchExecutor(KapwaDbContext db, TimeProvider clock)
                 }
             }
 
-            Dictionary<string, Guid> created = new(StringComparer.Ordinal);
+            BatchState state = new(treeId, tree);
             List<OperationResult> results = new(request.Operations.Count);
             for (int sequence = 0; sequence < request.Operations.Count; sequence++)
             {
                 BatchOperation operation = request.Operations[sequence];
-                string? before = null;
-                AuditOperationType operationType;
-                switch (operation)
+                Applied applied = operation switch
                 {
-                    case CreateTreeOperation create:
-                        tree = new Tree
-                        {
-                            Id = treeId,
-                            Name = create.Name,
-                            OwnerUserId = actor.UserId,
-                            CreatedAt = clock.GetUtcNow(),
-                        };
-                        db.Trees.Add(tree);
-                        operationType = AuditOperationType.Create;
-                        break;
-                    case RenameTreeOperation rename:
-                        Guid targetId = Resolve(rename.Tree, created);
-                        if (targetId != treeId || tree is null)
-                        {
-                            throw new BatchRejectedException("tree_mismatch", "The operation targets a tree other than the one the batch is bound to.");
-                        }
-
-                        before = TreeValues(tree);
-                        tree.Name = rename.Name;
-                        tree.Version++;
-                        operationType = AuditOperationType.Update;
-                        break;
-                    default:
-                        throw new BatchRejectedException("unknown_operation", "The operation type is not supported.");
-                }
+                    CreateTreeOperation create => ApplyCreateTree(actor, create, state),
+                    RenameTreeOperation rename => ApplyRenameTree(rename, state),
+                    _ => await ApplyEvidenceAsync(operation, state, ct),
+                };
 
                 if (operation.Ref is not null)
                 {
-                    created[operation.Ref] = treeId;
+                    state.Created[operation.Ref] = (applied.RecordType, applied.RecordId);
                 }
 
                 db.AuditEntries.Add(new AuditEntry
@@ -104,16 +76,19 @@ public class BatchExecutor(KapwaDbContext db, TimeProvider clock)
                     ClientId = actor.ClientId,
                     ClientName = actor.ClientName,
                     Timestamp = clock.GetUtcNow(),
-                    OperationType = operationType,
+                    OperationType = applied.Type,
                     BatchId = batchId,
                     Sequence = sequence,
-                    RecordType = TreeRecordType,
-                    RecordId = treeId,
-                    VersionAfter = tree.Version,
-                    Before = before,
-                    After = TreeValues(tree),
+                    RecordType = applied.RecordType,
+                    RecordId = applied.RecordId,
+                    VersionAfter = applied.VersionAfter,
+                    Before = applied.Before,
+                    After = applied.After,
                 });
-                results.Add(new OperationResult(operation.Ref, TreeRecordType, treeId, tree.Version));
+                results.Add(new OperationResult(operation.Ref, applied.RecordType, applied.RecordId, applied.VersionAfter));
+
+                // Saved inside the transaction so a later operation's checks can query this one's rows.
+                await db.SaveChangesAsync(ct);
             }
 
             BatchResult result = new(batchId, treeId, results);
@@ -150,16 +125,49 @@ public class BatchExecutor(KapwaDbContext db, TimeProvider clock)
         }
     }
 
+    internal static void RequireWrite(Actor actor)
+    {
+        if (actor.Scope != TokenScope.ReadWrite)
+        {
+            throw new BatchRejectedException("forbidden_scope", "The access token is read-only and cannot write.");
+        }
+    }
+
     private static string HashRequest(BatchRequest request) =>
         Sha256Hex.Of(JsonSerializer.Serialize(new RequestBody(request.TreeId, request.Operations)));
 
     private static string TreeValues(Tree tree) => JsonSerializer.Serialize(new { name = tree.Name });
 
-    private static Guid Resolve(RecordRef record, Dictionary<string, Guid> created) =>
-        record.Id
-        ?? (record.Ref is not null && created.TryGetValue(record.Ref, out Guid id)
-            ? id
-            : throw new BatchRejectedException("unknown_ref", $"The ref {record.Ref} does not name an earlier operation."));
+    private Applied ApplyCreateTree(Actor actor, CreateTreeOperation create, BatchState state)
+    {
+        Tree tree = new()
+        {
+            Id = state.TreeId,
+            Name = create.Name,
+            OwnerUserId = actor.UserId,
+            CreatedAt = clock.GetUtcNow(),
+        };
+        db.Trees.Add(tree);
+        state.Tree = tree;
+        return new Applied(AuditOperationType.Create, TreeRecordType, tree.Id, tree.Version, null, TreeValues(tree));
+    }
+
+    private static Applied ApplyRenameTree(RenameTreeOperation rename, BatchState state)
+    {
+        Guid targetId = rename.Tree.Id
+            ?? (rename.Tree.Ref is not null && state.Created.TryGetValue(rename.Tree.Ref, out (string RecordType, Guid Id) made)
+                ? made.Id
+                : throw new BatchRejectedException("unknown_ref", $"The ref {rename.Tree.Ref} does not name an earlier operation."));
+        if (targetId != state.TreeId || state.Tree is not { } tree)
+        {
+            throw new BatchRejectedException("tree_mismatch", "The operation targets a tree other than the one the batch is bound to.");
+        }
+
+        string before = TreeValues(tree);
+        tree.Name = rename.Name;
+        tree.Version++;
+        return new Applied(AuditOperationType.Update, TreeRecordType, tree.Id, tree.Version, before, TreeValues(tree));
+    }
 
     private static bool IsValidTreeName(string? name) =>
         !string.IsNullOrWhiteSpace(name) && name.Length <= Tree.NameMaxLength && !name.Any(char.IsControl);
@@ -192,10 +200,17 @@ public class BatchExecutor(KapwaDbContext db, TimeProvider clock)
         for (int i = 0; i < request.Operations.Count; i++)
         {
             BatchOperation operation = request.Operations[i];
+            if (operation.Ref is not null)
+            {
+                CheckText(operation.Ref, TextLimits.Short);
+            }
+
             if (operation is CreateTreeOperation && (request.TreeId is not null || i != 0))
             {
                 throw new BatchRejectedException("tree_mismatch", "Create-tree is allowed only as the first operation of a batch with no tree.");
             }
+
+            ValidateEvidence(operation);
 
             bool invalidName = operation switch
             {
@@ -229,6 +244,17 @@ public class BatchExecutor(KapwaDbContext db, TimeProvider clock)
             }
         }
     }
+}
+
+internal sealed record Applied(AuditOperationType Type, string RecordType, Guid RecordId, int VersionAfter, string? Before, string After);
+
+internal sealed class BatchState(Guid treeId, Tree? tree)
+{
+    public Guid TreeId { get; } = treeId;
+
+    public Tree? Tree { get; set; } = tree;
+
+    public Dictionary<string, (string RecordType, Guid Id)> Created { get; } = new(StringComparer.Ordinal);
 }
 
 internal sealed record RequestBody(Guid? TreeId, IReadOnlyList<BatchOperation> Operations);

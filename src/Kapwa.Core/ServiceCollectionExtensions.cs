@@ -21,6 +21,7 @@ public static class ServiceCollectionExtensions
         services.TryAddScoped<IReadProjection, PassThroughReadProjection>();
         services.AddScoped<TreeService>();
         services.AddScoped<IdentityService>();
+        services.AddScoped<EvidenceService>();
         return services;
     }
 }

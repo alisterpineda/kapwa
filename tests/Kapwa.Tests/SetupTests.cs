@@ -26,6 +26,8 @@ public class SetupTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.BadRequest, (await PostSetupAsync(new { userName = " ", clientName = "c" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await PostSetupAsync(new { userName = new string('a', 257), clientName = "c" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await PostSetupAsync(new { userName = "u", clientName = "c", expiresDays = 3651 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostSetupAsync(new { userName = "u\0", clientName = "c" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostSetupAsync(new { userName = "u", clientName = "c\u0007" })).StatusCode);
         Assert.Equal(0, await testDb.CountUsersAsync(ct));
 
         string[] names = Enumerable.Range(0, 8).Select(i => $"user-{i}-{Guid.NewGuid()}").ToArray();

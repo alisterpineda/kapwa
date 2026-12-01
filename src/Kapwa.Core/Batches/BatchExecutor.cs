@@ -161,6 +161,9 @@ public class BatchExecutor(KapwaDbContext db, TimeProvider clock)
             ? id
             : throw new BatchRejectedException("unknown_ref", $"The ref {record.Ref} does not name an earlier operation."));
 
+    private static bool IsValidTreeName(string? name) =>
+        !string.IsNullOrWhiteSpace(name) && name.Length <= Tree.NameMaxLength && !name.Any(char.IsControl);
+
     private static void Validate(BatchRequest request)
     {
         if (request.Operations.Count == 0)
@@ -178,6 +181,13 @@ public class BatchExecutor(KapwaDbContext db, TimeProvider clock)
             throw new BatchRejectedException("tree_required", "A batch needs a tree, or must start by creating one.");
         }
 
+        if (request.IdempotencyKey is { } key && (key.Length > IdempotencyRecord.KeyMaxLength || key.Any(char.IsControl)))
+        {
+            throw new BatchRejectedException(
+                "invalid_idempotency_key",
+                $"An idempotency key holds at most {IdempotencyRecord.KeyMaxLength} characters and no control characters.");
+        }
+
         HashSet<string> seen = new(StringComparer.Ordinal);
         for (int i = 0; i < request.Operations.Count; i++)
         {
@@ -185,6 +195,19 @@ public class BatchExecutor(KapwaDbContext db, TimeProvider clock)
             if (operation is CreateTreeOperation && (request.TreeId is not null || i != 0))
             {
                 throw new BatchRejectedException("tree_mismatch", "Create-tree is allowed only as the first operation of a batch with no tree.");
+            }
+
+            bool invalidName = operation switch
+            {
+                CreateTreeOperation create => !IsValidTreeName(create.Name),
+                RenameTreeOperation rename => !IsValidTreeName(rename.Name),
+                _ => false,
+            };
+            if (invalidName)
+            {
+                throw new BatchRejectedException(
+                    "invalid_name",
+                    $"A tree name must not be blank, and holds at most {Tree.NameMaxLength} characters and no control characters.");
             }
 
             foreach (RecordRef reference in operation.References)

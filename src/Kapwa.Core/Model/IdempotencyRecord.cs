@@ -4,6 +4,8 @@ namespace Kapwa.Core.Model;
 
 public class IdempotencyRecord
 {
+    public const int KeyMaxLength = 512;
+
     public Guid Id { get; set; } = Guid.CreateVersion7();
 
     public Guid UserId { get; set; }

@@ -124,6 +124,53 @@ public class BatchExecutorTests(PostgresFixture postgres)
         Assert.Equal(0, await testDb.CountTreesNamedAsync($"lost-{id}", ct));
     }
 
+    [Fact]
+    public async Task Batch_rejects_invalid_tree_names_and_idempotency_keys_and_writes_nothing()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
+        TestDb testDb = new(postgres.ConnectionString);
+        string id = Guid.NewGuid().ToString("N");
+        Actor actor = await CreateActorAsync(scope, $"owner-{id}", ct);
+
+        string tooLong = id + new string('a', 257 - id.Length);
+        string longest = id + new string('b', 256 - id.Length);
+        foreach (string badName in new[] { "", "   ", tooLong, $"nul-\0-{id}", $"bell-\u0007-{id}" })
+        {
+            await AssertRejectedAsync(executor, actor, new BatchRequest(null, [new CreateTreeOperation(null, badName)]), "invalid_name", ct);
+            await AssertRejectedAsync(
+                executor,
+                actor,
+                new BatchRequest(null, [new CreateTreeOperation("t", $"kept-{id}"), new RenameTreeOperation(null, new RecordRef(null, "t"), badName)]),
+                "invalid_name",
+                ct);
+        }
+
+        Assert.Equal(0, await testDb.CountTreesNamedAsync(tooLong, ct));
+        Assert.Equal(0, await testDb.CountTreesNamedAsync($"kept-{id}", ct));
+
+        await executor.ExecuteAsync(actor, new BatchRequest(null, [new CreateTreeOperation(null, longest)]), ct);
+        Assert.Equal(1, await testDb.CountTreesNamedAsync(longest, ct));
+
+        foreach (string badKey in new[] { new string('k', 513), $"nul-\0-{id}" })
+        {
+            await AssertRejectedAsync(
+                executor,
+                actor,
+                new BatchRequest(null, [new CreateTreeOperation(null, $"keyed-{id}")], badKey),
+                "invalid_idempotency_key",
+                ct);
+        }
+
+        Assert.Equal(0, await testDb.CountTreesNamedAsync($"keyed-{id}", ct));
+
+        string longestKey = id + new string('k', 512 - id.Length);
+        await executor.ExecuteAsync(actor, new BatchRequest(null, [new CreateTreeOperation(null, $"keyed-{id}")], longestKey), ct);
+        Assert.Equal(1, await testDb.CountTreesNamedAsync($"keyed-{id}", ct));
+    }
+
     private sealed class FailingRollback : DbTransactionInterceptor
     {
         public override ValueTask<InterceptionResult> TransactionRollingBackAsync(

@@ -36,5 +36,6 @@ public static class SetupEndpoint
                 result.User.Id, result.User.UserName, result.Token.Id, result.PlainToken, result.Token.ExpiresAt));
     }
 
-    private static bool IsValidName(string? name, int maxLength) => !string.IsNullOrWhiteSpace(name) && name.Length <= maxLength;
+    private static bool IsValidName(string? name, int maxLength) =>
+        !string.IsNullOrWhiteSpace(name) && name.Length <= maxLength && !name.Any(char.IsControl);
 }

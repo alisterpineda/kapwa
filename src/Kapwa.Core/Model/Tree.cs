@@ -2,6 +2,8 @@ namespace Kapwa.Core.Model;
 
 public class Tree
 {
+    public const int NameMaxLength = 256;
+
     public Guid Id { get; set; } = Guid.CreateVersion7();
 
     public required string Name { get; set; }

@@ -158,4 +158,63 @@ public class McpGetPersonTests(PostgresFixture postgres)
         await AssertNotFoundAsync(readClient, treeId, Guid.NewGuid(), ct);
         await AssertNotFoundAsync(otherClient, treeId, ana, ct);
     }
+
+    [Fact]
+    public async Task Get_person_marks_a_conclusion_with_no_supporting_claim_as_unsourced()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
+
+        JsonElement bundle = await McpTestClient.CallOkAsync(
+            client,
+            "add_source_bundle",
+            $$$"""
+            {
+              "treeId": "{{{treeId}}}",
+              "source": {"title": "Register B"},
+              "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
+              "recordPersons": [{"ref": "kid", "nameAsWritten": "Ana"}, {"ref": "dad", "nameAsWritten": "Luis"}],
+              "claims": [
+                {"type": "baptism", "participants": [{"recordPerson": "kid", "role": "child", "principal": true}]},
+                {"type": "parent_child", "participants": [
+                  {"recordPerson": "dad", "role": "parent"},
+                  {"recordPerson": "kid", "role": "child"}
+                ]}
+              ]
+            }
+            """,
+            ct);
+        Dictionary<string, Guid> rp = bundle.GetProperty("recordPersons").EnumerateArray()
+            .ToDictionary(r => r.GetProperty("ref").GetString()!, r => r.GetProperty("id").GetGuid());
+        Guid ana = await McpTestClient.CreatePersonAsync(client, treeId, "Ana", ct);
+        Guid luis = await McpTestClient.CreatePersonAsync(client, treeId, "Luis", ct);
+        Guid pedro = await McpTestClient.CreatePersonAsync(client, treeId, "Pedro", ct);
+        await McpTestClient.LinkAsync(client, treeId, rp["kid"], ana, ct);
+        await McpTestClient.LinkAsync(client, treeId, rp["dad"], luis, ct);
+        await McpTestClient.CallOkAsync(client, "promote_claim", $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{bundle.GetProperty("claimIds")[0].GetGuid()}}}"}""", ct);
+        await McpTestClient.CallOkAsync(
+            client,
+            "create_conclusion",
+            $$$"""{"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "birth", "participants": [{"personId": "{{{ana}}}", "role": "child", "principal": true}]}}""",
+            ct);
+        await McpTestClient.CallOkAsync(client, "promote_claim", $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{bundle.GetProperty("claimIds")[1].GetGuid()}}}"}""", ct);
+        await McpTestClient.CallOkAsync(
+            client,
+            "create_conclusion",
+            $$$"""{"treeId": "{{{treeId}}}", "kind": "relationship", "relationship": {"parentPersonId": "{{{pedro}}}", "childPersonId": "{{{ana}}}", "order": 1}}""",
+            ct);
+
+        JsonElement view = await GetPersonAsync(client, treeId, ana, ct);
+
+        Assert.Equal(
+            [("baptism", false), ("birth", true)],
+            view.GetProperty("facts").EnumerateArray().Select(f => (f.GetProperty("type").GetString()!, f.GetProperty("unsourced").GetBoolean())).ToArray());
+        Assert.Equal(
+            [(luis, false), (pedro, true)],
+            view.GetProperty("relationships").EnumerateArray().Select(r => (r.GetProperty("otherPerson").GetProperty("personId").GetGuid(), r.GetProperty("unsourced").GetBoolean())).ToArray());
+    }
 }

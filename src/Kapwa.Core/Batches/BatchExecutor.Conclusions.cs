@@ -5,7 +5,7 @@ namespace Kapwa.Core.Batches;
 
 public partial class BatchExecutor
 {
-    private const string PersonRecordType = "person";
+    internal const string PersonRecordType = "person";
     private const string PersonNameRecordType = "person_name";
     private const string FactRecordType = "fact";
     private const string FactParticipantRecordType = "fact_participant";
@@ -49,8 +49,28 @@ public partial class BatchExecutor
                 break;
             case CreateRelationshipOperation relationship:
                 CheckMember(relationship.Kind, Vocabulary.RelationshipKinds, "invalid_value", "The relationship kind");
-                CheckMember(relationship.RelationshipType, Vocabulary.RelationshipTypes, "invalid_value", "The relationship type");
-                CheckMember(relationship.Status, Vocabulary.RelationshipStatuses, "invalid_value", "The relationship status");
+                CheckMember(
+                    relationship.RelationshipType,
+                    Vocabulary.RelationshipTypesOf(relationship.Kind),
+                    "invalid_value",
+                    relationship.Kind == Vocabulary.Couple ? "The couple type" : "The relationship type");
+                if (relationship.Kind == Vocabulary.Couple)
+                {
+                    if (relationship.Status is not null)
+                    {
+                        throw new BatchRejectedException("invalid_value", "A couple relationship has no status.");
+                    }
+                }
+                else
+                {
+                    if (relationship.Status is null)
+                    {
+                        throw new BatchRejectedException("invalid_value", "A parent_child relationship needs a status.");
+                    }
+
+                    CheckMember(relationship.Status, Vocabulary.RelationshipStatuses, "invalid_value", "The relationship status");
+                }
+
                 CheckNotNegative(relationship.Order, "The order");
                 break;
         }

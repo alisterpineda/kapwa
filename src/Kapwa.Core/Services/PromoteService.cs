@@ -22,7 +22,8 @@ public class PromoteService(KapwaDbContext db, TreeService trees, BatchExecutor 
             ?? throw new BatchRejectedException("claim_not_found", "No such claim.");
         List<ClaimParticipant> participants = await db.ClaimParticipants.AsNoTracking()
             .Where(p => p.ClaimId == claimId)
-            .OrderBy(p => p.Id)
+            .OrderBy(p => p.Position)
+            .ThenBy(p => p.Id)
             .ToListAsync(ct);
 
         Dictionary<Guid, Guid> persons = [];
@@ -31,10 +32,16 @@ public class PromoteService(KapwaDbContext db, TreeService trees, BatchExecutor 
             persons[participant.Id] = await BatchExecutor.LinkedPersonAsync(db, participant.RecordPersonId, ct);
         }
 
-        bool isRelationship = claim.Type == Vocabulary.ParentChild;
+        bool isCouple = claim.Type == Vocabulary.Couple;
+        bool isRelationship = claim.Type == Vocabulary.ParentChild || isCouple;
         if (relationshipType is not null && !isRelationship)
         {
-            throw new BatchRejectedException("invalid_argument", "A relationship type applies only to a parent_child claim.");
+            throw new BatchRejectedException("invalid_argument", "A relationship type applies only to a parent_child or couple claim.");
+        }
+
+        if (relationshipType is not null)
+        {
+            BatchExecutor.CheckMember(relationshipType, Vocabulary.RelationshipTypesOf(claim.Type), "invalid_value", "The relationship type");
         }
 
         if (relationshipType is not null && targetId is not null)
@@ -65,7 +72,18 @@ public class PromoteService(KapwaDbContext db, TreeService trees, BatchExecutor 
         else
         {
             conclusion = new RecordRef(null, ConclusionRef);
-            if (isRelationship)
+            if (isCouple)
+            {
+                Guid[] spouses = participants.Where(p => p.Role == Vocabulary.Spouse).Select(p => persons[p.Id]).ToArray();
+                operations.Add(new CreateRelationshipOperation(
+                    ConclusionRef,
+                    Vocabulary.Couple,
+                    new RecordRef(spouses[0], null),
+                    new RecordRef(spouses[1], null),
+                    relationshipType ?? Vocabulary.Marriage,
+                    null));
+            }
+            else if (isRelationship)
             {
                 Guid Resolve(string role) => persons[participants.First(p => p.Role == role).Id];
                 operations.Add(new CreateRelationshipOperation(

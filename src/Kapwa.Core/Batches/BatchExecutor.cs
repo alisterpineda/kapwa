@@ -28,7 +28,7 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
         try
         {
-            if (await ReplayAsync(actor, request, requestHash, ct) is { } replay)
+            if (await ReplayAsync(actor, request.IdempotencyKey, requestHash, ct) is { } replay)
             {
                 return replay;
             }
@@ -118,7 +118,7 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
             if (UniqueIndexHit(ex) is { } index)
             {
                 // The winner may be this request's own first attempt, committed while this retry waited: that is a replay.
-                if (rolledBack && await ReplayAsync(actor, request, requestHash, ct) is { } replayed)
+                if (rolledBack && await ReplayAsync(actor, request.IdempotencyKey, requestHash, ct) is { } replayed)
                 {
                     return replayed;
                 }
@@ -133,16 +133,16 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
         }
     }
 
-    // The response stored for the request's idempotency key, when the key was already used with this same request.
-    private async Task<BatchResult?> ReplayAsync(Actor actor, BatchRequest request, string? requestHash, CancellationToken ct)
+    // The response stored for an idempotency key, when the key was already used with a request of this hash.
+    private async Task<BatchResult?> ReplayAsync(Actor actor, string? idempotencyKey, string? requestHash, CancellationToken ct)
     {
-        if (request.IdempotencyKey is null)
+        if (idempotencyKey is null)
         {
             return null;
         }
 
         IdempotencyRecord? existing = await db.IdempotencyRecords.AsNoTracking().SingleOrDefaultAsync(
-            r => r.UserId == actor.UserId && r.ClientId == actor.ClientId && r.Key == request.IdempotencyKey,
+            r => r.UserId == actor.UserId && r.ClientId == actor.ClientId && r.Key == idempotencyKey,
             ct);
         if (existing is null)
         {
@@ -165,6 +165,7 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
             "IX_Citations_TreeId_SourceId_Film_ImageNumber_EntryNumber" => CitationExists(),
             "IX_IdentityLinks_RecordPersonId" => AlreadyLinked(),
             "IX_SupportLinks_ClaimId_TargetType_TargetId" => SupportExists(),
+            "IX_ExternalIds_TreeId_System_Value" => ExternalIdExists(),
             _ => null,
         };
 
@@ -183,8 +184,30 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
         }
     }
 
+    // A request that carries a fingerprint is identified by it alone: its operations may depend on what was read
+    // before it was built, so a replay would build different ones.
     private static string HashRequest(BatchRequest request) =>
-        Sha256Hex.Of(JsonSerializer.Serialize(new RequestBody(request.TreeId, request.Operations)));
+        request.Fingerprint is { } fingerprint
+            ? Sha256Hex.Of(fingerprint)
+            : Sha256Hex.Of(JsonSerializer.Serialize(new RequestBody(request.TreeId, request.Operations)));
+
+    // The stored response of an earlier request with this key and fingerprint, asked for before the caller reads
+    // anything to build its operations. Null when there is no key or no stored response.
+    public async Task<BatchResult?> FindReplayAsync(Actor actor, string? idempotencyKey, string fingerprint, CancellationToken ct = default)
+    {
+        CheckIdempotencyKey(idempotencyKey);
+        return await ReplayAsync(actor, idempotencyKey, Sha256Hex.Of(fingerprint), ct);
+    }
+
+    private static void CheckIdempotencyKey(string? key)
+    {
+        if (key is not null && (key.Length > IdempotencyRecord.KeyMaxLength || key.Any(char.IsControl)))
+        {
+            throw new BatchRejectedException(
+                "invalid_idempotency_key",
+                $"An idempotency key holds at most {IdempotencyRecord.KeyMaxLength} characters and no control characters.");
+        }
+    }
 
     private static string TreeValues(Tree tree) => JsonSerializer.Serialize(new { name = tree.Name });
 
@@ -236,12 +259,7 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
             throw new BatchRejectedException("tree_required", "A batch needs a tree, or must start by creating one.");
         }
 
-        if (request.IdempotencyKey is { } key && (key.Length > IdempotencyRecord.KeyMaxLength || key.Any(char.IsControl)))
-        {
-            throw new BatchRejectedException(
-                "invalid_idempotency_key",
-                $"An idempotency key holds at most {IdempotencyRecord.KeyMaxLength} characters and no control characters.");
-        }
+        CheckIdempotencyKey(request.IdempotencyKey);
 
         HashSet<string> seen = new(StringComparer.Ordinal);
         for (int i = 0; i < request.Operations.Count; i++)

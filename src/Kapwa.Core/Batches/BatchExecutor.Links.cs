@@ -24,6 +24,11 @@ public partial class BatchExecutor
                 CheckMember(support.Stance, Vocabulary.Stances, "invalid_value", "The stance");
                 CheckText(support.Note, TextLimits.Long);
                 break;
+            case CreateExternalIdOperation externalId:
+                CheckMember(externalId.RecordType, [PersonRecordType, CitationRecordType], "invalid_value", "The external ID's record type");
+                CheckMember(externalId.System, Vocabulary.ExternalIdSystems, "invalid_value", "The external ID system");
+                CheckRequiredText(externalId.Value, TextLimits.Short, "An external ID needs a value.");
+                break;
         }
     }
 
@@ -63,6 +68,29 @@ public partial class BatchExecutor
             case CreateSupportLinkOperation create:
                 return await ApplySupportLinkAsync(create, state, ct);
 
+            case CreateExternalIdOperation create:
+                {
+                    Guid recordId = create.RecordType == PersonRecordType
+                        ? await ResolveAsync<Person>(create.Record, state, ct)
+                        : await ResolveAsync<Citation>(create.Record, state, ct);
+                    if (await db.ExternalIds.AnyAsync(e => e.System == create.System && e.Value == create.Value, ct))
+                    {
+                        throw ExternalIdExists();
+                    }
+
+                    ExternalId externalId = new()
+                    {
+                        TreeId = state.TreeId,
+                        CreatedAt = clock.GetUtcNow(),
+                        RecordType = create.RecordType,
+                        RecordId = recordId,
+                        System = create.System,
+                        Value = create.Value,
+                    };
+                    db.ExternalIds.Add(externalId);
+                    return Created(ExternalIdRecordType, externalId.Id, new { recordType = externalId.RecordType, recordId, system = externalId.System, value = externalId.Value });
+                }
+
             default:
                 throw new BatchRejectedException("unknown_operation", "The operation type is not supported.");
         }
@@ -96,12 +124,21 @@ public partial class BatchExecutor
         else
         {
             Relationship relationship = await db.Relationships.SingleAsync(r => r.Id == targetId, ct);
-            bool consistent = claim.Type == Vocabulary.ParentChild
-                && resolved.Any(r => r.Role == Vocabulary.Parent && r.PersonId == relationship.FromPersonId)
-                && resolved.Any(r => r.Role == Vocabulary.Child && r.PersonId == relationship.ToPersonId);
+            bool consistent = claim.Type switch
+            {
+                Vocabulary.ParentChild => relationship.Kind == Vocabulary.ParentChild
+                    && resolved.Any(r => r.Role == Vocabulary.Parent && r.PersonId == relationship.FromPersonId)
+                    && resolved.Any(r => r.Role == Vocabulary.Child && r.PersonId == relationship.ToPersonId),
+                Vocabulary.Couple => relationship.Kind == Vocabulary.Couple
+                    && resolved.Count == 2
+                    && resolved.All(r => r.Role == Vocabulary.Spouse)
+                    && resolved.Any(r => r.PersonId == relationship.FromPersonId)
+                    && resolved.Any(r => r.PersonId == relationship.ToPersonId),
+                _ => false,
+            };
             if (!consistent)
             {
-                throw new BatchRejectedException("support_inconsistent", "The claim's participants do not match the relationship's parent and child.");
+                throw new BatchRejectedException("support_inconsistent", "The claim's participants do not match the relationship's kind and persons.");
             }
         }
 
@@ -145,6 +182,9 @@ public partial class BatchExecutor
 
     private static BatchRejectedException AlreadyLinked() =>
         new("already_linked", "The record-person already has an asserted identity link.");
+
+    private static BatchRejectedException ExternalIdExists() =>
+        new("external_id_exists", "The tree already has an external ID with this system and value.");
 
     private static BatchRejectedException SupportExists() =>
         new("support_exists", "The claim already supports this target.");

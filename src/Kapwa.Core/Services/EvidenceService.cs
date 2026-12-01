@@ -95,11 +95,12 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, TreeServ
             operations.Add(new CreateClaimOperation(
                 claimRef, citationReference, index, claim.Type, claim.Value, claim.DateAsWritten, claim.PlaceAsWritten,
                 claim.Informant, claim.Quality ?? Vocabulary.Undetermined, claim.Date));
-            foreach (NewClaimParticipant participant in claim.Participants)
+            for (int position = 0; position < claim.Participants.Count; position++)
             {
+                NewClaimParticipant participant = claim.Participants[position];
                 operations.Add(new CreateClaimParticipantOperation(
                     null, new RecordRef(null, claimRef), new RecordRef(null, RecordPersonRef(participant.RecordPerson)),
-                    participant.Role, participant.RoleAsWritten, participant.Principal));
+                    participant.Role, participant.RoleAsWritten, participant.Principal, position));
             }
         }
 
@@ -135,9 +136,21 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, TreeServ
                     $"Claim {index} is parent_child, so it needs exactly two participants: one parent and one child, on different record-persons.");
             }
         }
+        else if (claim.Type == Vocabulary.Couple)
+        {
+            bool shaped = claim.Participants.Count == 2
+                && claim.Participants.All(p => p.Role == Vocabulary.Spouse)
+                && claim.Participants[0].RecordPerson != claim.Participants[1].RecordPerson;
+            if (!shaped)
+            {
+                throw new BatchRejectedException(
+                    "invalid_participants",
+                    $"Claim {index} is a couple, so it needs exactly two participants, both with the role spouse, on different record-persons.");
+            }
+        }
         else
         {
-            ParticipantRules.RequireOnePrincipal(claim.Participants, p => p.Principal, $"Claim {index}");
+            ParticipantRules.RequirePrincipals(claim.Participants, p => p.Principal, p => p.Role, claim.Type, $"Claim {index}");
         }
     }
 }

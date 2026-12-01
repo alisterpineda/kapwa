@@ -1,3 +1,4 @@
+using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
 
@@ -105,6 +106,8 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
 
         IReadOnlyList<SupportView> SupportOf(Guid targetId) => support.TryGetValue(targetId, out List<SupportView>? list) ? list : [];
 
+        bool IsUnsourced(Guid targetId) => !SupportOf(targetId).Any(s => s.Stance == Vocabulary.Supports);
+
         Guid[] placeIds = facts.Where(f => f.PlaceId is not null).Select(f => f.PlaceId!.Value).Distinct().ToArray();
         Dictionary<Guid, Place> places = await db.Places.AsNoTracking()
             .Where(p => placeIds.Contains(p.Id))
@@ -128,7 +131,8 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
                 f.PlaceId is { } placeId && places.TryGetValue(placeId, out Place? place)
                     ? new PlaceView(place.Id, place.ParentPlaceId, new UntrustedPlaceName(place.Name))
                     : null,
-                f.Order))
+                f.Order,
+                IsUnsourced(f.Id)))
             .ToList();
 
         List<RelationshipView> relationshipViews = relationships
@@ -141,10 +145,11 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
                     r.Kind,
                     r.RelationshipType,
                     r.Status,
-                    isParent ? Vocabulary.Parent : Vocabulary.Child,
+                    r.Kind == Vocabulary.Couple ? Vocabulary.Spouse : isParent ? Vocabulary.Parent : Vocabulary.Child,
                     new RelatedPersonView(otherId, new UntrustedName(otherNames.GetValueOrDefault(otherId))),
                     SupportOf(r.Id),
-                    r.Order);
+                    r.Order,
+                    IsUnsourced(r.Id));
             })
             .ToList();
 
@@ -166,7 +171,13 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
             })
             .ToList();
 
-        return projection.Project(actor, new PersonView(person.Id, person.Sex, person.LivingStatus, person.Version, names, factViews, relationshipViews, linked));
+        List<ExternalIdView> externalIds = await db.ExternalIds.AsNoTracking()
+            .Where(e => e.RecordType == BatchExecutor.PersonRecordType && e.RecordId == personId)
+            .OrderBy(e => e.Id)
+            .Select(e => new ExternalIdView(e.System, new UntrustedExternalId(e.Value)))
+            .ToListAsync(ct);
+
+        return projection.Project(actor, new PersonView(person.Id, person.Sex, person.LivingStatus, person.Version, names, factViews, relationshipViews, linked, externalIds));
     }
 
     private static DateView? ViewDate(IDated row) =>

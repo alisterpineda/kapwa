@@ -14,8 +14,21 @@ internal static class ParticipantRules
         }
     }
 
-    public static void RequireOnePrincipal<T>(IReadOnlyList<T> participants, Func<T, bool> isPrincipal, string subject)
+    // A marriage has two principals, both spouses; every other type has exactly one principal.
+    public static void RequirePrincipals<T>(
+        IReadOnlyList<T> participants, Func<T, bool> isPrincipal, Func<T, string> roleOf, string type, string subject)
     {
+        if (type == Vocabulary.Marriage)
+        {
+            if (participants.Count(isPrincipal) != 2 || participants.Any(p => isPrincipal(p) && roleOf(p) != Vocabulary.Spouse))
+            {
+                throw new BatchRejectedException(
+                    "invalid_participants", $"{subject} is a marriage, so it needs exactly two principal participants, both with the role spouse.");
+            }
+
+            return;
+        }
+
         if (participants.Count(isPrincipal) != 1)
         {
             throw new BatchRejectedException("invalid_participants", $"{subject} needs exactly one principal participant.");

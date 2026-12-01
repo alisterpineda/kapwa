@@ -26,6 +26,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<LinkService>();
         services.AddScoped<PromoteService>();
         services.AddScoped<PersonService>();
+        services.AddScoped<ExternalIdService>();
         return services;
     }
 }

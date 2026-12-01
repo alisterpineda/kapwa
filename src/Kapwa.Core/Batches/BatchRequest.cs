@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Kapwa.Core.Batches;
 
-public sealed record BatchRequest(Guid? TreeId, IReadOnlyList<BatchOperation> Operations, string? IdempotencyKey = null);
+public sealed record BatchRequest(Guid? TreeId, IReadOnlyList<BatchOperation> Operations, string? IdempotencyKey = null, string? Fingerprint = null);
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(CreateTreeOperation), "tree.create")]
@@ -22,6 +22,7 @@ public sealed record BatchRequest(Guid? TreeId, IReadOnlyList<BatchOperation> Op
 [JsonDerivedType(typeof(CreateRelationshipOperation), "relationship.create")]
 [JsonDerivedType(typeof(CreateIdentityLinkOperation), "identity_link.create")]
 [JsonDerivedType(typeof(CreateSupportLinkOperation), "support_link.create")]
+[JsonDerivedType(typeof(CreateExternalIdOperation), "external_id.create")]
 public abstract record BatchOperation(string? Ref)
 {
     // The records this operation points at. The executor validates every one before any write.
@@ -57,7 +58,7 @@ public sealed record CreateClaimOperation(string? Ref, RecordRef Citation, int P
     internal override IReadOnlyList<RecordRef> References => [Citation];
 }
 
-public sealed record CreateClaimParticipantOperation(string? Ref, RecordRef Claim, RecordRef RecordPerson, string Role, string? RoleAsWritten, bool IsPrincipal) : BatchOperation(Ref)
+public sealed record CreateClaimParticipantOperation(string? Ref, RecordRef Claim, RecordRef RecordPerson, string Role, string? RoleAsWritten, bool IsPrincipal, int Position = 0) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Claim, RecordPerson];
 }
@@ -89,7 +90,7 @@ public sealed record CreateFactParticipantOperation(string? Ref, RecordRef Fact,
     internal override IReadOnlyList<RecordRef> References => [Fact, Person];
 }
 
-public sealed record CreateRelationshipOperation(string? Ref, string Kind, RecordRef FromPerson, RecordRef ToPerson, string RelationshipType, string Status, int Order = 0) : BatchOperation(Ref)
+public sealed record CreateRelationshipOperation(string? Ref, string Kind, RecordRef FromPerson, RecordRef ToPerson, string RelationshipType, string? Status, int Order = 0) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [FromPerson, ToPerson];
 }
@@ -102,6 +103,11 @@ public sealed record CreateIdentityLinkOperation(string? Ref, RecordRef RecordPe
 public sealed record CreateSupportLinkOperation(string? Ref, RecordRef Claim, string TargetType, RecordRef Target, string Stance, string? Note) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Claim, Target];
+}
+
+public sealed record CreateExternalIdOperation(string? Ref, string RecordType, RecordRef Record, string System, string Value) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [Record];
 }
 
 public readonly record struct RecordRef(Guid? Id, string? Ref);

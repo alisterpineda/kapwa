@@ -108,6 +108,9 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> CoupleTypes { get; } = [Marriage, Unknown];
 
+    // The types a relationship of the given kind may take.
+    public static IReadOnlyList<string> RelationshipTypesOf(string kind) => kind == Couple ? CoupleTypes : RelationshipTypes;
+
     public static IReadOnlyList<string> NamePartTypes { get; } =
         ["title", Given, Middle, SurnamePrefix, PaternalSurname, MaternalSurname, MarriedSurname, "suffix", "nickname"];
 

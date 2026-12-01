@@ -182,7 +182,7 @@ public partial class BatchExecutor
         return template;
     }
 
-    private static void CheckMember(string value, IReadOnlyList<string> terms, string code, string what)
+    internal static void CheckMember(string value, IReadOnlyList<string> terms, string code, string what)
     {
         if (!terms.Contains(value))
         {
@@ -249,6 +249,7 @@ public partial class BatchExecutor
             case CreateClaimParticipantOperation participant:
                 CheckMember(participant.Role, Vocabulary.Roles, "unknown_role", "The role");
                 CheckText(participant.RoleAsWritten, TextLimits.Short);
+                CheckNotNegative(participant.Position, "The position");
                 break;
         }
     }
@@ -413,12 +414,13 @@ public partial class BatchExecutor
                         Role = create.Role,
                         RoleAsWritten = create.RoleAsWritten,
                         IsPrincipal = create.IsPrincipal,
+                        Position = create.Position,
                     };
                     db.ClaimParticipants.Add(participant);
                     return Created(
                         ClaimParticipantRecordType,
                         participant.Id,
-                        new { claimId, recordPersonId, role = participant.Role, roleAsWritten = participant.RoleAsWritten, isPrincipal = participant.IsPrincipal });
+                        new { claimId, recordPersonId, role = participant.Role, roleAsWritten = participant.RoleAsWritten, isPrincipal = participant.IsPrincipal, position = participant.Position });
                 }
 
             default:

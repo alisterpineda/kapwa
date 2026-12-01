@@ -1,6 +1,10 @@
 namespace Kapwa.Core.Reads;
 
-public sealed record PersonView(Guid Id, string Sex, string LivingStatus, int Version, IReadOnlyList<NameView> Names, IReadOnlyList<FactView> Facts, IReadOnlyList<RelationshipView> Relationships, IReadOnlyList<LinkedRecordPersonView> RecordPersons);
+public sealed record PersonView(Guid Id, string Sex, string LivingStatus, int Version, IReadOnlyList<NameView> Names, IReadOnlyList<FactView> Facts, IReadOnlyList<RelationshipView> Relationships, IReadOnlyList<LinkedRecordPersonView> RecordPersons, IReadOnlyList<ExternalIdView> ExternalIds);
+
+public sealed record ExternalIdView(string System, UntrustedExternalId Untrusted);
+
+public sealed record UntrustedExternalId(string Value);
 
 public sealed record NameView(Guid Id, int Order, UntrustedName Untrusted, string SortKey, IReadOnlyList<NamePartView> Parts);
 
@@ -10,7 +14,7 @@ public sealed record UntrustedPartText(string Value);
 
 public sealed record UntrustedName(string? NameAsWritten);
 
-public sealed record FactView(Guid Id, string Type, UntrustedFactText Untrusted, IReadOnlyList<FactParticipantView> Participants, IReadOnlyList<SupportView> Support, DateView? Date = null, PlaceView? Place = null, int Order = 0);
+public sealed record FactView(Guid Id, string Type, UntrustedFactText Untrusted, IReadOnlyList<FactParticipantView> Participants, IReadOnlyList<SupportView> Support, DateView? Date = null, PlaceView? Place = null, int Order = 0, bool Unsourced = false);
 
 public sealed record PlaceView(Guid Id, Guid? ParentPlaceId, UntrustedPlaceName Untrusted);
 
@@ -24,7 +28,7 @@ public sealed record FactParticipantView(Guid PersonId, string Role, bool Princi
 
 public sealed record UntrustedParticipantText(string? RoleAsWritten, string? NameAsWritten);
 
-public sealed record RelationshipView(Guid Id, string Kind, string RelationshipType, string? Status, string Role, RelatedPersonView OtherPerson, IReadOnlyList<SupportView> Support, int Order = 0);
+public sealed record RelationshipView(Guid Id, string Kind, string RelationshipType, string? Status, string Role, RelatedPersonView OtherPerson, IReadOnlyList<SupportView> Support, int Order = 0, bool Unsourced = false);
 
 public sealed record RelatedPersonView(Guid PersonId, UntrustedName Untrusted);
 

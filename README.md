@@ -1,7 +1,5 @@
 # Kapwa
 
-The name Kapwa is provisional and may change before the first release.
-
 Kapwa is a self-hosted genealogy web app built around evidence. It keeps what records say (evidence) separate from what you believe (conclusions), so the app can be deep without being hard to start with. AI tools connect over MCP and can write directly.
 
 ## Status

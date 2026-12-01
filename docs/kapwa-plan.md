@@ -219,6 +219,5 @@ Not ordered.
 
 - **Claim and fact type vocabulary:** settled in Phase 1a and 1b against real entries.
 - **OAuth route:** decided in Phase 5, informed by the Phase 1b test.
-- **Name checks** are unverified.
 - **Federation design** is undecided.
 - **GEDCOM 7 mapping notes** from review (family splitting when parent types differ, record-persons exported as source text, place as written in a note) are to be written up in Phase 6.

@@ -95,6 +95,11 @@ public class LostRaceTests(PostgresFixture postgres)
             "ExternalIds",
             new CreateExternalIdOperation(null, "person", Id(ana), "familysearch", "PJJW-YBJ"),
             "external_id_exists");
+        await LosesAsync(
+            new Repository { Name = "Diocesan archive" },
+            "Repositories",
+            new CreateRepositoryOperation(null, "Diocesan archive"),
+            "repository_exists");
 
         await using KapwaDbContext read = postgres.CreateDbContext();
         read.CurrentTreeId = treeId;
@@ -102,6 +107,7 @@ public class LostRaceTests(PostgresFixture postgres)
         Assert.Equal(1, await read.IdentityLinks.CountAsync(ct));
         Assert.Equal(1, await read.SupportLinks.CountAsync(ct));
         Assert.Equal(1, await read.ExternalIds.CountAsync(ct));
+        Assert.Equal(1, await read.Repositories.CountAsync(ct));
         // The refused writes left no audit rows: only the tree's creation and the setup batch are recorded.
         Assert.Equal(0, await read.AuditEntries.CountAsync(a => a.BatchId != made.BatchId && a.RecordType != "tree", ct));
     }

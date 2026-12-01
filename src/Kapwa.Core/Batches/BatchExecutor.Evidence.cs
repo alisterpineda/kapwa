@@ -412,6 +412,11 @@ public partial class BatchExecutor
 
             case CreateRepositoryOperation create:
                 {
+                    if (await db.Repositories.AnyAsync(r => r.Name == create.Name, ct))
+                    {
+                        throw RepositoryExists();
+                    }
+
                     Repository repository = new() { TreeId = state.TreeId, CreatedAt = now, Name = create.Name, SearchText = TextNormalizer.Normalize(create.Name) };
                     db.Repositories.Add(repository);
                     return Created(RepositoryRecordType, repository.Id, new { name = repository.Name });

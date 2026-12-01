@@ -112,7 +112,8 @@ public class ConclusionService(BatchExecutor executor)
         return operations;
     }
 
-    // The surname parts in the order given, then a comma, then the given and middle parts; null when no part contributes.
+    // The surname parts in the order given, then a comma, then the given and middle parts. A name with only one of the
+    // two sides is that side alone, with no comma; null when no part contributes.
     private static string? SortKey(IReadOnlyList<NewNamePart> parts)
     {
         string surnames = string.Join(' ', parts.Where(p => Vocabulary.SurnamePartTypes.Contains(p.Type)).Select(p => p.Value));
@@ -122,12 +123,12 @@ public class ConclusionService(BatchExecutor executor)
             return null;
         }
 
-        return TextNormalizer.Normalize($"{surnames}, {givens}");
+        return TextNormalizer.Normalize(surnames.Length == 0 || givens.Length == 0 ? surnames + givens : $"{surnames}, {givens}");
     }
 
     private static void CheckParticipants(NewFact fact)
     {
         ParticipantRules.RequireList(fact.Participants, "A fact");
-        ParticipantRules.RequirePrincipals(fact.Participants, p => p.Principal, p => p.Role, fact.Type, "A fact");
+        ParticipantRules.RequirePrincipals(fact.Participants, p => p.Principal, p => p.Role, p => p.PersonId, fact.Type, "A fact");
     }
 }

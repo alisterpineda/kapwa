@@ -53,6 +53,22 @@ public class McpNameTests(PostgresFixture postgres)
         Assert.Equal("jose cabanura", plainName.GetProperty("sortKey").GetString());
         Assert.Empty(plainName.GetProperty("parts").EnumerateArray());
 
+        async Task<string?> SortKeyOfAsync(string partsJson)
+        {
+            JsonElement made = await McpTestClient.CallOkAsync(
+                client,
+                "create_conclusion",
+                $$$"""{"treeId": "{{{treeId}}}", "kind": "person", "person": {"nameAsWritten": "X", "nameParts": [{{{partsJson}}}]}}""",
+                ct);
+            JsonElement got = await McpTestClient.CallOkAsync(
+                client, "get_person", $$$"""{"treeId": "{{{treeId}}}", "personId": "{{{made.GetProperty("id").GetGuid()}}}"}""", ct);
+            return Assert.Single(got.GetProperty("names").EnumerateArray()).GetProperty("sortKey").GetString();
+        }
+
+        // A name with only given parts, or only surnames, has no comma to sort it ahead of every other name.
+        Assert.Equal("maria luisa", await SortKeyOfAsync("""{"type": "given", "value": "María"}, {"type": "middle", "value": "Luisa"}"""));
+        Assert.Equal("pena", await SortKeyOfAsync("""{"type": "paternal_surname", "value": "Peña"}"""));
+
         TestDb testDb = new(connectionString);
         Assert.Equal(5, await testDb.CountAsync($"""SELECT count(*) FROM "AuditEntries" WHERE "BatchId" = '{batchId}' AND "RecordType" = 'name_part' """, ct));
         long persons = await testDb.CountAsync("""SELECT count(*) FROM "Persons" """, ct);

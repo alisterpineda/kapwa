@@ -166,5 +166,27 @@ public class McpLinkTests(PostgresFixture postgres)
         Assert.StartsWith("already_linked", McpTestClient.Text(refused));
         Assert.Equal(0, await testDb.CountAsync($"""SELECT count(*) FROM "IdentityLinks" WHERE "RecordPersonId" = '{rp["r4"]}' """, ct));
         Assert.Equal(links, await testDb.CountAsync("""SELECT count(*) FROM "IdentityLinks" """, ct));
+
+        // A pair given twice in one call is linked once, and both entries get that link's ID.
+        CallToolResult repeated = await CallAsync(Link("r4", p4), Link("r4", p4));
+        Assert.NotEqual(true, repeated.IsError);
+        List<Guid> repeatedIds = repeated.StructuredContent!.Value.GetProperty("linkIds").EnumerateArray().Select(e => e.GetGuid()).ToList();
+        Assert.Equal(2, repeatedIds.Count);
+        Assert.Equal(repeatedIds[0], repeatedIds[1]);
+        Assert.Equal(links + 1, await testDb.CountAsync("""SELECT count(*) FROM "IdentityLinks" """, ct));
+
+        Dictionary<string, Guid> more = await LoadBundleAsync(client, treeId, "r5", "F2", ct);
+        CallToolResult twoPersons = await McpTestClient.CallJsonAsync(
+            client,
+            "link_record_persons",
+            $$$"""
+            {"treeId": "{{{treeId}}}", "links": [
+              {"recordPersonId": "{{{more["r5"]}}}", "personId": "{{{p1}}}", "confidence": "high"},
+              {"recordPersonId": "{{{more["r5"]}}}", "personId": "{{{p2}}}", "confidence": "high"}]}
+            """,
+            ct);
+        Assert.True(twoPersons.IsError);
+        Assert.StartsWith("already_linked", McpTestClient.Text(twoPersons));
+        Assert.Equal(links + 1, await testDb.CountAsync("""SELECT count(*) FROM "IdentityLinks" """, ct));
     }
 }

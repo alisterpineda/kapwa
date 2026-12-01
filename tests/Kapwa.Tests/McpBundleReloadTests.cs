@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 
 using Kapwa.Core;
+using Kapwa.Core.Evidence;
 using Kapwa.Core.Model;
 
 using Microsoft.EntityFrameworkCore;
@@ -328,6 +329,98 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         }
 
         Assert.Equal(counts, await CountsAsync(testDb, ct));
+    }
+
+    // What a re-load does when one value of the bundle differs, keyed by the record and property that holds the value.
+    // A property with no entry here must be listed in NotCompared with the reason.
+    private static readonly Dictionary<string, Action<JsonObject, Guid>> Changes = new()
+    {
+        ["NewSource.TemplateKey"] = (b, _) => b["source"]!.AsObject().Remove("templateKey"),
+        ["NewSource.Fields"] = (b, _) => b["source"]!["fields"] = new JsonObject { ["parish"] = "Maribojoc" },
+        ["NewSource.RepositoryName"] = (b, _) => b["source"]!["repositoryName"] = "Another archive",
+        ["NewSource.DerivedFromSourceId"] = (b, other) => b["source"]!["derivedFromSourceId"] = other.ToString(),
+        ["NewCitation.Book"] = (b, _) => b["citation"]!["book"] = "2",
+        ["NewCitation.Folio"] = (b, _) => b["citation"]!["folio"] = "2",
+        ["NewCitation.FolioSide"] = (b, _) => b["citation"]!["folioSide"] = "verso",
+        ["NewCitation.EntryNumber"] = (b, _) => b["citation"]!["entryNumber"] = "2",
+        ["NewCitation.Film"] = (b, _) => b["citation"]!["film"] = "G",
+        ["NewCitation.ImageNumber"] = (b, _) => b["citation"]!["imageNumber"] = "2",
+        ["NewCitation.Url"] = (b, _) => b["citation"]!["url"] = "https://example.org/2",
+        ["NewCitation.AccessDate"] = (b, _) => b["citation"]!["accessDate"] = "2026-12-02",
+        ["NewCitation.TemplateKey"] = (b, _) => b["citation"]!["templateKey"] = "marriage_entry",
+        ["NewCitation.Fields"] = (b, _) => b["citation"]!["fields"] = new JsonObject { ["feeCura"] = "P 1" },
+        ["NewRecordPerson.NameAsWritten"] = (b, _) => b["recordPersons"]![0]!["nameAsWritten"] = "Anna",
+        ["NewClaim.Type"] = (b, _) => b["claims"]![0]!["type"] = "birth",
+        ["NewClaim.Value"] = (b, _) => b["claims"]![0]!["value"] = "2",
+        ["NewClaim.DateAsWritten"] = (b, _) => b["claims"]![0]!["dateAsWritten"] = "en 1918",
+        ["NewClaim.PlaceAsWritten"] = (b, _) => b["claims"]![0]!["placeAsWritten"] = "otra iglesia",
+        ["NewClaim.Informant"] = (b, _) => b["claims"]![0]!["informant"] = "otro",
+        ["NewClaim.Quality"] = (b, _) => b["claims"]![0]!["quality"] = "secondary",
+        ["NewClaim.Date"] = (b, _) => b["claims"]![0]!["date"] = "1918",
+        ["NewClaimParticipant.RecordPerson"] = (b, _) => b["claims"]![0]!["participants"]![1]!["recordPerson"] = "c",
+        ["NewClaimParticipant.Role"] = (b, _) => b["claims"]![0]!["participants"]![1]!["role"] = "officiant",
+        ["NewClaimParticipant.RoleAsWritten"] = (b, _) => b["claims"]![0]!["participants"]![1]!["roleAsWritten"] = "testigo",
+        ["NewClaimParticipant.Principal"] = (b, _) =>
+        {
+            b["claims"]![0]!["participants"]![0]!["principal"] = false;
+            b["claims"]![0]!["participants"]![1]!["principal"] = true;
+        },
+    };
+
+    private static readonly Dictionary<string, string> NotCompared = new()
+    {
+        ["NewSource.Title"] = "finds the source, so another title is another source",
+        ["NewCitation.ExternalId"] = "finds the citation, so another value is another citation",
+        ["NewRecordPerson.Ref"] = "names a record-person within the bundle and is not stored",
+        ["NewClaim.Participants"] = "compared through the properties of each participant",
+    };
+
+    [Fact]
+    public async Task Changing_any_one_value_of_a_loaded_bundle_makes_the_next_load_write()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
+
+        // A value the bundle can carry and this test does not change would let a re-load that ignores it pass unseen.
+        Type[] records = [typeof(NewSource), typeof(NewCitation), typeof(NewRecordPerson), typeof(NewClaim), typeof(NewClaimParticipant)];
+        IEnumerable<string> carried = records.SelectMany(r => r.GetProperties().Select(p => $"{r.Name}.{p.Name}"));
+        Assert.Equal(carried.Order(StringComparer.Ordinal), Changes.Keys.Concat(NotCompared.Keys).Order(StringComparer.Ordinal));
+
+        JsonElement other = await McpTestClient.CallOkAsync(client, "add_source_bundle", new Bundle(treeId, SourceTitle: "Register O", ExternalId: "1:1:OTHER").Json(), ct);
+        Guid otherSourceId = other.GetProperty("sourceId").GetGuid();
+
+        string original = $$$"""
+            {
+              "treeId": "{{{treeId}}}",
+              "source": {"title": "Register R", "templateKey": "parish_register", "repositoryName": "Diocesan archive"},
+              "citation": {"book": "1", "folio": "1", "folioSide": "recto", "entryNumber": "1", "film": "F", "imageNumber": "1",
+                "url": "https://example.org/1", "accessDate": "2026-12-01", "templateKey": "baptism_entry",
+                "externalId": {"system": "familysearch", "value": "1:1:TEST-1"}},
+              "recordPersons": [{"ref": "a", "nameAsWritten": "Ana"}, {"ref": "b", "nameAsWritten": "Luis"}, {"ref": "c", "nameAsWritten": "Pedro"}],
+              "claims": [{"type": "baptism", "value": "1", "dateAsWritten": "en 1917", "placeAsWritten": "esta iglesia", "informant": "el cura",
+                "quality": "primary", "date": "1917", "participants": [
+                  {"recordPerson": "a", "role": "child", "roleAsWritten": "hija", "principal": true},
+                  {"recordPerson": "b", "role": "witness", "roleAsWritten": "padrino"}]}]
+            }
+            """;
+        await McpTestClient.CallOkAsync(client, "add_source_bundle", original, ct);
+        Assert.Null(BatchIdOf(await McpTestClient.CallOkAsync(client, "add_source_bundle", original, ct)));
+
+        foreach ((string property, Action<JsonObject, Guid> change) in Changes)
+        {
+            JsonObject changed = JsonNode.Parse(original)!.AsObject();
+            change(changed, otherSourceId);
+            JsonElement result = await McpTestClient.CallOkAsync(client, "add_source_bundle", changed.ToJsonString(), ct);
+            Assert.True(BatchIdOf(result) is not null, $"A changed {property} was not written.");
+            Assert.False(result.GetProperty("created").GetBoolean());
+
+            // Back to the original, so the next change is the only difference.
+            Assert.True(BatchIdOf(await McpTestClient.CallOkAsync(client, "add_source_bundle", original, ct)) is not null, $"Restoring {property} was not written.");
+        }
     }
 
     [Fact]

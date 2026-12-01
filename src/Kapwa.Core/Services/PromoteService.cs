@@ -118,6 +118,10 @@ public class PromoteService(KapwaDbContext db, TreeService trees, BatchExecutor 
             }
             else
             {
+                // Two record-persons of a marriage can be linked to one person, which would marry that person to themselves.
+                ParticipantRules.RequirePrincipals(
+                    participants, p => p.IsPrincipal, p => p.Role, p => persons[p.Id], claim.Type, "The fact this claim would become");
+
                 operations.Add(new CreateFactOperation(ConclusionRef, claim.Type, claim.Value, claim.DateAsWritten, claim.PlaceAsWritten, claim.Date, placeId is { } place ? new RecordRef(place, null) : null));
                 foreach (ClaimParticipant participant in participants)
                 {

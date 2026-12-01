@@ -33,13 +33,23 @@ public class LinkService(KapwaDbContext db, TreeService trees, BatchExecutor exe
             return await ResultAsync(stored.BatchId, links, ct);
         }
 
-        // A link to the person the record-person already stands for is skipped; a link to another person is refused.
+        // A link to the person the record-person already stands for is skipped, whether the link stood before this call
+        // or is an earlier entry of it; a link to another person is refused.
         Dictionary<Guid, IdentityLink> standing = await AssertedLinksAsync(links, ct);
+        Dictionary<Guid, Guid> requested = [];
         List<BatchOperation> operations = [];
         foreach (NewIdentityLink link in links)
         {
-            if (!standing.TryGetValue(link.RecordPersonId, out IdentityLink? existing))
+            if (requested.TryGetValue(link.RecordPersonId, out Guid earlier))
             {
+                if (earlier != link.PersonId)
+                {
+                    throw new BatchRejectedException("already_linked", "The call links one record-person to two different persons.");
+                }
+            }
+            else if (!standing.TryGetValue(link.RecordPersonId, out IdentityLink? existing))
+            {
+                requested[link.RecordPersonId] = link.PersonId;
                 operations.Add(new CreateIdentityLinkOperation(
                     null, new RecordRef(link.RecordPersonId, null), new RecordRef(link.PersonId, null), link.Confidence, link.Reasoning));
             }

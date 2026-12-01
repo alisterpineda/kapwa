@@ -114,6 +114,55 @@ public class McpMarriageTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_marriage_of_one_person_to_themselves_is_refused()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
+        TestDb testDb = new(connectionString);
+        const string Groom = """{"recordPerson": "groom", "role": "spouse", "principal": true}""";
+        const string Bride = """{"recordPerson": "bride", "role": "spouse", "principal": true}""";
+        const string RecordPersons = """{"ref": "groom"}, {"ref": "bride"}""";
+
+        // The same record-person as both spouses of a claim.
+        await McpTestClient.AssertRefusedAsync(
+            client, "add_source_bundle", MarriageBundle(treeId, Groom + ", " + Groom, RecordPersons), "invalid_participants", ct);
+        Assert.Equal(0, await testDb.CountAsync("""SELECT count(*) FROM "Claims" """, ct));
+
+        // The same person as both spouses of a fact.
+        Guid person = await McpTestClient.CreatePersonAsync(client, treeId, "Antonio", ct);
+        await McpTestClient.AssertRefusedAsync(
+            client,
+            "create_conclusion",
+            $$$"""
+            {"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "marriage", "participants": [
+              {"personId": "{{{person}}}", "role": "spouse", "principal": true},
+              {"personId": "{{{person}}}", "role": "spouse", "principal": true}]}}
+            """,
+            "invalid_participants",
+            ct);
+
+        // Two record-persons of a claim that are linked to one person.
+        JsonElement loaded = await McpTestClient.CallOkAsync(
+            client, "add_source_bundle", MarriageBundle(treeId, Groom + ", " + Bride, RecordPersons), ct);
+        foreach (JsonElement recordPerson in loaded.GetProperty("recordPersons").EnumerateArray())
+        {
+            await McpTestClient.LinkAsync(client, treeId, recordPerson.GetProperty("id").GetGuid(), person, ct);
+        }
+
+        await McpTestClient.AssertRefusedAsync(
+            client,
+            "promote_claim",
+            $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{loaded.GetProperty("claimIds")[0].GetGuid()}}}"}""",
+            "invalid_participants",
+            ct);
+        Assert.Equal(0, await testDb.CountAsync("""SELECT count(*) FROM "Facts" """, ct));
+    }
+
+    [Fact]
     public async Task A_couple_claim_promotes_to_a_couple_relationship_each_spouse_sees_as_spouse()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

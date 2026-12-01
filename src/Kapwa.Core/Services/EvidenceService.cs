@@ -409,7 +409,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, TreeServ
         }
         else
         {
-            ParticipantRules.RequirePrincipals(claim.Participants, p => p.Principal, p => p.Role, claim.Type, $"Claim {index}");
+            ParticipantRules.RequirePrincipals(claim.Participants, p => p.Principal, p => p.Role, p => p.RecordPerson, claim.Type, $"Claim {index}");
         }
     }
 }

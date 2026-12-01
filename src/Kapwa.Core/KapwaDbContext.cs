@@ -195,6 +195,9 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : DbContex
         ConfigureTreeRecord<Repository>(modelBuilder, repository =>
         {
             repository.Property(r => r.Name).HasMaxLength(TextLimits.Short);
+            repository.HasIndex(r => new { r.TreeId, r.Name })
+                .IsUnique()
+                .HasFilter("\"DeletedAt\" IS NULL");
         });
 
         ConfigureTreeRecord<Place>(modelBuilder, place =>

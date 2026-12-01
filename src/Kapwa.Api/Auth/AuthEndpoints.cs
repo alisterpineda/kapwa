@@ -1,0 +1,128 @@
+using System.Security.Claims;
+
+using Kapwa.Core;
+using Kapwa.Core.Model;
+
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Identity;
+
+namespace Kapwa.Api.Auth;
+
+public sealed record MeResponse(Guid UserId, string UserName);
+
+public static class AuthEndpoints
+{
+    public const string WebSessionPolicy = "WebSession";
+    public const string OidcScheme = "oidc";
+
+    private const string XsrfCookieName = "XSRF-TOKEN";
+
+    public static IEndpointRouteBuilder MapAuth(this IEndpointRouteBuilder app)
+    {
+        RouteGroupBuilder group = app.MapGroup("/api/auth");
+
+        group.MapGet("/login", LoginAsync).AllowAnonymous();
+        group.MapGet("/callback", CallbackAsync).AllowAnonymous();
+        group.MapGet("/me", Me).RequireWebSession();
+        group.MapPost("/logout", LogoutAsync).RequireWebSession();
+
+        return app;
+    }
+
+    // Only the session cookie opens the endpoint, and a caller without one gets 401, not a redirect to sign in.
+    public static RouteHandlerBuilder RequireWebSession(this RouteHandlerBuilder builder) =>
+        builder.RequireAuthorization(WebSessionPolicy).DisableCookieRedirect();
+
+    private static async Task<IResult> LoginAsync(
+        string? returnUrl, IAuthenticationSchemeProvider schemes, IWebHostEnvironment environment)
+    {
+        if (await schemes.GetSchemeAsync(OidcScheme) is null)
+        {
+            return Results.NotFound();
+        }
+
+        string target = SafeReturnUrl(returnUrl, environment);
+        return Results.Challenge(
+            new AuthenticationProperties { RedirectUri = "/api/auth/callback?returnUrl=" + Uri.EscapeDataString(target) },
+            [OidcScheme]);
+    }
+
+    private static async Task<IResult> CallbackAsync(
+        string? returnUrl,
+        HttpContext context,
+        ExternalLoginService externalLogins,
+        SignInManager<User> signIn,
+        IWebHostEnvironment environment)
+    {
+        AuthenticateResult external = await context.AuthenticateAsync(IdentityConstants.ExternalScheme);
+        string? subject = external.Principal?.FindFirstValue("sub")
+            ?? external.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!external.Succeeded || string.IsNullOrEmpty(subject))
+        {
+            return Results.Unauthorized();
+        }
+
+        User? user = await externalLogins.ResolveAsync(
+            subject, external.Principal!.FindFirstValue("preferred_username"), context.RequestAborted);
+        await context.SignOutAsync(IdentityConstants.ExternalScheme);
+        if (user is null)
+        {
+            return Results.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                detail: "Kapwa has no user yet. Create the first user with POST /api/setup, then sign in again.");
+        }
+
+        await signIn.SignInAsync(user, isPersistent: true);
+        return Results.Redirect(SafeReturnUrl(returnUrl, environment));
+    }
+
+    // A local path, or in Development an absolute localhost URL, since the dev server proxies from another port.
+    private static string SafeReturnUrl(string? returnUrl, IWebHostEnvironment environment)
+    {
+        // A browser drops tabs and line breaks from a URL, which would turn "/<tab>/host" into "//host".
+        if (string.IsNullOrEmpty(returnUrl) || returnUrl.Any(char.IsControl))
+        {
+            return "/";
+        }
+
+        if (returnUrl[0] == '/')
+        {
+            return returnUrl.Length > 1 && returnUrl[1] is '/' or '\\' ? "/" : returnUrl;
+        }
+
+        return environment.IsDevelopment()
+            && Uri.TryCreate(returnUrl, UriKind.Absolute, out Uri? uri)
+            && uri.Scheme is "http" or "https"
+            && uri.Host == "localhost"
+            ? uri.AbsoluteUri
+            : "/";
+    }
+
+    private static IResult Me(ClaimsPrincipal user, HttpContext context, IAntiforgery antiforgery)
+    {
+        AntiforgeryTokenSet tokens = antiforgery.GetAndStoreTokens(context);
+        context.Response.Cookies.Append(
+            XsrfCookieName,
+            tokens.RequestToken!,
+            new CookieOptions { HttpOnly = false, SameSite = SameSiteMode.Lax, IsEssential = true });
+
+        Actor actor = ActorClaims.ToWebActor(user);
+        return Results.Ok(new MeResponse(actor.UserId, actor.UserName));
+    }
+
+    private static async Task<IResult> LogoutAsync(HttpContext context, IAntiforgery antiforgery, SignInManager<User> signIn)
+    {
+        try
+        {
+            await antiforgery.ValidateRequestAsync(context);
+        }
+        catch (AntiforgeryValidationException)
+        {
+            return Results.BadRequest();
+        }
+
+        await signIn.SignOutAsync();
+        return Results.NoContent();
+    }
+}

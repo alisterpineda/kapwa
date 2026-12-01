@@ -47,7 +47,7 @@ public class TokenService(KapwaDbContext db, TimeProvider clock)
         DateTimeOffset now = clock.GetUtcNow();
         return await db.AccessTokens
             .Where(t => t.TokenHash == hash && t.ExpiresAt > now && t.RevokedAt == null)
-            .Join(db.Users, t => t.UserId, u => u.Id, (t, u) => new Actor(u.Id, u.UserName, t.Id, t.ClientName, t.Scope))
+            .Join(db.Users, t => t.UserId, u => u.Id, (t, u) => new Actor(u.Id, u.UserName!, t.Id, t.ClientName, t.Scope))
             .SingleOrDefaultAsync(ct);
     }
 

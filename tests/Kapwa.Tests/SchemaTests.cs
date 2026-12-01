@@ -1,7 +1,10 @@
 using Kapwa.Core;
 using Kapwa.Core.Model;
+using Kapwa.Core.Services;
 
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 using Xunit;
 
@@ -360,6 +363,38 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_user_holds_external_logins_and_one_login_belongs_to_one_user()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string id = Guid.NewGuid().ToString("N");
+        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+        UserService users = scope.ServiceProvider.GetRequiredService<UserService>();
+
+        User first = await users.CreateAsync($"login-a-{id}", ct);
+        User second = await users.CreateAsync($"login-b-{id}", ct);
+
+        Assert.Equal(7, first.Id.Version);
+        Assert.Equal(7, second.Id.Version);
+        Assert.Equal(first.UserName!.ToUpperInvariant(), first.NormalizedUserName);
+        Assert.Equal(second.UserName!.ToUpperInvariant(), second.NormalizedUserName);
+
+        string subject = $"subject-{id}";
+        db.Set<IdentityUserLogin<Guid>>().Add(new() { LoginProvider = "oidc", ProviderKey = subject, ProviderDisplayName = null, UserId = first.Id });
+        await db.SaveChangesAsync(ct);
+
+        await using KapwaDbContext reader = postgres.CreateDbContext();
+        IdentityUserLogin<Guid> found = await reader.Set<IdentityUserLogin<Guid>>()
+            .SingleAsync(l => l.LoginProvider == "oidc" && l.ProviderKey == subject, ct);
+        Assert.Equal(first.Id, found.UserId);
+
+        await using KapwaDbContext duplicate = postgres.CreateDbContext();
+        duplicate.Set<IdentityUserLogin<Guid>>().Add(new() { LoginProvider = "oidc", ProviderKey = subject, UserId = second.Id });
+        await Assert.ThrowsAsync<DbUpdateException>(() => duplicate.SaveChangesAsync(ct));
+    }
+
+    [Fact]
     public async Task Schema_holds_exactly_the_expected_tables_and_one_asserted_link_per_record_person()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -374,6 +409,9 @@ public class SchemaTests(PostgresFixture postgres)
         Assert.Equal(
             [
                 "AccessTokens",
+                "AspNetUserClaims",
+                "AspNetUserLogins",
+                "AspNetUserTokens",
                 "AuditEntries",
                 "Citations",
                 "ClaimParticipants",

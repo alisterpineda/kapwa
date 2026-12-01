@@ -10,10 +10,27 @@ IResourceBuilder<PostgresDatabaseResource> kapwaDb = builder.AddPostgres("postgr
 // The API keeps its media in .data at the repository root, which git ignores.
 string mediaPath = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", "..", ".data", "media"));
 
-builder.AddDotnetProject("api", "../Kapwa.Api/Kapwa.Api.csproj")
+// Keycloak is the development identity provider. Its port is fixed so the issuer the API reads stays the same
+// between runs, and the realm in KeycloakRealms is imported only into an empty data volume.
+IResourceBuilder<KeycloakResource> keycloak = builder.AddKeycloak("keycloak", 8085)
+    .WithDataVolume()
+    .WithRealmImport("./KeycloakRealms");
+
+IResourceBuilder<Aspire.Hosting.Dotnet.DotnetProjectResource> api = builder.AddDotnetProject("api", "../Kapwa.Api/Kapwa.Api.csproj")
     .WithReference(kapwaDb)
     .WaitFor(kapwaDb)
+    .WaitFor(keycloak)
     .WithEnvironment("Media__Path", mediaPath)
+    .WithEnvironment("Oidc__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/kapwa"))
+    .WithEnvironment("Oidc__ClientId", "kapwa-web")
+    .WithEnvironment("Oidc__ClientSecret", "kapwa-dev-secret")
     .WithHttpHealthCheck("/health");
+
+// The web app's dev server proxies /api and the sign-in callbacks to the API, so the browser sees one origin.
+// Its port is fixed so the address stays the same between runs.
+builder.AddJavaScriptApp("web", "../Kapwa.Web", "start")
+    .WithReference(api)
+    .WithHttpEndpoint(port: 4200, env: "PORT")
+    .WaitFor(api);
 
 builder.Build().Run();

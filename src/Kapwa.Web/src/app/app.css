@@ -1,0 +1,16 @@
+
+header {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+header h1 {
+  margin: 0;
+  flex: 1;
+}
+
+header h1 a {
+  color: inherit;
+  text-decoration: none;
+}

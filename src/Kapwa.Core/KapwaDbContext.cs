@@ -1,14 +1,13 @@
 using Kapwa.Core.Model;
 
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Kapwa.Core;
 
-public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : DbContext(options)
+public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : IdentityUserContext<User, Guid>(options)
 {
-    public DbSet<User> Users => Set<User>();
-
     public DbSet<Tree> Trees => Set<Tree>();
 
     public DbSet<AccessToken> AccessTokens => Set<AccessToken>();
@@ -53,10 +52,16 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : DbContex
 
     public Guid? CurrentTreeId { get; set; }
 
+    // Set only while a user's own trees are listed, when no tree is selected yet.
+    public Guid? CurrentOwnerId { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        base.OnModelCreating(modelBuilder);
+
         modelBuilder.Entity<User>(user =>
         {
+            user.ToTable("Users");
             user.Property(u => u.Id).ValueGeneratedNever();
             user.Property(u => u.UserName).HasMaxLength(User.UserNameMaxLength);
             user.HasIndex(u => u.UserName).IsUnique();
@@ -67,7 +72,9 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : DbContex
             tree.Property(t => t.Id).ValueGeneratedNever();
             tree.Property(t => t.Version).HasDefaultValue(1).IsConcurrencyToken();
             tree.HasOne<User>().WithMany().HasForeignKey(t => t.OwnerUserId);
-            tree.HasQueryFilter(QueryFilterNames.TreeScope, t => t.Id == CurrentTreeId);
+            tree.HasQueryFilter(
+                QueryFilterNames.TreeScope,
+                t => t.Id == CurrentTreeId || (CurrentTreeId == null && CurrentOwnerId != null && t.OwnerUserId == CurrentOwnerId));
             tree.HasQueryFilter(QueryFilterNames.SoftDelete, t => t.DeletedAt == null);
         });
 

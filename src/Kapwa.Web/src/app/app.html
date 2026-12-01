@@ -1,0 +1,10 @@
+<header>
+  <h1><a routerLink="/">Kapwa</a></h1>
+  @if (session.user(); as user) {
+    <span class="user">{{ user.userName }}</span>
+    <button type="button" (click)="signOut()">Sign out</button>
+  }
+</header>
+<main>
+  <router-outlet />
+</main>

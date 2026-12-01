@@ -8,14 +8,16 @@ Kapwa is pre-release. There are no tagged releases until V1.0, and until then th
 
 ## Running locally
 
-You need Docker and the [Aspire CLI](https://aspire.dev/get-started/install-cli/) (`aspire --version` prints 17.0.0 or later). The CLI is needed to build the solution as well as to run it. Start Postgres and the API from `src/Kapwa.AppHost`:
+You need Docker and the [Aspire CLI](https://aspire.dev/get-started/install-cli/) (`aspire --version` prints 17.0.0 or later). The CLI is needed to build the solution as well as to run it. You also need Node 24 (`node -v` prints v24) for the web app. Start Postgres, Keycloak, the API and the web app from `src/Kapwa.AppHost`:
 
 ```sh
 cd src/Kapwa.AppHost
 aspire run
 ```
 
-The Aspire dashboard lists the API's URL. The API applies its database migrations at startup and answers a health check at `/health` with `Healthy`.
+The web app is at <http://localhost:4200>, where its dev server passes `/api` and the sign-in callbacks to the API. The Aspire dashboard lists the API's URL. The API applies its database migrations at startup and answers a health check at `/health` with `Healthy`.
+
+The dashboard also lists Keycloak, the identity provider for development, at <https://localhost:8085>. Sign in to Kapwa there as `owner` with the password `owner123`. The realm comes from `src/Kapwa.AppHost/KeycloakRealms/kapwa-realm.json` and is imported only into an empty Keycloak volume, so after changing that file, stop the stack and remove the volume (its name ends in `keycloak-data`) with `docker volume rm <name>`.
 
 The database is kept in a Docker volume and the image files for `attach_media` in `.data/media` at the repository root, so both outlast a restart. To start over, stop the stack and remove both together: find the volume with `docker volume ls` (its name ends in `postgres-data`), remove it with `docker volume rm <name>`, then delete `.data/media`.
 
@@ -52,6 +54,27 @@ curl -X POST http://localhost:8080/api/setup \
 The response holds `userId`, `userName`, `clientId`, `token` and `expiresAt`. The read-write token is shown once and only a hash of it is stored, so copy it now. It lasts `expiresDays` days (default 365, from 1 to 3650). There is not yet a way to issue another token, so keep this one safe.
 
 Setup is open until its first use, and anyone who can reach a fresh instance can use it, so call it right after the first start. Once a user exists the endpoint answers 409 and creates nothing.
+
+## Web app
+
+The web app is an Angular app in `src/Kapwa.Web`, scaffolded with `npx @angular/cli@22 new kapwa-web --directory src/Kapwa.Web --defaults --style=css --ssr=false --skip-git --ai-config=none`. Angular 22 needs Node `^22.22.3 || ^24.15.0 || >=26.0.0`; use Node 24. Run these in `src/Kapwa.Web` after `npm install`:
+
+- `npm test -- --watch=false` runs the unit tests once with Vitest (`ng test` watches by default in a terminal, and `--watch` is the option `ng test --help` lists).
+- `npm run build` writes the app to `dist/kapwa-web/browser`.
+- `npm start` serves it on port 4200, or on `PORT` when that is set. It needs the API's address in `services__api__https__0` or `services__api__http__0`, which the AppHost sets, so start it with `aspire run`.
+
+## Web sign-in
+
+The web session is opened by an OpenID Connect identity provider, which three settings name:
+
+- `Oidc:Authority` (environment variable `Oidc__Authority`) is the provider's issuer URL: `<keycloak>/realms/<realm>` for Keycloak, `https://<host>/application/o/<slug>/` for Authentik.
+- `Oidc:ClientId` (`Oidc__ClientId`) and `Oidc:ClientSecret` (`Oidc__ClientSecret`) are the ID and secret of a confidential client registered with the provider.
+
+Register `<kapwa>/signin-oidc` with the provider as the client's redirect URI, where `<kapwa>` is the address the browser reaches Kapwa at.
+
+The three are optional as a set. With none of them, as in `compose.yaml`, the API starts without web sign-in and `/api/auth/login` answers 404. With only some of them it refuses to start.
+
+Create the first user with `/api/setup` (see First run) before anyone signs in: until a user exists, a sign-in is refused with 409 and creates nothing. The first person to sign in takes over the user that `/api/setup` created, when that is the instance's only user and has no sign-in of its own yet. Anyone who signs in after that gets a new user who owns no trees.
 
 ## MCP tools
 

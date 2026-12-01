@@ -13,7 +13,13 @@ public class UserService(KapwaDbContext db, TimeProvider clock)
             throw new InvalidOperationException($"The user name {userName} is taken.");
         }
 
-        User user = new() { UserName = userName, CreatedAt = clock.GetUtcNow() };
+        User user = new()
+        {
+            UserName = userName,
+            NormalizedUserName = userName.ToUpperInvariant(),
+            SecurityStamp = Guid.NewGuid().ToString(),
+            CreatedAt = clock.GetUtcNow(),
+        };
         db.Users.Add(user);
         await db.SaveChangesAsync(ct);
         return user;

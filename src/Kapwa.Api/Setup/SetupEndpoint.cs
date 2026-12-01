@@ -21,7 +21,7 @@ public static class SetupEndpoint
     private static async Task<IResult> HandleAsync(SetupRequest request, SetupService setup, CancellationToken ct)
     {
         int expiresDays = request.ExpiresDays ?? DefaultExpiresDays;
-        if (!IsValidName(request.UserName, User.UserNameMaxLength)
+        if (!User.IsValidUserName(request.UserName)
             || !IsValidName(request.ClientName, AccessToken.ClientNameMaxLength)
             || expiresDays is < 1 or > MaxExpiresDays)
         {
@@ -33,7 +33,7 @@ public static class SetupEndpoint
         return result is null
             ? Results.Conflict()
             : Results.Ok(new SetupResponse(
-                result.User.Id, result.User.UserName, result.Token.Id, result.PlainToken, result.Token.ExpiresAt));
+                result.User.Id, result.User.UserName!, result.Token.Id, result.PlainToken, result.Token.ExpiresAt));
     }
 
     private static bool IsValidName(string? name, int maxLength) =>

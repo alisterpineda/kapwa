@@ -23,7 +23,7 @@ public class TokenServiceTests(PostgresFixture postgres)
         KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
 
         User user = await users.CreateAsync($"user-{Guid.NewGuid()}", ct);
-        (string token, AccessToken row) = await tokens.MintAsync(user.UserName, "laptop", TokenScope.ReadOnly, TimeSpan.FromDays(1), ct);
+        (string token, AccessToken row) = await tokens.MintAsync(user.UserName!, "laptop", TokenScope.ReadOnly, TimeSpan.FromDays(1), ct);
 
         Assert.StartsWith("kapwa_pat_", token);
         Actor? actor = await tokens.ValidateAsync(token, ct);
@@ -45,7 +45,7 @@ public class TokenServiceTests(PostgresFixture postgres)
         await db.SaveChangesAsync(ct);
         Assert.Null(await tokens.ValidateAsync(token, ct));
 
-        (string expiring, _) = await tokens.MintAsync(user.UserName, "laptop", TokenScope.ReadOnly, TimeSpan.FromDays(1), ct);
+        (string expiring, _) = await tokens.MintAsync(user.UserName!, "laptop", TokenScope.ReadOnly, TimeSpan.FromDays(1), ct);
         Assert.NotNull(await tokens.ValidateAsync(expiring, ct));
         clock.UtcNow = clock.UtcNow.AddDays(2);
         Assert.Null(await tokens.ValidateAsync(expiring, ct));

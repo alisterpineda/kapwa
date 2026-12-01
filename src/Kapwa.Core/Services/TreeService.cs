@@ -18,6 +18,29 @@ public class TreeService(KapwaDbContext db, BatchExecutor executor, IReadProject
         return view is null ? null : projection.Project(actor, view);
     }
 
+    public async Task<IReadOnlyList<TreeView>> ListAsync(Actor actor, CancellationToken ct)
+    {
+        Guid? previousTreeId = db.CurrentTreeId;
+        Guid? previousOwnerId = db.CurrentOwnerId;
+        db.CurrentTreeId = null;
+        db.CurrentOwnerId = actor.UserId;
+        try
+        {
+            List<TreeView> views = await db.Trees
+                .AsNoTracking()
+                .OrderBy(t => t.Name)
+                .ThenBy(t => t.Id)
+                .Select(t => new TreeView(t.Id, t.Name, t.Version))
+                .ToListAsync(ct);
+            return [.. views.Select(v => projection.Project(actor, v))];
+        }
+        finally
+        {
+            db.CurrentTreeId = previousTreeId;
+            db.CurrentOwnerId = previousOwnerId;
+        }
+    }
+
     public async Task RequireAsync(Actor actor, Guid treeId, CancellationToken ct)
     {
         if (await GetAsync(actor, treeId, ct) is null)

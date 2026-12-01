@@ -1,6 +1,7 @@
 using Kapwa.Core;
 using Kapwa.Core.Model;
 
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 
@@ -18,6 +19,9 @@ public class QueryFilterTests(PostgresFixture postgres)
         [typeof(AccessToken)] = [],
         [typeof(IdempotencyRecord)] = [],
         [typeof(AuditEntry)] = [QueryFilterNames.TreeScope],
+        [typeof(IdentityUserClaim<Guid>)] = [],
+        [typeof(IdentityUserLogin<Guid>)] = [],
+        [typeof(IdentityUserToken<Guid>)] = [],
     };
 
     [Fact]
@@ -74,6 +78,20 @@ public class QueryFilterTests(PostgresFixture postgres)
             .Where(t => t.Name.StartsWith(prefix))
             .ToListAsync(ct);
         Assert.Equal(first.Id, Assert.Single(withDeleted).Id);
+
+        await using KapwaDbContext byOwner = postgres.CreateDbContext();
+        byOwner.CurrentOwnerId = user.Id;
+        Tree owned = Assert.Single(await byOwner.Trees.Where(t => t.Name.StartsWith(prefix)).ToListAsync(ct));
+        Assert.Equal(second.Id, owned.Id);
+
+        await using KapwaDbContext byOther = postgres.CreateDbContext();
+        byOther.CurrentOwnerId = Guid.NewGuid();
+        Assert.Empty(await byOther.Trees.Where(t => t.Name.StartsWith(prefix)).ToListAsync(ct));
+
+        await using KapwaDbContext selectedWins = postgres.CreateDbContext();
+        selectedWins.CurrentTreeId = second.Id;
+        selectedWins.CurrentOwnerId = Guid.NewGuid();
+        Assert.Equal(second.Id, Assert.Single(await selectedWins.Trees.Where(t => t.Name.StartsWith(prefix)).ToListAsync(ct)).Id);
     }
 
     [Fact]

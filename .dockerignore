@@ -3,3 +3,6 @@
 .git/
 .scratch/
 .data/
+src/Kapwa.Web/node_modules/
+src/Kapwa.Web/dist/
+src/Kapwa.Web/.angular/

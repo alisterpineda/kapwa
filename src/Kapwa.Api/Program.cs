@@ -1,10 +1,14 @@
 using Kapwa.Api.Auth;
 using Kapwa.Api.Health;
 using Kapwa.Api.Mcp;
+using Kapwa.Api.Rest;
 using Kapwa.Api.Setup;
 using Kapwa.Core;
+using Kapwa.Core.Model;
 
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 using ModelContextProtocol.AspNetCore;
@@ -13,25 +17,59 @@ WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
 
-string? connectionString = builder.Configuration["ConnectionStrings:Kapwa"];
-if (string.IsNullOrWhiteSpace(connectionString))
-{
-    throw new InvalidOperationException("Missing configuration value 'ConnectionStrings:Kapwa'.");
-}
-
-string? mediaPath = builder.Configuration["Media:Path"];
-if (string.IsNullOrWhiteSpace(mediaPath))
-{
-    throw new InvalidOperationException("Missing configuration value 'Media:Path'.");
-}
+string connectionString = RequiredSetting("ConnectionStrings:Kapwa");
+string mediaPath = RequiredSetting("Media:Path");
 
 builder.Services.AddKapwaCore(connectionString, mediaPath);
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 
+// An empty set of allowed characters turns the user-name character check off: /api/setup accepts any printable name.
 builder.Services
-    .AddAuthentication(TokenAuthenticationHandler.SchemeName)
-    .AddScheme<AuthenticationSchemeOptions, TokenAuthenticationHandler>(TokenAuthenticationHandler.SchemeName, null);
-builder.Services.AddAuthorization();
+    .AddIdentityCore<User>(o => o.User.AllowedUserNameCharacters = "")
+    .AddEntityFrameworkStores<KapwaDbContext>()
+    .AddSignInManager();
+AuthenticationBuilder authentication = builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme);
+authentication.AddIdentityCookies(cookies => cookies.ApplicationCookie!.Configure(o =>
+{
+    o.Cookie.Name = ".Kapwa.Session";
+    o.Cookie.HttpOnly = true;
+    o.Cookie.SameSite = SameSiteMode.Lax;
+    o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+    o.SlidingExpiration = true;
+    o.ExpireTimeSpan = TimeSpan.FromDays(14);
+}));
+authentication.AddScheme<AuthenticationSchemeOptions, TokenAuthenticationHandler>(TokenAuthenticationHandler.SchemeName, null);
+
+// The identity provider is optional as a set: with none of its settings the API runs without web sign-in.
+string[] oidcKeys = ["Oidc:Authority", "Oidc:ClientId", "Oidc:ClientSecret"];
+if (oidcKeys.Any(k => !string.IsNullOrWhiteSpace(builder.Configuration[k])))
+{
+    string authority = RequiredSetting(oidcKeys[0]);
+    string clientId = RequiredSetting(oidcKeys[1]);
+    string clientSecret = RequiredSetting(oidcKeys[2]);
+    authentication.AddOpenIdConnect(AuthEndpoints.OidcScheme, o =>
+    {
+        o.Authority = authority;
+        o.ClientId = clientId;
+        o.ClientSecret = clientSecret;
+        o.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
+        o.ResponseType = "code";
+        o.SaveTokens = false;
+        o.MapInboundClaims = false;
+        o.GetClaimsFromUserInfoEndpoint = true;
+        o.Scope.Clear();
+        o.Scope.Add("openid");
+        o.Scope.Add("profile");
+        o.CallbackPath = "/signin-oidc";
+        o.SignInScheme = IdentityConstants.ExternalScheme;
+    });
+}
+
+builder.Services.AddScoped<ExternalLoginService>();
+builder.Services.AddAuthorization(o => o.AddPolicy(AuthEndpoints.WebSessionPolicy, p => p
+    .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme)
+    .RequireAuthenticatedUser()));
+builder.Services.AddAntiforgery(o => o.HeaderName = "X-XSRF-TOKEN");
 builder.Services
     .AddMcpServer()
     .WithHttpTransport(o => o.SessionMode = HttpServerSessionMode.Stateless)
@@ -48,15 +86,26 @@ await using (AsyncServiceScope scope = app.Services.CreateAsyncScope())
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseAntiforgery();
 
 app.MapDefaultEndpoints();
 
 app.MapSetup();
+app.MapAuth();
+app.MapTrees();
 
 app.MapMcp("/mcp").RequireAuthorization(p => p
     .AddAuthenticationSchemes(TokenAuthenticationHandler.SchemeName)
     .RequireAuthenticatedUser());
 
 app.Run();
+
+string RequiredSetting(string key)
+{
+    string? value = builder.Configuration[key];
+    return string.IsNullOrWhiteSpace(value)
+        ? throw new InvalidOperationException($"Missing configuration value '{key}'.")
+        : value;
+}
 
 public partial class Program { }

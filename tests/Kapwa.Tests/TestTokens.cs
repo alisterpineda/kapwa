@@ -26,7 +26,7 @@ public static class TestTokens
         User user = userName is null
             ? await users.CreateAsync($"user-{Guid.NewGuid()}", ct)
             : await serviceScope.ServiceProvider.GetRequiredService<KapwaDbContext>().Users.SingleAsync(u => u.UserName == userName, ct);
-        (string token, AccessToken row) = await tokens.MintAsync(user.UserName, clientName, scope, lifetime ?? TimeSpan.FromDays(1), ct);
+        (string token, AccessToken row) = await tokens.MintAsync(user.UserName!, clientName, scope, lifetime ?? TimeSpan.FromDays(1), ct);
         return (token, user, row);
     }
 }

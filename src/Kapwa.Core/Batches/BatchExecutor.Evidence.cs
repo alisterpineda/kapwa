@@ -177,6 +177,12 @@ public partial class BatchExecutor
             return id;
         }
 
+        return ResolveRef(reference, recordType, state);
+    }
+
+    // The ID an earlier operation of this batch gave the record a ref names, when that operation made this record type.
+    private static Guid ResolveRef(RecordRef reference, string recordType, BatchState state)
+    {
         if (reference.Ref is not null && state.Created.TryGetValue(reference.Ref, out (string RecordType, Guid Id) made) && made.RecordType == recordType)
         {
             return made.Id;
@@ -205,7 +211,7 @@ public partial class BatchExecutor
                         ct);
                     if (exists)
                     {
-                        throw new BatchRejectedException("citation_exists", "The source already has a citation with this film, image number and entry number.");
+                        throw CitationExists();
                     }
 
                     Citation citation = new()
@@ -313,4 +319,7 @@ public partial class BatchExecutor
 
     private static Applied Created(string recordType, Guid id, object after) =>
         new(AuditOperationType.Create, recordType, id, 1, null, JsonSerializer.Serialize(after));
+
+    private static BatchRejectedException CitationExists() =>
+        new("citation_exists", "The source already has a citation with this film, image number and entry number.");
 }

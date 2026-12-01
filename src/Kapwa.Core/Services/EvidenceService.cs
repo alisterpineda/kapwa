@@ -100,12 +100,13 @@ public class EvidenceService(BatchExecutor executor)
         {
             bool shaped = claim.Participants.Count == 2
                 && claim.Participants.Count(p => p.Role == Vocabulary.Parent) == 1
-                && claim.Participants.Count(p => p.Role == Vocabulary.Child) == 1;
+                && claim.Participants.Count(p => p.Role == Vocabulary.Child) == 1
+                && claim.Participants[0].RecordPerson != claim.Participants[1].RecordPerson;
             if (!shaped)
             {
                 throw new BatchRejectedException(
                     "invalid_participants",
-                    $"Claim {index} is parent_child, so it needs exactly two participants: one parent and one child.");
+                    $"Claim {index} is parent_child, so it needs exactly two participants: one parent and one child, on different record-persons.");
             }
         }
         else

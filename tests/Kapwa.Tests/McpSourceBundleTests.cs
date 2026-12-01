@@ -155,6 +155,13 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         await AssertRefusedAsync(With(valid, b => b["claims"]!.AsArray().Add(null)), "invalid_bundle");
         await AssertRefusedAsync(With(valid, b => b["claims"]![0]!.AsObject().Remove("participants")), "invalid_participants");
         await AssertRefusedAsync(With(valid, b => b["claims"]![0]!["participants"]!.AsArray().Add(null)), "invalid_participants");
+        await AssertRefusedAsync(
+            With(valid, b =>
+            {
+                System.Text.Json.Nodes.JsonArray pair = b["claims"]![1]!["participants"]!.AsArray();
+                pair[0]!["recordPerson"] = pair[1]!["recordPerson"]!.GetValue<string>();
+            }),
+            "invalid_participants");
 
         Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "Citations" """, ct));
     }

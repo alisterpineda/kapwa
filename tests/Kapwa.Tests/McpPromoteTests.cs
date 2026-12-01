@@ -147,6 +147,11 @@ public class McpPromoteTests(PostgresFixture postgres)
 
         await AssertRefusedAsync(client, $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{secondClaim}}}", "targetId": "{{{factId}}}"}""", "target_not_found", ct);
         await AssertRefusedAsync(client, $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{baptismClaim}}}", "relationshipType": "birth"}""", "invalid_argument", ct);
+        await AssertRefusedAsync(
+            client,
+            $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{secondClaim}}}", "targetId": "{{{relationshipId}}}", "relationshipType": "adopted"}""",
+            "invalid_argument",
+            ct);
         await AssertRefusedAsync(client, $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{Guid.NewGuid()}}}"}""", "claim_not_found", ct);
         await AssertRefusedAsync(client, $$$"""{"treeId": "{{{Guid.NewGuid()}}}", "claimId": "{{{baptismClaim}}}"}""", "tree_not_found", ct);
     }

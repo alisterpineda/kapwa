@@ -100,6 +100,29 @@ public class BatchExecutorTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Renaming_through_a_ref_to_a_record_that_is_not_a_tree_is_refused_as_an_invalid_ref()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
+        TestDb testDb = new(postgres.ConnectionString);
+        string id = Guid.NewGuid().ToString("N");
+        Actor actor = await CreateActorAsync(scope, $"owner-{id}", ct);
+
+        BatchRequest request = new(
+            null,
+            [
+                new CreateTreeOperation("t", $"h-{id}"),
+                new CreateSourceOperation("s", $"Register {id}", null, null),
+                new RenameTreeOperation(null, new RecordRef(null, "s"), $"h-renamed-{id}"),
+            ]);
+        await AssertRejectedAsync(executor, actor, request, "invalid_ref", ct);
+
+        Assert.Equal(0, await testDb.CountTreesNamedAsync($"h-{id}", ct));
+    }
+
+    [Fact]
     public async Task A_failed_rollback_still_reports_the_rejection_and_leaves_nothing_to_save()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

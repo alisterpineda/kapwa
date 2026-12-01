@@ -5,6 +5,8 @@ using Kapwa.Core.Model;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
+using Npgsql;
+
 namespace Kapwa.Core.Batches;
 
 public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
@@ -26,20 +28,9 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
         try
         {
-            if (request.IdempotencyKey is not null)
+            if (await ReplayAsync(actor, request, requestHash, ct) is { } replay)
             {
-                IdempotencyRecord? existing = await db.IdempotencyRecords.SingleOrDefaultAsync(
-                    r => r.UserId == actor.UserId && r.ClientId == actor.ClientId && r.Key == request.IdempotencyKey,
-                    ct);
-                if (existing is not null)
-                {
-                    if (existing.RequestHash != requestHash)
-                    {
-                        throw new BatchRejectedException("idempotency_conflict", "The idempotency key was already used with a different request.");
-                    }
-
-                    return JsonSerializer.Deserialize<BatchResult>(existing.Response)!;
-                }
+                return replay;
             }
 
             Tree? tree = null;
@@ -110,21 +101,71 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
             await transaction.CommitAsync(ct);
             return result;
         }
-        catch
+        catch (Exception ex)
         {
             db.ChangeTracker.Clear();
+            bool rolledBack = false;
             try
             {
                 await transaction.RollbackAsync(CancellationToken.None);
+                rolledBack = true;
             }
             catch (Exception)
             {
                 // The failure that ended the batch is the one to report; disposing the transaction discards it.
             }
 
+            if (LostRace(ex) is { } rejection)
+            {
+                // The winner may be this request's own first attempt, committed while this retry waited: that is a replay.
+                if (rolledBack && await ReplayAsync(actor, request, requestHash, ct) is { } replayed)
+                {
+                    return replayed;
+                }
+
+                throw rejection;
+            }
+
             throw;
         }
     }
+
+    // The response stored for the request's idempotency key, when the key was already used with this same request.
+    private async Task<BatchResult?> ReplayAsync(Actor actor, BatchRequest request, string? requestHash, CancellationToken ct)
+    {
+        if (request.IdempotencyKey is null)
+        {
+            return null;
+        }
+
+        IdempotencyRecord? existing = await db.IdempotencyRecords.AsNoTracking().SingleOrDefaultAsync(
+            r => r.UserId == actor.UserId && r.ClientId == actor.ClientId && r.Key == request.IdempotencyKey,
+            ct);
+        if (existing is null)
+        {
+            return null;
+        }
+
+        if (existing.RequestHash != requestHash)
+        {
+            throw new BatchRejectedException("idempotency_conflict", "The idempotency key was already used with a different request.");
+        }
+
+        return JsonSerializer.Deserialize<BatchResult>(existing.Response)!;
+    }
+
+    // A write whose own duplicate check passed can still lose to a concurrent batch: the unique index then stops it,
+    // and it gets the refusal that check would have raised. The names are the ones the migrations give the indexes.
+    private static BatchRejectedException? LostRace(Exception failure) =>
+        failure is DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } violation }
+            ? violation.ConstraintName switch
+            {
+                "IX_Citations_TreeId_SourceId_Film_ImageNumber_EntryNumber" => CitationExists(),
+                "IX_IdentityLinks_RecordPersonId" => AlreadyLinked(),
+                "IX_SupportLinks_ClaimId_TargetType_TargetId" => SupportExists(),
+                _ => null,
+            }
+            : null;
 
     internal static void RequireWrite(Actor actor)
     {
@@ -155,10 +196,7 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
 
     private static Applied ApplyRenameTree(RenameTreeOperation rename, BatchState state)
     {
-        Guid targetId = rename.Tree.Id
-            ?? (rename.Tree.Ref is not null && state.Created.TryGetValue(rename.Tree.Ref, out (string RecordType, Guid Id) made)
-                ? made.Id
-                : throw new BatchRejectedException("unknown_ref", $"The ref {rename.Tree.Ref} does not name an earlier operation."));
+        Guid targetId = rename.Tree.Id ?? ResolveRef(rename.Tree, TreeRecordType, state);
         if (targetId != state.TreeId || state.Tree is not { } tree)
         {
             throw new BatchRejectedException("tree_mismatch", "The operation targets a tree other than the one the batch is bound to.");

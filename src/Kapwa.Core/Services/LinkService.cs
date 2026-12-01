@@ -10,6 +10,13 @@ public class LinkService(BatchExecutor executor)
     {
         BatchExecutor.RequireWrite(actor);
 
+        // A missing list is an empty one, which the executor refuses.
+        links ??= [];
+        if (links.Contains(null!))
+        {
+            throw new BatchRejectedException("invalid_value", "A link must not be null.");
+        }
+
         List<BatchOperation> operations = links
             .Select(link => (BatchOperation)new CreateIdentityLinkOperation(
                 null, new RecordRef(link.RecordPersonId, null), new RecordRef(link.PersonId, null), link.Confidence, link.Reasoning))

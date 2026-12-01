@@ -37,7 +37,7 @@ public partial class BatchExecutor
                     Guid personId = await ResolveAsync<Person>(create.Person, state, ct);
                     if (await db.IdentityLinks.AnyAsync(l => l.RecordPersonId == recordPersonId && l.Status == Vocabulary.Asserted, ct))
                     {
-                        throw new BatchRejectedException("already_linked", "The record-person already has an asserted identity link.");
+                        throw AlreadyLinked();
                     }
 
                     IdentityLink link = new()
@@ -107,7 +107,7 @@ public partial class BatchExecutor
 
         if (await db.SupportLinks.AnyAsync(l => l.ClaimId == claimId && l.TargetType == create.TargetType && l.TargetId == targetId, ct))
         {
-            throw new BatchRejectedException("support_exists", "The claim already supports this target.");
+            throw SupportExists();
         }
 
         SupportLink link = new()
@@ -142,4 +142,10 @@ public partial class BatchExecutor
                 "participant_not_linked",
                 $"The record-person {recordPersonId} has no asserted identity link.");
     }
+
+    private static BatchRejectedException AlreadyLinked() =>
+        new("already_linked", "The record-person already has an asserted identity link.");
+
+    private static BatchRejectedException SupportExists() =>
+        new("support_exists", "The claim already supports this target.");
 }

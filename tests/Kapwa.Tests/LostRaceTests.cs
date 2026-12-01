@@ -1,0 +1,180 @@
+using System.Data.Common;
+
+using Kapwa.Core;
+using Kapwa.Core.Batches;
+using Kapwa.Core.Model;
+using Kapwa.Core.Services;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
+
+using Xunit;
+
+namespace Kapwa.Tests;
+
+public class LostRaceTests(PostgresFixture postgres)
+{
+    [Fact]
+    public async Task A_write_that_loses_a_race_to_a_unique_index_gets_the_code_of_the_duplicate_it_ran_into()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
+        UserService users = scope.ServiceProvider.GetRequiredService<UserService>();
+        TreeService trees = scope.ServiceProvider.GetRequiredService<TreeService>();
+        TestDb testDb = new(postgres.ConnectionString);
+        string id = Guid.NewGuid().ToString("N");
+        await users.CreateAsync($"owner-{id}", ct);
+        Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        Guid treeId = (await trees.CreateAsync(actor, $"tree-{id}", null, ct)).TreeId;
+
+        static RecordRef Ref(string name) => new(null, name);
+        static RecordRef Id(Guid value) => new(value, null);
+
+        BatchResult made = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                treeId,
+                [
+                    new CreateSourceOperation("s", $"Register {id}", null, null),
+                    new CreateCitationOperation("cit", Ref("s"), null, null, null, "1", "F", "1", null, null, null, null),
+                    new CreateRecordPersonOperation("kid", Ref("cit"), 0, "Ana"),
+                    new CreateClaimOperation("birth", Ref("cit"), 0, "birth", null, null, null, null, "primary"),
+                    new CreateClaimParticipantOperation(null, Ref("birth"), Ref("kid"), "child", null, true),
+                    new CreatePersonOperation("ana", "female", "unknown"),
+                    new CreateFactOperation("fact", "birth", null, null, null),
+                    new CreateFactParticipantOperation(null, Ref("fact"), Ref("ana"), "child", null, true),
+                ]),
+            ct);
+        Guid Made(string name) => made.Results.Single(r => r.Ref == name).RecordId;
+        Guid sourceId = Made("s");
+        Guid kid = Made("kid");
+        Guid claim = Made("birth");
+        Guid ana = Made("ana");
+        Guid fact = Made("fact");
+
+        // Another transaction holds the same row uncommitted: the batch's own duplicate check cannot see it, so its
+        // insert waits on the unique index and fails once that transaction commits.
+        async Task LosesAsync(TreeRecord winner, string table, BatchOperation operation, string code)
+        {
+            await using KapwaDbContext other = postgres.CreateDbContext();
+            await using IDbContextTransaction held = await other.Database.BeginTransactionAsync(ct);
+            winner.TreeId = treeId;
+            winner.CreatedAt = DateTimeOffset.UtcNow;
+            other.Add(winner);
+            await other.SaveChangesAsync(ct);
+
+            Task<BatchResult> losing = executor.ExecuteAsync(actor, new BatchRequest(treeId, [operation]), ct);
+            await WaitsOnUniqueIndexAsync(testDb, table, losing, ct);
+
+            await held.CommitAsync(ct);
+            BatchRejectedException ex = await Assert.ThrowsAsync<BatchRejectedException>(() => losing);
+            Assert.Equal(code, ex.Code);
+        }
+
+        await LosesAsync(
+            new Citation { SourceId = sourceId, Film = "F", ImageNumber = "1", EntryNumber = "2" },
+            "Citations",
+            new CreateCitationOperation(null, Id(sourceId), null, null, null, "2", "F", "1", null, null, null, null),
+            "citation_exists");
+        await LosesAsync(
+            new IdentityLink { RecordPersonId = kid, PersonId = ana, Confidence = "high", Status = "asserted" },
+            "IdentityLinks",
+            new CreateIdentityLinkOperation(null, Id(kid), Id(ana), "high", null),
+            "already_linked");
+        await LosesAsync(
+            new SupportLink { ClaimId = claim, TargetType = "fact", TargetId = fact, Stance = "supports" },
+            "SupportLinks",
+            new CreateSupportLinkOperation(null, Id(claim), "fact", Id(fact), "supports", null),
+            "support_exists");
+
+        await using KapwaDbContext read = postgres.CreateDbContext();
+        read.CurrentTreeId = treeId;
+        Assert.Equal(2, await read.Citations.CountAsync(ct));
+        Assert.Equal(1, await read.IdentityLinks.CountAsync(ct));
+        Assert.Equal(1, await read.SupportLinks.CountAsync(ct));
+        // The refused writes left no audit rows: only the tree's creation and the setup batch are recorded.
+        Assert.Equal(0, await read.AuditEntries.CountAsync(a => a.BatchId != made.BatchId && a.RecordType != "tree", ct));
+    }
+
+    [Fact]
+    public async Task A_retry_that_loses_the_race_to_its_own_first_attempt_gets_that_attempt_s_response()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
+        UserService users = scope.ServiceProvider.GetRequiredService<UserService>();
+        TreeService trees = scope.ServiceProvider.GetRequiredService<TreeService>();
+        TestDb testDb = new(postgres.ConnectionString);
+        string id = Guid.NewGuid().ToString("N");
+        await users.CreateAsync($"owner-{id}", ct);
+        Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        Guid treeId = (await trees.CreateAsync(actor, $"tree-{id}", null, ct)).TreeId;
+        BatchResult made = await executor.ExecuteAsync(
+            actor, new BatchRequest(treeId, [new CreateSourceOperation(null, $"Register {id}", null, null)]), ct);
+        Guid sourceId = made.Results[0].RecordId;
+
+        // The first attempt runs on a context whose commit waits at a gate, so the retry starts while it is still in flight.
+        HeldCommit gate = new();
+        await using ServiceProvider slow = TestServices.Build(
+            postgres.ConnectionString,
+            services => services.AddDbContext<KapwaDbContext>(options => options.UseNpgsql(postgres.ConnectionString).AddInterceptors(gate)));
+        await using AsyncServiceScope slowScope = slow.CreateAsyncScope();
+        BatchExecutor slowExecutor = slowScope.ServiceProvider.GetRequiredService<BatchExecutor>();
+
+        BatchRequest request = new(
+            treeId,
+            [new CreateCitationOperation(null, new RecordRef(sourceId, null), null, null, null, "1", "F", "1", null, null, null, null)],
+            $"key-{id}");
+        Task<BatchResult> first = slowExecutor.ExecuteAsync(actor, request, ct);
+        await gate.Reached.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+        Task<BatchResult> retry = executor.ExecuteAsync(actor, request, ct);
+        await WaitsOnUniqueIndexAsync(testDb, "Citations", retry, ct);
+        gate.Release.SetResult();
+
+        BatchResult original = await first;
+        BatchResult replayed = await retry;
+        Assert.Equal(original.BatchId, replayed.BatchId);
+        Assert.Equal(original.Results[0].RecordId, replayed.Results[0].RecordId);
+
+        await using KapwaDbContext read = postgres.CreateDbContext();
+        read.CurrentTreeId = treeId;
+        Assert.Equal(1, await read.Citations.CountAsync(ct));
+    }
+
+    private static async Task WaitsOnUniqueIndexAsync(TestDb testDb, string table, Task write, CancellationToken ct)
+    {
+        string waiting = $"""
+            SELECT count(*) FROM pg_stat_activity
+            WHERE wait_event_type = 'Lock' AND wait_event = 'transactionid' AND query LIKE '%INSERT INTO "{table}"%'
+            """;
+        for (int attempt = 0; await testDb.CountAsync(waiting, ct) == 0; attempt++)
+        {
+            Assert.False(write.IsCompleted, $"The {table} write finished without waiting on the unique index.");
+            Assert.True(attempt < 200, $"The {table} write never waited on the unique index.");
+            await Task.Delay(50, ct);
+        }
+    }
+
+    private sealed class HeldCommit : DbTransactionInterceptor
+    {
+        public TaskCompletionSource Reached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async ValueTask<InterceptionResult> TransactionCommittingAsync(
+            DbTransaction transaction,
+            TransactionEventData eventData,
+            InterceptionResult result,
+            CancellationToken cancellationToken = default)
+        {
+            Reached.TrySetResult();
+            await Release.Task.WaitAsync(cancellationToken);
+            return result;
+        }
+    }
+}

@@ -40,6 +40,11 @@ public class PromoteService(KapwaDbContext db, TreeService trees, BatchExecutor 
             throw new BatchRejectedException("invalid_argument", "A relationship type applies only to a parent_child claim.");
         }
 
+        if (relationshipType is not null && targetId is not null)
+        {
+            throw new BatchRejectedException("invalid_argument", "A relationship type applies only when the promotion creates the relationship, not with a targetId.");
+        }
+
         string kind = isRelationship ? Vocabulary.Relationship : Vocabulary.Fact;
         List<BatchOperation> operations = [];
         RecordRef conclusion;

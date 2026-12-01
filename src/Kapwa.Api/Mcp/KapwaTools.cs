@@ -96,7 +96,7 @@ public class KapwaTools
         [Description("The tree the claim belongs to.")] Guid treeId,
         [Description("The claim to promote.")] Guid claimId,
         [Description("An existing fact (or, for a parent_child claim, relationship) to support instead of creating a new one.")] Guid? targetId = null,
-        [Description("For a parent_child claim creating a new relationship: birth (default), adopted, foster, step, guardian or unknown.")] string? relationshipType = null,
+        [Description("For a parent_child claim creating a new relationship: birth (default), adopted, foster, step, guardian or unknown. Not allowed with targetId.")] string? relationshipType = null,
         [Description("Optional note kept on the supports link.")] string? note = null,
         [Description("Optional key that makes the call safe to retry: a replay with the same key returns the original response.")] string? idempotencyKey = null,
         CancellationToken ct = default) =>

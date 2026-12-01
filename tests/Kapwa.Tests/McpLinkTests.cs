@@ -110,6 +110,8 @@ public class McpLinkTests(PostgresFixture postgres)
         await AssertRefusedAsync($$$"""[{"recordPersonId": "{{{second["kid2"]}}}", "personId": "{{{pedro}}}", "confidence": "certain"}]""", "invalid_value");
         await AssertRefusedAsync($$$"""[{"recordPersonId": "{{{second["kid2"]}}}", "personId": "{{{Guid.NewGuid()}}}", "confidence": "low"}]""", "record_not_found");
         await AssertRefusedAsync("[]", "empty_batch");
+        await AssertRefusedAsync("null", "empty_batch");
+        await AssertRefusedAsync("[null]", "invalid_value");
 
         Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "IdentityLinks" """, ct));
     }

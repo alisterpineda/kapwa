@@ -62,7 +62,7 @@ These were considered and decided. They are not open questions.
 28. **Source templates:** defined in code, each with a key and a schema version number. Field values are stored as JSON and validated server-side. Templates cover source-level and entry-level fields.
 29. **Soft delete everywhere.** An admin-only purge, run from the command line, hard-deletes a record and its media and blanks its audit values.
 30. **Row versions:** every record has a version number that increments on each write.
-31. **Users:** the user table exists from Phase 0 using the key type ASP.NET Core Identity will use, so tokens and audit rows need no remapping when sign-in arrives.
+31. **Users:** the user table exists from Phase 0 using the key type ASP.NET Core Identity will use, so audit rows need no remapping when sign-in arrives.
 
 ### Writes, audit, undo and merge
 
@@ -80,7 +80,7 @@ These were considered and decided. They are not open questions.
 ### AI and MCP
 
 38. **Writes:** agents write directly with the authorising user's permissions. Every write is audited with the client's identity.
-39. **Scopes:** read-only or read-write. A tree list is stored on each grant, with its UI deferred. Grants are stored in Kapwa whichever OAuth route is used.
+39. **Scopes:** a client connected over OAuth acts with the authorising user's full permissions: V1.0 has no OAuth scopes and stores no grants. Consent and revocation happen in the identity provider. The provider checks who may connect only when a client first authorises, so taking that access away does not end a connection that already exists: cutting someone off means deactivating their account in the provider. What an agent may do without asking is set in the client. Per-client limits and a tree list are looked at again with sharing in V1.1.
 40. **Not available over MCP:** purge, merge, membership, copy, export.
 41. **Tools:** task-shaped, over the one service layer the REST API also uses. Who am I; create a tree; add or update a source bundle (source, citation, record-persons, claims); get a person with their evidence; create a conclusion; link record-persons to persons; promote a claim; search; find-or-create by external ID; walk ancestors or descendants; general batch write.
 42. **Untrusted text:** free text taken from records is returned in clearly marked fields, since it can contain instructions aimed at the agent.
@@ -89,10 +89,10 @@ These were considered and decided. They are not open questions.
 
 ### Tokens and sign-in
 
-45. **Personal access tokens:** stored hashed, shown once, with a recognisable prefix, an expiry, and revocation. They carry the same scopes as OAuth grants.
+45. **Personal access tokens:** a development stopgap, not part of V1.0. Until OAuth for MCP is built they are the only way into the MCP endpoint: stored hashed, shown once, with a recognisable prefix, an expiry and a read-only or read-write scope. They are removed, with the setup endpoint that issues the first one, once the MCP endpoint accepts the identity provider's tokens: in Phase 5 at the latest, or earlier through the side item after it.
 46. **Endpoint rules:** the MCP endpoint accepts bearer tokens only. The REST API accepts the session cookie only.
-47. **Sign-in:** ASP.NET Core Identity with upstream OIDC, Authentik on the first deployment, arriving with the first screens. External accounts link on issuer plus subject. Cookie session with antiforgery tokens. Local accounts, first-admin bootstrap, rate limiting and lockout arrive before V1.0.
-48. **OAuth for MCP:** open between Kapwa issuing its own tokens and Authentik issuing them. Either way a token must be issued specifically for Kapwa's MCP endpoint, tokens meant for other apps are rejected, and a token resolves to one internal shape: user, client, scopes, trees.
+47. **Sign-in:** ASP.NET Core Identity with upstream OIDC, Authentik on the first deployment, arriving with the first screens. An external account links to a user on the provider's subject alone, and a deployment has one identity provider: web sign-in and MCP use separate clients of it, whose issuers can differ, so both must be set to give a user the same subject. Cookie session with antiforgery tokens. Rate limiting arrives before V1.0. Local accounts are not in V1.0.
+48. **OAuth for MCP:** the identity provider issues the tokens, Authentik on the first deployment, and Kapwa is only a resource server: it validates them and publishes protected-resource metadata, as Homestead, the owner's household document manager, does. The MCP client is one the operator registers with the provider in advance, separate from the web sign-in client: a public client using PKCE, since a secret entered into every MCP client would authenticate nothing. There is no dynamic client registration. A token is accepted only when its audience is that client's ID, so tokens meant for other apps are rejected. A token resolves to a user through its subject (decision 47), and the user is created on the first valid token: the provider decides who may get one. The client of a call is the token's client ID, stored as text. Audit rows and idempotency keys are scoped to it, so every session of one registered client shares a key space. MCP needs an identity provider: there is no other way in.
 
 ### Export, media, hosting
 
@@ -112,7 +112,7 @@ Phases 0 to 5 make up V1.0. Phase 6 is V1.1. Estimates are spare-time weeks at a
 - Name checks, timeboxed to an hour.
 - Public repo with AGPL-3.0 and a pre-release README.
 - API project, Postgres, Docker Compose.
-- User and tree tables. A command-line tool creates a user and mints a token.
+- User and tree tables. A setup endpoint creates the first user and issues a personal access token.
 - Audited write path with row versions, the batch executor and idempotency.
 - Read projection as a pass-through. Named query filters and their test.
 - Bare MCP endpoint with two tools: who am I, create a tree.
@@ -134,7 +134,7 @@ Done when: one real baptism entry with godparents is loaded through MCP, and an 
 - Date parsing, tested against 30 date strings from your own records.
 - Tools: search, find-or-create by external ID.
 - Media upload and download.
-- One-evening test: connect a hosted MCP client to Authentik and note what works. This informs Phase 5.
+- One-evening test: connect a hosted MCP client to Authentik and note what works. Covered by Homestead, where a hosted client has connected through Authentik since November 2026; it settled the OAuth route for Phase 5 (decision 48).
 
 Done when: one marriage entry with both sets of parents, two witnesses and residence statements is loaded, the test asserts a single marriage fact with all participants and one unsourced conclusion shown as unsourced, and loading the same entry a second time creates no new rows.
 
@@ -175,13 +175,27 @@ Done when: you can add a sourced fact in one step and see the hidden rows it cre
 
 ### Phase 5: OAuth for MCP and V1.0 release (4 to 8 weeks)
 
-- Choose the OAuth route using the Phase 1b test, and build it.
-- Grant screen and a screen to revoke clients.
-- Local accounts, first-admin bootstrap, rate limiting and lockout.
-- Production container image, configuration reference, self-hosting guide including reverse proxy setup.
+- OAuth for MCP against Authentik (decision 48): build it, or if the side item below has built it against the dev provider, set it up and prove it on the real deployment.
+- Remove personal access tokens and what hangs off them, as the side item lists, unless it has already done so.
+- Rate limiting.
+- Production container image, configuration reference, self-hosting guide including reverse proxy setup and the identity provider's settings.
 - Tag V1.0.
 
-Done when: a fresh install from the guide works on a clean machine, a hosted MCP client connects with a read-only grant and is refused a write, a token issued for another app is rejected, and you have logged 10 research sessions with no database fixes.
+Done when: a fresh install from the guide works on a clean machine, a hosted MCP client connects through Authentik and reads and writes as the signed-in user, a token issued for another app is rejected, and you have logged 10 research sessions with no database fixes.
+
+### Side item: an identity provider in the dev stack, in place of personal access tokens
+
+V1.0 work, not tied to a phase. It can be done at any point before Phase 5, which then keeps only setting OAuth up against Authentik.
+
+- Add Keycloak to the Aspire AppHost, with a realm that holds a client for MCP and a second client standing in for another app, so the dev stack signs in the way a deployment does. Homestead's AppHost is the model.
+- The MCP endpoint validates the provider's tokens and publishes protected-resource metadata, as decision 48 describes. The AppHost gives the API the provider's address and the expected audience.
+- A token's subject is stored on the user, and the user is created on the first valid token.
+- The client of a call becomes the token's client ID: the audit and idempotency client columns change to hold it.
+- Remove personal access tokens and what hangs off them: the setup endpoint, the access token table, the scope on the actor, and the write check that refuses a read-only token. `who_am_i` returns the user and the client, without scopes.
+- Tests that call the MCP endpoint use tokens signed by an issuer inside the test run. Service-level tests build the actor directly. The token, setup and read-only tests are deleted.
+- `compose.yaml` starts no identity provider, so the README says a compose instance has no MCP access until the self-hosting guide in Phase 5 covers the provider.
+
+Done when: under `aspire run`, an MCP client connects by signing in to Keycloak and reads and writes as that user, who did not exist before the first call; a call with no token, or with a token issued to the second client, is refused; no personal access token code or setup endpoint remains; and the test suite passes.
 
 ### Phase 6: V1.1 sharing (10 to 14 weeks)
 
@@ -190,6 +204,7 @@ Done when: a fresh install from the guide works on a clean machine, a hosted MCP
 - Copy-to-split, owner only.
 - GEDCOM 7 export.
 - S3-compatible storage.
+- Decide whether clients need per-client limits or a tree list now that trees are shared (decision 39).
 
 Done when: a viewer sees no living person's details in any output, an owner can copy a tree, and the GEDCOM file opens in another genealogy program.
 
@@ -208,6 +223,7 @@ Not ordered.
 - Timeline and map views, more charts
 - DNA evidence
 - Federation
+- Local accounts, with first-admin bootstrap and lockout, for an instance with no identity provider
 
 ## When to review again
 
@@ -218,6 +234,5 @@ Not ordered.
 ## Open items
 
 - **Claim and fact type vocabulary:** settled in Phase 1a and 1b against real entries.
-- **OAuth route:** decided in Phase 5, informed by the Phase 1b test.
 - **Federation design** is undecided.
 - **GEDCOM 7 mapping notes** from review (family splitting when parent types differ, record-persons exported as source text, place as written in a note) are to be written up in Phase 6.

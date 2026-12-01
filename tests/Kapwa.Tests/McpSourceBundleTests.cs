@@ -30,7 +30,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         bool bothSources = false)
     {
         string source = sourceId is null || bothSources
-            ? """ "source": {"title": "Register A", "templateKey": "anything-goes", "fields": {"shelf": {"row": 3}}}, """
+            ? """ "source": {"title": "Register A", "templateKey": "parish_register", "fields": {"parish": "Maribojoc"}}, """
             : "";
         string sourceIdJson = sourceId is null ? "" : $"\"sourceId\": \"{sourceId}\",";
         string imageJson = imageNumber == "null" ? "" : $"\"imageNumber\": {imageNumber},";
@@ -41,7 +41,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
               {{{key}}}
               {{{sourceIdJson}}}
               {{{source}}}
-              "citation": {"film": "F", {{{imageJson}}} "entryNumber": {{{entryNumber}}}, "folio": "3", "folioSide": "verso", "accessDate": "2026-11-30", "templateKey": "not-a-template", "fields": {"fee": "P 0.30"}},
+              "citation": {"film": "F", {{{imageJson}}} "entryNumber": {{{entryNumber}}}, "folio": "3", "folioSide": "verso", "accessDate": "2026-11-30", "templateKey": "baptism_entry", "fields": {"feeCura": "P 0.30"}},
               "recordPersons": [
                 {"ref": {{{JsonSerializer.Serialize(recordPersonRef)}}}, "nameAsWritten": "Ana"},
                 {"ref": "dad", "nameAsWritten": "Luis"},
@@ -88,7 +88,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
         db.CurrentTreeId = treeId;
         Source source = await db.Set<Source>().SingleAsync(s => s.Id == sourceId, ct);
-        Assert.Equal("anything-goes", source.TemplateKey);
+        Assert.Equal("parish_register", source.TemplateKey);
         Citation citation = await db.Set<Citation>().SingleAsync(c => c.Id == citationId, ct);
         Assert.Contains("P 0.30", citation.Fields);
         Assert.Equal("verso", citation.FolioSide);

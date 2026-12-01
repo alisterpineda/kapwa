@@ -18,6 +18,28 @@ public static class Vocabulary
 
     public const string Gregorian = "gregorian";
 
+    public const string Exact = "exact";
+
+    public const string About = "about";
+
+    public const string Before = "before";
+
+    public const string After = "after";
+
+    public const string Between = "between";
+
+    public const string Given = "given";
+
+    public const string Middle = "middle";
+
+    public const string SurnamePrefix = "surname_prefix";
+
+    public const string PaternalSurname = "paternal_surname";
+
+    public const string MaternalSurname = "maternal_surname";
+
+    public const string MarriedSurname = "married_surname";
+
     public const string Legitimacy = "legitimacy";
 
     public const string ParentChild = "parent_child";
@@ -87,9 +109,14 @@ public static class Vocabulary
     public static IReadOnlyList<string> CoupleTypes { get; } = [Marriage, Unknown];
 
     public static IReadOnlyList<string> NamePartTypes { get; } =
-        ["title", "given", "middle", "surname_prefix", "paternal_surname", "maternal_surname", "married_surname", "suffix", "nickname"];
+        ["title", Given, Middle, SurnamePrefix, PaternalSurname, MaternalSurname, MarriedSurname, "suffix", "nickname"];
 
-    public static IReadOnlyList<string> DateQualifiers { get; } = ["exact", "about", "before", "after", "between"];
+    // The parts a name sorts by: the surname parts first, then the given ones.
+    public static IReadOnlyList<string> SurnamePartTypes { get; } = [SurnamePrefix, PaternalSurname, MaternalSurname, MarriedSurname];
+
+    public static IReadOnlyList<string> GivenPartTypes { get; } = [Given, Middle];
+
+    public static IReadOnlyList<string> DateQualifiers { get; } = [Exact, About, Before, After, Between];
 
     public static IReadOnlyList<string> Calendars { get; } = [Gregorian];
 

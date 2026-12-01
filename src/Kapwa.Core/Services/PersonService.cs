@@ -20,16 +20,30 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
             return null;
         }
 
-        List<NameView> names = (await db.PersonNames.AsNoTracking()
-                .Where(n => n.PersonId == personId)
-                .OrderBy(n => n.Order)
-                .ToListAsync(ct))
-            .Select(n => new NameView(n.Id, n.Order, new UntrustedName(n.NameAsWritten)))
+        List<PersonName> nameRows = await db.PersonNames.AsNoTracking()
+            .Where(n => n.PersonId == personId)
+            .OrderBy(n => n.Order)
+            .ToListAsync(ct);
+        Guid[] nameIds = nameRows.Select(n => n.Id).ToArray();
+        List<NamePart> nameParts = await db.NameParts.AsNoTracking()
+            .Where(p => nameIds.Contains(p.PersonNameId))
+            .OrderBy(p => p.Position)
+            .ThenBy(p => p.Id)
+            .ToListAsync(ct);
+        List<NameView> names = nameRows
+            .Select(n => new NameView(
+                n.Id,
+                n.Order,
+                new UntrustedName(n.NameAsWritten),
+                n.SortKey,
+                nameParts.Where(p => p.PersonNameId == n.Id).Select(p => new NamePartView(p.Type, new UntrustedPartText(p.Value))).ToList()))
             .ToList();
 
         List<Fact> facts = await db.Facts.AsNoTracking()
             .Where(f => db.FactParticipants.Any(p => p.FactId == f.Id && p.PersonId == personId))
-            .OrderBy(f => f.Id)
+            .OrderBy(f => f.Type)
+            .ThenBy(f => f.Order)
+            .ThenBy(f => f.Id)
             .ToListAsync(ct);
         Guid[] factIds = facts.Select(f => f.Id).ToArray();
         List<FactParticipant> participants = await db.FactParticipants.AsNoTracking()
@@ -42,7 +56,8 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
 
         List<Relationship> relationships = await db.Relationships.AsNoTracking()
             .Where(r => r.FromPersonId == personId || r.ToPersonId == personId)
-            .OrderBy(r => r.Id)
+            .OrderBy(r => r.Order)
+            .ThenBy(r => r.Id)
             .ToListAsync(ct);
         Guid[] otherIds = relationships.Select(r => r.FromPersonId == personId ? r.ToPersonId : r.FromPersonId).Distinct().ToArray();
         Dictionary<Guid, string?> otherNames = await FirstNamesAsync(otherIds, ct);
@@ -84,10 +99,16 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
                 link.Note,
                 citation.Id,
                 source.Id,
-                new UntrustedClaimText(claim.Value, claim.DateAsWritten, claim.PlaceAsWritten, claim.Informant, source.Title)));
+                new UntrustedClaimText(claim.Value, claim.DateAsWritten, claim.PlaceAsWritten, claim.Informant, source.Title),
+                ViewDate(claim)));
         }
 
         IReadOnlyList<SupportView> SupportOf(Guid targetId) => support.TryGetValue(targetId, out List<SupportView>? list) ? list : [];
+
+        Guid[] placeIds = facts.Where(f => f.PlaceId is not null).Select(f => f.PlaceId!.Value).Distinct().ToArray();
+        Dictionary<Guid, Place> places = await db.Places.AsNoTracking()
+            .Where(p => placeIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, ct);
 
         List<FactView> factViews = facts
             .Select(f => new FactView(
@@ -102,7 +123,12 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
                         p.IsPrincipal,
                         new UntrustedParticipantText(p.RoleAsWritten, firstNames.GetValueOrDefault(p.PersonId))))
                     .ToList(),
-                SupportOf(f.Id)))
+                SupportOf(f.Id),
+                ViewDate(f),
+                f.PlaceId is { } placeId && places.TryGetValue(placeId, out Place? place)
+                    ? new PlaceView(place.Id, place.ParentPlaceId, new UntrustedPlaceName(place.Name))
+                    : null,
+                f.Order))
             .ToList();
 
         List<RelationshipView> relationshipViews = relationships
@@ -117,7 +143,8 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
                     r.Status,
                     isParent ? Vocabulary.Parent : Vocabulary.Child,
                     new RelatedPersonView(otherId, new UntrustedName(otherNames.GetValueOrDefault(otherId))),
-                    SupportOf(r.Id));
+                    SupportOf(r.Id),
+                    r.Order);
             })
             .ToList();
 
@@ -141,6 +168,11 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
 
         return projection.Project(actor, new PersonView(person.Id, person.Sex, person.LivingStatus, person.Version, names, factViews, relationshipViews, linked));
     }
+
+    private static DateView? ViewDate(IDated row) =>
+        row is { Date: { } date, SortDate: { } sortDate, DateQualifier: { } qualifier }
+            ? new DateView(date, sortDate, row.SortDateEnd, qualifier, row.Calendar)
+            : null;
 
     private async Task<Dictionary<Guid, string?>> FirstNamesAsync(Guid[] personIds, CancellationToken ct)
     {

@@ -46,6 +46,13 @@ public static class McpTestClient
         return result.StructuredContent!.Value;
     }
 
+    public static async Task AssertRefusedAsync(McpClient client, string tool, string argumentsJson, string code, CancellationToken ct)
+    {
+        CallToolResult refused = await CallJsonAsync(client, tool, argumentsJson, ct);
+        Assert.True(refused.IsError);
+        Assert.StartsWith(code, Text(refused));
+    }
+
     public static async Task<Guid> CreatePersonAsync(McpClient client, Guid treeId, string name, CancellationToken ct) =>
         (await CallOkAsync(client, "create_conclusion", $$$"""{"treeId": "{{{treeId}}}", "kind": "person", "person": {"nameAsWritten": "{{{name}}}"}}""", ct))
             .GetProperty("id").GetGuid();

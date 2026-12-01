@@ -1,6 +1,6 @@
 namespace Kapwa.Core.Model;
 
-public class Fact : TreeRecord
+public class Fact : TreeRecord, IDated
 {
     public required string Type { get; set; }
 

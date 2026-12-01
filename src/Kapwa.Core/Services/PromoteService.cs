@@ -12,14 +12,11 @@ public class PromoteService(KapwaDbContext db, TreeService trees, BatchExecutor 
     private const string SupportRef = "support";
 
     public async Task<PromoteClaimResult> PromoteClaimAsync(
-        Actor actor, Guid treeId, Guid claimId, Guid? targetId, string? relationshipType, string? note, string? idempotencyKey, CancellationToken ct)
+        Actor actor, Guid treeId, Guid claimId, Guid? targetId, string? relationshipType, string? note, Guid? placeId, string? idempotencyKey, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
 
-        if (await trees.GetAsync(actor, treeId, ct) is null)
-        {
-            throw new BatchRejectedException("tree_not_found", "No such tree.");
-        }
+        await trees.RequireAsync(actor, treeId, ct);
 
         Claim claim = await db.Claims.AsNoTracking().FirstOrDefaultAsync(c => c.Id == claimId, ct)
             ?? throw new BatchRejectedException("claim_not_found", "No such claim.");
@@ -43,6 +40,11 @@ public class PromoteService(KapwaDbContext db, TreeService trees, BatchExecutor 
         if (relationshipType is not null && targetId is not null)
         {
             throw new BatchRejectedException("invalid_argument", "A relationship type applies only when the promotion creates the relationship, not with a targetId.");
+        }
+
+        if (placeId is not null && (isRelationship || targetId is not null))
+        {
+            throw new BatchRejectedException("invalid_argument", "A place applies only when the promotion creates a fact, not to a relationship and not with a targetId.");
         }
 
         string kind = isRelationship ? Vocabulary.Relationship : Vocabulary.Fact;
@@ -76,7 +78,7 @@ public class PromoteService(KapwaDbContext db, TreeService trees, BatchExecutor 
             }
             else
             {
-                operations.Add(new CreateFactOperation(ConclusionRef, claim.Type, claim.Value, claim.DateAsWritten, claim.PlaceAsWritten));
+                operations.Add(new CreateFactOperation(ConclusionRef, claim.Type, claim.Value, claim.DateAsWritten, claim.PlaceAsWritten, claim.Date, placeId is { } place ? new RecordRef(place, null) : null));
                 foreach (ClaimParticipant participant in participants)
                 {
                     operations.Add(new CreateFactParticipantOperation(

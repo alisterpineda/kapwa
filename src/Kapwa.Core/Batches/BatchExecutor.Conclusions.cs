@@ -1,3 +1,4 @@
+using Kapwa.Core.Dates;
 using Kapwa.Core.Model;
 
 namespace Kapwa.Core.Batches;
@@ -19,19 +20,28 @@ public partial class BatchExecutor
                 CheckMember(person.LivingStatus, Vocabulary.LivingStatuses, "invalid_value", "The living status");
                 break;
             case CreatePersonNameOperation name:
-                CheckText(name.NameAsWritten, TextLimits.Short);
-                if (string.IsNullOrWhiteSpace(name.NameAsWritten))
-                {
-                    throw new BatchRejectedException("invalid_text", "A person needs a name as written.");
-                }
+                CheckRequiredText(name.NameAsWritten, TextLimits.Short, "A person needs a name as written.");
 
                 CheckNotNegative(name.Order, "The order");
+                CheckText(name.SortKey, TextLimits.Short);
+                break;
+            case CreateNamePartOperation part:
+                CheckMember(part.Type, Vocabulary.NamePartTypes, "invalid_value", "The name part type");
+                CheckRequiredText(part.Value, TextLimits.Short, "A name part needs a value.");
+
+                CheckNotNegative(part.Position, "The position");
+                break;
+            case CreatePlaceOperation place:
+                CheckRequiredText(place.Name, TextLimits.Short, "A place needs a name.");
+
                 break;
             case CreateFactOperation fact:
                 CheckMember(fact.Type, Vocabulary.FactTypes, "unknown_type", "The fact type");
                 CheckText(fact.Value, TextLimits.Long);
                 CheckText(fact.DateAsWritten, TextLimits.Short);
                 CheckText(fact.PlaceAsWritten, TextLimits.Short);
+                CheckDate(fact.Date);
+                CheckNotNegative(fact.Order, "The order");
                 break;
             case CreateFactParticipantOperation participant:
                 CheckMember(participant.Role, Vocabulary.Roles, "unknown_role", "The role");
@@ -41,6 +51,7 @@ public partial class BatchExecutor
                 CheckMember(relationship.Kind, Vocabulary.RelationshipKinds, "invalid_value", "The relationship kind");
                 CheckMember(relationship.RelationshipType, Vocabulary.RelationshipTypes, "invalid_value", "The relationship type");
                 CheckMember(relationship.Status, Vocabulary.RelationshipStatuses, "invalid_value", "The relationship status");
+                CheckNotNegative(relationship.Order, "The order");
                 break;
         }
     }
@@ -61,12 +72,32 @@ public partial class BatchExecutor
                 {
                     Guid personId = await ResolveAsync<Person>(create.Person, state, ct);
                     PersonName name = new() { TreeId = state.TreeId, CreatedAt = now, PersonId = personId, NameAsWritten = create.NameAsWritten, Order = create.Order };
+                    string searchText = TextNormalizer.Normalize(create.NameAsWritten);
+                    name.SearchText = searchText;
+                    name.SortKey = create.SortKey ?? searchText;
                     db.PersonNames.Add(name);
-                    return Created(PersonNameRecordType, name.Id, new { personId, nameAsWritten = name.NameAsWritten, order = name.Order });
+                    return Created(PersonNameRecordType, name.Id, new { personId, nameAsWritten = name.NameAsWritten, order = name.Order, sortKey = name.SortKey });
+                }
+
+            case CreateNamePartOperation create:
+                {
+                    Guid nameId = await ResolveAsync<PersonName>(create.PersonName, state, ct);
+                    NamePart part = new() { TreeId = state.TreeId, CreatedAt = now, PersonNameId = nameId, Position = create.Position, Type = create.Type, Value = create.Value };
+                    db.NameParts.Add(part);
+                    return Created(NamePartRecordType, part.Id, new { personNameId = nameId, position = part.Position, type = part.Type, value = part.Value });
+                }
+
+            case CreatePlaceOperation create:
+                {
+                    Guid? parentId = create.ParentPlace is { } parentReference ? await ResolveAsync<Place>(parentReference, state, ct) : null;
+                    Place place = new() { TreeId = state.TreeId, CreatedAt = now, Name = create.Name, ParentPlaceId = parentId, SearchText = TextNormalizer.Normalize(create.Name) };
+                    db.Places.Add(place);
+                    return Created(PlaceRecordType, place.Id, new { name = place.Name, parentPlaceId = place.ParentPlaceId });
                 }
 
             case CreateFactOperation create:
                 {
+                    Guid? placeId = create.Place is { } placeReference ? await ResolveAsync<Place>(placeReference, state, ct) : null;
                     Fact fact = new()
                     {
                         TreeId = state.TreeId,
@@ -75,9 +106,28 @@ public partial class BatchExecutor
                         Value = create.Value,
                         DateAsWritten = create.DateAsWritten,
                         PlaceAsWritten = create.PlaceAsWritten,
+                        PlaceId = placeId,
+                        Order = create.Order,
                     };
+                    SetDate(fact, create.Date);
                     db.Facts.Add(fact);
-                    return Created(FactRecordType, fact.Id, new { type = fact.Type, value = fact.Value, dateAsWritten = fact.DateAsWritten, placeAsWritten = fact.PlaceAsWritten });
+                    return Created(
+                        FactRecordType,
+                        fact.Id,
+                        new
+                        {
+                            type = fact.Type,
+                            value = fact.Value,
+                            dateAsWritten = fact.DateAsWritten,
+                            placeAsWritten = fact.PlaceAsWritten,
+                            placeId = fact.PlaceId,
+                            order = fact.Order,
+                            date = fact.Date,
+                            sortDate = fact.SortDate,
+                            sortDateEnd = fact.SortDateEnd,
+                            dateQualifier = fact.DateQualifier,
+                            calendar = fact.Calendar,
+                        });
                 }
 
             case CreateFactParticipantOperation create:
@@ -119,12 +169,13 @@ public partial class BatchExecutor
                         ToPersonId = toPersonId,
                         RelationshipType = create.RelationshipType,
                         Status = create.Status,
+                        Order = create.Order,
                     };
                     db.Relationships.Add(relationship);
                     return Created(
                         RelationshipRecordType,
                         relationship.Id,
-                        new { kind = relationship.Kind, fromPersonId, toPersonId, relationshipType = relationship.RelationshipType, status = relationship.Status });
+                        new { kind = relationship.Kind, fromPersonId, toPersonId, relationshipType = relationship.RelationshipType, status = relationship.Status, order = relationship.Order });
                 }
 
             default:

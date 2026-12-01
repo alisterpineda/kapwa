@@ -27,7 +27,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             new BatchRequest(
                 treeId,
                 [
-                    new CreateSourceOperation("s", $"Register {id}", null, """{"parish":"X"}"""),
+                    new CreateSourceOperation("s", $"Register {id}", "parish_register", """{"parish":"X"}"""),
                     new CreateCitationOperation(null, new RecordRef(null, "s"), null, "84", null, "461", "F", "113", null, null, null, null),
                 ]),
             ct);

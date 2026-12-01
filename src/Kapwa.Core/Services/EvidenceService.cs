@@ -3,16 +3,21 @@ using Kapwa.Core.Evidence;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
 
+using Microsoft.EntityFrameworkCore;
+
 namespace Kapwa.Core.Services;
 
-public class EvidenceService(BatchExecutor executor)
+public class EvidenceService(BatchExecutor executor, KapwaDbContext db, TreeService trees)
 {
     private const string SourceRef = "source";
     private const string CitationRef = "citation";
+    private const string RepositoryRef = "repository";
 
     public async Task<SourceBundleResult> AddSourceBundleAsync(Actor actor, Guid treeId, SourceBundle bundle, string? idempotencyKey, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
+
+        await trees.RequireAsync(actor, treeId, ct);
 
         if ((bundle.SourceId is null) == (bundle.Source is null))
         {
@@ -42,7 +47,28 @@ public class EvidenceService(BatchExecutor executor)
         RecordRef sourceReference;
         if (bundle.Source is { } source)
         {
-            operations.Add(new CreateSourceOperation(SourceRef, source.Title, source.TemplateKey, source.Fields?.GetRawText()));
+            RecordRef? repository = null;
+            if (source.RepositoryName is { } repositoryName)
+            {
+                BatchExecutor.CheckText(repositoryName, TextLimits.Short);
+                Guid? existingId = await db.Repositories.AsNoTracking()
+                    .Where(r => r.Name == repositoryName)
+                    .OrderBy(r => r.Id)
+                    .Select(r => (Guid?)r.Id)
+                    .FirstOrDefaultAsync(ct);
+                if (existingId is { } found)
+                {
+                    repository = new RecordRef(found, null);
+                }
+                else
+                {
+                    operations.Add(new CreateRepositoryOperation(RepositoryRef, repositoryName));
+                    repository = new RecordRef(null, RepositoryRef);
+                }
+            }
+
+            RecordRef? derivedFrom = source.DerivedFromSourceId is { } derivedFromId ? new RecordRef(derivedFromId, null) : null;
+            operations.Add(new CreateSourceOperation(SourceRef, source.Title, source.TemplateKey, source.Fields?.GetRawText(), repository, derivedFrom));
             sourceReference = new RecordRef(null, SourceRef);
         }
         else
@@ -68,7 +94,7 @@ public class EvidenceService(BatchExecutor executor)
             string claimRef = ClaimRef(index);
             operations.Add(new CreateClaimOperation(
                 claimRef, citationReference, index, claim.Type, claim.Value, claim.DateAsWritten, claim.PlaceAsWritten,
-                claim.Informant, claim.Quality ?? Vocabulary.Undetermined));
+                claim.Informant, claim.Quality ?? Vocabulary.Undetermined, claim.Date));
             foreach (NewClaimParticipant participant in claim.Participants)
             {
                 operations.Add(new CreateClaimParticipantOperation(

@@ -1,6 +1,8 @@
 using System.Text.Json;
 
+using Kapwa.Core.Dates;
 using Kapwa.Core.Model;
+using Kapwa.Core.Templates;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -39,13 +41,47 @@ public partial class BatchExecutor
         [typeof(MediaItem)] = MediaRecordType,
     };
 
-    private static void CheckText(string? value, int max)
+    internal static void CheckText(string? value, int max)
     {
         if (value is not null && (value.Length > max || value.Contains('\0')))
         {
             throw new BatchRejectedException(
                 "invalid_text",
                 $"Text holds at most {max} characters and no NUL character.");
+        }
+    }
+
+    private static ParsedDate? CheckDate(string? date)
+    {
+        if (date is null)
+        {
+            return null;
+        }
+
+        if (date.Length > TextLimits.Short || !DateParser.TryParse(date, out ParsedDate parsed))
+        {
+            throw new BatchRejectedException("invalid_date", $"The date must be {DateParser.Grammar}.");
+        }
+
+        return parsed;
+    }
+
+    private static void SetDate(IDated row, string? date)
+    {
+        ParsedDate? parsed = CheckDate(date);
+        row.Date = date;
+        row.SortDate = parsed?.SortDate;
+        row.SortDateEnd = parsed?.SortDateEnd;
+        row.DateQualifier = parsed?.Qualifier;
+        row.Calendar = Vocabulary.Gregorian;
+    }
+
+    internal static void CheckRequiredText(string? value, int max, string message)
+    {
+        CheckText(value, max);
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw new BatchRejectedException("invalid_text", message);
         }
     }
 
@@ -105,6 +141,47 @@ public partial class BatchExecutor
         }
     }
 
+    // Checks the fields against the template the key names and returns that template, or null when there is no key.
+    private static SourceTemplate? CheckTemplate(string? templateKey, string? fields, string level)
+    {
+        if (templateKey is null)
+        {
+            if (fields is not null)
+            {
+                throw new BatchRejectedException("invalid_fields", "Fields need a templateKey.");
+            }
+
+            return null;
+        }
+
+        SourceTemplate? template = SourceTemplates.Find(templateKey);
+        if (template is null || template.Level != level)
+        {
+            throw new BatchRejectedException("unknown_template", $"The {level} template key must be one of: {string.Join(", ", SourceTemplates.All.Where(t => t.Level == level).Select(t => t.Key))}.");
+        }
+
+        if (fields is null)
+        {
+            return template;
+        }
+
+        using JsonDocument document = JsonDocument.Parse(fields);
+        foreach (JsonProperty property in document.RootElement.EnumerateObject())
+        {
+            if (!template.Fields.Contains(property.Name))
+            {
+                throw new BatchRejectedException("invalid_fields", $"The template {template.Key} does not define the field {property.Name}.");
+            }
+
+            if (property.Value.ValueKind != JsonValueKind.String)
+            {
+                throw new BatchRejectedException("invalid_fields", $"The field {property.Name} must be a string.");
+            }
+        }
+
+        return template;
+    }
+
     private static void CheckMember(string value, IReadOnlyList<string> terms, string code, string what)
     {
         if (!terms.Contains(value))
@@ -125,15 +202,16 @@ public partial class BatchExecutor
     {
         switch (operation)
         {
+            case CreateRepositoryOperation repository:
+                CheckRequiredText(repository.Name, TextLimits.Short, "A repository needs a name.");
+
+                break;
             case CreateSourceOperation source:
-                CheckText(source.Title, TextLimits.Short);
-                if (string.IsNullOrWhiteSpace(source.Title))
-                {
-                    throw new BatchRejectedException("invalid_text", "A source needs a title.");
-                }
+                CheckRequiredText(source.Title, TextLimits.Short, "A source needs a title.");
 
                 CheckText(source.TemplateKey, TextLimits.Short);
                 CheckFields(source.Fields);
+                CheckTemplate(source.TemplateKey, source.Fields, SourceTemplates.SourceLevel);
                 break;
             case CreateCitationOperation citation:
                 foreach (string? text in new[] { citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.TemplateKey })
@@ -142,6 +220,7 @@ public partial class BatchExecutor
                 }
 
                 CheckFields(citation.Fields);
+                CheckTemplate(citation.TemplateKey, citation.Fields, SourceTemplates.CitationLevel);
                 if (citation.FolioSide is not null)
                 {
                     CheckMember(citation.FolioSide, Vocabulary.FolioSides, "invalid_value", "The folio side");
@@ -165,6 +244,7 @@ public partial class BatchExecutor
                 CheckText(claim.Informant, TextLimits.Long);
                 CheckText(claim.DateAsWritten, TextLimits.Short);
                 CheckText(claim.PlaceAsWritten, TextLimits.Short);
+                CheckDate(claim.Date);
                 break;
             case CreateClaimParticipantOperation participant:
                 CheckMember(participant.Role, Vocabulary.Roles, "unknown_role", "The role");
@@ -206,11 +286,21 @@ public partial class BatchExecutor
         DateTimeOffset now = clock.GetUtcNow();
         switch (operation)
         {
+            case CreateRepositoryOperation create:
+                {
+                    Repository repository = new() { TreeId = state.TreeId, CreatedAt = now, Name = create.Name, SearchText = TextNormalizer.Normalize(create.Name) };
+                    db.Repositories.Add(repository);
+                    return Created(RepositoryRecordType, repository.Id, new { name = repository.Name });
+                }
+
             case CreateSourceOperation create:
                 {
-                    Source source = new() { TreeId = state.TreeId, CreatedAt = now, Title = create.Title, TemplateKey = create.TemplateKey, Fields = create.Fields };
+                    Guid? repositoryId = create.Repository is { } repositoryReference ? await ResolveAsync<Repository>(repositoryReference, state, ct) : null;
+                    Guid? derivedFromId = create.DerivedFrom is { } derivedFromReference ? await ResolveAsync<Source>(derivedFromReference, state, ct) : null;
+                    int? templateVersion = CheckTemplate(create.TemplateKey, create.Fields, SourceTemplates.SourceLevel)?.Version;
+                    Source source = new() { TreeId = state.TreeId, CreatedAt = now, Title = create.Title, TemplateKey = create.TemplateKey, Fields = create.Fields, TemplateVersion = templateVersion, RepositoryId = repositoryId, DerivedFromSourceId = derivedFromId, SearchText = TextNormalizer.Normalize(create.Title) };
                     db.Sources.Add(source);
-                    return Created(SourceRecordType, source.Id, new { title = source.Title, templateKey = source.TemplateKey, fields = source.Fields });
+                    return Created(SourceRecordType, source.Id, new { title = source.Title, templateKey = source.TemplateKey, templateVersion = source.TemplateVersion, fields = source.Fields, repositoryId = source.RepositoryId, derivedFromSourceId = source.DerivedFromSourceId });
                 }
 
             case CreateCitationOperation create:
@@ -224,6 +314,7 @@ public partial class BatchExecutor
                         throw CitationExists();
                     }
 
+                    int? templateVersion = CheckTemplate(create.TemplateKey, create.Fields, SourceTemplates.CitationLevel)?.Version;
                     Citation citation = new()
                     {
                         TreeId = state.TreeId,
@@ -238,6 +329,7 @@ public partial class BatchExecutor
                         Url = create.Url,
                         AccessDate = create.AccessDate,
                         TemplateKey = create.TemplateKey,
+                        TemplateVersion = templateVersion,
                         Fields = create.Fields,
                     };
                     db.Citations.Add(citation);
@@ -256,6 +348,7 @@ public partial class BatchExecutor
                             url = citation.Url,
                             accessDate = citation.AccessDate,
                             templateKey = citation.TemplateKey,
+                            templateVersion = citation.TemplateVersion,
                             fields = citation.Fields,
                         });
                 }
@@ -284,6 +377,7 @@ public partial class BatchExecutor
                         Informant = create.Informant,
                         Quality = create.Quality,
                     };
+                    SetDate(claim, create.Date);
                     db.Claims.Add(claim);
                     return Created(
                         ClaimRecordType,
@@ -298,6 +392,11 @@ public partial class BatchExecutor
                             placeAsWritten = claim.PlaceAsWritten,
                             informant = claim.Informant,
                             quality = claim.Quality,
+                            date = claim.Date,
+                            sortDate = claim.SortDate,
+                            sortDateEnd = claim.SortDateEnd,
+                            dateQualifier = claim.DateQualifier,
+                            calendar = claim.Calendar,
                         });
                 }
 

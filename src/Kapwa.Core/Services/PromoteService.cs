@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
@@ -18,6 +20,13 @@ public class PromoteService(KapwaDbContext db, TreeService trees, BatchExecutor 
 
         await trees.RequireAsync(actor, treeId, ct);
 
+        string fingerprint = JsonSerializer.Serialize(new { treeId, claimId, targetId, relationshipType, placeId, note });
+        if (await executor.FindReplayAsync(actor, idempotencyKey, fingerprint, ct) is { } stored)
+        {
+            Claim? replayed = await db.Claims.AsNoTracking().FirstOrDefaultAsync(c => c.Id == claimId, ct);
+            return Created(stored, replayed is not null && IsRelationshipClaim(replayed) ? Vocabulary.Relationship : Vocabulary.Fact, targetId);
+        }
+
         Claim claim = await db.Claims.AsNoTracking().FirstOrDefaultAsync(c => c.Id == claimId, ct)
             ?? throw new BatchRejectedException("claim_not_found", "No such claim.");
         List<ClaimParticipant> participants = await db.ClaimParticipants.AsNoTracking()
@@ -33,7 +42,7 @@ public class PromoteService(KapwaDbContext db, TreeService trees, BatchExecutor 
         }
 
         bool isCouple = claim.Type == Vocabulary.Couple;
-        bool isRelationship = claim.Type == Vocabulary.ParentChild || isCouple;
+        bool isRelationship = IsRelationshipClaim(claim);
         if (relationshipType is not null && !isRelationship)
         {
             throw new BatchRejectedException("invalid_argument", "A relationship type applies only to a parent_child or couple claim.");
@@ -55,6 +64,19 @@ public class PromoteService(KapwaDbContext db, TreeService trees, BatchExecutor 
         }
 
         string kind = isRelationship ? Vocabulary.Relationship : Vocabulary.Fact;
+        if (targetId is null)
+        {
+            // The claim already supports a conclusion: return the earliest one instead of making another.
+            SupportLink? supported = await db.SupportLinks.AsNoTracking()
+                .Where(s => s.ClaimId == claimId && s.Stance == Vocabulary.Supports && s.TargetType == kind)
+                .OrderBy(s => s.Id)
+                .FirstOrDefaultAsync(ct);
+            if (supported is not null)
+            {
+                return new PromoteClaimResult(null, kind, supported.TargetId, supported.Id, false);
+            }
+        }
+
         List<BatchOperation> operations = [];
         RecordRef conclusion;
         if (targetId is { } existing)
@@ -107,8 +129,14 @@ public class PromoteService(KapwaDbContext db, TreeService trees, BatchExecutor 
 
         operations.Add(new CreateSupportLinkOperation(SupportRef, new RecordRef(claimId, null), kind, conclusion, Vocabulary.Supports, note));
 
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(treeId, operations, idempotencyKey), ct);
+        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(treeId, operations, idempotencyKey, fingerprint), ct);
+        return Created(batch, kind, targetId);
+    }
 
+    private static bool IsRelationshipClaim(Claim claim) => claim.Type == Vocabulary.ParentChild || claim.Type == Vocabulary.Couple;
+
+    private static PromoteClaimResult Created(BatchResult batch, string kind, Guid? targetId)
+    {
         Guid IdOf(string reference) => batch.Results.First(r => r.Ref == reference).RecordId;
         return new PromoteClaimResult(batch.BatchId, kind, targetId ?? IdOf(ConclusionRef), IdOf(SupportRef), targetId is null);
     }

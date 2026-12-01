@@ -26,8 +26,7 @@ public partial class BatchExecutor
                 break;
             case CreateExternalIdOperation externalId:
                 CheckMember(externalId.RecordType, [PersonRecordType, CitationRecordType], "invalid_value", "The external ID's record type");
-                CheckMember(externalId.System, Vocabulary.ExternalIdSystems, "invalid_value", "The external ID system");
-                CheckRequiredText(externalId.Value, TextLimits.Short, "An external ID needs a value.");
+                CheckExternalId(externalId.System, externalId.Value);
                 break;
         }
     }
@@ -178,6 +177,22 @@ public partial class BatchExecutor
             ?? throw new BatchRejectedException(
                 "participant_not_linked",
                 $"The record-person {recordPersonId} has no asserted identity link.");
+    }
+
+    // The live asserted identity link of each of the record-persons that has one.
+    internal static async Task<Dictionary<Guid, IdentityLink>> AssertedLinksAsync(KapwaDbContext db, IReadOnlyCollection<Guid> recordPersonIds, CancellationToken ct) =>
+        (await db.IdentityLinks.AsNoTracking()
+            .Where(l => recordPersonIds.Contains(l.RecordPersonId) && l.Status == Vocabulary.Asserted)
+            .OrderBy(l => l.Id)
+            .ToListAsync(ct))
+            .GroupBy(l => l.RecordPersonId)
+            .ToDictionary(g => g.Key, g => g.First());
+
+    // An external ID's system and value, checked as the operation that creates it checks them.
+    internal static void CheckExternalId(string system, string? value)
+    {
+        CheckMember(system, Vocabulary.ExternalIdSystems, "invalid_value", "The external ID system");
+        CheckRequiredText(value, TextLimits.Short, "An external ID needs a value.");
     }
 
     private static BatchRejectedException AlreadyLinked() =>

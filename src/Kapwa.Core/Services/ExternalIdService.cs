@@ -24,9 +24,7 @@ public class ExternalIdService(KapwaDbContext db, TreeService trees, BatchExecut
         }
 
         // The lookup below uses the external ID, so it is checked first as the batch would check it.
-        BatchExecutor.CheckMember(externalId.System, Vocabulary.ExternalIdSystems, "invalid_value", "The external ID system");
-
-        BatchExecutor.CheckRequiredText(externalId.Value, TextLimits.Short, "An external ID needs a value.");
+        BatchExecutor.CheckExternalId(externalId.System, externalId.Value);
 
         string fingerprint = JsonSerializer.Serialize(new { treeId, externalId, person });
         if (await executor.FindReplayAsync(actor, idempotencyKey, fingerprint, ct) is { } stored)

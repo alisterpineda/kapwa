@@ -155,4 +155,81 @@ public class McpPromoteTests(PostgresFixture postgres)
         await AssertRefusedAsync(client, $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{Guid.NewGuid()}}}"}""", "claim_not_found", ct);
         await AssertRefusedAsync(client, $$$"""{"treeId": "{{{Guid.NewGuid()}}}", "claimId": "{{{baptismClaim}}}"}""", "tree_not_found", ct);
     }
+
+    private static async Task<(JsonElement Bundle, Guid Claim)> LoadLinkedBaptismAsync(McpClient client, Guid treeId, string film, CancellationToken ct)
+    {
+        JsonElement bundle = await McpTestClient.CallOkAsync(
+            client,
+            "add_source_bundle",
+            $$$"""
+            {
+              "treeId": "{{{treeId}}}",
+              "source": {"title": "Register {{{film}}}"},
+              "citation": {"film": "{{{film}}}", "imageNumber": "1", "entryNumber": "1"},
+              "recordPersons": [{"ref": "kid"}],
+              "claims": [{"type": "baptism", "participants": [{"recordPerson": "kid", "role": "child", "principal": true}]}]
+            }
+            """,
+            ct);
+        Guid person = await McpTestClient.CreatePersonAsync(client, treeId, "Ana " + film, ct);
+        await McpTestClient.LinkAsync(client, treeId, RecordPersons(bundle)["kid"], person, ct);
+        return (bundle, bundle.GetProperty("claimIds")[0].GetGuid());
+    }
+
+    [Fact]
+    public async Task Promoting_a_claim_again_returns_the_conclusion_it_already_supports()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
+        (_, Guid claim) = await LoadLinkedBaptismAsync(client, treeId, "F1", ct);
+
+        string call = $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{claim}}}"}""";
+        JsonElement first = await McpTestClient.CallOkAsync(client, "promote_claim", call, ct);
+        Assert.True(first.GetProperty("created").GetBoolean());
+        long audit = await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" """, ct);
+
+        JsonElement again = await McpTestClient.CallOkAsync(client, "promote_claim", call, ct);
+        Assert.False(again.GetProperty("created").GetBoolean());
+        Assert.False(again.TryGetProperty("batchId", out JsonElement batchId) && batchId.ValueKind != JsonValueKind.Null);
+        Assert.Equal(first.GetProperty("conclusionId").GetGuid(), again.GetProperty("conclusionId").GetGuid());
+        Assert.Equal(first.GetProperty("supportLinkId").GetGuid(), again.GetProperty("supportLinkId").GetGuid());
+        Assert.Equal("fact", again.GetProperty("conclusionKind").GetString());
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Facts" """, ct));
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "SupportLinks" """, ct));
+        Assert.Equal(audit, await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" """, ct));
+
+        await AssertRefusedAsync(
+            client, $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{claim}}}", "targetId": "{{{first.GetProperty("conclusionId").GetGuid()}}}"}""", "support_exists", ct);
+        await AssertRefusedAsync(client, $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{claim}}}", "relationshipType": "birth"}""", "invalid_argument", ct);
+    }
+
+    [Fact]
+    public async Task A_promotion_replayed_by_key_returns_its_first_response()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
+        (_, Guid claim) = await LoadLinkedBaptismAsync(client, treeId, "F2", ct);
+
+        string call = $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{claim}}}", "note": "n", "idempotencyKey": "k1"}""";
+        JsonElement first = await McpTestClient.CallOkAsync(client, "promote_claim", call, ct);
+        JsonElement replay = await McpTestClient.CallOkAsync(client, "promote_claim", call, ct);
+
+        Assert.True(replay.GetProperty("created").GetBoolean());
+        Assert.NotEqual(JsonValueKind.Null, first.GetProperty("batchId").ValueKind);
+        Assert.Equal(first.GetProperty("batchId").GetGuid(), replay.GetProperty("batchId").GetGuid());
+        Assert.Equal(first.GetProperty("conclusionId").GetGuid(), replay.GetProperty("conclusionId").GetGuid());
+        Assert.Equal(first.GetProperty("supportLinkId").GetGuid(), replay.GetProperty("supportLinkId").GetGuid());
+
+        await AssertRefusedAsync(
+            client, $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{claim}}}", "note": "other", "idempotencyKey": "k1"}""", "idempotency_conflict", ct);
+    }
 }

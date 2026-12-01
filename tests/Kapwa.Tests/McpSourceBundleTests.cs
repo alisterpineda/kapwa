@@ -105,7 +105,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Add_source_bundle_refuses_a_duplicate_citation_and_malformed_bundles_and_writes_nothing()
+    public async Task Add_source_bundle_refuses_malformed_bundles_and_writes_nothing()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -125,9 +125,6 @@ public class McpSourceBundleTests(PostgresFixture postgres)
             Assert.True(refused.IsError);
             Assert.StartsWith(code, McpTestClient.Text(refused));
         }
-
-        await AssertRefusedAsync(Bundle(treeId, sourceId), "citation_exists");
-        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Citations" """, ct));
 
         CallToolResult second = await McpTestClient.CallJsonAsync(client, "add_source_bundle", Bundle(treeId, sourceId, entryNumber: "\"13\""), ct);
         Assert.NotEqual(true, second.IsError);

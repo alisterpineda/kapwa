@@ -115,4 +115,56 @@ public class McpLinkTests(PostgresFixture postgres)
 
         Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "IdentityLinks" """, ct));
     }
+
+    [Fact]
+    public async Task Linking_the_same_pair_again_writes_nothing_and_a_different_person_is_still_refused()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
+        Dictionary<string, Guid> rp = await LoadBundleAsync(client, treeId, "r1,r2,r3,r4", "F1", ct);
+        Guid p1 = await McpTestClient.CreatePersonAsync(client, treeId, "P1", ct);
+        Guid p2 = await McpTestClient.CreatePersonAsync(client, treeId, "P2", ct);
+        Guid p3 = await McpTestClient.CreatePersonAsync(client, treeId, "P3", ct);
+        Guid p4 = await McpTestClient.CreatePersonAsync(client, treeId, "P4", ct);
+
+        string Link(string name, Guid person) => $$$"""{"recordPersonId": "{{{rp[name]}}}", "personId": "{{{person}}}", "confidence": "high"}""";
+        Task<CallToolResult> CallAsync(params string[] links) =>
+            McpTestClient.CallJsonAsync(client, "link_record_persons", $$$"""{"treeId": "{{{treeId}}}", "links": [{{{string.Join(",", links)}}}]}""", ct);
+
+        CallToolResult initial = await CallAsync(Link("r1", p1), Link("r2", p2));
+        Assert.NotEqual(true, initial.IsError);
+        List<Guid> initialIds = initial.StructuredContent!.Value.GetProperty("linkIds").EnumerateArray().Select(e => e.GetGuid()).ToList();
+
+        long links = await testDb.CountAsync("""SELECT count(*) FROM "IdentityLinks" """, ct);
+        long audit = await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" """, ct);
+
+        CallToolResult mixed = await CallAsync(Link("r1", p1), Link("r3", p3));
+        Assert.NotEqual(true, mixed.IsError);
+        List<Guid> mixedIds = mixed.StructuredContent!.Value.GetProperty("linkIds").EnumerateArray().Select(e => e.GetGuid()).ToList();
+        Assert.Equal(2, mixedIds.Count);
+        Assert.Equal(initialIds[0], mixedIds[0]);
+        Assert.NotEqual(initialIds[0], mixedIds[1]);
+        Assert.Equal(links + 1, await testDb.CountAsync("""SELECT count(*) FROM "IdentityLinks" """, ct));
+        Assert.Equal(audit + 1, await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" """, ct));
+
+        links++;
+        audit++;
+        CallToolResult same = await CallAsync(Link("r1", p1));
+        Assert.NotEqual(true, same.IsError);
+        Assert.False(same.StructuredContent!.Value.TryGetProperty("batchId", out JsonElement batchId) && batchId.ValueKind != JsonValueKind.Null);
+        Assert.Equal(initialIds[0], same.StructuredContent!.Value.GetProperty("linkIds")[0].GetGuid());
+        Assert.Equal(links, await testDb.CountAsync("""SELECT count(*) FROM "IdentityLinks" """, ct));
+        Assert.Equal(audit, await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" """, ct));
+
+        CallToolResult refused = await CallAsync(Link("r1", p2), Link("r4", p4));
+        Assert.True(refused.IsError);
+        Assert.StartsWith("already_linked", McpTestClient.Text(refused));
+        Assert.Equal(0, await testDb.CountAsync($"""SELECT count(*) FROM "IdentityLinks" WHERE "RecordPersonId" = '{rp["r4"]}' """, ct));
+        Assert.Equal(links, await testDb.CountAsync("""SELECT count(*) FROM "IdentityLinks" """, ct));
+    }
 }

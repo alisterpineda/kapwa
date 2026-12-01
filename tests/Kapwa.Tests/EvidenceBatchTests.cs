@@ -171,6 +171,143 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             "invalid_ref");
     }
 
+    [Fact]
+    public async Task Update_operations_raise_the_version_and_audit_the_values_before_and_after()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
+        string id = Guid.NewGuid().ToString("N");
+        (Actor actor, Guid treeId) = await NewTreeAsync(scope, id, ct);
+
+        static RecordRef Ref(string name) => new(null, name);
+        static RecordRef Id(Guid value) => new(value, null);
+
+        BatchResult created = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                treeId,
+                [
+                    new CreateSourceOperation("s", $"Register {id}", null, null),
+                    new CreateCitationOperation("c1", Ref("s"), null, "84", null, "1", "F", "1", null, null, null, null),
+                    new CreateCitationOperation("c2", Ref("s"), null, null, null, "2", "F", "1", null, null, null, null),
+                    new CreateRecordPersonOperation("kid", Ref("c1"), 0, "Ana"),
+                    new CreateClaimOperation("claim", Ref("c1"), 0, "baptism", "old value", null, null, null, "primary", "1917"),
+                    new CreateClaimParticipantOperation("part", Ref("claim"), Ref("kid"), "child", null, true),
+                    new CreateClaimOperation("used", Ref("c1"), 1, "baptism", "used value", null, null, null, "primary"),
+                    new CreateClaimParticipantOperation("usedPart", Ref("used"), Ref("kid"), "child", null, true),
+                ]),
+            ct);
+        Guid Made(string name) => created.Results.Single(r => r.Ref == name).RecordId;
+        Guid sourceId = Made("s");
+        Guid citationId = Made("c1");
+        Guid secondCitationId = Made("c2");
+        Guid kidId = Made("kid");
+        Guid claimId = Made("claim");
+        Guid participantId = Made("part");
+        Guid usedId = Made("used");
+        Guid usedParticipantId = Made("usedPart");
+
+        string newTitle = $"Registro Nuevo Ñandú {id}";
+        BatchResult updated = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                treeId,
+                [
+                    new UpdateSourceOperation(null, Id(sourceId), newTitle, null, null),
+                    new UpdateCitationOperation(null, Id(citationId), null, "85", null, "1", "F", "1", null, null, null, null),
+                    new UpdateRecordPersonOperation(null, Id(kidId), "Ana Maria"),
+                    new UpdateClaimOperation(null, Id(claimId), "baptism", "old value", null, null, null, "primary", "abt 1918"),
+                    new UpdateClaimParticipantOperation(null, Id(participantId), Id(kidId), "child", "hijo", true),
+                ]),
+            ct);
+
+        Guid[] updatedIds = [sourceId, citationId, kidId, claimId, participantId];
+        Assert.Equal(updatedIds, updated.Results.Select(r => r.RecordId));
+        Assert.All(updated.Results, r => Assert.Equal(2, r.Version));
+
+        await using (KapwaDbContext read = postgres.CreateDbContext())
+        {
+            read.CurrentTreeId = treeId;
+            Source source = await read.Sources.SingleAsync(ct);
+            Assert.Equal((2, newTitle, TextNormalizer.Normalize(newTitle)), (source.Version, source.Title, source.SearchText));
+            Assert.Equal((2, "85"), ((await read.Citations.SingleAsync(c => c.Id == citationId, ct)) is { } c ? (c.Version, c.Folio) : default));
+            Assert.Equal((2, "Ana Maria"), ((await read.RecordPersons.SingleAsync(ct)) is { } p ? (p.Version, p.NameAsWritten) : default));
+            Claim claim = await read.Claims.SingleAsync(c => c.Id == claimId, ct);
+            Assert.Equal((2, "abt 1918", new DateOnly(1918, 1, 1), Vocabulary.About), (claim.Version, claim.Date, claim.SortDate, claim.DateQualifier));
+            ClaimParticipant participant = await read.ClaimParticipants.SingleAsync(p => p.Id == participantId, ct);
+            Assert.Equal((2, "hijo"), (participant.Version, participant.RoleAsWritten));
+
+            List<AuditEntry> audit = await read.AuditEntries.Where(a => a.BatchId == updated.BatchId).OrderBy(a => a.Sequence).ToListAsync(ct);
+            Assert.Equal(updatedIds, audit.Select(a => a.RecordId));
+            Assert.Equal(["source", "citation", "record_person", "claim", "claim_participant"], audit.Select(a => a.RecordType));
+            Assert.All(audit, a =>
+            {
+                Assert.Equal(AuditOperationType.Update, a.OperationType);
+                Assert.Equal(2, a.VersionAfter);
+            });
+
+            Assert.Contains($"Register {id}", audit[0].Before);
+            Assert.Contains("Ñandú", audit[0].After);
+            Assert.Contains("\"84\"", audit[1].Before);
+            Assert.Contains("\"85\"", audit[1].After);
+            Assert.Contains("\"Ana\"", audit[2].Before);
+            Assert.Contains("Ana Maria", audit[2].After);
+            Assert.Contains("1917", audit[3].Before);
+            Assert.Contains("abt 1918", audit[3].After);
+            Assert.Contains("1918-01-01", audit[3].After);
+            Assert.Contains("about", audit[3].After);
+            Assert.DoesNotContain("hijo", audit[4].Before);
+            Assert.Contains("hijo", audit[4].After);
+        }
+
+        // A claim with a live support link keeps its type and its participants' record-person, role and principal flag.
+        BatchResult conclusions = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                treeId,
+                [
+                    new CreatePersonOperation("ana", "female", "unknown"),
+                    new CreateFactOperation("fact", "baptism", null, null, null),
+                    new CreateFactParticipantOperation(null, Ref("fact"), Ref("ana"), "child", null, true),
+                    new CreateIdentityLinkOperation(null, Id(kidId), Ref("ana"), "high", null),
+                    new CreateSupportLinkOperation(null, Id(usedId), "fact", Ref("fact"), "supports", null),
+                ]),
+            ct);
+        Assert.Equal("support_link", conclusions.Results[^1].RecordType);
+
+        Task Refuse(string code, params BatchOperation[] operations) =>
+            BatchAssert.RejectedAsync(executor, actor, treeId, operations, code, ct);
+
+        await Refuse("claim_in_use", new UpdateClaimOperation(null, Id(usedId), "birth", "used value", null, null, null, "primary"));
+        await Refuse("claim_in_use", new UpdateClaimParticipantOperation(null, Id(usedParticipantId), Id(kidId), "parent", null, true));
+        await Refuse("claim_in_use", new UpdateClaimParticipantOperation(null, Id(usedParticipantId), Id(kidId), "child", null, false));
+        await Refuse("invalid_date", new UpdateClaimOperation(null, Id(claimId), "baptism", "old value", null, null, null, "primary", "someday"));
+
+        BatchResult value = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(treeId, [new UpdateClaimOperation(null, Id(usedId), "baptism", "changed value", null, null, null, "secondary")]),
+            ct);
+        Assert.Equal(2, Assert.Single(value.Results).Version);
+
+        // An update whose values equal the row's is still applied.
+        BatchResult same = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(treeId, [new UpdateRecordPersonOperation(null, Id(kidId), "Ana Maria")]),
+            ct);
+        Assert.Equal(3, Assert.Single(same.Results).Version);
+
+        await Refuse("citation_exists", new UpdateCitationOperation(null, Id(secondCitationId), null, null, null, "1", "F", "1", null, null, null, null));
+
+        await using KapwaDbContext after = postgres.CreateDbContext();
+        after.CurrentTreeId = treeId;
+        Assert.Equal(2, (await after.Claims.SingleAsync(c => c.Id == usedId, ct)).Version);
+        Assert.Equal("baptism", (await after.Claims.SingleAsync(c => c.Id == usedId, ct)).Type);
+        Assert.Equal(1, (await after.ClaimParticipants.SingleAsync(p => p.Id == usedParticipantId, ct)).Version);
+        Assert.Equal(1, (await after.Citations.SingleAsync(c => c.Id == secondCitationId, ct)).Version);
+    }
+
     private async Task<(Actor Actor, Guid TreeId)> NewTreeAsync(AsyncServiceScope scope, string id, CancellationToken ct)
     {
         UserService users = scope.ServiceProvider.GetRequiredService<UserService>();

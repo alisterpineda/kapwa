@@ -10,6 +10,11 @@ public sealed record BatchRequest(Guid? TreeId, IReadOnlyList<BatchOperation> Op
 [JsonDerivedType(typeof(CreateRepositoryOperation), "repository.create")]
 [JsonDerivedType(typeof(CreateSourceOperation), "source.create")]
 [JsonDerivedType(typeof(CreateCitationOperation), "citation.create")]
+[JsonDerivedType(typeof(UpdateSourceOperation), "source.update")]
+[JsonDerivedType(typeof(UpdateCitationOperation), "citation.update")]
+[JsonDerivedType(typeof(UpdateRecordPersonOperation), "record_person.update")]
+[JsonDerivedType(typeof(UpdateClaimOperation), "claim.update")]
+[JsonDerivedType(typeof(UpdateClaimParticipantOperation), "claim_participant.update")]
 [JsonDerivedType(typeof(CreateRecordPersonOperation), "record_person.create")]
 [JsonDerivedType(typeof(CreateClaimOperation), "claim.create")]
 [JsonDerivedType(typeof(CreateClaimParticipantOperation), "claim_participant.create")]
@@ -43,7 +48,7 @@ public sealed record CreateSourceOperation(string? Ref, string Title, string? Te
     internal override IReadOnlyList<RecordRef> References => [.. Repository is { } repository ? [repository] : Array.Empty<RecordRef>(), .. DerivedFrom is { } derivedFrom ? [derivedFrom] : Array.Empty<RecordRef>()];
 }
 
-public sealed record CreateCitationOperation(string? Ref, RecordRef Source, string? Book, string? Folio, string? FolioSide, string? EntryNumber, string? Film, string? ImageNumber, string? Url, DateOnly? AccessDate, string? TemplateKey, string? Fields) : BatchOperation(Ref)
+public sealed record CreateCitationOperation(string? Ref, RecordRef Source, string? Book, string? Folio, string? FolioSide, string? EntryNumber, string? Film, string? ImageNumber, string? Url, DateOnly? AccessDate, string? TemplateKey, string? Fields, bool HasExternalId = false) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Source];
 }
@@ -61,6 +66,31 @@ public sealed record CreateClaimOperation(string? Ref, RecordRef Citation, int P
 public sealed record CreateClaimParticipantOperation(string? Ref, RecordRef Claim, RecordRef RecordPerson, string Role, string? RoleAsWritten, bool IsPrincipal, int Position = 0) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Claim, RecordPerson];
+}
+
+public sealed record UpdateSourceOperation(string? Ref, RecordRef Source, string Title, string? TemplateKey, string? Fields, RecordRef? Repository = null, RecordRef? DerivedFrom = null) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [Source, .. Repository is { } repository ? [repository] : Array.Empty<RecordRef>(), .. DerivedFrom is { } derivedFrom ? [derivedFrom] : Array.Empty<RecordRef>()];
+}
+
+public sealed record UpdateCitationOperation(string? Ref, RecordRef Citation, string? Book, string? Folio, string? FolioSide, string? EntryNumber, string? Film, string? ImageNumber, string? Url, DateOnly? AccessDate, string? TemplateKey, string? Fields, bool HasExternalId = false) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [Citation];
+}
+
+public sealed record UpdateRecordPersonOperation(string? Ref, RecordRef RecordPerson, string? NameAsWritten) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [RecordPerson];
+}
+
+public sealed record UpdateClaimOperation(string? Ref, RecordRef Claim, string Type, string? Value, string? DateAsWritten, string? PlaceAsWritten, string? Informant, string Quality, string? Date = null) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [Claim];
+}
+
+public sealed record UpdateClaimParticipantOperation(string? Ref, RecordRef Participant, RecordRef RecordPerson, string Role, string? RoleAsWritten, bool IsPrincipal) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [Participant, RecordPerson];
 }
 
 public sealed record CreatePersonOperation(string? Ref, string Sex, string LivingStatus) : BatchOperation(Ref);

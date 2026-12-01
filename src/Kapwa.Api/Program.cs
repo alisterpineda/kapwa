@@ -16,7 +16,13 @@ if (string.IsNullOrWhiteSpace(connectionString))
     throw new InvalidOperationException("Missing configuration value 'ConnectionStrings:Kapwa'.");
 }
 
-builder.Services.AddKapwaCore(connectionString);
+string? mediaPath = builder.Configuration["Media:Path"];
+if (string.IsNullOrWhiteSpace(mediaPath))
+{
+    throw new InvalidOperationException("Missing configuration value 'Media:Path'.");
+}
+
+builder.Services.AddKapwaCore(connectionString, mediaPath);
 
 builder.Services
     .AddAuthentication(TokenAuthenticationHandler.SchemeName)

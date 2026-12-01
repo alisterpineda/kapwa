@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using Kapwa.Core.Dates;
+using Kapwa.Core.Media;
 using Kapwa.Core.Model;
 using Kapwa.Core.Templates;
 
@@ -202,6 +203,20 @@ public partial class BatchExecutor
     {
         switch (operation)
         {
+            case CreateMediaOperation media:
+                CheckMember(media.ContentType, MediaSniffer.ContentTypes, "unsupported_media_type", "The media type");
+                CheckText(media.Caption, TextLimits.Long);
+                if (media.ByteSize is < 1 or > MediaSniffer.MaxBytes)
+                {
+                    throw new BatchRejectedException("media_too_large", $"An image holds from 1 to {MediaSniffer.MaxBytes} bytes.");
+                }
+
+                if (media.Sha256 is not { Length: 64 } || !media.Sha256.All(char.IsAsciiHexDigitLower))
+                {
+                    throw new BatchRejectedException("invalid_media", "The hash must be 64 lowercase hex digits.");
+                }
+
+                break;
             case CreateRepositoryOperation repository:
                 CheckRequiredText(repository.Name, TextLimits.Short, "A repository needs a name.");
 
@@ -373,6 +388,28 @@ public partial class BatchExecutor
         DateTimeOffset now = clock.GetUtcNow();
         switch (operation)
         {
+            case CreateMediaOperation create:
+                {
+                    Guid citationId = await ResolveAsync<Citation>(create.Citation, state, ct);
+                    if (await db.Media.AnyAsync(m => m.CitationId == citationId && m.Sha256 == create.Sha256, ct))
+                    {
+                        throw MediaExists();
+                    }
+
+                    MediaItem media = new()
+                    {
+                        TreeId = state.TreeId,
+                        CreatedAt = now,
+                        CitationId = citationId,
+                        ContentType = create.ContentType,
+                        ByteSize = create.ByteSize,
+                        Sha256 = create.Sha256,
+                        Caption = create.Caption,
+                    };
+                    db.Media.Add(media);
+                    return Created(MediaRecordType, media.Id, new { citationId, contentType = media.ContentType, byteSize = media.ByteSize, sha256 = media.Sha256, caption = media.Caption });
+                }
+
             case CreateRepositoryOperation create:
                 {
                     Repository repository = new() { TreeId = state.TreeId, CreatedAt = now, Name = create.Name, SearchText = TextNormalizer.Normalize(create.Name) };

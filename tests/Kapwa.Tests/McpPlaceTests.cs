@@ -22,14 +22,8 @@ public class McpPlaceTests(PostgresFixture postgres)
         Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
         Guid otherTreeId = await McpTestClient.CreateTreeAsync(client, ct);
 
-        async Task<Guid> CreatePlaceAsync(Guid tree, string name, Guid? parent = null)
-        {
-            string parentJson = parent is null ? "" : $$$""", "parentPlaceId": "{{{parent}}}" """;
-            JsonElement created = await McpTestClient.CallOkAsync(
-                client, "create_conclusion", $$$"""{"treeId": "{{{tree}}}", "kind": "place", "place": {"name": "{{{name}}}"{{{parentJson}}}}}""", ct);
-            Assert.Equal("place", created.GetProperty("kind").GetString());
-            return created.GetProperty("id").GetGuid();
-        }
+        Task<Guid> CreatePlaceAsync(Guid tree, string name, Guid? parent = null) =>
+            McpTestClient.CreatePlaceAsync(client, tree, name, parent, ct);
 
         Guid bohol = await CreatePlaceAsync(treeId, "Bohol");
         Guid maribojoc = await CreatePlaceAsync(treeId, "Maribojoc", bohol);

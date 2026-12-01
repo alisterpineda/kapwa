@@ -57,6 +57,15 @@ public static class McpTestClient
         (await CallOkAsync(client, "create_conclusion", $$$"""{"treeId": "{{{treeId}}}", "kind": "person", "person": {"nameAsWritten": "{{{name}}}"}}""", ct))
             .GetProperty("id").GetGuid();
 
+    public static async Task<Guid> CreatePlaceAsync(McpClient client, Guid treeId, string name, Guid? parentPlaceId, CancellationToken ct)
+    {
+        string parentJson = parentPlaceId is null ? "" : $$$""", "parentPlaceId": "{{{parentPlaceId}}}" """;
+        JsonElement created = await CallOkAsync(
+            client, "create_conclusion", $$$"""{"treeId": "{{{treeId}}}", "kind": "place", "place": {"name": "{{{name}}}"{{{parentJson}}}}}""", ct);
+        Assert.Equal("place", created.GetProperty("kind").GetString());
+        return created.GetProperty("id").GetGuid();
+    }
+
     public static async Task LinkAsync(McpClient client, Guid treeId, Guid recordPersonId, Guid personId, CancellationToken ct) =>
         await CallOkAsync(
             client,

@@ -1,4 +1,5 @@
 using Kapwa.Core.Batches;
+using Kapwa.Core.Media;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
 
@@ -10,7 +11,7 @@ namespace Kapwa.Core;
 
 public static class ServiceCollectionExtensions
 {
-    public static IServiceCollection AddKapwaCore(this IServiceCollection services, string connectionString)
+    public static IServiceCollection AddKapwaCore(this IServiceCollection services, string connectionString, string mediaPath)
     {
         services.AddDbContext<KapwaDbContext>(options => options.UseNpgsql(connectionString));
         services.TryAddSingleton(TimeProvider.System);
@@ -27,6 +28,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PromoteService>();
         services.AddScoped<PersonService>();
         services.AddScoped<ExternalIdService>();
+        services.AddScoped<SearchService>();
+        services.AddSingleton<IMediaStorage>(new LocalDiskMediaStorage(mediaPath));
+        services.AddScoped<MediaService>();
         return services;
     }
 }

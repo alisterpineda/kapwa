@@ -78,6 +78,32 @@ public class ReadProjectionTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Search_results_pass_through_the_projection()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string id = Guid.NewGuid().ToString("N");
+        RecordingProjection recorder = new();
+
+        await using ServiceProvider provider = TestServices.Build(
+            postgres.ConnectionString,
+            services => services.AddSingleton<IReadProjection>(recorder));
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        await new UserService(scope.ServiceProvider.GetRequiredService<KapwaDbContext>(), TimeProvider.System).CreateAsync($"owner-{id}", ct);
+        Actor owner = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        BatchResult tree = await scope.ServiceProvider.GetRequiredService<TreeService>().CreateAsync(owner, $"Tree-{id}", null, ct);
+        CreateConclusionResult created = await scope.ServiceProvider.GetRequiredService<ConclusionService>().CreateAsync(
+            owner, tree.TreeId, new NewConclusion("person", new NewPerson("Ana", "female"), null, null), null, ct);
+
+        SearchResult? result = await scope.ServiceProvider.GetRequiredService<SearchService>()
+            .SearchAsync(owner, tree.TreeId, "person", "ana", 20, ct);
+
+        Assert.Equal(owner, recorder.Actor);
+        SearchResult received = Assert.IsType<SearchResult>(recorder.Received);
+        Assert.Equal(created.Id, Assert.Single(received.Results).Id);
+        Assert.Equal(received, result);
+    }
+
+    [Fact]
     public async Task A_conclusion_only_contradicted_by_a_claim_is_still_unsourced()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

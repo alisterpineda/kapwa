@@ -166,6 +166,7 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
             "IX_IdentityLinks_RecordPersonId" => AlreadyLinked(),
             "IX_SupportLinks_ClaimId_TargetType_TargetId" => SupportExists(),
             "IX_ExternalIds_TreeId_System_Value" => ExternalIdExists(),
+            "IX_Media_CitationId_Sha256" => MediaExists(),
             _ => null,
         };
 

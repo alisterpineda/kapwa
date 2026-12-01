@@ -13,23 +13,6 @@ namespace Kapwa.Tests;
 
 public class McpWriteToolTests(PostgresFixture postgres)
 {
-    private static readonly string[] RecordTables =
-    [
-        "Sources", "Citations", "RecordPersons", "Claims", "ClaimParticipants", "Persons",
-        "PersonNames", "Facts", "FactParticipants", "Relationships", "IdentityLinks", "SupportLinks",
-    ];
-
-    private static async Task<long[]> CountRowsAsync(TestDb testDb, CancellationToken ct)
-    {
-        long[] counts = new long[RecordTables.Length];
-        for (int i = 0; i < RecordTables.Length; i++)
-        {
-            counts[i] = await testDb.CountAsync($"""SELECT count(*) FROM "{RecordTables[i]}" """, ct);
-        }
-
-        return counts;
-    }
-
     [Fact]
     public async Task Every_write_tool_replays_by_idempotency_key_refuses_a_read_only_token_and_audits_one_batch()
     {
@@ -46,6 +29,9 @@ public class McpWriteToolTests(PostgresFixture postgres)
         Guid personId = default;
         Guid recordPersonId = default;
         Guid claimId = default;
+        Guid citationId = default;
+        string pngData = Convert.ToBase64String([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, .. new byte[16]]);
+        string jpegData = Convert.ToBase64String([0xFF, 0xD8, 0xFF, .. new byte[16]]);
 
         (string Tool, Func<string, string> Original, Func<string, string> Conflicting)[] calls =
         [
@@ -69,6 +55,16 @@ public class McpWriteToolTests(PostgresFixture postgres)
                 key => $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{claimId}}}", "note": "first", "idempotencyKey": "{{{key}}}"}""",
                 key => $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{claimId}}}", "note": "second", "idempotencyKey": "{{{key}}}"}"""
             ),
+            (
+                "find_or_create_person",
+                key => $$$"""{"treeId": "{{{treeId}}}", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}, "person": {"nameAsWritten": "Ana"}, "idempotencyKey": "{{{key}}}"}""",
+                key => $$$"""{"treeId": "{{{treeId}}}", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}, "person": {"nameAsWritten": "Anna"}, "idempotencyKey": "{{{key}}}"}"""
+            ),
+            (
+                "attach_media",
+                key => $$$"""{"treeId": "{{{treeId}}}", "citationId": "{{{citationId}}}", "data": "{{{pngData}}}", "idempotencyKey": "{{{key}}}"}""",
+                key => $$$"""{"treeId": "{{{treeId}}}", "citationId": "{{{citationId}}}", "data": "{{{jpegData}}}", "idempotencyKey": "{{{key}}}"}"""
+            ),
         ];
 
         List<Guid> batchIds = [];
@@ -76,17 +72,17 @@ public class McpWriteToolTests(PostgresFixture postgres)
         {
             (string tool, Func<string, string> original, Func<string, string> conflicting) = calls[i];
             string key = $"key-{tool}-{Guid.NewGuid()}";
-            long[] before = await CountRowsAsync(testDb, ct);
+            long[] before = await testDb.CountRecordRowsAsync(ct);
 
             CallToolResult refused = await McpTestClient.CallJsonAsync(reader, tool, original(key), ct);
             Assert.True(refused.IsError);
             Assert.StartsWith("forbidden_scope", McpTestClient.Text(refused));
-            Assert.Equal(before, await CountRowsAsync(testDb, ct));
+            Assert.Equal(before, await testDb.CountRecordRowsAsync(ct));
 
             CallToolResult first = await McpTestClient.CallJsonAsync(writer, tool, original(key), ct);
             Assert.NotEqual(true, first.IsError);
             JsonElement structured = first.StructuredContent!.Value;
-            long[] after = await CountRowsAsync(testDb, ct);
+            long[] after = await testDb.CountRecordRowsAsync(ct);
             long added = after.Sum() - before.Sum();
             Assert.True(added > 0);
 
@@ -94,12 +90,12 @@ public class McpWriteToolTests(PostgresFixture postgres)
             Assert.NotEqual(true, replay.IsError);
             Assert.Equal(structured.GetRawText(), replay.StructuredContent!.Value.GetRawText());
             Assert.Equal(McpTestClient.Text(first), McpTestClient.Text(replay));
-            Assert.Equal(after, await CountRowsAsync(testDb, ct));
+            Assert.Equal(after, await testDb.CountRecordRowsAsync(ct));
 
             CallToolResult conflict = await McpTestClient.CallJsonAsync(writer, tool, conflicting(key), ct);
             Assert.True(conflict.IsError);
             Assert.StartsWith("idempotency_conflict", McpTestClient.Text(conflict));
-            Assert.Equal(after, await CountRowsAsync(testDb, ct));
+            Assert.Equal(after, await testDb.CountRecordRowsAsync(ct));
 
             Guid batchId = structured.GetProperty("batchId").GetGuid();
             batchIds.Add(batchId);
@@ -125,6 +121,7 @@ public class McpWriteToolTests(PostgresFixture postgres)
                 case 0:
                     recordPersonId = structured.GetProperty("recordPersons")[0].GetProperty("id").GetGuid();
                     claimId = structured.GetProperty("claimIds")[0].GetGuid();
+                    citationId = structured.GetProperty("citationId").GetGuid();
                     break;
                 case 1:
                     personId = structured.GetProperty("id").GetGuid();
@@ -132,13 +129,15 @@ public class McpWriteToolTests(PostgresFixture postgres)
             }
         }
 
-        Assert.Equal(4, batchIds.Distinct().Count());
+        Assert.Equal(6, batchIds.Distinct().Count());
 
         foreach ((string tool, string json) in new[]
         {
             ("add_source_bundle", BundleJson(treeId, "Register C", "k", bothSourceAndId: true)),
             ("create_conclusion", $$$"""{"treeId": "{{{treeId}}}", "kind": "couple"}"""),
             ("promote_claim", $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{Guid.NewGuid()}}}"}"""),
+            ("find_or_create_person", $$$"""{"treeId": "{{{treeId}}}", "externalId": {"system": "familysearch", "value": "X"}, "person": {"nameAsWritten": "Ana"}}"""),
+            ("attach_media", $$$"""{"treeId": "{{{treeId}}}", "citationId": "{{{citationId}}}", "data": "{{{pngData}}}"}"""),
         })
         {
             CallToolResult refused = await McpTestClient.CallJsonAsync(reader, tool, json, ct);

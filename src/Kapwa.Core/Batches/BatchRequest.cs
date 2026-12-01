@@ -28,6 +28,7 @@ public sealed record BatchRequest(Guid? TreeId, IReadOnlyList<BatchOperation> Op
 [JsonDerivedType(typeof(CreateIdentityLinkOperation), "identity_link.create")]
 [JsonDerivedType(typeof(CreateSupportLinkOperation), "support_link.create")]
 [JsonDerivedType(typeof(CreateExternalIdOperation), "external_id.create")]
+[JsonDerivedType(typeof(CreateMediaOperation), "media.create")]
 public abstract record BatchOperation(string? Ref)
 {
     // The records this operation points at. The executor validates every one before any write.
@@ -138,6 +139,11 @@ public sealed record CreateSupportLinkOperation(string? Ref, RecordRef Claim, st
 public sealed record CreateExternalIdOperation(string? Ref, string RecordType, RecordRef Record, string System, string Value) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Record];
+}
+
+public sealed record CreateMediaOperation(string? Ref, RecordRef Citation, string ContentType, long ByteSize, string Sha256, string? Caption) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [Citation];
 }
 
 public readonly record struct RecordRef(Guid? Id, string? Ref);

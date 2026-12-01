@@ -201,6 +201,9 @@ public partial class BatchExecutor
     private static BatchRejectedException ExternalIdExists() =>
         new("external_id_exists", "The tree already has an external ID with this system and value.");
 
+    private static BatchRejectedException MediaExists() =>
+        new("media_exists", "The citation already holds this image.");
+
     private static BatchRejectedException SupportExists() =>
         new("support_exists", "The claim already supports this target.");
 }

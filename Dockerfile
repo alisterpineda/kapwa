@@ -12,6 +12,7 @@ RUN dotnet publish src/Kapwa.Api/Kapwa.Api.csproj -c Release -o /app --no-restor
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=build /app .
+RUN mkdir -p /data/media && chown $APP_UID /data/media
 USER $APP_UID
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "Kapwa.Api.dll"]

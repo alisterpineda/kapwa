@@ -481,5 +481,8 @@ $RECYCLE.BIN/
 # Vim temporary swap files
 *.swp
 
+# Local media files
+/src/Kapwa.Api/media/
+
 # Local working notes
 .scratch/

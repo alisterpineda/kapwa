@@ -4,6 +4,26 @@ namespace Kapwa.Tests;
 
 public sealed class TestDb(string connectionString)
 {
+    private static readonly string[] RecordTables =
+    [
+        "Sources", "Citations", "RecordPersons", "Claims", "ClaimParticipants", "Persons",
+        "PersonNames", "Facts", "FactParticipants", "Relationships", "IdentityLinks", "SupportLinks",
+        "Repositories", "Places", "NameParts", "ExternalIds", "Media",
+    ];
+
+    // One count per record table, in a fixed order, with the audit rows last when asked for.
+    public async Task<long[]> CountRecordRowsAsync(CancellationToken ct, bool withAudit = false)
+    {
+        string[] tables = withAudit ? [.. RecordTables, "AuditEntries"] : RecordTables;
+        long[] counts = new long[tables.Length];
+        for (int i = 0; i < tables.Length; i++)
+        {
+            counts[i] = await CountAsync($"""SELECT count(*) FROM "{tables[i]}" """, ct);
+        }
+
+        return counts;
+    }
+
     public async Task<long> CountUsersAsync(CancellationToken ct) =>
         await CountAsync("""SELECT count(*) FROM "Users" """, ct);
 

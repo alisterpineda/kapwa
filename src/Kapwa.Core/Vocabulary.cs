@@ -6,6 +6,18 @@ public static class Vocabulary
 
     public const string Birth = "birth";
 
+    public const string Marriage = "marriage";
+
+    public const string Residence = "residence";
+
+    public const string Couple = "couple";
+
+    public const string Spouse = "spouse";
+
+    public const string Subject = "subject";
+
+    public const string Gregorian = "gregorian";
+
     public const string Legitimacy = "legitimacy";
 
     public const string ParentChild = "parent_child";
@@ -44,11 +56,11 @@ public static class Vocabulary
 
     public const string Relationship = "relationship";
 
-    public static IReadOnlyList<string> ClaimTypes { get; } = [Baptism, Birth, Legitimacy, ParentChild];
+    public static IReadOnlyList<string> ClaimTypes { get; } = [Baptism, Birth, Legitimacy, ParentChild, Marriage, Residence, Couple];
 
-    public static IReadOnlyList<string> FactTypes { get; } = [Baptism, Birth, Legitimacy];
+    public static IReadOnlyList<string> FactTypes { get; } = [Baptism, Birth, Legitimacy, Marriage, Residence];
 
-    public static IReadOnlyList<string> Roles { get; } = [Child, Parent, Godparent, Officiant, Witness];
+    public static IReadOnlyList<string> Roles { get; } = [Child, Parent, Godparent, Officiant, Witness, Spouse, Subject];
 
     public static IReadOnlyList<string> InformationQualities { get; } = [Primary, Secondary, Undetermined];
 
@@ -56,7 +68,7 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> LivingStatuses { get; } = ["living", Deceased, Unknown];
 
-    public static IReadOnlyList<string> RelationshipKinds { get; } = [ParentChild];
+    public static IReadOnlyList<string> RelationshipKinds { get; } = [ParentChild, Couple];
 
     public static IReadOnlyList<string> RelationshipTypes { get; } = [Birth, "adopted", "foster", "step", "guardian", Unknown];
 
@@ -71,4 +83,17 @@ public static class Vocabulary
     public static IReadOnlyList<string> SupportTargetTypes { get; } = [Fact, Relationship];
 
     public static IReadOnlyList<string> FolioSides { get; } = ["recto", "verso"];
+
+    public static IReadOnlyList<string> CoupleTypes { get; } = [Marriage, Unknown];
+
+    public static IReadOnlyList<string> NamePartTypes { get; } =
+        ["title", "given", "middle", "surname_prefix", "paternal_surname", "maternal_surname", "married_surname", "suffix", "nickname"];
+
+    public static IReadOnlyList<string> DateQualifiers { get; } = ["exact", "about", "before", "after", "between"];
+
+    public static IReadOnlyList<string> Calendars { get; } = [Gregorian];
+
+    public static IReadOnlyList<string> ExternalIdSystems { get; } = ["familysearch"];
+
+    public static IReadOnlyList<string> SearchKinds { get; } = ["person", "place", "source"];
 }

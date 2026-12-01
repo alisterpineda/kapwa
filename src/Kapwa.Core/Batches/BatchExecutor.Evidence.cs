@@ -13,6 +13,11 @@ public partial class BatchExecutor
     private const string RecordPersonRecordType = "record_person";
     private const string ClaimRecordType = "claim";
     private const string ClaimParticipantRecordType = "claim_participant";
+    private const string RepositoryRecordType = "repository";
+    private const string PlaceRecordType = "place";
+    private const string NamePartRecordType = "name_part";
+    private const string ExternalIdRecordType = "external_id";
+    private const string MediaRecordType = "media";
 
     // The record type each entity is audited and referenced as.
     private static readonly Dictionary<Type, string> RecordTypes = new()
@@ -27,6 +32,11 @@ public partial class BatchExecutor
         [typeof(Fact)] = FactRecordType,
         [typeof(FactParticipant)] = FactParticipantRecordType,
         [typeof(Relationship)] = RelationshipRecordType,
+        [typeof(Repository)] = RepositoryRecordType,
+        [typeof(Place)] = PlaceRecordType,
+        [typeof(NamePart)] = NamePartRecordType,
+        [typeof(ExternalId)] = ExternalIdRecordType,
+        [typeof(MediaItem)] = MediaRecordType,
     };
 
     private static void CheckText(string? value, int max)

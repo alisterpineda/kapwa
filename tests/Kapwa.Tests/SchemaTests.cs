@@ -222,6 +222,144 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Model_completion_rows_are_read_only_in_their_own_tree_and_external_ids_are_unique_while_live()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        Tree[] trees = await SaveTreesAsync(["A", "B"], ct);
+        Tree treeA = trees[0];
+        Tree treeB = trees[1];
+        Source source = new() { TreeId = treeA.Id, Title = "Source", CreatedAt = now };
+        Citation citation = NewCitation(treeA, source, "5");
+        Person person = NewPerson(treeA);
+        PersonName name = new() { TreeId = treeA.Id, PersonId = person.Id, NameAsWritten = "Eleuterio", Order = 1, CreatedAt = now };
+        Repository repository = new() { TreeId = treeA.Id, Name = "Archive", CreatedAt = now };
+        Place parent = new() { TreeId = treeA.Id, Name = "Bohol", CreatedAt = now };
+        Place place = new() { TreeId = treeA.Id, Name = "Maribojoc", ParentPlaceId = parent.Id, CreatedAt = now };
+        NamePart part = new()
+        {
+            TreeId = treeA.Id,
+            PersonNameId = name.Id,
+            Position = 1,
+            Type = Vocabulary.NamePartTypes[0],
+            Value = "Eleuterio",
+            CreatedAt = now,
+        };
+        ExternalId externalId = NewExternalId(treeA, "L1", now);
+        MediaItem media = new()
+        {
+            TreeId = treeA.Id,
+            CitationId = citation.Id,
+            ContentType = "image/jpeg",
+            ByteSize = 3_000_000_000L,
+            Sha256 = new string('a', 64),
+            Caption = "Page",
+            CreatedAt = now,
+        };
+
+        await using (KapwaDbContext db = postgres.CreateDbContext())
+        {
+            db.Sources.Add(source);
+            db.Persons.Add(person);
+            db.Repositories.Add(repository);
+            db.Places.Add(parent);
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = postgres.CreateDbContext())
+        {
+            db.Citations.Add(citation);
+            db.PersonNames.Add(name);
+            db.Places.Add(place);
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = postgres.CreateDbContext())
+        {
+            db.NameParts.Add(part);
+            db.ExternalIds.Add(externalId);
+            db.Media.Add(media);
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = postgres.CreateDbContext())
+        {
+            db.CurrentTreeId = treeA.Id;
+            Assert.Equal(1, await db.Repositories.CountAsync(ct));
+            Assert.Equal(2, await db.Places.CountAsync(ct));
+            Assert.Equal(1, await db.NameParts.CountAsync(ct));
+            Assert.Equal(1, await db.ExternalIds.CountAsync(ct));
+            Assert.Equal(1, await db.Media.CountAsync(ct));
+            Assert.Equal(3_000_000_000L, (await db.Media.SingleAsync(ct)).ByteSize);
+        }
+
+        await using (KapwaDbContext db = postgres.CreateDbContext())
+        {
+            db.CurrentTreeId = treeB.Id;
+            Assert.Equal(0, await db.Repositories.CountAsync(ct));
+            Assert.Equal(0, await db.Places.CountAsync(ct));
+            Assert.Equal(0, await db.NameParts.CountAsync(ct));
+            Assert.Equal(0, await db.ExternalIds.CountAsync(ct));
+            Assert.Equal(0, await db.Media.CountAsync(ct));
+        }
+
+        await using (KapwaDbContext db = postgres.CreateDbContext())
+        {
+            db.CurrentTreeId = treeA.Id;
+            (await db.Repositories.SingleAsync(ct)).DeletedAt = now;
+            (await db.Places.SingleAsync(p => p.Id == place.Id, ct)).DeletedAt = now;
+            (await db.NameParts.SingleAsync(ct)).DeletedAt = now;
+            (await db.Media.SingleAsync(ct)).DeletedAt = now;
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = postgres.CreateDbContext())
+        {
+            db.CurrentTreeId = treeA.Id;
+            Assert.Equal(0, await db.Repositories.CountAsync(ct));
+            Assert.Equal([parent.Id], await db.Places.Select(p => p.Id).ToListAsync(ct));
+            Assert.Equal(0, await db.NameParts.CountAsync(ct));
+            Assert.Equal(0, await db.Media.CountAsync(ct));
+        }
+
+        await using (KapwaDbContext db = postgres.CreateDbContext())
+        {
+            db.ExternalIds.Add(NewExternalId(treeA, "L1", now));
+            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
+        }
+
+        await using (KapwaDbContext db = postgres.CreateDbContext())
+        {
+            db.ExternalIds.Add(NewExternalId(treeB, "L1", now));
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = postgres.CreateDbContext())
+        {
+            db.CurrentTreeId = treeA.Id;
+            (await db.ExternalIds.SingleAsync(ct)).DeletedAt = now;
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = postgres.CreateDbContext())
+        {
+            db.ExternalIds.Add(NewExternalId(treeA, "L1", now));
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = postgres.CreateDbContext())
+        {
+            db.CurrentTreeId = treeA.Id;
+            Assert.Equal(1, await db.ExternalIds.CountAsync(ct));
+        }
+
+        foreach (Guid id in new[] { repository.Id, place.Id, part.Id, externalId.Id, media.Id })
+        {
+            Assert.Equal(7, id.Version);
+        }
+    }
+
+    [Fact]
     public async Task Schema_holds_exactly_the_expected_tables_and_one_asserted_link_per_record_person()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -240,14 +378,19 @@ public class SchemaTests(PostgresFixture postgres)
                 "Citations",
                 "ClaimParticipants",
                 "Claims",
+                "ExternalIds",
                 "FactParticipants",
                 "Facts",
                 "IdempotencyRecords",
                 "IdentityLinks",
+                "Media",
+                "NameParts",
                 "PersonNames",
                 "Persons",
+                "Places",
                 "RecordPersons",
                 "Relationships",
+                "Repositories",
                 "Sources",
                 "SupportLinks",
                 "Trees",
@@ -351,6 +494,17 @@ public class SchemaTests(PostgresFixture postgres)
             Confidence = "high",
             Status = status,
             CreatedAt = DateTimeOffset.UtcNow,
+        };
+
+    private static ExternalId NewExternalId(Tree tree, string value, DateTimeOffset now) =>
+        new()
+        {
+            TreeId = tree.Id,
+            RecordType = "citation",
+            RecordId = Guid.CreateVersion7(),
+            System = Vocabulary.ExternalIdSystems[0],
+            Value = value,
+            CreatedAt = now,
         };
 
     private static Citation NewCitation(Tree tree, Source source, string entryNumber) =>

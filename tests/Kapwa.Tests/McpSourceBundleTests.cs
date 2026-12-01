@@ -135,7 +135,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
 
         await AssertRefusedAsync(Bundle(treeId, sourceId, imageNumber: "null", entryNumber: "\"14\""), "natural_key_required");
         await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"15\"", bothSources: true), "invalid_bundle");
-        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"16\"", baptismType: "marriage"), "unknown_type");
+        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"16\"", baptismType: "burial"), "unknown_type");
         await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"17\"", secondRole: "parent"), "invalid_participants");
         await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"18\"", baptismPrincipal: false), "invalid_participants");
         await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"19\"", participantRecordPerson: "nobody"), "unknown_ref");

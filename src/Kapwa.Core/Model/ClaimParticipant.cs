@@ -11,4 +11,6 @@ public class ClaimParticipant : TreeRecord
     public string? RoleAsWritten { get; set; }
 
     public bool IsPrincipal { get; set; }
+
+    public int Position { get; set; }
 }

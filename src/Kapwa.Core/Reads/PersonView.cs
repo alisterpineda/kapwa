@@ -14,7 +14,7 @@ public sealed record FactParticipantView(Guid PersonId, string Role, bool Princi
 
 public sealed record UntrustedParticipantText(string? RoleAsWritten, string? NameAsWritten);
 
-public sealed record RelationshipView(Guid Id, string Kind, string RelationshipType, string Status, string Role, RelatedPersonView OtherPerson, IReadOnlyList<SupportView> Support);
+public sealed record RelationshipView(Guid Id, string Kind, string RelationshipType, string? Status, string Role, RelatedPersonView OtherPerson, IReadOnlyList<SupportView> Support);
 
 public sealed record RelatedPersonView(Guid PersonId, UntrustedName Untrusted);
 

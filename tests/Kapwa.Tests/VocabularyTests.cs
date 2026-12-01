@@ -24,6 +24,12 @@ public partial class VocabularyTests
         ["Support stances"] = Vocabulary.Stances,
         ["Support target types"] = Vocabulary.SupportTargetTypes,
         ["Folio sides"] = Vocabulary.FolioSides,
+        ["Couple relationship types"] = Vocabulary.CoupleTypes,
+        ["Name part types"] = Vocabulary.NamePartTypes,
+        ["Date qualifiers"] = Vocabulary.DateQualifiers,
+        ["Calendars"] = Vocabulary.Calendars,
+        ["External ID systems"] = Vocabulary.ExternalIdSystems,
+        ["Search kinds"] = Vocabulary.SearchKinds,
     };
 
     [Fact]
@@ -60,6 +66,10 @@ public partial class VocabularyTests
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
         Assert.Contains(Vocabulary.ParentChild, Vocabulary.ClaimTypes);
         Assert.DoesNotContain(Vocabulary.ParentChild, Vocabulary.FactTypes);
+        Assert.Contains(Vocabulary.Couple, Vocabulary.ClaimTypes);
+        Assert.DoesNotContain(Vocabulary.Couple, Vocabulary.FactTypes);
+        Assert.Contains(Vocabulary.Marriage, Vocabulary.ClaimTypes);
+        Assert.Contains(Vocabulary.Marriage, Vocabulary.FactTypes);
     }
 
     [GeneratedRegex(@"^\|\s*`([^`]+)`\s*\|")]

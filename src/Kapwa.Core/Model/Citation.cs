@@ -23,4 +23,6 @@ public class Citation : TreeRecord
     public string? TemplateKey { get; set; }
 
     public string? Fields { get; set; }
+
+    public int? TemplateVersion { get; set; }
 }

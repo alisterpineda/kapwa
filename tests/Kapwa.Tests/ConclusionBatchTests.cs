@@ -69,7 +69,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
         await Refuse(new CreateFactOperation(null, "parent_child", null, null, null), "unknown_type");
         await Refuse(new CreatePersonOperation(null, "m", "unknown"), "invalid_value");
         await Refuse(new CreatePersonNameOperation(null, new RecordRef(p1, null), "   ", 0), "invalid_text");
-        await Refuse(new CreateRelationshipOperation(null, "couple", new RecordRef(p1, null), new RecordRef(p2, null), "birth", "proven"), "invalid_value");
+        await Refuse(new CreateRelationshipOperation(null, "sibling", new RecordRef(p1, null), new RecordRef(p2, null), "birth", "proven"), "invalid_value");
 
         BatchResult elsewhere = await executor.ExecuteAsync(actor, new BatchRequest(otherTreeId, [new CreatePersonOperation(null, "unknown", "unknown")]), ct);
         await Refuse(

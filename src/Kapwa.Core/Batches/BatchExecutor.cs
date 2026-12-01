@@ -61,6 +61,7 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
                 {
                     CreateTreeOperation create => ApplyCreateTree(actor, create, state),
                     RenameTreeOperation rename => ApplyRenameTree(rename, state),
+                    // Each group of operations hands the types it does not know to the next: evidence, conclusions, links.
                     _ => await ApplyEvidenceAsync(operation, state, ct),
                 };
 
@@ -211,6 +212,8 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
             }
 
             ValidateEvidence(operation);
+            ValidateConclusions(operation);
+            ValidateLinks(operation);
 
             bool invalidName = operation switch
             {

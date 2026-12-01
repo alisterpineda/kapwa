@@ -94,10 +94,7 @@ public class EvidenceService(BatchExecutor executor)
 
     private static void CheckParticipants(NewClaim claim, int index)
     {
-        if (claim.Participants is null || claim.Participants.Contains(null!))
-        {
-            throw new BatchRejectedException("invalid_participants", $"Claim {index} needs a list of participants, none of them null.");
-        }
+        ParticipantRules.RequireList(claim.Participants, $"Claim {index}");
 
         if (claim.Type == Vocabulary.ParentChild)
         {
@@ -111,9 +108,9 @@ public class EvidenceService(BatchExecutor executor)
                     $"Claim {index} is parent_child, so it needs exactly two participants: one parent and one child.");
             }
         }
-        else if (claim.Participants.Count(p => p.Principal) != 1)
+        else
         {
-            throw new BatchRejectedException("invalid_participants", $"Claim {index} needs exactly one principal participant.");
+            ParticipantRules.RequireOnePrincipal(claim.Participants, p => p.Principal, $"Claim {index}");
         }
     }
 }

@@ -16,19 +16,6 @@ namespace Kapwa.Tests;
 
 public class McpSourceBundleTests(PostgresFixture postgres)
 {
-    private static string Text(CallToolResult result) =>
-        Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
-
-    private static async Task<Guid> CreateTreeAsync(McpClient client, CancellationToken ct)
-    {
-        CallToolResult created = await client.CallToolAsync(
-            "create_tree",
-            new Dictionary<string, object?> { ["name"] = $"tree-{Guid.NewGuid()}" },
-            cancellationToken: ct);
-        Assert.NotEqual(true, created.IsError);
-        return created.StructuredContent!.Value.GetProperty("treeId").GetGuid();
-    }
-
     private static string Bundle(
         Guid treeId,
         string? sourceId = null,
@@ -82,7 +69,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await CreateTreeAsync(client, ct);
+        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
 
         CallToolResult result = await McpTestClient.CallJsonAsync(client, "add_source_bundle", Bundle(treeId), ct);
 
@@ -126,7 +113,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await CreateTreeAsync(client, ct);
+        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
 
         CallToolResult first = await McpTestClient.CallJsonAsync(client, "add_source_bundle", Bundle(treeId), ct);
         Assert.NotEqual(true, first.IsError);
@@ -136,7 +123,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         {
             CallToolResult refused = await McpTestClient.CallJsonAsync(client, "add_source_bundle", bundle, ct);
             Assert.True(refused.IsError);
-            Assert.StartsWith(code, Text(refused));
+            Assert.StartsWith(code, McpTestClient.Text(refused));
         }
 
         await AssertRefusedAsync(Bundle(treeId, sourceId), "citation_exists");
@@ -185,6 +172,6 @@ public class McpSourceBundleTests(PostgresFixture postgres)
             client, "add_source_bundle", Bundle(Guid.NewGuid(), bothSources: true, sourceId: Guid.NewGuid().ToString()), ct);
 
         Assert.True(refused.IsError);
-        Assert.StartsWith("forbidden_scope", Text(refused));
+        Assert.StartsWith("forbidden_scope", McpTestClient.Text(refused));
     }
 }

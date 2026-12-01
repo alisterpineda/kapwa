@@ -1,0 +1,144 @@
+using System.Text.Json;
+
+using Kapwa.Core;
+using Kapwa.Core.Model;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+
+using Xunit;
+
+namespace Kapwa.Tests;
+
+public class McpConclusionTests(PostgresFixture postgres)
+{
+    [Fact]
+    public async Task Create_conclusion_creates_an_unsourced_person_fact_or_relationship()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
+
+        async Task<CallToolResult> CallAsync(string json) =>
+            await McpTestClient.CallJsonAsync(client, "create_conclusion", json, ct);
+
+        CallToolResult luisResult = await CallAsync($$$"""{"treeId": "{{{treeId}}}", "kind": "person", "person": {"nameAsWritten": "Luis Cruz", "sex": "male"}}""");
+        CallToolResult anaResult = await CallAsync($$$"""{"treeId": "{{{treeId}}}", "kind": "person", "person": {"nameAsWritten": "Ana Cruz"}}""");
+        Assert.NotEqual(true, luisResult.IsError);
+        Assert.NotEqual(true, anaResult.IsError);
+        JsonElement luisContent = luisResult.StructuredContent!.Value;
+        JsonElement anaContent = anaResult.StructuredContent!.Value;
+        Assert.Equal("person", luisContent.GetProperty("kind").GetString());
+        Assert.Equal("person", anaContent.GetProperty("kind").GetString());
+        Guid luisId = luisContent.GetProperty("id").GetGuid();
+        Guid anaId = anaContent.GetProperty("id").GetGuid();
+        Guid luisBatchId = luisContent.GetProperty("batchId").GetGuid();
+        Assert.NotEqual(Guid.Empty, luisContent.GetProperty("nameId").GetGuid());
+        Assert.NotEqual(Guid.Empty, anaContent.GetProperty("nameId").GetGuid());
+
+        CallToolResult factResult = await CallAsync($$$"""
+            {"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "birth", "dateAsWritten": "1 de mayo",
+              "participants": [{"personId": "{{{anaId}}}", "role": "child", "principal": true}]}}
+            """);
+        Assert.NotEqual(true, factResult.IsError);
+        JsonElement factContent = factResult.StructuredContent!.Value;
+        Assert.Equal("fact", factContent.GetProperty("kind").GetString());
+        Assert.False(factContent.TryGetProperty("nameId", out JsonElement factNameId) && factNameId.ValueKind != JsonValueKind.Null);
+        Guid factId = factContent.GetProperty("id").GetGuid();
+
+        CallToolResult relationshipResult = await CallAsync($$$"""
+            {"treeId": "{{{treeId}}}", "kind": "relationship", "relationship": {"parentPersonId": "{{{luisId}}}", "childPersonId": "{{{anaId}}}"}}
+            """);
+        Assert.NotEqual(true, relationshipResult.IsError);
+        JsonElement relationshipContent = relationshipResult.StructuredContent!.Value;
+        Assert.Equal("relationship", relationshipContent.GetProperty("kind").GetString());
+        Guid relationshipId = relationshipContent.GetProperty("id").GetGuid();
+
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            db.CurrentTreeId = treeId;
+
+            Person luis = await db.Persons.SingleAsync(p => p.Id == luisId, ct);
+            Person ana = await db.Persons.SingleAsync(p => p.Id == anaId, ct);
+            Assert.Equal("male", luis.Sex);
+            Assert.Equal("unknown", luis.LivingStatus);
+            Assert.Equal("unknown", ana.Sex);
+            PersonName luisName = await db.PersonNames.SingleAsync(n => n.PersonId == luisId, ct);
+            PersonName anaName = await db.PersonNames.SingleAsync(n => n.PersonId == anaId, ct);
+            Assert.Equal(0, luisName.Order);
+            Assert.Equal(0, anaName.Order);
+            Assert.Equal("Luis Cruz", luisName.NameAsWritten);
+
+            List<AuditEntry> audit = await db.AuditEntries.Where(a => a.BatchId == luisBatchId).ToListAsync(ct);
+            Assert.Equal(["person", "person_name"], audit.Select(a => a.RecordType).Order(StringComparer.Ordinal));
+
+            Fact fact = await db.Facts.SingleAsync(f => f.Id == factId, ct);
+            Assert.Equal("1 de mayo", fact.DateAsWritten);
+            FactParticipant participant = await db.FactParticipants.SingleAsync(p => p.FactId == factId, ct);
+            Assert.Equal(anaId, participant.PersonId);
+
+            Relationship relationship = await db.Relationships.SingleAsync(r => r.Id == relationshipId, ct);
+            Assert.Equal(luisId, relationship.FromPersonId);
+            Assert.Equal(anaId, relationship.ToPersonId);
+            Assert.Equal("birth", relationship.RelationshipType);
+            Assert.Equal("proven", relationship.Status);
+            Assert.Equal(0, await db.SupportLinks.CountAsync(ct));
+        }
+
+        async Task AssertRefusedAsync(string json, string code)
+        {
+            CallToolResult refused = await CallAsync(json);
+            Assert.True(refused.IsError);
+            Assert.StartsWith(code, McpTestClient.Text(refused));
+        }
+
+        await AssertRefusedAsync(
+            $$$"""{"treeId": "{{{treeId}}}", "kind": "person", "person": {"nameAsWritten": "X"}, "fact": {"type": "birth", "participants": []}}""",
+            "invalid_conclusion");
+        await AssertRefusedAsync($$$"""{"treeId": "{{{treeId}}}", "kind": "couple"}""", "invalid_conclusion");
+        await AssertRefusedAsync(
+            $$$"""
+            {"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "birth", "participants": [
+              {"personId": "{{{anaId}}}", "role": "child", "principal": true},
+              {"personId": "{{{luisId}}}", "role": "parent", "principal": true}]}}
+            """,
+            "invalid_participants");
+        await AssertRefusedAsync(
+            $$$"""{"treeId": "{{{treeId}}}", "kind": "relationship", "relationship": {"parentPersonId": "{{{anaId}}}", "childPersonId": "{{{anaId}}}"}}""",
+            "invalid_relationship");
+        await AssertRefusedAsync(
+            $$$"""
+            {"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "birth", "participants": [
+              {"personId": "{{{Guid.NewGuid()}}}", "role": "child", "principal": true}]}}
+            """,
+            "record_not_found");
+
+        using IServiceScope countScope = factory.Services.CreateScope();
+        KapwaDbContext countDb = countScope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+        countDb.CurrentTreeId = treeId;
+        Assert.Equal(2, await countDb.Persons.CountAsync(ct));
+    }
+
+    [Fact]
+    public async Task Create_conclusion_with_a_read_only_token_is_refused_before_any_other_check()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadOnly);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        CallToolResult refused = await McpTestClient.CallJsonAsync(
+            client, "create_conclusion", $$$"""{"treeId": "{{{Guid.NewGuid()}}}", "kind": "couple"}""", ct);
+
+        Assert.True(refused.IsError);
+        Assert.StartsWith("forbidden_scope", McpTestClient.Text(refused));
+    }
+}

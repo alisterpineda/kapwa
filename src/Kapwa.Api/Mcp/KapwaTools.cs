@@ -4,7 +4,9 @@ using System.Text.Json;
 
 using Kapwa.Api.Auth;
 using Kapwa.Core.Batches;
+using Kapwa.Core.Conclusions;
 using Kapwa.Core.Evidence;
+using Kapwa.Core.Links;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
 
@@ -55,6 +57,36 @@ public class KapwaTools
             new SourceBundle(sourceId, source, citation, recordPersons, claims),
             idempotencyKey,
             ct));
+
+    [McpServerTool(Name = "create_conclusion", Destructive = false, UseStructuredContent = true, OutputSchemaType = typeof(CreateConclusionResult))]
+    [Description("Creates one unsourced conclusion in a tree: a person with a first name as written, a fact with its participants, or a parent-child relationship. Set kind and exactly the matching object. Returns the ID of what it created.")]
+    public Task<CallToolResult> CreateConclusion(
+        ClaimsPrincipal? user,
+        ConclusionService conclusions,
+        [Description("The tree to create the conclusion in.")] Guid treeId,
+        [Description("What to create: person, fact or relationship.")] string kind,
+        [Description("For kind person: the name as written, with optional sex and livingStatus (both default to unknown).")] NewPerson? person = null,
+        [Description("For kind fact: its type, optional value, date and place as written, and its participants (existing persons by ID, exactly one of them principal).")] NewFact? fact = null,
+        [Description("For kind relationship: the parent and the child by person ID, with optional relationshipType (default birth) and status (default proven).")] NewRelationship? relationship = null,
+        [Description("Optional key that makes the call safe to retry: a replay with the same key returns the original response.")] string? idempotencyKey = null,
+        CancellationToken ct = default) =>
+        RunAsync(() => conclusions.CreateAsync(
+            ActorClaims.ToActor(user),
+            treeId,
+            new NewConclusion(kind, person, fact, relationship),
+            idempotencyKey,
+            ct));
+
+    [McpServerTool(Name = "link_record_persons", Destructive = false, UseStructuredContent = true, OutputSchemaType = typeof(LinkRecordPersonsResult))]
+    [Description("Links record-persons to existing persons in a tree, asserting that each is the same individual. Each record-person takes one asserted link; the whole call is refused if any already has one. Returns the link IDs in the order given.")]
+    public Task<CallToolResult> LinkRecordPersons(
+        ClaimsPrincipal? user,
+        LinkService linkService,
+        [Description("The tree to write the links in.")] Guid treeId,
+        [Description("The links: each names a record-person and an existing person by ID, a confidence (low, medium or high) and optional reasoning.")] IReadOnlyList<NewIdentityLink> links,
+        [Description("Optional key that makes the call safe to retry: a replay with the same key returns the original response.")] string? idempotencyKey = null,
+        CancellationToken ct = default) =>
+        RunAsync(() => linkService.LinkRecordPersonsAsync(ActorClaims.ToActor(user), treeId, links, idempotencyKey, ct));
 
     private static async Task<CallToolResult> RunAsync<T>(Func<Task<T>> call)
     {

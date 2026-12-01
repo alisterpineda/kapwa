@@ -22,6 +22,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<TreeService>();
         services.AddScoped<IdentityService>();
         services.AddScoped<EvidenceService>();
+        services.AddScoped<ConclusionService>();
+        services.AddScoped<LinkService>();
         return services;
     }
 }

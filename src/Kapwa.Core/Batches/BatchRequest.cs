@@ -12,6 +12,12 @@ public sealed record BatchRequest(Guid? TreeId, IReadOnlyList<BatchOperation> Op
 [JsonDerivedType(typeof(CreateRecordPersonOperation), "record_person.create")]
 [JsonDerivedType(typeof(CreateClaimOperation), "claim.create")]
 [JsonDerivedType(typeof(CreateClaimParticipantOperation), "claim_participant.create")]
+[JsonDerivedType(typeof(CreatePersonOperation), "person.create")]
+[JsonDerivedType(typeof(CreatePersonNameOperation), "person_name.create")]
+[JsonDerivedType(typeof(CreateFactOperation), "fact.create")]
+[JsonDerivedType(typeof(CreateFactParticipantOperation), "fact_participant.create")]
+[JsonDerivedType(typeof(CreateRelationshipOperation), "relationship.create")]
+[JsonDerivedType(typeof(CreateIdentityLinkOperation), "identity_link.create")]
 public abstract record BatchOperation(string? Ref)
 {
     // The records this operation points at. The executor validates every one before any write.
@@ -45,6 +51,30 @@ public sealed record CreateClaimOperation(string? Ref, RecordRef Citation, int P
 public sealed record CreateClaimParticipantOperation(string? Ref, RecordRef Claim, RecordRef RecordPerson, string Role, string? RoleAsWritten, bool IsPrincipal) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Claim, RecordPerson];
+}
+
+public sealed record CreatePersonOperation(string? Ref, string Sex, string LivingStatus) : BatchOperation(Ref);
+
+public sealed record CreatePersonNameOperation(string? Ref, RecordRef Person, string NameAsWritten, int Order) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [Person];
+}
+
+public sealed record CreateFactOperation(string? Ref, string Type, string? Value, string? DateAsWritten, string? PlaceAsWritten) : BatchOperation(Ref);
+
+public sealed record CreateFactParticipantOperation(string? Ref, RecordRef Fact, RecordRef Person, string Role, string? RoleAsWritten, bool IsPrincipal) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [Fact, Person];
+}
+
+public sealed record CreateRelationshipOperation(string? Ref, string Kind, RecordRef FromPerson, RecordRef ToPerson, string RelationshipType, string Status) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [FromPerson, ToPerson];
+}
+
+public sealed record CreateIdentityLinkOperation(string? Ref, RecordRef RecordPerson, RecordRef Person, string Confidence, string? Reasoning) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [RecordPerson, Person];
 }
 
 public readonly record struct RecordRef(Guid? Id, string? Ref);

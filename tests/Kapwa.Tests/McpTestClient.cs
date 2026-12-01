@@ -38,4 +38,17 @@ public static class McpTestClient
 
         return await client.CallToolAsync(tool, arguments, cancellationToken: ct);
     }
+
+    public static string Text(CallToolResult result) =>
+        Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
+
+    public static async Task<Guid> CreateTreeAsync(McpClient client, CancellationToken ct)
+    {
+        CallToolResult created = await client.CallToolAsync(
+            "create_tree",
+            new Dictionary<string, object?> { ["name"] = $"tree-{Guid.NewGuid()}" },
+            cancellationToken: ct);
+        Assert.NotEqual(true, created.IsError);
+        return created.StructuredContent!.Value.GetProperty("treeId").GetGuid();
+    }
 }

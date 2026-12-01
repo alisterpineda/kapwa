@@ -22,6 +22,11 @@ public partial class BatchExecutor
         [typeof(RecordPerson)] = RecordPersonRecordType,
         [typeof(Claim)] = ClaimRecordType,
         [typeof(ClaimParticipant)] = ClaimParticipantRecordType,
+        [typeof(Person)] = PersonRecordType,
+        [typeof(PersonName)] = PersonNameRecordType,
+        [typeof(Fact)] = FactRecordType,
+        [typeof(FactParticipant)] = FactParticipantRecordType,
+        [typeof(Relationship)] = RelationshipRecordType,
     };
 
     private static void CheckText(string? value, int max)
@@ -302,7 +307,7 @@ public partial class BatchExecutor
                 }
 
             default:
-                throw new BatchRejectedException("unknown_operation", "The operation type is not supported.");
+                return await ApplyConclusionAsync(operation, state, ct);
         }
     }
 

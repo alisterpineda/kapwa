@@ -1,7 +1,9 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Kapwa.Api/Kapwa.Api.csproj" />
+    <Project Path="src/Kapwa.AppHost/Kapwa.AppHost.csproj" />
     <Project Path="src/Kapwa.Core/Kapwa.Core.csproj" />
+    <Project Path="src/Kapwa.ServiceDefaults/Kapwa.ServiceDefaults.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Kapwa.Tests/Kapwa.Tests.csproj" />

@@ -1,0 +1,14 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      // Needs the Aspire extension (microsoft-aspire.aspire-vscode) and the Aspire CLI. Starts Postgres and the API,
+      // with the debugger attached to the API.
+      "name": "Aspire: Kapwa",
+      "type": "aspire",
+      "request": "launch",
+      "program": "${workspaceFolder}/src/Kapwa.AppHost/Kapwa.AppHost.csproj",
+      "dashboardBrowser": "integratedBrowser"
+    }
+  ]
+}

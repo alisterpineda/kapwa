@@ -1,4 +1,5 @@
 using Kapwa.Api.Auth;
+using Kapwa.Api.Health;
 using Kapwa.Api.Mcp;
 using Kapwa.Api.Setup;
 using Kapwa.Core;
@@ -9,6 +10,8 @@ using Microsoft.EntityFrameworkCore;
 using ModelContextProtocol.AspNetCore;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+
+builder.AddServiceDefaults();
 
 string? connectionString = builder.Configuration["ConnectionStrings:Kapwa"];
 if (string.IsNullOrWhiteSpace(connectionString))
@@ -23,6 +26,7 @@ if (string.IsNullOrWhiteSpace(mediaPath))
 }
 
 builder.Services.AddKapwaCore(connectionString, mediaPath);
+builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 
 builder.Services
     .AddAuthentication(TokenAuthenticationHandler.SchemeName)
@@ -45,10 +49,7 @@ await using (AsyncServiceScope scope = app.Services.CreateAsyncScope())
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/healthz", async (KapwaDbContext db, CancellationToken cancellationToken) =>
-    await db.Database.CanConnectAsync(cancellationToken)
-        ? Results.Json(new { status = "ok" })
-        : Results.Json(new { status = "unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable));
+app.MapDefaultEndpoints();
 
 app.MapSetup();
 

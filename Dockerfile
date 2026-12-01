@@ -4,6 +4,7 @@ WORKDIR /source
 COPY global.json Directory.Build.props Directory.Packages.props ./
 COPY src/Kapwa.Core/Kapwa.Core.csproj src/Kapwa.Core/
 COPY src/Kapwa.Api/Kapwa.Api.csproj src/Kapwa.Api/
+COPY src/Kapwa.ServiceDefaults/Kapwa.ServiceDefaults.csproj src/Kapwa.ServiceDefaults/
 RUN dotnet restore src/Kapwa.Api/Kapwa.Api.csproj
 
 COPY src/ src/

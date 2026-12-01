@@ -8,21 +8,40 @@ Kapwa is pre-release. There are no tagged releases until V1.0, and until then th
 
 ## Running locally
 
+You need Docker and the [Aspire CLI](https://aspire.dev/get-started/install-cli/) (`aspire --version` prints 17.0.0 or later). The CLI is needed to build the solution as well as to run it. Start Postgres and the API from `src/Kapwa.AppHost`:
+
+```sh
+cd src/Kapwa.AppHost
+aspire run
+```
+
+The Aspire dashboard lists the API's URL. The API applies its database migrations at startup and answers a health check at `/health` with `Healthy`.
+
+The database is kept in a Docker volume and the image files for `attach_media` in `.data/media` at the repository root, so both outlast a restart. To start over, stop the stack and remove both together: find the volume with `docker volume ls` (its name ends in `postgres-data`), remove it with `docker volume rm <name>`, then delete `.data/media`.
+
+`dotnet ef` builds the API's host, which needs the connection string and the media path, so pass both on its command line:
+
+```sh
+ConnectionStrings__Kapwa='Host=localhost;Database=kapwa' Media__Path=media dotnet ef migrations list --no-connect --project src/Kapwa.Core --startup-project src/Kapwa.Api
+```
+
+## Self-hosting with Docker Compose
+
 With Docker running, start Postgres and the API from the repository root:
 
 ```sh
 docker compose up --build
 ```
 
-The API applies its database migrations at startup and then answers a health check at <http://localhost:8080/healthz> with `{"status":"ok"}`.
+The API applies its database migrations at startup and then answers a health check at <http://localhost:8080/health> with `Healthy`.
 
-Image files for `attach_media` are kept on local disk under `Media:Path` (environment variable `Media__Path`), which is required like the connection string: `media` in development, and a named volume at `/data/media` in `compose.yaml`. Back it up with the database.
+Image files for `attach_media` are kept on local disk under `Media:Path` (environment variable `Media__Path`), which is required like the connection string and has no default. The AppHost sets it to `.data/media`, and `compose.yaml` sets it to a named volume at `/data/media`. Back it up with the database.
 
 The database credentials in `compose.yaml` (`kapwa` / `kapwa`) are for development only. Do not use them on an instance anyone else can reach.
 
 ## First run
 
-A fresh instance has no users. Create the first user, and get their first token, with one call to the setup endpoint:
+A fresh instance has no users. Create the first user, and get their first token, with one call to the setup endpoint. Under Aspire, use the API's URL from the dashboard in place of `http://localhost:8080`, which is where compose serves it:
 
 ```sh
 curl -X POST http://localhost:8080/api/setup \

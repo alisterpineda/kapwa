@@ -486,3 +486,6 @@ $RECYCLE.BIN/
 
 # Local working notes
 .scratch/
+
+# Local dev data
+.data/

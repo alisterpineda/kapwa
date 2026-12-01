@@ -20,6 +20,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<BatchExecutor>();
         services.TryAddScoped<IReadProjection, PassThroughReadProjection>();
         services.AddScoped<TreeService>();
+        services.AddScoped<IdentityService>();
         return services;
     }
 }

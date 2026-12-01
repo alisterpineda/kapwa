@@ -15,6 +15,11 @@ public class BatchExecutor(KapwaDbContext db, TimeProvider clock)
 
     public async Task<BatchResult> ExecuteAsync(Actor actor, BatchRequest request, CancellationToken ct = default)
     {
+        if (actor.Scope != TokenScope.ReadWrite)
+        {
+            throw new BatchRejectedException("forbidden_scope", "The access token is read-only and cannot write.");
+        }
+
         Validate(request);
 
         string? requestHash = request.IdempotencyKey is null ? null : HashRequest(request);

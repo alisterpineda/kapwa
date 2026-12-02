@@ -28,19 +28,6 @@
             </li>
           }
         </ul>
-        <h3>As written in records</h3>
-        @if (person.recordPersons.length === 0) {
-          <p class="muted">none yet</p>
-        } @else {
-          <ul class="record-names">
-            @for (rp of person.recordPersons; track rp.identityLinkId) {
-              <li>
-                <a [routerLink]="['/trees', treeId(), 'citations', rp.citationId]">{{ rp.untrusted.nameAsWritten }}</a>
-                in {{ rp.untrusted.sourceTitle }}, {{ rp.confidence }}@if (rp.reasoning) {: {{ rp.reasoning }}}
-              </li>
-            }
-          </ul>
-        }
       </section>
 
       <section>
@@ -71,7 +58,7 @@
             @if (fact.unsourced) {
               <span class="badge unsourced">unsourced</span>
             }
-            <app-support-list [treeId]="treeId()" [supports]="fact.support" />
+            <app-citation-list [treeId]="treeId()" [citations]="fact.citations" />
           </article>
         }
       </section>
@@ -89,24 +76,29 @@
             @if (rel.unsourced) {
               <span class="badge unsourced">unsourced</span>
             }
-            <app-support-list [treeId]="treeId()" [supports]="rel.support" />
+            <app-citation-list [treeId]="treeId()" [citations]="rel.citations" />
           </article>
         }
       </section>
 
-      @if (person.rejectedRecordPersons.length > 0) {
-        <section class="rejected-matches muted">
-          <h2>Rejected matches</h2>
-          <ul>
-            @for (rp of person.rejectedRecordPersons; track rp.identityLinkId) {
+      <section>
+        <h2>Named in</h2>
+        @if (person.entries.length === 0) {
+          <p class="muted">none yet</p>
+        } @else {
+          <ul class="named-in">
+            @for (entry of person.entries; track entry.entryNameId) {
               <li>
-                <a [routerLink]="['/trees', treeId(), 'citations', rp.citationId]">{{ rp.untrusted.nameAsWritten }}</a>
-                in {{ rp.untrusted.sourceTitle }}@if (rp.reasoning) {: {{ rp.reasoning }}}
+                <a [routerLink]="['/trees', treeId(), 'citations', entry.citationId]">{{ entry.untrusted.nameAsWritten ?? 'name not transcribed' }}</a>
+                @if (entry.untrusted.description) {
+                  <span>, {{ entry.untrusted.description }}</span>
+                }
+                in {{ entry.untrusted.sourceTitle }}
               </li>
             }
           </ul>
-        </section>
-      }
+        }
+      </section>
 
       <section>
         <h2>External IDs</h2>

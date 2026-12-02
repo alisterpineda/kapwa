@@ -21,3 +21,4 @@ dl.locator dd, dl.fields dd { margin: 0; overflow-wrap: anywhere; }
 .pedigree-box .pedigree-name { font-weight: bold; }
 .record-ref { display: inline-flex; gap: 0.4em; align-items: center; font-size: 0.85em; }
 .record-ref code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+.notes { white-space: pre-line; }

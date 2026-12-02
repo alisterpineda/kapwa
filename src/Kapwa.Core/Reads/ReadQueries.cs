@@ -21,4 +21,19 @@ internal static class ReadQueries
         row is { Date: { } date, SortDate: { } sortDate, DateQualifier: { } qualifier }
             ? new DateView(date, sortDate, row.SortDateEnd, qualifier, row.Calendar)
             : null;
+
+    // Each citation that is still readable together with its source; a citation whose source is not readable is left out.
+    public static async Task<Dictionary<Guid, (Citation Citation, Source Source)>> CitationsWithSourcesAsync(KapwaDbContext db, Guid[] citationIds, CancellationToken ct)
+    {
+        List<Citation> citations = await db.Citations.AsNoTracking()
+            .Where(c => citationIds.Contains(c.Id))
+            .ToListAsync(ct);
+        Guid[] sourceIds = citations.Select(c => c.SourceId).Distinct().ToArray();
+        Dictionary<Guid, Source> sources = await db.Sources.AsNoTracking()
+            .Where(s => sourceIds.Contains(s.Id))
+            .ToDictionaryAsync(s => s.Id, ct);
+        return citations
+            .Where(c => sources.ContainsKey(c.SourceId))
+            .ToDictionary(c => c.Id, c => (c, sources[c.SourceId]));
+    }
 }

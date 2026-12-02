@@ -1,6 +1,6 @@
 namespace Kapwa.Core.Reads;
 
-public sealed record CitationView(Guid Id, int Version, SourceSummaryView Source, string? FolioSide, DateOnly? AccessDate, string? TemplateKey, int? TemplateVersion, UntrustedCitationText Untrusted, IReadOnlyList<CitationRecordPersonView> RecordPersons, IReadOnlyList<CitationClaimView> Claims, IReadOnlyList<MediaView> Media, IReadOnlyList<ExternalIdView> ExternalIds);
+public sealed record CitationView(Guid Id, int Version, SourceSummaryView Source, string? FolioSide, DateOnly? AccessDate, string? TemplateKey, int? TemplateVersion, UntrustedCitationText Untrusted, IReadOnlyList<CitationRecordPersonView> RecordPersons, IReadOnlyList<CitationClaimView> Claims, IReadOnlyList<MediaView> Media, IReadOnlyList<ExternalIdView> ExternalIds, IReadOnlyList<EntryNameView> Names, IReadOnlyList<CitedConclusionView> Cites);
 
 public sealed record SourceSummaryView(Guid Id, string? TemplateKey, Guid? DerivedFromSourceId, UntrustedSourceText Untrusted);
 
@@ -17,3 +17,9 @@ public sealed record CitationClaimView(Guid Id, int Position, string Type, strin
 public sealed record CitationClaimParticipantView(Guid RecordPersonId, string Role, bool Principal, UntrustedParticipantText Untrusted);
 
 public sealed record ClaimSupportView(Guid SupportLinkId, string TargetType, Guid TargetId, string Stance, string? Note, bool TargetDeleted, bool NeedsReview, string? ConclusionType, IReadOnlyList<RelatedPersonView> Persons);
+
+public sealed record EntryNameView(Guid Id, int Position, UntrustedEntryNameText Untrusted, RelatedPersonView? Person);
+
+public sealed record UntrustedEntryNameText(string? NameAsWritten, string? Description);
+
+public sealed record CitedConclusionView(Guid CitationLinkId, int Position, string TargetType, Guid TargetId, string? ConclusionType, bool TargetDeleted, IReadOnlyList<RelatedPersonView> Persons, UntrustedCitationLinkText Untrusted);

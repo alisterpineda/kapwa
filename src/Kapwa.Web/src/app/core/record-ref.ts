@@ -3,7 +3,7 @@ import { Component, computed, input, OnDestroy, signal } from '@angular/core';
 const copiedForMs = 2000;
 
 /** The record types a page can reference, named as the server names them. */
-export type RecordType = 'person' | 'person_name' | 'fact' | 'relationship' | 'citation' | 'record_person' | 'claim';
+export type RecordType = 'person' | 'person_name' | 'fact' | 'relationship' | 'citation' | 'entry_name';
 
 /** A record's type and ID in one copyable line, to paste into the modelling-error log. */
 @Component({

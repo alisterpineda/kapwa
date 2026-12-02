@@ -5,10 +5,10 @@ import { ApiService } from '../core/api.service';
 import { PersonView } from '../core/models';
 import { loadByRoute, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 import { RecordRef } from '../core/record-ref';
-import { SupportList } from './support-list';
+import { CitationList } from './citation-list';
 
 @Component({
-  imports: [RouterLink, RecordRef, SupportList],
+  imports: [RouterLink, RecordRef, CitationList],
   templateUrl: './person.page.html',
 })
 export class PersonPage {

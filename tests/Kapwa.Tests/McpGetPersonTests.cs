@@ -217,4 +217,82 @@ public class McpGetPersonTests(PostgresFixture postgres)
             [(luis, false), (pedro, true)],
             view.GetProperty("relationships").EnumerateArray().Select(r => (r.GetProperty("otherPerson").GetProperty("personId").GetGuid(), r.GetProperty("unsourced").GetBoolean())).ToArray());
     }
+
+    [Fact]
+    public async Task Get_person_returns_each_fact_and_relationship_with_the_entries_it_cites_and_lists_the_entries_that_name_the_person()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
+        Guid ana = await McpTestClient.CreatePersonAsync(client, treeId, "Ana", ct);
+
+        JsonElement first = await McpTestClient.CallOkAsync(
+            client,
+            "add_source_bundle",
+            $$$"""
+            {
+              "treeId": "{{{treeId}}}",
+              "source": {"title": "Register A"},
+              "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
+              "names": [
+                {"ref": "ana", "nameAsWritten": "Ana", "description": "niña", "personId": "{{{ana}}}"},
+                {"ref": "rosa", "nameAsWritten": "Rosa", "person": {"nameAsWritten": "Rosa"}}
+              ],
+              "facts": [{"type": "baptism", "participants": [{"name": "ana", "role": "child"}], "quote": "bautizó"}],
+              "relationships": [{"kind": "parent_child", "from": "rosa", "to": "ana", "quote": "hija de"}]
+            }
+            """,
+            ct);
+        Guid baptismId = first.GetProperty("facts")[0].GetProperty("factId").GetGuid();
+        JsonElement second = await McpTestClient.CallOkAsync(
+            client,
+            "add_source_bundle",
+            $$$"""
+            {
+              "treeId": "{{{treeId}}}",
+              "source": {"title": "Register B"},
+              "citation": {"film": "F", "imageNumber": "2", "entryNumber": "1"},
+              "names": [{"ref": "ana", "nameAsWritten": "Anna", "description": "soltera", "personId": "{{{ana}}}"}],
+              "facts": [{"factId": "{{{baptismId}}}", "quote": "bautizada", "note": "later copy"}]
+            }
+            """,
+            ct);
+        await McpTestClient.CallOkAsync(
+            client,
+            "create_conclusion",
+            $$$"""{"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "residence", "participants": [{"personId": "{{{ana}}}", "role": "subject", "principal": true}]}}""",
+            ct);
+
+        JsonElement view = await GetPersonAsync(client, treeId, ana, ct);
+
+        JsonElement baptism = Assert.Single(view.GetProperty("facts").EnumerateArray(), f => f.GetProperty("type").GetString() == "baptism");
+        JsonElement[] cites = baptism.GetProperty("citations").EnumerateArray().ToArray();
+        Assert.Equal(2, cites.Length);
+        Assert.Equal(
+            [("bautizó", null, "Register A"), ("bautizada", "later copy", "Register B")],
+            cites.Select(c => (c.GetProperty("untrusted").GetProperty("quote").GetString(), (c.GetProperty("untrusted").TryGetProperty("note", out JsonElement note) ? note.GetString() : null), c.GetProperty("untrusted").GetProperty("sourceTitle").GetString()))
+                .OrderBy(c => c.Item3, StringComparer.Ordinal).ToArray());
+        Assert.Contains(first.GetProperty("citationId").GetGuid(), cites.Select(c => c.GetProperty("citationId").GetGuid()));
+        Assert.Contains(second.GetProperty("citationId").GetGuid(), cites.Select(c => c.GetProperty("citationId").GetGuid()));
+        Assert.False(baptism.GetProperty("unsourced").GetBoolean());
+
+        JsonElement residence = Assert.Single(view.GetProperty("facts").EnumerateArray(), f => f.GetProperty("type").GetString() == "residence");
+        Assert.Empty(residence.GetProperty("citations").EnumerateArray());
+        Assert.True(residence.GetProperty("unsourced").GetBoolean());
+
+        JsonElement relationship = Assert.Single(view.GetProperty("relationships").EnumerateArray());
+        JsonElement relationshipCite = Assert.Single(relationship.GetProperty("citations").EnumerateArray());
+        Assert.Equal("hija de", relationshipCite.GetProperty("untrusted").GetProperty("quote").GetString());
+        Assert.False(relationship.GetProperty("unsourced").GetBoolean());
+
+        JsonElement[] entries = view.GetProperty("entries").EnumerateArray().ToArray();
+        Assert.Equal(
+            [("Ana", "niña", "Register A"), ("Anna", "soltera", "Register B")],
+            entries.Select(e => (e.GetProperty("untrusted").GetProperty("nameAsWritten").GetString(), e.GetProperty("untrusted").GetProperty("description").GetString(), e.GetProperty("untrusted").GetProperty("sourceTitle").GetString())).ToArray());
+        Assert.Equal(first.GetProperty("citationId").GetGuid(), entries[0].GetProperty("citationId").GetGuid());
+        AssertRecordTextOnlyUnderUntrusted(view, false);
+    }
 }

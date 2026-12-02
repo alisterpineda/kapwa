@@ -14,7 +14,7 @@ namespace Kapwa.Tests;
 public class RestCitationTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task The_citation_endpoint_returns_the_marriage_entry_with_every_record_person_and_claim()
+    public async Task The_citation_endpoint_returns_the_marriage_entry_with_every_name_and_what_cites_it()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -26,37 +26,36 @@ public class RestCitationTests(PostgresFixture postgres)
         LoadedEntry entry = await TestEntries.LoadMarriageAsync(client, treeId, ct);
 
         JsonObject fixture = await TestEntries.ReadMarriageFixtureAsync(ct);
-        JsonArray fixturePersons = fixture["recordPersons"]!.AsArray();
-        JsonArray fixtureClaims = fixture["claims"]!.AsArray();
+        JsonArray fixtureNames = fixture["names"]!.AsArray();
 
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
         HttpResponseMessage response = await web.GetAsync($"/api/trees/{treeId}/citations/{entry.CitationId}", ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         JsonElement body = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
 
-        JsonElement[] recordPersons = body.GetProperty("recordPersons").EnumerateArray().ToArray();
-        Assert.Equal(9, recordPersons.Length);
+        JsonElement[] names = body.GetProperty("names").EnumerateArray().ToArray();
+        Assert.Equal(9, names.Length);
         Assert.Equal(
-            fixturePersons.Select(p => p!["nameAsWritten"]!.GetValue<string>()),
-            recordPersons.Select(r => r.GetProperty("untrusted").GetProperty("nameAsWritten").GetString()));
-        for (int i = 0; i < recordPersons.Length; i++)
+            fixtureNames.Select(p => p!["nameAsWritten"]!.GetValue<string>()),
+            names.Select(r => r.GetProperty("untrusted").GetProperty("nameAsWritten").GetString()));
+        Assert.Equal(7, names.Count(n => n.TryGetProperty("person", out JsonElement p) && p.ValueKind == JsonValueKind.Object));
+        for (int i = 0; i < names.Length; i++)
         {
-            string key = fixturePersons[i]!["ref"]!.GetValue<string>();
-            JsonElement link = Assert.Single(recordPersons[i].GetProperty("links").EnumerateArray());
-            Assert.Equal("asserted", link.GetProperty("status").GetString());
-            Assert.Equal(entry.Persons[key], link.GetProperty("personId").GetGuid());
+            string key = fixtureNames[i]!["ref"]!.GetValue<string>();
+            if (entry.Persons.TryGetValue(key, out Guid personId))
+            {
+                Assert.Equal(personId, names[i].GetProperty("person").GetProperty("personId").GetGuid());
+            }
         }
 
-        JsonElement[] claims = body.GetProperty("claims").EnumerateArray().ToArray();
-        Assert.Equal(14, claims.Length);
-        Assert.Equal(
-            fixtureClaims.Select(c => c!["type"]!.GetValue<string>()),
-            claims.Select(c => c.GetProperty("type").GetString()));
+        JsonElement[] cites = body.GetProperty("cites").EnumerateArray().ToArray();
+        Assert.Equal(14, cites.Count(c => c.GetProperty("targetType").GetString() == "fact"));
+        Assert.Equal(5, cites.Count(c => c.GetProperty("targetType").GetString() == "relationship"));
+        Assert.Contains("amonestaciones", body.GetProperty("untrusted").GetProperty("notes").GetString());
 
-        JsonElement marriage = claims[0];
-        JsonElement support = Assert.Single(marriage.GetProperty("supports").EnumerateArray());
-        Guid[] supported = support.GetProperty("persons").EnumerateArray().Select(p => p.GetProperty("personId").GetGuid()).ToArray();
-        Assert.Equivalent(new[] { entry.Persons["groom"], entry.Persons["bride"] }, supported);
+        JsonElement marriage = cites.First(c => c.GetProperty("conclusionType").GetString() == "marriage");
+        Guid[] spouses = marriage.GetProperty("persons").EnumerateArray().Select(p => p.GetProperty("personId").GetGuid()).ToArray();
+        Assert.Equivalent(new[] { entry.Persons["groom"], entry.Persons["bride"] }, spouses);
 
         HttpResponseMessage missing = await web.GetAsync($"/api/trees/{treeId}/citations/{Guid.NewGuid()}", ct);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);

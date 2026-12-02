@@ -42,7 +42,7 @@ public class RestPersonTests(PostgresFixture postgres)
 
         JsonElement baptism = Assert.Single(body.GetProperty("facts").EnumerateArray(), f => f.GetProperty("type").GetString() == "baptism");
         Assert.False(baptism.GetProperty("unsourced").GetBoolean());
-        Assert.Contains(baptism.GetProperty("support").EnumerateArray(), s => s.GetProperty("citationId").GetGuid() == entry.CitationId);
+        Assert.Contains(baptism.GetProperty("citations").EnumerateArray(), c => c.GetProperty("citationId").GetGuid() == entry.CitationId);
 
         HttpResponseMessage missing = await web.GetAsync($"/api/trees/{treeId}/persons/{Guid.NewGuid()}", ct);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);

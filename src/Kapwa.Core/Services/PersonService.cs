@@ -125,7 +125,26 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
 
         IReadOnlyList<SupportView> SupportOf(Guid targetId) => support.TryGetValue(targetId, out List<SupportView>? list) ? list : [];
 
-        bool IsUnsourced(Guid targetId) => !SupportOf(targetId).Any(s => s.Stance == Vocabulary.Supports);
+        Guid[] relationshipIds = relationships.Select(r => r.Id).ToArray();
+        List<CitationLink> citationLinks = await db.CitationLinks.AsNoTracking()
+            .Where(l => (l.FactId != null && factIds.Contains(l.FactId.Value)) || (l.RelationshipId != null && relationshipIds.Contains(l.RelationshipId.Value)))
+            .ToListAsync(ct);
+        Dictionary<Guid, (Citation Citation, Source Source)> cited = await ReadQueries.CitationsWithSourcesAsync(
+            db, citationLinks.Select(l => l.CitationId).Distinct().ToArray(), ct);
+
+        List<CitationLinkView> CitationsOf(Guid targetId) => citationLinks
+            .Where(l => (l.FactId == targetId || l.RelationshipId == targetId) && cited.ContainsKey(l.CitationId))
+            .OrderBy(l => l.CitationId)
+            .ThenBy(l => l.Position)
+            .ThenBy(l => l.Id)
+            .Select(l =>
+            {
+                (Citation citation, Source source) = cited[l.CitationId];
+                return new CitationLinkView(l.Id, citation.Id, source.Id, new UntrustedCitationLinkText(l.Quote, l.Note, source.Title));
+            })
+            .ToList();
+
+        bool IsUnsourced(Guid targetId) => !SupportOf(targetId).Any(s => s.Stance == Vocabulary.Supports) && CitationsOf(targetId).Count == 0;
 
         Guid[] placeIds = facts.Where(f => f.PlaceId is not null).Select(f => f.PlaceId!.Value).Distinct().ToArray();
         Dictionary<Guid, Place> places = await db.Places.AsNoTracking()
@@ -152,7 +171,8 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
                     ? new PlaceView(place.Id, place.ParentPlaceId, new UntrustedPlaceName(place.Name))
                     : null,
                 f.Order,
-                IsUnsourced(f.Id)))
+                IsUnsourced(f.Id),
+                CitationsOf(f.Id)))
             .ToList();
 
         List<RelationshipView> relationshipViews = relationships
@@ -169,7 +189,8 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
                     new RelatedPersonView(otherId, new UntrustedName(otherNames.GetValueOrDefault(otherId))),
                     SupportOf(r.Id),
                     r.Order,
-                    IsUnsourced(r.Id));
+                    IsUnsourced(r.Id),
+                    CitationsOf(r.Id));
             })
             .ToList();
 
@@ -216,6 +237,21 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
             .Select(e => new ExternalIdView(e.System, new UntrustedExternalId(e.Value)))
             .ToListAsync(ct);
 
-        return projection.Project(actor, new PersonView(person.Id, person.Sex, person.LivingStatus, person.Version, names, factViews, relationshipViews, LinkedWith(Vocabulary.Asserted), externalIds, LinkedWith(Vocabulary.Rejected)));
+        List<EntryName> entryNames = await db.EntryNames.AsNoTracking()
+            .Where(n => n.PersonId == personId)
+            .ToListAsync(ct);
+        Dictionary<Guid, (Citation Citation, Source Source)> naming = await ReadQueries.CitationsWithSourcesAsync(
+            db, entryNames.Select(n => n.CitationId).Distinct().ToArray(), ct);
+        List<NamedInEntryView> entries = entryNames
+            .Where(n => naming.ContainsKey(n.CitationId))
+            .Select(n => (Name: n, naming[n.CitationId].Citation, naming[n.CitationId].Source))
+            .OrderBy(x => x.Source.Title, StringComparer.Ordinal)
+            .ThenBy(x => x.Citation.Id)
+            .ThenBy(x => x.Name.Position)
+            .ThenBy(x => x.Name.Id)
+            .Select(x => new NamedInEntryView(x.Name.Id, x.Citation.Id, x.Source.Id, new UntrustedEntryName(x.Name.NameAsWritten, x.Name.Description, x.Source.Title)))
+            .ToList();
+
+        return projection.Project(actor, new PersonView(person.Id, person.Sex, person.LivingStatus, person.Version, names, factViews, relationshipViews, LinkedWith(Vocabulary.Asserted), externalIds, LinkedWith(Vocabulary.Rejected), entries));
     }
 }

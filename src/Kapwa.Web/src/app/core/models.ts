@@ -8,9 +8,8 @@ export interface PersonView {
   names: NameView[];
   facts: FactView[];
   relationships: RelationshipView[];
-  recordPersons: LinkedRecordPersonView[];
   externalIds: ExternalIdView[];
-  rejectedRecordPersons: LinkedRecordPersonView[];
+  entries: NamedInEntryView[];
 }
 
 export interface ExternalIdView {
@@ -55,17 +54,30 @@ export interface FactView {
   kind: 'event' | 'state';
   untrusted: { value: string | null; dateAsWritten: string | null; placeAsWritten: string | null };
   participants: FactParticipantView[];
-  support: SupportView[];
   date?: DateView | null;
   place?: PlaceView | null;
   order: number;
   unsourced: boolean;
+  citations: CitationLinkView[];
+}
+
+export interface CitationLinkView {
+  citationLinkId: string;
+  citationId: string;
+  sourceId: string;
+  untrusted: { quote: string | null; note: string | null; sourceTitle: string | null };
+}
+
+export interface NamedInEntryView {
+  entryNameId: string;
+  citationId: string;
+  sourceId: string;
+  untrusted: { nameAsWritten: string | null; description: string | null; sourceTitle: string | null };
 }
 
 export interface FactParticipantView {
   personId: string;
   role: string;
-  principal: boolean;
   untrusted: { roleAsWritten: string | null; nameAsWritten: string | null };
 }
 
@@ -76,38 +88,9 @@ export interface RelationshipView {
   status: string | null;
   role: string;
   otherPerson: { personId: string; untrusted: UntrustedName };
-  support: SupportView[];
   order: number;
   unsourced: boolean;
-}
-
-export interface SupportView {
-  supportLinkId: string;
-  claimId: string;
-  claimType: string;
-  stance: string;
-  note: string | null;
-  citationId: string;
-  sourceId: string;
-  untrusted: {
-    value: string | null;
-    dateAsWritten: string | null;
-    placeAsWritten: string | null;
-    informant: string | null;
-    sourceTitle: string | null;
-  };
-  date?: DateView | null;
-  needsReview: boolean;
-}
-
-export interface LinkedRecordPersonView {
-  recordPersonId: string;
-  citationId: string;
-  identityLinkId: string;
-  confidence: string;
-  reasoning: string | null;
-  untrusted: { nameAsWritten: string | null; sourceTitle: string | null };
-  sourceId: string;
+  citations: CitationLinkView[];
 }
 
 export interface CitationView {
@@ -129,10 +112,28 @@ export interface CitationView {
     fields: string | null;
     notes: string | null;
   };
-  recordPersons: CitationRecordPersonView[];
-  claims: CitationClaimView[];
   media: MediaView[];
   externalIds: ExternalIdView[];
+  names: EntryNameView[];
+  cites: CitedConclusionView[];
+}
+
+export interface EntryNameView {
+  id: string;
+  position: number;
+  untrusted: { nameAsWritten: string | null; description: string | null };
+  person: { personId: string; untrusted: UntrustedName } | null;
+}
+
+export interface CitedConclusionView {
+  citationLinkId: string;
+  position: number;
+  targetType: string;
+  targetId: string;
+  conclusionType: string | null;
+  targetDeleted: boolean;
+  persons: { personId: string; untrusted: UntrustedName }[];
+  untrusted: { quote: string | null; note: string | null; sourceTitle: string | null };
 }
 
 export interface MediaView {
@@ -149,58 +150,6 @@ export interface SourceSummaryView {
   templateKey: string | null;
   derivedFromSourceId: string | null;
   untrusted: { title: string; repositoryName: string | null; fields: string | null; notes: string | null };
-}
-
-export interface CitationRecordPersonView {
-  id: string;
-  position: number;
-  untrusted: UntrustedName;
-  links: RecordPersonLinkView[];
-}
-
-export interface RecordPersonLinkView {
-  identityLinkId: string;
-  personId: string;
-  status: string;
-  confidence: string;
-  reasoning: string | null;
-  untrusted: UntrustedName;
-}
-
-export interface CitationClaimView {
-  id: string;
-  position: number;
-  type: string;
-  quality: string;
-  untrusted: {
-    value: string | null;
-    dateAsWritten: string | null;
-    placeAsWritten: string | null;
-    informant: string | null;
-    sourceTitle: string | null;
-  };
-  participants: CitationClaimParticipantView[];
-  supports: ClaimSupportView[];
-  date?: DateView | null;
-}
-
-export interface CitationClaimParticipantView {
-  recordPersonId: string;
-  role: string;
-  principal: boolean;
-  untrusted: { roleAsWritten: string | null; nameAsWritten: string | null };
-}
-
-export interface ClaimSupportView {
-  supportLinkId: string;
-  targetType: string;
-  targetId: string;
-  stance: string;
-  note: string | null;
-  targetDeleted: boolean;
-  needsReview: boolean;
-  conclusionType: string | null;
-  persons: { personId: string; untrusted: UntrustedName }[];
 }
 
 export interface SearchResult {

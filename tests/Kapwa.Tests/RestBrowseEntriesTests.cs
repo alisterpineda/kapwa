@@ -30,9 +30,12 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
         Dictionary<Guid, string> names = [];
         foreach ((LoadedEntry entry, JsonObject fixture) in new[] { (baptism, baptismFixture), (marriage, marriageFixture) })
         {
-            foreach (JsonNode? recordPerson in fixture["recordPersons"]!.AsArray())
+            foreach (JsonNode? recordPerson in fixture["names"]!.AsArray())
             {
-                names[entry.Persons[recordPerson!["ref"]!.GetValue<string>()]] = recordPerson["nameAsWritten"]!.GetValue<string>();
+                if (entry.Persons.TryGetValue(recordPerson!["ref"]!.GetValue<string>(), out Guid linkedPerson))
+                {
+                    names[linkedPerson] = recordPerson["nameAsWritten"]!.GetValue<string>();
+                }
             }
         }
 
@@ -60,15 +63,15 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
             JsonElement person = await WebTestClient.GetOkAsync(web, $"/api/trees/{treeId}/persons/{personId}", ct);
             foreach (JsonElement fact in person.GetProperty("facts").EnumerateArray())
             {
-                AddCitations(fact.GetProperty("support"), citationsSeen);
+                AddCitations(fact.GetProperty("citations"), citationsSeen);
             }
 
             foreach (JsonElement relationship in person.GetProperty("relationships").EnumerateArray())
             {
-                AddCitations(relationship.GetProperty("support"), citationsSeen);
+                AddCitations(relationship.GetProperty("citations"), citationsSeen);
             }
 
-            AddCitations(person.GetProperty("recordPersons"), citationsSeen);
+            AddCitations(person.GetProperty("entries"), citationsSeen);
         }
 
         Assert.Equivalent(new[] { baptism.CitationId, marriage.CitationId }, citationsSeen.ToArray());
@@ -77,17 +80,17 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
         {
             JsonElement citation = await WebTestClient.GetOkAsync(web, $"/api/trees/{treeId}/citations/{citationId}", ct);
             List<Guid> linked = [];
-            foreach (JsonElement recordPerson in citation.GetProperty("recordPersons").EnumerateArray())
+            foreach (JsonElement name in citation.GetProperty("names").EnumerateArray())
             {
-                linked.AddRange(recordPerson.GetProperty("links").EnumerateArray().Select(l => l.GetProperty("personId").GetGuid()));
+                if (name.TryGetProperty("person", out JsonElement person) && person.ValueKind == JsonValueKind.Object)
+                {
+                    linked.Add(person.GetProperty("personId").GetGuid());
+                }
             }
 
-            foreach (JsonElement claim in citation.GetProperty("claims").EnumerateArray())
+            foreach (JsonElement cited in citation.GetProperty("cites").EnumerateArray())
             {
-                foreach (JsonElement support in claim.GetProperty("supports").EnumerateArray())
-                {
-                    linked.AddRange(support.GetProperty("persons").EnumerateArray().Select(p => p.GetProperty("personId").GetGuid()));
-                }
+                linked.AddRange(cited.GetProperty("persons").EnumerateArray().Select(p => p.GetProperty("personId").GetGuid()));
             }
 
             Assert.NotEmpty(linked);
@@ -112,6 +115,73 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
         Assert.Equal(
             [(2, marriage.Persons["groomFather"]), (3, marriage.Persons["groomMother"])],
             ParentSlots(groomPedigree));
+    }
+
+    [Fact]
+    public async Task Both_entries_share_their_people_so_a_parent_is_one_relationship_citing_both_and_the_priest_has_both_entries()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (bool baptismFirst in new[] { true, false })
+        {
+            string connectionString = await postgres.CreateEmptyDatabaseAsync();
+            await using KapwaApiFactory factory = new(connectionString);
+            (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+            await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+            Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
+            LoadedEntry baptism;
+            LoadedEntry marriage;
+            if (baptismFirst)
+            {
+                baptism = await TestEntries.LoadBaptismAsync(client, treeId, ct);
+                marriage = await TestEntries.LoadMarriageAsync(client, treeId, ct);
+            }
+            else
+            {
+                marriage = await TestEntries.LoadMarriageAsync(client, treeId, ct);
+                baptism = await TestEntries.LoadBaptismAsync(client, treeId, ct);
+            }
+
+            Guid[] distinct = baptism.Persons.Values.Concat(marriage.Persons.Values).Distinct().ToArray();
+            Assert.Equal(8, distinct.Length);
+            Assert.Equal(baptism.Persons["signer"], marriage.Persons["officiant"]);
+            Assert.Equal(baptism.Persons["father"], marriage.Persons["groom"]);
+            Assert.Equal(baptism.Persons["mother"], marriage.Persons["bride"]);
+
+            using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+            async Task<JsonElement> PersonAsync(Guid id) => await WebTestClient.GetOkAsync(web, $"/api/trees/{treeId}/persons/{id}", ct);
+
+            foreach ((string parent, string child) in new[] { ("groomFather", "groom"), ("groomMother", "groom"), ("brideFather", "bride"), ("brideMother", "bride") })
+            {
+                JsonElement[] rows = (await PersonAsync(marriage.Persons[child])).GetProperty("relationships").EnumerateArray()
+                    .Where(r => r.GetProperty("kind").GetString() == "parent_child" && r.GetProperty("otherPerson").GetProperty("personId").GetGuid() == marriage.Persons[parent])
+                    .ToArray();
+                JsonElement row = Assert.Single(rows);
+                Assert.Equal("child", row.GetProperty("role").GetString());
+                Assert.Equal(
+                    new[] { baptism.CitationId, marriage.CitationId }.Order(),
+                    row.GetProperty("citations").EnumerateArray().Select(c => c.GetProperty("citationId").GetGuid()).Order());
+            }
+
+            JsonElement priest = await PersonAsync(marriage.Persons["officiant"]);
+            JsonElement[] entries = priest.GetProperty("entries").EnumerateArray().ToArray();
+            Assert.Equal(
+                new[] { baptism.CitationId, marriage.CitationId }.Order(),
+                entries.Select(e => e.GetProperty("citationId").GetGuid()).Order());
+            Assert.Equivalent(
+                new[] { "Cura Párroco de Maribojoc", "Cura Párroco de este pueblo de Maribojoc" },
+                entries.Select(e => e.GetProperty("untrusted").GetProperty("description").GetString()!).ToArray());
+
+            JsonElement[] occupations = priest.GetProperty("facts").EnumerateArray()
+                .Where(f => f.GetProperty("type").GetString() == "occupation").ToArray();
+            Assert.Equal(2, occupations.Length);
+            Assert.All(occupations, f => Assert.Equal("Cura Párroco", f.GetProperty("untrusted").GetProperty("value").GetString()));
+            Assert.Equal(
+                [("1914-11-17", marriage.CitationId), ("1917-10-14", baptism.CitationId)],
+                occupations
+                    .Select(f => (f.GetProperty("date").GetProperty("sortDate").GetString()!, Assert.Single(f.GetProperty("citations").EnumerateArray()).GetProperty("citationId").GetGuid()))
+                    .Order()
+                    .ToArray());
+        }
     }
 
     private static void AddCitations(JsonElement items, HashSet<Guid> citations)

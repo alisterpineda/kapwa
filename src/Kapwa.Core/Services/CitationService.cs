@@ -147,6 +147,64 @@ public class CitationService(KapwaDbContext db, TreeService trees, IReadProjecti
             .Select(e => new ExternalIdView(e.System, new UntrustedExternalId(e.Value)))
             .ToListAsync(ct);
 
+        List<EntryName> entryNames = await db.EntryNames.AsNoTracking()
+            .Where(n => n.CitationId == citationId)
+            .OrderBy(n => n.Position)
+            .ThenBy(n => n.Id)
+            .ToListAsync(ct);
+        List<CitationLink> citationLinks = await db.CitationLinks.AsNoTracking()
+            .Where(l => l.CitationId == citationId)
+            .OrderBy(l => l.Position)
+            .ThenBy(l => l.Id)
+            .ToListAsync(ct);
+        Guid[] citedFactIds = citationLinks.Where(l => l.FactId != null).Select(l => l.FactId!.Value).ToArray();
+        Guid[] citedRelationshipIds = citationLinks.Where(l => l.RelationshipId != null).Select(l => l.RelationshipId!.Value).ToArray();
+        Dictionary<Guid, Fact> citedFacts = await db.Facts.AsNoTracking()
+            .Where(f => citedFactIds.Contains(f.Id))
+            .ToDictionaryAsync(f => f.Id, ct);
+        Dictionary<Guid, Relationship> citedRelationships = await db.Relationships.AsNoTracking()
+            .Where(r => citedRelationshipIds.Contains(r.Id))
+            .ToDictionaryAsync(r => r.Id, ct);
+        List<FactParticipant> citedParticipants = await db.FactParticipants.AsNoTracking()
+            .Where(p => citedFactIds.Contains(p.FactId))
+            .OrderBy(p => p.Id)
+            .ToListAsync(ct);
+        Guid[] namedPersonIds = entryNames.Where(n => n.PersonId != null).Select(n => n.PersonId!.Value)
+            .Concat(citedParticipants.Select(p => p.PersonId))
+            .Concat(citedRelationships.Values.SelectMany(r => new[] { r.FromPersonId, r.ToPersonId }))
+            .Distinct()
+            .ToArray();
+        Dictionary<Guid, string?> entryPersonNames = await ReadQueries.FirstNamesAsync(db, namedPersonIds, ct);
+        RelatedPersonView EntryPerson(Guid personId) => new(personId, new UntrustedName(entryPersonNames.GetValueOrDefault(personId)));
+
+        List<EntryNameView> nameViews = entryNames
+            .Select(n => new EntryNameView(
+                n.Id,
+                n.Position,
+                new UntrustedEntryNameText(n.NameAsWritten, n.Description),
+                n.PersonId is { } linkedId ? EntryPerson(linkedId) : null))
+            .ToList();
+
+        CitedConclusionView CitedView(CitationLink link)
+        {
+            UntrustedCitationLinkText text = new(link.Quote, link.Note, null);
+            if (link.FactId is { } factId)
+            {
+                return citedFacts.TryGetValue(factId, out Fact? fact)
+                    ? new CitedConclusionView(link.Id, link.Position, Vocabulary.Fact, factId, fact.Type, false, citedParticipants.Where(p => p.FactId == factId).Select(p => EntryPerson(p.PersonId)).ToList(), text)
+                    : new CitedConclusionView(link.Id, link.Position, Vocabulary.Fact, factId, null, true, [], text);
+            }
+
+            Guid relationshipId = link.RelationshipId!.Value;
+            return citedRelationships.TryGetValue(relationshipId, out Relationship? relationship)
+                ? new CitedConclusionView(link.Id, link.Position, Vocabulary.Relationship, relationshipId, relationship.Kind, false, [EntryPerson(relationship.FromPersonId), EntryPerson(relationship.ToPersonId)], text)
+                : new CitedConclusionView(link.Id, link.Position, Vocabulary.Relationship, relationshipId, null, true, [], text);
+        }
+
+        List<CitedConclusionView> cites = citationLinks.Where(l => l.FactId != null).Select(CitedView)
+            .Concat(citationLinks.Where(l => l.FactId == null).Select(CitedView))
+            .ToList();
+
         return projection.Project(actor, new CitationView(
             citation.Id,
             citation.Version,
@@ -159,6 +217,8 @@ public class CitationService(KapwaDbContext db, TreeService trees, IReadProjecti
             recordPersonViews,
             claimViews,
             media,
-            externalIds));
+            externalIds,
+            nameViews,
+            cites));
     }
 }

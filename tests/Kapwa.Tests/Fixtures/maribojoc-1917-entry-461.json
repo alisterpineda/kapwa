@@ -1,8 +1,7 @@
 {
   "source": {
     "title": "Maribojoc. Baptism Records December 1915–October 1918",
-    "templateKey": "parish_register",
-    "fields": { "parish": "Maribojoc", "province": "Bohol", "diocese": "Cebú", "heldBy": "FamilySearch", "item": "5" }
+    "notes": "Parish: Maribojoc. Province: Bohol. Diocese: Cebú. Held by: FamilySearch. Item: 5."
   },
   "citation": {
     "folio": "84",
@@ -11,65 +10,36 @@
     "imageNumber": "113",
     "url": "https://www.familysearch.org/ark:/61903/1:1:66KN-15FR",
     "accessDate": "2026-11-30",
-    "templateKey": "baptism_entry",
-    "fields": {
-      "printedNumber": "396, struck through",
-      "marginName": "Alagon, Eleuterio",
-      "birthOrder": "el segundo",
-      "parentsResidence": "barrio de Jandig, Municipio de Maribojoc, Provincia de Bohol",
-      "feeCura": "P 0.30",
-      "feeIglesia": "P 0.05",
-      "indexedAs": "Eleuterio Mayon",
-      "signedBy": "Geronimo Sofranco"
-    }
+    "notes": "Printed number: 396, struck through. Margin name: Alagon, Eleuterio. Birth order: el segundo. Fees: P 0.30 to the cura, P 0.05 to the iglesia. Indexed as: Eleuterio Mayon."
   },
-  "recordPersons": [
-    { "ref": "child", "nameAsWritten": "Eleuterio Alagon" },
-    { "ref": "father", "nameAsWritten": "Antonio Alagon" },
-    { "ref": "mother", "nameAsWritten": "Aleja Ramasola" },
-    { "ref": "paternalGrandfather", "nameAsWritten": "Agustin Alagon" },
-    { "ref": "paternalGrandmother", "nameAsWritten": "Tomasa Molina" },
-    { "ref": "maternalGrandfather", "nameAsWritten": "Fulgencio Ramasola" },
-    { "ref": "maternalGrandmother", "nameAsWritten": "Fermina Faviosa" },
-    { "ref": "godfather", "nameAsWritten": "Vicente Pantillana" },
-    { "ref": "officiant", "nameAsWritten": "Pbro. D. Silvestre Martinez" },
-    { "ref": "witness1", "nameAsWritten": "Pantaleon Descallar" },
-    { "ref": "witness2", "nameAsWritten": "Pedro Echavez" }
+  "names": [
+    {"ref": "child", "nameAsWritten": "Eleuterio Alagon", "description": "niño", "person": {"nameAsWritten": "Eleuterio Alagon", "sex": "male", "livingStatus": "deceased"}},
+    {"ref": "father", "nameAsWritten": "Antonio Alagon", "person": {"nameAsWritten": "Antonio Alagon", "nameParts": [{"type": "given", "value": "Antonio"}, {"type": "paternal_surname", "value": "Alagon"}], "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}, "sex": "male", "livingStatus": "deceased"}},
+    {"ref": "mother", "nameAsWritten": "Aleja Ramasola", "person": {"nameAsWritten": "Aleja Ramasola", "nameParts": [{"type": "given", "value": "Aleja"}, {"type": "paternal_surname", "value": "Ramasola"}], "externalId": {"system": "familysearch", "value": "PJJW-BX7"}, "sex": "female", "livingStatus": "deceased"}},
+    {"ref": "paternalGrandfather", "nameAsWritten": "Agustin Alagon", "description": "Abuelos paternos", "person": {"nameAsWritten": "Agustin Alagon", "nameParts": [{"type": "given", "value": "Agustin"}, {"type": "paternal_surname", "value": "Alagon"}], "externalId": {"system": "familysearch", "value": "PJJW-24N"}, "sex": "male", "livingStatus": "deceased"}},
+    {"ref": "paternalGrandmother", "nameAsWritten": "Tomasa Molina", "description": "Abuelos paternos", "person": {"nameAsWritten": "Tomasa Molina", "nameParts": [{"type": "given", "value": "Tomasa"}, {"type": "paternal_surname", "value": "Molina"}], "externalId": {"system": "familysearch", "value": "PJJW-K7R"}, "sex": "female", "livingStatus": "deceased"}},
+    {"ref": "maternalGrandfather", "nameAsWritten": "Fulgencio Ramasola", "description": "y maternos", "person": {"nameAsWritten": "Fulgencio Ramasola", "nameParts": [{"type": "given", "value": "Fulgencio"}, {"type": "paternal_surname", "value": "Ramasola"}], "externalId": {"system": "familysearch", "value": "PJJW-194"}, "sex": "male", "livingStatus": "deceased"}},
+    {"ref": "maternalGrandmother", "nameAsWritten": "Fermina Faviosa", "description": "y maternos", "person": {"nameAsWritten": "Fermina Faviosa", "nameParts": [{"type": "given", "value": "Fermina"}, {"type": "paternal_surname", "value": "Faviosa"}], "externalId": {"system": "familysearch", "value": "PJJ4-QF8"}, "sex": "female", "livingStatus": "deceased"}},
+    {"ref": "godfather", "nameAsWritten": "Vicente Pantillana", "description": "padrino"},
+    {"ref": "officiant", "nameAsWritten": "Pbro. D. Silvestre Martinez", "description": "con mi licencia bautizó solemnemente"},
+    {"ref": "witness1", "nameAsWritten": "Pantaleon Descallar", "description": "Fiscal"},
+    {"ref": "witness2", "nameAsWritten": "Pedro Echavez", "description": "Sacristán mayor de esta Parroquia"},
+    {"ref": "signer", "nameAsWritten": "Geronimo Sofranco", "description": "Cura Párroco de Maribojoc", "person": {"nameAsWritten": "Geronimo Sofranco", "sex": "male", "livingStatus": "deceased"}}
   ],
-  "claims": [
-    {
-      "type": "baptism",
-      "dateAsWritten": "catorce de Octubre de mil novecientos diez y siete",
-      "placeAsWritten": "esta Iglesia de mi cargo, Maribojoc, Provincia de Bohol, Diócesis de Cebú",
-      "informant": "Geronimo Sofranco, Cura Párroco de Maribojoc",
-      "quality": "primary",
-      "participants": [
-        { "recordPerson": "child", "role": "child", "roleAsWritten": "niño", "principal": true },
-        { "recordPerson": "godfather", "role": "godparent", "roleAsWritten": "padrino" },
-        { "recordPerson": "officiant", "role": "officiant", "roleAsWritten": "con mi licencia bautizó solemnemente" },
-        { "recordPerson": "witness1", "role": "witness", "roleAsWritten": "Fiscal" },
-        { "recordPerson": "witness2", "role": "witness", "roleAsWritten": "Sacristán mayor de esta Parroquia" }
-      ]
-    },
-    {
-      "type": "birth",
-      "dateAsWritten": "nueve de Octubre de mil novecientos diez y siete",
-      "informant": "Geronimo Sofranco, Cura Párroco de Maribojoc",
-      "quality": "secondary",
-      "participants": [ { "recordPerson": "child", "role": "child", "roleAsWritten": "niño", "principal": true } ]
-    },
-    {
-      "type": "legitimacy",
-      "value": "hijo legítimo y de legítimo matrimonio",
-      "informant": "Geronimo Sofranco, Cura Párroco de Maribojoc",
-      "quality": "secondary",
-      "participants": [ { "recordPerson": "child", "role": "child", "principal": true } ]
-    },
-    { "type": "parent_child", "participants": [ { "recordPerson": "father", "role": "parent" }, { "recordPerson": "child", "role": "child", "roleAsWritten": "hijo legítimo" } ] },
-    { "type": "parent_child", "participants": [ { "recordPerson": "mother", "role": "parent" }, { "recordPerson": "child", "role": "child", "roleAsWritten": "hijo legítimo" } ] },
-    { "type": "parent_child", "participants": [ { "recordPerson": "paternalGrandfather", "role": "parent", "roleAsWritten": "Abuelos paternos" }, { "recordPerson": "father", "role": "child" } ] },
-    { "type": "parent_child", "participants": [ { "recordPerson": "paternalGrandmother", "role": "parent", "roleAsWritten": "Abuelos paternos" }, { "recordPerson": "father", "role": "child" } ] },
-    { "type": "parent_child", "participants": [ { "recordPerson": "maternalGrandfather", "role": "parent", "roleAsWritten": "y maternos" }, { "recordPerson": "mother", "role": "child" } ] },
-    { "type": "parent_child", "participants": [ { "recordPerson": "maternalGrandmother", "role": "parent", "roleAsWritten": "y maternos" }, { "recordPerson": "mother", "role": "child" } ] }
+  "facts": [
+    {"type": "baptism", "participants": [{"name": "child", "role": "child", "roleAsWritten": "niño"}], "dateAsWritten": "catorce de Octubre de mil novecientos diez y siete", "date": "1917-10-14", "placeAsWritten": "esta Iglesia de mi cargo, Maribojoc, Provincia de Bohol, Diócesis de Cebú", "quote": "con mi licencia bautizó solemnemente"},
+    {"type": "birth", "participants": [{"name": "child", "role": "child"}], "dateAsWritten": "nueve de Octubre de mil novecientos diez y siete", "date": "1917-10-09"},
+    {"type": "legitimacy", "participants": [{"name": "child", "role": "child"}], "value": "hijo legítimo y de legítimo matrimonio", "date": "1917-10-14", "quote": "hijo legítimo y de legítimo matrimonio"},
+    {"type": "residence", "participants": [{"name": "father", "role": "subject"}], "placeAsWritten": "barrio de Jandig, Municipio de Maribojoc, Provincia de Bohol", "$place": "Jandig", "date": "1917-10-14", "quote": "barrio de Jandig, Municipio de Maribojoc, Provincia de Bohol"},
+    {"type": "residence", "participants": [{"name": "mother", "role": "subject"}], "placeAsWritten": "barrio de Jandig, Municipio de Maribojoc, Provincia de Bohol", "$place": "Jandig", "date": "1917-10-14", "quote": "barrio de Jandig, Municipio de Maribojoc, Provincia de Bohol"},
+    {"type": "occupation", "participants": [{"name": "signer", "role": "subject"}], "value": "Cura Párroco", "date": "1917-10-14", "quote": "Cura Párroco de Maribojoc"}
+  ],
+  "relationships": [
+    {"kind": "parent_child", "from": "father", "to": "child", "quote": "hijo legítimo"},
+    {"kind": "parent_child", "from": "mother", "to": "child", "quote": "hijo legítimo"},
+    {"kind": "parent_child", "from": "paternalGrandfather", "to": "father", "quote": "Abuelos paternos"},
+    {"kind": "parent_child", "from": "paternalGrandmother", "to": "father", "quote": "Abuelos paternos"},
+    {"kind": "parent_child", "from": "maternalGrandfather", "to": "mother", "quote": "y maternos"},
+    {"kind": "parent_child", "from": "maternalGrandmother", "to": "mother", "quote": "y maternos"}
   ]
 }

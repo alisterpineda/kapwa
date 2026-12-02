@@ -4,23 +4,17 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PersonPage } from './person.page';
-import { PersonView, SupportView } from '../core/models';
+import { CitationLinkView, PersonView } from '../core/models';
 import { pendingRequest } from '../testing/http';
 
 const url = '/api/trees/t1/persons/p1';
 
-function support(claimId: string, citationId: string, overrides: Partial<SupportView> = {}): SupportView {
+function link(id: string, citationId: string, overrides: Partial<CitationLinkView['untrusted']> = {}): CitationLinkView {
   return {
-    supportLinkId: `s-${claimId}`,
-    claimId,
-    claimType: 'baptism',
-    stance: 'supports',
-    note: null,
+    citationLinkId: id,
     citationId,
     sourceId: `src-${citationId}`,
-    untrusted: { value: null, dateAsWritten: null, placeAsWritten: null, informant: null, sourceTitle: `Libro ${citationId}` },
-    needsReview: false,
-    ...overrides,
+    untrusted: { quote: null, note: null, sourceTitle: `Libro ${citationId}`, ...overrides },
   };
 }
 
@@ -46,11 +40,14 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
         kind: 'event',
         untrusted: { value: null, dateAsWritten: '3 Mar 1917', placeAsWritten: 'Manila' },
         participants: [
-          { personId: 'p9', role: 'godparent', principal: false, untrusted: { roleAsWritten: 'padrino', nameAsWritten: 'Pedro' } },
+          { personId: 'p9', role: 'child', untrusted: { roleAsWritten: 'padrino', nameAsWritten: 'Pedro' } },
         ],
-        support: [support('c1', 'cit1', { needsReview: true })],
         order: 0,
         unsourced: false,
+        citations: [
+          link('l1', 'cit1', { quote: 'bautizado ayer', note: 'page 2' }),
+          link('l2', 'cit4'),
+        ],
       },
       {
         id: 'f2',
@@ -58,9 +55,9 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
         kind: 'event',
         untrusted: { value: null, dateAsWritten: null, placeAsWritten: null },
         participants: [],
-        support: [],
         order: 1,
         unsourced: true,
+        citations: [],
       },
     ],
     relationships: [
@@ -71,32 +68,24 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
         status: null,
         role: 'parent',
         otherPerson: { personId: 'p2', untrusted: { nameAsWritten: 'Luis Cruz' } },
-        support: [support('c2', 'cit2', { claimType: 'parent_child', stance: 'contradicts' })],
         order: 0,
         unsourced: false,
-      },
-    ],
-    recordPersons: [
-      {
-        recordPersonId: 'rp1',
-        citationId: 'cit1',
-        identityLinkId: 'il1',
-        confidence: 'high',
-        reasoning: 'same parents',
-        untrusted: { nameAsWritten: 'Juan Krus', sourceTitle: 'Libro cit1' },
-        sourceId: 'src-cit1',
+        citations: [link('l3', 'cit2')],
       },
     ],
     externalIds: [{ system: 'familysearch', untrusted: { value: 'ABCD-123' } }],
-    rejectedRecordPersons: [
+    entries: [
       {
-        recordPersonId: 'rp3',
+        entryNameId: 'en1',
+        citationId: 'cit1',
+        sourceId: 'src-cit1',
+        untrusted: { nameAsWritten: 'Juan Krus', description: 'padrino', sourceTitle: 'Libro cit1' },
+      },
+      {
+        entryNameId: 'en2',
         citationId: 'cit3',
-        identityLinkId: 'il3',
-        confidence: 'low',
-        reasoning: 'different age',
-        untrusted: { nameAsWritten: 'Juan Cruz Sr', sourceTitle: 'Libro cit3' },
         sourceId: 'src-cit3',
+        untrusted: { nameAsWritten: 'Juan Cruz Sr', description: null, sourceTitle: 'Libro cit3' },
       },
     ],
     ...overrides,
@@ -133,39 +122,49 @@ describe('PersonPage', () => {
   const hrefs = (el: Element) =>
     Array.from(el.querySelectorAll('a')).map((a) => a.getAttribute('href'));
 
-  it('links each supporting claim and record name to its citation', async () => {
+  it('shows each fact and relationship with the entries it cites and their quoted words', async () => {
     const el = await open(person());
-    expect(hrefs(el.querySelector('#fact-f1')!)).toContain('/trees/t1/citations/cit1#claim-c1');
-    expect(hrefs(el.querySelector('#relationship-r1')!)).toContain('/trees/t1/citations/cit2#claim-c2');
-    const names = el.querySelector('.record-names')!;
-    expect(hrefs(names)).toEqual(['/trees/t1/citations/cit1']);
+    const fact = el.querySelector('#fact-f1')!;
+    expect(hrefs(fact)).toContain('/trees/t1/citations/cit1#link-l1');
+    expect(hrefs(fact)).toContain('/trees/t1/citations/cit4#link-l2');
+    expect(fact.textContent).toContain('Libro cit1');
+    expect(fact.textContent).toContain('Libro cit4');
+    expect(fact.textContent).toContain('"bautizado ayer"');
+    expect(fact.textContent).toContain('page 2');
+    expect(fact.textContent).not.toContain('unsourced');
+    expect(hrefs(el.querySelector('#relationship-r1')!)).toContain('/trees/t1/citations/cit2#link-l3');
+
+    const unsourced = el.querySelector('#fact-f2')!;
+    expect(unsourced.textContent).toContain('unsourced');
+    expect(unsourced.querySelector('ul.citations')).toBeNull();
   });
 
-  it('marks unsourced, contradicting and needs-review evidence', async () => {
+  it('lists the entries that name the person', async () => {
     const el = await open(person());
-    const has = (selector: string, text: string) =>
-      (el.querySelector(selector)!.textContent ?? '').includes(text);
-    expect(has('#fact-f2', 'unsourced')).toBe(true);
-    expect(has('#fact-f1', 'unsourced')).toBe(false);
-    expect(has('#relationship-r1', 'unsourced')).toBe(false);
-    expect(has('#fact-f1', 'needs review')).toBe(true);
-    expect(has('#fact-f2', 'needs review')).toBe(false);
-    expect(has('#relationship-r1', 'needs review')).toBe(false);
-    expect(has('#relationship-r1', 'contradicts')).toBe(true);
-    expect(has('#fact-f1', 'contradicts')).toBe(false);
+    const named = el.querySelector('.named-in')!;
+    expect(named.textContent).toContain('Juan Krus');
+    expect(named.textContent).toContain('padrino');
+    expect(named.textContent).toContain('Libro cit1');
+    expect(named.textContent).toContain('Juan Cruz Sr');
+    expect(named.textContent).toContain('Libro cit3');
+    expect(hrefs(named)).toEqual(['/trees/t1/citations/cit1', '/trees/t1/citations/cit3']);
   });
 
-  it('lists rejected matches apart and omits the section when there are none', async () => {
-    const el = await open(person());
-    const section = el.querySelector('.rejected-matches')!;
-    expect(section.textContent).toContain('Rejected matches');
-    expect(section.textContent).toContain('Juan Cruz Sr');
-    expect(hrefs(section)).toEqual(['/trees/t1/citations/cit3']);
+  it('gives an entry whose name was not transcribed a link that can be read', async () => {
+    const entry = {
+      entryNameId: 'en9',
+      citationId: 'cit9',
+      sourceId: 'src-cit9',
+      untrusted: { nameAsWritten: null, description: 'padrino', sourceTitle: 'Libro cit9' },
+    };
+    const el = await open(person({ entries: [entry] }));
+    expect(el.querySelector('.named-in a')!.textContent).toBe('name not transcribed');
   });
 
-  it('omits the rejected matches section when there are none', async () => {
-    const el = await open(person({ rejectedRecordPersons: [] }));
-    expect(el.textContent).not.toContain('Rejected matches');
+  it('says none yet when no entry names the person', async () => {
+    const el = await open(person({ entries: [] }));
+    expect(el.querySelector('.named-in')).toBeNull();
+    expect(el.textContent).toContain('none yet');
   });
 
   it('shows a message for an unknown person', async () => {
@@ -177,11 +176,6 @@ describe('PersonPage', () => {
     const el = await open(person());
     expect(hrefs(el.querySelector('#fact-f1')!)).toContain('/trees/t1/persons/p9');
     expect(hrefs(el.querySelector('#relationship-r1')!)).toContain('/trees/t1/persons/p2');
-  });
-
-  it('states the stance of each supporting claim', async () => {
-    const el = await open(person());
-    expect(el.querySelector('#fact-f1 .support')!.textContent).toContain('supports');
   });
 
   it('still loads the next person after a load fails', async () => {

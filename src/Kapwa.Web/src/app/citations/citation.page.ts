@@ -40,23 +40,4 @@ export class CitationPage {
     ];
     return rows.filter((r): r is [string, string] => !!r[1]).map(([label, value]) => ({ label, value }));
   }
-
-  /** Template fields from the stored JSON as a plain key and value list. */
-  protected fieldList(json: string | null): { key: string; value: string }[] {
-    if (!json) {
-      return [];
-    }
-    try {
-      const parsed: unknown = JSON.parse(json);
-      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        return [];
-      }
-      return Object.entries(parsed).map(([key, value]) => ({
-        key,
-        value: typeof value === 'string' ? value : JSON.stringify(value),
-      }));
-    } catch {
-      return [];
-    }
-  }
 }

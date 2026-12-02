@@ -10,15 +10,8 @@
       @if (citation.source.untrusted.repositoryName) {
         <p class="muted">{{ citation.source.untrusted.repositoryName }}</p>
       }
-      @if (fieldList(citation.source.untrusted.fields); as fields) {
-        @if (fields.length > 0) {
-          <dl class="fields source-fields">
-            @for (f of fields; track f.key) {
-              <dt>{{ f.key }}</dt>
-              <dd>{{ f.value }}</dd>
-            }
-          </dl>
-        }
+      @if (citation.source.untrusted.notes) {
+        <p class="notes source-notes">{{ citation.source.untrusted.notes }}</p>
       }
 
       <section>
@@ -29,39 +22,25 @@
             <dd>{{ row.value }}</dd>
           }
         </dl>
-        @if (fieldList(citation.untrusted.fields); as fields) {
-          @if (fields.length > 0) {
-            <dl class="fields citation-fields">
-              @for (f of fields; track f.key) {
-                <dt>{{ f.key }}</dt>
-                <dd>{{ f.value }}</dd>
-              }
-            </dl>
-          }
+        @if (citation.untrusted.notes) {
+          <p class="notes citation-notes">{{ citation.untrusted.notes }}</p>
         }
       </section>
 
       <section>
-        <h2>Record-persons</h2>
+        <h2>Names</h2>
         <ul>
-          @for (rp of citation.recordPersons; track rp.id) {
-            <li class="record-person">
-              {{ rp.untrusted.nameAsWritten ?? 'name not transcribed' }}
-              <app-record-ref recordType="record_person" [recordId]="rp.id" />
-              @if (rp.links.length === 0) {
-                <span class="muted">not linked</span>
+          @for (name of citation.names; track name.id) {
+            <li class="entry-name">
+              {{ name.untrusted.nameAsWritten ?? 'name not transcribed' }}
+              @if (name.untrusted.description) {
+                <span class="muted">{{ name.untrusted.description }}</span>
               }
-              @for (link of rp.links; track link.identityLinkId) {
-                @if (link.status === 'rejected') {
-                  <span class="rejected muted">
-                    not <a [routerLink]="['/trees', treeId(), 'persons', link.personId]">{{ link.untrusted.nameAsWritten ?? link.personId }}</a>@if (link.reasoning) {: {{ link.reasoning }}}
-                  </span>
-                } @else {
-                  <span class="asserted">
-                    is <a [routerLink]="['/trees', treeId(), 'persons', link.personId]">{{ link.untrusted.nameAsWritten ?? link.personId }}</a>,
-                    {{ link.confidence }}@if (link.reasoning) {: {{ link.reasoning }}}
-                  </span>
-                }
+              <app-record-ref recordType="entry_name" [recordId]="name.id" />
+              @if (name.person; as person) {
+                is <a [routerLink]="['/trees', treeId(), 'persons', person.personId]">{{ person.untrusted.nameAsWritten ?? person.personId }}</a>
+              } @else {
+                <span class="muted">not linked</span>
               }
             </li>
           }
@@ -69,56 +48,27 @@
       </section>
 
       <section>
-        <h2>Claims</h2>
-        @for (claim of citation.claims; track claim.id) {
-          <article [id]="'claim-' + claim.id">
-            <h3>{{ claim.type }} <span class="muted">{{ claim.quality }}</span></h3>
-            <app-record-ref recordType="claim" [recordId]="claim.id" />
-            @if (claim.untrusted.dateAsWritten) {
-              <div>Date: {{ claim.untrusted.dateAsWritten }}</div>
-            }
-            @if (claim.untrusted.placeAsWritten) {
-              <div>Place: {{ claim.untrusted.placeAsWritten }}</div>
-            }
-            @if (claim.untrusted.value) {
-              <div>Value: {{ claim.untrusted.value }}</div>
-            }
-            @if (claim.untrusted.informant) {
-              <div>Informant: {{ claim.untrusted.informant }}</div>
-            }
-            @if (claim.participants.length > 0) {
-              <ul>
-                @for (p of claim.participants; track $index) {
-                  <li>
-                    {{ p.untrusted.nameAsWritten ?? 'name not transcribed' }}
-                    {{ p.role }}@if (p.untrusted.roleAsWritten) { ("{{ p.untrusted.roleAsWritten }}")}
-                  </li>
+        <h2>Facts and relationships</h2>
+        <ul>
+          @for (cite of citation.cites; track cite.citationLinkId) {
+            <li [id]="'link-' + cite.citationLinkId" class="cite">
+              @if (cite.targetDeleted) {
+                <span class="muted">cites a deleted {{ cite.targetType }}</span>
+              } @else {
+                {{ cite.conclusionType }}:
+                @for (person of cite.persons; track $index; let last = $last) {
+                  <a [routerLink]="['/trees', treeId(), 'persons', person.personId]" [fragment]="cite.targetType + '-' + cite.targetId">{{ person.untrusted.nameAsWritten ?? person.personId }}</a>{{ last ? '' : ', ' }}
                 }
-              </ul>
-            }
-            @if (claim.supports.length === 0) {
-              <span class="muted">not promoted</span>
-            } @else {
-              <ul class="support">
-                @for (s of claim.supports; track s.supportLinkId) {
-                  <li>
-                    @if (s.targetDeleted) {
-                      <span class="muted">supports a deleted {{ s.targetType }}</span>
-                    } @else {
-                      {{ s.stance }} {{ s.conclusionType }}:
-                      @for (person of s.persons; track $index; let last = $last) {
-                        <a [routerLink]="['/trees', treeId(), 'persons', person.personId]" [fragment]="s.targetType + '-' + s.targetId">{{ person.untrusted.nameAsWritten ?? person.personId }}</a>{{ last ? '' : ', ' }}
-                      }
-                      @if (s.needsReview) {
-                        <span class="badge review">needs review</span>
-                      }
-                    }
-                  </li>
+                @if (cite.untrusted.quote) {
+                  <span>"{{ cite.untrusted.quote }}"</span>
                 }
-              </ul>
-            }
-          </article>
-        }
+                @if (cite.untrusted.note) {
+                  <span class="muted">{{ cite.untrusted.note }}</span>
+                }
+              }
+            </li>
+          }
+        </ul>
       </section>
 
       <section>

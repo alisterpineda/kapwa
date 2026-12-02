@@ -1,103 +1,38 @@
 {
-  "source": {
-    "title": "Maribojoc Church. Religious Marriage Records 1902–1916",
-    "templateKey": "parish_register",
-    "repositoryName": "FamilySearch",
-    "fields": { "parish": "Maribojoc", "province": "Bohol", "item": "5" }
-  },
-  "citation": {
-    "folio": "153",
-    "entryNumber": "85",
-    "film": "007768840",
-    "imageNumber": "263",
-    "url": "https://www.familysearch.org/ark:/61903/3:1:3Q9M-CSMZ-T9K3-C",
-    "accessDate": "2026-12-01",
-    "externalId": { "system": "familysearch", "value": "1:1:X71N-VMRP" },
-    "templateKey": "marriage_entry",
-    "fields": {
-      "marginNames": "Antonio Alagon con Aleja Ramasola",
-      "feeCura": "P 3.50",
-      "feeOther": "M. Esp. P 0.25",
-      "feeIglesia": "P 0.40",
-      "groomAge": "veintitres años de edad",
-      "brideAge": "veintiun años de edad",
-      "groomStatus": "soltero",
-      "brideStatus": "soltera",
-      "banns": "precedidas las tres amonestaciones y demas diligencias que previene el Santo Concilio de Trento y leyes civiles",
-      "indexedAs": "Antonio Alagon; Aleja Ramasola; Agustin Alagon; Tomasa Molinson; Fulgencio Ramasola; Fermina Fanoga",
-      "signedBy": "Geronimo Sofranco"
-    }
-  },
-  "recordPersons": [
-    { "ref": "groom", "nameAsWritten": "Antonio Alagon" },
-    { "ref": "bride", "nameAsWritten": "Aleja Ramasola" },
-    { "ref": "groomFather", "nameAsWritten": "Agustin Alagon" },
-    { "ref": "groomMother", "nameAsWritten": "Tomasa Molinsa" },
-    { "ref": "brideFather", "nameAsWritten": "Fulgencio Ramasola" },
-    { "ref": "brideMother", "nameAsWritten": "Fermina Favioso" },
-    { "ref": "officiant", "nameAsWritten": "Geronimo Sofranco" },
-    { "ref": "witness1", "nameAsWritten": "José Cabanura" },
-    { "ref": "witness2", "nameAsWritten": "Josefa Molmisa" }
+  "source": {"title": "Maribojoc Church. Religious Marriage Records 1902–1916", "repositoryName": "FamilySearch", "notes": "Parish: Maribojoc. Province: Bohol. Item: 5."},
+  "citation": {"folio": "153", "entryNumber": "85", "film": "007768840", "imageNumber": "263", "url": "https://www.familysearch.org/ark:/61903/3:1:3Q9M-CSMZ-T9K3-C", "accessDate": "2026-12-01", "externalId": {"system": "familysearch", "value": "1:1:X71N-VMRP"}, "notes": "Margin names: Antonio Alagon con Aleja Ramasola. Fees: P 3.50 to the cura, M. Esp. P 0.25, P 0.40 to the iglesia. Banns: precedidas las tres amonestaciones y demas diligencias que previene el Santo Concilio de Trento y leyes civiles. Indexed as: Antonio Alagon; Aleja Ramasola; Agustin Alagon; Tomasa Molinson; Fulgencio Ramasola; Fermina Fanoga."},
+  "names": [
+    {"ref": "groom", "nameAsWritten": "Antonio Alagon", "description": "soltero", "person": {"nameAsWritten": "Antonio Alagon", "nameParts": [{"type": "given", "value": "Antonio"}, {"type": "paternal_surname", "value": "Alagon"}], "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}}},
+    {"ref": "bride", "nameAsWritten": "Aleja Ramasola", "description": "soltera", "person": {"nameAsWritten": "Aleja Ramasola", "nameParts": [{"type": "given", "value": "Aleja"}, {"type": "paternal_surname", "value": "Ramasola"}], "externalId": {"system": "familysearch", "value": "PJJW-BX7"}}},
+    {"ref": "groomFather", "nameAsWritten": "Agustin Alagon", "description": "del Barrio de Jandig", "person": {"nameAsWritten": "Agustin Alagon", "nameParts": [{"type": "given", "value": "Agustin"}, {"type": "paternal_surname", "value": "Alagon"}], "externalId": {"system": "familysearch", "value": "PJJW-24N"}}},
+    {"ref": "groomMother", "nameAsWritten": "Tomasa Molinsa", "description": "del Barrio de Jandig", "person": {"nameAsWritten": "Tomasa Molina", "nameParts": [{"type": "given", "value": "Tomasa"}, {"type": "paternal_surname", "value": "Molina"}], "externalId": {"system": "familysearch", "value": "PJJW-K7R"}}},
+    {"ref": "brideFather", "nameAsWritten": "Fulgencio Ramasola", "description": "del Barrio de Jandig", "person": {"nameAsWritten": "Fulgencio Ramasola", "nameParts": [{"type": "given", "value": "Fulgencio"}, {"type": "paternal_surname", "value": "Ramasola"}], "externalId": {"system": "familysearch", "value": "PJJW-194"}}},
+    {"ref": "brideMother", "nameAsWritten": "Fermina Favioso", "description": "del Barrio de Jandig", "person": {"nameAsWritten": "Fermina Faviosa", "nameParts": [{"type": "given", "value": "Fermina"}, {"type": "paternal_surname", "value": "Faviosa"}], "externalId": {"system": "familysearch", "value": "PJJ4-QF8"}}},
+    {"ref": "officiant", "nameAsWritten": "Geronimo Sofranco", "description": "Cura Párroco de este pueblo de Maribojoc", "person": {"nameAsWritten": "Geronimo Sofranco"}},
+    {"ref": "witness1", "nameAsWritten": "José Cabanura", "description": "testigos de este matrimonio, ambos naturales y vecinos de este pueblo"},
+    {"ref": "witness2", "nameAsWritten": "Josefa Molmisa", "description": "testigos de este matrimonio, ambos naturales y vecinos de este pueblo"}
   ],
-  "claims": [
-    {
-      "type": "marriage",
-      "dateAsWritten": "diez y siete de Noviembre de mil novecientos catorce",
-      "date": "1914-11-17",
-      "placeAsWritten": "esta Iglesia de mi cargo, pueblo de Maribojoc",
-      "informant": "Geronimo Sofranco, Cura Párroco de este pueblo de Maribojoc",
-      "quality": "primary",
-      "participants": [
-        { "recordPerson": "groom", "role": "spouse", "roleAsWritten": "soltero", "principal": true },
-        { "recordPerson": "bride", "role": "spouse", "roleAsWritten": "soltera", "principal": true },
-        { "recordPerson": "officiant", "role": "officiant", "roleAsWritten": "casé por palabras de presente y velé" },
-        { "recordPerson": "witness1", "role": "witness", "roleAsWritten": "testigos de este matrimonio" },
-        { "recordPerson": "witness2", "role": "witness", "roleAsWritten": "testigos de este matrimonio" }
-      ]
-    },
-    { "type": "couple", "quality": "primary", "participants": [
-      { "recordPerson": "groom", "role": "spouse" },
-      { "recordPerson": "bride", "role": "spouse" }
-    ] },
-    { "type": "parent_child", "quality": "secondary", "participants": [
-      { "recordPerson": "groomFather", "role": "parent" },
-      { "recordPerson": "groom", "role": "child", "roleAsWritten": "hijo de" }
-    ] },
-    { "type": "parent_child", "quality": "secondary", "participants": [
-      { "recordPerson": "groomMother", "role": "parent" },
-      { "recordPerson": "groom", "role": "child", "roleAsWritten": "hijo de" }
-    ] },
-    { "type": "parent_child", "quality": "secondary", "participants": [
-      { "recordPerson": "brideFather", "role": "parent" },
-      { "recordPerson": "bride", "role": "child", "roleAsWritten": "hija de" }
-    ] },
-    { "type": "parent_child", "quality": "secondary", "participants": [
-      { "recordPerson": "brideMother", "role": "parent" },
-      { "recordPerson": "bride", "role": "child", "roleAsWritten": "hija de" }
-    ] },
-    { "type": "residence", "placeAsWritten": "natural y vecino de este pueblo", "quality": "secondary", "participants": [
-      { "recordPerson": "groom", "role": "subject", "principal": true }
-    ] },
-    { "type": "residence", "placeAsWritten": "natural y vecina de este mismo pueblo", "quality": "secondary", "participants": [
-      { "recordPerson": "bride", "role": "subject", "principal": true }
-    ] },
-    { "type": "residence", "placeAsWritten": "del Barrio de Jandig", "quality": "secondary", "participants": [
-      { "recordPerson": "groomFather", "role": "subject", "principal": true }
-    ] },
-    { "type": "residence", "placeAsWritten": "del Barrio de Jandig", "quality": "secondary", "participants": [
-      { "recordPerson": "groomMother", "role": "subject", "principal": true }
-    ] },
-    { "type": "residence", "placeAsWritten": "del Barrio de Jandig", "quality": "secondary", "participants": [
-      { "recordPerson": "brideFather", "role": "subject", "principal": true }
-    ] },
-    { "type": "residence", "placeAsWritten": "del Barrio de Jandig", "quality": "secondary", "participants": [
-      { "recordPerson": "brideMother", "role": "subject", "principal": true }
-    ] },
-    { "type": "residence", "placeAsWritten": "ambos naturales y vecinos de este pueblo", "quality": "secondary", "participants": [
-      { "recordPerson": "witness1", "role": "subject", "principal": true }
-    ] },
-    { "type": "residence", "placeAsWritten": "ambos naturales y vecinos de este pueblo", "quality": "secondary", "participants": [
-      { "recordPerson": "witness2", "role": "subject", "principal": true }
-    ] }
+  "facts": [
+    {"type": "marriage", "participants": [{"name": "groom", "role": "spouse"}, {"name": "bride", "role": "spouse"}], "dateAsWritten": "diez y siete de Noviembre de mil novecientos catorce", "date": "1914-11-17", "placeAsWritten": "esta Iglesia de mi cargo, pueblo de Maribojoc", "$place": "Maribojoc", "quote": "casé por palabras de presente y velé"},
+    {"$fact": "groomBirth", "ref": "groomBirth", "quote": "veintitres años de edad"},
+    {"sameAs": "groomBirth", "placeAsWritten": "natural y vecino de este pueblo", "$place": "Maribojoc", "quote": "natural y vecino de este pueblo"},
+    {"type": "birth", "ref": "brideBirth", "participants": [{"name": "bride", "role": "child"}], "date": "abt 1893", "quote": "veintiun años de edad"},
+    {"sameAs": "brideBirth", "placeAsWritten": "natural y vecina de este mismo pueblo", "$place": "Maribojoc", "quote": "natural y vecina de este mismo pueblo"},
+    {"type": "marital_status", "participants": [{"name": "groom", "role": "subject"}], "value": "single", "date": "1914-11-17", "quote": "soltero"},
+    {"type": "marital_status", "participants": [{"name": "bride", "role": "subject"}], "value": "single", "date": "1914-11-17", "quote": "soltera"},
+    {"type": "residence", "participants": [{"name": "groom", "role": "subject"}], "date": "1914-11-17", "placeAsWritten": "natural y vecino de este pueblo", "$place": "Maribojoc", "quote": "natural y vecino de este pueblo"},
+    {"type": "residence", "participants": [{"name": "bride", "role": "subject"}], "date": "1914-11-17", "placeAsWritten": "natural y vecina de este mismo pueblo", "$place": "Maribojoc", "quote": "natural y vecina de este mismo pueblo"},
+    {"type": "residence", "participants": [{"name": "groomFather", "role": "subject"}], "date": "1914-11-17", "placeAsWritten": "del Barrio de Jandig", "$place": "Jandig", "quote": "del Barrio de Jandig"},
+    {"type": "residence", "participants": [{"name": "groomMother", "role": "subject"}], "date": "1914-11-17", "placeAsWritten": "del Barrio de Jandig", "$place": "Jandig", "quote": "del Barrio de Jandig"},
+    {"type": "residence", "participants": [{"name": "brideFather", "role": "subject"}], "date": "1914-11-17", "placeAsWritten": "del Barrio de Jandig", "$place": "Jandig", "quote": "del Barrio de Jandig"},
+    {"type": "residence", "participants": [{"name": "brideMother", "role": "subject"}], "date": "1914-11-17", "placeAsWritten": "del Barrio de Jandig", "$place": "Jandig", "quote": "del Barrio de Jandig"},
+    {"type": "occupation", "participants": [{"name": "officiant", "role": "subject"}], "value": "Cura Párroco", "date": "1914-11-17", "quote": "Cura Párroco de este pueblo de Maribojoc"}
+  ],
+  "relationships": [
+    {"kind": "couple", "from": "groom", "to": "bride", "quote": "casé por palabras de presente y velé"},
+    {"kind": "parent_child", "from": "groomFather", "to": "groom", "quote": "hijo de"},
+    {"kind": "parent_child", "from": "groomMother", "to": "groom", "quote": "hijo de"},
+    {"kind": "parent_child", "from": "brideFather", "to": "bride", "quote": "hija de"},
+    {"kind": "parent_child", "from": "brideMother", "to": "bride", "quote": "hija de"}
   ]
 }

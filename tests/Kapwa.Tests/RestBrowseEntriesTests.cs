@@ -184,6 +184,26 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
         }
     }
 
+    [Fact]
+    public async Task A_search_for_a_record_spelling_finds_the_person_the_entry_names()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
+        await TestEntries.LoadBaptismAsync(client, treeId, ct);
+        LoadedEntry marriage = await TestEntries.LoadMarriageAsync(client, treeId, ct);
+
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+        JsonElement found = await WebTestClient.GetOkAsync(web, $"/api/trees/{treeId}/search?q=molinsa", ct);
+
+        JsonElement hit = Assert.Single(found.GetProperty("results").EnumerateArray());
+        Assert.Equal(marriage.Persons["groomMother"], hit.GetProperty("id").GetGuid());
+        Assert.Equal("Tomasa Molinsa", hit.GetProperty("untrusted").GetProperty("writtenAs").GetString());
+    }
+
     private static void AddCitations(JsonElement items, HashSet<Guid> citations)
     {
         foreach (JsonElement item in items.EnumerateArray())

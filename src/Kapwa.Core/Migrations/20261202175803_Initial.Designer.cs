@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Kapwa.Core.Migrations
 {
     [DbContext(typeof(KapwaDbContext))]
-    [Migration("20261202160324_Initial")]
+    [Migration("20261202175803_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -274,6 +274,11 @@ namespace Kapwa.Core.Migrations
 
                     b.Property<int>("Position")
                         .HasColumnType("integer");
+
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
 
                     b.Property<Guid>("TreeId")
                         .HasColumnType("uuid");

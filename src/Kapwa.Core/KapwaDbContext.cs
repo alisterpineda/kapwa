@@ -123,6 +123,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         ConfigureTreeRecord<EntryName>(modelBuilder, entryName =>
         {
             entryName.Property(n => n.NameAsWritten).HasMaxLength(TextLimits.Short);
+            entryName.Property(n => n.SearchText).HasMaxLength(TextLimits.Short);
             entryName.Property(n => n.Description).HasMaxLength(TextLimits.Long);
             entryName.HasOne<Citation>().WithMany().HasForeignKey(n => n.CitationId).OnDelete(DeleteBehavior.Restrict);
             entryName.HasOne<Person>().WithMany().HasForeignKey(n => n.PersonId).OnDelete(DeleteBehavior.Restrict);

@@ -327,10 +327,10 @@ public partial class BatchExecutor
                         CreatedAt = now,
                         CitationId = citationId,
                         Position = create.Position,
-                        NameAsWritten = create.NameAsWritten,
                         Description = create.Description,
                         PersonId = personId,
                     };
+                    SetEntryNameSpelling(entryName, create.NameAsWritten);
                     db.EntryNames.Add(entryName);
                     return Created(EntryNameRecordType, entryName.Id, EntryNameValues(entryName));
                 }
@@ -339,7 +339,7 @@ public partial class BatchExecutor
                 {
                     EntryName entryName = await LoadAsync<EntryName>(update.EntryName, state, ct);
                     object before = EntryNameValues(entryName);
-                    entryName.NameAsWritten = update.NameAsWritten;
+                    SetEntryNameSpelling(entryName, update.NameAsWritten);
                     entryName.Description = update.Description;
                     return Updated(EntryNameRecordType, entryName, before, EntryNameValues(entryName));
                 }
@@ -361,6 +361,12 @@ public partial class BatchExecutor
             default:
                 return await ApplyConclusionAsync(operation, state, ct);
         }
+    }
+
+    private static void SetEntryNameSpelling(EntryName entryName, string? nameAsWritten)
+    {
+        entryName.NameAsWritten = nameAsWritten;
+        entryName.SearchText = TextNormalizer.Normalize(nameAsWritten ?? "");
     }
 
     private async Task SetSourceAsync(Source source, string title, RecordRef? repository, RecordRef? derivedFrom, string? notes, BatchState state, CancellationToken ct)

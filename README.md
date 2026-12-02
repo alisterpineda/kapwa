@@ -89,7 +89,7 @@ AI tools connect to `/mcp` with a bearer token and get ten tools:
 - `link_entry_names` links names listed on entries to existing persons. A name takes one person, and a link cannot be undone or moved.
 - `find_or_create_person` returns the person that carries an external ID (a FamilySearch ID), or creates that person with the ID, and says which.
 - `get_person` returns a person with their names, facts, relationships and external IDs. Each fact and relationship comes with the entries it cites and their quoted words, and is marked unsourced when it cites none. The person also comes with the entries that name them, each with the spelling it uses.
-- `search` finds the persons, places or sources of a tree whose name contains a query, ignoring case and accents, up to 50 at a time.
+- `search` finds the persons, places or sources of a tree whose name contains a query, ignoring case and accents, up to 50 at a time. A person is also found by a spelling on an entry name linked to them, such as "Molinsa" for Tomasa Molina; such a hit says which spelling matched and in which source, as `untrusted.writtenAs` and `untrusted.writtenInSourceTitle`.
 - `attach_media` stores a JPEG, PNG or WebP image of up to 10 MB, sent inline as base64, on a citation.
 - `get_media` returns a stored image as MCP image content, with its metadata.
 

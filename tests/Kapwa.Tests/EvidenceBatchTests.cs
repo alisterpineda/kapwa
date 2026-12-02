@@ -103,6 +103,48 @@ public class EvidenceBatchTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task An_entry_name_keeps_search_text_that_follows_its_spelling()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
+        string id = Guid.NewGuid().ToString("N");
+        (Actor actor, Guid treeId) = await TestTrees.NewTreeAsync(scope.ServiceProvider, id, ct);
+
+        BatchResult created = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                treeId,
+                [
+                    new CreateSourceOperation("s", $"Register {id}"),
+                    new CreateCitationOperation("c", new RecordRef(null, "s"), null, null, null, "1", "F", "1", null, null),
+                    new CreateEntryNameOperation("n0", new RecordRef(null, "c"), 0, "José  ALAGÓN", null, null),
+                    new CreateEntryNameOperation("n1", new RecordRef(null, "c"), 1, null, "the godmother", null),
+                ]),
+            ct);
+        Guid written = created.Results[2].RecordId;
+        Guid unwritten = created.Results[3].RecordId;
+
+        async Task<(string?, string)> ReadAsync(Guid entryName)
+        {
+            await using KapwaDbContext read = postgres.CreateDbContext();
+            read.CurrentTreeId = treeId;
+            EntryName row = await read.EntryNames.SingleAsync(n => n.Id == entryName, ct);
+            return (row.NameAsWritten, row.SearchText);
+        }
+
+        Assert.Equal(("José  ALAGÓN", "jose alagon"), await ReadAsync(written));
+        Assert.Equal((null, ""), await ReadAsync(unwritten));
+
+        await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(treeId, [new UpdateEntryNameOperation(null, new RecordRef(written, null), "Josefa", null)]),
+            ct);
+        Assert.Equal(("Josefa", "josefa"), await ReadAsync(written));
+    }
+
+    [Fact]
     public async Task Source_and_citation_operations_write_versioned_audited_rows_and_refuse_a_duplicate_citation()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

@@ -51,15 +51,49 @@ public class SearchService(KapwaDbContext db, TreeService trees, IReadProjection
 
     private async Task<List<SearchHit>> FindPersonsAsync(string normalized, int take, CancellationToken ct)
     {
-        IQueryable<Guid> matched = db.PersonNames.Where(n => n.SearchText.Contains(normalized)).Select(n => n.PersonId);
+        IQueryable<Guid> matchedByName = db.PersonNames.Where(n => n.SearchText.Contains(normalized)).Select(n => n.PersonId);
+        var matchingEntryNames =
+            from en in db.EntryNames
+            join c in db.Citations on en.CitationId equals c.Id
+            join s in db.Sources on c.SourceId equals s.Id
+            where en.PersonId != null && en.SearchText.Contains(normalized)
+            select new { PersonId = en.PersonId!.Value, en.NameAsWritten, SourceTitle = s.Title, CitationId = c.Id, en.Position };
+        IQueryable<Guid> matchedByEntryName = matchingEntryNames.Select(m => m.PersonId);
         var rows = await (
-            from p in db.Persons.AsNoTracking().Where(p => matched.Contains(p.Id))
+            from p in db.Persons.AsNoTracking().Where(p => matchedByName.Contains(p.Id) || matchedByEntryName.Contains(p.Id))
             let first = db.PersonNames.Where(n => n.PersonId == p.Id).OrderBy(n => n.Order).ThenBy(n => n.Id).First()
             orderby first.SortKey, p.Id
-            select new { p.Id, p.Sex, p.LivingStatus, first.NameAsWritten })
+            select new { p.Id, p.Sex, p.LivingStatus, first.NameAsWritten, ByName = matchedByName.Contains(p.Id) })
             .Take(take)
             .ToListAsync(ct);
-        return rows.Select(r => new SearchHit(r.Id, r.Sex, r.LivingStatus, null, new UntrustedName(r.NameAsWritten))).ToList();
+
+        Guid[] viaEntryNameOnly = rows.Where(r => !r.ByName).Select(r => r.Id).ToArray();
+        Dictionary<Guid, (string? WrittenAs, string SourceTitle)> written = [];
+        if (viaEntryNameOnly.Length > 0)
+        {
+            var candidates = await matchingEntryNames.Where(m => viaEntryNameOnly.Contains(m.PersonId)).ToListAsync(ct);
+            written = candidates
+                .GroupBy(c => c.PersonId)
+                .ToDictionary(
+                    g => g.Key,
+                    g =>
+                    {
+                        var best = g
+                            .OrderBy(c => c.SourceTitle, StringComparer.Ordinal)
+                            .ThenBy(c => c.CitationId)
+                            .ThenBy(c => c.Position)
+                            .First();
+                        return ((string?)best.NameAsWritten, best.SourceTitle);
+                    });
+        }
+
+        return rows.Select(r =>
+        {
+            UntrustedSearchHit untrusted = !r.ByName && written.TryGetValue(r.Id, out var w)
+                ? new UntrustedSearchHit(r.NameAsWritten, w.WrittenAs, w.SourceTitle)
+                : new UntrustedSearchHit(r.NameAsWritten);
+            return new SearchHit(r.Id, r.Sex, r.LivingStatus, null, untrusted);
+        }).ToList();
     }
 
     private async Task<List<SearchHit>> FindPlacesAsync(string normalized, int take, CancellationToken ct)
@@ -71,7 +105,7 @@ public class SearchService(KapwaDbContext db, TreeService trees, IReadProjection
             .Select(p => new { p.Id, p.ParentPlaceId, p.Name })
             .Take(take)
             .ToListAsync(ct);
-        return rows.Select(r => new SearchHit(r.Id, null, null, r.ParentPlaceId, new UntrustedName(r.Name))).ToList();
+        return rows.Select(r => new SearchHit(r.Id, null, null, r.ParentPlaceId, new UntrustedSearchHit(r.Name))).ToList();
     }
 
     private async Task<List<SearchHit>> FindSourcesAsync(string normalized, int take, CancellationToken ct)
@@ -83,6 +117,6 @@ public class SearchService(KapwaDbContext db, TreeService trees, IReadProjection
             .Select(s => new { s.Id, s.Title })
             .Take(take)
             .ToListAsync(ct);
-        return rows.Select(r => new SearchHit(r.Id, null, null, null, new UntrustedName(r.Title))).ToList();
+        return rows.Select(r => new SearchHit(r.Id, null, null, null, new UntrustedSearchHit(r.Title))).ToList();
     }
 }

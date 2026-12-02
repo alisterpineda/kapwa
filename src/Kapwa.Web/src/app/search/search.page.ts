@@ -35,6 +35,9 @@ type SearchState =
             @for (hit of current.result.results; track hit.id) {
               <li>
                 <a [routerLink]="['/trees', treeId(), 'persons', hit.id]">{{ hit.untrusted.nameAsWritten ?? 'Unnamed person' }}</a>
+                @if (hit.untrusted.writtenAs) {
+                  <span class="written-as">, written "{{ hit.untrusted.writtenAs }}" in {{ hit.untrusted.writtenInSourceTitle }}</span>
+                }
                 <span class="muted">{{ hit.sex }}</span>
               </li>
             }
@@ -71,10 +74,14 @@ export class SearchPage {
         ? of<SearchState>({ status: 'idle' })
         : this.api.search(params.get('treeId') ?? '', q).pipe(map((result): SearchState => ({ status: 'ready', result })));
     },
-    (error) =>
-      error instanceof HttpErrorResponse && error.status === 400 && typeof error.error?.message === 'string'
+    (error) => {
+      if (error instanceof HttpErrorResponse && error.status === 404) {
+        return { status: 'failed', message: 'No such tree.' };
+      }
+      return error instanceof HttpErrorResponse && error.status === 400 && typeof error.error?.message === 'string'
         ? { status: 'failed', message: error.error.message }
-        : { status: 'failed', message: 'The search failed. Try again.' },
+        : { status: 'failed', message: 'The search failed. Try again.' };
+    },
     { status: 'loading' },
   );
 

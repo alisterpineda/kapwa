@@ -594,6 +594,7 @@ namespace Kapwa.Core.Migrations
                     CitationId = table.Column<Guid>(type: "uuid", nullable: false),
                     Position = table.Column<int>(type: "integer", nullable: false),
                     NameAsWritten = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: true),
+                    SearchText = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
                     Description = table.Column<string>(type: "character varying(4000)", maxLength: 4000, nullable: true),
                     PersonId = table.Column<Guid>(type: "uuid", nullable: true),
                     TreeId = table.Column<Guid>(type: "uuid", nullable: false),

@@ -8,6 +8,8 @@ public class EntryName : TreeRecord
 
     public string? NameAsWritten { get; set; }
 
+    public string SearchText { get; set; } = "";
+
     public string? Description { get; set; }
 
     public Guid? PersonId { get; set; }

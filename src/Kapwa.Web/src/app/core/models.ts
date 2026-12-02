@@ -158,7 +158,7 @@ export interface SearchHit {
   sex: string | null;
   livingStatus: string | null;
   parentPlaceId: string | null;
-  untrusted: UntrustedName;
+  untrusted: { nameAsWritten: string | null; writtenAs: string | null; writtenInSourceTitle: string | null };
 }
 
 export interface PedigreeSlotView {

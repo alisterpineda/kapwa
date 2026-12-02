@@ -272,6 +272,11 @@ namespace Kapwa.Core.Migrations
                     b.Property<int>("Position")
                         .HasColumnType("integer");
 
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
                     b.Property<Guid>("TreeId")
                         .HasColumnType("uuid");
 

@@ -1,6 +1,10 @@
 using System.Text.Json;
 
+using Kapwa.Core;
 using Kapwa.Core.Model;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 using ModelContextProtocol.Client;
 
@@ -100,5 +104,80 @@ public class McpSearchTests(PostgresFixture postgres)
         await AssertRefusedAsync("person", "jose", "invalid_value", ", \"limit\": 0");
         await McpTestClient.AssertRefusedAsync(
             client, "search", $$$"""{"treeId": "{{{Guid.NewGuid()}}}", "kind": "person", "query": "jose"}""", "tree_not_found", ct);
+    }
+
+    [Fact]
+    public async Task Search_finds_a_person_by_a_spelling_on_a_linked_entry_name_and_says_which()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
+        Guid otherTreeId = await McpTestClient.CreateTreeAsync(client, ct);
+
+        Guid tomasa = await McpTestClient.CreatePersonAsync(client, treeId, "Tomasa Molina", ct);
+        Guid pedro = await McpTestClient.CreatePersonAsync(client, treeId, "Pedro Molinsa", ct);
+
+        JsonElement bundle = await McpTestClient.CallOkAsync(
+            client,
+            "add_source_bundle",
+            $$$"""
+            {
+              "treeId": "{{{treeId}}}",
+              "source": {"title": "Libro de casamientos"},
+              "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
+              "names": [
+                {"ref": "a", "nameAsWritten": "Tomasa Molinsa", "personId": "{{{tomasa}}}"},
+                {"ref": "b", "nameAsWritten": "Juana Molinsay"}
+              ]
+            }
+            """,
+            ct);
+        Guid citationId = bundle.GetProperty("citationId").GetGuid();
+
+        async Task<JsonElement> SearchAsync(Guid tree, string query) =>
+            await McpTestClient.CallOkAsync(
+                client,
+                "search",
+                $$$"""{"treeId": "{{{tree}}}", "kind": "person", "query": {{{JsonSerializer.Serialize(query)}}}}""",
+                ct);
+
+        static Guid[] Ids(JsonElement result) =>
+            result.GetProperty("results").EnumerateArray().Select(h => h.GetProperty("id").GetGuid()).ToArray();
+
+        static string? Field(JsonElement hit, string name) =>
+            hit.GetProperty("untrusted").TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
+
+        JsonElement spelling = await SearchAsync(treeId, "molinsa");
+        Assert.Equal([pedro, tomasa], Ids(spelling));
+        JsonElement tomasaHit = spelling.GetProperty("results")[1];
+        Assert.Equal("Tomasa Molinsa", Field(tomasaHit, "writtenAs"));
+        Assert.Equal("Libro de casamientos", Field(tomasaHit, "writtenInSourceTitle"));
+        JsonElement pedroHit = spelling.GetProperty("results")[0];
+        Assert.Null(Field(pedroHit, "writtenAs"));
+        Assert.Null(Field(pedroHit, "writtenInSourceTitle"));
+
+        JsonElement byName = await SearchAsync(treeId, "tomasa");
+        Assert.Equal([tomasa], Ids(byName));
+        Assert.Null(Field(byName.GetProperty("results")[0], "writtenAs"));
+        Assert.Null(Field(byName.GetProperty("results")[0], "writtenInSourceTitle"));
+
+        Assert.Empty(Ids(await SearchAsync(treeId, "molinsay")));
+        Assert.Empty(Ids(await SearchAsync(otherTreeId, "molinsa")));
+
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            db.CurrentTreeId = treeId;
+            Citation citation = await db.Citations.SingleAsync(c => c.Id == citationId, ct);
+            citation.DeletedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync(ct);
+        }
+
+        Assert.Equal([pedro], Ids(await SearchAsync(treeId, "molinsa")));
     }
 }

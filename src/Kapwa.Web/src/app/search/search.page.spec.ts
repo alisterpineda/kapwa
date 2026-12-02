@@ -7,8 +7,20 @@ import { SearchPage } from './search.page';
 import { SearchResult } from '../core/models';
 import { pendingRequest } from '../testing/http';
 
-function hit(id: string, name: string, sex = 'male'): SearchResult['results'][number] {
-  return { id, sex, livingStatus: 'deceased', parentPlaceId: null, untrusted: { nameAsWritten: name } };
+function hit(
+  id: string,
+  name: string,
+  sex = 'male',
+  writtenAs: string | null = null,
+  writtenInSourceTitle: string | null = null,
+): SearchResult['results'][number] {
+  return {
+    id,
+    sex,
+    livingStatus: 'deceased',
+    parentPlaceId: null,
+    untrusted: { nameAsWritten: name, writtenAs, writtenInSourceTitle },
+  };
 }
 
 function result(overrides: Partial<SearchResult> = {}): SearchResult {
@@ -94,6 +106,36 @@ describe('SearchPage', () => {
     (await pendingRequest(http, '/api/trees/t1/search?q=jose')).flush(result({ results: [hit('p1', 'José')] }));
 
     expect((await settle(harness)).querySelector('ul a')?.textContent).toContain('José');
+  });
+
+  it('says which record spelling a hit was found by', async () => {
+    const harness = await RouterTestingHarness.create('/trees/t1?q=molinsa');
+    (await pendingRequest(http, '/api/trees/t1/search?q=molinsa')).flush(
+      result({
+        results: [
+          hit('p1', 'Tomasa Molina', 'female', 'Tomasa Molinsa', 'Libro de casamientos'),
+          hit('p2', 'Pedro Molinsa'),
+        ],
+      }),
+    );
+    const page = await settle(harness);
+
+    const written = page.querySelectorAll('.written-as');
+    expect(written.length).toBe(1);
+    expect(written[0].textContent).toContain('written "Tomasa Molinsa" in Libro de casamientos');
+    expect(page.querySelectorAll('li')[0].contains(written[0])).toBe(true);
+  });
+
+  it('says no such tree when the tree is missing', async () => {
+    const harness = await RouterTestingHarness.create('/trees/t1?q=jose');
+    (await pendingRequest(http, '/api/trees/t1/search?q=jose')).flush(
+      { code: 'tree_not_found', message: 'ignored' },
+      { status: 404, statusText: 'Not Found' },
+    );
+    const text = (await settle(harness)).textContent;
+
+    expect(text).toContain('No such tree.');
+    expect(text).not.toContain('The search failed. Try again.');
   });
 
   it('makes no request without a query', async () => {

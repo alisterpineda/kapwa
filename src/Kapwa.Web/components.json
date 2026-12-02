@@ -1,1 +1,1 @@
-{ "componentsPath": "libs/ui", "importAlias": "@spartan-ng/helm", "style": "vega" }
+{ "componentsPath": "libs/spartan", "importAlias": "@spartan-ng/helm", "style": "vega" }

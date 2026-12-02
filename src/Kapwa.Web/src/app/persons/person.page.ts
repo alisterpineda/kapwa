@@ -8,7 +8,7 @@ import { ApiService } from '../core/api.service';
 import { PersonView } from '../core/models';
 import { formatDate, sameText } from '../core/dates';
 import { kinWord, label, livingLabel, sexLabel } from '../core/labels';
-import { loadByRoute, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
+import { loadByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 import { RecordRef } from '../core/record-ref';
 import { CitationList } from './citation-list';
 
@@ -26,6 +26,7 @@ export class PersonPage {
   );
   protected readonly readyPerson = readyValue(this.state);
 
+  protected readonly personName = personName;
   protected readonly kinWord = kinWord;
   protected readonly label = label;
   protected readonly sexLabel = sexLabel;
@@ -33,6 +34,7 @@ export class PersonPage {
 
   constructor() {
     scrollToFragmentWhenReady(this.state);
+    namePageWhenLoaded(this.state, 'personId', personName);
   }
 
   protected factDate(fact: Fact): string | null {
@@ -144,4 +146,9 @@ interface FamilyGroup {
   heading: string;
   otherRole: 'parent' | 'child' | 'spouse';
   rows: PersonView['relationships'];
+}
+
+/** What a person is called on their page and in the header's trail: their first name as written. */
+function personName(person: PersonView): string {
+  return person.names[0]?.untrusted?.nameAsWritten ?? 'Unnamed person';
 }

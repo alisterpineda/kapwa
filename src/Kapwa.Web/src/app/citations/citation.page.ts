@@ -9,7 +9,7 @@ import { CitationView } from '../core/models';
 import { kinWord, label } from '../core/labels';
 import { RecordRef } from '../core/record-ref';
 import { ImageViewer } from './image-viewer';
-import { loadByRoute, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
+import { loadByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 
 @Component({
   imports: [NgTemplateOutlet, RouterLink, ImageViewer, RecordRef, HlmBadge, HlmCardImports],
@@ -27,6 +27,7 @@ export class CitationPage {
 
   constructor() {
     scrollToFragmentWhenReady(this.state);
+    namePageWhenLoaded(this.state, 'citationId', (citation) => citation.source.untrusted.title);
   }
 
   protected readonly plain = label;

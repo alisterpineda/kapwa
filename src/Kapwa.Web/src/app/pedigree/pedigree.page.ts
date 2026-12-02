@@ -6,7 +6,7 @@ import { ApiService } from '../core/api.service';
 import { PedigreeSlotView } from '../core/models';
 import { sexLabel } from '../core/labels';
 import { RecordRef } from '../core/record-ref';
-import { loadByRoute, readyValue } from '../core/route-load';
+import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
 
 interface Box {
   number: number;
@@ -58,6 +58,10 @@ export class PedigreePage {
   protected readonly rootName = computed(
     () => this.readyPedigree()?.slots.find((s) => s.number === 1)?.untrusted.nameAsWritten ?? 'Unnamed',
   );
+
+  constructor() {
+    namePageWhenLoaded(this.state, 'personId', () => this.rootName());
+  }
 
   protected reroot(personId: string): void {
     void this.router.navigate(['/trees', this.treeId(), 'persons', personId, 'pedigree']);

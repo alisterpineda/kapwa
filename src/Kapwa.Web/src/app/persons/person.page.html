@@ -5,7 +5,7 @@
   @case ('ready') {
     @if (readyPerson(); as person) {
       <header class="mb-4 space-y-1">
-        <h1 class="text-2xl font-semibold">{{ person.names[0]?.untrusted?.nameAsWritten ?? 'Unnamed person' }}</h1>
+        <h1 class="text-2xl font-semibold">{{ personName(person) }}</h1>
         <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
           <span>{{ sexLabel(person.sex) }} · {{ livingLabel(person.livingStatus) }}</span>
           <a hlmBtn variant="outline" size="sm" [routerLink]="['/trees', treeId(), 'persons', person.id, 'pedigree']">Pedigree</a>

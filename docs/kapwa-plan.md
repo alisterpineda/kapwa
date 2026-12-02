@@ -197,7 +197,8 @@ Starts with ideation, on at least the questions listed below.
 
 Built on 2026-12-02.
 
-- Style every screen with SpartanNG, a component library for Angular: the header, tree list, search, person page, citation page, image viewer, pedigree chart and signed-out page. This adds SpartanNG to the stack of decision 52.
+- Style every screen with SpartanNG, a component library for Angular: the sidebar and header, tree list, search, person page, citation page, image viewer, pedigree chart and signed-out page. This adds SpartanNG to the stack of decision 52.
+- Every signed-in page sits in one frame: a sidebar that collapses to its icons, with the user's trees and, in its footer, the user's menu, which chooses the theme and signs out; and a header with a trail to the page that is open and the search for the open tree. The theme is auto, light or dark: auto follows the operating system, and the choice is kept in the browser.
 - Word a state as "as of" its date, and fold repeats of one value into a single line, each date linked to its entry: "Cura Párroco: 1914, 1917". This uses the event or state marking of decision 11.
 - Search also finds a person by a spelling on a linked entry name, such as "Molinsa" for Tomasa Molina. This changes the search the MCP `search` tool shares, so the README's description of it is updated too.
 - Say relationships plainly. "child: Agustin Alagon" on Antonio's page reads as if Agustin were the child.

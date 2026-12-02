@@ -90,9 +90,9 @@
   }
 }
 
-/* Tailwind's reset leaves a link looking like the text around it: underline every link in a page, apart from the ones drawn as buttons. */
+/* Tailwind's reset leaves a link looking like the text around it: underline every link in a page's own content, apart from the ones drawn as buttons. The header's trail keeps its own look. */
 @layer base {
-  main a:not([data-slot='button']) {
+  .page-content a:not([data-slot='button']) {
     @apply underline decoration-muted-foreground/60 underline-offset-4 hover:decoration-foreground;
   }
 }

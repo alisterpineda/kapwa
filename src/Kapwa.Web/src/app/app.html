@@ -1,19 +1,127 @@
-<header class="border-b border-border bg-background">
-  <div class="mx-auto flex max-w-5xl items-center gap-4 px-4 py-2">
-    <h1 class="text-lg font-semibold">
-      <a routerLink="/" class="text-foreground no-underline">Kapwa</a>
-    </h1>
-    <div class="flex-1">
-      @if (treeId(); as id) {
-        <app-search-box [treeId]="id" />
+<div hlmSidebarWrapper>
+  @if (session.user(); as user) {
+    <hlm-sidebar collapsible="icon">
+      <div hlmSidebarHeader>
+        <ul hlmSidebarMenu>
+          <li hlmSidebarMenuItem>
+            <a hlmSidebarMenuButton size="lg" routerLink="/" closeMobileSidebarOnClick>
+              <span
+                class="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg"
+                aria-hidden="true"
+              >
+                <ng-icon name="lucideTreeDeciduous" />
+              </span>
+              <span class="text-base font-semibold tracking-tight">Kapwa</span>
+            </a>
+          </li>
+        </ul>
+      </div>
+      <div hlmSidebarContent>
+        <nav hlmSidebarGroup aria-label="Trees">
+          <div hlmSidebarGroupLabel>Trees</div>
+          <ul hlmSidebarMenu>
+            @for (tree of trees() ?? []; track tree.id) {
+              <li hlmSidebarMenuItem>
+                <a
+                  hlmSidebarMenuButton
+                  [routerLink]="['/trees', tree.id]"
+                  closeMobileSidebarOnClick
+                  [tooltip]="tree.name"
+                  [isActive]="tree.id === treeId()"
+                  [attr.aria-current]="tree.id === treeId() ? 'page' : null"
+                >
+                  <ng-icon name="lucideNetwork" />
+                  <span>{{ tree.name }}</span>
+                </a>
+              </li>
+            } @empty {
+              @if (trees() !== null) {
+                <li class="text-muted-foreground px-2 text-sm group-data-[collapsible=icon]:hidden">No trees yet.</li>
+              }
+            }
+          </ul>
+        </nav>
+      </div>
+      <div hlmSidebarFooter>
+        <ul hlmSidebarMenu>
+          <li hlmSidebarMenuItem>
+            <button
+              hlmSidebarMenuButton
+              type="button"
+              size="lg"
+              side="top"
+              align="start"
+              aria-label="Account menu"
+              [hlmDropdownMenuTrigger]="userMenu"
+            >
+              <span
+                class="bg-sidebar-accent text-sidebar-accent-foreground flex aspect-square size-8 items-center justify-center rounded-lg border text-sm font-medium uppercase"
+                aria-hidden="true"
+                >{{ user.userName.charAt(0) }}</span
+              >
+              <span class="user-name min-w-0 flex-1 truncate">{{ user.userName }}</span>
+              <ng-icon name="lucideChevronsUpDown" class="text-muted-foreground ms-auto" />
+            </button>
+          </li>
+        </ul>
+      </div>
+      <button hlmSidebarRail type="button" aria-label="Toggle sidebar"></button>
+    </hlm-sidebar>
+  }
+
+  <main hlmSidebarInset>
+    <header class="bg-background sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b px-4">
+      @if (session.user()) {
+        <button hlmSidebarTrigger type="button" class="-ms-1" aria-label="Toggle sidebar" srOnlyText="Toggle sidebar"></button>
+        <div class="bg-border me-2 h-4 w-px max-md:hidden" aria-hidden="true"></div>
+        <nav hlmBreadcrumb class="min-w-0 flex-1 max-md:hidden" aria-label="Breadcrumb">
+          <ol hlmBreadcrumbList class="flex-nowrap">
+            @for (crumb of crumbs(); track $index) {
+              <li hlmBreadcrumbItem class="min-w-0">
+                @if (crumb.label === null) {
+                  <span hlmSkeleton class="h-4 w-32"></span>
+                } @else if (crumb.link) {
+                  <a hlmBreadcrumbLink [link]="crumb.link">{{ crumb.label }}</a>
+                } @else {
+                  <span hlmBreadcrumbPage class="truncate">{{ crumb.label }}</span>
+                }
+              </li>
+              @if (!$last) {
+                <li hlmBreadcrumbSeparator></li>
+              }
+            }
+          </ol>
+        </nav>
+        <div class="flex-1 md:hidden"></div>
+        @if (treeId(); as id) {
+          <app-search-box class="w-full max-w-sm" [treeId]="id" />
+        }
+      } @else {
+        <h1 class="text-lg font-semibold"><a routerLink="/">Kapwa</a></h1>
       }
+    </header>
+    <div class="page-content mx-auto w-full max-w-5xl flex-1 p-4 md:p-6">
+      <!-- Above the page, where it shows whether the sidebar is open, collapsed to its icons or closed. -->
+      @if (signOutFailed()) {
+        <p class="text-destructive mb-4 text-sm" role="alert">Could not sign out. Try again.</p>
+      }
+      <router-outlet />
     </div>
-    @if (session.user(); as user) {
-      <span class="text-sm text-muted-foreground">{{ user.userName }}</span>
-      <button hlmBtn variant="outline" size="sm" type="button" (click)="signOut()">Sign out</button>
-    }
-  </div>
-</header>
-<main class="mx-auto max-w-5xl px-4 py-6">
-  <router-outlet />
-</main>
+  </main>
+</div>
+
+<ng-template #userMenu>
+  <hlm-dropdown-menu class="min-w-56">
+    <div hlmDropdownMenuLabel class="text-muted-foreground truncate text-xs font-normal">{{ session.user()?.userName }}</div>
+    <div hlmDropdownMenuSeparator></div>
+    <button hlmDropdownMenuItem type="button" (triggered)="openTheme()">
+      <ng-icon name="lucideSunMoon" />
+      Theme
+    </button>
+    <div hlmDropdownMenuSeparator></div>
+    <button hlmDropdownMenuItem type="button" (triggered)="signOut()">
+      <ng-icon name="lucideLogOut" />
+      Sign out
+    </button>
+  </hlm-dropdown-menu>
+</ng-template>

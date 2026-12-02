@@ -1,12 +1,13 @@
 import { ApplicationInitStatus } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideSystemTheme } from './theme';
+import { AppTheme, provideAppTheme } from './theme';
 
-describe('provideSystemTheme', () => {
+describe('provideAppTheme', () => {
   const original = Object.getOwnPropertyDescriptor(window, 'matchMedia');
 
   afterEach(() => {
     document.documentElement.classList.remove('dark');
+    window.localStorage.clear();
     if (original) {
       Object.defineProperty(window, 'matchMedia', original);
     } else {
@@ -15,7 +16,7 @@ describe('provideSystemTheme', () => {
   });
 
   async function initialise(): Promise<void> {
-    TestBed.configureTestingModule({ providers: [provideSystemTheme()] });
+    TestBed.configureTestingModule({ providers: [provideAppTheme()] });
     await TestBed.inject(ApplicationInitStatus).donePromise;
   }
 
@@ -63,6 +64,29 @@ describe('provideSystemTheme', () => {
 
     await expect(initialise()).resolves.toBeUndefined();
 
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+  });
+
+  it('shows the theme chosen whatever the system says, and keeps it for the next visit', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      value: () => ({ matches: false, addEventListener: () => undefined }),
+      configurable: true,
+    });
+    await initialise();
+    const theme = TestBed.inject(AppTheme);
+    expect(theme.choice()).toBe('auto');
+
+    theme.choose('dark');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(theme.choice()).toBe('dark');
+
+    TestBed.resetTestingModule();
+    document.documentElement.classList.remove('dark');
+    await initialise();
+    expect(TestBed.inject(AppTheme).choice()).toBe('dark');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+
+    TestBed.inject(AppTheme).choose('auto');
     expect(document.documentElement.classList.contains('dark')).toBe(false);
   });
 });

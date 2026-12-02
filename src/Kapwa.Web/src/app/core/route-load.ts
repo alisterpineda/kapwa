@@ -3,6 +3,7 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, ParamMap } from '@angular/router';
 import { Observable, catchError, map, of, startWith, switchMap } from 'rxjs';
+import { PageNames } from './page-names';
 
 export type Loaded<T> = { status: 'loading' } | { status: 'missing' } | { status: 'ready'; value: T };
 
@@ -67,5 +68,26 @@ export function scrollToFragmentWhenReady(state: Signal<Loaded<unknown>>): void 
     setTimeout(() => {
       host.nativeElement.querySelector(`#${CSS.escape(target)}`)?.scrollIntoView?.();
     });
+  });
+}
+
+/** What the header's trail calls a record that could not be found. */
+export const notFoundName = 'Not found';
+
+/**
+ * Tells the header's trail what the page's record is called once it has loaded, and that it was not found when it is
+ * missing, so the trail never waits on a name that will not come. `idParam` is the route parameter holding the
+ * record's ID. Call it while the page is being constructed.
+ */
+export function namePageWhenLoaded<T>(state: Signal<Loaded<T>>, idParam: string, name: (value: T) => string): void {
+  const names = inject(PageNames);
+  const params = toSignal(inject(ActivatedRoute).paramMap);
+  effect(() => {
+    const id = params()?.get(idParam);
+    const current = state();
+    if (!id || current.status === 'loading') {
+      return;
+    }
+    names.set(id, current.status === 'ready' ? name(current.value) : notFoundName);
   });
 }

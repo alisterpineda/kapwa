@@ -4,7 +4,7 @@ Kapwa is a self-hosted genealogy web app built around evidence. Everything you b
 
 ## Status
 
-Kapwa is pre-release. There are no tagged releases until V1.0, and until then the database schema may change by reset, with no migration path from one state to the next. Do not keep data in it that you cannot reload.
+Kapwa is pre-release. There are no tagged releases until V1.0. Schema changes ship as migrations that carry existing data forward.
 
 ## Running locally
 

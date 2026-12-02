@@ -1,6 +1,6 @@
 # Kapwa: plan and phases
 
-A self-hosted genealogy web app built around evidence. Agreed 2026-11-30 as revision 4, after three rounds of independent review. Revision 5, 2026-12-01, adds Phases 2b and 2c after the first browse of the two test entries, and Phase 2d from code review. Revision 6, 2026-12-02, removes the claim layer after the Phase 2b ideation: facts and relationships cite record entries directly, and each entry lists the people it names.
+A self-hosted genealogy web app built around evidence. Agreed 2026-11-30 as revision 4, after three rounds of independent review. Revision 5, 2026-12-01, adds Phases 2b and 2c after the first browse of the two test entries, and Phase 2d from code review. Revision 6, 2026-12-02, removes the claim layer after the Phase 2b ideation: facts and relationships cite record entries directly, and each entry lists the people it names. Revision 7, 2026-12-02, stops treating the load as a phase: research is loaded alongside development, every schema change ships as a migration, and Phase 3 keeps only what it builds.
 
 ## Summary
 
@@ -12,13 +12,13 @@ V1.0 has one user and is owner-only. Sharing arrives in V1.1.
 
 These were considered and decided. They are not open questions.
 
-- **Getting data in:** an agent driving a browser reads FamilySearch profiles and original record images and writes into Kapwa over MCP. This workflow is already in use and is the import path for V1.0. No GEDCOM import.
+- **Getting data in:** an agent driving a browser reads FamilySearch profiles and original record images and writes into Kapwa over MCP. This workflow is already in use and is the import path for V1.0. No GEDCOM import. Loading is not a phase: the owner loads research alongside development, from Phase 2b on.
 - **Living persons in V1.0:** agents and exports see living persons' data unredacted. The only user is the owner, authorising their own clients. Redaction ships in V1.1.
 - **Simple keys:** one UUID per record plus a tree ID column, not composite keys.
 - **No claim layer:** decided in revision 6, after browsing the two test entries. A record's statements are not stored a second time as claims to be promoted. Dropped with it: record-persons, match confidence and reasoning, support links, the promote operation, the informant text and information quality. For one researcher the layer added little, and what only it could do concerned people outside the tree, which the entry's list of names covers (decision 5).
 - **Deliberate cuts from the schema:** time-bounded place names and parents, the civil versus church hierarchy split, calendar and dual-year parsing, source templates, evidence type (direct, indirect, negative), a record of searches that found nothing, status on couple relationships, single-field revert, per-user competing conclusions.
 - **No proposals or merge-back between trees.** Copy-to-split only.
-- **The spec is expected to be wrong in places.** The first real records decide, not further review. Until the bulk load is finished, the schema can change freely by reset and reload.
+- **The spec is expected to be wrong in places.** The first real records decide, not further review. Every schema change ships as a migration that carries the loaded data forward, so a change never costs a reload.
 
 ## Decisions
 
@@ -161,7 +161,7 @@ Done when: signed in through SSO, you can browse both test entries, follow a per
 
 ### Phase 2b: Model cleanup (not yet estimated)
 
-Added on 2026-12-01, after the first browse of the two test entries. It comes before Phase 3 because every entry loaded under the old rules would have to be loaded again.
+Added on 2026-12-01, after the first browse of the two test entries. It comes before any more research is loaded, so that no entry is loaded under the old rules.
 
 Built on 2026-12-02.
 
@@ -226,16 +226,16 @@ No ideation: Homestead, the owner's other self-hosted app, already keeps these k
 
 Done when: a test signs in on a fresh database, finds a key stored in the database, and finds the session still accepted by a second copy of the API started on that database; under `docker compose` with the sign-in settings given, a signed-in browser is still signed in after `docker compose up --force-recreate`; and the README says where the keys live.
 
-### Phase 3: Load real research (6 to 8 weeks)
+### Phase 3: A safety net for loaded research (not yet estimated)
+
+Until revision 7 this phase was "Load real research" and counted the load itself as its work. The load is the owner's, done alongside development, so the phase keeps only what it builds: the means to protect, undo and repair what has been loaded.
 
 - Backup script covering database and media, with a tested restore.
 - Native JSON export.
 - Walk ancestors and descendants, general batch write.
 - Merge from the command line, batch revert.
-- Load your research through the agent.
-- Schema changes happen by migration or by reset and reload, never by editing rows. Once this phase is done, migrations only.
 
-Done when: four generations of one line are loaded; re-running the load creates no duplicates; reverting a deliberately bad batch leaves live rows equal to the prior state, ignoring version and audit columns; a merge has been reverted; and a restore from backup has been verified.
+Done when: reverting a deliberately bad batch leaves live rows equal to the prior state, ignoring version and audit columns; a merge has been reverted; and a restore from backup has been verified.
 
 ### Phase 4a: Editing evidence and people (5 to 7 weeks)
 
@@ -311,11 +311,11 @@ Not ordered.
 ## When to review again
 
 - After Phase 1b: a review of the real schema and code against the two loaded entries.
-- Before Phase 3: a check of the batch, revert and merge implementation, since the bulk load depends on them.
+- In Phase 3: a check of the batch, revert and merge implementation, since loaded research depends on them.
 - Before the instance is reachable from the internet in Phase 5: a security review of the running system.
 
 ## Open items
 
-- **Fact type vocabulary:** settled in Phase 1a and 1b against real entries, and again by the Phase 2b ideation (decisions 11, 12 and 55). It stays open to new fact types as the bulk load meets them: birth order, religion, citizenship, literacy and relation to head of household were left in notes for now.
+- **Fact type vocabulary:** settled in Phase 1a and 1b against real entries, and again by the Phase 2b ideation (decisions 11, 12 and 55). It stays open to new fact types as loading meets them: birth order, religion, citizenship, literacy and relation to head of household were left in notes for now.
 - **Federation design** is undecided.
 - **GEDCOM 7 mapping notes** from review (family splitting when parent types differ, entry names exported as source text, place as written in a note) are to be written up in Phase 6.

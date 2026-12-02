@@ -18,7 +18,7 @@ What is wrong: <what the model cannot express, or expresses wrongly>
 What the record says: <what the source actually states>
 ```
 
-The entries fed the cleanup of Phase 2b, which [docs/kapwa-plan.md](kapwa-plan.md) built from the two loaded entries. An entry marked fixed or withdrawn stays as the record of what was wrong. New entries feed the bulk load of Phase 3.
+The entries fed the cleanup of Phase 2b, which [docs/kapwa-plan.md](kapwa-plan.md) built from the two loaded entries. An entry marked fixed or withdrawn stays as the record of what was wrong. New entries come from the research loaded since.
 
 ## Support links cannot target a name
 

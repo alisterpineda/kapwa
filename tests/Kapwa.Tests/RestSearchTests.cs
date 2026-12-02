@@ -28,14 +28,14 @@ public class RestSearchTests(PostgresFixture postgres)
 
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
 
-        JsonElement byFirstName = await GetOkAsync(web, $"/api/trees/{treeId}/search?q=JOSE", ct);
+        JsonElement byFirstName = await WebTestClient.GetOkAsync(web, $"/api/trees/{treeId}/search?q=JOSE", ct);
         Assert.Equivalent(new[] { jose, josefa }, Ids(byFirstName));
         Assert.False(byFirstName.GetProperty("truncated").GetBoolean());
 
-        JsonElement bySurname = await GetOkAsync(web, $"/api/trees/{treeId}/search?q=alagon", ct);
+        JsonElement bySurname = await WebTestClient.GetOkAsync(web, $"/api/trees/{treeId}/search?q=alagon", ct);
         Assert.Equal([jose], Ids(bySurname));
 
-        JsonElement limited = await GetOkAsync(web, $"/api/trees/{treeId}/search?q=a&limit=2", ct);
+        JsonElement limited = await WebTestClient.GetOkAsync(web, $"/api/trees/{treeId}/search?q=a&limit=2", ct);
         Assert.Equal(2, Ids(limited).Length);
         Assert.True(limited.GetProperty("truncated").GetBoolean());
 
@@ -47,13 +47,6 @@ public class RestSearchTests(PostgresFixture postgres)
 
         using HttpClient anonymous = WebTestClient.Anonymous(factory);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"/api/trees/{treeId}/search?q=jose", ct)).StatusCode);
-    }
-
-    private static async Task<JsonElement> GetOkAsync(HttpClient web, string url, CancellationToken ct)
-    {
-        HttpResponseMessage response = await web.GetAsync(url, ct);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return await response.Content.ReadFromJsonAsync<JsonElement>(ct);
     }
 
     private static async Task AssertBadRequestAsync(HttpClient web, string url, string code, CancellationToken ct)

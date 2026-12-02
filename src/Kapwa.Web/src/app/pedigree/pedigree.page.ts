@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { PedigreeSlotView } from '../core/models';
+import { RecordRef } from '../core/record-ref';
 import { loadByRoute, readyValue } from '../core/route-load';
 
 interface Box {
@@ -16,7 +17,7 @@ const generations = 4;
 const boxCount = 2 ** generations - 1;
 
 @Component({
-  imports: [RouterLink],
+  imports: [RouterLink, RecordRef],
   templateUrl: './pedigree.page.html',
 })
 export class PedigreePage {

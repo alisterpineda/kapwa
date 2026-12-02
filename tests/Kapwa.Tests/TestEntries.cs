@@ -35,9 +35,12 @@ public static class TestEntries
     private static Guid? BatchId(JsonElement result) =>
         result.TryGetProperty("batchId", out JsonElement batch) && batch.ValueKind == JsonValueKind.String ? batch.GetGuid() : null;
 
+    public static async Task<JsonObject> ReadBaptismFixtureAsync(CancellationToken ct) =>
+        JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "maribojoc-1917-entry-461.json"), ct))!.AsObject();
+
     public static async Task<LoadedEntry> LoadBaptismAsync(McpClient client, Guid treeId, CancellationToken ct)
     {
-        JsonObject entry = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "maribojoc-1917-entry-461.json"), ct))!.AsObject();
+        JsonObject entry = await ReadBaptismFixtureAsync(ct);
         entry["treeId"] = treeId.ToString();
         JsonElement bundle = await McpTestClient.CallOkAsync(client, "add_source_bundle", entry.ToJsonString(), ct);
         Guid[] claimIds = Items(bundle.GetProperty("claimIds")).Select(c => c.GetGuid()).ToArray();

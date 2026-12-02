@@ -35,7 +35,7 @@ With Docker running, start Postgres and the API from the repository root:
 docker compose up --build
 ```
 
-The API applies its database migrations at startup and then answers a health check at <http://localhost:8080/health> with `Healthy`.
+The API applies its database migrations at startup and then answers a health check at <http://localhost:8080/health> with `Healthy`. The web app is at <http://localhost:8080>; a compose instance has no web sign-in until the `Oidc` settings are given (see Web sign-in).
 
 Image files for `attach_media` are kept on local disk under `Media:Path` (environment variable `Media__Path`), which is required like the connection string and has no default. The AppHost sets it to `.data/media`, and `compose.yaml` sets it to a named volume at `/data/media`. Back it up with the database.
 
@@ -74,6 +74,8 @@ Register `<kapwa>/signin-oidc` with the provider as the client's redirect URI, w
 
 The three are optional as a set. With none of them, as in `compose.yaml`, the API starts without web sign-in and `/api/auth/login` answers 404. With only some of them it refuses to start.
 
+A reverse proxy in front of Kapwa must send `X-Forwarded-Proto` and pass the browser's `Host` header through unchanged, so the redirect URI sent to the provider is built with the scheme and address the browser used. The image trusts `X-Forwarded-For` and `X-Forwarded-Proto`; it does not read `X-Forwarded-Host`.
+
 Create the first user with `/api/setup` (see First run) before anyone signs in: until a user exists, a sign-in is refused with 409 and creates nothing. The first person to sign in takes over the user that `/api/setup` created, when that is the instance's only user and has no sign-in of its own yet. Anyone who signs in after that gets a new user who owns no trees.
 
 ## MCP tools
@@ -101,6 +103,8 @@ The terms the tools accept are listed in [docs/vocabulary.md](docs/vocabulary.md
 The plan and its phases are in [docs/kapwa-plan.md](docs/kapwa-plan.md).
 
 The fixed term lists (claim types, fact types, participant roles and the rest) are in [docs/vocabulary.md](docs/vocabulary.md).
+
+The modelling errors found while browsing a tree are logged in [docs/modelling-errors.md](docs/modelling-errors.md).
 
 ## Licence
 

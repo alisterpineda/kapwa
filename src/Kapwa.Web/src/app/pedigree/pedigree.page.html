@@ -6,6 +6,7 @@
   @case ('ready') {
     @if (readyPedigree(); as pedigree) {
       <h1>Pedigree of <a [routerLink]="['/trees', treeId(), 'persons', pedigree.rootPersonId]">{{ rootName() }}</a></h1>
+      <p><app-record-ref recordType="person" [recordId]="pedigree.rootPersonId" /></p>
       <div class="pedigree" [style.grid-template-columns]="columns" [style.grid-template-rows]="rows">
         @for (box of boxes(); track box.number) {
           <div class="pedigree-box" [class.empty]="!box.slot" [style.grid-column]="box.column" [style.grid-row]="box.row">

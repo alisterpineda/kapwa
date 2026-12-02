@@ -6,6 +6,7 @@
   @case ('ready') {
     @if (readyCitation(); as citation) {
       <h1>{{ citation.source.untrusted.title }}</h1>
+      <p><app-record-ref recordType="citation" [recordId]="citation.id" /></p>
       @if (citation.source.untrusted.repositoryName) {
         <p class="muted">{{ citation.source.untrusted.repositoryName }}</p>
       }
@@ -46,6 +47,7 @@
           @for (rp of citation.recordPersons; track rp.id) {
             <li class="record-person">
               {{ rp.untrusted.nameAsWritten ?? 'name not transcribed' }}
+              <app-record-ref recordType="record_person" [recordId]="rp.id" />
               @if (rp.links.length === 0) {
                 <span class="muted">not linked</span>
               }
@@ -71,6 +73,7 @@
         @for (claim of citation.claims; track claim.id) {
           <article [id]="'claim-' + claim.id">
             <h3>{{ claim.type }} <span class="muted">{{ claim.quality }}</span></h3>
+            <app-record-ref recordType="claim" [recordId]="claim.id" />
             @if (claim.untrusted.dateAsWritten) {
               <div>Date: {{ claim.untrusted.dateAsWritten }}</div>
             }

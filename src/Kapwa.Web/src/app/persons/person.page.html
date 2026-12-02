@@ -6,6 +6,7 @@
   @case ('ready') {
     @if (readyPerson(); as person) {
       <h1>{{ person.names[0]?.untrusted?.nameAsWritten ?? 'Unnamed person' }}</h1>
+      <p><app-record-ref recordType="person" [recordId]="person.id" /></p>
       <p class="muted">{{ person.sex }}, {{ person.livingStatus }}</p>
       <p><a [routerLink]="['/trees', treeId(), 'persons', person.id, 'pedigree']">Pedigree</a></p>
 
@@ -15,6 +16,7 @@
           @for (name of person.names; track name.id; let first = $first) {
             <li>
               {{ name.untrusted.nameAsWritten }}
+              <app-record-ref recordType="person_name" [recordId]="name.id" />
               @if (first) {
                 <span class="badge">preferred</span>
               }
@@ -46,6 +48,7 @@
         @for (fact of person.facts; track fact.id) {
           <article [id]="'fact-' + fact.id">
             <h3>{{ fact.type }}</h3>
+            <app-record-ref recordType="fact" [recordId]="fact.id" />
             @if (factDate(fact); as date) {
               <div>Date: {{ date }}</div>
             }
@@ -81,6 +84,7 @@
               {{ rel.role }}:
               <a [routerLink]="['/trees', treeId(), 'persons', rel.otherPerson.personId]">{{ rel.otherPerson.untrusted.nameAsWritten ?? rel.otherPerson.personId }}</a>
             </div>
+            <app-record-ref recordType="relationship" [recordId]="rel.id" />
             <div class="muted">{{ rel.relationshipType }}@if (rel.status) {, {{ rel.status }}}</div>
             @if (rel.unsourced) {
               <span class="badge unsourced">unsourced</span>

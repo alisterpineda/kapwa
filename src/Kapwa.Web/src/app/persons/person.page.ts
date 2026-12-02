@@ -4,10 +4,11 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { PersonView } from '../core/models';
 import { loadByRoute, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
+import { RecordRef } from '../core/record-ref';
 import { SupportList } from './support-list';
 
 @Component({
-  imports: [RouterLink, SupportList],
+  imports: [RouterLink, RecordRef, SupportList],
   templateUrl: './person.page.html',
 })
 export class PersonPage {

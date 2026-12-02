@@ -84,6 +84,7 @@ await using (AsyncServiceScope scope = app.Services.CreateAsyncScope())
     await db.Database.MigrateAsync();
 }
 
+app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
@@ -101,6 +102,17 @@ app.MapMedia();
 app.MapMcp("/mcp").RequireAuthorization(p => p
     .AddAuthenticationSchemes(TokenAuthenticationHandler.SchemeName)
     .RequireAuthenticatedUser());
+
+// A miss under /api is a client error, not a page of the app. GET and HEAD only: a catch-all for
+// every method would answer body-less POSTs meant for endpoints such as /api/setup.
+app.MapMethods("/api/{**rest}", [HttpMethods.Get, HttpMethods.Head], () => RestResults.NotFound("not_found", "No such endpoint."))
+    .AllowAnonymous()
+    .ExcludeFromDescription();
+
+app.MapFallbackToFile("index.html", new StaticFileOptions
+{
+    OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache",
+}).AllowAnonymous();
 
 app.Run();
 

@@ -3,11 +3,12 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { CitationView } from '../core/models';
+import { RecordRef } from '../core/record-ref';
 import { ImageViewer } from './image-viewer';
 import { loadByRoute, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 
 @Component({
-  imports: [RouterLink, ImageViewer],
+  imports: [RouterLink, ImageViewer, RecordRef],
   templateUrl: './citation.page.html',
 })
 export class CitationPage {

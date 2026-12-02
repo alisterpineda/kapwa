@@ -1,3 +1,7 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+
 using Microsoft.AspNetCore.Mvc.Testing;
 
 using Xunit;
@@ -25,6 +29,13 @@ public static class WebTestClient
             TestContext.Current.CancellationToken);
         response.EnsureSuccessStatusCode();
         return client;
+    }
+
+    public static async Task<JsonElement> GetOkAsync(HttpClient web, string url, CancellationToken ct)
+    {
+        HttpResponseMessage response = await web.GetAsync(url, ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadFromJsonAsync<JsonElement>(ct);
     }
 
     private static WebApplicationFactoryClientOptions Options() => new() { AllowAutoRedirect = false, HandleCookies = true };

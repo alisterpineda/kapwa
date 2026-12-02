@@ -1,6 +1,6 @@
 # Kapwa: plan and phases
 
-A self-hosted genealogy web app built around evidence. Agreed 2026-11-30 as revision 4, after three rounds of independent review. Revision 5, 2026-12-01, adds Phases 2b and 2c after the first browse of the two test entries.
+A self-hosted genealogy web app built around evidence. Agreed 2026-11-30 as revision 4, after three rounds of independent review. Revision 5, 2026-12-01, adds Phases 2b and 2c after the first browse of the two test entries, and Phase 2d from code review.
 
 ## Summary
 
@@ -142,11 +142,11 @@ Done when: one marriage entry with both sets of parents, two witnesses and resid
 
 ### Phase 2: Read-only UI (5 to 7 weeks)
 
-- Sign-in through Authentik.
+- Sign-in through SSO (single sign-on, through the identity provider of decision 47).
 - Search, person page, citation page with image viewer, pedigree chart (ancestors only, four generations, click to re-root).
 - All read-only.
 
-Done when: signed in through Authentik, you can browse both test entries, follow a person to their evidence and back, and have written down every modelling error you spot.
+Done when: signed in through SSO, you can browse both test entries, follow a person to their evidence and back, and have written down every modelling error you spot.
 
 ### Phase 2b: Model cleanup (not yet estimated)
 
@@ -160,7 +160,7 @@ Starts with ideation, on at least the questions listed below.
 - The person who wrote or reported an entry can be a linked person, not only text. How is a question below.
 - Load the two test entries again under the new rules. What their template fields say about people (ages, civil status, the parents' residence) becomes claims. Details of the entry itself (fees, margin names, the struck-through printed number, index spellings, banns) and of the register (parish, province, diocese, item) go to the notes.
 - In `docs/vocabulary.md`, rewrite both worked examples to match, and add the rule for recording "natural y vecino" (native and resident): two claims, a birth with a place and a residence.
-- In `docs/modelling-errors.md`, log each error this phase fixes and mark it fixed, and update its introduction, which says the entries feed the review after Phase 1b. Its one entry today, that a support link cannot target a name, is not part of this phase.
+- In `docs/modelling-errors.md`, log each error this phase fixes and mark it fixed, and update its introduction, which says the entries feed the review after Phase 1b. Its one entry today, that a support link cannot target a name, is a question below, and this phase closes it either way: marked fixed if name evidence is built, withdrawn if decision 19 changes.
 - When this phase is planned, bring the rest of this document into line: rewrite decision 28, drop "template versions as database rows" from the deliberate cuts and "Source template editor" from Later, and amend every decision the answers below change.
 
 Questions for the ideation:
@@ -171,8 +171,9 @@ Questions for the ideation:
 - For each new type: is the value kept only as written, or also given a fixed value from a short list?
 - What date does such a claim carry? A residence from the marriage entry shows today with no date. Proposed answer: the entry's date, unless the claim gives its own.
 - How is the writer or reporter of an entry linked: as a new participant role on a claim, and on which claim? Are the writer and the informant one role or two? Does the informant text of decision 9 stay beside it?
+- Can evidence be attached to a name? Decision 19 says a support link can bear on a name, and the code allows only facts and relationships. Two answers: build it, or remove "name" from decision 19. The link from a record's spelling to a person already shows which entry a spelling comes from: is that enough?
 
-Done when: the two test entries are loaded again with no source template, template key or template field left in the code, the database or the MCP tools; their register and entry details show in the two notes boxes; the groom's birth year is backed by the marriage entry and no longer shown as unsourced; every claim type the ideation chose shows on the two entries' pages the way the ideation decided; the baptism entry appears on the page of the priest who signed it; and `docs/vocabulary.md`, `docs/modelling-errors.md` and the decisions in this document match what was built.
+Done when: the two test entries are loaded again with no source template, template key or template field left in the code, the database or the MCP tools; their register and entry details show in the two notes boxes; the groom's birth year is backed by the marriage entry and no longer shown as unsourced; every claim type the ideation chose shows on the two entries' pages the way the ideation decided; decision 19, the code and the entry in `docs/modelling-errors.md` agree on whether a name can carry evidence; the baptism entry appears on the page of the priest who signed it; and `docs/vocabulary.md`, `docs/modelling-errors.md` and the decisions in this document match what was built.
 
 ### Phase 2c: Styled UI (not yet estimated)
 
@@ -184,6 +185,8 @@ Starts with ideation, on at least the questions listed below.
 - Search also finds a person by a spelling used in a linked record, such as "Molinsa" for Tomasa Molina. This changes the search the MCP `search` tool shares, so the README's description of it is updated too.
 - Say relationships plainly. "child: Agustin Alagon" on Antonio's page reads as if Agustin were the child.
 - Show labels in plain words, not stored terms such as `parent_child` and `paternal_surname`. The copyable record reference keeps its stored term, since it is pasted into the error log.
+- A search in a tree that does not exist, or that the user cannot open, says "No such tree.", as the person and citation pages do for their own records. Today it says "The search failed. Try again.", and trying again cannot work.
+- When the browser refuses to copy a record reference, the Copy button selects the text so it can be copied by hand. The app copies in a way browsers allow only over https or on localhost. First confirm that the button fails over plain http from another machine: this was raised in review and not verified. If it works there, drop this item.
 
 Questions for the ideation:
 
@@ -191,7 +194,19 @@ Questions for the ideation:
 - How is each screen laid out, the person page and the citation page above all?
 - What plain word replaces each stored term, and how is each relationship phrased?
 
-Done when: every screen listed above is styled with SpartanNG, a search for a record spelling opens the right person, Antonio's page says without ambiguity that Agustin is his father, and no stored term shows on a page outside the record reference.
+Done when: every screen listed above is styled with SpartanNG, a search for a record spelling opens the right person, Antonio's page says without ambiguity that Agustin is his father, a search in a missing tree says "No such tree.", over plain http from another machine the Copy button leaves the reference selected (or the item was dropped because the button works there), and no stored term shows on a page outside the record reference.
+
+### Phase 2d: Sessions that survive a new container (not yet estimated)
+
+Added on 2026-12-01, from code review. The API signs each sign-in cookie with secret keys (ASP.NET Core calls them data protection keys). It keeps them in a file inside its own container, outside the database. Restarting the container keeps them, but replacing it, as every upgrade does, signs everyone out, and no backup holds them.
+
+No ideation: Homestead, the owner's other self-hosted app, already keeps these keys in its database, and Kapwa does the same. It can be done at any point before Phase 5.
+
+- Keep the keys in the database, so they outlast the container and are backed up and restored with everything else.
+- The table that holds them has no tree and no soft delete, like the sign-in tables: exempt it from both query filters (decision 26) and list it in the filter test.
+- The keys are stored as they are, not encrypted, as in Homestead. Say in the README that the keys live in the database and that a database backup therefore holds keys that could forge a session, so it must be kept as safe as the database itself. The native export leaves them out.
+
+Done when: a test signs in on a fresh database, finds a key stored in the database, and finds the session still accepted by a second copy of the API started on that database; under `docker compose` with the sign-in settings given, a signed-in browser is still signed in after `docker compose up --force-recreate`; and the README says where the keys live.
 
 ### Phase 3: Load real research (6 to 8 weeks)
 

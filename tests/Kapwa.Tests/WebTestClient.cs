@@ -38,5 +38,11 @@ public static class WebTestClient
         return await response.Content.ReadFromJsonAsync<JsonElement>(ct);
     }
 
+    // The value a response sets for the named cookie, as sent, without its attributes.
+    public static string SetCookieValue(HttpResponseMessage response, string name) =>
+        response.Headers.GetValues("Set-Cookie")
+            .Select(c => c.Split(';')[0])
+            .Single(c => c.StartsWith($"{name}=", StringComparison.Ordinal))[(name.Length + 1)..];
+
     private static WebApplicationFactoryClientOptions Options() => new() { AllowAutoRedirect = false, HandleCookies = true };
 }

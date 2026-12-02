@@ -7,6 +7,7 @@ using Kapwa.Core;
 using Kapwa.Core.Model;
 
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +22,11 @@ string connectionString = RequiredSetting("ConnectionStrings:Kapwa");
 string mediaPath = RequiredSetting("Media:Path");
 
 builder.Services.AddKapwaCore(connectionString, mediaPath);
+
+// The keys that sign session cookies live in the database, so a replaced container or a second copy keeps every session.
+// A fixed application name stops the cookies depending on the app's folder path.
+builder.Services.AddDataProtection().SetApplicationName("Kapwa").PersistKeysToDbContext<KapwaDbContext>();
+
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 
 // An empty set of allowed characters turns the user-name character check off: /api/setup accepts any printable name.

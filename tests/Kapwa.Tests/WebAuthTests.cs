@@ -71,9 +71,7 @@ public class WebAuthTests(PostgresFixture postgres)
 
         using HttpClient signedIn = await WebTestClient.SignedInAsync(factory, user.Id);
         HttpResponseMessage me = await signedIn.GetAsync("/api/auth/me", ct);
-        string xsrf = me.Headers.GetValues("Set-Cookie")
-            .Select(c => c.Split(';')[0])
-            .Single(c => c.StartsWith("XSRF-TOKEN=", StringComparison.Ordinal))["XSRF-TOKEN=".Length..];
+        string xsrf = WebTestClient.SetCookieValue(me, "XSRF-TOKEN");
 
         Assert.Equal(HttpStatusCode.BadRequest, (await signedIn.PostAsync("/api/auth/logout", null, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await signedIn.GetAsync("/api/auth/me", ct)).StatusCode);

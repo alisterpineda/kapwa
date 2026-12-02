@@ -39,6 +39,8 @@ The API applies its database migrations at startup and then answers a health che
 
 Image files for `attach_media` are kept on local disk under `Media:Path` (environment variable `Media__Path`), which is required like the connection string and has no default. The AppHost sets it to `.data/media`, and `compose.yaml` sets it to a named volume at `/data/media`. Back it up with the database.
 
+The keys that sign the session cookie (ASP.NET Core's data protection keys) are kept in the database, in the `DataProtectionKeys` table, unencrypted. Sessions therefore outlast a replaced container, and the keys are backed up and restored with the database. A database backup holds keys that could forge a session, so keep it as safe as the database itself.
+
 The database credentials in `compose.yaml` (`kapwa` / `kapwa`) are for development only. Do not use them on an instance anyone else can reach.
 
 ## First run

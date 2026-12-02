@@ -45,11 +45,10 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task The_schema_comes_from_one_migration()
+    public async Task The_first_migration_creates_the_initial_schema()
     {
         await using KapwaDbContext db = postgres.CreateDbContext();
-        string migration = Assert.Single(db.Database.GetMigrations());
-        Assert.EndsWith("_Initial", migration);
+        Assert.EndsWith("_Initial", db.Database.GetMigrations().First());
     }
 
     [Fact]
@@ -518,6 +517,7 @@ public class SchemaTests(PostgresFixture postgres)
                 "AuditEntries",
                 "CitationLinks",
                 "Citations",
+                "DataProtectionKeys",
                 "EntryNames",
                 "ExternalIds",
                 "FactParticipants",

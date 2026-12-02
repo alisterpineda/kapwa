@@ -1,6 +1,7 @@
 using Kapwa.Core;
 using Kapwa.Core.Model;
 
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -22,6 +23,7 @@ public class QueryFilterTests(PostgresFixture postgres)
         [typeof(IdentityUserClaim<Guid>)] = [],
         [typeof(IdentityUserLogin<Guid>)] = [],
         [typeof(IdentityUserToken<Guid>)] = [],
+        [typeof(DataProtectionKey)] = [],
     };
 
     [Fact]

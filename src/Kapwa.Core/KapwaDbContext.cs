@@ -1,12 +1,13 @@
 using Kapwa.Core.Model;
 
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Kapwa.Core;
 
-public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : IdentityUserContext<User, Guid>(options)
+public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : IdentityUserContext<User, Guid>(options), IDataProtectionKeyContext
 {
     public DbSet<Tree> Trees => Set<Tree>();
 
@@ -43,6 +44,8 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
     public DbSet<ExternalId> ExternalIds => Set<ExternalId>();
 
     public DbSet<MediaItem> Media => Set<MediaItem>();
+
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     public Guid? CurrentTreeId { get; set; }
 

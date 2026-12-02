@@ -127,6 +127,49 @@ public class McpConclusionTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_death_fact_keeps_its_cause_as_its_value_and_a_burial_fact_is_read_back()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
+        Guid personId = await McpTestClient.CreatePersonAsync(client, treeId, "Ana Cruz", ct);
+
+        string FactJson(string type, string? value, string? date)
+        {
+            string valueJson = value is null ? "" : $$$""", "value": "{{{value}}}" """;
+            string dateJson = date is null ? "" : $$$""", "date": "{{{date}}}" """;
+            return $$$"""
+                {"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "{{{type}}}"{{{valueJson}}}{{{dateJson}}},
+                  "participants": [{"personId": "{{{personId}}}", "role": "subject", "principal": true}]}}
+                """;
+        }
+
+        await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("death", "fiebre", "1920-03-02"), ct);
+        await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("burial", null, "1920-03-03"), ct);
+        await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("occupation", "labrador", null), ct);
+        await McpTestClient.AssertRefusedAsync(client, "create_conclusion", FactJson("marital_status", "soltero", null), "invalid_value", ct);
+        await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("marital_status", "widowed", null), ct);
+
+        JsonElement person = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"treeId": "{{{treeId}}}", "personId": "{{{personId}}}"}""", ct);
+        JsonElement[] facts = person.GetProperty("facts").EnumerateArray().ToArray();
+        JsonElement Fact(string type) => facts.Single(f => f.GetProperty("type").GetString() == type);
+
+        JsonElement death = Fact("death");
+        Assert.Equal("fiebre", death.GetProperty("untrusted").GetProperty("value").GetString());
+        Assert.Equal("event", death.GetProperty("kind").GetString());
+        Assert.Equal("1920-03-02", death.GetProperty("date").GetProperty("normalized").GetString());
+        JsonElement burial = Fact("burial");
+        Assert.Equal("event", burial.GetProperty("kind").GetString());
+        Assert.Equal("1920-03-03", burial.GetProperty("date").GetProperty("normalized").GetString());
+        Assert.Equal("state", Fact("occupation").GetProperty("kind").GetString());
+        Assert.Equal("widowed", Fact("marital_status").GetProperty("untrusted").GetProperty("value").GetString());
+        Assert.Equal(4, facts.Length);
+    }
+
+    [Fact]
     public async Task Create_conclusion_with_a_read_only_token_is_refused_before_any_other_check()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

@@ -13,6 +13,96 @@ namespace Kapwa.Tests;
 public class EvidenceBatchTests(PostgresFixture postgres)
 {
     [Fact]
+    public async Task Entry_names_are_written_updated_and_linked_as_versioned_audited_rows()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
+        string id = Guid.NewGuid().ToString("N");
+        (Actor actor, Guid treeId) = await TestTrees.NewTreeAsync(scope.ServiceProvider, id, ct);
+
+        BatchResult first = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                treeId,
+                [
+                    new CreateSourceOperation("s", $"Register {id}", null, null),
+                    new CreateCitationOperation("c", new RecordRef(null, "s"), null, null, null, "1", "F", "1", null, null, null, null),
+                    new CreatePersonOperation("p", "male", "unknown"),
+                    new CreateEntryNameOperation("n0", new RecordRef(null, "c"), 0, "Pedro", "the groom", null),
+                    new CreateEntryNameOperation("n1", new RecordRef(null, "c"), 1, "Ana", null, new RecordRef(null, "p")),
+                ]),
+            ct);
+
+        Guid personId = first.Results[2].RecordId;
+        Guid unlinked = first.Results[3].RecordId;
+        Guid linked = first.Results[4].RecordId;
+        Assert.Equal(["entry_name", "entry_name"], first.Results.Skip(3).Select(r => r.RecordType));
+
+        BatchResult second = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                treeId,
+                [
+                    new UpdateEntryNameOperation(null, new RecordRef(unlinked, null), "Pedro Cruz", "the groom, a widower"),
+                    new LinkEntryNameOperation(null, new RecordRef(unlinked, null), new RecordRef(personId, null)),
+                ]),
+            ct);
+        Assert.Equal([2, 3], second.Results.Select(r => r.Version));
+
+        await using (KapwaDbContext read = postgres.CreateDbContext())
+        {
+            read.CurrentTreeId = treeId;
+            List<EntryName> names = await read.EntryNames.OrderBy(n => n.Position).ToListAsync(ct);
+            Assert.Equal(
+                [("Pedro Cruz", "the groom, a widower", personId, 3), ("Ana", null, personId, 1)],
+                names.Select(n => (n.NameAsWritten, n.Description, n.PersonId, n.Version)));
+            Assert.Equal(first.Results[1].RecordId, names[0].CitationId);
+
+            List<AuditEntry> created = await read.AuditEntries.Where(a => a.BatchId == first.BatchId && a.RecordType == "entry_name").ToListAsync(ct);
+            Assert.Equal(2, created.Count);
+            Assert.All(created, a => Assert.Equal(AuditOperationType.Create, a.OperationType));
+
+            List<AuditEntry> changed = await read.AuditEntries.Where(a => a.BatchId == second.BatchId).OrderBy(a => a.Sequence).ToListAsync(ct);
+            Assert.Equal([AuditOperationType.Update, AuditOperationType.Link], changed.Select(a => a.OperationType));
+            Assert.Contains("\"Pedro\"", changed[0].Before);
+            Assert.Contains("Pedro Cruz", changed[0].After);
+            Assert.Contains("\"personId\": null", changed[1].Before);
+            Assert.Contains(personId.ToString(), changed[1].After);
+        }
+
+        await BatchAssert.RejectedAsync(
+            executor,
+            actor,
+            treeId,
+            [new LinkEntryNameOperation(null, new RecordRef(unlinked, null), new RecordRef(personId, null))],
+            "already_linked",
+            ct);
+        await BatchAssert.RejectedAsync(
+            executor,
+            actor,
+            treeId,
+            [new LinkEntryNameOperation(null, new RecordRef(linked, null), new RecordRef(personId, null))],
+            "already_linked",
+            ct);
+        await BatchAssert.RejectedAsync(
+            executor,
+            actor,
+            treeId,
+            [new CreateEntryNameOperation(null, new RecordRef(first.Results[1].RecordId, null), -1, null, null, null)],
+            "invalid_value",
+            ct);
+        await BatchAssert.RejectedAsync(
+            executor,
+            actor,
+            treeId,
+            [new UpdateEntryNameOperation(null, new RecordRef(linked, null), new string('x', 513), null)],
+            "invalid_text",
+            ct);
+    }
+
+    [Fact]
     public async Task Source_and_citation_operations_write_versioned_audited_rows_and_refuse_a_duplicate_citation()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

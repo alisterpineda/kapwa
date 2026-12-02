@@ -73,4 +73,28 @@ public class McpToolsTests(PostgresFixture postgres)
             ["batchId", "treeId", "version"],
             properties.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
     }
+
+    [Fact]
+    public async Task The_bundle_tool_tells_an_agent_which_names_to_link_and_when_to_reuse_a_fact()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
+
+        McpClientTool bundle = Assert.Single(tools, t => t.Name == "add_source_bundle");
+        foreach (string rule in new[] { "leave the name unlinked", "clear match", "do not disagree", "the facts and relationships are about" })
+        {
+            Assert.Contains(rule, bundle.Description, StringComparison.Ordinal);
+        }
+
+        JsonElement properties = bundle.ProtocolTool.InputSchema.GetProperty("properties");
+        foreach (string property in new[] { "names", "facts", "relationships" })
+        {
+            Assert.True(properties.TryGetProperty(property, out _), property);
+        }
+    }
 }

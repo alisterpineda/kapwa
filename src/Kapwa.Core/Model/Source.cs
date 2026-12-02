@@ -14,5 +14,7 @@ public class Source : TreeRecord
 
     public int? TemplateVersion { get; set; }
 
+    public string? Notes { get; set; }
+
     public string SearchText { get; set; } = "";
 }

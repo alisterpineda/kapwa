@@ -20,6 +20,20 @@ public partial class BatchExecutor
                 CheckMember(link.Confidence, Vocabulary.Confidences, "invalid_value", "The confidence");
                 CheckText(link.Reasoning, TextLimits.Long);
                 break;
+            case CreateCitationLinkOperation citationLink:
+                CheckNotNegative(citationLink.Position, "The position");
+                CheckText(citationLink.Quote, TextLimits.Long);
+                CheckText(citationLink.Note, TextLimits.Long);
+                if ((citationLink.Fact is null) == (citationLink.Relationship is null))
+                {
+                    throw new BatchRejectedException("invalid_value", "A citation link names exactly one of a fact and a relationship.");
+                }
+
+                break;
+            case UpdateCitationLinkOperation citationLink:
+                CheckText(citationLink.Quote, TextLimits.Long);
+                CheckText(citationLink.Note, TextLimits.Long);
+                break;
             case CreateSupportLinkOperation support:
                 CheckMember(support.TargetType, Vocabulary.SupportTargetTypes, "invalid_value", "The support target type");
                 CheckMember(support.Stance, Vocabulary.Stances, "invalid_value", "The stance");
@@ -63,6 +77,36 @@ public partial class BatchExecutor
                         1,
                         null,
                         JsonSerializer.Serialize(new { recordPersonId, personId, confidence = link.Confidence, reasoning = link.Reasoning, status = link.Status }));
+                }
+
+            case CreateCitationLinkOperation create:
+                {
+                    Guid citationId = await ResolveAsync<Citation>(create.Citation, state, ct);
+                    Guid? factId = create.Fact is { } fact ? await ResolveAsync<Fact>(fact, state, ct) : null;
+                    Guid? relationshipId = create.Relationship is { } relationship ? await ResolveAsync<Relationship>(relationship, state, ct) : null;
+                    CitationLink link = new()
+                    {
+                        TreeId = state.TreeId,
+                        CreatedAt = clock.GetUtcNow(),
+                        CitationId = citationId,
+                        Position = create.Position,
+                        FactId = factId,
+                        RelationshipId = relationshipId,
+                        Quote = create.Quote,
+                        Note = create.Note,
+                        CreatedTarget = create.CreatedTarget,
+                    };
+                    db.CitationLinks.Add(link);
+                    return new Applied(AuditOperationType.Link, CitationLinkRecordType, link.Id, 1, null, JsonSerializer.Serialize(CitationLinkValues(link)));
+                }
+
+            case UpdateCitationLinkOperation update:
+                {
+                    CitationLink link = await LoadAsync<CitationLink>(update.CitationLink, state, ct);
+                    object before = CitationLinkValues(link);
+                    link.Quote = update.Quote;
+                    link.Note = update.Note;
+                    return Updated(CitationLinkRecordType, link, before, CitationLinkValues(link));
                 }
 
             case CreateSupportLinkOperation create:
@@ -155,6 +199,9 @@ public partial class BatchExecutor
             null,
             JsonSerializer.Serialize(new { claimId, targetType = link.TargetType, targetId, stance = link.Stance, note = link.Note }));
     }
+
+    private static object CitationLinkValues(CitationLink link) =>
+        new { citationId = link.CitationId, position = link.Position, factId = link.FactId, relationshipId = link.RelationshipId, quote = link.Quote, note = link.Note, createdTarget = link.CreatedTarget };
 
     // The person a record-person stands for: the one its live asserted identity link names.
     internal static async Task<Guid> LinkedPersonAsync(KapwaDbContext db, Guid recordPersonId, CancellationToken ct)

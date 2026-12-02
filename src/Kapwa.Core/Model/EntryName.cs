@@ -1,0 +1,14 @@
+namespace Kapwa.Core.Model;
+
+public class EntryName : TreeRecord
+{
+    public Guid CitationId { get; set; }
+
+    public int Position { get; set; }
+
+    public string? NameAsWritten { get; set; }
+
+    public string? Description { get; set; }
+
+    public Guid? PersonId { get; set; }
+}

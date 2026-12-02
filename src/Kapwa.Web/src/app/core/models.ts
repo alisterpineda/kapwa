@@ -52,6 +52,7 @@ export interface PlaceView {
 export interface FactView {
   id: string;
   type: string;
+  kind: 'event' | 'state';
   untrusted: { value: string | null; dateAsWritten: string | null; placeAsWritten: string | null };
   participants: FactParticipantView[];
   support: SupportView[];
@@ -126,6 +127,7 @@ export interface CitationView {
     url: string | null;
     /** The template fields as a JSON string. */
     fields: string | null;
+    notes: string | null;
   };
   recordPersons: CitationRecordPersonView[];
   claims: CitationClaimView[];
@@ -146,7 +148,7 @@ export interface SourceSummaryView {
   id: string;
   templateKey: string | null;
   derivedFromSourceId: string | null;
-  untrusted: { title: string; repositoryName: string | null; fields: string | null };
+  untrusted: { title: string; repositoryName: string | null; fields: string | null; notes: string | null };
 }
 
 export interface CitationRecordPersonView {

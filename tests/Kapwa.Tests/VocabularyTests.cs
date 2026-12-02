@@ -12,6 +12,8 @@ public partial class VocabularyTests
     {
         ["Claim types"] = Vocabulary.ClaimTypes,
         ["Fact types"] = Vocabulary.FactTypes,
+        ["Fact kinds"] = Vocabulary.FactKinds,
+        ["Marital statuses"] = Vocabulary.MaritalStatuses,
         ["Participant roles"] = Vocabulary.Roles,
         ["Information quality"] = Vocabulary.InformationQualities,
         ["Sex"] = Vocabulary.Sexes,
@@ -64,6 +66,8 @@ public partial class VocabularyTests
         }
 
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+        Assert.Equal(Vocabulary.FactTypes.Count, Vocabulary.EventFactTypes.Count + Vocabulary.StateFactTypes.Count);
+        CheckFactKinds(lines);
         Assert.Contains(Vocabulary.ParentChild, Vocabulary.ClaimTypes);
         Assert.DoesNotContain(Vocabulary.ParentChild, Vocabulary.FactTypes);
         Assert.Contains(Vocabulary.Couple, Vocabulary.ClaimTypes);
@@ -71,6 +75,30 @@ public partial class VocabularyTests
         Assert.Contains(Vocabulary.Marriage, Vocabulary.ClaimTypes);
         Assert.Contains(Vocabulary.Marriage, Vocabulary.FactTypes);
     }
+
+    private static void CheckFactKinds(string[] lines)
+    {
+        int start = Array.IndexOf(lines, "## Fact types");
+        Assert.True(start >= 0);
+        Dictionary<string, string> documented = [];
+        for (int i = start + 1; i < lines.Length && !lines[i].StartsWith("## ", StringComparison.Ordinal); i++)
+        {
+            Match match = FactTypeRow().Match(lines[i]);
+            if (match.Success)
+            {
+                documented[match.Groups[1].Value] = match.Groups[2].Value;
+            }
+        }
+
+        foreach (string type in Vocabulary.FactTypes)
+        {
+            Assert.True(documented.TryGetValue(type, out string? kind), $"Fact type '{type}' has no Kind cell.");
+            Assert.Equal(Vocabulary.FactKindOf(type), kind);
+        }
+    }
+
+    [GeneratedRegex(@"^\|\s*`([^`]+)`\s*\|[^|]*\|\s*`?(\w+)`?\s*\|\s*$")]
+    private static partial Regex FactTypeRow();
 
     [GeneratedRegex(@"^\|\s*`([^`]+)`\s*\|")]
     private static partial Regex TableTerm();

@@ -32,13 +32,9 @@ public class ExternalIdService(KapwaDbContext db, TreeService trees, BatchExecut
             return Created(stored);
         }
 
-        ExternalId? existing = await db.ExternalIds.AsNoTracking()
-            .FirstOrDefaultAsync(e => e.System == externalId.System && e.Value == externalId.Value, ct);
-        if (existing is not null)
+        if (await FindPersonAsync(db, externalId, ct) is { } existingId)
         {
-            return existing.RecordType == BatchExecutor.PersonRecordType
-                ? new FindOrCreatePersonResult(null, existing.RecordId, false)
-                : throw new BatchRejectedException("external_id_exists", "The external ID belongs to a record that is not a person.");
+            return new FindOrCreatePersonResult(null, existingId, false);
         }
 
         List<BatchOperation> operations = conclusions.PersonOperations(person);
@@ -50,4 +46,19 @@ public class ExternalIdService(KapwaDbContext db, TreeService trees, BatchExecut
 
     private static FindOrCreatePersonResult Created(BatchResult batch) =>
         new(batch.BatchId, batch.Results.First(r => r.Ref == ConclusionService.MainRef).RecordId, true);
+
+    // The person that carries the external ID, or null when nothing carries it. Refused when another kind of record carries it.
+    internal static async Task<Guid?> FindPersonAsync(KapwaDbContext db, NewExternalId externalId, CancellationToken ct)
+    {
+        ExternalId? existing = await db.ExternalIds.AsNoTracking()
+            .FirstOrDefaultAsync(e => e.System == externalId.System && e.Value == externalId.Value, ct);
+        if (existing is null)
+        {
+            return null;
+        }
+
+        return existing.RecordType == BatchExecutor.PersonRecordType
+            ? existing.RecordId
+            : throw new BatchRejectedException("external_id_exists", "The external ID belongs to a record that is not a person.");
+    }
 }

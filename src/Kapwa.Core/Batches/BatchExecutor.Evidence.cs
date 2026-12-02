@@ -14,6 +14,8 @@ public partial class BatchExecutor
     private const string SourceRecordType = "source";
     internal const string CitationRecordType = "citation";
     private const string RecordPersonRecordType = "record_person";
+    private const string EntryNameRecordType = "entry_name";
+    private const string CitationLinkRecordType = "citation_link";
     private const string ClaimRecordType = "claim";
     private const string ClaimParticipantRecordType = "claim_participant";
     private const string RepositoryRecordType = "repository";
@@ -28,6 +30,8 @@ public partial class BatchExecutor
         [typeof(Source)] = SourceRecordType,
         [typeof(Citation)] = CitationRecordType,
         [typeof(RecordPerson)] = RecordPersonRecordType,
+        [typeof(EntryName)] = EntryNameRecordType,
+        [typeof(CitationLink)] = CitationLinkRecordType,
         [typeof(Claim)] = ClaimRecordType,
         [typeof(ClaimParticipant)] = ClaimParticipantRecordType,
         [typeof(Person)] = PersonRecordType,
@@ -222,16 +226,16 @@ public partial class BatchExecutor
 
                 break;
             case CreateSourceOperation source:
-                ValidateSource(source.Title, source.TemplateKey, source.Fields);
+                ValidateSource(source.Title, source.TemplateKey, source.Fields, source.Notes);
                 break;
             case UpdateSourceOperation source:
-                ValidateSource(source.Title, source.TemplateKey, source.Fields);
+                ValidateSource(source.Title, source.TemplateKey, source.Fields, source.Notes);
                 break;
             case CreateCitationOperation citation:
-                ValidateCitation(citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.TemplateKey, citation.Fields, citation.HasExternalId);
+                ValidateCitation(citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.TemplateKey, citation.Fields, citation.HasExternalId, citation.Notes);
                 break;
             case UpdateCitationOperation citation:
-                ValidateCitation(citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.TemplateKey, citation.Fields, citation.HasExternalId);
+                ValidateCitation(citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.TemplateKey, citation.Fields, citation.HasExternalId, citation.Notes);
                 break;
             case CreateRecordPersonOperation recordPerson:
                 CheckText(recordPerson.NameAsWritten, TextLimits.Short);
@@ -239,6 +243,15 @@ public partial class BatchExecutor
                 break;
             case UpdateRecordPersonOperation recordPerson:
                 CheckText(recordPerson.NameAsWritten, TextLimits.Short);
+                break;
+            case CreateEntryNameOperation entryName:
+                CheckText(entryName.NameAsWritten, TextLimits.Short);
+                CheckText(entryName.Description, TextLimits.Long);
+                CheckNotNegative(entryName.Position, "The position");
+                break;
+            case UpdateEntryNameOperation entryName:
+                CheckText(entryName.NameAsWritten, TextLimits.Short);
+                CheckText(entryName.Description, TextLimits.Long);
                 break;
             case CreateClaimOperation claim:
                 ValidateClaim(claim.Type, claim.Quality, claim.Value, claim.Informant, claim.DateAsWritten, claim.PlaceAsWritten, claim.Date);
@@ -257,8 +270,9 @@ public partial class BatchExecutor
         }
     }
 
-    private static void ValidateSource(string title, string? templateKey, string? fields)
+    private static void ValidateSource(string title, string? templateKey, string? fields, string? notes)
     {
+        CheckText(notes, TextLimits.Notes);
         CheckRequiredText(title, TextLimits.Short, "A source needs a title.");
 
         CheckText(templateKey, TextLimits.Short);
@@ -266,8 +280,9 @@ public partial class BatchExecutor
         CheckTemplate(templateKey, fields, SourceTemplates.SourceLevel);
     }
 
-    private static void ValidateCitation(string? book, string? folio, string? folioSide, string? entryNumber, string? film, string? imageNumber, string? url, string? templateKey, string? fields, bool hasExternalId)
+    private static void ValidateCitation(string? book, string? folio, string? folioSide, string? entryNumber, string? film, string? imageNumber, string? url, string? templateKey, string? fields, bool hasExternalId, string? notes)
     {
+        CheckText(notes, TextLimits.Notes);
         foreach (string? text in new[] { book, folio, folioSide, entryNumber, film, imageNumber, url, templateKey })
         {
             CheckText(text, TextLimits.Short);
@@ -340,7 +355,7 @@ public partial class BatchExecutor
     }
 
     private static object SourceValues(Source source) =>
-        new { title = source.Title, templateKey = source.TemplateKey, templateVersion = source.TemplateVersion, fields = source.Fields, repositoryId = source.RepositoryId, derivedFromSourceId = source.DerivedFromSourceId };
+        new { title = source.Title, templateKey = source.TemplateKey, templateVersion = source.TemplateVersion, fields = source.Fields, notes = source.Notes, repositoryId = source.RepositoryId, derivedFromSourceId = source.DerivedFromSourceId };
 
     private static object CitationValues(Citation citation) =>
         new
@@ -357,10 +372,14 @@ public partial class BatchExecutor
             templateKey = citation.TemplateKey,
             templateVersion = citation.TemplateVersion,
             fields = citation.Fields,
+            notes = citation.Notes,
         };
 
     private static object RecordPersonValues(RecordPerson recordPerson) =>
         new { citationId = recordPerson.CitationId, position = recordPerson.Position, nameAsWritten = recordPerson.NameAsWritten };
+
+    private static object EntryNameValues(EntryName entryName) =>
+        new { citationId = entryName.CitationId, position = entryName.Position, nameAsWritten = entryName.NameAsWritten, description = entryName.Description, personId = entryName.PersonId };
 
     private static object ClaimValues(Claim claim) =>
         new
@@ -425,7 +444,7 @@ public partial class BatchExecutor
             case CreateSourceOperation create:
                 {
                     Source source = new() { TreeId = state.TreeId, CreatedAt = now, Title = create.Title };
-                    await SetSourceAsync(source, create.Title, create.TemplateKey, create.Fields, create.Repository, create.DerivedFrom, state, ct);
+                    await SetSourceAsync(source, create.Title, create.TemplateKey, create.Fields, create.Repository, create.DerivedFrom, create.Notes, state, ct);
                     db.Sources.Add(source);
                     return Created(SourceRecordType, source.Id, SourceValues(source));
                 }
@@ -434,7 +453,7 @@ public partial class BatchExecutor
                 {
                     Source source = await LoadAsync<Source>(update.Source, state, ct);
                     object before = SourceValues(source);
-                    await SetSourceAsync(source, update.Title, update.TemplateKey, update.Fields, update.Repository, update.DerivedFrom, state, ct);
+                    await SetSourceAsync(source, update.Title, update.TemplateKey, update.Fields, update.Repository, update.DerivedFrom, update.Notes, state, ct);
                     return Updated(SourceRecordType, source, before, SourceValues(source));
                 }
 
@@ -448,7 +467,7 @@ public partial class BatchExecutor
                     }
 
                     Citation citation = new() { TreeId = state.TreeId, CreatedAt = now, SourceId = sourceId };
-                    SetCitation(citation, create.Book, create.Folio, create.FolioSide, create.EntryNumber, create.Film, create.ImageNumber, create.Url, create.AccessDate, create.TemplateKey, create.Fields);
+                    SetCitation(citation, create.Book, create.Folio, create.FolioSide, create.EntryNumber, create.Film, create.ImageNumber, create.Url, create.AccessDate, create.TemplateKey, create.Fields, create.Notes);
                     db.Citations.Add(citation);
                     return Created(CitationRecordType, citation.Id, CitationValues(citation));
                 }
@@ -463,7 +482,7 @@ public partial class BatchExecutor
                     }
 
                     object before = CitationValues(citation);
-                    SetCitation(citation, update.Book, update.Folio, update.FolioSide, update.EntryNumber, update.Film, update.ImageNumber, update.Url, update.AccessDate, update.TemplateKey, update.Fields);
+                    SetCitation(citation, update.Book, update.Folio, update.FolioSide, update.EntryNumber, update.Film, update.ImageNumber, update.Url, update.AccessDate, update.TemplateKey, update.Fields, update.Notes);
                     return Updated(CitationRecordType, citation, before, CitationValues(citation));
                 }
 
@@ -481,6 +500,47 @@ public partial class BatchExecutor
                     object before = RecordPersonValues(recordPerson);
                     recordPerson.NameAsWritten = update.NameAsWritten;
                     return Updated(RecordPersonRecordType, recordPerson, before, RecordPersonValues(recordPerson));
+                }
+
+            case CreateEntryNameOperation create:
+                {
+                    Guid citationId = await ResolveAsync<Citation>(create.Citation, state, ct);
+                    Guid? personId = create.Person is { } person ? await ResolveAsync<Person>(person, state, ct) : null;
+                    EntryName entryName = new()
+                    {
+                        TreeId = state.TreeId,
+                        CreatedAt = now,
+                        CitationId = citationId,
+                        Position = create.Position,
+                        NameAsWritten = create.NameAsWritten,
+                        Description = create.Description,
+                        PersonId = personId,
+                    };
+                    db.EntryNames.Add(entryName);
+                    return Created(EntryNameRecordType, entryName.Id, EntryNameValues(entryName));
+                }
+
+            case UpdateEntryNameOperation update:
+                {
+                    EntryName entryName = await LoadAsync<EntryName>(update.EntryName, state, ct);
+                    object before = EntryNameValues(entryName);
+                    entryName.NameAsWritten = update.NameAsWritten;
+                    entryName.Description = update.Description;
+                    return Updated(EntryNameRecordType, entryName, before, EntryNameValues(entryName));
+                }
+
+            case LinkEntryNameOperation link:
+                {
+                    EntryName entryName = await LoadAsync<EntryName>(link.EntryName, state, ct);
+                    Guid personId = await ResolveAsync<Person>(link.Person, state, ct);
+                    if (entryName.PersonId is not null)
+                    {
+                        throw EntryNameAlreadyLinked();
+                    }
+
+                    object before = EntryNameValues(entryName);
+                    entryName.PersonId = personId;
+                    return Updated(EntryNameRecordType, entryName, before, EntryNameValues(entryName), AuditOperationType.Link);
                 }
 
             case CreateClaimOperation create:
@@ -549,19 +609,21 @@ public partial class BatchExecutor
         }
     }
 
-    private async Task SetSourceAsync(Source source, string title, string? templateKey, string? fields, RecordRef? repository, RecordRef? derivedFrom, BatchState state, CancellationToken ct)
+    private async Task SetSourceAsync(Source source, string title, string? templateKey, string? fields, RecordRef? repository, RecordRef? derivedFrom, string? notes, BatchState state, CancellationToken ct)
     {
         source.RepositoryId = repository is { } repositoryReference ? await ResolveAsync<Repository>(repositoryReference, state, ct) : null;
         source.DerivedFromSourceId = derivedFrom is { } derivedFromReference ? await ResolveAsync<Source>(derivedFromReference, state, ct) : null;
         source.Title = title;
         source.TemplateKey = templateKey;
         source.Fields = fields;
+        source.Notes = notes;
         source.TemplateVersion = CheckTemplate(templateKey, fields, SourceTemplates.SourceLevel)?.Version;
         source.SearchText = TextNormalizer.Normalize(title);
     }
 
-    private static void SetCitation(Citation citation, string? book, string? folio, string? folioSide, string? entryNumber, string? film, string? imageNumber, string? url, DateOnly? accessDate, string? templateKey, string? fields)
+    private static void SetCitation(Citation citation, string? book, string? folio, string? folioSide, string? entryNumber, string? film, string? imageNumber, string? url, DateOnly? accessDate, string? templateKey, string? fields, string? notes)
     {
+        citation.Notes = notes;
         citation.Book = book;
         citation.Folio = folio;
         citation.FolioSide = folioSide;
@@ -603,11 +665,14 @@ public partial class BatchExecutor
         new(AuditOperationType.Create, recordType, id, 1, null, JsonSerializer.Serialize(after));
 
     // Raises the row's version and reports the values before and after the change.
-    private static Applied Updated(string recordType, TreeRecord row, object before, object after)
+    private static Applied Updated(string recordType, TreeRecord row, object before, object after, AuditOperationType operationType = AuditOperationType.Update)
     {
         row.Version++;
-        return new Applied(AuditOperationType.Update, recordType, row.Id, row.Version, JsonSerializer.Serialize(before), JsonSerializer.Serialize(after));
+        return new Applied(operationType, recordType, row.Id, row.Version, JsonSerializer.Serialize(before), JsonSerializer.Serialize(after));
     }
+
+    private static BatchRejectedException EntryNameAlreadyLinked() =>
+        new("already_linked", "The entry name is already linked to a person.");
 
     private static BatchRejectedException CitationExists() =>
         new("citation_exists", "The source already has a citation with this film, image number and entry number.");

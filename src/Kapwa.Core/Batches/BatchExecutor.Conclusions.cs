@@ -38,10 +38,21 @@ public partial class BatchExecutor
             case CreateFactOperation fact:
                 CheckMember(fact.Type, Vocabulary.FactTypes, "unknown_type", "The fact type");
                 CheckText(fact.Value, TextLimits.Long);
+                if (fact.Type == Vocabulary.MaritalStatus)
+                {
+                    CheckMember(fact.Value ?? string.Empty, Vocabulary.MaritalStatuses, "invalid_value", "The marital status");
+                }
+
                 CheckText(fact.DateAsWritten, TextLimits.Short);
                 CheckText(fact.PlaceAsWritten, TextLimits.Short);
                 CheckDate(fact.Date);
                 CheckNotNegative(fact.Order, "The order");
+                break;
+            case UpdateFactOperation fact:
+                CheckText(fact.Value, TextLimits.Long);
+                CheckText(fact.DateAsWritten, TextLimits.Short);
+                CheckText(fact.PlaceAsWritten, TextLimits.Short);
+                CheckDate(fact.Date);
                 break;
             case CreateFactParticipantOperation participant:
                 CheckMember(participant.Role, Vocabulary.Roles, "unknown_role", "The role");
@@ -49,32 +60,56 @@ public partial class BatchExecutor
                 break;
             case CreateRelationshipOperation relationship:
                 CheckMember(relationship.Kind, Vocabulary.RelationshipKinds, "invalid_value", "The relationship kind");
-                CheckMember(
-                    relationship.RelationshipType,
-                    Vocabulary.RelationshipTypesOf(relationship.Kind),
-                    "invalid_value",
-                    relationship.Kind == Vocabulary.Couple ? "The couple type" : "The relationship type");
-                if (relationship.Kind == Vocabulary.Couple)
-                {
-                    if (relationship.Status is not null)
-                    {
-                        throw new BatchRejectedException("invalid_value", "A couple relationship has no status.");
-                    }
-                }
-                else
-                {
-                    if (relationship.Status is null)
-                    {
-                        throw new BatchRejectedException("invalid_value", "A parent_child relationship needs a status.");
-                    }
-
-                    CheckMember(relationship.Status, Vocabulary.RelationshipStatuses, "invalid_value", "The relationship status");
-                }
-
+                CheckRelationshipValues(relationship.Kind, relationship.RelationshipType, relationship.Status);
                 CheckNotNegative(relationship.Order, "The order");
                 break;
         }
     }
+
+    // A relationship's type and status as its kind allows them.
+    private static void CheckRelationshipValues(string kind, string relationshipType, string? status)
+    {
+        CheckMember(
+            relationshipType,
+            Vocabulary.RelationshipTypesOf(kind),
+            "invalid_value",
+            kind == Vocabulary.Couple ? "The couple type" : "The relationship type");
+        if (kind == Vocabulary.Couple)
+        {
+            if (status is not null)
+            {
+                throw new BatchRejectedException("invalid_value", "A couple relationship has no status.");
+            }
+        }
+        else
+        {
+            if (status is null)
+            {
+                throw new BatchRejectedException("invalid_value", "A parent_child relationship needs a status.");
+            }
+
+            CheckMember(status, Vocabulary.RelationshipStatuses, "invalid_value", "The relationship status");
+        }
+    }
+
+    private static object FactValues(Fact fact) =>
+        new
+        {
+            type = fact.Type,
+            value = fact.Value,
+            dateAsWritten = fact.DateAsWritten,
+            placeAsWritten = fact.PlaceAsWritten,
+            placeId = fact.PlaceId,
+            order = fact.Order,
+            date = fact.Date,
+            sortDate = fact.SortDate,
+            sortDateEnd = fact.SortDateEnd,
+            dateQualifier = fact.DateQualifier,
+            calendar = fact.Calendar,
+        };
+
+    private static object RelationshipValues(Relationship relationship) =>
+        new { kind = relationship.Kind, fromPersonId = relationship.FromPersonId, toPersonId = relationship.ToPersonId, relationshipType = relationship.RelationshipType, status = relationship.Status, order = relationship.Order };
 
     private async Task<Applied> ApplyConclusionAsync(BatchOperation operation, BatchState state, CancellationToken ct)
     {
@@ -131,23 +166,25 @@ public partial class BatchExecutor
                     };
                     SetDate(fact, create.Date);
                     db.Facts.Add(fact);
-                    return Created(
-                        FactRecordType,
-                        fact.Id,
-                        new
-                        {
-                            type = fact.Type,
-                            value = fact.Value,
-                            dateAsWritten = fact.DateAsWritten,
-                            placeAsWritten = fact.PlaceAsWritten,
-                            placeId = fact.PlaceId,
-                            order = fact.Order,
-                            date = fact.Date,
-                            sortDate = fact.SortDate,
-                            sortDateEnd = fact.SortDateEnd,
-                            dateQualifier = fact.DateQualifier,
-                            calendar = fact.Calendar,
-                        });
+                    return Created(FactRecordType, fact.Id, FactValues(fact));
+                }
+
+            case UpdateFactOperation update:
+                {
+                    Fact fact = await LoadAsync<Fact>(update.Fact, state, ct);
+                    if (fact.Type == Vocabulary.MaritalStatus)
+                    {
+                        CheckMember(update.Value ?? string.Empty, Vocabulary.MaritalStatuses, "invalid_value", "The marital status");
+                    }
+
+                    Guid? placeId = update.Place is { } placeReference ? await ResolveAsync<Place>(placeReference, state, ct) : null;
+                    object before = FactValues(fact);
+                    fact.Value = update.Value;
+                    fact.DateAsWritten = update.DateAsWritten;
+                    fact.PlaceAsWritten = update.PlaceAsWritten;
+                    fact.PlaceId = placeId;
+                    SetDate(fact, update.Date);
+                    return Updated(FactRecordType, fact, before, FactValues(fact));
                 }
 
             case CreateFactParticipantOperation create:
@@ -192,10 +229,17 @@ public partial class BatchExecutor
                         Order = create.Order,
                     };
                     db.Relationships.Add(relationship);
-                    return Created(
-                        RelationshipRecordType,
-                        relationship.Id,
-                        new { kind = relationship.Kind, fromPersonId, toPersonId, relationshipType = relationship.RelationshipType, status = relationship.Status, order = relationship.Order });
+                    return Created(RelationshipRecordType, relationship.Id, RelationshipValues(relationship));
+                }
+
+            case UpdateRelationshipOperation update:
+                {
+                    Relationship relationship = await LoadAsync<Relationship>(update.Relationship, state, ct);
+                    CheckRelationshipValues(relationship.Kind, update.RelationshipType, update.Status);
+                    object before = RelationshipValues(relationship);
+                    relationship.RelationshipType = update.RelationshipType;
+                    relationship.Status = update.Status;
+                    return Updated(RelationshipRecordType, relationship, before, RelationshipValues(relationship));
                 }
 
             default:

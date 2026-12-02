@@ -14,7 +14,7 @@ public sealed record UntrustedPartText(string Value);
 
 public sealed record UntrustedName(string? NameAsWritten);
 
-public sealed record FactView(Guid Id, string Type, UntrustedFactText Untrusted, IReadOnlyList<FactParticipantView> Participants, IReadOnlyList<SupportView> Support, DateView? Date = null, PlaceView? Place = null, int Order = 0, bool Unsourced = false);
+public sealed record FactView(Guid Id, string Type, string Kind, UntrustedFactText Untrusted, IReadOnlyList<FactParticipantView> Participants, IReadOnlyList<SupportView> Support, DateView? Date = null, PlaceView? Place = null, int Order = 0, bool Unsourced = false);
 
 public sealed record PlaceView(Guid Id, Guid? ParentPlaceId, UntrustedPlaceName Untrusted);
 

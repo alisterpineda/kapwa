@@ -136,6 +136,7 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
             .Select(f => new FactView(
                 f.Id,
                 f.Type,
+                Vocabulary.FactKindOf(f.Type),
                 new UntrustedFactText(f.Value, f.DateAsWritten, f.PlaceAsWritten),
                 participants
                     .Where(p => p.FactId == f.Id)

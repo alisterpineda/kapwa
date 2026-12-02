@@ -83,6 +83,34 @@ public class SchemaTests(PostgresFixture postgres)
                 ct,
                 ("id", first.Id)));
 
+        EntryName name = new() { TreeId = treeA.Id, CitationId = first.Id, Position = 0, NameAsWritten = "Pedro", CreatedAt = now };
+        await using (KapwaDbContext db = postgres.CreateDbContext())
+        {
+            db.EntryNames.Add(name);
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = postgres.CreateDbContext())
+        {
+            db.CurrentTreeId = treeB.Id;
+            Assert.Empty(await db.EntryNames.ToListAsync(ct));
+        }
+
+        await using (KapwaDbContext db = postgres.CreateDbContext())
+        {
+            db.CurrentTreeId = treeA.Id;
+            Assert.Equal([name.Id], await db.EntryNames.Select(n => n.Id).ToListAsync(ct));
+            (await db.EntryNames.SingleAsync(ct)).DeletedAt = now;
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = postgres.CreateDbContext())
+        {
+            db.CurrentTreeId = treeA.Id;
+            Assert.Empty(await db.EntryNames.ToListAsync(ct));
+            Assert.Equal([name.Id], await db.EntryNames.IgnoreQueryFilters([QueryFilterNames.SoftDelete]).Select(n => n.Id).ToListAsync(ct));
+        }
+
         Citation duplicate = NewCitation(treeA, sourceA, "5");
         await using (KapwaDbContext db = postgres.CreateDbContext())
         {
@@ -214,6 +242,57 @@ public class SchemaTests(PostgresFixture postgres)
         {
             db.CurrentTreeId = treeA.Id;
             Assert.Equal(0, await db.Relationships.CountAsync(ct));
+        }
+
+        Source linkSource = new() { TreeId = treeA.Id, Title = "Register", CreatedAt = now };
+        Citation linkCitation = NewCitation(treeA, linkSource, "9");
+        await using (KapwaDbContext db = postgres.CreateDbContext())
+        {
+            db.Sources.Add(linkSource);
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = postgres.CreateDbContext())
+        {
+            db.Citations.Add(linkCitation);
+            await db.SaveChangesAsync(ct);
+        }
+
+        CitationLink factLink = new() { TreeId = treeA.Id, CitationId = linkCitation.Id, Position = 0, FactId = baptism.Id, Quote = "bautizado", CreatedAt = now };
+        CitationLink bothLink = new() { TreeId = treeA.Id, CitationId = linkCitation.Id, Position = 1, FactId = baptism.Id, RelationshipId = relationship.Id, CreatedAt = now };
+        CitationLink neitherLink = new() { TreeId = treeA.Id, CitationId = linkCitation.Id, Position = 2, CreatedAt = now };
+        foreach (CitationLink invalid in new[] { bothLink, neitherLink })
+        {
+            await using KapwaDbContext db = postgres.CreateDbContext();
+            db.CitationLinks.Add(invalid);
+            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
+        }
+
+        await using (KapwaDbContext db = postgres.CreateDbContext())
+        {
+            db.CitationLinks.Add(factLink);
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = postgres.CreateDbContext())
+        {
+            db.CurrentTreeId = treeB.Id;
+            Assert.Empty(await db.CitationLinks.ToListAsync(ct));
+        }
+
+        await using (KapwaDbContext db = postgres.CreateDbContext())
+        {
+            db.CurrentTreeId = treeA.Id;
+            Assert.Equal([factLink.Id], await db.CitationLinks.Select(l => l.Id).ToListAsync(ct));
+            (await db.CitationLinks.SingleAsync(ct)).DeletedAt = now;
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = postgres.CreateDbContext())
+        {
+            db.CurrentTreeId = treeA.Id;
+            Assert.Empty(await db.CitationLinks.ToListAsync(ct));
+            Assert.Equal([factLink.Id], await db.CitationLinks.IgnoreQueryFilters([QueryFilterNames.SoftDelete]).Select(l => l.Id).ToListAsync(ct));
         }
 
         PersonName orphan = new() { TreeId = treeA.Id, PersonId = Guid.CreateVersion7(), NameAsWritten = "Nobody", Order = 1, CreatedAt = now };
@@ -413,9 +492,11 @@ public class SchemaTests(PostgresFixture postgres)
                 "AspNetUserLogins",
                 "AspNetUserTokens",
                 "AuditEntries",
+                "CitationLinks",
                 "Citations",
                 "ClaimParticipants",
                 "Claims",
+                "EntryNames",
                 "ExternalIds",
                 "FactParticipants",
                 "Facts",

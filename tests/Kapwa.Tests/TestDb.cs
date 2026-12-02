@@ -6,7 +6,7 @@ public sealed class TestDb(string connectionString)
 {
     private static readonly string[] RecordTables =
     [
-        "Sources", "Citations", "RecordPersons", "Claims", "ClaimParticipants", "Persons",
+        "Sources", "Citations", "EntryNames", "CitationLinks", "RecordPersons", "Claims", "ClaimParticipants", "Persons",
         "PersonNames", "Facts", "FactParticipants", "Relationships", "IdentityLinks", "SupportLinks",
         "Repositories", "Places", "NameParts", "ExternalIds", "Media",
     ];

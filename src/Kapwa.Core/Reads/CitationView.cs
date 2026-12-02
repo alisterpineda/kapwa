@@ -4,9 +4,9 @@ public sealed record CitationView(Guid Id, int Version, SourceSummaryView Source
 
 public sealed record SourceSummaryView(Guid Id, string? TemplateKey, Guid? DerivedFromSourceId, UntrustedSourceText Untrusted);
 
-public sealed record UntrustedSourceText(string Title, string? RepositoryName, string? Fields);
+public sealed record UntrustedSourceText(string Title, string? RepositoryName, string? Fields, string? Notes = null);
 
-public sealed record UntrustedCitationText(string? Book, string? Folio, string? EntryNumber, string? Film, string? ImageNumber, string? Url, string? Fields);
+public sealed record UntrustedCitationText(string? Book, string? Folio, string? EntryNumber, string? Film, string? ImageNumber, string? Url, string? Fields, string? Notes = null);
 
 public sealed record CitationRecordPersonView(Guid Id, int Position, UntrustedName Untrusted, IReadOnlyList<RecordPersonLinkView> Links);
 

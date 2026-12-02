@@ -22,6 +22,10 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
     public DbSet<RecordPerson> RecordPersons => Set<RecordPerson>();
 
+    public DbSet<EntryName> EntryNames => Set<EntryName>();
+
+    public DbSet<CitationLink> CitationLinks => Set<CitationLink>();
+
     public DbSet<Claim> Claims => Set<Claim>();
 
     public DbSet<ClaimParticipant> ClaimParticipants => Set<ClaimParticipant>();
@@ -134,6 +138,27 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         {
             recordPerson.Property(r => r.NameAsWritten).HasMaxLength(TextLimits.Short);
             recordPerson.HasOne<Citation>().WithMany().HasForeignKey(r => r.CitationId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        ConfigureTreeRecord<EntryName>(modelBuilder, entryName =>
+        {
+            entryName.Property(n => n.NameAsWritten).HasMaxLength(TextLimits.Short);
+            entryName.Property(n => n.Description).HasMaxLength(TextLimits.Long);
+            entryName.HasOne<Citation>().WithMany().HasForeignKey(n => n.CitationId).OnDelete(DeleteBehavior.Restrict);
+            entryName.HasOne<Person>().WithMany().HasForeignKey(n => n.PersonId).OnDelete(DeleteBehavior.Restrict);
+            entryName.HasIndex(n => n.PersonId);
+        });
+
+        ConfigureTreeRecord<CitationLink>(modelBuilder, link =>
+        {
+            link.Property(l => l.Quote).HasMaxLength(TextLimits.Long);
+            link.Property(l => l.Note).HasMaxLength(TextLimits.Long);
+            link.HasOne<Citation>().WithMany().HasForeignKey(l => l.CitationId).OnDelete(DeleteBehavior.Restrict);
+            link.HasOne<Fact>().WithMany().HasForeignKey(l => l.FactId).OnDelete(DeleteBehavior.Restrict);
+            link.HasOne<Relationship>().WithMany().HasForeignKey(l => l.RelationshipId).OnDelete(DeleteBehavior.Restrict);
+            link.HasIndex(l => l.FactId);
+            link.HasIndex(l => l.RelationshipId);
+            link.ToTable(t => t.HasCheckConstraint("CK_CitationLinks_OneTarget", "(\"FactId\" IS NULL) <> (\"RelationshipId\" IS NULL)"));
         });
 
         ConfigureTreeRecord<Claim>(modelBuilder, claim =>

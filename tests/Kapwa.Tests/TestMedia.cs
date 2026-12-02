@@ -18,8 +18,7 @@ public static class TestMedia
               "treeId": "{{{treeId}}}",
               "source": {"title": "Register"},
               "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
-              "recordPersons": [{"ref": "a"}],
-              "claims": [{"type": "baptism", "participants": [{"recordPerson": "a", "role": "child", "principal": true}]}]
+              "names": [{"ref": "a"}]
             }
             """,
             ct)).GetProperty("citationId").GetGuid();

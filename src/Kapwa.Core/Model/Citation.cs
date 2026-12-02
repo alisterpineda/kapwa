@@ -25,4 +25,6 @@ public class Citation : TreeRecord
     public string? Fields { get; set; }
 
     public int? TemplateVersion { get; set; }
+
+    public string? Notes { get; set; }
 }

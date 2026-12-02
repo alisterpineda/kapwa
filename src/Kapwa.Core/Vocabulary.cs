@@ -10,6 +10,18 @@ public static class Vocabulary
 
     public const string Residence = "residence";
 
+    public const string MaritalStatus = "marital_status";
+
+    public const string Occupation = "occupation";
+
+    public const string Death = "death";
+
+    public const string Burial = "burial";
+
+    public const string Event = "event";
+
+    public const string State = "state";
+
     public const string Couple = "couple";
 
     public const string Spouse = "spouse";
@@ -83,7 +95,23 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> ClaimTypes { get; } = [Baptism, Birth, Legitimacy, ParentChild, Marriage, Residence, Couple];
 
-    public static IReadOnlyList<string> FactTypes { get; } = [Baptism, Birth, Legitimacy, Marriage, Residence];
+    public static IReadOnlyList<string> FactTypes { get; } = [Baptism, Birth, Legitimacy, Marriage, Residence, MaritalStatus, Occupation, Death, Burial];
+
+    public static IReadOnlyList<string> EventFactTypes { get; } = [Baptism, Birth, Marriage, Death, Burial];
+
+    public static IReadOnlyList<string> StateFactTypes { get; } = [Legitimacy, Residence, MaritalStatus, Occupation];
+
+    public static IReadOnlyList<string> FactKinds { get; } = [Event, State];
+
+    public static IReadOnlyList<string> MaritalStatuses { get; } = ["single", "married", "widowed", "separated", "divorced"];
+
+    // The type and the status a relationship takes when whoever creates it gives none. A couple has no status.
+    public static string DefaultRelationshipType(string kind) => kind == Couple ? Marriage : Birth;
+
+    public static string? DefaultRelationshipStatus(string kind) => kind == Couple ? null : Proven;
+
+    // Whether a fact type records something that happened (event) or something that held for a while (state).
+    public static string FactKindOf(string type) => EventFactTypes.Contains(type) ? Event : State;
 
     public static IReadOnlyList<string> Roles { get; } = [Child, Parent, Godparent, Officiant, Witness, Spouse, Subject];
 

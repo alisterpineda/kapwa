@@ -18,15 +18,36 @@ The lists are defined in code in `Vocabulary` (`src/Kapwa.Core/Vocabulary.cs`), 
 
 ## Fact types
 
-| Term | Meaning |
-| --- | --- |
-| `baptism` | A baptism a person took part in. |
-| `birth` | A birth. |
-| `legitimacy` | The legitimacy of a person's birth. |
-| `marriage` | A marriage two people took part in. |
-| `residence` | Where a person lived. |
+| Term | Meaning | Kind |
+| --- | --- | --- |
+| `baptism` | A baptism a person took part in. | `event` |
+| `birth` | A birth. | `event` |
+| `legitimacy` | The legitimacy of a person's birth. | `state` |
+| `marriage` | A marriage two people took part in. | `event` |
+| `residence` | Where a person lived. | `state` |
+| `marital_status` | A person's marital status; the value is one of the marital statuses. | `state` |
+| `occupation` | A person's occupation; the value is free text. | `state` |
+| `death` | A death; the value is the cause, when known. | `event` |
+| `burial` | A burial. | `event` |
 
 A `parent_child` claim has no fact type: it promotes to a relationship. A `couple` claim has none either: it promotes to a relationship too.
+
+## Fact kinds
+
+| Term | Meaning |
+| --- | --- |
+| `event` | Something that happened on a day. |
+| `state` | Something that held for a while. |
+
+## Marital statuses
+
+| Term | Meaning |
+| --- | --- |
+| `single` | Never married. |
+| `married` | Married. |
+| `widowed` | The spouse has died. |
+| `separated` | Living apart from the spouse. |
+| `divorced` | The marriage was dissolved. |
 
 ## Participant roles
 

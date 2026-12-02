@@ -49,13 +49,13 @@ function citation(overrides: Partial<CitationView> = {}): CitationView {
       id: 'src1',
       templateKey: null,
       derivedFromSourceId: null,
-      untrusted: { title: 'Libro de bautismos', repositoryName: 'Archivo Diocesano', fields: '{"volume":"IV"}' },
+      untrusted: { title: 'Libro de bautismos', repositoryName: 'Archivo Diocesano', fields: '{"volume":"IV"}', notes: null },
     },
     folioSide: 'verso',
     accessDate: null,
     templateKey: null,
     templateVersion: null,
-    untrusted: { book: null, folio: '12', entryNumber: '112', film: null, imageNumber: null, url: 'https://example.org/x', fields: '{"page":"7"}' },
+    untrusted: { book: null, folio: '12', entryNumber: '112', film: null, imageNumber: null, url: 'https://example.org/x', fields: '{"page":"7"}', notes: null },
     recordPersons: [
       {
         id: 'rp1',

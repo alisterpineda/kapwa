@@ -43,6 +43,7 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
       {
         id: 'f1',
         type: 'baptism',
+        kind: 'event',
         untrusted: { value: null, dateAsWritten: '3 Mar 1917', placeAsWritten: 'Manila' },
         participants: [
           { personId: 'p9', role: 'godparent', principal: false, untrusted: { roleAsWritten: 'padrino', nameAsWritten: 'Pedro' } },
@@ -54,6 +55,7 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
       {
         id: 'f2',
         type: 'birth',
+        kind: 'event',
         untrusted: { value: null, dateAsWritten: null, placeAsWritten: null },
         participants: [],
         support: [],

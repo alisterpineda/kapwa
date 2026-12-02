@@ -63,8 +63,8 @@ public class ConclusionService(BatchExecutor executor)
                     Vocabulary.Couple,
                     new RecordRef(couple.FirstPersonId, null),
                     new RecordRef(couple.SecondPersonId, null),
-                    couple.RelationshipType ?? Vocabulary.Marriage,
-                    null,
+                    couple.RelationshipType ?? Vocabulary.DefaultRelationshipType(Vocabulary.Couple),
+                    Vocabulary.DefaultRelationshipStatus(Vocabulary.Couple),
                     couple.Order ?? 0));
                 break;
             default:
@@ -74,8 +74,8 @@ public class ConclusionService(BatchExecutor executor)
                     Vocabulary.ParentChild,
                     new RecordRef(relationship.ParentPersonId, null),
                     new RecordRef(relationship.ChildPersonId, null),
-                    relationship.RelationshipType ?? Vocabulary.Birth,
-                    relationship.Status ?? Vocabulary.Proven,
+                    relationship.RelationshipType ?? Vocabulary.DefaultRelationshipType(Vocabulary.ParentChild),
+                    relationship.Status ?? Vocabulary.DefaultRelationshipStatus(Vocabulary.ParentChild),
                     relationship.Order ?? 0));
                 break;
         }
@@ -90,12 +90,13 @@ public class ConclusionService(BatchExecutor executor)
             conclusion.Kind == PersonKind ? IdOf(NameRef) : null);
     }
 
-    // The operations that make a person with its first name and the parts of that name; the person's ref is MainRef.
-    internal List<BatchOperation> PersonOperations(NewPerson person)
+    // The operations that make a person with its first name and the parts of that name; the person takes the ref given,
+    // MainRef unless the caller makes several people in one batch.
+    internal List<BatchOperation> PersonOperations(NewPerson person, string personRef = MainRef, string nameRef = NameRef)
     {
         List<BatchOperation> operations =
         [
-            new CreatePersonOperation(MainRef, person.Sex ?? Vocabulary.Unknown, person.LivingStatus ?? Vocabulary.Unknown),
+            new CreatePersonOperation(personRef, person.Sex ?? Vocabulary.Unknown, person.LivingStatus ?? Vocabulary.Unknown),
         ];
         if (person.NameParts?.Contains(null!) == true)
         {
@@ -103,10 +104,10 @@ public class ConclusionService(BatchExecutor executor)
         }
 
         IReadOnlyList<NewNamePart> parts = person.NameParts ?? [];
-        operations.Add(new CreatePersonNameOperation(NameRef, new RecordRef(null, MainRef), person.NameAsWritten, 0, parts.Count == 0 ? null : SortKey(parts)));
+        operations.Add(new CreatePersonNameOperation(nameRef, new RecordRef(null, personRef), person.NameAsWritten, 0, parts.Count == 0 ? null : SortKey(parts)));
         for (int index = 0; index < parts.Count; index++)
         {
-            operations.Add(new CreateNamePartOperation(null, new RecordRef(null, NameRef), index, parts[index].Type, parts[index].Value));
+            operations.Add(new CreateNamePartOperation(null, new RecordRef(null, nameRef), index, parts[index].Type, parts[index].Value));
         }
 
         return operations;

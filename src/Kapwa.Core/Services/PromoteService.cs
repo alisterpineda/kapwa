@@ -102,8 +102,8 @@ public class PromoteService(KapwaDbContext db, TreeService trees, BatchExecutor 
                     Vocabulary.Couple,
                     new RecordRef(spouses[0], null),
                     new RecordRef(spouses[1], null),
-                    relationshipType ?? Vocabulary.Marriage,
-                    null));
+                    relationshipType ?? Vocabulary.DefaultRelationshipType(Vocabulary.Couple),
+                    Vocabulary.DefaultRelationshipStatus(Vocabulary.Couple)));
             }
             else if (isRelationship)
             {
@@ -113,8 +113,8 @@ public class PromoteService(KapwaDbContext db, TreeService trees, BatchExecutor 
                     Vocabulary.ParentChild,
                     new RecordRef(Resolve(Vocabulary.Parent), null),
                     new RecordRef(Resolve(Vocabulary.Child), null),
-                    relationshipType ?? Vocabulary.Birth,
-                    Vocabulary.Proven));
+                    relationshipType ?? Vocabulary.DefaultRelationshipType(Vocabulary.ParentChild),
+                    Vocabulary.DefaultRelationshipStatus(Vocabulary.ParentChild)));
             }
             else
             {

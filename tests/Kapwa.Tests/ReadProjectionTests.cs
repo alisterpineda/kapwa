@@ -78,6 +78,39 @@ public class ReadProjectionTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Citation_reads_pass_through_the_projection()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string id = Guid.NewGuid().ToString("N");
+        RecordingProjection recorder = new();
+
+        await using ServiceProvider provider = TestServices.Build(
+            postgres.ConnectionString,
+            services => services.AddSingleton<IReadProjection>(recorder));
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        await new UserService(scope.ServiceProvider.GetRequiredService<KapwaDbContext>(), TimeProvider.System).CreateAsync($"owner-{id}", ct);
+        Actor owner = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        BatchResult tree = await scope.ServiceProvider.GetRequiredService<TreeService>().CreateAsync(owner, $"Tree-{id}", null, ct);
+        BatchResult evidence = await scope.ServiceProvider.GetRequiredService<BatchExecutor>().ExecuteAsync(
+            owner,
+            new BatchRequest(
+                tree.TreeId,
+                [
+                    new CreateSourceOperation("s", $"Libro-{id}", null, null),
+                    new CreateCitationOperation("cit", new RecordRef(null, "s"), null, null, null, "7", "F", "1", null, null, null, null),
+                ]),
+            ct);
+        Guid citationId = evidence.Results[1].RecordId;
+
+        CitationView? view = await scope.ServiceProvider.GetRequiredService<CitationService>().GetAsync(owner, tree.TreeId, citationId, ct);
+
+        Assert.Equal("7", view?.Untrusted.EntryNumber);
+        Assert.Equal(owner, recorder.Actor);
+        CitationView received = Assert.IsType<CitationView>(recorder.Received);
+        Assert.Equal(citationId, received.Id);
+    }
+
+    [Fact]
     public async Task Search_results_pass_through_the_projection()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

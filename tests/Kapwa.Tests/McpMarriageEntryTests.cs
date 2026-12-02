@@ -11,126 +11,7 @@ namespace Kapwa.Tests;
 
 public class McpMarriageEntryTests(PostgresFixture postgres)
 {
-    private static readonly (string Ref, string ExternalId, string Name, string Given, string Surname)[] Familysearch =
-    [
-        ("groom", "PJJW-YBJ", "Antonio Alagon", "Antonio", "Alagon"),
-        ("bride", "PJJW-BX7", "Aleja Ramasola", "Aleja", "Ramasola"),
-        ("groomFather", "PJJW-24N", "Agustin Alagon", "Agustin", "Alagon"),
-        ("groomMother", "PJJW-K7R", "Tomasa Molina", "Tomasa", "Molina"),
-        ("brideFather", "PJJW-194", "Fulgencio Ramasola", "Fulgencio", "Ramasola"),
-        ("brideMother", "PJJ4-QF8", "Fermina Faviosa", "Fermina", "Faviosa"),
-    ];
-
     private static JsonElement[] Items(JsonElement array) => array.EnumerateArray().ToArray();
-
-    private static async Task<JsonElement> LoadEntryAsync(McpClient client, Guid treeId, CancellationToken ct)
-    {
-        string tree = treeId.ToString();
-        JsonObject entry = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "maribojoc-1914-marriage-85.json"), ct))!.AsObject();
-        entry["treeId"] = tree;
-        JsonElement bundle = await McpTestClient.CallOkAsync(client, "add_source_bundle", entry.ToJsonString(), ct);
-
-        Dictionary<string, Guid> places = [];
-        Guid? parent = null;
-        foreach (string name in new[] { "Philippines", "Bohol", "Maribojoc", "Jandig" })
-        {
-            JsonElement found = await McpTestClient.CallOkAsync(
-                client, "search", $$$"""{"treeId": "{{{tree}}}", "kind": "place", "query": "{{{name}}}"}""", ct);
-            JsonElement[] hits = Items(found.GetProperty("results")).Where(h =>
-                h.GetProperty("untrusted").GetProperty("nameAsWritten").GetString() == name
-                && (h.TryGetProperty("parentPlaceId", out JsonElement p) && p.ValueKind == JsonValueKind.String ? p.GetGuid() : (Guid?)null) == parent).ToArray();
-            Guid id;
-            if (hits.Length > 0)
-            {
-                id = hits[0].GetProperty("id").GetGuid();
-            }
-            else
-            {
-                id = await McpTestClient.CreatePlaceAsync(client, treeId, name, parent, ct);
-            }
-
-            places[name] = id;
-            parent = id;
-        }
-
-        Dictionary<string, Guid> recordPersons = Items(bundle.GetProperty("recordPersons"))
-            .ToDictionary(r => r.GetProperty("ref").GetString()!, r => r.GetProperty("id").GetGuid());
-        Dictionary<string, Guid> persons = Items(bundle.GetProperty("recordPersons"))
-            .Where(r => r.TryGetProperty("personId", out JsonElement p) && p.ValueKind == JsonValueKind.String)
-            .ToDictionary(r => r.GetProperty("ref").GetString()!, r => r.GetProperty("personId").GetGuid());
-        Dictionary<string, string> names = entry["recordPersons"]!.AsArray()
-            .ToDictionary(r => r!["ref"]!.GetValue<string>(), r => r!["nameAsWritten"]!.GetValue<string>());
-
-        foreach ((string key, string externalId, string name, string given, string surname) in Familysearch)
-        {
-            if (persons.ContainsKey(key))
-            {
-                continue;
-            }
-
-            JsonElement person = await McpTestClient.CallOkAsync(
-                client,
-                "find_or_create_person",
-                $$$"""
-                {"treeId": "{{{tree}}}", "externalId": {"system": "familysearch", "value": "{{{externalId}}}"},
-                 "person": {"nameAsWritten": "{{{name}}}", "nameParts": [
-                   {"type": "given", "value": "{{{given}}}"}, {"type": "paternal_surname", "value": "{{{surname}}}"}]}}
-                """,
-                ct);
-            persons[key] = person.GetProperty("personId").GetGuid();
-        }
-
-        foreach (string key in new[] { "officiant", "witness1", "witness2" })
-        {
-            if (!persons.ContainsKey(key))
-            {
-                persons[key] = await McpTestClient.CreatePersonAsync(client, treeId, names[key], ct);
-            }
-        }
-
-        JsonArray links = [];
-        foreach ((string key, Guid personId) in persons)
-        {
-            links.Add(new JsonObject
-            {
-                ["recordPersonId"] = recordPersons[key].ToString(),
-                ["personId"] = personId.ToString(),
-                ["confidence"] = "high",
-            });
-        }
-
-        JsonObject linkArgs = new() { ["treeId"] = tree, ["links"] = links };
-        await McpTestClient.CallOkAsync(client, "link_record_persons", linkArgs.ToJsonString(), ct);
-
-        Guid[] claimIds = Items(bundle.GetProperty("claimIds")).Select(c => c.GetGuid()).ToArray();
-        Assert.Equal(14, claimIds.Length);
-        for (int i = 0; i < claimIds.Length; i++)
-        {
-            string place = i switch
-            {
-                0 => $$$""", "placeId": "{{{places["Maribojoc"]}}}" """,
-                >= 8 and <= 11 => $$$""", "placeId": "{{{places["Jandig"]}}}" """,
-                _ => "",
-            };
-            await McpTestClient.CallOkAsync(
-                client, "promote_claim", $$$"""{"treeId": "{{{tree}}}", "claimId": "{{{claimIds[i]}}}"{{{place}}}}""", ct);
-        }
-
-        JsonElement groom = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"treeId": "{{{tree}}}", "personId": "{{{persons["groom"]}}}"}""", ct);
-        if (!Items(groom.GetProperty("facts")).Any(f => f.GetProperty("type").GetString() == "birth"))
-        {
-            await McpTestClient.CallOkAsync(
-                client,
-                "create_conclusion",
-                $$$"""
-                {"treeId": "{{{tree}}}", "kind": "fact", "fact": {"type": "birth", "dateAsWritten": "about 1891", "date": "abt 1891",
-                  "participants": [{"personId": "{{{persons["groom"]}}}", "role": "subject", "principal": true}]}}
-                """,
-                ct);
-        }
-
-        return bundle;
-    }
 
     [Fact]
     public async Task Loading_a_marriage_entry_twice_gives_one_marriage_fact_with_all_participants_and_no_new_rows()
@@ -143,7 +24,7 @@ public class McpMarriageEntryTests(PostgresFixture postgres)
         Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
         TestDb testDb = new(connectionString);
 
-        JsonElement first = await LoadEntryAsync(client, treeId, ct);
+        JsonElement first = (await TestEntries.LoadMarriageAsync(client, treeId, ct)).Bundle;
         Assert.True(first.GetProperty("created").GetBoolean());
         Dictionary<string, Guid> persons = Items(first.GetProperty("recordPersons"))
             .ToDictionary(r => r.GetProperty("ref").GetString()!, r => r.GetProperty("id").GetGuid());
@@ -218,7 +99,7 @@ public class McpMarriageEntryTests(PostgresFixture postgres)
         Assert.Equal(marriage.GetProperty("id").GetGuid(), brideMarriage.GetProperty("id").GetGuid());
 
         long[] before = await testDb.CountRecordRowsAsync(ct, withAudit: true);
-        JsonElement second = await LoadEntryAsync(client, treeId, ct);
+        JsonElement second = (await TestEntries.LoadMarriageAsync(client, treeId, ct)).Bundle;
         Assert.Equal(before, await testDb.CountRecordRowsAsync(ct, withAudit: true));
         Assert.False(second.GetProperty("created").GetBoolean());
         JsonElement[] secondPersons = Items(second.GetProperty("recordPersons"));

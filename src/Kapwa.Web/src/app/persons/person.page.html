@@ -1,0 +1,115 @@
+@switch (state().status) {
+  @case ('missing') {
+    <p>No such person.</p>
+  }
+  @case ('ready') {
+    @if (readyPerson(); as person) {
+      <h1>{{ person.names[0]?.untrusted?.nameAsWritten ?? 'Unnamed person' }}</h1>
+      <p class="muted">{{ person.sex }}, {{ person.livingStatus }}</p>
+
+      <section>
+        <h2>Names</h2>
+        <ul>
+          @for (name of person.names; track name.id; let first = $first) {
+            <li>
+              {{ name.untrusted.nameAsWritten }}
+              @if (first) {
+                <span class="badge">preferred</span>
+              }
+              @if (name.parts.length > 0) {
+                <span class="muted">
+                  (@for (part of name.parts; track $index; let last = $last) {{{ part.type }}: {{ part.untrusted.value }}{{ last ? '' : ', ' }}})
+                </span>
+              }
+            </li>
+          }
+        </ul>
+        <h3>As written in records</h3>
+        @if (person.recordPersons.length === 0) {
+          <p class="muted">none yet</p>
+        } @else {
+          <ul class="record-names">
+            @for (rp of person.recordPersons; track rp.identityLinkId) {
+              <li>
+                <a [routerLink]="['/trees', treeId(), 'citations', rp.citationId]">{{ rp.untrusted.nameAsWritten }}</a>
+                in {{ rp.untrusted.sourceTitle }}, {{ rp.confidence }}@if (rp.reasoning) {: {{ rp.reasoning }}}
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
+      <section>
+        <h2>Facts</h2>
+        @for (fact of person.facts; track fact.id) {
+          <article [id]="'fact-' + fact.id">
+            <h3>{{ fact.type }}</h3>
+            @if (factDate(fact); as date) {
+              <div>Date: {{ date }}</div>
+            }
+            @if (factPlace(fact); as place) {
+              <div>Place: {{ place }}</div>
+            }
+            @if (fact.untrusted.value) {
+              <div>Value: {{ fact.untrusted.value }}</div>
+            }
+            @if (fact.participants.length > 0) {
+              <ul>
+                @for (p of fact.participants; track $index) {
+                  <li>
+                    <a [routerLink]="['/trees', treeId(), 'persons', p.personId]">{{ p.untrusted.nameAsWritten ?? p.personId }}</a>
+                    {{ p.role }}@if (p.untrusted.roleAsWritten) { ("{{ p.untrusted.roleAsWritten }}")}
+                  </li>
+                }
+              </ul>
+            }
+            @if (fact.unsourced) {
+              <span class="badge unsourced">unsourced</span>
+            }
+            <app-support-list [treeId]="treeId()" [supports]="fact.support" />
+          </article>
+        }
+      </section>
+
+      <section>
+        <h2>Relationships</h2>
+        @for (rel of person.relationships; track rel.id) {
+          <article [id]="'relationship-' + rel.id">
+            <div>
+              {{ rel.role }}:
+              <a [routerLink]="['/trees', treeId(), 'persons', rel.otherPerson.personId]">{{ rel.otherPerson.untrusted.nameAsWritten ?? rel.otherPerson.personId }}</a>
+            </div>
+            <div class="muted">{{ rel.relationshipType }}@if (rel.status) {, {{ rel.status }}}</div>
+            @if (rel.unsourced) {
+              <span class="badge unsourced">unsourced</span>
+            }
+            <app-support-list [treeId]="treeId()" [supports]="rel.support" />
+          </article>
+        }
+      </section>
+
+      @if (person.rejectedRecordPersons.length > 0) {
+        <section class="rejected-matches muted">
+          <h2>Rejected matches</h2>
+          <ul>
+            @for (rp of person.rejectedRecordPersons; track rp.identityLinkId) {
+              <li>
+                <a [routerLink]="['/trees', treeId(), 'citations', rp.citationId]">{{ rp.untrusted.nameAsWritten }}</a>
+                in {{ rp.untrusted.sourceTitle }}@if (rp.reasoning) {: {{ rp.reasoning }}}
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      <section>
+        <h2>External IDs</h2>
+        <ul>
+          @for (id of person.externalIds; track $index) {
+            <li>{{ id.system }}: {{ id.untrusted.value }}</li>
+          }
+        </ul>
+      </section>
+    }
+  }
+}

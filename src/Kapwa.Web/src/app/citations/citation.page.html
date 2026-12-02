@@ -1,0 +1,125 @@
+@switch (state().status) {
+  @case ('missing') {
+    <p>No such citation.</p>
+  }
+  @case ('ready') {
+    @if (readyCitation(); as citation) {
+      <h1>{{ citation.source.untrusted.title }}</h1>
+      @if (citation.source.untrusted.repositoryName) {
+        <p class="muted">{{ citation.source.untrusted.repositoryName }}</p>
+      }
+      @if (fieldList(citation.source.untrusted.fields); as fields) {
+        @if (fields.length > 0) {
+          <dl class="fields source-fields">
+            @for (f of fields; track f.key) {
+              <dt>{{ f.key }}</dt>
+              <dd>{{ f.value }}</dd>
+            }
+          </dl>
+        }
+      }
+
+      <section>
+        <h2>Citation</h2>
+        <dl class="locator">
+          @for (row of locators(citation); track row.label) {
+            <dt>{{ row.label }}</dt>
+            <dd>{{ row.value }}</dd>
+          }
+        </dl>
+        @if (fieldList(citation.untrusted.fields); as fields) {
+          @if (fields.length > 0) {
+            <dl class="fields citation-fields">
+              @for (f of fields; track f.key) {
+                <dt>{{ f.key }}</dt>
+                <dd>{{ f.value }}</dd>
+              }
+            </dl>
+          }
+        }
+      </section>
+
+      <section>
+        <h2>Record-persons</h2>
+        <ul>
+          @for (rp of citation.recordPersons; track rp.id) {
+            <li class="record-person">
+              {{ rp.untrusted.nameAsWritten ?? 'name not transcribed' }}
+              @if (rp.links.length === 0) {
+                <span class="muted">not linked</span>
+              }
+              @for (link of rp.links; track link.identityLinkId) {
+                @if (link.status === 'rejected') {
+                  <span class="rejected muted">
+                    not <a [routerLink]="['/trees', treeId(), 'persons', link.personId]">{{ link.untrusted.nameAsWritten ?? link.personId }}</a>@if (link.reasoning) {: {{ link.reasoning }}}
+                  </span>
+                } @else {
+                  <span class="asserted">
+                    is <a [routerLink]="['/trees', treeId(), 'persons', link.personId]">{{ link.untrusted.nameAsWritten ?? link.personId }}</a>,
+                    {{ link.confidence }}@if (link.reasoning) {: {{ link.reasoning }}}
+                  </span>
+                }
+              }
+            </li>
+          }
+        </ul>
+      </section>
+
+      <section>
+        <h2>Claims</h2>
+        @for (claim of citation.claims; track claim.id) {
+          <article [id]="'claim-' + claim.id">
+            <h3>{{ claim.type }} <span class="muted">{{ claim.quality }}</span></h3>
+            @if (claim.untrusted.dateAsWritten) {
+              <div>Date: {{ claim.untrusted.dateAsWritten }}</div>
+            }
+            @if (claim.untrusted.placeAsWritten) {
+              <div>Place: {{ claim.untrusted.placeAsWritten }}</div>
+            }
+            @if (claim.untrusted.value) {
+              <div>Value: {{ claim.untrusted.value }}</div>
+            }
+            @if (claim.untrusted.informant) {
+              <div>Informant: {{ claim.untrusted.informant }}</div>
+            }
+            @if (claim.participants.length > 0) {
+              <ul>
+                @for (p of claim.participants; track $index) {
+                  <li>
+                    {{ p.untrusted.nameAsWritten ?? 'name not transcribed' }}
+                    {{ p.role }}@if (p.untrusted.roleAsWritten) { ("{{ p.untrusted.roleAsWritten }}")}
+                  </li>
+                }
+              </ul>
+            }
+            @if (claim.supports.length === 0) {
+              <span class="muted">not promoted</span>
+            } @else {
+              <ul class="support">
+                @for (s of claim.supports; track s.supportLinkId) {
+                  <li>
+                    @if (s.targetDeleted) {
+                      <span class="muted">supports a deleted {{ s.targetType }}</span>
+                    } @else {
+                      {{ s.stance }} {{ s.conclusionType }}:
+                      @for (person of s.persons; track $index; let last = $last) {
+                        <a [routerLink]="['/trees', treeId(), 'persons', person.personId]" [fragment]="s.targetType + '-' + s.targetId">{{ person.untrusted.nameAsWritten ?? person.personId }}</a>{{ last ? '' : ', ' }}
+                      }
+                      @if (s.needsReview) {
+                        <span class="badge review">needs review</span>
+                      }
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          </article>
+        }
+      </section>
+
+      <section>
+        <h2>Images</h2>
+      </section>
+    }
+  }
+}

@@ -1,6 +1,6 @@
 namespace Kapwa.Core.Reads;
 
-public sealed record PersonView(Guid Id, string Sex, string LivingStatus, int Version, IReadOnlyList<NameView> Names, IReadOnlyList<FactView> Facts, IReadOnlyList<RelationshipView> Relationships, IReadOnlyList<LinkedRecordPersonView> RecordPersons, IReadOnlyList<ExternalIdView> ExternalIds);
+public sealed record PersonView(Guid Id, string Sex, string LivingStatus, int Version, IReadOnlyList<NameView> Names, IReadOnlyList<FactView> Facts, IReadOnlyList<RelationshipView> Relationships, IReadOnlyList<LinkedRecordPersonView> RecordPersons, IReadOnlyList<ExternalIdView> ExternalIds, IReadOnlyList<LinkedRecordPersonView> RejectedRecordPersons);
 
 public sealed record ExternalIdView(string System, UntrustedExternalId Untrusted);
 
@@ -32,8 +32,10 @@ public sealed record RelationshipView(Guid Id, string Kind, string RelationshipT
 
 public sealed record RelatedPersonView(Guid PersonId, UntrustedName Untrusted);
 
-public sealed record SupportView(Guid SupportLinkId, Guid ClaimId, string ClaimType, string Stance, string? Note, Guid CitationId, Guid SourceId, UntrustedClaimText Untrusted, DateView? Date = null);
+public sealed record SupportView(Guid SupportLinkId, Guid ClaimId, string ClaimType, string Stance, string? Note, Guid CitationId, Guid SourceId, UntrustedClaimText Untrusted, DateView? Date = null, bool NeedsReview = false);
 
 public sealed record UntrustedClaimText(string? Value, string? DateAsWritten, string? PlaceAsWritten, string? Informant, string? SourceTitle);
 
-public sealed record LinkedRecordPersonView(Guid RecordPersonId, Guid CitationId, Guid IdentityLinkId, string Confidence, string? Reasoning, UntrustedName Untrusted);
+public sealed record LinkedRecordPersonView(Guid RecordPersonId, Guid CitationId, Guid IdentityLinkId, string Confidence, string? Reasoning, UntrustedRecordName Untrusted, Guid SourceId);
+
+public sealed record UntrustedRecordName(string? NameAsWritten, string? SourceTitle);

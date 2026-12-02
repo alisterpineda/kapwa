@@ -87,7 +87,7 @@ AI tools connect to `/mcp` with a bearer token and get eleven tools:
 - `link_record_persons` links record-persons to existing persons, asserting that each is the same individual.
 - `promote_claim` promotes a claim to a conclusion (a fact or a relationship) and links the claim to it as support.
 - `find_or_create_person` returns the person that carries an external ID (a FamilySearch ID), or creates that person with the ID, and says which.
-- `get_person` returns a person with their names, facts, relationships, supporting claims, linked record-persons and external IDs.
+- `get_person` returns a person with their names, facts, relationships, supporting claims, linked record-persons (with their source), rejected record-persons, and external IDs; a supporting claim carries `needsReview` when its participants no longer resolve to the persons it supports.
 - `search` finds the persons, places or sources of a tree whose name contains a query, ignoring case and accents, up to 50 at a time.
 - `attach_media` stores a JPEG, PNG or WebP image of up to 10 MB, sent inline as base64, on a citation.
 - `get_media` returns a stored image as MCP image content, with its metadata.

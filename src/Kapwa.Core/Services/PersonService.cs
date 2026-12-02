@@ -53,7 +53,7 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
             .ThenBy(p => p.Id)
             .ToListAsync(ct);
         Guid[] participantIds = participants.Select(p => p.PersonId).Distinct().ToArray();
-        Dictionary<Guid, string?> firstNames = await FirstNamesAsync(participantIds, ct);
+        Dictionary<Guid, string?> firstNames = await ReadQueries.FirstNamesAsync(db, participantIds, ct);
 
         List<Relationship> relationships = await db.Relationships.AsNoTracking()
             .Where(r => r.FromPersonId == personId || r.ToPersonId == personId)
@@ -61,7 +61,7 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
             .ThenBy(r => r.Id)
             .ToListAsync(ct);
         Guid[] otherIds = relationships.Select(r => r.FromPersonId == personId ? r.ToPersonId : r.FromPersonId).Distinct().ToArray();
-        Dictionary<Guid, string?> otherNames = await FirstNamesAsync(otherIds, ct);
+        Dictionary<Guid, string?> otherNames = await ReadQueries.FirstNamesAsync(db, otherIds, ct);
 
         Guid[] targetIds = factIds.Concat(relationships.Select(r => r.Id)).ToArray();
         List<SupportLink> links = await db.SupportLinks.AsNoTracking()
@@ -81,12 +81,30 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
             .Where(s => sourceIds.Contains(s.Id))
             .ToDictionaryAsync(s => s.Id, ct);
 
+        List<ClaimParticipant> claimParticipants = await db.ClaimParticipants.AsNoTracking()
+            .Where(p => claimIds.Contains(p.ClaimId))
+            .ToListAsync(ct);
+        Dictionary<Guid, IdentityLink> asserted = await BatchExecutor.AssertedLinksAsync(db, claimParticipants.Select(p => p.RecordPersonId).Distinct().ToArray(), ct);
+        Dictionary<Guid, List<FactParticipant>> factHolders = participants.GroupBy(p => p.FactId).ToDictionary(g => g.Key, g => g.ToList());
+        Dictionary<Guid, Relationship> relationshipsById = relationships.ToDictionary(r => r.Id);
+        Dictionary<Guid, Fact> factsById = facts.ToDictionary(f => f.Id);
+
+        bool NeedsReview(SupportLink link, Claim claim) =>
+            link.TargetType == Vocabulary.Fact && factsById.TryGetValue(link.TargetId, out Fact? fact)
+                ? SupportConsistency.NeedsReview(claim, claimParticipants, asserted, fact, factHolders.GetValueOrDefault(fact.Id, []))
+                : relationshipsById.TryGetValue(link.TargetId, out Relationship? relationship)
+                    && SupportConsistency.NeedsReview(claim, claimParticipants, asserted, relationship);
+
         Dictionary<Guid, List<SupportView>> support = [];
         foreach (SupportLink link in links)
         {
-            Claim claim = claims[link.ClaimId];
-            Citation citation = citations[claim.CitationId];
-            Source source = sources[citation.SourceId];
+            if (!claims.TryGetValue(link.ClaimId, out Claim? claim)
+                || !citations.TryGetValue(claim.CitationId, out Citation? citation)
+                || !sources.TryGetValue(citation.SourceId, out Source? source))
+            {
+                continue;
+            }
+
             if (!support.TryGetValue(link.TargetId, out List<SupportView>? list))
             {
                 support[link.TargetId] = list = [];
@@ -101,7 +119,8 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
                 citation.Id,
                 source.Id,
                 new UntrustedClaimText(claim.Value, claim.DateAsWritten, claim.PlaceAsWritten, claim.Informant, source.Title),
-                ViewDate(claim)));
+                ReadQueries.ViewDate(claim),
+                NeedsReview(link, claim)));
         }
 
         IReadOnlyList<SupportView> SupportOf(Guid targetId) => support.TryGetValue(targetId, out List<SupportView>? list) ? list : [];
@@ -127,7 +146,7 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
                         new UntrustedParticipantText(p.RoleAsWritten, firstNames.GetValueOrDefault(p.PersonId))))
                     .ToList(),
                 SupportOf(f.Id),
-                ViewDate(f),
+                ReadQueries.ViewDate(f),
                 f.PlaceId is { } placeId && places.TryGetValue(placeId, out Place? place)
                     ? new PlaceView(place.Id, place.ParentPlaceId, new UntrustedPlaceName(place.Name))
                     : null,
@@ -154,20 +173,39 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
             .ToList();
 
         List<IdentityLink> identityLinks = await db.IdentityLinks.AsNoTracking()
-            .Where(l => l.PersonId == personId && l.Status == Vocabulary.Asserted)
+            .Where(l => l.PersonId == personId && (l.Status == Vocabulary.Asserted || l.Status == Vocabulary.Rejected))
             .OrderBy(l => l.Id)
             .ToListAsync(ct);
         Guid[] recordPersonIds = identityLinks.Select(l => l.RecordPersonId).ToArray();
         Dictionary<Guid, RecordPerson> recordPersons = await db.RecordPersons.AsNoTracking()
             .Where(r => recordPersonIds.Contains(r.Id))
             .ToDictionaryAsync(r => r.Id, ct);
-        List<LinkedRecordPersonView> linked = identityLinks
-            .Where(l => recordPersons.ContainsKey(l.RecordPersonId))
+        Guid[] linkedCitationIds = recordPersons.Values.Select(r => r.CitationId).Distinct().ToArray();
+        Dictionary<Guid, Citation> linkedCitations = await db.Citations.AsNoTracking()
+            .Where(c => linkedCitationIds.Contains(c.Id))
+            .ToDictionaryAsync(c => c.Id, ct);
+        Guid[] linkedSourceIds = linkedCitations.Values.Select(c => c.SourceId).Distinct().ToArray();
+        Dictionary<Guid, Source> linkedSources = await db.Sources.AsNoTracking()
+            .Where(s => linkedSourceIds.Contains(s.Id))
+            .ToDictionaryAsync(s => s.Id, ct);
+
+        List<LinkedRecordPersonView> LinkedWith(string status) => identityLinks
+            .Where(l => l.Status == status
+                && recordPersons.TryGetValue(l.RecordPersonId, out RecordPerson? r)
+                && linkedCitations.TryGetValue(r.CitationId, out Citation? c)
+                && linkedSources.ContainsKey(c.SourceId))
             .Select(l =>
             {
                 RecordPerson recordPerson = recordPersons[l.RecordPersonId];
+                Source source = linkedSources[linkedCitations[recordPerson.CitationId].SourceId];
                 return new LinkedRecordPersonView(
-                    recordPerson.Id, recordPerson.CitationId, l.Id, l.Confidence, l.Reasoning, new UntrustedName(recordPerson.NameAsWritten));
+                    recordPerson.Id,
+                    recordPerson.CitationId,
+                    l.Id,
+                    l.Confidence,
+                    l.Reasoning,
+                    new UntrustedRecordName(recordPerson.NameAsWritten, source.Title),
+                    source.Id);
             })
             .ToList();
 
@@ -177,20 +215,6 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
             .Select(e => new ExternalIdView(e.System, new UntrustedExternalId(e.Value)))
             .ToListAsync(ct);
 
-        return projection.Project(actor, new PersonView(person.Id, person.Sex, person.LivingStatus, person.Version, names, factViews, relationshipViews, linked, externalIds));
-    }
-
-    private static DateView? ViewDate(IDated row) =>
-        row is { Date: { } date, SortDate: { } sortDate, DateQualifier: { } qualifier }
-            ? new DateView(date, sortDate, row.SortDateEnd, qualifier, row.Calendar)
-            : null;
-
-    private async Task<Dictionary<Guid, string?>> FirstNamesAsync(Guid[] personIds, CancellationToken ct)
-    {
-        List<PersonName> names = await db.PersonNames.AsNoTracking()
-            .Where(n => personIds.Contains(n.PersonId))
-            .OrderBy(n => n.Order)
-            .ToListAsync(ct);
-        return names.GroupBy(n => n.PersonId).ToDictionary(g => g.Key, g => (string?)g.First().NameAsWritten);
+        return projection.Project(actor, new PersonView(person.Id, person.Sex, person.LivingStatus, person.Version, names, factViews, relationshipViews, LinkedWith(Vocabulary.Asserted), externalIds, LinkedWith(Vocabulary.Rejected)));
     }
 }

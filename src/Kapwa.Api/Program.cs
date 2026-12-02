@@ -93,6 +93,8 @@ app.MapDefaultEndpoints();
 app.MapSetup();
 app.MapAuth();
 app.MapTrees();
+app.MapPersons();
+app.MapCitations();
 
 app.MapMcp("/mcp").RequireAuthorization(p => p
     .AddAuthenticationSchemes(TokenAuthenticationHandler.SchemeName)

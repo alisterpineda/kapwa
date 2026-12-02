@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using Kapwa.Core.Model;
+using Kapwa.Core.Services;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -105,7 +106,7 @@ public partial class BatchExecutor
 
         Claim claim = await db.Claims.SingleAsync(c => c.Id == claimId, ct);
         List<ClaimParticipant> participants = await db.ClaimParticipants.Where(p => p.ClaimId == claimId).ToListAsync(ct);
-        List<(string Role, Guid PersonId)> resolved = new(participants.Count);
+        List<(string Role, Guid? PersonId)> resolved = new(participants.Count);
         foreach (ClaimParticipant participant in participants)
         {
             resolved.Add((participant.Role, await LinkedPersonAsync(db, participant.RecordPersonId, ct)));
@@ -115,7 +116,7 @@ public partial class BatchExecutor
         {
             Fact fact = await db.Facts.SingleAsync(f => f.Id == targetId, ct);
             List<FactParticipant> held = await db.FactParticipants.Where(p => p.FactId == targetId).ToListAsync(ct);
-            if (fact.Type != claim.Type || !resolved.All(r => held.Any(h => h.PersonId == r.PersonId && h.Role == r.Role)))
+            if (!SupportConsistency.FactIsConsistent(claim.Type, resolved, fact.Type, held.Select(h => (h.Role, h.PersonId)).ToList()))
             {
                 throw new BatchRejectedException("support_inconsistent", "The claim's participants do not match the fact's type and participants.");
             }
@@ -123,18 +124,7 @@ public partial class BatchExecutor
         else
         {
             Relationship relationship = await db.Relationships.SingleAsync(r => r.Id == targetId, ct);
-            bool consistent = claim.Type switch
-            {
-                Vocabulary.ParentChild => relationship.Kind == Vocabulary.ParentChild
-                    && resolved.Any(r => r.Role == Vocabulary.Parent && r.PersonId == relationship.FromPersonId)
-                    && resolved.Any(r => r.Role == Vocabulary.Child && r.PersonId == relationship.ToPersonId),
-                Vocabulary.Couple => relationship.Kind == Vocabulary.Couple
-                    && resolved.Count == 2
-                    && resolved.All(r => r.Role == Vocabulary.Spouse)
-                    && resolved.Any(r => r.PersonId == relationship.FromPersonId)
-                    && resolved.Any(r => r.PersonId == relationship.ToPersonId),
-                _ => false,
-            };
+            bool consistent = SupportConsistency.RelationshipIsConsistent(claim.Type, resolved, relationship.Kind, relationship.FromPersonId, relationship.ToPersonId);
             if (!consistent)
             {
                 throw new BatchRejectedException("support_inconsistent", "The claim's participants do not match the relationship's kind and persons.");

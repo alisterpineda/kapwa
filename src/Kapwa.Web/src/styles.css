@@ -1,1 +1,12 @@
 /* You can add global styles to this file, and also import other style files */
+
+.muted { color: #666; }
+.badge { display: inline-block; margin-left: 0.4em; padding: 0 0.4em; border: 1px solid currentColor; border-radius: 0.6em; font-size: 0.8em; }
+.badge.unsourced { color: #8a5a00; }
+.badge.contradicts { color: #a00; }
+.badge.review { color: #b35000; }
+.rejected-matches { opacity: 0.8; }
+article { margin: 0.5em 0; padding-bottom: 0.5em; border-bottom: 1px solid #ddd; }
+dl.locator, dl.fields { display: grid; grid-template-columns: max-content 1fr; gap: 0.2em 1em; margin: 0.5em 0; }
+dl.locator dt, dl.fields dt { color: #666; }
+dl.locator dd, dl.fields dd { margin: 0; overflow-wrap: anywhere; }

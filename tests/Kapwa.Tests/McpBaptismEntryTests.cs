@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
 
 using Kapwa.Core;
 using Kapwa.Core.Model;
@@ -15,8 +14,6 @@ namespace Kapwa.Tests;
 
 public class McpBaptismEntryTests(PostgresFixture postgres)
 {
-    private static readonly string[] Women = ["mother", "paternalGrandmother", "maternalGrandmother"];
-
     private static JsonElement[] Items(JsonElement array) => array.EnumerateArray().ToArray();
 
     [Fact]
@@ -29,49 +26,13 @@ public class McpBaptismEntryTests(PostgresFixture postgres)
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
 
-        JsonObject entry = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "maribojoc-1917-entry-461.json"), ct))!.AsObject();
-        entry["treeId"] = treeId.ToString();
-        JsonElement bundle = await McpTestClient.CallOkAsync(client, "add_source_bundle", entry.ToJsonString(), ct);
-        List<Guid> batchIds = [bundle.GetProperty("batchId").GetGuid()];
-        Guid[] claimIds = Items(bundle.GetProperty("claimIds")).Select(c => c.GetGuid()).ToArray();
+        LoadedEntry loaded = await TestEntries.LoadBaptismAsync(client, treeId, ct);
+        IReadOnlyDictionary<string, Guid> persons = loaded.Persons;
+        Guid[] claimIds = Items(loaded.Bundle.GetProperty("claimIds")).Select(c => c.GetGuid()).ToArray();
         Assert.Equal(9, claimIds.Length);
-        Dictionary<string, Guid> recordPersons = Items(bundle.GetProperty("recordPersons"))
-            .ToDictionary(r => r.GetProperty("ref").GetString()!, r => r.GetProperty("id").GetGuid());
-        Dictionary<string, string> names = entry["recordPersons"]!.AsArray()
-            .ToDictionary(r => r!["ref"]!.GetValue<string>(), r => r!["nameAsWritten"]!.GetValue<string>());
-
-        Dictionary<string, Guid> persons = [];
-        foreach ((string key, string name) in names)
-        {
-            string sex = Women.Contains(key) ? "female" : "male";
-            JsonObject person = new() { ["nameAsWritten"] = name, ["sex"] = sex, ["livingStatus"] = "deceased" };
-            JsonObject args = new() { ["treeId"] = treeId.ToString(), ["kind"] = "person", ["person"] = person };
-            persons[key] = (await McpTestClient.CallOkAsync(client, "create_conclusion", args.ToJsonString(), ct)).GetProperty("id").GetGuid();
-        }
-
-        JsonArray links = [];
-        foreach ((string key, Guid personId) in persons)
-        {
-            links.Add(new JsonObject
-            {
-                ["recordPersonId"] = recordPersons[key].ToString(),
-                ["personId"] = personId.ToString(),
-                ["confidence"] = "high",
-            });
-        }
-
-        JsonObject linkArgs = new() { ["treeId"] = treeId.ToString(), ["links"] = links };
-        JsonElement linked = await McpTestClient.CallOkAsync(client, "link_record_persons", linkArgs.ToJsonString(), ct);
-        Guid linkBatch = linked.GetProperty("batchId").GetGuid();
-        batchIds.Add(linkBatch);
-
-        List<Guid> promoteBatches = [];
-        foreach (Guid claimId in claimIds)
-        {
-            JsonElement promoted = await McpTestClient.CallOkAsync(client, "promote_claim", $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{claimId}}}"}""", ct);
-            promoteBatches.Add(promoted.GetProperty("batchId").GetGuid());
-        }
-
+        Guid linkBatch = loaded.LinkBatchId!.Value;
+        List<Guid> promoteBatches = loaded.PromoteBatchIds.Select(p => p!.Value).ToList();
+        List<Guid> batchIds = [loaded.BundleBatchId!.Value, linkBatch];
         batchIds.AddRange(promoteBatches);
 
         JsonElement child = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"treeId": "{{{treeId}}}", "personId": "{{{persons["child"]}}}"}""", ct);

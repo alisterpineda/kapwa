@@ -293,6 +293,32 @@ describe('PersonPage', () => {
     expect((harness.routeNativeElement as HTMLElement).textContent).toContain('Juan Cruz');
   });
 
+  it('says the page could not be loaded when the server fails', async () => {
+    const harness = await RouterTestingHarness.create('/trees/t1/persons/p1');
+    (await pendingRequest(http, url)).flush('down', { status: 500, statusText: 'Server Error' });
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    const alert = (harness.routeNativeElement as HTMLElement).querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('Could not load this page. Try again.');
+  });
+
+  it('says none yet in each section that has nothing to show', async () => {
+    const el = await open(person({ facts: [], relationships: [], externalIds: [], entries: [] }));
+    const cards = Array.from(el.querySelectorAll('[hlmCard]'));
+    const said = Object.fromEntries(
+      cards.map((card) => [card.querySelector('[hlmCardTitle]')!.textContent!.trim(), card.textContent!.includes('none yet')]),
+    );
+    expect(said).toEqual({ Family: true, Facts: true, Names: false, 'Named in': true, 'External IDs': true });
+    expect(el.querySelector('.events')).toBeNull();
+    expect(el.querySelector('.states')).toBeNull();
+  });
+
+  it('draws no line above the states when there are no events', async () => {
+    const el = await open(person({ facts: [fact('f3', 'marital_status', 'state', { value: 'single' })] }));
+    expect(el.querySelector('.events')).toBeNull();
+    expect(el.querySelector('.states')!.classList.contains('border-t')).toBe(false);
+  });
+
   it('says who is the father, the mother, the wife and the child', async () => {
     const el = await open(
       person({

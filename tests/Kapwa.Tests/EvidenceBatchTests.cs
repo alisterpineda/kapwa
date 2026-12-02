@@ -145,6 +145,36 @@ public class EvidenceBatchTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task An_entry_name_is_stored_when_its_search_text_is_longer_than_the_name()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
+        string id = Guid.NewGuid().ToString("N");
+        (Actor actor, Guid treeId) = await TestTrees.NewTreeAsync(scope.ServiceProvider, id, ct);
+
+        // Normalising takes each Hangul syllable apart, so the search text of a name the limit allows runs past it.
+        string name = new('한', 300);
+        BatchResult created = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                treeId,
+                [
+                    new CreateSourceOperation("s", $"Register {id}"),
+                    new CreateCitationOperation("c", new RecordRef(null, "s"), null, null, null, "1", "F", "1", null, null),
+                    new CreateEntryNameOperation("n0", new RecordRef(null, "c"), 0, name, null, null),
+                ]),
+            ct);
+
+        await using KapwaDbContext read = postgres.CreateDbContext();
+        read.CurrentTreeId = treeId;
+        EntryName row = await read.EntryNames.SingleAsync(n => n.Id == created.Results[2].RecordId, ct);
+        Assert.Equal(name, row.NameAsWritten);
+        Assert.True(row.SearchText.Length > TextLimits.Short);
+    }
+
+    [Fact]
     public async Task Source_and_citation_operations_write_versioned_audited_rows_and_refuse_a_duplicate_citation()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

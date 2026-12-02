@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -7,13 +8,14 @@ import { HlmCardImports } from '@spartan-ng/helm/card';
 import { ApiService } from '../core/api.service';
 import { PersonView } from '../core/models';
 import { formatDate, sameText } from '../core/dates';
-import { kinWord, label, livingLabel, sexLabel } from '../core/labels';
+import { kinWord, label, livingLabel, sexLabel, unnamedPersonName } from '../core/labels';
 import { loadByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
+import { LoadFailed } from '../core/load-failed';
 import { RecordRef } from '../core/record-ref';
 import { CitationList } from './citation-list';
 
 @Component({
-  imports: [RouterLink, RecordRef, CitationList, HlmBadge, HlmButton, HlmCardImports],
+  imports: [NgTemplateOutlet, LoadFailed, RouterLink, RecordRef, CitationList, HlmBadge, HlmButton, HlmCardImports],
   templateUrl: './person.page.html',
 })
 export class PersonPage {
@@ -150,5 +152,5 @@ interface FamilyGroup {
 
 /** What a person is called on their page and in the header's trail: their first name as written. */
 function personName(person: PersonView): string {
-  return person.names[0]?.untrusted?.nameAsWritten ?? 'Unnamed person';
+  return person.names[0]?.untrusted?.nameAsWritten ?? unnamedPersonName;
 }

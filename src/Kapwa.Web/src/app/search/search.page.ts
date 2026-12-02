@@ -8,7 +8,7 @@ import { HlmCardImports } from '@spartan-ng/helm/card';
 import { ApiService } from '../core/api.service';
 import { loadOn } from '../core/route-load';
 import { SearchResult } from '../core/models';
-import { sexLabel } from '../core/labels';
+import { sexLabel, unnamedPersonName } from '../core/labels';
 import { SearchResubmit } from './search-box';
 
 type SearchState =
@@ -35,7 +35,7 @@ type SearchState =
               <ul class="divide-y divide-border">
                 @for (hit of current.result.results; track hit.id) {
                   <li class="py-1.5">
-                    <a class="font-medium hover:underline" [routerLink]="['/trees', treeId(), 'persons', hit.id]">{{ hit.untrusted.nameAsWritten ?? 'Unnamed person' }}</a>
+                    <a class="font-medium hover:underline" [routerLink]="['/trees', treeId(), 'persons', hit.id]">{{ hit.untrusted.nameAsWritten ?? unnamedPersonName }}</a>
                     @if (hit.untrusted.writtenAs) {
                       <span class="written-as">, written <i>"{{ hit.untrusted.writtenAs }}"</i> in {{ hit.untrusted.writtenInSourceTitle }}</span>
                     }
@@ -55,6 +55,7 @@ type SearchState =
 })
 export class SearchPage {
   protected readonly sexLabel = sexLabel;
+  protected readonly unnamedPersonName = unnamedPersonName;
   private readonly api = inject(ApiService);
   private readonly resubmit = inject(SearchResubmit);
   private readonly route = inject(ActivatedRoute);

@@ -7,12 +7,13 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { CitationView } from '../core/models';
 import { kinWord, label } from '../core/labels';
+import { LoadFailed } from '../core/load-failed';
 import { RecordRef } from '../core/record-ref';
 import { ImageViewer } from './image-viewer';
 import { loadByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 
 @Component({
-  imports: [NgTemplateOutlet, RouterLink, ImageViewer, RecordRef, HlmBadge, HlmCardImports],
+  imports: [LoadFailed, NgTemplateOutlet, RouterLink, ImageViewer, RecordRef, HlmBadge, HlmCardImports],
   templateUrl: './citation.page.html',
 })
 export class CitationPage {

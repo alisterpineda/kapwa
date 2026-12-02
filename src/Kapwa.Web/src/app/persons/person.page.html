@@ -2,6 +2,9 @@
   @case ('missing') {
     <p>No such person.</p>
   }
+  @case ('failed') {
+    <app-load-failed />
+  }
   @case ('ready') {
     @if (readyPerson(); as person) {
       <header class="mb-4 space-y-1">
@@ -39,6 +42,8 @@
               </article>
             }
           </section>
+        } @empty {
+          <ng-container *ngTemplateOutlet="noneYet" />
         }
         </div>
       </section>
@@ -46,8 +51,14 @@
       <section hlmCard class="mb-4">
         <header hlmCardHeader><h2 hlmCardTitle>Facts</h2></header>
         <div hlmCardContent>
+        @let personEvents = events(person);
+        @let personStates = stateRows(person);
+        @if (personEvents.length === 0 && personStates.length === 0) {
+          <ng-container *ngTemplateOutlet="noneYet" />
+        }
+        @if (personEvents.length > 0) {
         <div class="events divide-y divide-border">
-          @for (fact of events(person); track fact.id) {
+          @for (fact of personEvents; track fact.id) {
             <article class="py-1.5" [id]="'fact-' + fact.id">
               <div>
                 {{ eventLine(fact) }}
@@ -66,8 +77,10 @@
             </article>
           }
         </div>
-        <div class="states divide-y divide-border border-t border-border">
-          @for (row of stateRows(person); track row.facts[0].id) {
+        }
+        @if (personStates.length > 0) {
+        <div class="states divide-y divide-border" [class.border-t]="personEvents.length > 0">
+          @for (row of personStates; track row.facts[0].id) {
             <article class="py-1.5" [id]="row.folded ? null : 'fact-' + row.facts[0].id">
               <div>{{ stateHead(row) + (row.dated ? ', as of ' : '') }}@if (row.dated) {@for (fact of row.facts; track fact.id; let last = $last) {<span [id]="row.folded ? 'fact-' + fact.id : null">@if (fact.citations[0]; as first) {<a [routerLink]="['/trees', treeId(), 'citations', first.citationId]" [fragment]="'link-' + first.citationLinkId">{{ factDate(fact) }}</a>} @else {{{ factDate(fact) }}@if (row.folded) { <span hlmBadge variant="destructive">unsourced</span>}}</span>{{ last ? '' : ', ' }}}}</div>
               @for (fact of row.facts; track fact.id) {
@@ -82,6 +95,7 @@
             </article>
           }
         </div>
+        }
         </div>
       </section>
 
@@ -111,7 +125,7 @@
         <header hlmCardHeader><h2 hlmCardTitle>Named in</h2></header>
         <div hlmCardContent>
         @if (person.entries.length === 0) {
-          <p class="text-muted-foreground">none yet</p>
+          <ng-container *ngTemplateOutlet="noneYet" />
         } @else {
           <ul class="named-in divide-y divide-border">
             @for (entry of person.entries; track entry.entryNameId) {
@@ -131,13 +145,21 @@
       <section hlmCard>
         <header hlmCardHeader><h2 hlmCardTitle>External IDs</h2></header>
         <div hlmCardContent>
-        <ul class="divide-y divide-border">
-          @for (id of person.externalIds; track $index) {
-            <li class="py-1.5">{{ label(id.system) }}: {{ id.untrusted.value }}</li>
-          }
-        </ul>
+        @if (person.externalIds.length === 0) {
+          <ng-container *ngTemplateOutlet="noneYet" />
+        } @else {
+          <ul class="divide-y divide-border">
+            @for (id of person.externalIds; track $index) {
+              <li class="py-1.5">{{ label(id.system) }}: {{ id.untrusted.value }}</li>
+            }
+          </ul>
+        }
         </div>
       </section>
     }
   }
 }
+
+<ng-template #noneYet>
+  <p class="text-muted-foreground">none yet</p>
+</ng-template>

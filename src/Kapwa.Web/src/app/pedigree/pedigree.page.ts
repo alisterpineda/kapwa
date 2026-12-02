@@ -4,7 +4,8 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { ApiService } from '../core/api.service';
 import { PedigreeSlotView } from '../core/models';
-import { sexLabel } from '../core/labels';
+import { sexLabel, unnamedPersonName } from '../core/labels';
+import { LoadFailed } from '../core/load-failed';
 import { RecordRef } from '../core/record-ref';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
 
@@ -19,11 +20,12 @@ const generations = 4;
 const boxCount = 2 ** generations - 1;
 
 @Component({
-  imports: [RouterLink, RecordRef, HlmButton],
+  imports: [LoadFailed, RouterLink, RecordRef, HlmButton],
   templateUrl: './pedigree.page.html',
 })
 export class PedigreePage {
   protected readonly sexLabel = sexLabel;
+  protected readonly unnamedPersonName = unnamedPersonName;
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly params = toSignal(inject(ActivatedRoute).paramMap);
@@ -56,7 +58,7 @@ export class PedigreePage {
   });
 
   protected readonly rootName = computed(
-    () => this.readyPedigree()?.slots.find((s) => s.number === 1)?.untrusted.nameAsWritten ?? 'Unnamed',
+    () => this.readyPedigree()?.slots.find((s) => s.number === 1)?.untrusted.nameAsWritten ?? unnamedPersonName,
   );
 
   constructor() {

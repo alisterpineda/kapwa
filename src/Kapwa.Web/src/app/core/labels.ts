@@ -81,3 +81,6 @@ export function kinWord(role: 'parent' | 'child' | 'spouse', sex: string | null 
       return gendered ? (sex === 'male' ? 'Son' : 'Daughter') : 'Child';
   }
 }
+
+/** What a person with no name is called wherever a person's name is shown. */
+export const unnamedPersonName = 'Unnamed person';

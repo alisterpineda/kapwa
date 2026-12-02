@@ -155,6 +155,29 @@ describe('App', () => {
     expect(TestBed.inject(Router).url).toBe('/trees/t1');
   });
 
+  it('drops the failed sign-out message when another page is opened', async () => {
+    const fixture = TestBed.createComponent(App);
+    const root = await openTree('/trees/t1', fixture);
+    (await menuItem(root, fixture, 'Sign out'))!.click();
+    (await pendingRequest(http, '/api/auth/logout')).flush(null, { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('main [role="alert"]')).toBeTruthy();
+
+    await signedIn(TestBed.inject(Router).navigateByUrl('/trees/t1/persons/p1'), fixture);
+    expect(root.querySelector('main [role="alert"]')).toBeNull();
+  });
+
+  it('says in the trail when the page could not be loaded', async () => {
+    const fixture = TestBed.createComponent(App);
+    const root = await openTree('/trees/t1/persons/p1', fixture);
+    (await pendingRequest(http, '/api/trees/t1/persons/p1')).flush('down', { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const trail = root.querySelector('nav[aria-label="Breadcrumb"]')!;
+    expect(trail.textContent).toContain('Could not load');
+  });
+
   it('shows no sidebar until someone is signed in', async () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();

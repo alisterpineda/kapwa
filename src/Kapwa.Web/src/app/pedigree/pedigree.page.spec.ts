@@ -87,6 +87,22 @@ describe('PedigreePage', () => {
     expect(text).not.toContain('male');
   });
 
+  it('calls a root with no name what their own page calls them, and says when the pedigree could not be loaded', async () => {
+    const harness = await RouterTestingHarness.create('/trees/t1/persons/p1/pedigree');
+    (await pendingRequest(http, '/api/trees/t1/persons/p1/pedigree')).flush({ rootPersonId: 'p1', slots: [slot(1, 'p1', null)] });
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    const el = harness.routeNativeElement as HTMLElement;
+    expect(el.querySelector('h1')?.textContent).toContain('Pedigree of Unnamed person');
+    expect(el.querySelector('.pedigree-box button')?.textContent).toContain('Unnamed person');
+
+    await harness.navigateByUrl('/trees/t1/persons/p9/pedigree');
+    (await pendingRequest(http, '/api/trees/t1/persons/p9/pedigree')).flush('down', { status: 500, statusText: 'Server Error' });
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Could not load this page. Try again.');
+  });
+
   it('re-roots on the clicked person', async () => {
     const { harness, el } = await open();
     boxes(el)[4].querySelector('button')!.click();

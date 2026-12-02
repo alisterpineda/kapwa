@@ -98,6 +98,7 @@ export class App {
     this.router.events.subscribe((event) => {
       if (event instanceof NavigationEnd) {
         this.readPage();
+        this.signOutFailed.set(false);
       }
     });
     // The trees are asked for once for whoever is signed in, and forgotten when they sign out.

@@ -2,6 +2,9 @@
   @case ('missing') {
     <p>No such citation.</p>
   }
+  @case ('failed') {
+    <app-load-failed />
+  }
   @case ('ready') {
     @if (readyCitation(); as citation) {
       <header class="mb-4 space-y-1">

@@ -86,7 +86,7 @@ AI tools connect to `/mcp` with a bearer token and get ten tools:
 
 - `who_am_i` returns the user, client and scopes of the token making the call.
 - `create_tree` creates a tree owned by the calling user.
-- `add_source_bundle` loads one entry of a source in one batch: the source, the citation, the names the entry lists, and the facts and relationships it states, each citing the entry with the words it quotes. A name can be linked to an existing person or to a new one, which the same call creates.
+- `add_source_bundle` writes one entry of a source in one batch: the source, the citation, the names the entry lists, and the facts and relationships it states, each citing the entry with the words it quotes. A name can be linked to an existing person or to a new one, which the same call creates.
 - `create_conclusion` creates one person, place, fact, or parent-child or couple relationship that cites no entry.
 - `link_entry_names` links names listed on entries to existing persons. A name takes one person, and a link cannot be undone or moved.
 - `find_or_create_person` returns the person that carries an external ID (a FamilySearch ID), or creates that person with the ID, and says which.

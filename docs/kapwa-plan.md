@@ -1,6 +1,6 @@
 # Kapwa: plan and phases
 
-A self-hosted genealogy web app built around evidence. Agreed 2026-11-30 as revision 4, after three rounds of independent review. Revision 5, 2026-12-01, adds Phases 2b and 2c after the first browse of the two test entries, and Phase 2d from code review. Revision 6, 2026-12-02, removes the claim layer after the Phase 2b ideation: facts and relationships cite record entries directly, and each entry lists the people it names. Revision 7, 2026-12-02, stops treating the load as a phase: research is loaded alongside development, every schema change ships as a migration, and the old Phase 3 keeps only its tools for loading and undoing. Those now follow editing, as Phase 4a, with editing moved up to Phase 3. Export moves to Phase 5, and backup and restore to the later list.
+A self-hosted genealogy web app built around evidence. Agreed 2026-11-30 as revision 4, after three rounds of independent review. Revision 5, 2026-12-01, adds Phases 2b and 2c after the first browse of the two test entries, and Phase 2d from code review. Revision 6, 2026-12-02, removes the claim layer after the Phase 2b ideation: facts and relationships cite record entries directly, and each entry lists the people it names. Revision 7, 2026-12-02, stops treating the loading of research as a phase: it is done alongside development, every schema change ships as a migration, and the old Phase 3 keeps only its tools for loading and undoing. Those now follow editing, as Phase 4a, with editing moved up to Phase 3. Export moves to Phase 5, and backup and restore to the later list. Merge and batch revert are built in the browser from the start, with no command-line version first. The words entry, bundle, batch, load and loader are fixed in `docs/vocabulary.md`.
 
 ## Summary
 
@@ -54,7 +54,7 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 20. Removed in revision 6. It was the consistency rule between claims and conclusions. When a name's link turns out wrong, the facts and relationships that cite that entry are fixed by hand.
 21. Removed in revision 6. It was the promote operation.
 22. **Unsourced conclusions are allowed.** A fact or relationship with no citation link is shown as unsourced.
-23. **FamilySearch profile data** loads as unsourced conclusions carrying their FamilySearch IDs. Historical records attached to a profile become citations with their names, and the facts they state cite them.
+23. **FamilySearch profile data** is loaded as unsourced conclusions carrying their FamilySearch IDs. Historical records attached to a profile become citations with their names, and the facts they state cite them.
 24. Removed in revision 6. It was the origin flag for rows made by simple mode, which is no longer a separate mode.
 
 ### Loading an entry
@@ -62,7 +62,7 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 55. **A stated age backs a birth year.** An age is never stored as a fact or a value. Whoever loads the entry subtracts it from the entry's year and writes or reuses a birth fact dated "about" that year, citing the entry with the age as the quoted words. The app computes nothing. When the person already has a birth fact whose date does not disagree with that year, the citation is added to it and its date is left alone.
 56. **The date of a state.** A marital status, occupation, residence or legitimacy fact is dated by the loader with the entry's date, unless the entry gives its own. The date means "stated on", not "began on". The same value stated on a different date is a new fact.
 57. **An agent's default for an entry's people.** Every name goes on the entry's list. The people the facts and relationships are about are linked, and created if missing. Others are linked only when a clear match is already in the tree. When the agent cannot tell whether a name is someone already in the tree, it leaves the name unlinked, writes no facts or relationships for that person, and says so in the entry's notes. By hand, anyone can be linked or added.
-58. **One conclusion, many entries.** When an entry states something the tree already holds, the load adds a citation link to the existing row and creates nothing: a relationship between the same two people, or an event fact (birth, baptism, marriage, death, burial) whose date and place do not disagree. Two entries that name Agustin as Antonio's father give one relationship citing both. The loader points at the fact to reuse, which fills what that fact leaves blank and changes nothing else. The server reuses a relationship of the same kind between the same two people on its own. One entry can cite the same fact twice, with different quoted words. States follow decision 56.
+58. **One conclusion, many entries.** When an entry states something the tree already holds, loading it adds a citation link to the existing row and creates nothing: a relationship between the same two people, or an event fact (birth, baptism, marriage, death, burial) whose date and place do not disagree. Two entries that name Agustin as Antonio's father give one relationship citing both. The loader points at the fact to reuse, which fills what that fact leaves blank and changes nothing else. The server reuses a relationship of the same kind between the same two people on its own. One entry can cite the same fact twice, with different quoted words. States follow decision 56.
 
 ### Storage rules
 
@@ -94,7 +94,7 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 41. **Tools:** task-shaped, over the one service layer the REST API also uses. Who am I; create a tree; add or update a source bundle (source, citation, its names, and the facts and relationships it states, each cited); get a person with their evidence; create a conclusion; link an entry's names to persons (an unlinked name is linked, a name already linked to that person is skipped, and one linked to someone else is refused); search; find-or-create by external ID; walk ancestors or descendants; general batch write.
 42. **Untrusted text:** free text taken from records is returned in clearly marked fields, since it can contain instructions aimed at the agent.
 43. **Read path:** every read goes through one projection function. It is a pass-through in V1.0 and becomes the redaction layer in V1.1.
-44. **Re-running a load:** a source bundle upserts against the citation's natural key, matching names, facts and relationships by position in the bundle. Profile data matches on FamilySearch IDs. A re-run updates the rows its entry created, and in a row it only cites it fills what is blank and changes nothing else. Skipping rows the user has edited since is built with editing in Phase 3.
+44. **Loading an entry again:** a source bundle upserts against the citation's natural key, matching names, facts and relationships by position in the bundle. Profile data matches on FamilySearch IDs. Loading again updates the rows its entry created, and in a row it only cites it fills what is blank and changes nothing else. Skipping rows the user has edited since is built with editing in Phase 3.
 
 ### Tokens and sign-in
 
@@ -116,7 +116,7 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 
 Phases 0 to 5 make up V1.0. Phase 6 is V1.1. Estimates are spare-time weeks at about 8 hours a week, from the last review, and are rough.
 
-Ideation is an interview of the owner that settles a phase's open design questions before anything is planned or built. A phase that needs it says "Starts with ideation" and lists the questions it must settle, and its plan is written only once they are answered. Phase 2b's ideation was held on 2026-12-01 and 2026-12-02. Phase 2c starts with one. No other phase does.
+Ideation is an interview of the owner that settles a phase's open design questions before anything is planned or built. A phase that needs it says "Starts with ideation" and lists the questions it must settle, and its plan is written only once they are answered. Phase 2b's ideation was held on 2026-12-01 and 2026-12-02. Phase 2c started with one, and Phase 4a starts with one. No other phase does.
 
 Phases 0 to 2 are described as they were built, in the terms of revision 5: record-persons, claims and promote are what Phase 2b removes.
 
@@ -172,7 +172,7 @@ Its ideation went further than the questions it began with: it removed the claim
 - A fact holds only the people it is about (decision 12). Remove the roles godparent, officiant and witness, and the principal flag.
 - Remove source templates and their validated fields. A source and a citation each get one free-text notes box (decisions 2 and 3).
 - Add the fact types marital status, with its fixed values, occupation, death and burial. Mark every fact type as an event or a state (decision 11).
-- Give the source bundle tool its new shape (decision 41), with the agent's default for an entry's people (decision 57) in its description. Remove the promote tool. Loading a bundle twice still creates no new rows (decision 44).
+- Give the source bundle tool its new shape (decision 41), with the agent's default for an entry's people (decision 57) in its description. Remove the promote tool. Sending a bundle twice still creates no new rows (decision 44).
 - Update the person and citation pages, in their plain form. A person's page shows each fact and relationship with the entries it cites and their quoted words, and lists the entries that name the person. A citation's page shows its names with their links, its notes, and the facts and relationships that cite it.
 - Load the two test entries again under the new rules:
   - The ages in the marriage entry become citations on the groom's and the bride's birth facts (decision 55).
@@ -240,20 +240,33 @@ Estimated in revision 5, for an evidence view with promote. Not re-estimated.
 
 ### Phase 4a: Tools for loading and undoing (not yet estimated)
 
-Until revision 7 this was Phase 3, "Load real research", and counted the load itself as its work. The load is the owner's, done alongside development, so the phase keeps only the tools that serve it: two more for the agent, and the means to undo a bad load and to fold duplicate people together. It comes before Phase 4b, which puts revert and merge in the UI.
+Until revision 7 this was Phase 3, "Load real research", and counted loading the research as its work. Loading is the owner's, done alongside development, so the phase keeps only the tools that serve it: two more for the agent, and the means to revert a bad batch and to fold duplicate people together. Merge was planned for the command line, as a stopgap while research was to be loaded before any editing screen existed. Editing now comes first, so merge and revert are built in the browser from the start.
 
 - Walk ancestors and descendants, general batch write.
-- Merge from the command line, batch revert.
+- Merge in the browser (decision 36): from a person's page, merge that person into another.
+- Batch revert in the browser (decision 35): a page that lists a tree's batches, newest first, with what each wrote and an action to revert it. Reverting a merge's batch is the unmerge (decision 37).
 
-Done when: reverting a deliberately bad batch leaves live rows equal to the prior state, ignoring version and audit columns; and a merge has been reverted.
+Starts with ideation, on at least the questions listed below. Decisions 35 and 37 define revert only in outline, and the items above and the done-when below stand until the ideation rewrites them.
+
+Questions for the ideation:
+
+- Should loading one entry be undoable as one thing? It takes several batches (a person or place created first, then the bundle), and nothing stored ties them together, so reverting the bundle's batch leaves those people and places behind.
+- A batch cannot be reverted once a later one changes its rows or points at what it created (decision 35), so in practice batches are reverted newest first. Is that enough, and what does a refusal tell the user about what is in the way?
+- Does reverting a create soft-delete the row or remove it?
+- After a revert, what does loading the entry again do: bring the reverted rows back, or write new ones? A replay with the same idempotency key writes nothing, since the stored response is returned (decision 33).
+- Does a revert remove media the batch attached?
+- Can a revert itself be reverted?
+- Where is a revert started from: the batches page above, the page of the entry, or both?
+
+Done when: reverting a deliberately bad batch from the batches page leaves live rows equal to the prior state, ignoring version and audit columns; and a merge made from a person's page has been reverted there.
 
 ### Phase 4b: Quick add and history (4 to 6 weeks)
 
 - From a person's page, add a fact and cite an entry, an existing one or a new one, in one step. This was simple mode, which is no longer a separate mode: citing an entry is how every fact is sourced.
 - Family view.
-- Audit history per record, with batch revert and merge in the UI.
+- Audit history per record, each change leading to its batch on the batches page of Phase 4a.
 
-Done when: you can add a cited fact in one step from a person's page, and revert a batch from the history screen.
+Done when: you can add a cited fact in one step from a person's page, and a record's history shows each change to it and leads to the batch that made it.
 
 Estimated in revision 5. Not re-estimated.
 

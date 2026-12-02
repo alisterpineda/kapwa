@@ -145,6 +145,18 @@ The lists are defined in code in `Vocabulary` (`src/Kapwa.Core/Vocabulary.cs`), 
 | `place` | Search for places by name. |
 | `source` | Search for sources by title. |
 
+## Words for loading
+
+These are working words, not stored terms. The documents use each in one sense only.
+
+| Word | Meaning |
+|---|---|
+| Entry | One record in a register, such as a baptism or a marriage. |
+| Bundle | What is sent for one entry in a single `add_source_bundle` call: the source, the citation, its names, and the facts and relationships it states. |
+| Batch | One write the server applies in a single transaction, all or nothing. Its rows share a batch ID in the audit table. It is the only unit the server records, shows or reverts. |
+| To load an entry | To make the calls that put one entry into a tree. This is a verb only: there is no "a load". Loading one entry usually takes several batches: one for each person or place created first, then one for the bundle. Nothing stored ties those batches together. |
+| Loader | Whoever loads an entry, a person or an agent. |
+
 ## Loading rules
 
 The server stores what it is given and computes none of the following. They are the rules for whoever loads an entry, whether a person or an agent.
@@ -153,7 +165,7 @@ The server stores what it is given and computes none of the following. They are 
 2. A stated age backs a birth year. An age is never stored as a fact or a value. The loader subtracts it from the entry's year and cites the entry on the person's birth fact, quoting the age. When the person has no birth fact, the loader writes one dated "about" that year. When the person already has one whose date does not disagree, the citation is added to it and its date is left alone.
 3. A state (legitimacy, residence, marital status or occupation) is dated with the entry's date, unless the entry gives its own. The date means "stated on", not "began on". The same value stated on a different date is a new fact.
 4. Every name goes on the entry's list. The people the facts and relationships are about are linked to a person, and the person is created if missing. Other names are linked only when a clear match is already in the tree. When the loader cannot tell whether a name is someone already in the tree, it leaves the name unlinked, writes no facts or relationships for that person, and says so in the citation's notes.
-5. When an entry states something the tree already holds, the load cites the existing row and creates nothing. For a fact, the loader points at it with `factId`, or with `sameAs` for a fact earlier in the same bundle; this is done for an event whose date and place do not disagree, and a pointed-at fact only has its blanks filled. For a relationship, the server reuses one of the same kind between the same two people on its own. One entry can cite the same fact twice, with different quoted words.
+5. When an entry states something the tree already holds, the loader cites the existing row and creates nothing. For a fact, the loader points at it with `factId`, or with `sameAs` for a fact earlier in the same bundle; this is done for an event whose date and place do not disagree, and a pointed-at fact only has its blanks filled. For a relationship, the server reuses one of the same kind between the same two people on its own. One entry can cite the same fact twice, with different quoted words.
 
 ## Example: Maribojoc baptism entry 461, 1917
 
@@ -174,7 +186,7 @@ The entry lists twelve names. Each has the name as written and, where the entry 
 - Pbro. D. Silvestre Martinez, "con mi licencia bautizó solemnemente", not linked.
 - Pantaleon Descallar, "Fiscal", not linked.
 - Pedro Echavez, "Sacristán mayor de esta Parroquia", not linked.
-- Geronimo Sofranco, "Cura Párroco de Maribojoc", linked. He is found by name in the tree, since he has no FamilySearch ID, and the load links the name to that person.
+- Geronimo Sofranco, "Cura Párroco de Maribojoc", linked. He is found by name in the tree, since he has no FamilySearch ID, and the loader links the name to that person.
 
 The four names without a link are the godfather, the priest who baptised and the two officers of the church. They are on the list with their offices in the descriptions, and no fact is about them.
 

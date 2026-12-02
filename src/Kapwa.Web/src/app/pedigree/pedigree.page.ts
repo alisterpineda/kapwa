@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { PedigreeSlotView } from '../core/models';
+import { sexLabel } from '../core/labels';
 import { RecordRef } from '../core/record-ref';
 import { loadByRoute, readyValue } from '../core/route-load';
 
@@ -21,6 +22,7 @@ const boxCount = 2 ** generations - 1;
   templateUrl: './pedigree.page.html',
 })
 export class PedigreePage {
+  protected readonly sexLabel = sexLabel;
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly params = toSignal(inject(ActivatedRoute).paramMap);

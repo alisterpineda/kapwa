@@ -9,7 +9,7 @@ import { pendingRequest } from '../testing/http';
 
 const url = '/api/trees/t1/citations/cit1';
 
-const named = (personId: string, name: string) => ({ personId, untrusted: { nameAsWritten: name } });
+const named = (personId: string, name: string) => ({ personId, sex: 'male', untrusted: { nameAsWritten: name } });
 
 function entryName(id: string, nameAsWritten: string | null, description: string | null, person: EntryNameView['person']): EntryNameView {
   return { id, position: 0, untrusted: { nameAsWritten, description }, person };
@@ -84,7 +84,7 @@ describe('CitationPage', () => {
     const el = await open(
       citation({
         names: [
-          entryName('n1', 'Juan Krus', 'niño', { personId: 'p1', untrusted: { nameAsWritten: 'Juan Cruz' } }),
+          entryName('n1', 'Juan Krus', 'niño', { personId: 'p1', sex: 'male', untrusted: { nameAsWritten: 'Juan Cruz' } }),
           entryName('n2', 'Pedro Echavez', 'padrino', null),
           entryName('n3', null, null, null),
         ],
@@ -126,7 +126,7 @@ describe('CitationPage', () => {
       }),
     );
     expect(hrefs(el.querySelector('#link-l1')!)).toEqual(['/trees/t1/persons/p1#fact-f1']);
-    expect(text(el, '#link-l1')).toContain('baptism');
+    expect(text(el, '#link-l1')).toContain('Baptism');
     expect(text(el, '#link-l1')).toContain('"bautizó"');
     expect(hrefs(el.querySelector('#link-l2')!)).toEqual([
       '/trees/t1/persons/p2#relationship-r1',
@@ -137,6 +137,36 @@ describe('CitationPage', () => {
     expect(text(el, '#link-l3')).toContain('cites a deleted fact');
     expect(el.querySelector('#link-l3 a')).toBeNull();
     expect(text(el, '#link-l4')).toContain('cites a deleted relationship');
+  });
+
+  it('says who is whose parent and names facts in plain words', async () => {
+    const person = (id: string, name: string, sex: string | null) => ({ personId: id, sex, untrusted: { nameAsWritten: name } });
+    const el = await open(
+      citation({
+        cites: [
+          cite('l1', 'relationship', 'r1', { conclusionType: 'parent_child', persons: [person('p2', 'Agustin Alagon', 'male'), person('p1', 'Antonio Alagon', 'male')] }),
+          cite('l2', 'relationship', 'r2', { conclusionType: 'parent_child', persons: [person('p3', 'Eleuterio Alagon', 'unknown'), person('p1', 'Antonio Alagon', 'male')] }),
+          cite('l3', 'relationship', 'r3', { conclusionType: 'couple', persons: [person('p1', 'Antonio Alagon', 'male'), person('p4', 'Aleja Ramasola', 'female')] }),
+          cite('l4', 'fact', 'f1', { conclusionType: 'marital_status', persons: [person('p1', 'Antonio Alagon', 'male')] }),
+          cite('l5', 'relationship', 'r4', { conclusionType: 'parent_child', persons: [person('p5', 'Tomasa Molina', 'female'), person('p1', 'Antonio Alagon', 'male')] }),
+        ],
+      }),
+    );
+    const squash = (selector: string) => text(el, selector).replace(/\s+/g, ' ').trim();
+    expect(squash('#link-l1')).toContain('Agustin Alagon, father of Antonio Alagon');
+    expect(squash('#link-l2')).toContain('Eleuterio Alagon, parent of Antonio Alagon');
+    expect(squash('#link-l5')).toContain('Tomasa Molina, mother of Antonio Alagon');
+    expect(squash('#link-l3')).toContain('Antonio Alagon and Aleja Ramasola, spouses');
+    expect(squash('#link-l4')).toContain('Marital status:');
+    expect(hrefs(el.querySelector('#link-l1')!)).toEqual([
+      '/trees/t1/persons/p2#relationship-r1',
+      '/trees/t1/persons/p1#relationship-r1',
+    ]);
+    const clone = el.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll('app-record-ref').forEach((r) => r.remove());
+    const rest = clone.textContent ?? '';
+    expect(rest).not.toContain('parent_child');
+    expect(rest).not.toMatch(/[a-z]_[a-z]/);
   });
 
   it('shows the locator fields that have a value', async () => {

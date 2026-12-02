@@ -40,7 +40,7 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
         kind: 'event',
         untrusted: { value: null, dateAsWritten: '3 Mar 1917', placeAsWritten: 'Manila' },
         participants: [
-          { personId: 'p9', role: 'child', untrusted: { roleAsWritten: 'padrino', nameAsWritten: 'Pedro' } },
+          { personId: 'p1', role: 'child', untrusted: { roleAsWritten: 'bautizado', nameAsWritten: 'Juan Cruz' } },
         ],
         order: 0,
         unsourced: false,
@@ -64,10 +64,10 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
       {
         id: 'r1',
         kind: 'parent_child',
-        relationshipType: 'biological',
-        status: null,
+        relationshipType: 'birth',
+        status: 'proven',
         role: 'parent',
-        otherPerson: { personId: 'p2', untrusted: { nameAsWritten: 'Luis Cruz' } },
+        otherPerson: { personId: 'p2', sex: 'male', untrusted: { nameAsWritten: 'Luis Cruz' } },
         order: 0,
         unsourced: false,
         citations: [link('l3', 'cit2')],
@@ -88,6 +88,58 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
         untrusted: { nameAsWritten: 'Juan Cruz Sr', description: null, sourceTitle: 'Libro cit3' },
       },
     ],
+    ...overrides,
+  };
+}
+
+function fact(
+  id: string,
+  type: string,
+  kind: 'event' | 'state',
+  overrides: Partial<PersonView['facts'][number]> & {
+    value?: string | null;
+    dateAsWritten?: string | null;
+    placeAsWritten?: string | null;
+  } = {},
+): PersonView['facts'][number] {
+  const { value = null, dateAsWritten = null, placeAsWritten = null, ...rest } = overrides;
+  return {
+    id,
+    type,
+    kind,
+    untrusted: { value, dateAsWritten, placeAsWritten },
+    participants: [],
+    order: 0,
+    unsourced: true,
+    citations: [],
+    ...rest,
+  };
+}
+
+function dated(normalized: string, sortDate: string): PersonView['facts'][number]['date'] {
+  return { normalized, sortDate, qualifier: 'exact', calendar: 'gregorian' };
+}
+
+function participant(personId: string, role: string, name: string): PersonView['facts'][number]['participants'][number] {
+  return { personId, role, untrusted: { roleAsWritten: null, nameAsWritten: name } };
+}
+
+function relationship(
+  id: string,
+  role: string,
+  other: { id: string; name: string; sex: string | null },
+  overrides: Partial<PersonView['relationships'][number]> = {},
+): PersonView['relationships'][number] {
+  return {
+    id,
+    kind: role === 'spouse' ? 'couple' : 'parent_child',
+    relationshipType: role === 'spouse' ? 'marriage' : 'birth',
+    status: 'proven',
+    role,
+    otherPerson: { personId: other.id, sex: other.sex, untrusted: { nameAsWritten: other.name } },
+    order: 0,
+    unsourced: false,
+    citations: [],
     ...overrides,
   };
 }
@@ -139,6 +191,44 @@ describe('PersonPage', () => {
     expect(unsourced.querySelector('ul.citations')).toBeNull();
   });
 
+  it('shows no stored term outside the record references', async () => {
+    const base = person();
+    const el = await open(
+      person({
+        sex: 'male',
+        livingStatus: 'unknown',
+        names: [
+          {
+            ...base.names[0],
+            parts: [
+              { type: 'given', untrusted: { value: 'Juan' } },
+              { type: 'paternal_surname', untrusted: { value: 'Cruz' } },
+            ],
+          },
+        ],
+        facts: [
+          fact('f8', 'marital_status', 'state', { value: 'single', dateAsWritten: '1914' }),
+          fact('f9', 'baptism', 'event'),
+        ],
+        relationships: [relationship('r9', 'child', { id: 'p2', name: 'Luis Cruz', sex: 'male' }, { kind: 'parent_child' })],
+        externalIds: [{ system: 'familysearch', untrusted: { value: 'ABCD-123' } }],
+      }),
+    );
+    const copy = el.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll('app-record-ref').forEach((ref) => ref.remove());
+    const text = copy.textContent ?? '';
+    expect(text).not.toMatch(/[a-z]_[a-z]/);
+    expect(text).not.toContain('male,');
+    expect(text).not.toContain('familysearch');
+    expect(text).toContain('Male · Living status unknown');
+    expect(text).toContain('Given name: Juan');
+    expect(text).toContain('Paternal surname: Cruz');
+    expect(text).toContain('FamilySearch: ABCD-123');
+    expect(text).toContain('Preferred');
+    expect(el.querySelector('app-record-ref')!.textContent).toContain('person ');
+    expect(el.textContent).toContain('person_name n1');
+  });
+
   it('lists the entries that name the person', async () => {
     const el = await open(person());
     const named = el.querySelector('.named-in')!;
@@ -172,9 +262,12 @@ describe('PersonPage', () => {
     expect(el.textContent).toContain('No such person.');
   });
 
-  it('links participants and the other person to their person pages', async () => {
-    const el = await open(person());
-    expect(hrefs(el.querySelector('#fact-f1')!)).toContain('/trees/t1/persons/p9');
+  it('links the spouse of a marriage fact and the other person of a relationship', async () => {
+    const marriage = fact('f8', 'marriage', 'event', {
+      participants: [participant('p1', 'spouse', 'Juan Cruz'), participant('p7', 'spouse', 'Aleja Ramasola')],
+    });
+    const el = await open(person({ facts: [marriage] }));
+    expect(hrefs(el.querySelector('#fact-f8')!)).toContain('/trees/t1/persons/p7');
     expect(hrefs(el.querySelector('#relationship-r1')!)).toContain('/trees/t1/persons/p2');
   });
 
@@ -188,5 +281,175 @@ describe('PersonPage', () => {
     await harness.fixture.whenStable();
     harness.detectChanges();
     expect((harness.routeNativeElement as HTMLElement).textContent).toContain('Juan Cruz');
+  });
+
+  it('says who is the father, the mother, the wife and the child', async () => {
+    const el = await open(
+      person({
+        relationships: [
+          relationship('r1', 'child', { id: 'p2', name: 'Agustin Alagon', sex: 'male' }),
+          relationship('r2', 'child', { id: 'p3', name: 'Tomasa Molina', sex: 'female' }, { relationshipType: 'adopted', status: 'challenged' }),
+          relationship('r3', 'spouse', { id: 'p4', name: 'Aleja Ramasola', sex: 'female' }),
+          relationship('r4', 'parent', { id: 'p5', name: 'Eleuterio Alagon', sex: 'unknown' }),
+        ],
+      }),
+    );
+    const family = el.querySelector('section.family')!;
+    const groups = Array.from(family.querySelectorAll('section'));
+    const group = (heading: string) => groups.find((g) => g.querySelector('h3')?.textContent?.trim() === heading)!;
+    const text = (e: Element) => (e.textContent ?? '').replace(/\s+/g, ' ');
+
+    expect(text(group('Parents'))).toContain('Father: Agustin Alagon');
+    expect(text(group('Parents'))).toContain('Mother: Tomasa Molina (adopted)');
+    expect(text(group('Parents'))).toContain('Challenged');
+    expect(text(group('Spouses'))).toContain('Wife: Aleja Ramasola');
+    expect(text(group('Children'))).toContain('Child: Eleuterio Alagon');
+    const agustin = text(el.querySelector('#relationship-r1')!);
+    expect(agustin).not.toContain('(birth)');
+    expect(agustin).not.toContain('Proven');
+    const page = text(el);
+    expect(page).not.toContain('child:');
+    expect(page).not.toContain('parent:');
+    expect(page).not.toContain('parent_child');
+  });
+
+  it('leaves out a group that has no rows', async () => {
+    const el = await open(person({ relationships: [] }));
+    expect(Array.from(el.querySelectorAll('section.family h3'))).toEqual([]);
+  });
+
+  it('words a state as of its date and an event by its date', async () => {
+    const facts = [
+      fact('s1', 'marital_status', 'state', { value: 'single', date: dated('1914-11-17', '1914-11-17') }),
+      fact('s2', 'residence', 'state', { placeAsWritten: 'Maribojoc', date: dated('1914-11-17', '1914-11-17') }),
+      fact('s3', 'occupation', 'state', { value: 'Fiscal', placeAsWritten: 'Jandig', date: dated('1914', '1914-01-01') }),
+      fact('e1', 'death', 'event', { value: 'fiebre', date: dated('abt 1950', '1950-01-01') }),
+      fact('e2', 'baptism', 'event', { date: dated('1917-10-14', '1917-10-14') }),
+      fact('e3', 'birth', 'event', { dateAsWritten: 'hacia 1891' }),
+    ];
+    const el = await open(person({ facts }));
+    const text = (id: string) => (el.querySelector(`#fact-${id}`)!.textContent ?? '').replace(/\s+/g, ' ');
+
+    expect(text('s1')).toContain('Marital status: Single, as of 17 November 1914');
+    expect(text('s2')).toContain('Residence: Maribojoc, as of 17 November 1914');
+    expect(text('s3')).toContain('Occupation: Fiscal, Jandig, as of 1914');
+    expect(text('e1')).toContain('Death: about 1950, fiebre');
+    expect(text('e1')).not.toContain('as of');
+    expect(text('e2')).toContain('Baptism: 14 October 1917');
+    expect(text('e3')).toContain('Birth: hacia 1891');
+
+    const events = Array.from(el.querySelectorAll('.events article')).map((a) => a.id);
+    expect(events).toEqual(['fact-e2', 'fact-e1', 'fact-e3']);
+
+    const page = el.textContent ?? '';
+    expect(page).not.toContain('marital_status');
+    expect(page).not.toContain('subject');
+  });
+
+  it('says who a marriage was with', async () => {
+    const marriage = fact('f8', 'marriage', 'event', {
+      participants: [participant('p1', 'spouse', 'Juan Cruz'), participant('p7', 'spouse', 'Aleja Ramasola')],
+    });
+    const el = await open(person({ facts: [marriage] }));
+    const row = el.querySelector('#fact-f8')!;
+    expect((row.textContent ?? '').replace(/\s+/g, ' ')).toContain('with Aleja Ramasola');
+    expect(hrefs(row)).toContain('/trees/t1/persons/p7');
+    expect(hrefs(row)).not.toContain('/trees/t1/persons/p1');
+  });
+
+  it('keeps the role the record writes for the viewed person, in quotes', async () => {
+    const el = await open(person());
+    expect(el.querySelector('#fact-f1')!.textContent).toContain('"bautizado"');
+  });
+
+  it('keeps two places of one name on separate lines', async () => {
+    const place = (id: string) => ({ id, untrusted: { name: 'San Isidro' } }) as NonNullable<PersonView['facts'][number]['place']>;
+    const facts = [
+      fact('h1', 'residence', 'state', { place: place('pl1'), date: dated('1914', '1914-01-01') }),
+      fact('h2', 'residence', 'state', { place: place('pl2'), date: dated('1920', '1920-01-01') }),
+      fact('h3', 'residence', 'state', { place: place('pl1'), date: dated('1922', '1922-01-01') }),
+    ];
+    const el = await open(person({ facts }));
+    const text = (e: Element) => (e.textContent ?? '').replace(/\s+/g, ' ');
+
+    const other = el.querySelector('#fact-h2')!;
+    expect(other.closest('article')).toBe(other);
+    expect(text(other)).toContain('Residence: San Isidro, as of 1920');
+    const folded = el.querySelector('#fact-h1')!.closest('article')!;
+    expect(folded.querySelector('#fact-h3')).not.toBeNull();
+    expect(folded.contains(other)).toBe(false);
+    expect(text(folded)).toContain('1922');
+    expect(text(folded)).not.toContain('1920');
+  });
+
+  it('folds a repeated state into one line with a date per entry', async () => {
+    const facts = [
+      fact('f5', 'occupation', 'state', {
+        value: 'cura parroco',
+        date: dated('1917', '1917-01-01'),
+        unsourced: false,
+        citations: [link('l8', 'cit2')],
+      }),
+      fact('f4', 'occupation', 'state', {
+        value: 'Cura Párroco',
+        date: dated('1914', '1914-01-01'),
+        unsourced: false,
+        citations: [link('l7', 'cit1')],
+      }),
+      fact('f6', 'occupation', 'state', { value: 'Fiscal', date: dated('1914', '1914-01-01') }),
+      fact('f7', 'occupation', 'state', { value: 'Cura Párroco', date: dated('1920', '1920-01-01') }),
+    ];
+    const el = await open(person({ facts }));
+    const text = (e: Element) => (e.textContent ?? '').replace(/\s+/g, ' ');
+    const rows = Array.from(el.querySelectorAll('.states article')).filter((a) =>
+      text(a).includes('Occupation: Cura Párroco, as of 1914, 1917, 1920'),
+    );
+    expect(rows.length).toBe(1);
+    const row = rows[0];
+
+    expect(text(el)).not.toContain('cura parroco');
+    const links = hrefs(row);
+    expect(links).toEqual(['/trees/t1/citations/cit1#link-l7', '/trees/t1/citations/cit2#link-l8']);
+    const last = row.querySelector('#fact-f7')!;
+    expect(last.querySelector('a')).toBeNull();
+    expect(text(last)).toContain('1920');
+    expect(text(last)).toContain('unsourced');
+    expect(row.querySelector('#fact-f4')).not.toBeNull();
+    expect(row.querySelector('#fact-f5')).not.toBeNull();
+    expect(row.querySelector('ul.citations')).toBeNull();
+    expect(text(row)).toContain('fact f4');
+    expect(text(row)).toContain('fact f5');
+    expect(text(row)).toContain('fact f7');
+    expect(text(row).indexOf('fact f4')).toBeLessThan(text(row).indexOf('fact f5'));
+    expect(text(row).indexOf('fact f5')).toBeLessThan(text(row).indexOf('fact f7'));
+
+    const fiscal = el.querySelector('#fact-f6')!;
+    expect(fiscal.closest('article')).toBe(fiscal);
+    expect(row.contains(fiscal)).toBe(false);
+    expect(text(fiscal)).toContain('Occupation: Fiscal, as of 1914');
+  });
+
+  it('links the date of a state that stands alone to its entry and never folds an undated state', async () => {
+    const facts = [
+      fact('a1', 'residence', 'state', {
+        placeAsWritten: 'Maribojoc',
+        date: dated('1914', '1914-01-01'),
+        unsourced: false,
+        citations: [link('l1', 'cit1')],
+      }),
+      fact('a2', 'residence', 'state', { placeAsWritten: 'Maribojoc' }),
+      fact('a3', 'residence', 'state', { placeAsWritten: 'Maribojoc' }),
+      fact('a4', 'burial', 'state', { value: 'x', date: dated('1920', '1920-01-01') }),
+    ];
+    const el = await open(person({ facts }));
+    const alone = el.querySelector('#fact-a1')!;
+    expect(hrefs(alone)).toContain('/trees/t1/citations/cit1#link-l1');
+    expect(alone.textContent).toContain('as of 1914');
+    expect(el.querySelector('#fact-a2')!.textContent).not.toContain('as of');
+    expect(el.querySelector('#fact-a3')!.textContent).not.toContain('as of');
+    expect(el.querySelector('#fact-a4')!.textContent).toContain('unsourced');
+    expect(el.querySelector('#fact-a4')!.textContent?.match(/unsourced/g)?.length).toBe(1);
+    const order = Array.from(el.querySelectorAll('.states article')).map((a) => a.id);
+    expect(order).toEqual(['fact-a4', 'fact-a1', 'fact-a2', 'fact-a3']);
   });
 });

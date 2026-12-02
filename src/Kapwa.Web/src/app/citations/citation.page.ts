@@ -1,14 +1,16 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { CitationView } from '../core/models';
+import { kinWord, label } from '../core/labels';
 import { RecordRef } from '../core/record-ref';
 import { ImageViewer } from './image-viewer';
 import { loadByRoute, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 
 @Component({
-  imports: [RouterLink, ImageViewer, RecordRef],
+  imports: [NgTemplateOutlet, RouterLink, ImageViewer, RecordRef],
   templateUrl: './citation.page.html',
 })
 export class CitationPage {
@@ -23,6 +25,13 @@ export class CitationPage {
 
   constructor() {
     scrollToFragmentWhenReady(this.state);
+  }
+
+  protected readonly plain = label;
+
+  /** The word for a parent, in lower case, by the parent's sex. */
+  protected parentWord(sex: string | null): string {
+    return kinWord('parent', sex).toLowerCase();
   }
 
   /** The locator fields that have a value, as label and text. */

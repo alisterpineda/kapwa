@@ -7,7 +7,7 @@
     @if (readyPerson(); as person) {
       <h1>{{ person.names[0]?.untrusted?.nameAsWritten ?? 'Unnamed person' }}</h1>
       <p><app-record-ref recordType="person" [recordId]="person.id" /></p>
-      <p class="muted">{{ person.sex }}, {{ person.livingStatus }}</p>
+      <p class="muted">{{ sexLabel(person.sex) }} · {{ livingLabel(person.livingStatus) }}</p>
       <p><a [routerLink]="['/trees', treeId(), 'persons', person.id, 'pedigree']">Pedigree</a></p>
 
       <section>
@@ -18,11 +18,11 @@
               {{ name.untrusted.nameAsWritten }}
               <app-record-ref recordType="person_name" [recordId]="name.id" />
               @if (first) {
-                <span class="badge">preferred</span>
+                <span class="badge">Preferred</span>
               }
               @if (name.parts.length > 0) {
                 <span class="muted">
-                  (@for (part of name.parts; track $index; let last = $last) {{{ part.type }}: {{ part.untrusted.value }}{{ last ? '' : ', ' }}})
+                  (@for (part of name.parts; track $index; let last = $last) {{{ label(part.type) }}: {{ part.untrusted.value }}{{ last ? '' : ', ' }}})
                 </span>
               }
             </li>
@@ -32,52 +32,69 @@
 
       <section>
         <h2>Facts</h2>
-        @for (fact of person.facts; track fact.id) {
-          <article [id]="'fact-' + fact.id">
-            <h3>{{ fact.type }}</h3>
-            <app-record-ref recordType="fact" [recordId]="fact.id" />
-            @if (factDate(fact); as date) {
-              <div>Date: {{ date }}</div>
-            }
-            @if (factPlace(fact); as place) {
-              <div>Place: {{ place }}</div>
-            }
-            @if (fact.untrusted.value) {
-              <div>Value: {{ fact.untrusted.value }}</div>
-            }
-            @if (fact.participants.length > 0) {
-              <ul>
-                @for (p of fact.participants; track $index) {
-                  <li>
-                    <a [routerLink]="['/trees', treeId(), 'persons', p.personId]">{{ p.untrusted.nameAsWritten ?? p.personId }}</a>
-                    {{ p.role }}@if (p.untrusted.roleAsWritten) { ("{{ p.untrusted.roleAsWritten }}")}
-                  </li>
+        <div class="events">
+          @for (fact of events(person); track fact.id) {
+            <article [id]="'fact-' + fact.id">
+              <div>
+                {{ eventLine(fact) }}
+                @for (other of otherParticipants(fact, person.id); track other.personId; let first = $first) {
+                  {{ first ? ' with ' : ' and ' }}<a [routerLink]="['/trees', treeId(), 'persons', other.personId]">{{ other.untrusted.nameAsWritten ?? other.personId }}</a>
                 }
-              </ul>
-            }
-            @if (fact.unsourced) {
-              <span class="badge unsourced">unsourced</span>
-            }
-            <app-citation-list [treeId]="treeId()" [citations]="fact.citations" />
-          </article>
-        }
+                @if (ownRole(fact, person.id); as role) {
+                  <span class="written-role">"{{ role }}"</span>
+                }
+              </div>
+              <app-record-ref recordType="fact" [recordId]="fact.id" />
+              @if (fact.unsourced) {
+                <span class="badge unsourced">unsourced</span>
+              }
+              <app-citation-list [treeId]="treeId()" [citations]="fact.citations" />
+            </article>
+          }
+        </div>
+        <div class="states">
+          @for (row of stateRows(person); track row.facts[0].id) {
+            <article [id]="row.folded ? null : 'fact-' + row.facts[0].id">
+              <div>{{ stateHead(row) + (row.dated ? ', as of ' : '') }}@if (row.dated) {@for (fact of row.facts; track fact.id; let last = $last) {<span [id]="row.folded ? 'fact-' + fact.id : null">@if (fact.citations[0]; as first) {<a [routerLink]="['/trees', treeId(), 'citations', first.citationId]" [fragment]="'link-' + first.citationLinkId">{{ factDate(fact) }}</a>} @else {{{ factDate(fact) }}@if (row.folded) { <span class="badge unsourced">unsourced</span>}}</span>{{ last ? '' : ', ' }}}}</div>
+              @for (fact of row.facts; track fact.id) {
+                <app-record-ref recordType="fact" [recordId]="fact.id" />
+              }
+              @if (!row.folded) {
+                @if (row.facts[0].unsourced) {
+                  <span class="badge unsourced">unsourced</span>
+                }
+                <app-citation-list [treeId]="treeId()" [citations]="row.facts[0].citations" />
+              }
+            </article>
+          }
+        </div>
       </section>
 
-      <section>
-        <h2>Relationships</h2>
-        @for (rel of person.relationships; track rel.id) {
-          <article [id]="'relationship-' + rel.id">
-            <div>
-              {{ rel.role }}:
-              <a [routerLink]="['/trees', treeId(), 'persons', rel.otherPerson.personId]">{{ rel.otherPerson.untrusted.nameAsWritten ?? rel.otherPerson.personId }}</a>
-            </div>
-            <app-record-ref recordType="relationship" [recordId]="rel.id" />
-            <div class="muted">{{ rel.relationshipType }}@if (rel.status) {, {{ rel.status }}}</div>
-            @if (rel.unsourced) {
-              <span class="badge unsourced">unsourced</span>
+      <section class="family">
+        <h2>Family</h2>
+        @for (group of familyGroups(person); track group.heading) {
+          <section>
+            <h3>{{ group.heading }}</h3>
+            @for (rel of group.rows; track rel.id) {
+              <article [id]="'relationship-' + rel.id">
+                <div>
+                  {{ kinWord(group.otherRole, rel.otherPerson.sex) }}:
+                  <a [routerLink]="['/trees', treeId(), 'persons', rel.otherPerson.personId]">{{ rel.otherPerson.untrusted.nameAsWritten ?? rel.otherPerson.personId }}</a>
+                  @if (relationshipType(rel); as type) {
+                    {{ ' (' + type + ')' }}
+                  }
+                  @if (rel.status === 'challenged' || rel.status === 'disproven') {
+                    {{ ' ' }}<span class="badge">{{ label(rel.status) }}</span>
+                  }
+                </div>
+                <app-record-ref recordType="relationship" [recordId]="rel.id" />
+                @if (rel.unsourced) {
+                  <span class="badge unsourced">unsourced</span>
+                }
+                <app-citation-list [treeId]="treeId()" [citations]="rel.citations" />
+              </article>
             }
-            <app-citation-list [treeId]="treeId()" [citations]="rel.citations" />
-          </article>
+          </section>
         }
       </section>
 
@@ -104,7 +121,7 @@
         <h2>External IDs</h2>
         <ul>
           @for (id of person.externalIds; track $index) {
-            <li>{{ id.system }}: {{ id.untrusted.value }}</li>
+            <li>{{ label(id.system) }}: {{ id.untrusted.value }}</li>
           }
         </ul>
       </section>

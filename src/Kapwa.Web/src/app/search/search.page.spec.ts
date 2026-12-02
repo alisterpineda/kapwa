@@ -60,7 +60,7 @@ describe('SearchPage', () => {
       '/trees/t1/persons/p2',
     ]);
     expect(links[0].textContent).toContain('Juan Alagon');
-    expect(page.textContent).toContain('female');
+    expect(page.textContent).toContain('Female');
   });
 
   it('puts the submitted text in the URL', async () => {

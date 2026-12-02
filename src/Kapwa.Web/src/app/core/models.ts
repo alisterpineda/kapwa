@@ -30,6 +30,12 @@ export interface NamePartView {
   untrusted: { value: string };
 }
 
+export interface RelatedPersonView {
+  personId: string;
+  sex: string | null;
+  untrusted: UntrustedName;
+}
+
 export interface UntrustedName {
   nameAsWritten: string | null;
 }
@@ -87,7 +93,7 @@ export interface RelationshipView {
   relationshipType: string;
   status: string | null;
   role: string;
-  otherPerson: { personId: string; untrusted: UntrustedName };
+  otherPerson: RelatedPersonView;
   order: number;
   unsourced: boolean;
   citations: CitationLinkView[];
@@ -118,7 +124,7 @@ export interface EntryNameView {
   id: string;
   position: number;
   untrusted: { nameAsWritten: string | null; description: string | null };
-  person: { personId: string; untrusted: UntrustedName } | null;
+  person: RelatedPersonView | null;
 }
 
 export interface CitedConclusionView {
@@ -128,7 +134,7 @@ export interface CitedConclusionView {
   targetId: string;
   conclusionType: string | null;
   targetDeleted: boolean;
-  persons: { personId: string; untrusted: UntrustedName }[];
+  persons: RelatedPersonView[];
   untrusted: { quote: string | null; note: string | null; sourceTitle: string | null };
 }
 

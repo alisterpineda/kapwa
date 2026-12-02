@@ -65,6 +65,13 @@ describe('PedigreePage', () => {
     });
   });
 
+  it("shows each ancestor's sex in plain words", async () => {
+    const { el } = await open();
+    const text = boxes(el)[1].textContent ?? '';
+    expect(text).toContain('Male');
+    expect(text).not.toContain('male');
+  });
+
   it('re-roots on the clicked person', async () => {
     const { harness, el } = await open();
     boxes(el)[4].querySelector('button')!.click();

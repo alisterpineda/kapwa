@@ -55,9 +55,18 @@
               @if (cite.targetDeleted) {
                 <span class="muted">cites a deleted {{ cite.targetType }}</span>
               } @else {
-                {{ cite.conclusionType }}:
-                @for (person of cite.persons; track $index; let last = $last) {
-                  <a [routerLink]="['/trees', treeId(), 'persons', person.personId]" [fragment]="cite.targetType + '-' + cite.targetId">{{ person.untrusted.nameAsWritten ?? person.personId }}</a>{{ last ? '' : ', ' }}
+                @if (cite.conclusionType === 'parent_child' && cite.persons.length === 2) {
+                  <ng-container *ngTemplateOutlet="personLink; context: { cite: cite, person: cite.persons[0] }" />, {{ parentWord(cite.persons[0].sex) }} of
+                  <ng-container *ngTemplateOutlet="personLink; context: { cite: cite, person: cite.persons[1] }" />
+                } @else if (cite.conclusionType === 'couple' && cite.persons.length === 2) {
+                  <ng-container *ngTemplateOutlet="personLink; context: { cite: cite, person: cite.persons[0] }" />
+                  and
+                  <ng-container *ngTemplateOutlet="personLink; context: { cite: cite, person: cite.persons[1] }" />, spouses
+                } @else {
+                  {{ plain(cite.conclusionType) }}:
+                  @for (person of cite.persons; track $index; let last = $last) {
+                    <ng-container *ngTemplateOutlet="personLink; context: { cite: cite, person: person }" />{{ last ? '' : ', ' }}
+                  }
                 }
                 @if (cite.untrusted.quote) {
                   <span>"{{ cite.untrusted.quote }}"</span>
@@ -78,3 +87,7 @@
     }
   }
 }
+
+<ng-template #personLink let-cite="cite" let-person="person">
+  <a [routerLink]="['/trees', treeId(), 'persons', person.personId]" [fragment]="cite.targetType + '-' + cite.targetId">{{ person.untrusted.nameAsWritten ?? person.personId }}</a>
+</ng-template>

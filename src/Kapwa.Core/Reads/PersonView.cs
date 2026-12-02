@@ -30,7 +30,7 @@ public sealed record UntrustedParticipantText(string? RoleAsWritten, string? Nam
 
 public sealed record RelationshipView(Guid Id, string Kind, string RelationshipType, string? Status, string Role, RelatedPersonView OtherPerson, int Order, bool Unsourced, IReadOnlyList<CitationLinkView> Citations);
 
-public sealed record RelatedPersonView(Guid PersonId, UntrustedName Untrusted);
+public sealed record RelatedPersonView(Guid PersonId, string? Sex, UntrustedName Untrusted);
 
 public sealed record CitationLinkView(Guid CitationLinkId, Guid CitationId, Guid SourceId, UntrustedCitationLinkText Untrusted);
 

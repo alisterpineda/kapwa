@@ -1,0 +1,83 @@
+const words: Record<string, string> = {
+  baptism: 'Baptism',
+  birth: 'Birth',
+  legitimacy: 'Legitimacy',
+  marriage: 'Marriage',
+  residence: 'Residence',
+  marital_status: 'Marital status',
+  occupation: 'Occupation',
+  death: 'Death',
+  burial: 'Burial',
+  single: 'Single',
+  married: 'Married',
+  widowed: 'Widowed',
+  separated: 'Separated',
+  divorced: 'Divorced',
+  title: 'Title',
+  given: 'Given name',
+  middle: 'Middle name',
+  surname_prefix: 'Surname prefix',
+  paternal_surname: 'Paternal surname',
+  maternal_surname: 'Maternal surname',
+  married_surname: 'Married surname',
+  suffix: 'Suffix',
+  nickname: 'Nickname',
+  adopted: 'adopted',
+  foster: 'foster',
+  step: 'step',
+  guardian: 'guardian',
+  unknown: 'unknown',
+  challenged: 'Challenged',
+  disproven: 'Disproven',
+  familysearch: 'FamilySearch',
+};
+
+// A stored term in plain words; a term with no entry shows its underscores as spaces and a capital.
+export function label(term: string | null | undefined): string {
+  if (term === null || term === undefined) {
+    return '';
+  }
+  const listed = words[term];
+  if (listed !== undefined) {
+    return listed;
+  }
+  const spaced = term.replace(/_/g, ' ');
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+export function sexLabel(sex: string | null | undefined): string {
+  switch (sex) {
+    case 'male':
+      return 'Male';
+    case 'female':
+      return 'Female';
+    case 'other':
+      return 'Other';
+    default:
+      return 'Sex unknown';
+  }
+}
+
+export function livingLabel(status: string | null | undefined): string {
+  switch (status) {
+    case 'living':
+      return 'Living';
+    case 'deceased':
+      return 'Deceased';
+    default:
+      return 'Living status unknown';
+  }
+}
+
+// The word for the other person on a line, where role is the role that person has.
+export function kinWord(role: 'parent' | 'child' | 'spouse', sex: string | null | undefined): string {
+  const gendered = sex === 'male' || sex === 'female';
+  switch (role) {
+    case 'parent':
+      return gendered ? (sex === 'male' ? 'Father' : 'Mother') : 'Parent';
+    case 'spouse':
+      return gendered ? (sex === 'male' ? 'Husband' : 'Wife') : 'Spouse';
+    case 'child':
+      return gendered ? (sex === 'male' ? 'Son' : 'Daughter') : 'Child';
+  }
+}

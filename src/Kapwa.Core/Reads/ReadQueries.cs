@@ -17,6 +17,12 @@ internal static class ReadQueries
         return names.GroupBy(n => n.PersonId).ToDictionary(g => g.Key, g => (string?)g.First().NameAsWritten);
     }
 
+    // Each readable person's sex; a person who is not readable has no entry.
+    public static async Task<Dictionary<Guid, string>> SexesAsync(KapwaDbContext db, Guid[] personIds, CancellationToken ct) =>
+        await db.Persons.AsNoTracking()
+            .Where(p => personIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, p => p.Sex, ct);
+
     public static DateView? ViewDate(IDated row) =>
         row is { Date: { } date, SortDate: { } sortDate, DateQualifier: { } qualifier }
             ? new DateView(date, sortDate, row.SortDateEnd, qualifier, row.Calendar)

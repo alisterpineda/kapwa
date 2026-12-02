@@ -1,5 +1,5 @@
 import { Component } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { RecordRef } from './record-ref';
 
 @Component({
@@ -19,6 +19,7 @@ describe('RecordRef', () => {
   });
 
   afterEach(() => {
+    window.getSelection()?.removeAllRanges();
     if (original) {
       Object.defineProperty(navigator, 'clipboard', original);
     } else {
@@ -26,21 +27,57 @@ describe('RecordRef', () => {
     }
   });
 
-  it('copies the record type and ID', async () => {
+  async function render(): Promise<{ fixture: ComponentFixture<Host>; el: HTMLElement; button: HTMLButtonElement }> {
     const fixture = TestBed.createComponent(Host);
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+    return { fixture, el, button: el.querySelector('button') as HTMLButtonElement };
+  }
 
-    expect(el.querySelector('code')!.textContent!.trim()).toBe('fact 0193-abc');
-
-    const button = el.querySelector('button') as HTMLButtonElement;
-    expect(button.textContent!.trim()).toBe('Copy');
+  async function clickCopy(): Promise<{ el: HTMLElement; button: HTMLButtonElement }> {
+    const { fixture, el, button } = await render();
     button.click();
     await fixture.whenStable();
     fixture.detectChanges();
+    return { el, button };
+  }
+
+  it('copies the record type and ID', async () => {
+    const before = await render();
+    expect(before.el.querySelector('code')!.textContent!.trim()).toBe('fact 0193-abc');
+    expect(before.button.textContent!.trim()).toBe('Copy');
+    before.el.remove();
+
+    const { button } = await clickCopy();
 
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(writeText).toHaveBeenCalledWith('fact 0193-abc');
     expect(button.textContent!.trim()).toBe('Copied');
+  });
+
+  function expectReferenceSelected(el: HTMLElement, button: HTMLButtonElement): void {
+    const selection = window.getSelection()!;
+    expect(selection.rangeCount).toBe(1);
+    expect(selection.getRangeAt(0).toString().trim()).toBe('fact 0193-abc');
+    expect(selection.anchorNode).toBe(el.querySelector('code'));
+    expect(button.textContent!.trim()).toBe('Selected');
+  }
+
+  it('selects the reference when there is no clipboard', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+
+    const { el, button } = await clickCopy();
+
+    expectReferenceSelected(el, button);
+  });
+
+  it('selects the reference when the copy is refused', async () => {
+    writeText.mockRejectedValue(new DOMException('Write permission denied.', 'NotAllowedError'));
+
+    const { el, button } = await clickCopy();
+
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expectReferenceSelected(el, button);
   });
 });

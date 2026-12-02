@@ -204,6 +204,40 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
         Assert.Equal("Tomasa Molinsa", hit.GetProperty("untrusted").GetProperty("writtenAs").GetString());
     }
 
+    [Fact]
+    public async Task A_related_person_comes_with_their_sex()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
+        await TestEntries.LoadBaptismAsync(client, treeId, ct);
+        LoadedEntry marriage = await TestEntries.LoadMarriageAsync(client, treeId, ct);
+
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+        Guid groom = marriage.Persons["groom"];
+        Guid father = marriage.Persons["groomFather"];
+        Guid mother = marriage.Persons["groomMother"];
+
+        JsonElement person = await WebTestClient.GetOkAsync(web, $"/api/trees/{treeId}/persons/{groom}", ct);
+        Dictionary<Guid, string?> parents = person.GetProperty("relationships").EnumerateArray()
+            .Where(r => r.GetProperty("kind").GetString() == "parent_child")
+            .ToDictionary(
+                r => r.GetProperty("otherPerson").GetProperty("personId").GetGuid(),
+                r => r.GetProperty("otherPerson").GetProperty("sex").GetString());
+        Assert.Equal("male", parents[father]);
+        Assert.Equal("female", parents[mother]);
+
+        JsonElement citation = await WebTestClient.GetOkAsync(web, $"/api/trees/{treeId}/citations/{marriage.CitationId}", ct);
+        JsonElement[] pair = citation.GetProperty("cites").EnumerateArray()
+            .Where(c => c.GetProperty("conclusionType").GetString() == "parent_child")
+            .Select(c => c.GetProperty("persons").EnumerateArray().ToArray())
+            .Single(p => p[0].GetProperty("personId").GetGuid() == father && p[1].GetProperty("personId").GetGuid() == groom);
+        Assert.Equal(["male", "male"], pair.Select(p => p.GetProperty("sex").GetString()).ToArray());
+    }
+
     private static void AddCitations(JsonElement items, HashSet<Guid> citations)
     {
         foreach (JsonElement item in items.EnumerateArray())

@@ -6,6 +6,7 @@ import { Subject, combineLatest, map, of, startWith, switchMap } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { loadOn } from '../core/route-load';
 import { SearchResult } from '../core/models';
+import { sexLabel } from '../core/labels';
 
 type SearchState =
   | { status: 'idle' }
@@ -38,7 +39,7 @@ type SearchState =
                 @if (hit.untrusted.writtenAs) {
                   <span class="written-as">, written "{{ hit.untrusted.writtenAs }}" in {{ hit.untrusted.writtenInSourceTitle }}</span>
                 }
-                <span class="muted">{{ hit.sex }}</span>
+                <span class="muted">{{ sexLabel(hit.sex) }}</span>
               </li>
             }
           </ul>
@@ -51,6 +52,7 @@ type SearchState =
   `,
 })
 export class SearchPage {
+  protected readonly sexLabel = sexLabel;
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);

@@ -71,7 +71,8 @@ public class CitationService(KapwaDbContext db, TreeService trees, IReadProjecti
             .Distinct()
             .ToArray();
         Dictionary<Guid, string?> entryPersonNames = await ReadQueries.FirstNamesAsync(db, namedPersonIds, ct);
-        RelatedPersonView EntryPerson(Guid personId) => new(personId, new UntrustedName(entryPersonNames.GetValueOrDefault(personId)));
+        Dictionary<Guid, string> entryPersonSexes = await ReadQueries.SexesAsync(db, namedPersonIds, ct);
+        RelatedPersonView EntryPerson(Guid personId) => new(personId, entryPersonSexes.GetValueOrDefault(personId), new UntrustedName(entryPersonNames.GetValueOrDefault(personId)));
 
         List<EntryNameView> nameViews = entryNames
             .Select(n => new EntryNameView(

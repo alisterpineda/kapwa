@@ -61,6 +61,7 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
             .ToListAsync(ct);
         Guid[] otherIds = relationships.Select(r => r.FromPersonId == personId ? r.ToPersonId : r.FromPersonId).Distinct().ToArray();
         Dictionary<Guid, string?> otherNames = await ReadQueries.FirstNamesAsync(db, otherIds, ct);
+        Dictionary<Guid, string> otherSexes = await ReadQueries.SexesAsync(db, otherIds, ct);
 
         Guid[] relationshipIds = relationships.Select(r => r.Id).ToArray();
         List<CitationLink> citationLinks = await db.CitationLinks.AsNoTracking()
@@ -121,7 +122,7 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
                     r.RelationshipType,
                     r.Status,
                     r.Kind == Vocabulary.Couple ? Vocabulary.Spouse : isParent ? Vocabulary.Parent : Vocabulary.Child,
-                    new RelatedPersonView(otherId, new UntrustedName(otherNames.GetValueOrDefault(otherId))),
+                    new RelatedPersonView(otherId, otherSexes.GetValueOrDefault(otherId), new UntrustedName(otherNames.GetValueOrDefault(otherId))),
                     r.Order,
                     IsUnsourced(r.Id),
                     CitationsOf(r.Id));

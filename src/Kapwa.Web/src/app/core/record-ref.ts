@@ -1,4 +1,4 @@
-import { Component, computed, input, OnDestroy, signal } from '@angular/core';
+import { Component, computed, ElementRef, input, OnDestroy, signal, viewChild } from '@angular/core';
 
 const copiedForMs = 2000;
 
@@ -10,8 +10,8 @@ export type RecordType = 'person' | 'person_name' | 'fact' | 'relationship' | 'c
   selector: 'app-record-ref',
   template: `
     <span class="record-ref">
-      <code>{{ text() }}</code>
-      <button type="button" (click)="copy()">{{ copied() ? 'Copied' : 'Copy' }}</button>
+      <code #reference>{{ text() }}</code>
+      <button type="button" (click)="copy()">{{ done() ?? 'Copy' }}</button>
     </span>
   `,
 })
@@ -20,14 +20,30 @@ export class RecordRef implements OnDestroy {
   readonly recordId = input.required<string>();
 
   protected readonly text = computed(() => `${this.recordType()} ${this.recordId()}`);
-  protected readonly copied = signal(false);
+  protected readonly done = signal<'Copied' | 'Selected' | null>(null);
+  private readonly reference = viewChild.required<ElementRef<HTMLElement>>('reference');
   private timer: ReturnType<typeof setTimeout> | undefined;
 
+  /** Copies the reference, or leaves it selected to copy by hand when the browser has no clipboard or refuses. */
   protected async copy(): Promise<void> {
-    await navigator.clipboard.writeText(this.text());
-    this.copied.set(true);
+    let copied = false;
+    try {
+      // The clipboard is missing outside https and localhost.
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(this.text());
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied) {
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.selectAllChildren(this.reference().nativeElement);
+    }
+    this.done.set(copied ? 'Copied' : 'Selected');
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.copied.set(false), copiedForMs);
+    this.timer = setTimeout(() => this.done.set(null), copiedForMs);
   }
 
   ngOnDestroy(): void {

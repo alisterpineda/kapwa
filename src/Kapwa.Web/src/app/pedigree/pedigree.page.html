@@ -13,7 +13,7 @@
             @if (box.slot; as slot) {
               <button type="button" (click)="reroot(slot.personId)">
                 <span class="pedigree-name">{{ slot.untrusted.nameAsWritten ?? 'Unnamed' }}</span>
-                <span class="muted">{{ slot.sex }}</span>
+                <span class="muted">{{ sexLabel(slot.sex) }}</span>
               </button>
               @if (slot.moreParents > 0) {
                 <a [routerLink]="['/trees', treeId(), 'persons', slot.personId]">+{{ slot.moreParents }} more</a>

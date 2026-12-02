@@ -129,8 +129,17 @@ export interface CitationView {
   };
   recordPersons: CitationRecordPersonView[];
   claims: CitationClaimView[];
-  media: unknown[];
+  media: MediaView[];
   externalIds: ExternalIdView[];
+}
+
+export interface MediaView {
+  mediaId: string;
+  citationId: string;
+  contentType: string;
+  byteSize: number;
+  sha256: string;
+  untrusted: { caption: string | null };
 }
 
 export interface SourceSummaryView {

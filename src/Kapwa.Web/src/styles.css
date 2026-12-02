@@ -10,3 +10,7 @@ article { margin: 0.5em 0; padding-bottom: 0.5em; border-bottom: 1px solid #ddd;
 dl.locator, dl.fields { display: grid; grid-template-columns: max-content 1fr; gap: 0.2em 1em; margin: 0.5em 0; }
 dl.locator dt, dl.fields dt { color: #666; }
 dl.locator dd, dl.fields dd { margin: 0; overflow-wrap: anywhere; }
+.image-viewer-controls { display: flex; gap: 0.5em; align-items: center; margin-bottom: 0.5em; }
+.image-viewer figure { margin: 0; }
+.image-viewer-frame { overflow: hidden; height: 70vh; border: 1px solid #ddd; background: #f4f4f4; cursor: grab; touch-action: none; display: flex; align-items: center; justify-content: center; }
+.image-viewer-frame img { max-width: 100%; max-height: 100%; user-select: none; transform-origin: center; }

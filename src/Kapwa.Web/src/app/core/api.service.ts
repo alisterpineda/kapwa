@@ -9,6 +9,11 @@ export interface TreeSummary {
   version: number;
 }
 
+/** The address an image is loaded from; the browser fetches it itself, with the session cookie. */
+export function mediaUrl(treeId: string, mediaId: string): string {
+  return `/api/trees/${treeId}/media/${mediaId}`;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private readonly http = inject(HttpClient);

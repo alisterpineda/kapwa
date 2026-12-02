@@ -65,6 +65,9 @@ public static class Vocabulary
     public const string Deceased = "deceased";
 
     public const string Proven = "proven";
+    public const string Disproven = "disproven";
+    public const string Male = "male";
+    public const string Female = "female";
 
     public const string Asserted = "asserted";
 
@@ -86,7 +89,7 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> InformationQualities { get; } = [Primary, Secondary, Undetermined];
 
-    public static IReadOnlyList<string> Sexes { get; } = ["male", "female", Unknown, "other"];
+    public static IReadOnlyList<string> Sexes { get; } = [Male, Female, Unknown, "other"];
 
     public static IReadOnlyList<string> LivingStatuses { get; } = ["living", Deceased, Unknown];
 
@@ -94,7 +97,7 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> RelationshipTypes { get; } = [Birth, "adopted", "foster", "step", "guardian", Unknown];
 
-    public static IReadOnlyList<string> RelationshipStatuses { get; } = [Proven, "challenged", "disproven"];
+    public static IReadOnlyList<string> RelationshipStatuses { get; } = [Proven, "challenged", Disproven];
 
     public static IReadOnlyList<string> Confidences { get; } = ["low", "medium", "high"];
 

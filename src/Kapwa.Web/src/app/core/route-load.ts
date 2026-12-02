@@ -1,4 +1,4 @@
-import { ElementRef, Signal, effect, inject, signal } from '@angular/core';
+import { ElementRef, Signal, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, ParamMap } from '@angular/router';
@@ -44,6 +44,14 @@ export function loadByRoute<T>(fetch: (params: ParamMap) => Observable<T>): Sign
     (error) => (error instanceof HttpErrorResponse && error.status === 404 ? { status: 'missing' } : { status: 'loading' }),
     { status: 'loading' },
   );
+}
+
+/** The loaded record, or null while the page is loading or the record is missing. */
+export function readyValue<T>(state: Signal<Loaded<T>>): Signal<T | null> {
+  return computed(() => {
+    const current = state();
+    return current.status === 'ready' ? current.value : null;
+  });
 }
 
 /** Brings the element the URL fragment names into view once the page's record has rendered. */

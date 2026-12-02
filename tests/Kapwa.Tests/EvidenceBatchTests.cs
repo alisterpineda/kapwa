@@ -20,7 +20,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         string id = Guid.NewGuid().ToString("N");
-        (Actor actor, Guid treeId) = await NewTreeAsync(scope, id, ct);
+        (Actor actor, Guid treeId) = await TestTrees.NewTreeAsync(scope.ServiceProvider, id, ct);
 
         BatchResult first = await executor.ExecuteAsync(
             actor,
@@ -105,7 +105,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         string id = Guid.NewGuid().ToString("N");
-        (Actor actor, Guid treeId) = await NewTreeAsync(scope, id, ct);
+        (Actor actor, Guid treeId) = await TestTrees.NewTreeAsync(scope.ServiceProvider, id, ct);
 
         BatchResult result = await executor.ExecuteAsync(
             actor,
@@ -179,7 +179,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         string id = Guid.NewGuid().ToString("N");
-        (Actor actor, Guid treeId) = await NewTreeAsync(scope, id, ct);
+        (Actor actor, Guid treeId) = await TestTrees.NewTreeAsync(scope.ServiceProvider, id, ct);
 
         static RecordRef Ref(string name) => new(null, name);
         static RecordRef Id(Guid value) => new(value, null);
@@ -306,15 +306,5 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         Assert.Equal("baptism", (await after.Claims.SingleAsync(c => c.Id == usedId, ct)).Type);
         Assert.Equal(1, (await after.ClaimParticipants.SingleAsync(p => p.Id == usedParticipantId, ct)).Version);
         Assert.Equal(1, (await after.Citations.SingleAsync(c => c.Id == secondCitationId, ct)).Version);
-    }
-
-    private async Task<(Actor Actor, Guid TreeId)> NewTreeAsync(AsyncServiceScope scope, string id, CancellationToken ct)
-    {
-        UserService users = scope.ServiceProvider.GetRequiredService<UserService>();
-        await users.CreateAsync($"owner-{id}", ct);
-        Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
-        TreeService trees = scope.ServiceProvider.GetRequiredService<TreeService>();
-        BatchResult tree = await trees.CreateAsync(actor, $"tree-{id}", null, ct);
-        return (actor, tree.TreeId);
     }
 }

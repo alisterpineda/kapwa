@@ -1,0 +1,28 @@
+<p><a [routerLink]="['/trees', treeId()]">Search</a></p>
+@switch (state().status) {
+  @case ('missing') {
+    <p>No such person.</p>
+  }
+  @case ('ready') {
+    @if (readyPedigree(); as pedigree) {
+      <h1>Pedigree of <a [routerLink]="['/trees', treeId(), 'persons', pedigree.rootPersonId]">{{ rootName() }}</a></h1>
+      <div class="pedigree" [style.grid-template-columns]="columns" [style.grid-template-rows]="rows">
+        @for (box of boxes(); track box.number) {
+          <div class="pedigree-box" [class.empty]="!box.slot" [style.grid-column]="box.column" [style.grid-row]="box.row">
+            @if (box.slot; as slot) {
+              <button type="button" (click)="reroot(slot.personId)">
+                <span class="pedigree-name">{{ slot.untrusted.nameAsWritten ?? 'Unnamed' }}</span>
+                <span class="muted">{{ slot.sex }}</span>
+              </button>
+              @if (slot.moreParents > 0) {
+                <a [routerLink]="['/trees', treeId(), 'persons', slot.personId]">+{{ slot.moreParents }} more</a>
+              }
+            } @else {
+              -
+            }
+          </div>
+        }
+      </div>
+    }
+  }
+}

@@ -1,9 +1,9 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { PersonView } from '../core/models';
-import { loadByRoute, scrollToFragmentWhenReady } from '../core/route-load';
+import { loadByRoute, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 import { SupportList } from './support-list';
 
 @Component({
@@ -18,10 +18,7 @@ export class PersonPage {
   protected readonly state = loadByRoute((params) =>
     this.api.person(params.get('treeId') ?? '', params.get('personId') ?? ''),
   );
-  protected readonly readyPerson = computed(() => {
-    const state = this.state();
-    return state.status === 'ready' ? state.value : null;
-  });
+  protected readonly readyPerson = readyValue(this.state);
 
   constructor() {
     scrollToFragmentWhenReady(this.state);

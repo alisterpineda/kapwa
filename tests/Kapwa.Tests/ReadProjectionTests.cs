@@ -111,6 +111,28 @@ public class ReadProjectionTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Pedigree_reads_pass_through_the_projection()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string id = Guid.NewGuid().ToString("N");
+        RecordingProjection recorder = new();
+
+        await using ServiceProvider provider = TestServices.Build(
+            postgres.ConnectionString,
+            services => services.AddSingleton<IReadProjection>(recorder));
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        (Actor owner, Guid treeId) = await TestTrees.NewTreeAsync(scope.ServiceProvider, id, ct);
+        Guid personId = await TestTrees.AddPersonAsync(scope.ServiceProvider, owner, treeId, "Ana", "female", ct);
+
+        PedigreeView? view = await scope.ServiceProvider.GetRequiredService<PedigreeService>().GetAsync(owner, treeId, personId, ct);
+
+        Assert.Equal(owner, recorder.Actor);
+        PedigreeView received = Assert.IsType<PedigreeView>(recorder.Received);
+        Assert.Equal(personId, received.RootPersonId);
+        Assert.Equal(received, view);
+    }
+
+    [Fact]
     public async Task Search_results_pass_through_the_projection()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

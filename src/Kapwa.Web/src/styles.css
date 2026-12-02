@@ -14,3 +14,8 @@ dl.locator dd, dl.fields dd { margin: 0; overflow-wrap: anywhere; }
 .image-viewer figure { margin: 0; }
 .image-viewer-frame { overflow: hidden; height: 70vh; border: 1px solid #ddd; background: #f4f4f4; cursor: grab; touch-action: none; display: flex; align-items: center; justify-content: center; }
 .image-viewer-frame img { max-width: 100%; max-height: 100%; user-select: none; transform-origin: center; }
+.pedigree { display: grid; gap: 0.5em; margin: 1em 0; }
+.pedigree-box { display: flex; flex-direction: column; justify-content: center; gap: 0.2em; padding: 0.3em; border: 1px solid #ccc; border-radius: 0.3em; overflow-wrap: anywhere; }
+.pedigree-box.empty { align-items: center; color: #999; border-style: dashed; }
+.pedigree-box button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; cursor: pointer; }
+.pedigree-box .pedigree-name { font-weight: bold; }

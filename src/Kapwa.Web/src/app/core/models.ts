@@ -214,3 +214,16 @@ export interface SearchHit {
   parentPlaceId: string | null;
   untrusted: UntrustedName;
 }
+
+export interface PedigreeSlotView {
+  number: number;
+  personId: string;
+  sex: string;
+  moreParents: number;
+  untrusted: UntrustedName;
+}
+
+export interface PedigreeView {
+  rootPersonId: string;
+  slots: PedigreeSlotView[];
+}

@@ -28,6 +28,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PromoteService>();
         services.AddScoped<PersonService>();
         services.AddScoped<CitationService>();
+        services.AddScoped<PedigreeService>();
         services.AddScoped<ExternalIdService>();
         services.AddScoped<SearchService>();
         services.AddSingleton<IMediaStorage>(new LocalDiskMediaStorage(mediaPath));

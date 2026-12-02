@@ -1,10 +1,10 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { CitationView } from '../core/models';
 import { ImageViewer } from './image-viewer';
-import { loadByRoute, scrollToFragmentWhenReady } from '../core/route-load';
+import { loadByRoute, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 
 @Component({
   imports: [RouterLink, ImageViewer],
@@ -18,10 +18,7 @@ export class CitationPage {
   protected readonly state = loadByRoute((params) =>
     this.api.citation(params.get('treeId') ?? '', params.get('citationId') ?? ''),
   );
-  protected readonly readyCitation = computed(() => {
-    const state = this.state();
-    return state.status === 'ready' ? state.value : null;
-  });
+  protected readonly readyCitation = readyValue(this.state);
 
   constructor() {
     scrollToFragmentWhenReady(this.state);

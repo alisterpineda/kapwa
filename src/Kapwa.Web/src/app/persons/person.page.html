@@ -7,6 +7,7 @@
     @if (readyPerson(); as person) {
       <h1>{{ person.names[0]?.untrusted?.nameAsWritten ?? 'Unnamed person' }}</h1>
       <p class="muted">{{ person.sex }}, {{ person.livingStatus }}</p>
+      <p><a [routerLink]="['/trees', treeId(), 'persons', person.id, 'pedigree']">Pedigree</a></p>
 
       <section>
         <h2>Names</h2>

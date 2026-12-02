@@ -1,89 +1,99 @@
-<p><a [routerLink]="['/trees', treeId()]">Search</a></p>
 @switch (state().status) {
   @case ('missing') {
     <p>No such citation.</p>
   }
   @case ('ready') {
     @if (readyCitation(); as citation) {
-      <h1>{{ citation.source.untrusted.title }}</h1>
-      <p><app-record-ref recordType="citation" [recordId]="citation.id" /></p>
-      @if (citation.source.untrusted.repositoryName) {
-        <p class="muted">{{ citation.source.untrusted.repositoryName }}</p>
-      }
-      @if (citation.source.untrusted.notes) {
-        <p class="notes source-notes">{{ citation.source.untrusted.notes }}</p>
-      }
-
-      <section>
-        <h2>Citation</h2>
-        <dl class="locator">
-          @for (row of locators(citation); track row.label) {
-            <dt>{{ row.label }}</dt>
-            <dd>{{ row.value }}</dd>
-          }
-        </dl>
-        @if (citation.untrusted.notes) {
-          <p class="notes citation-notes">{{ citation.untrusted.notes }}</p>
+      <header class="mb-4 space-y-1">
+        <h1 class="text-2xl font-semibold">{{ citation.source.untrusted.title }}</h1>
+        @if (citation.source.untrusted.repositoryName) {
+          <p class="text-muted-foreground">{{ citation.source.untrusted.repositoryName }}</p>
         }
-      </section>
+        <p><app-record-ref recordType="citation" [recordId]="citation.id" /></p>
+        @if (citation.source.untrusted.notes) {
+          <p class="notes source-notes text-sm text-muted-foreground">{{ citation.source.untrusted.notes }}</p>
+        }
+      </header>
 
-      <section>
-        <h2>Names</h2>
-        <ul>
-          @for (name of citation.names; track name.id) {
-            <li class="entry-name">
-              {{ name.untrusted.nameAsWritten ?? 'name not transcribed' }}
-              @if (name.untrusted.description) {
-                <span class="muted">{{ name.untrusted.description }}</span>
-              }
-              <app-record-ref recordType="entry_name" [recordId]="name.id" />
-              @if (name.person; as person) {
-                is <a [routerLink]="['/trees', treeId(), 'persons', person.personId]">{{ person.untrusted.nameAsWritten ?? person.personId }}</a>
-              } @else {
-                <span class="muted">not linked</span>
-              }
-            </li>
-          }
-        </ul>
-      </section>
+      <div class="citation-layout grid gap-4 lg:grid-cols-2">
+        <div class="citation-image lg:sticky lg:top-4 lg:self-start">
+          <app-image-viewer [treeId]="treeId()" [media]="citation.media" />
+        </div>
 
-      <section>
-        <h2>Facts and relationships</h2>
-        <ul>
-          @for (cite of citation.cites; track cite.citationLinkId) {
-            <li [id]="'link-' + cite.citationLinkId" class="cite">
-              @if (cite.targetDeleted) {
-                <span class="muted">cites a deleted {{ cite.targetType }}</span>
-              } @else {
-                @if (cite.conclusionType === 'parent_child' && cite.persons.length === 2) {
-                  <ng-container *ngTemplateOutlet="personLink; context: { cite: cite, person: cite.persons[0] }" />, {{ parentWord(cite.persons[0].sex) }} of
-                  <ng-container *ngTemplateOutlet="personLink; context: { cite: cite, person: cite.persons[1] }" />
-                } @else if (cite.conclusionType === 'couple' && cite.persons.length === 2) {
-                  <ng-container *ngTemplateOutlet="personLink; context: { cite: cite, person: cite.persons[0] }" />
-                  and
-                  <ng-container *ngTemplateOutlet="personLink; context: { cite: cite, person: cite.persons[1] }" />, spouses
-                } @else {
-                  {{ plain(cite.conclusionType) }}:
-                  @for (person of cite.persons; track $index; let last = $last) {
-                    <ng-container *ngTemplateOutlet="personLink; context: { cite: cite, person: person }" />{{ last ? '' : ', ' }}
-                  }
+        <div class="citation-details space-y-4">
+          <section hlmCard>
+            <header hlmCardHeader><h2 hlmCardTitle>Citation</h2></header>
+            <div hlmCardContent>
+              <dl class="locator grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
+                @for (row of locators(citation); track row.label) {
+                  <dt class="text-muted-foreground">{{ row.label }}</dt>
+                  <dd class="m-0 break-words">{{ row.value }}</dd>
                 }
-                @if (cite.untrusted.quote) {
-                  <span>"{{ cite.untrusted.quote }}"</span>
-                }
-                @if (cite.untrusted.note) {
-                  <span class="muted">{{ cite.untrusted.note }}</span>
-                }
+              </dl>
+              @if (citation.untrusted.notes) {
+                <p class="notes citation-notes mt-2">{{ citation.untrusted.notes }}</p>
               }
-            </li>
-          }
-        </ul>
-      </section>
+            </div>
+          </section>
 
-      <section>
-        <h2>Images</h2>
-        <app-image-viewer [treeId]="treeId()" [media]="citation.media" />
-      </section>
+          <section hlmCard>
+            <header hlmCardHeader><h2 hlmCardTitle>Names</h2></header>
+            <div hlmCardContent>
+              <ul class="divide-y divide-border">
+                @for (name of citation.names; track name.id) {
+                  <li class="entry-name py-1.5">
+                    {{ name.untrusted.nameAsWritten ?? 'name not transcribed' }}
+                    @if (name.untrusted.description) {
+                      <span class="text-muted-foreground">{{ name.untrusted.description }}</span>
+                    }
+                    <app-record-ref recordType="entry_name" [recordId]="name.id" />
+                    @if (name.person; as person) {
+                      is <a [routerLink]="['/trees', treeId(), 'persons', person.personId]">{{ person.untrusted.nameAsWritten ?? person.personId }}</a>
+                    } @else {
+                      <span hlmBadge variant="secondary">not linked</span>
+                    }
+                  </li>
+                }
+              </ul>
+            </div>
+          </section>
+
+          <section hlmCard>
+            <header hlmCardHeader><h2 hlmCardTitle>Facts and relationships</h2></header>
+            <div hlmCardContent>
+              <ul class="divide-y divide-border">
+                @for (cite of citation.cites; track cite.citationLinkId) {
+                  <li [id]="'link-' + cite.citationLinkId" class="cite py-1.5">
+                    @if (cite.targetDeleted) {
+                      <span class="text-muted-foreground">cites a deleted {{ cite.targetType }}</span>
+                    } @else {
+                      @if (cite.conclusionType === 'parent_child' && cite.persons.length === 2) {
+                        <ng-container *ngTemplateOutlet="personLink; context: { cite: cite, person: cite.persons[0] }" />, {{ parentWord(cite.persons[0].sex) }} of
+                        <ng-container *ngTemplateOutlet="personLink; context: { cite: cite, person: cite.persons[1] }" />
+                      } @else if (cite.conclusionType === 'couple' && cite.persons.length === 2) {
+                        <ng-container *ngTemplateOutlet="personLink; context: { cite: cite, person: cite.persons[0] }" />
+                        and
+                        <ng-container *ngTemplateOutlet="personLink; context: { cite: cite, person: cite.persons[1] }" />, spouses
+                      } @else {
+                        {{ plain(cite.conclusionType) }}:
+                        @for (person of cite.persons; track $index; let last = $last) {
+                          <ng-container *ngTemplateOutlet="personLink; context: { cite: cite, person: person }" />{{ last ? '' : ', ' }}
+                        }
+                      }
+                      @if (cite.untrusted.quote) {
+                        <i>"{{ cite.untrusted.quote }}"</i>
+                      }
+                      @if (cite.untrusted.note) {
+                        <span class="text-muted-foreground">{{ cite.untrusted.note }}</span>
+                      }
+                    }
+                  </li>
+                }
+              </ul>
+            </div>
+          </section>
+        </div>
+      </div>
     }
   }
 }

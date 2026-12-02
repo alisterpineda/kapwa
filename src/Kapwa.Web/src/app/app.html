@@ -1,10 +1,19 @@
-<header>
-  <h1><a routerLink="/">Kapwa</a></h1>
-  @if (session.user(); as user) {
-    <span class="user">{{ user.userName }}</span>
-    <button type="button" (click)="signOut()">Sign out</button>
-  }
+<header class="border-b border-border bg-background">
+  <div class="mx-auto flex max-w-5xl items-center gap-4 px-4 py-2">
+    <h1 class="text-lg font-semibold">
+      <a routerLink="/" class="text-foreground no-underline">Kapwa</a>
+    </h1>
+    <div class="flex-1">
+      @if (treeId(); as id) {
+        <app-search-box [treeId]="id" />
+      }
+    </div>
+    @if (session.user(); as user) {
+      <span class="text-sm text-muted-foreground">{{ user.userName }}</span>
+      <button hlmBtn variant="outline" size="sm" type="button" (click)="signOut()">Sign out</button>
+    }
+  </div>
 </header>
-<main>
+<main class="mx-auto max-w-5xl px-4 py-6">
   <router-outlet />
 </main>

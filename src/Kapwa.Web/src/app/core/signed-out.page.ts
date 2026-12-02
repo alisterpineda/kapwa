@@ -1,11 +1,21 @@
 import { isDevMode, Component, inject } from '@angular/core';
+import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmCardImports } from '@spartan-ng/helm/card';
 import { BrowserLocation } from './browser-location';
 import { returnTarget, signInUrl } from './session.guard';
 
 @Component({
+  imports: [HlmButton, HlmCardImports],
   template: `
-    <p>You are signed out of Kapwa.</p>
-    <p><a [href]="signInUrl">Sign in</a></p>
+    <section hlmCard>
+      <header hlmCardHeader>
+        <h2 hlmCardTitle>Signed out</h2>
+      </header>
+      <div hlmCardContent class="flex flex-col items-start gap-3">
+        <p>You are signed out of Kapwa.</p>
+        <a hlmBtn [href]="signInUrl">Sign in</a>
+      </div>
+    </section>
   `,
 })
 export class SignedOutPage {

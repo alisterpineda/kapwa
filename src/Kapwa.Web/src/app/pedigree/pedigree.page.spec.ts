@@ -65,6 +65,21 @@ describe('PedigreePage', () => {
     });
   });
 
+  it('draws each ancestor as a SpartanNG button', async () => {
+    const { el } = await open();
+    const all = boxes(el);
+    const filled = [0, 1, 2, 4];
+    all.forEach((box, index) => {
+      const buttons = box.querySelectorAll('button');
+      if (filled.includes(index)) {
+        expect(buttons.length).toBe(1);
+        expect(buttons[0].hasAttribute('hlmBtn')).toBe(true);
+      } else {
+        expect(buttons.length).toBe(0);
+      }
+    });
+  });
+
   it("shows each ancestor's sex in plain words", async () => {
     const { el } = await open();
     const text = boxes(el)[1].textContent ?? '';

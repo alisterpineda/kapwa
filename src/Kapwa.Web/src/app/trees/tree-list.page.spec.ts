@@ -40,6 +40,20 @@ describe('TreeListPage', () => {
     expect(links.map((a) => a.textContent?.trim())).toEqual(['Zeta', 'Alpha']);
   });
 
+  it('lists the trees in a card', async () => {
+    const harness = await RouterTestingHarness.create('/');
+    (await pendingRequest(http, '/api/trees')).flush([
+      { id: 'b-id', name: 'Zeta', version: 1 },
+      { id: 'a-id', name: 'Alpha', version: 1 },
+    ]);
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+
+    const card = (harness.routeNativeElement as HTMLElement).querySelector('[hlmCard]');
+    expect(card?.querySelector('[hlmCardTitle]')?.textContent?.trim()).toBe('Trees');
+    expect(Array.from(card?.querySelectorAll('a') ?? []).map((a) => a.textContent?.trim())).toEqual(['Zeta', 'Alpha']);
+  });
+
   it('opens the only tree directly', async () => {
     await RouterTestingHarness.create('/');
     (await pendingRequest(http, '/api/trees')).flush([{ id: 'only-id', name: 'Only', version: 1 }]);

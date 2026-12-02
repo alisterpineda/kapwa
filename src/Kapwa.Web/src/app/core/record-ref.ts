@@ -1,4 +1,5 @@
 import { Component, computed, ElementRef, input, OnDestroy, signal, viewChild } from '@angular/core';
+import { HlmButton } from '@spartan-ng/helm/button';
 
 const copiedForMs = 2000;
 
@@ -8,10 +9,11 @@ export type RecordType = 'person' | 'person_name' | 'fact' | 'relationship' | 'c
 /** A record's type and ID in one copyable line, to paste into the modelling-error log. */
 @Component({
   selector: 'app-record-ref',
+  imports: [HlmButton],
   template: `
-    <span class="record-ref">
+    <span class="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
       <code #reference>{{ text() }}</code>
-      <button type="button" (click)="copy()">{{ done() ?? 'Copy' }}</button>
+      <button hlmBtn variant="ghost" size="xs" type="button" (click)="copy()">{{ done() ?? 'Copy' }}</button>
     </span>
   `,
 })

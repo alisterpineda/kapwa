@@ -57,7 +57,7 @@ Setup is open until its first use, and anyone who can reach a fresh instance can
 
 ## Web app
 
-The web app is an Angular app in `src/Kapwa.Web`, scaffolded with `npx @angular/cli@22 new kapwa-web --directory src/Kapwa.Web --defaults --style=css --ssr=false --skip-git --ai-config=none`. Angular 22 needs Node `^22.22.3 || ^24.15.0 || >=26.0.0`; use Node 24. Run these in `src/Kapwa.Web` after `npm install`:
+The web app is an Angular app in `src/Kapwa.Web`, scaffolded with `npx @angular/cli@22 new kapwa-web --directory src/Kapwa.Web --defaults --style=css --ssr=false --skip-git --ai-config=none`. Angular 22 needs Node `^22.22.3 || ^24.15.0 || >=26.0.0`; use Node 24. The screens use SpartanNG components, generated into `src/Kapwa.Web/libs/ui` with `npx ng g @spartan-ng/cli:ui <name>`, on Tailwind CSS v4. Run these in `src/Kapwa.Web` after `npm install`:
 
 - `npm test -- --watch=false` runs the unit tests once with Vitest (`ng test` watches by default in a terminal, and `--watch` is the option `ng test --help` lists).
 - `npm run build` writes the app to `dist/kapwa-web/browser`.

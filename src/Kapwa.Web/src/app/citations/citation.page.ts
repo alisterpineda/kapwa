@@ -1,6 +1,8 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { HlmBadge } from '@spartan-ng/helm/badge';
+import { HlmCardImports } from '@spartan-ng/helm/card';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { CitationView } from '../core/models';
@@ -10,7 +12,7 @@ import { ImageViewer } from './image-viewer';
 import { loadByRoute, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 
 @Component({
-  imports: [NgTemplateOutlet, RouterLink, ImageViewer, RecordRef],
+  imports: [NgTemplateOutlet, RouterLink, ImageViewer, RecordRef, HlmBadge, HlmCardImports],
   templateUrl: './citation.page.html',
 })
 export class CitationPage {

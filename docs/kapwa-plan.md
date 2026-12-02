@@ -108,7 +108,7 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 49. **Native export:** a full-fidelity JSON bundle with evidence and media.
 50. **GEDCOM 7 export:** V1.1.
 51. **Media:** local disk behind a storage interface. Served only through an authorising endpoint. File type checked by content, SVG and HTML refused, size caps, safe response headers. Agents send images inline. The server never fetches a URL on an agent's behalf.
-52. **Stack:** ASP.NET Core, Postgres, Angular SPA.
+52. **Stack:** ASP.NET Core, Postgres, Angular SPA styled with SpartanNG on Tailwind CSS.
 53. **Hosting:** self-hosted, one container plus Postgres, several trees per instance.
 54. **Licence and repo:** AGPL-3.0, public from the first commit, no tagged releases until V1.0.
 
@@ -194,6 +194,8 @@ Done when: nothing the first, third and fourth items above remove is left in the
 Added on 2026-12-01. Phase 2 shipped the screens with plain CSS and no component library. It comes after Phase 2b so the citation page is styled once, in its new shape.
 
 Starts with ideation, on at least the questions listed below.
+
+Built on 2026-12-02.
 
 - Style every screen with SpartanNG, a component library for Angular: the header, tree list, search, person page, citation page, image viewer, pedigree chart and signed-out page. This adds SpartanNG to the stack of decision 52.
 - Word a state as "as of" its date, and fold repeats of one value into a single line, each date linked to its entry: "Cura Párroco: 1914, 1917". This uses the event or state marking of decision 11.

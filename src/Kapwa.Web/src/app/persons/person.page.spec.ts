@@ -191,6 +191,16 @@ describe('PersonPage', () => {
     expect(unsourced.querySelector('ul.citations')).toBeNull();
   });
 
+  it('lays the person out as Family, Facts, Names, Named in and External IDs', async () => {
+    const el = await open(person());
+    const titles = Array.from(el.querySelectorAll('[hlmCard]')).map((card) =>
+      card.querySelector('[hlmCardTitle]')?.textContent?.trim(),
+    );
+    expect(titles).toEqual(['Family', 'Facts', 'Names', 'Named in', 'External IDs']);
+    expect(el.querySelector('#fact-f2 [hlmBadge]')?.textContent).toContain('unsourced');
+    expect(el.querySelector('app-record-ref button')?.hasAttribute('hlmBtn')).toBe(true);
+  });
+
   it('shows no stored term outside the record references', async () => {
     const base = person();
     const el = await open(

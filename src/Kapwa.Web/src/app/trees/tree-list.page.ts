@@ -1,20 +1,28 @@
 import { Component, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { HlmCardImports } from '@spartan-ng/helm/card';
 import { ApiService, TreeSummary } from '../core/api.service';
 
 @Component({
-  imports: [RouterLink],
+  imports: [RouterLink, HlmCardImports],
   template: `
     @if (trees(); as list) {
-      @if (list.length === 0) {
-        <p>No trees yet. Create one over MCP.</p>
-      } @else {
-        <ul>
-          @for (tree of list; track tree.id) {
-            <li><a [routerLink]="['/trees', tree.id]">{{ tree.name }}</a></li>
+      <section hlmCard>
+        <header hlmCardHeader>
+          <h2 hlmCardTitle>Trees</h2>
+        </header>
+        <div hlmCardContent>
+          @if (list.length === 0) {
+            <p class="text-muted-foreground">No trees yet. Create one over MCP.</p>
+          } @else {
+            <ul class="divide-y divide-border">
+              @for (tree of list; track tree.id) {
+                <li class="py-1.5"><a class="font-medium hover:underline" [routerLink]="['/trees', tree.id]">{{ tree.name }}</a></li>
+              }
+            </ul>
           }
-        </ul>
-      }
+        </div>
+      </section>
     }
   `,
 })

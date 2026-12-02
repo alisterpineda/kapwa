@@ -1,12 +1,15 @@
 import { Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
-import { Subject, combineLatest, map, of, startWith, switchMap } from 'rxjs';
+import { ActivatedRoute, ParamMap, RouterLink } from '@angular/router';
+import { combineLatest, map, of, startWith, switchMap } from 'rxjs';
+import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmCardImports } from '@spartan-ng/helm/card';
 import { ApiService } from '../core/api.service';
 import { loadOn } from '../core/route-load';
 import { SearchResult } from '../core/models';
 import { sexLabel } from '../core/labels';
+import { SearchResubmit } from './search-box';
 
 type SearchState =
   | { status: 'idle' }
@@ -15,37 +18,36 @@ type SearchState =
   | { status: 'ready'; result: SearchResult };
 
 @Component({
-  imports: [RouterLink],
+  imports: [RouterLink, HlmAlert, HlmCardImports],
   template: `
     <h1>Search</h1>
-    <form (submit)="submit($event, box.value)">
-      <label for="person-search">Search persons by name</label>
-      <input #box id="person-search" type="search" name="q" [value]="query()" />
-      <button type="submit">Search</button>
-    </form>
     @let current = state();
     @switch (current.status) {
       @case ('failed') {
-        <p role="alert">{{ current.message }}</p>
+        <div hlmAlert variant="destructive">{{ current.message }}</div>
       }
       @case ('ready') {
         @if (current.result.results.length === 0) {
-          <p>No persons match.</p>
+          <p class="text-muted-foreground">No persons match.</p>
         } @else {
-          <ul>
-            @for (hit of current.result.results; track hit.id) {
-              <li>
-                <a [routerLink]="['/trees', treeId(), 'persons', hit.id]">{{ hit.untrusted.nameAsWritten ?? 'Unnamed person' }}</a>
-                @if (hit.untrusted.writtenAs) {
-                  <span class="written-as">, written "{{ hit.untrusted.writtenAs }}" in {{ hit.untrusted.writtenInSourceTitle }}</span>
+          <section hlmCard>
+            <div hlmCardContent>
+              <ul class="divide-y divide-border">
+                @for (hit of current.result.results; track hit.id) {
+                  <li class="py-1.5">
+                    <a class="font-medium hover:underline" [routerLink]="['/trees', treeId(), 'persons', hit.id]">{{ hit.untrusted.nameAsWritten ?? 'Unnamed person' }}</a>
+                    @if (hit.untrusted.writtenAs) {
+                      <span class="written-as">, written <i>"{{ hit.untrusted.writtenAs }}"</i> in {{ hit.untrusted.writtenInSourceTitle }}</span>
+                    }
+                    <span class="text-muted-foreground">{{ sexLabel(hit.sex) }}</span>
+                  </li>
                 }
-                <span class="muted">{{ sexLabel(hit.sex) }}</span>
-              </li>
-            }
-          </ul>
+              </ul>
+            </div>
+          </section>
         }
         @if (current.result.truncated) {
-          <p>More matches than shown. Narrow the search.</p>
+          <p class="text-muted-foreground">More matches than shown. Narrow the search.</p>
         }
       }
     }
@@ -54,19 +56,14 @@ type SearchState =
 export class SearchPage {
   protected readonly sexLabel = sexLabel;
   private readonly api = inject(ApiService);
-  private readonly router = inject(Router);
+  private readonly resubmit = inject(SearchResubmit);
   private readonly route = inject(ActivatedRoute);
   private readonly params = toSignal(this.route.paramMap);
-  private readonly queryParams = toSignal(this.route.queryParamMap);
 
   protected readonly treeId = () => this.params()?.get('treeId') ?? '';
-  protected readonly query = () => this.queryParams()?.get('q') ?? '';
-
-  /** Fires when the text already in the URL is submitted again, which the router ignores. */
-  private readonly resubmitted = new Subject<void>();
 
   protected readonly state = loadOn<[ParamMap, ParamMap], SearchState>(
-    this.resubmitted.pipe(
+    this.resubmit.requests.pipe(
       startWith(undefined),
       switchMap(() => combineLatest([this.route.paramMap, this.route.queryParamMap])),
     ),
@@ -86,13 +83,4 @@ export class SearchPage {
     },
     { status: 'loading' },
   );
-
-  protected submit(event: Event, text: string): void {
-    event.preventDefault();
-    if (this.queryParams()?.get('q') === text) {
-      this.resubmitted.next();
-      return;
-    }
-    void this.router.navigate(['/trees', this.treeId()], { queryParams: { q: text } });
-  }
 }

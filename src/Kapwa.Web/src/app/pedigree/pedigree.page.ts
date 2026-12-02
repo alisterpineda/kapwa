@@ -1,6 +1,7 @@
 import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { HlmButton } from '@spartan-ng/helm/button';
 import { ApiService } from '../core/api.service';
 import { PedigreeSlotView } from '../core/models';
 import { sexLabel } from '../core/labels';
@@ -18,7 +19,7 @@ const generations = 4;
 const boxCount = 2 ** generations - 1;
 
 @Component({
-  imports: [RouterLink, RecordRef],
+  imports: [RouterLink, RecordRef, HlmButton],
   templateUrl: './pedigree.page.html',
 })
 export class PedigreePage {

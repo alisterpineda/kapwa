@@ -1,6 +1,9 @@
 import { Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { HlmBadge } from '@spartan-ng/helm/badge';
+import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmCardImports } from '@spartan-ng/helm/card';
 import { ApiService } from '../core/api.service';
 import { PersonView } from '../core/models';
 import { formatDate, sameText } from '../core/dates';
@@ -10,7 +13,7 @@ import { RecordRef } from '../core/record-ref';
 import { CitationList } from './citation-list';
 
 @Component({
-  imports: [RouterLink, RecordRef, CitationList],
+  imports: [RouterLink, RecordRef, CitationList, HlmBadge, HlmButton, HlmCardImports],
   templateUrl: './person.page.html',
 })
 export class PersonPage {

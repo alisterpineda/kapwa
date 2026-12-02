@@ -51,6 +51,13 @@ describe('ImageViewer', () => {
     expect(v.button('Previous').disabled).toBe(false);
   });
 
+  it('draws its controls as SpartanNG buttons', async () => {
+    const v = await render([media('m1'), media('m2')]);
+    for (const label of ['Previous', 'Next', 'Zoom in', 'Zoom out', 'Reset']) {
+      expect(v.button(label).hasAttribute('hlmBtn')).toBe(true);
+    }
+  });
+
   it('offers no stepping with one image', async () => {
     const v = await render([media('m1')]);
     expect(v.button('Next')).toBeUndefined();

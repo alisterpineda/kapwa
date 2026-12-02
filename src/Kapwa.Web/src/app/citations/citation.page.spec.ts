@@ -169,6 +169,26 @@ describe('CitationPage', () => {
     expect(rest).not.toMatch(/[a-z]_[a-z]/);
   });
 
+  it('puts the image beside the entry\'s details', async () => {
+    const el = await open(
+      citation({
+        names: [
+          entryName('n1', 'Juan Krus', null, { personId: 'p1', sex: 'male', untrusted: { nameAsWritten: 'Juan Cruz' } }),
+          entryName('n2', 'Pedro Echavez', null, null),
+        ],
+        cites: [cite('l1', 'fact', 'f1')],
+      }),
+    );
+    const layout = el.querySelector('.citation-layout')!;
+    expect(layout.children.length).toBe(2);
+    const [image, details] = Array.from(layout.children);
+    expect(image.querySelector('app-image-viewer')).not.toBeNull();
+    expect(details.querySelector('.locator')).not.toBeNull();
+    expect(details.querySelectorAll('.entry-name').length).toBe(2);
+    expect(details.querySelectorAll('[id^="link-"]').length).toBe(1);
+    expect(el.querySelectorAll('.entry-name').length).toBe(2);
+  });
+
   it('shows the locator fields that have a value', async () => {
     const el = await open(citation());
     const entry = Array.from(el.querySelectorAll('.locator dt')).find((dt) => dt.textContent === 'Entry')!;

@@ -1,3 +1,4 @@
+import { HlmButton } from '@spartan-ng/helm/button';
 import { Component, computed, input, signal } from '@angular/core';
 import { mediaUrl } from '../core/api.service';
 import { MediaView } from '../core/models';
@@ -9,25 +10,26 @@ const maxScale = 8;
 /** One image at a time from a citation's media, with zoom, pan and stepping. */
 @Component({
   selector: 'app-image-viewer',
+  imports: [HlmButton],
   template: `
     @if (media().length === 0) {
-      <p class="muted">No images attached.</p>
+      <p class="text-muted-foreground">No images attached.</p>
     } @else {
-      <div class="image-viewer">
-        <div class="image-viewer-controls">
+      <div>
+        <div class="mb-2 flex flex-wrap items-center gap-2">
           @if (media().length > 1) {
-            <button type="button" (click)="step(-1)" [disabled]="index() === 0">Previous</button>
-            <span>{{ index() + 1 }} of {{ media().length }}</span>
-            <button type="button" (click)="step(1)" [disabled]="index() === media().length - 1">Next</button>
+            <button hlmBtn variant="outline" size="sm" type="button" (click)="step(-1)" [disabled]="index() === 0">Previous</button>
+            <span class="text-sm text-muted-foreground">{{ index() + 1 }} of {{ media().length }}</span>
+            <button hlmBtn variant="outline" size="sm" type="button" (click)="step(1)" [disabled]="index() === media().length - 1">Next</button>
           }
-          <button type="button" (click)="zoom(zoomStep)">Zoom in</button>
-          <button type="button" (click)="zoom(1 / zoomStep)">Zoom out</button>
-          <button type="button" (click)="reset()">Reset</button>
+          <button hlmBtn variant="outline" size="sm" type="button" (click)="zoom(zoomStep)">Zoom in</button>
+          <button hlmBtn variant="outline" size="sm" type="button" (click)="zoom(1 / zoomStep)">Zoom out</button>
+          <button hlmBtn variant="outline" size="sm" type="button" (click)="reset()">Reset</button>
         </div>
         @if (current(); as item) {
-          <figure>
+          <figure class="m-0">
             <div
-              class="image-viewer-frame"
+              class="flex h-[70vh] cursor-grab touch-none items-center justify-center overflow-hidden border border-border bg-muted"
               (wheel)="onWheel($event)"
               (pointerdown)="dragStart($event)"
               (pointermove)="dragMove($event)"
@@ -35,6 +37,7 @@ const maxScale = 8;
               (pointercancel)="dragEnd()"
             >
               <img
+                class="max-h-full max-w-full origin-center select-none"
                 [src]="src()"
                 [alt]="item.untrusted.caption ?? 'Citation image'"
                 [style.transform]="transform()"
@@ -42,7 +45,7 @@ const maxScale = 8;
               />
             </div>
             @if (item.untrusted.caption) {
-              <figcaption>{{ item.untrusted.caption }}</figcaption>
+              <figcaption class="mt-1 text-sm text-muted-foreground">{{ item.untrusted.caption }}</figcaption>
             }
           </figure>
         }

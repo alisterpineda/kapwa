@@ -1,10 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { SearchPage } from './search.page';
 import { SearchResult } from '../core/models';
+import { SearchResubmit } from './search-box';
 import { pendingRequest } from '../testing/http';
 
 function hit(
@@ -63,18 +64,6 @@ describe('SearchPage', () => {
     expect(page.textContent).toContain('Female');
   });
 
-  it('puts the submitted text in the URL', async () => {
-    const harness = await RouterTestingHarness.create('/trees/t1');
-    const page = await settle(harness);
-    const input = page.querySelector('input') as HTMLInputElement;
-    input.value = 'ramasola';
-    input.dispatchEvent(new Event('input'));
-    page.querySelector('form')!.dispatchEvent(new Event('submit'));
-
-    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/trees/t1?q=ramasola'));
-    (await pendingRequest(http, '/api/trees/t1/search?q=ramasola')).flush(result());
-  });
-
   it('says when nothing matches and when there are more matches', async () => {
     const harness = await RouterTestingHarness.create('/trees/t1?q=zzz');
     (await pendingRequest(http, '/api/trees/t1/search?q=zzz')).flush(result());
@@ -102,7 +91,7 @@ describe('SearchPage', () => {
     const page = await settle(harness);
     expect(page.textContent).toContain('The search failed. Try again.');
 
-    page.querySelector('form')!.dispatchEvent(new Event('submit'));
+    TestBed.inject(SearchResubmit).next();
     (await pendingRequest(http, '/api/trees/t1/search?q=jose')).flush(result({ results: [hit('p1', 'José')] }));
 
     expect((await settle(harness)).querySelector('ul a')?.textContent).toContain('José');
@@ -124,6 +113,13 @@ describe('SearchPage', () => {
     expect(written.length).toBe(1);
     expect(written[0].textContent).toContain('written "Tomasa Molinsa" in Libro de casamientos');
     expect(page.querySelectorAll('li')[0].contains(written[0])).toBe(true);
+  });
+
+  it('shows a failure as an alert', async () => {
+    const harness = await RouterTestingHarness.create('/trees/t1?q=jose');
+    (await pendingRequest(http, '/api/trees/t1/search?q=jose')).flush(null, { status: 500, statusText: 'Server Error' });
+    const alert = (await settle(harness)).querySelector('[hlmAlert][role="alert"]');
+    expect(alert?.textContent).toContain('The search failed. Try again.');
   });
 
   it('says no such tree when the tree is missing', async () => {

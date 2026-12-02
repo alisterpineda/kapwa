@@ -1,22 +1,21 @@
-<p><a [routerLink]="['/trees', treeId()]">Search</a></p>
 @switch (state().status) {
   @case ('missing') {
     <p>No such person.</p>
   }
   @case ('ready') {
     @if (readyPedigree(); as pedigree) {
-      <h1>Pedigree of <a [routerLink]="['/trees', treeId(), 'persons', pedigree.rootPersonId]">{{ rootName() }}</a></h1>
-      <p><app-record-ref recordType="person" [recordId]="pedigree.rootPersonId" /></p>
-      <div class="pedigree" [style.grid-template-columns]="columns" [style.grid-template-rows]="rows">
+      <h1 class="text-2xl font-semibold">Pedigree of <a [routerLink]="['/trees', treeId(), 'persons', pedigree.rootPersonId]">{{ rootName() }}</a></h1>
+      <p class="text-muted-foreground"><app-record-ref recordType="person" [recordId]="pedigree.rootPersonId" /></p>
+      <div class="pedigree my-4 grid gap-2" [style.grid-template-columns]="columns" [style.grid-template-rows]="rows">
         @for (box of boxes(); track box.number) {
-          <div class="pedigree-box" [class.empty]="!box.slot" [style.grid-column]="box.column" [style.grid-row]="box.row">
+          <div class="pedigree-box flex flex-col justify-center gap-1 rounded-lg border bg-card p-1 text-card-foreground wrap-anywhere" [class.empty]="!box.slot" [class.items-center]="!box.slot" [class.border-dashed]="!box.slot" [class.text-muted-foreground]="!box.slot" [style.grid-column]="box.column" [style.grid-row]="box.row">
             @if (box.slot; as slot) {
-              <button type="button" (click)="reroot(slot.personId)">
-                <span class="pedigree-name">{{ slot.untrusted.nameAsWritten ?? 'Unnamed' }}</span>
-                <span class="muted">{{ sexLabel(slot.sex) }}</span>
+              <button type="button" hlmBtn variant="ghost" class="h-auto flex-col items-start whitespace-normal text-left" (click)="reroot(slot.personId)">
+                <span class="font-semibold">{{ slot.untrusted.nameAsWritten ?? 'Unnamed' }}</span>
+                <span class="text-muted-foreground">{{ sexLabel(slot.sex) }}</span>
               </button>
               @if (slot.moreParents > 0) {
-                <a [routerLink]="['/trees', treeId(), 'persons', slot.personId]">+{{ slot.moreParents }} more</a>
+                <a class="px-2 text-sm underline" [routerLink]="['/trees', treeId(), 'persons', slot.personId]">+{{ slot.moreParents }} more</a>
               }
             } @else {
               -

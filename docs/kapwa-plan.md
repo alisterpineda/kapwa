@@ -39,7 +39,7 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 ### What you believe
 
 10. **Person:** sex allows unknown and other. Living status is stored as living, deceased or unknown, and not enforced until V1.1.
-11. **Fact:** a type, optional date, optional place, optional value, and participants. Covers births, baptisms, marriages, deaths and burials as well as occupation, marital status, title, residence and classification. Legitimacy is a fact on the child. Each type is marked as an event, which happens on a date, or a state, which an entry observes on a date. Marital status takes one of single, married, widowed, separated or divorced. Occupation is free text. A stated cause of death is the death fact's value. A type names the question (marital status), never one answer to it (widowed). Age is not a type (decision 55).
+11. **Fact:** a type, optional date, optional place, optional value, and participants. Covers births, baptisms, marriages, deaths and burials as well as occupation, marital status, title, residence and classification. Legitimacy is a fact on the child, and a state. Each type is marked as an event, which happens on a date, or a state, which an entry observes on a date. Marital status takes one of single, married, widowed, separated or divorced. Occupation is free text. A stated cause of death is the death fact's value. A type names the question (marital status), never one answer to it (widowed). Age is not a type (decision 55).
 12. **Fact participants:** only the persons the fact is about, each with a role and the role as written: one person, or two for a marriage. There is no principal flag, since everyone on a fact is a principal. Godparents, witnesses, officiants and the person who wrote the entry are on the entry's list of names (decision 5), not on the fact, and no role is added for the person who wrote or reported an entry.
 13. **Relationship:** parent-child (birth, adopted, foster, step, guardian, unknown) with a status of proven, challenged or disproven; and couple, typed. Families are derived on export.
 14. **Place:** a name and one parent. Facts also keep the place as written.
@@ -50,7 +50,7 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 ### Citing entries
 
 18. **Linking a name:** an entry name's link to a tree person (decision 5) is either set or not. It has no confidence, reasoning or status, and no kept history beyond the audit table. A person's page lists the entries that name them, with each entry's spelling and description.
-19. **Citation link:** ties a fact or relationship to an entry it rests on, with the quoted words and an optional note. It has no stance: a record that disagrees is a second fact citing it, ordered after the preferred one (decision 17). A record that names a different parent or spouse is likewise a second relationship citing it, and the status of decision 13 says which one you hold. A name does not cite an entry, since the linked entry name already shows which entry spells a person which way.
+19. **Citation link:** ties a fact or relationship to an entry it rests on, with the quoted words, where the entry has words for it, and an optional note. It has no stance: a record that disagrees is a second fact citing it, ordered after the preferred one (decision 17). A record that names a different parent or spouse is likewise a second relationship citing it, and the status of decision 13 says which one you hold. A name does not cite an entry, since the linked entry name already shows which entry spells a person which way.
 20. Removed in revision 6. It was the consistency rule between claims and conclusions. When a name's link turns out wrong, the facts and relationships that cite that entry are fixed by hand.
 21. Removed in revision 6. It was the promote operation.
 22. **Unsourced conclusions are allowed.** A fact or relationship with no citation link is shown as unsourced.
@@ -60,9 +60,9 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 ### Loading an entry
 
 55. **A stated age backs a birth year.** An age is never stored as a fact or a value. Whoever loads the entry subtracts it from the entry's year and writes or reuses a birth fact dated "about" that year, citing the entry with the age as the quoted words. The app computes nothing. When the person already has a birth fact whose date does not disagree with that year, the citation is added to it and its date is left alone.
-56. **The date of a state.** A marital status, occupation or residence fact is dated by the loader with the entry's date, unless the entry gives its own. The date means "stated on", not "began on". The same value stated on a different date is a new fact.
+56. **The date of a state.** A marital status, occupation, residence or legitimacy fact is dated by the loader with the entry's date, unless the entry gives its own. The date means "stated on", not "began on". The same value stated on a different date is a new fact.
 57. **An agent's default for an entry's people.** Every name goes on the entry's list. The people the facts and relationships are about are linked, and created if missing. Others are linked only when a clear match is already in the tree. When the agent cannot tell whether a name is someone already in the tree, it leaves the name unlinked, writes no facts or relationships for that person, and says so in the entry's notes. By hand, anyone can be linked or added.
-58. **One conclusion, many entries.** When an entry states something the tree already holds, the load adds a citation link to the existing row and creates nothing: a relationship between the same two people, or an event fact (birth, baptism, marriage, death, burial) whose date and place do not disagree. Two entries that name Agustin as Antonio's father give one relationship citing both. One entry can cite the same fact twice, with different quoted words. States follow decision 56.
+58. **One conclusion, many entries.** When an entry states something the tree already holds, the load adds a citation link to the existing row and creates nothing: a relationship between the same two people, or an event fact (birth, baptism, marriage, death, burial) whose date and place do not disagree. Two entries that name Agustin as Antonio's father give one relationship citing both. The loader points at the fact to reuse, which fills what that fact leaves blank and changes nothing else. The server reuses a relationship of the same kind between the same two people on its own. One entry can cite the same fact twice, with different quoted words. States follow decision 56.
 
 ### Storage rules
 
@@ -91,10 +91,10 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 38. **Writes:** agents write directly with the authorising user's permissions. Every write is audited with the client's identity.
 39. **Scopes:** a client connected over OAuth acts with the authorising user's full permissions: V1.0 has no OAuth scopes and stores no grants. Consent and revocation happen in the identity provider. The provider checks who may connect only when a client first authorises, so taking that access away does not end a connection that already exists: cutting someone off means deactivating their account in the provider. What an agent may do without asking is set in the client. Per-client limits and a tree list are looked at again with sharing in V1.1.
 40. **Not available over MCP:** purge, merge, membership, copy, export.
-41. **Tools:** task-shaped, over the one service layer the REST API also uses. Who am I; create a tree; add or update a source bundle (source, citation, its names, and the facts and relationships it states, each cited); get a person with their evidence; create a conclusion; link an entry's names to persons; search; find-or-create by external ID; walk ancestors or descendants; general batch write.
+41. **Tools:** task-shaped, over the one service layer the REST API also uses. Who am I; create a tree; add or update a source bundle (source, citation, its names, and the facts and relationships it states, each cited); get a person with their evidence; create a conclusion; link an entry's names to persons (an unlinked name is linked, a name already linked to that person is skipped, and one linked to someone else is refused); search; find-or-create by external ID; walk ancestors or descendants; general batch write.
 42. **Untrusted text:** free text taken from records is returned in clearly marked fields, since it can contain instructions aimed at the agent.
 43. **Read path:** every read goes through one projection function. It is a pass-through in V1.0 and becomes the redaction layer in V1.1.
-44. **Re-running a load:** a source bundle upserts against the citation's natural key, matching names, facts and relationships by position in the bundle. Profile data matches on FamilySearch IDs. Rows the user has edited since are skipped, never re-created.
+44. **Re-running a load:** a source bundle upserts against the citation's natural key, matching names, facts and relationships by position in the bundle. Profile data matches on FamilySearch IDs. A re-run updates the rows its entry created, and in a row it only cites it fills what is blank and changes nothing else. Skipping rows the user has edited since is built with editing in Phase 4a.
 
 ### Tokens and sign-in
 
@@ -162,6 +162,8 @@ Done when: signed in through SSO, you can browse both test entries, follow a per
 ### Phase 2b: Model cleanup (not yet estimated)
 
 Added on 2026-12-01, after the first browse of the two test entries. It comes before Phase 3 because every entry loaded under the old rules would have to be loaded again.
+
+Built on 2026-12-02.
 
 Its ideation went further than the questions it began with: it removed the claim layer. Its answers are written into this document as the "No claim layer" position, decisions 2, 3, 5, 11, 12, 18, 19, 22, 23, 36, 41, 44 and 55 to 58, and the removal of decisions 6 to 9, 20, 21, 24 and 28.
 

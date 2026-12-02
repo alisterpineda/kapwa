@@ -4,7 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { TreeListPage } from './tree-list.page';
-import { TreePlaceholderPage } from './tree-placeholder.page';
+import { SearchPage } from '../search/search.page';
 import { pendingRequest } from '../testing/http';
 
 describe('TreeListPage', () => {
@@ -17,7 +17,7 @@ describe('TreeListPage', () => {
         provideHttpClientTesting(),
         provideRouter([
           { path: '', component: TreeListPage },
-          { path: 'trees/:treeId', component: TreePlaceholderPage },
+          { path: 'trees/:treeId', component: SearchPage },
         ]),
       ],
     });

@@ -191,3 +191,17 @@ export interface ClaimSupportView {
   conclusionType: string | null;
   persons: { personId: string; untrusted: UntrustedName }[];
 }
+
+export interface SearchResult {
+  kind: string;
+  results: SearchHit[];
+  truncated: boolean;
+}
+
+export interface SearchHit {
+  id: string;
+  sex: string | null;
+  livingStatus: string | null;
+  parentPlaceId: string | null;
+  untrusted: UntrustedName;
+}

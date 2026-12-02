@@ -7,29 +7,43 @@ import { Observable, catchError, map, of, startWith, switchMap } from 'rxjs';
 export type Loaded<T> = { status: 'loading' } | { status: 'missing' } | { status: 'ready'; value: T };
 
 /**
- * Loads a page's record again whenever the route's parameters change. A 404 gives `missing`;
- * any other failure leaves the page loading, so a later navigation still loads.
- * Call it while the page is being constructed.
+ * Fetches again whenever `inputs` emits, dropping the answer to an earlier fetch. The state is
+ * `loading` until a fetch answers, and `onError` turns a failed fetch into a state, so a later
+ * emission still loads. Call it while the page is being constructed.
  */
-export function loadByRoute<T>(fetch: (params: ParamMap) => Observable<T>): Signal<Loaded<T>> {
-  const state = signal<Loaded<T>>({ status: 'loading' });
-  inject(ActivatedRoute)
-    .paramMap.pipe(
-      switchMap((params) =>
-        fetch(params).pipe(
-          map((value): Loaded<T> => ({ status: 'ready', value })),
-          catchError((error: unknown) =>
-            of<Loaded<T>>(
-              error instanceof HttpErrorResponse && error.status === 404 ? { status: 'missing' } : { status: 'loading' },
-            ),
-          ),
-          startWith<Loaded<T>>({ status: 'loading' }),
+export function loadOn<I, S>(
+  inputs: Observable<I>,
+  fetch: (input: I) => Observable<S>,
+  onError: (error: unknown) => S,
+  loading: S,
+): Signal<S> {
+  const state = signal<S>(loading);
+  inputs
+    .pipe(
+      switchMap((input) =>
+        fetch(input).pipe(
+          catchError((error: unknown) => of(onError(error))),
+          startWith(loading),
         ),
       ),
       takeUntilDestroyed(),
     )
     .subscribe((next) => state.set(next));
   return state.asReadonly();
+}
+
+/**
+ * Loads a page's record again whenever the route's parameters change. A 404 gives `missing`;
+ * any other failure leaves the page loading, so a later navigation still loads.
+ * Call it while the page is being constructed.
+ */
+export function loadByRoute<T>(fetch: (params: ParamMap) => Observable<T>): Signal<Loaded<T>> {
+  return loadOn<ParamMap, Loaded<T>>(
+    inject(ActivatedRoute).paramMap,
+    (params) => fetch(params).pipe(map((value): Loaded<T> => ({ status: 'ready', value }))),
+    (error) => (error instanceof HttpErrorResponse && error.status === 404 ? { status: 'missing' } : { status: 'loading' }),
+    { status: 'loading' },
+  );
 }
 
 /** Brings the element the URL fragment names into view once the page's record has rendered. */

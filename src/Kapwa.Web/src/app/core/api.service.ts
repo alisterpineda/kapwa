@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { CitationView, PersonView } from './models';
+import { CitationView, PersonView, SearchResult } from './models';
 
 export interface TreeSummary {
   id: string;
@@ -23,5 +23,9 @@ export class ApiService {
 
   citation(treeId: string, citationId: string): Observable<CitationView> {
     return this.http.get<CitationView>(`/api/trees/${treeId}/citations/${citationId}`);
+  }
+
+  search(treeId: string, q: string): Observable<SearchResult> {
+    return this.http.get<SearchResult>(`/api/trees/${treeId}/search`, { params: { q } });
   }
 }

@@ -1,6 +1,6 @@
 # Kapwa: plan and phases
 
-A self-hosted genealogy web app built around evidence. Agreed 2026-11-30. Revision 4, after three rounds of independent review.
+A self-hosted genealogy web app built around evidence. Agreed 2026-11-30 as revision 4, after three rounds of independent review. Revision 5, 2026-12-01, adds Phases 2b and 2c after the first browse of the two test entries.
 
 ## Summary
 
@@ -59,7 +59,7 @@ These were considered and decided. They are not open questions.
 25. **Keys:** UUIDv7 primary key and a tree ID column on every table. Copies get new IDs and keep an origin ID.
 26. **Query filters:** two separate named filters, one for tree scope and one for soft delete. Only the soft-delete filter may ever be bypassed. A test fails if any table lacks either, or if any code path bypasses tree scope.
 27. **External IDs:** one table (tree, record type, record ID, system, value), unique on tree, system and value among non-deleted rows.
-28. **Source templates:** defined in code, each with a key and a schema version number. Field values are stored as JSON and validated server-side. Templates cover source-level and entry-level fields.
+28. **Source templates:** defined in code, each with a key and a schema version number. Field values are stored as JSON and validated server-side. Templates cover source-level and entry-level fields. Phase 2b reverses this decision.
 29. **Soft delete everywhere.** An admin-only purge, run from the command line, hard-deletes a record and its media and blanks its audit values.
 30. **Row versions:** every record has a version number that increments on each write.
 31. **Users:** the user table exists from Phase 0 using the key type ASP.NET Core Identity will use, so audit rows need no remapping when sign-in arrives.
@@ -107,6 +107,8 @@ These were considered and decided. They are not open questions.
 
 Phases 0 to 5 make up V1.0. Phase 6 is V1.1. Estimates are spare-time weeks at about 8 hours a week, from the last review, and are rough.
 
+Ideation is an interview of the owner that settles a phase's open design questions before anything is planned or built. A phase that needs it says "Starts with ideation" and lists the questions it must settle, and its plan is written only once they are answered. Phases 2b and 2c start with ideation. No other phase does.
+
 ### Phase 0: Foundations (2 to 3 weeks)
 
 - Name checks, timeboxed to an hour.
@@ -145,6 +147,51 @@ Done when: one marriage entry with both sets of parents, two witnesses and resid
 - All read-only.
 
 Done when: signed in through Authentik, you can browse both test entries, follow a person to their evidence and back, and have written down every modelling error you spot.
+
+### Phase 2b: Model cleanup (not yet estimated)
+
+Added on 2026-12-01, after the first browse of the two test entries. It comes before Phase 3 because every entry loaded under the old rules would have to be loaded again.
+
+Starts with ideation, on at least the questions listed below.
+
+- Remove source templates and their validated fields. In their place, a source and a citation each get one free-text notes box. Sources must not be tied to a kind of record, and the app only stores and displays the fields today. This reverses decision 28.
+- Add claim types, with the fact types they map to, for things a record says about one person as of its date. The first candidates are age, marital status and occupation. Decision 11 already counts occupation as a fact; the vocabulary has no type for it yet. A type names the question (marital status), never one answer to it (widowed). No general type with a free-text label and value for now; perhaps later for edge cases.
+- A stated age ends up backing the person's birth year. How is a question below.
+- The person who wrote or reported an entry can be a linked person, not only text. How is a question below.
+- Load the two test entries again under the new rules. What their template fields say about people (ages, civil status, the parents' residence) becomes claims. Details of the entry itself (fees, margin names, the struck-through printed number, index spellings, banns) and of the register (parish, province, diocese, item) go to the notes.
+- In `docs/vocabulary.md`, rewrite both worked examples to match, and add the rule for recording "natural y vecino" (native and resident): two claims, a birth with a place and a residence.
+- In `docs/modelling-errors.md`, log each error this phase fixes and mark it fixed, and update its introduction, which says the entries feed the review after Phase 1b. Its one entry today, that a support link cannot target a name, is not part of this phase.
+- When this phase is planned, bring the rest of this document into line: rewrite decision 28, drop "template versions as database rows" from the deliberate cuts and "Source template editor" from Later, and amend every decision the answers below change.
+
+Questions for the ideation:
+
+- Which claim types make the first list? Two entries from one parish are a thin sample: check a death record, a census page and a civil birth first. Birth order ("el segundo" in the baptism entry) has no candidate type.
+- For marital status and for each other new type: does it become a fact of its own?
+- How does a stated age back a birth year? Today a claim can only back a fact of its own type (decisions 8, 20 and 21), so an age claim cannot back a birth fact. Who works out the year, the person loading the entry or the app?
+- For each new type: is the value kept only as written, or also given a fixed value from a short list?
+- What date does such a claim carry? A residence from the marriage entry shows today with no date. Proposed answer: the entry's date, unless the claim gives its own.
+- How is the writer or reporter of an entry linked: as a new participant role on a claim, and on which claim? Are the writer and the informant one role or two? Does the informant text of decision 9 stay beside it?
+
+Done when: the two test entries are loaded again with no source template, template key or template field left in the code, the database or the MCP tools; their register and entry details show in the two notes boxes; the groom's birth year is backed by the marriage entry and no longer shown as unsourced; every claim type the ideation chose shows on the two entries' pages the way the ideation decided; the baptism entry appears on the page of the priest who signed it; and `docs/vocabulary.md`, `docs/modelling-errors.md` and the decisions in this document match what was built.
+
+### Phase 2c: Styled UI (not yet estimated)
+
+Added on 2026-12-01. Phase 2 shipped the screens with plain CSS and no component library. It comes after Phase 2b so the citation page is styled once, in its new shape.
+
+Starts with ideation, on at least the questions listed below.
+
+- Style every screen with SpartanNG, a component library for Angular: the header, tree list, search, person page, citation page, image viewer, pedigree chart and signed-out page. This adds SpartanNG to the stack of decision 52.
+- Search also finds a person by a spelling used in a linked record, such as "Molinsa" for Tomasa Molina. This changes the search the MCP `search` tool shares, so the README's description of it is updated too.
+- Say relationships plainly. "child: Agustin Alagon" on Antonio's page reads as if Agustin were the child.
+- Show labels in plain words, not stored terms such as `parent_child` and `paternal_surname`. The copyable record reference keeps its stored term, since it is pasted into the error log.
+
+Questions for the ideation:
+
+- What should the app look like: colours, type, density, and light or dark?
+- How is each screen laid out, the person page and the citation page above all?
+- What plain word replaces each stored term, and how is each relationship phrased?
+
+Done when: every screen listed above is styled with SpartanNG, a search for a record spelling opens the right person, Antonio's page says without ambiguity that Agustin is his father, and no stored term shows on a page outside the record reference.
 
 ### Phase 3: Load real research (6 to 8 weeks)
 
@@ -233,6 +280,6 @@ Not ordered.
 
 ## Open items
 
-- **Claim and fact type vocabulary:** settled in Phase 1a and 1b against real entries.
+- **Claim and fact type vocabulary:** settled in Phase 1a and 1b against real entries, and reopened by Phase 2b: the first candidates are age, marital status and occupation, and a way to link the writer or reporter of an entry.
 - **Federation design** is undecided.
 - **GEDCOM 7 mapping notes** from review (family splitting when parent types differ, record-persons exported as source text, place as written in a note) are to be written up in Phase 6.

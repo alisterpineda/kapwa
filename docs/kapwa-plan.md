@@ -1,6 +1,6 @@
 # Kapwa: plan and phases
 
-A self-hosted genealogy web app built around evidence. Agreed 2026-11-30 as revision 4, after three rounds of independent review. Revision 5, 2026-12-01, adds Phases 2b and 2c after the first browse of the two test entries, and Phase 2d from code review. Revision 6, 2026-12-02, removes the claim layer after the Phase 2b ideation: facts and relationships cite record entries directly, and each entry lists the people it names. Revision 7, 2026-12-02, stops treating the load as a phase: research is loaded alongside development, every schema change ships as a migration, and Phase 3 keeps only what it builds.
+A self-hosted genealogy web app built around evidence. Agreed 2026-11-30 as revision 4, after three rounds of independent review. Revision 5, 2026-12-01, adds Phases 2b and 2c after the first browse of the two test entries, and Phase 2d from code review. Revision 6, 2026-12-02, removes the claim layer after the Phase 2b ideation: facts and relationships cite record entries directly, and each entry lists the people it names. Revision 7, 2026-12-02, stops treating the load as a phase: research is loaded alongside development, every schema change ships as a migration, and the old Phase 3 keeps only its tools for loading and undoing. Those now follow editing, as Phase 4a, with editing moved up to Phase 3. Export moves to Phase 5, and backup and restore to the later list.
 
 ## Summary
 
@@ -94,7 +94,7 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 41. **Tools:** task-shaped, over the one service layer the REST API also uses. Who am I; create a tree; add or update a source bundle (source, citation, its names, and the facts and relationships it states, each cited); get a person with their evidence; create a conclusion; link an entry's names to persons (an unlinked name is linked, a name already linked to that person is skipped, and one linked to someone else is refused); search; find-or-create by external ID; walk ancestors or descendants; general batch write.
 42. **Untrusted text:** free text taken from records is returned in clearly marked fields, since it can contain instructions aimed at the agent.
 43. **Read path:** every read goes through one projection function. It is a pass-through in V1.0 and becomes the redaction layer in V1.1.
-44. **Re-running a load:** a source bundle upserts against the citation's natural key, matching names, facts and relationships by position in the bundle. Profile data matches on FamilySearch IDs. A re-run updates the rows its entry created, and in a row it only cites it fills what is blank and changes nothing else. Skipping rows the user has edited since is built with editing in Phase 4a.
+44. **Re-running a load:** a source bundle upserts against the citation's natural key, matching names, facts and relationships by position in the bundle. Profile data matches on FamilySearch IDs. A re-run updates the rows its entry created, and in a row it only cites it fills what is blank and changes nothing else. Skipping rows the user has edited since is built with editing in Phase 3.
 
 ### Tokens and sign-in
 
@@ -226,18 +226,9 @@ No ideation: Homestead, the owner's other self-hosted app, already keeps these k
 
 Done when: a test signs in on a fresh database, finds a key stored in the database, and finds the session still accepted by a second copy of the API started on that database; under `docker compose` with the sign-in settings given, a signed-in browser is still signed in after `docker compose up --force-recreate`; and the README says where the keys live.
 
-### Phase 3: A safety net for loaded research (not yet estimated)
+### Phase 3: Editing evidence and people (5 to 7 weeks)
 
-Until revision 7 this phase was "Load real research" and counted the load itself as its work. The load is the owner's, done alongside development, so the phase keeps only what it builds: the means to protect, undo and repair what has been loaded.
-
-- Backup script covering database and media, with a tested restore.
-- Native JSON export.
-- Walk ancestors and descendants, general batch write.
-- Merge from the command line, batch revert.
-
-Done when: reverting a deliberately bad batch leaves live rows equal to the prior state, ignoring version and audit columns; a merge has been reverted; and a restore from backup has been verified.
-
-### Phase 4a: Editing evidence and people (5 to 7 weeks)
+Phase 4a until revision 7. It moved ahead of the loading tools because errors are found by browsing, and until these screens exist the only way to correct one is to have the agent load the entry again.
 
 - Entry editing: enter a citation, list its names, link them, and write the facts and relationships it states, each cited.
 - Person editing, including adding parents, spouses and children.
@@ -246,6 +237,15 @@ Done when: reverting a deliberately bad batch leaves live rows equal to the prio
 Done when: you can enter a new record entry by hand from an image, list and link its names, write its facts, and add, edit and soft-delete a person.
 
 Estimated in revision 5, for an evidence view with promote. Not re-estimated.
+
+### Phase 4a: Tools for loading and undoing (not yet estimated)
+
+Until revision 7 this was Phase 3, "Load real research", and counted the load itself as its work. The load is the owner's, done alongside development, so the phase keeps only the tools that serve it: two more for the agent, and the means to undo a bad load and to fold duplicate people together. It comes before Phase 4b, which puts revert and merge in the UI.
+
+- Walk ancestors and descendants, general batch write.
+- Merge from the command line, batch revert.
+
+Done when: reverting a deliberately bad batch leaves live rows equal to the prior state, ignoring version and audit columns; and a merge has been reverted.
 
 ### Phase 4b: Quick add and history (4 to 6 weeks)
 
@@ -262,6 +262,7 @@ Estimated in revision 5. Not re-estimated.
 - OAuth for MCP against Authentik (decision 48): build it, or if the side item below has built it against the dev provider, set it up and prove it on the real deployment.
 - Remove personal access tokens and what hangs off them, as the side item lists, unless it has already done so.
 - Rate limiting.
+- Native JSON export (decision 49).
 - Production container image, configuration reference, self-hosting guide including reverse proxy setup and the identity provider's settings.
 - Tag V1.0.
 
@@ -307,11 +308,12 @@ Not ordered.
 - DNA evidence
 - Federation
 - Local accounts, with first-admin bootstrap and lockout, for an instance with no identity provider
+- Backup script covering database and media, with a tested restore. Until then, backing up is the operator's own business
 
 ## When to review again
 
 - After Phase 1b: a review of the real schema and code against the two loaded entries.
-- In Phase 3: a check of the batch, revert and merge implementation, since loaded research depends on them.
+- In Phase 4a: a check of the batch, revert and merge implementation, since loaded research depends on them.
 - Before the instance is reachable from the internet in Phase 5: a security review of the running system.
 
 ## Open items

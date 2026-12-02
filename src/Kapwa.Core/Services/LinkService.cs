@@ -11,7 +11,7 @@ namespace Kapwa.Core.Services;
 
 public class LinkService(KapwaDbContext db, TreeService trees, BatchExecutor executor)
 {
-    public async Task<LinkRecordPersonsResult> LinkRecordPersonsAsync(Actor actor, Guid treeId, IReadOnlyList<NewIdentityLink> links, string? idempotencyKey, CancellationToken ct)
+    public async Task<LinkEntryNamesResult> LinkEntryNamesAsync(Actor actor, Guid treeId, IReadOnlyList<NewEntryNameLink> links, string? idempotencyKey, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
 
@@ -28,34 +28,40 @@ public class LinkService(KapwaDbContext db, TreeService trees, BatchExecutor exe
         await trees.RequireAsync(actor, treeId, ct);
 
         string fingerprint = JsonSerializer.Serialize(new { treeId, links });
+        LinkEntryNamesResult Result(Guid? batchId) => new(batchId, links.Select(l => l.EntryNameId).ToList());
         if (await executor.FindReplayAsync(actor, idempotencyKey, fingerprint, ct) is { } stored)
         {
-            return await ResultAsync(stored.BatchId, links, ct);
+            return Result(stored.BatchId);
         }
 
-        // A link to the person the record-person already stands for is skipped, whether the link stood before this call
+        // A link to the person the name is already linked to is skipped, whether the link stood before this call
         // or is an earlier entry of it; a link to another person is refused.
-        Dictionary<Guid, IdentityLink> standing = await AssertedLinksAsync(links, ct);
+        List<Guid> ids = links.Select(l => l.EntryNameId).Distinct().ToList();
+        Dictionary<Guid, Guid?> standing = await db.EntryNames
+            .Where(n => ids.Contains(n.Id))
+            .ToDictionaryAsync(n => n.Id, n => n.PersonId, ct);
         Dictionary<Guid, Guid> requested = [];
         List<BatchOperation> operations = [];
-        foreach (NewIdentityLink link in links)
+        foreach (NewEntryNameLink link in links)
         {
-            if (requested.TryGetValue(link.RecordPersonId, out Guid earlier))
+            if (requested.TryGetValue(link.EntryNameId, out Guid earlier))
             {
                 if (earlier != link.PersonId)
                 {
-                    throw new BatchRejectedException("already_linked", "The call links one record-person to two different persons.");
+                    throw new BatchRejectedException("already_linked", "The call links one entry name to two different persons.");
                 }
             }
-            else if (!standing.TryGetValue(link.RecordPersonId, out IdentityLink? existing))
+            else if (standing.TryGetValue(link.EntryNameId, out Guid? existing) && existing is not null)
             {
-                requested[link.RecordPersonId] = link.PersonId;
-                operations.Add(new CreateIdentityLinkOperation(
-                    null, new RecordRef(link.RecordPersonId, null), new RecordRef(link.PersonId, null), link.Confidence, link.Reasoning));
+                if (existing != link.PersonId)
+                {
+                    throw new BatchRejectedException("already_linked", "The entry name is already linked to another person.");
+                }
             }
-            else if (existing.PersonId != link.PersonId)
+            else
             {
-                throw new BatchRejectedException("already_linked", "The record-person already has an asserted identity link to another person.");
+                requested[link.EntryNameId] = link.PersonId;
+                operations.Add(new LinkEntryNameOperation(null, new RecordRef(link.EntryNameId, null), new RecordRef(link.PersonId, null)));
             }
         }
 
@@ -65,15 +71,6 @@ public class LinkService(KapwaDbContext db, TreeService trees, BatchExecutor exe
             batchId = (await executor.ExecuteAsync(actor, new BatchRequest(treeId, operations, idempotencyKey, fingerprint), ct)).BatchId;
         }
 
-        return await ResultAsync(batchId, links, ct);
+        return Result(batchId);
     }
-
-    private async Task<LinkRecordPersonsResult> ResultAsync(Guid? batchId, IReadOnlyList<NewIdentityLink> links, CancellationToken ct)
-    {
-        Dictionary<Guid, IdentityLink> standing = await AssertedLinksAsync(links, ct);
-        return new LinkRecordPersonsResult(batchId, links.Select(l => standing[l.RecordPersonId].Id).ToList());
-    }
-
-    private Task<Dictionary<Guid, IdentityLink>> AssertedLinksAsync(IReadOnlyList<NewIdentityLink> links, CancellationToken ct) =>
-        BatchExecutor.AssertedLinksAsync(db, links.Select(l => l.RecordPersonId).ToList(), ct);
 }

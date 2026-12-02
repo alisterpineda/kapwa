@@ -48,7 +48,7 @@ public class ConclusionService(BatchExecutor executor)
                 foreach (NewFactParticipant participant in fact.Participants)
                 {
                     operations.Add(new CreateFactParticipantOperation(
-                        null, main, new RecordRef(participant.PersonId, null), participant.Role, participant.RoleAsWritten, participant.Principal));
+                        null, main, new RecordRef(participant.PersonId, null), participant.Role, participant.RoleAsWritten));
                 }
 
                 break;
@@ -130,6 +130,6 @@ public class ConclusionService(BatchExecutor executor)
     private static void CheckParticipants(NewFact fact)
     {
         ParticipantRules.RequireList(fact.Participants, "A fact");
-        ParticipantRules.RequirePrincipals(fact.Participants, p => p.Principal, p => p.Role, p => p.PersonId, fact.Type, "A fact");
+        ParticipantRules.RequireParticipants(fact.Participants, p => p.Role, p => p.PersonId, fact.Type, "A fact");
     }
 }

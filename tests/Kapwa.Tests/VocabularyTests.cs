@@ -10,21 +10,15 @@ public partial class VocabularyTests
 {
     private static readonly Dictionary<string, IReadOnlyList<string>> DocumentedLists = new()
     {
-        ["Claim types"] = Vocabulary.ClaimTypes,
         ["Fact types"] = Vocabulary.FactTypes,
         ["Fact kinds"] = Vocabulary.FactKinds,
         ["Marital statuses"] = Vocabulary.MaritalStatuses,
         ["Participant roles"] = Vocabulary.Roles,
-        ["Information quality"] = Vocabulary.InformationQualities,
         ["Sex"] = Vocabulary.Sexes,
         ["Living status"] = Vocabulary.LivingStatuses,
         ["Relationship kinds"] = Vocabulary.RelationshipKinds,
         ["Relationship types"] = Vocabulary.RelationshipTypes,
         ["Relationship statuses"] = Vocabulary.RelationshipStatuses,
-        ["Identity link confidence"] = Vocabulary.Confidences,
-        ["Identity link statuses"] = Vocabulary.IdentityLinkStatuses,
-        ["Support stances"] = Vocabulary.Stances,
-        ["Support target types"] = Vocabulary.SupportTargetTypes,
         ["Folio sides"] = Vocabulary.FolioSides,
         ["Couple relationship types"] = Vocabulary.CoupleTypes,
         ["Name part types"] = Vocabulary.NamePartTypes,
@@ -68,12 +62,6 @@ public partial class VocabularyTests
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
         Assert.Equal(Vocabulary.FactTypes.Count, Vocabulary.EventFactTypes.Count + Vocabulary.StateFactTypes.Count);
         CheckFactKinds(lines);
-        Assert.Contains(Vocabulary.ParentChild, Vocabulary.ClaimTypes);
-        Assert.DoesNotContain(Vocabulary.ParentChild, Vocabulary.FactTypes);
-        Assert.Contains(Vocabulary.Couple, Vocabulary.ClaimTypes);
-        Assert.DoesNotContain(Vocabulary.Couple, Vocabulary.FactTypes);
-        Assert.Contains(Vocabulary.Marriage, Vocabulary.ClaimTypes);
-        Assert.Contains(Vocabulary.Marriage, Vocabulary.FactTypes);
     }
 
     private static void CheckFactKinds(string[] lines)

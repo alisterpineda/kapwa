@@ -96,8 +96,8 @@ public class ReadProjectionTests(PostgresFixture postgres)
             new BatchRequest(
                 tree.TreeId,
                 [
-                    new CreateSourceOperation("s", $"Libro-{id}", null, null),
-                    new CreateCitationOperation("cit", new RecordRef(null, "s"), null, null, null, "7", "F", "1", null, null, null, null),
+                    new CreateSourceOperation("s", $"Libro-{id}"),
+                    new CreateCitationOperation("cit", new RecordRef(null, "s"), null, null, null, "7", "F", "1", null, null),
                 ]),
             ct);
         Guid citationId = evidence.Results[1].RecordId;
@@ -156,55 +156,6 @@ public class ReadProjectionTests(PostgresFixture postgres)
         SearchResult received = Assert.IsType<SearchResult>(recorder.Received);
         Assert.Equal(created.Id, Assert.Single(received.Results).Id);
         Assert.Equal(received, result);
-    }
-
-    [Fact]
-    public async Task A_conclusion_only_contradicted_by_a_claim_is_still_unsourced()
-    {
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        string id = Guid.NewGuid().ToString("N");
-        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString);
-        await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        await new UserService(scope.ServiceProvider.GetRequiredService<KapwaDbContext>(), TimeProvider.System).CreateAsync($"owner-{id}", ct);
-        Actor owner = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
-        Guid treeId = (await scope.ServiceProvider.GetRequiredService<TreeService>().CreateAsync(owner, $"Tree-{id}", null, ct)).TreeId;
-        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
-
-        static RecordRef Ref(string name) => new(null, name);
-
-        BatchOperation[] evidenceOperations =
-        [
-            new CreateSourceOperation("s", $"Register {id}", null, null),
-            new CreateCitationOperation("cit", Ref("s"), null, null, null, "1", "F", "1", null, null, null, null),
-            new CreateRecordPersonOperation("kid", Ref("cit"), 0, "Ana"),
-            new CreateClaimOperation("baptism", Ref("cit"), 0, "baptism", null, null, null, null, "primary"),
-            new CreateClaimParticipantOperation(null, Ref("baptism"), Ref("kid"), "child", null, true),
-        ];
-        BatchResult evidence = await executor.ExecuteAsync(owner, new BatchRequest(treeId, evidenceOperations), ct);
-        Guid kid = evidence.Results[2].RecordId;
-        Guid baptism = evidence.Results[3].RecordId;
-        CreateConclusionResult person = await scope.ServiceProvider.GetRequiredService<ConclusionService>().CreateAsync(
-            owner, treeId, new NewConclusion("person", new NewPerson("Ana", "female"), null, null), null, ct);
-        await executor.ExecuteAsync(
-            owner,
-            new BatchRequest(treeId, [new CreateIdentityLinkOperation(null, new RecordRef(kid, null), new RecordRef(person.Id, null), "high", null)]),
-            ct);
-        CreateConclusionResult fact = await scope.ServiceProvider.GetRequiredService<ConclusionService>().CreateAsync(
-            owner,
-            treeId,
-            new NewConclusion("fact", null, new NewFact("baptism", [new NewFactParticipant(person.Id, "child", null, true)]), null),
-            null,
-            ct);
-        await executor.ExecuteAsync(
-            owner,
-            new BatchRequest(treeId, [new CreateSupportLinkOperation(null, new RecordRef(baptism, null), "fact", new RecordRef(fact.Id, null), "contradicts", null)]),
-            ct);
-
-        PersonView? view = await scope.ServiceProvider.GetRequiredService<PersonService>().GetAsync(owner, treeId, person.Id, ct);
-
-        FactView shown = Assert.Single(view!.Facts);
-        Assert.True(shown.Unsourced);
-        Assert.Equal("contradicts", Assert.Single(shown.Support).Stance);
     }
 
     private static async Task CreateUsersAsync(IServiceProvider services, string id, CancellationToken ct)

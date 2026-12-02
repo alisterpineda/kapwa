@@ -99,8 +99,6 @@ export interface CitationView {
   source: SourceSummaryView;
   folioSide: string | null;
   accessDate: string | null;
-  templateKey: string | null;
-  templateVersion: number | null;
   untrusted: {
     book: string | null;
     folio: string | null;
@@ -108,8 +106,6 @@ export interface CitationView {
     film: string | null;
     imageNumber: string | null;
     url: string | null;
-    /** The template fields as a JSON string. */
-    fields: string | null;
     notes: string | null;
   };
   media: MediaView[];
@@ -147,9 +143,8 @@ export interface MediaView {
 
 export interface SourceSummaryView {
   id: string;
-  templateKey: string | null;
   derivedFromSourceId: string | null;
-  untrusted: { title: string; repositoryName: string | null; fields: string | null; notes: string | null };
+  untrusted: { title: string; repositoryName: string | null; notes: string | null };
 }
 
 export interface SearchResult {

@@ -34,36 +34,24 @@ public class McpPlaceTests(PostgresFixture postgres)
             "create_conclusion",
             $$$"""
             {"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "residence", "placeId": "{{{maribojoc}}}", "placeAsWritten": "esta Iglesia de mi cargo",
-              "participants": [{"personId": "{{{person}}}", "role": "subject", "principal": true}]}}
+              "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}
             """,
             ct);
 
-        JsonElement bundle = await McpTestClient.CallOkAsync(
-            client,
-            "add_source_bundle",
+        Guid dad = await McpTestClient.CreatePersonAsync(client, treeId, "Luis", ct);
+        string BundleJson(string entryNumber, Guid placeId) =>
             $$$"""
             {
               "treeId": "{{{treeId}}}",
               "source": {"title": "Register"},
-              "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
-              "recordPersons": [{"ref": "kid"}, {"ref": "dad"}],
-              "claims": [
-                {"type": "baptism", "placeAsWritten": "Maribojoc", "participants": [{"recordPerson": "kid", "role": "child", "principal": true}]},
-                {"type": "parent_child", "participants": [{"recordPerson": "dad", "role": "parent"}, {"recordPerson": "kid", "role": "child"}]}
-              ]
+              "citation": {"film": "F", "imageNumber": "1", "entryNumber": "{{{entryNumber}}}"},
+              "names": [{"ref": "kid", "personId": "{{{person}}}"}, {"ref": "dad", "personId": "{{{dad}}}"}],
+              "facts": [{"type": "baptism", "placeAsWritten": "Maribojoc", "placeId": "{{{placeId}}}", "participants": [{"name": "kid", "role": "child"}]}],
+              "relationships": [{"kind": "parent_child", "from": "dad", "to": "kid"}]
             }
-            """,
-            ct);
-        JsonElement[] recordPersons = bundle.GetProperty("recordPersons").EnumerateArray().ToArray();
-        Guid dad = await McpTestClient.CreatePersonAsync(client, treeId, "Luis", ct);
-        await McpTestClient.LinkAsync(client, treeId, recordPersons[0].GetProperty("id").GetGuid(), person, ct);
-        await McpTestClient.LinkAsync(client, treeId, recordPersons[1].GetProperty("id").GetGuid(), dad, ct);
-        Guid baptismClaim = bundle.GetProperty("claimIds")[0].GetGuid();
-        Guid parentChildClaim = bundle.GetProperty("claimIds")[1].GetGuid();
-
-        JsonElement promoted = await McpTestClient.CallOkAsync(
-            client, "promote_claim", $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{baptismClaim}}}", "placeId": "{{{bohol}}}"}""", ct);
-        Guid baptismFact = promoted.GetProperty("conclusionId").GetGuid();
+            """;
+        JsonElement bundle = await McpTestClient.CallOkAsync(client, "add_source_bundle", BundleJson("1", bohol), ct);
+        Guid baptismFact = bundle.GetProperty("facts")[0].GetProperty("factId").GetGuid();
 
         JsonElement view = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"treeId": "{{{treeId}}}", "personId": "{{{person}}}"}""", ct);
         JsonElement[] facts = view.GetProperty("facts").EnumerateArray().ToArray();
@@ -83,6 +71,7 @@ public class McpPlaceTests(PostgresFixture postgres)
         TestDb testDb = new(connectionString);
         long places = await testDb.CountAsync("""SELECT count(*) FROM "Places" """, ct);
         long factCount = await testDb.CountAsync("""SELECT count(*) FROM "Facts" """, ct);
+        long relationships = await testDb.CountAsync("""SELECT count(*) FROM "Relationships" """, ct);
 
         Task AssertRefusedAsync(string tool, string json, string code) => McpTestClient.AssertRefusedAsync(client, tool, json, code, ct);
 
@@ -95,18 +84,14 @@ public class McpPlaceTests(PostgresFixture postgres)
             "create_conclusion",
             $$$"""
             {"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "residence", "placeId": "{{{Guid.NewGuid()}}}",
-              "participants": [{"personId": "{{{person}}}", "role": "subject", "principal": true}]}}
+              "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}
             """,
             "record_not_found");
-        await AssertRefusedAsync(
-            "promote_claim", $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{parentChildClaim}}}", "placeId": "{{{bohol}}}"}""", "invalid_argument");
-        await AssertRefusedAsync(
-            "promote_claim",
-            $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{baptismClaim}}}", "targetId": "{{{baptismFact}}}", "placeId": "{{{bohol}}}"}""",
-            "invalid_argument");
+        await AssertRefusedAsync("add_source_bundle", BundleJson("2", Guid.NewGuid()), "record_not_found");
+        await AssertRefusedAsync("add_source_bundle", BundleJson("3", foreignPlace), "record_not_found");
 
         Assert.Equal(places, await testDb.CountAsync("""SELECT count(*) FROM "Places" """, ct));
         Assert.Equal(factCount, await testDb.CountAsync("""SELECT count(*) FROM "Facts" """, ct));
-        Assert.Equal(0, await testDb.CountAsync("""SELECT count(*) FROM "Relationships" """, ct));
+        Assert.Equal(relationships, await testDb.CountAsync("""SELECT count(*) FROM "Relationships" """, ct));
     }
 }

@@ -20,15 +20,9 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
     public DbSet<Citation> Citations => Set<Citation>();
 
-    public DbSet<RecordPerson> RecordPersons => Set<RecordPerson>();
-
     public DbSet<EntryName> EntryNames => Set<EntryName>();
 
     public DbSet<CitationLink> CitationLinks => Set<CitationLink>();
-
-    public DbSet<Claim> Claims => Set<Claim>();
-
-    public DbSet<ClaimParticipant> ClaimParticipants => Set<ClaimParticipant>();
 
     public DbSet<Person> Persons => Set<Person>();
 
@@ -39,10 +33,6 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
     public DbSet<FactParticipant> FactParticipants => Set<FactParticipant>();
 
     public DbSet<Relationship> Relationships => Set<Relationship>();
-
-    public DbSet<IdentityLink> IdentityLinks => Set<IdentityLink>();
-
-    public DbSet<SupportLink> SupportLinks => Set<SupportLink>();
 
     public DbSet<Repository> Repositories => Set<Repository>();
 
@@ -110,8 +100,6 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         ConfigureTreeRecord<Source>(modelBuilder, source =>
         {
             source.Property(s => s.Title).HasMaxLength(TextLimits.Short);
-            source.Property(s => s.TemplateKey).HasMaxLength(TextLimits.Short);
-            source.Property(s => s.Fields).HasColumnType("jsonb");
             source.HasOne<Repository>().WithMany().HasForeignKey(s => s.RepositoryId).OnDelete(DeleteBehavior.Restrict);
             source.HasOne<Source>().WithMany().HasForeignKey(s => s.DerivedFromSourceId).OnDelete(DeleteBehavior.Restrict);
         });
@@ -125,19 +113,11 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             citation.Property(c => c.Film).HasMaxLength(TextLimits.Short);
             citation.Property(c => c.ImageNumber).HasMaxLength(TextLimits.Short);
             citation.Property(c => c.Url).HasMaxLength(TextLimits.Short);
-            citation.Property(c => c.TemplateKey).HasMaxLength(TextLimits.Short);
-            citation.Property(c => c.Fields).HasColumnType("jsonb");
             citation.HasOne<Source>().WithMany().HasForeignKey(c => c.SourceId).OnDelete(DeleteBehavior.Restrict);
             citation
                 .HasIndex(c => new { c.TreeId, c.SourceId, c.Film, c.ImageNumber, c.EntryNumber })
                 .IsUnique()
                 .HasFilter("\"DeletedAt\" IS NULL");
-        });
-
-        ConfigureTreeRecord<RecordPerson>(modelBuilder, recordPerson =>
-        {
-            recordPerson.Property(r => r.NameAsWritten).HasMaxLength(TextLimits.Short);
-            recordPerson.HasOne<Citation>().WithMany().HasForeignKey(r => r.CitationId).OnDelete(DeleteBehavior.Restrict);
         });
 
         ConfigureTreeRecord<EntryName>(modelBuilder, entryName =>
@@ -159,28 +139,6 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             link.HasIndex(l => l.FactId);
             link.HasIndex(l => l.RelationshipId);
             link.ToTable(t => t.HasCheckConstraint("CK_CitationLinks_OneTarget", "(\"FactId\" IS NULL) <> (\"RelationshipId\" IS NULL)"));
-        });
-
-        ConfigureTreeRecord<Claim>(modelBuilder, claim =>
-        {
-            claim.Property(c => c.Type).HasMaxLength(TextLimits.Short);
-            claim.Property(c => c.Value).HasMaxLength(TextLimits.Long);
-            claim.Property(c => c.DateAsWritten).HasMaxLength(TextLimits.Short);
-            claim.Property(c => c.PlaceAsWritten).HasMaxLength(TextLimits.Short);
-            claim.Property(c => c.Informant).HasMaxLength(TextLimits.Long);
-            claim.Property(c => c.Quality).HasMaxLength(TextLimits.Short);
-            claim.Property(c => c.Date).HasMaxLength(TextLimits.Short);
-            claim.Property(c => c.DateQualifier).HasMaxLength(TextLimits.Short);
-            claim.Property(c => c.Calendar).HasMaxLength(TextLimits.Short).HasDefaultValue(Vocabulary.Gregorian);
-            claim.HasOne<Citation>().WithMany().HasForeignKey(c => c.CitationId).OnDelete(DeleteBehavior.Restrict);
-        });
-
-        ConfigureTreeRecord<ClaimParticipant>(modelBuilder, participant =>
-        {
-            participant.Property(p => p.Role).HasMaxLength(TextLimits.Short);
-            participant.Property(p => p.RoleAsWritten).HasMaxLength(TextLimits.Short);
-            participant.HasOne<Claim>().WithMany().HasForeignKey(p => p.ClaimId).OnDelete(DeleteBehavior.Restrict);
-            participant.HasOne<RecordPerson>().WithMany().HasForeignKey(p => p.RecordPersonId).OnDelete(DeleteBehavior.Restrict);
         });
 
         ConfigureTreeRecord<Person>(modelBuilder, person =>
@@ -262,29 +220,6 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             media.Property(m => m.Caption).HasMaxLength(TextLimits.Long);
             media.HasOne<Citation>().WithMany().HasForeignKey(m => m.CitationId).OnDelete(DeleteBehavior.Restrict);
             media.HasIndex(m => new { m.CitationId, m.Sha256 })
-                .IsUnique()
-                .HasFilter("\"DeletedAt\" IS NULL");
-        });
-
-        ConfigureTreeRecord<IdentityLink>(modelBuilder, link =>
-        {
-            link.Property(l => l.Confidence).HasMaxLength(TextLimits.Short);
-            link.Property(l => l.Reasoning).HasMaxLength(TextLimits.Long);
-            link.Property(l => l.Status).HasMaxLength(TextLimits.Short);
-            link.HasOne<RecordPerson>().WithMany().HasForeignKey(l => l.RecordPersonId).OnDelete(DeleteBehavior.Restrict);
-            link.HasOne<Person>().WithMany().HasForeignKey(l => l.PersonId).OnDelete(DeleteBehavior.Restrict);
-            link.HasIndex(l => l.RecordPersonId)
-                .IsUnique()
-                .HasFilter("\"Status\" = 'asserted' AND \"DeletedAt\" IS NULL");
-        });
-
-        ConfigureTreeRecord<SupportLink>(modelBuilder, link =>
-        {
-            link.Property(l => l.TargetType).HasMaxLength(TextLimits.Short);
-            link.Property(l => l.Stance).HasMaxLength(TextLimits.Short);
-            link.Property(l => l.Note).HasMaxLength(TextLimits.Long);
-            link.HasOne<Claim>().WithMany().HasForeignKey(l => l.ClaimId).OnDelete(DeleteBehavior.Restrict);
-            link.HasIndex(l => new { l.ClaimId, l.TargetType, l.TargetId })
                 .IsUnique()
                 .HasFilter("\"DeletedAt\" IS NULL");
         });

@@ -2,7 +2,7 @@ using Kapwa.Core.Batches;
 
 namespace Kapwa.Core.Services;
 
-// The participant-list rules that claims and facts share. The subject starts each message, as in "Claim 2" or "A fact".
+// The participant-list rules that the facts of a bundle and the facts of a conclusion share. The subject starts each message, as in "Fact 2" or "A fact".
 internal static class ParticipantRules
 {
     public static void RequireList<T>(IReadOnlyList<T>? participants, string subject)
@@ -14,29 +14,28 @@ internal static class ParticipantRules
         }
     }
 
-    // A marriage has two principals, both spouses and not the same one twice; every other type has exactly one principal.
-    // whoOf gives the record-person or person a participant stands for.
-    public static void RequirePrincipals<T, TWho>(
-        IReadOnlyList<T> participants, Func<T, bool> isPrincipal, Func<T, string> roleOf, Func<T, TWho> whoOf, string type, string subject)
+    // A marriage has two participants, both spouses and not the same one twice; every other type has exactly one.
+    // whoOf gives the person a participant stands for.
+    public static void RequireParticipants<T, TWho>(
+        IReadOnlyList<T> participants, Func<T, string> roleOf, Func<T, TWho> whoOf, string type, string subject)
     {
         if (type == Vocabulary.Marriage)
         {
-            List<T> principals = participants.Where(isPrincipal).ToList();
-            if (principals.Count != 2
-                || principals.Any(p => roleOf(p) != Vocabulary.Spouse)
-                || EqualityComparer<TWho>.Default.Equals(whoOf(principals[0]), whoOf(principals[1])))
+            if (participants.Count != 2
+                || participants.Any(p => roleOf(p) != Vocabulary.Spouse)
+                || EqualityComparer<TWho>.Default.Equals(whoOf(participants[0]), whoOf(participants[1])))
             {
                 throw new BatchRejectedException(
                     "invalid_participants",
-                    $"{subject} is a marriage, so it needs exactly two principal participants, both with the role spouse and not the same one twice.");
+                    $"{subject} is a marriage, so it needs exactly two participants, both with the role spouse and not the same one twice.");
             }
 
             return;
         }
 
-        if (participants.Count(isPrincipal) != 1)
+        if (participants.Count != 1)
         {
-            throw new BatchRejectedException("invalid_participants", $"{subject} needs exactly one principal participant.");
+            throw new BatchRejectedException("invalid_participants", $"{subject} needs exactly one participant.");
         }
     }
 }

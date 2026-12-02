@@ -199,13 +199,12 @@ public partial class BatchExecutor
                         PersonId = personId,
                         Role = create.Role,
                         RoleAsWritten = create.RoleAsWritten,
-                        IsPrincipal = create.IsPrincipal,
                     };
                     db.FactParticipants.Add(participant);
                     return Created(
                         FactParticipantRecordType,
                         participant.Id,
-                        new { factId, personId, role = participant.Role, roleAsWritten = participant.RoleAsWritten, isPrincipal = participant.IsPrincipal });
+                        new { factId, personId, role = participant.Role, roleAsWritten = participant.RoleAsWritten });
                 }
 
             case CreateRelationshipOperation create:

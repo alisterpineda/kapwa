@@ -30,11 +30,11 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
         Dictionary<Guid, string> names = [];
         foreach ((LoadedEntry entry, JsonObject fixture) in new[] { (baptism, baptismFixture), (marriage, marriageFixture) })
         {
-            foreach (JsonNode? recordPerson in fixture["names"]!.AsArray())
+            foreach (JsonNode? entryName in fixture["names"]!.AsArray())
             {
-                if (entry.Persons.TryGetValue(recordPerson!["ref"]!.GetValue<string>(), out Guid linkedPerson))
+                if (entry.Persons.TryGetValue(entryName!["ref"]!.GetValue<string>(), out Guid linkedPerson))
                 {
-                    names[linkedPerson] = recordPerson["nameAsWritten"]!.GetValue<string>();
+                    names[linkedPerson] = entryName["nameAsWritten"]!.GetValue<string>();
                 }
             }
         }

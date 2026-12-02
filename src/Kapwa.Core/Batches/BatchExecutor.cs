@@ -163,8 +163,6 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
         index switch
         {
             "IX_Citations_TreeId_SourceId_Film_ImageNumber_EntryNumber" => CitationExists(),
-            "IX_IdentityLinks_RecordPersonId" => AlreadyLinked(),
-            "IX_SupportLinks_ClaimId_TargetType_TargetId" => SupportExists(),
             "IX_ExternalIds_TreeId_System_Value" => ExternalIdExists(),
             "IX_Media_CitationId_Sha256" => MediaExists(),
             "IX_Repositories_TreeId_Name" => RepositoryExists(),

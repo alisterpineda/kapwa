@@ -114,7 +114,7 @@ public class BatchExecutorTests(PostgresFixture postgres)
             null,
             [
                 new CreateTreeOperation("t", $"h-{id}"),
-                new CreateSourceOperation("s", $"Register {id}", null, null),
+                new CreateSourceOperation("s", $"Register {id}"),
                 new RenameTreeOperation(null, new RecordRef(null, "s"), $"h-renamed-{id}"),
             ]);
         await AssertRejectedAsync(executor, actor, request, "invalid_ref", ct);

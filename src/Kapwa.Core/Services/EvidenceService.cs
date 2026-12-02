@@ -34,14 +34,12 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, TreeServ
             throw new BatchRejectedException("invalid_bundle", "A bundle needs a citation.");
         }
 
-        if (bundle.Names is not null)
+        if (bundle.Names is null)
         {
-            ValidateNames(bundle);
+            throw new BatchRejectedException("invalid_bundle", "A bundle needs a list of names.");
         }
-        else
-        {
-            ValidateRecordPersons(bundle);
-        }
+
+        ValidateNames(bundle);
 
         NewCitation citation = bundle.Citation;
         if (citation.ExternalId is { } externalId)
@@ -93,56 +91,15 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, TreeServ
         return await ResultAsync(bundle, ran?.BatchId, citationId, created, ct);
     }
 
-    private static void ValidateRecordPersons(SourceBundle bundle)
-    {
-        if (bundle.RecordPersons is null || bundle.Claims is null || bundle.RecordPersons.Contains(null!) || bundle.Claims.Contains(null!))
-        {
-            throw new BatchRejectedException("invalid_bundle", "A bundle gives either names, or a list of record-persons and a list of claims, none of them null.");
-        }
-
-        if (bundle.Facts is not null || bundle.Relationships is not null)
-        {
-            throw new BatchRejectedException("invalid_bundle", "Facts and relationships are given with names.");
-        }
-
-        foreach (NewRecordPerson recordPerson in bundle.RecordPersons)
-        {
-            CheckRefText(recordPerson.Ref, "record-person");
-        }
-
-        HashSet<string> refs = new(StringComparer.Ordinal);
-        foreach (NewRecordPerson recordPerson in bundle.RecordPersons)
-        {
-            AddRef(refs, recordPerson.Ref, "record-person");
-        }
-
-        for (int index = 0; index < bundle.Claims.Count; index++)
-        {
-            CheckParticipants(bundle.Claims[index], index);
-            foreach (NewClaimParticipant participant in bundle.Claims[index].Participants)
-            {
-                if (!refs.Contains(participant.RecordPerson))
-                {
-                    throw new BatchRejectedException("unknown_ref", $"The ref {participant.RecordPerson} does not name a record-person of the bundle.");
-                }
-            }
-        }
-    }
-
     private static void ValidateNames(SourceBundle bundle)
     {
-        if (bundle.RecordPersons is { Count: > 0 } || bundle.Claims is { Count: > 0 })
-        {
-            throw new BatchRejectedException("invalid_bundle", "A bundle gives either names, or record-persons and claims, not both.");
-        }
-
-        if (bundle.Names!.Contains(null!))
+        if (bundle.Names.Contains(null!))
         {
             throw new BatchRejectedException("invalid_bundle", "A name must not be null.");
         }
 
         HashSet<string> refs = new(StringComparer.Ordinal);
-        foreach (NewEntryName name in bundle.Names!)
+        foreach (NewEntryName name in bundle.Names)
         {
             CheckRefText(name.Ref, "name");
             AddRef(refs, name.Ref, "name");
@@ -243,8 +200,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, TreeServ
             BatchExecutor.CheckMember(participant.Role ?? string.Empty, Vocabulary.Roles, "unknown_role", "The role");
         }
 
-        // Everyone a bundle puts on a fact is someone the fact is about.
-        ParticipantRules.RequirePrincipals(fact.Participants, _ => true, p => p.Role, p => p.Name, fact.Type!, $"Fact {index}");
+        ParticipantRules.RequireParticipants(fact.Participants, p => p.Role, p => p.Name, fact.Type!, $"Fact {index}");
     }
 
     private static void ValidateRelationships(IReadOnlyList<NewEntryRelationship>? relationships, HashSet<string> nameRefs)
@@ -312,7 +268,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, TreeServ
         NewCitation citation = bundle.Citation;
         operations.Add(new CreateCitationOperation(
             CitationRef, sourceReference, citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber,
-            citation.Film, citation.ImageNumber, citation.Url, citation.AccessDate, citation.TemplateKey, citation.Fields?.GetRawText(),
+            citation.Film, citation.ImageNumber, citation.Url, citation.AccessDate,
             citation.ExternalId is not null, citation.Notes));
 
         RecordRef citationReference = new(null, CitationRef);
@@ -321,26 +277,8 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, TreeServ
             operations.Add(new CreateExternalIdOperation(null, BatchExecutor.CitationRecordType, citationReference, externalId.System, externalId.Value));
         }
 
-        if (bundle.Names is not null)
-        {
-            Dictionary<string, RecordRef?> people = await AddNameOperationsAsync(bundle.Names, citationReference, operations, new Dictionary<int, EntryName>(), ct);
-            await AddFactAndRelationshipOperationsAsync(bundle, citationReference, people, operations, new Dictionary<int, CitationLink>(), new Dictionary<int, CitationLink>(), ct);
-            return operations;
-        }
-
-        Dictionary<string, RecordRef> recordPersons = [];
-        for (int index = 0; index < bundle.RecordPersons!.Count; index++)
-        {
-            NewRecordPerson recordPerson = bundle.RecordPersons[index];
-            operations.Add(new CreateRecordPersonOperation(RecordPersonRef(recordPerson.Ref), citationReference, index, recordPerson.NameAsWritten));
-            recordPersons[recordPerson.Ref] = new RecordRef(null, RecordPersonRef(recordPerson.Ref));
-        }
-
-        for (int index = 0; index < bundle.Claims!.Count; index++)
-        {
-            AddClaimOperations(operations, bundle.Claims[index], index, citationReference, recordPersons);
-        }
-
+        Dictionary<string, RecordRef?> people = await AddNameOperationsAsync(bundle.Names, citationReference, operations, new Dictionary<int, EntryName>(), ct);
+        await AddFactAndRelationshipOperationsAsync(bundle, citationReference, people, operations, new Dictionary<int, CitationLink>(), new Dictionary<int, CitationLink>(), ct);
         return operations;
     }
 
@@ -365,13 +303,12 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, TreeServ
         RecordRef citationReference = new(found.Id, null);
         bool citationDiffers = found.Book != citation.Book || found.Folio != citation.Folio || found.FolioSide != citation.FolioSide
             || found.EntryNumber != citation.EntryNumber || found.Film != citation.Film || found.ImageNumber != citation.ImageNumber
-            || found.Url != citation.Url || found.AccessDate != citation.AccessDate || found.TemplateKey != citation.TemplateKey
-            || !FieldsEqual(found.Fields, citation.Fields) || found.Notes != citation.Notes;
+            || found.Url != citation.Url || found.AccessDate != citation.AccessDate || found.Notes != citation.Notes;
         if (citationDiffers)
         {
             operations.Add(new UpdateCitationOperation(
                 null, citationReference, citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber,
-                citation.Film, citation.ImageNumber, citation.Url, citation.AccessDate, citation.TemplateKey, citation.Fields?.GetRawText(),
+                citation.Film, citation.ImageNumber, citation.Url, citation.AccessDate,
                 hasExternalId || citation.ExternalId is not null, citation.Notes));
         }
 
@@ -380,74 +317,9 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, TreeServ
             operations.Add(new CreateExternalIdOperation(null, BatchExecutor.CitationRecordType, citationReference, externalId.System, externalId.Value));
         }
 
-        if (bundle.Names is not null)
-        {
-            (Dictionary<int, EntryName> nameRows, Dictionary<int, CitationLink> factLinks, Dictionary<int, CitationLink> relationshipLinks) = await StoredEntryRowsAsync(found.Id, ct);
-            Dictionary<string, RecordRef?> people = await AddNameOperationsAsync(bundle.Names, citationReference, operations, nameRows, ct);
-            await AddFactAndRelationshipOperationsAsync(bundle, citationReference, people, operations, factLinks, relationshipLinks, ct);
-            return operations;
-        }
-
-        Dictionary<int, RecordPerson> recordPersonRows = await RecordPersonsByPositionAsync(found.Id, ct);
-        Dictionary<string, RecordRef> recordPersons = [];
-        for (int index = 0; index < bundle.RecordPersons!.Count; index++)
-        {
-            NewRecordPerson recordPerson = bundle.RecordPersons[index];
-            if (recordPersonRows.TryGetValue(index, out RecordPerson? row))
-            {
-                recordPersons[recordPerson.Ref] = new RecordRef(row.Id, null);
-                if (row.NameAsWritten != recordPerson.NameAsWritten)
-                {
-                    operations.Add(new UpdateRecordPersonOperation(null, new RecordRef(row.Id, null), recordPerson.NameAsWritten));
-                }
-            }
-            else
-            {
-                recordPersons[recordPerson.Ref] = new RecordRef(null, RecordPersonRef(recordPerson.Ref));
-                operations.Add(new CreateRecordPersonOperation(RecordPersonRef(recordPerson.Ref), citationReference, index, recordPerson.NameAsWritten));
-            }
-        }
-
-        Dictionary<int, Claim> claimRows = await ClaimsByPositionAsync(found.Id, ct);
-        List<Guid> claimIds = claimRows.Values.Select(c => c.Id).ToList();
-        ILookup<Guid, ClaimParticipant> participantRows = (await db.ClaimParticipants.AsNoTracking().Where(p => claimIds.Contains(p.ClaimId)).OrderBy(p => p.Id).ToListAsync(ct))
-            .ToLookup(p => p.ClaimId);
-        for (int index = 0; index < bundle.Claims!.Count; index++)
-        {
-            NewClaim claim = bundle.Claims[index];
-            if (!claimRows.TryGetValue(index, out Claim? row))
-            {
-                AddClaimOperations(operations, claim, index, citationReference, recordPersons);
-                continue;
-            }
-
-            string quality = claim.Quality ?? Vocabulary.Undetermined;
-            if (row.Type != claim.Type || row.Value != claim.Value || row.DateAsWritten != claim.DateAsWritten || row.PlaceAsWritten != claim.PlaceAsWritten
-                || row.Informant != claim.Informant || row.Quality != quality || row.Date != claim.Date)
-            {
-                operations.Add(new UpdateClaimOperation(
-                    null, new RecordRef(row.Id, null), claim.Type, claim.Value, claim.DateAsWritten, claim.PlaceAsWritten, claim.Informant, quality, claim.Date));
-            }
-
-            Dictionary<int, ClaimParticipant> existing = ByPosition(participantRows[row.Id], p => p.Position);
-            for (int position = 0; position < claim.Participants.Count; position++)
-            {
-                NewClaimParticipant participant = claim.Participants[position];
-                RecordRef recordPerson = recordPersons[participant.RecordPerson];
-                if (!existing.TryGetValue(position, out ClaimParticipant? participantRow))
-                {
-                    operations.Add(new CreateClaimParticipantOperation(
-                        null, new RecordRef(row.Id, null), recordPerson, participant.Role, participant.RoleAsWritten, participant.Principal, position));
-                }
-                else if (participantRow.RecordPersonId != recordPerson.Id || participantRow.Role != participant.Role
-                    || participantRow.RoleAsWritten != participant.RoleAsWritten || participantRow.IsPrincipal != participant.Principal)
-                {
-                    operations.Add(new UpdateClaimParticipantOperation(
-                        null, new RecordRef(participantRow.Id, null), recordPerson, participant.Role, participant.RoleAsWritten, participant.Principal));
-                }
-            }
-        }
-
+        (Dictionary<int, EntryName> nameRows, Dictionary<int, CitationLink> factLinks, Dictionary<int, CitationLink> relationshipLinks) = await StoredEntryRowsAsync(found.Id, ct);
+        Dictionary<string, RecordRef?> people = await AddNameOperationsAsync(bundle.Names, citationReference, operations, nameRows, ct);
+        await AddFactAndRelationshipOperationsAsync(bundle, citationReference, people, operations, factLinks, relationshipLinks, ct);
         return operations;
     }
 
@@ -481,35 +353,20 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, TreeServ
         }
 
         RecordRef? derivedFrom = source.DerivedFromSourceId is { } derivedFromId ? new RecordRef(derivedFromId, null) : null;
-        string? fields = source.Fields?.GetRawText();
         if (existingSource is null)
         {
-            operations.Add(new CreateSourceOperation(SourceRef, source.Title, source.TemplateKey, fields, repository, derivedFrom, source.Notes));
+            operations.Add(new CreateSourceOperation(SourceRef, source.Title, repository, derivedFrom, source.Notes));
             return new RecordRef(null, SourceRef);
         }
 
-        if (existingSource.TemplateKey != source.TemplateKey || !FieldsEqual(existingSource.Fields, source.Fields) || existingSource.Notes != source.Notes
+        if (existingSource.Notes != source.Notes
             || existingSource.RepositoryId != repository?.Id || (repository is { } named && named.Id is null)
             || existingSource.DerivedFromSourceId != derivedFrom?.Id)
         {
-            operations.Add(new UpdateSourceOperation(null, new RecordRef(existingSource.Id, null), source.Title, source.TemplateKey, fields, repository, derivedFrom, source.Notes));
+            operations.Add(new UpdateSourceOperation(null, new RecordRef(existingSource.Id, null), source.Title, repository, derivedFrom, source.Notes));
         }
 
         return new RecordRef(existingSource.Id, null);
-    }
-
-    private static void AddClaimOperations(List<BatchOperation> operations, NewClaim claim, int index, RecordRef citation, Dictionary<string, RecordRef> recordPersons)
-    {
-        string claimRef = ClaimRef(index);
-        operations.Add(new CreateClaimOperation(
-            claimRef, citation, index, claim.Type, claim.Value, claim.DateAsWritten, claim.PlaceAsWritten,
-            claim.Informant, claim.Quality ?? Vocabulary.Undetermined, claim.Date));
-        for (int position = 0; position < claim.Participants.Count; position++)
-        {
-            NewClaimParticipant participant = claim.Participants[position];
-            operations.Add(new CreateClaimParticipantOperation(
-                null, new RecordRef(null, claimRef), recordPersons[participant.RecordPerson], participant.Role, participant.RoleAsWritten, participant.Principal, position));
-        }
     }
 
     // One entry name per item, at its position. A name's person is the one its personId gives, else the one that already
@@ -699,7 +556,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, TreeServ
                 for (int position = 0; position < plan.Participants.Count; position++)
                 {
                     operations.Add(new CreateFactParticipantOperation(
-                        null, plan.Target, plan.People[position], plan.Participants[position].Role, plan.Participants[position].RoleAsWritten, true));
+                        null, plan.Target, plan.People[position], plan.Participants[position].Role, plan.Participants[position].RoleAsWritten));
                 }
             }
             else if (plan.Changed)
@@ -950,50 +807,29 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, TreeServ
 
     private static string RelationshipRef(int index) => $"relationship:{index}";
 
-    // Built from the database, so a re-run sees the persons the record-persons are linked to now.
+    // Built from the database, so a re-run sees the persons the names are linked to now.
     private async Task<SourceBundleResult> ResultAsync(SourceBundle bundle, Guid? batchId, Guid citationId, bool created, CancellationToken ct)
     {
         Guid sourceId = await db.Citations.AsNoTracking().Where(c => c.Id == citationId).Select(c => c.SourceId).SingleAsync(ct);
-        if (bundle.Names is { } names)
-        {
-            (Dictionary<int, EntryName> nameRows, Dictionary<int, CitationLink> factLinks, Dictionary<int, CitationLink> relationshipLinks) = await StoredEntryRowsAsync(citationId, ct);
-            return new SourceBundleResult(
-                batchId,
-                sourceId,
-                citationId,
-                created,
-                [],
-                [],
-                names.Select((n, index) => (Name: n, Index: index))
-                    .Where(item => nameRows.ContainsKey(item.Index))
-                    .Select(item => new EntryNameId(item.Name.Ref, nameRows[item.Index].Id, nameRows[item.Index].PersonId))
-                    .ToList(),
-                Enumerable.Range(0, bundle.Facts?.Count ?? 0)
-                    .Where(factLinks.ContainsKey)
-                    .Select(i => new EntryFactId(factLinks[i].FactId!.Value, factLinks[i].Id, factLinks[i].CreatedTarget))
-                    .ToList(),
-                Enumerable.Range(0, bundle.Relationships?.Count ?? 0)
-                    .Where(relationshipLinks.ContainsKey)
-                    .Select(i => new EntryRelationshipId(relationshipLinks[i].RelationshipId!.Value, relationshipLinks[i].Id, relationshipLinks[i].CreatedTarget))
-                    .ToList());
-        }
-
-        Dictionary<int, RecordPerson> recordPersonRows = await RecordPersonsByPositionAsync(citationId, ct);
-        Dictionary<int, Claim> claimRows = await ClaimsByPositionAsync(citationId, ct);
-        Dictionary<Guid, IdentityLink> links = await BatchExecutor.AssertedLinksAsync(db, recordPersonRows.Values.Select(r => r.Id).ToList(), ct);
-
+        IReadOnlyList<NewEntryName> names = bundle.Names;
+        (Dictionary<int, EntryName> nameRows, Dictionary<int, CitationLink> factLinks, Dictionary<int, CitationLink> relationshipLinks) = await StoredEntryRowsAsync(citationId, ct);
         return new SourceBundleResult(
             batchId,
             sourceId,
             citationId,
             created,
-            bundle.RecordPersons!
-                .Select((p, index) => new RecordPersonId(p.Ref, recordPersonRows[index].Id, links.TryGetValue(recordPersonRows[index].Id, out IdentityLink? link) ? link.PersonId : null))
+            names.Select((n, index) => (Name: n, Index: index))
+                .Where(item => nameRows.ContainsKey(item.Index))
+                .Select(item => new EntryNameId(item.Name.Ref, nameRows[item.Index].Id, nameRows[item.Index].PersonId))
                 .ToList(),
-            Enumerable.Range(0, bundle.Claims!.Count).Select(i => claimRows[i].Id).ToList(),
-            [],
-            [],
-            []);
+            Enumerable.Range(0, bundle.Facts?.Count ?? 0)
+                .Where(factLinks.ContainsKey)
+                .Select(i => new EntryFactId(factLinks[i].FactId!.Value, factLinks[i].Id, factLinks[i].CreatedTarget))
+                .ToList(),
+            Enumerable.Range(0, bundle.Relationships?.Count ?? 0)
+                .Where(relationshipLinks.ContainsKey)
+                .Select(i => new EntryRelationshipId(relationshipLinks[i].RelationshipId!.Value, relationshipLinks[i].Id, relationshipLinks[i].CreatedTarget))
+                .ToList());
     }
 
     // An entry's stored names by position, and its citation links by position: those to a fact and those to a relationship are numbered separately.
@@ -1007,58 +843,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, TreeServ
             ByPosition(links.Where(l => l.RelationshipId is not null), l => l.Position));
     }
 
-    private async Task<Dictionary<int, RecordPerson>> RecordPersonsByPositionAsync(Guid citationId, CancellationToken ct) =>
-        ByPosition(await db.RecordPersons.AsNoTracking().Where(r => r.CitationId == citationId).OrderBy(r => r.Id).ToListAsync(ct), r => r.Position);
-
-    private async Task<Dictionary<int, Claim>> ClaimsByPositionAsync(Guid citationId, CancellationToken ct) =>
-        ByPosition(await db.Claims.AsNoTracking().Where(c => c.CitationId == citationId).OrderBy(c => c.Id).ToListAsync(ct), c => c.Position);
-
     // The row at each position: the first of the rows as given, should two share one.
     private static Dictionary<int, T> ByPosition<T>(IEnumerable<T> rows, Func<T, int> position) =>
         rows.GroupBy(position).ToDictionary(g => g.Key, g => g.First());
-
-    // Fields compare as parsed JSON, not as text.
-    private static bool FieldsEqual(string? stored, JsonElement? given) =>
-        stored is null || given is null
-            ? stored is null && given is null
-            : JsonNode.DeepEquals(JsonNode.Parse(stored), JsonNode.Parse(given.Value.GetRawText()));
-
-    private static string RecordPersonRef(string reference) => $"rp:{reference}";
-
-    private static string ClaimRef(int index) => $"claim:{index}";
-
-    private static void CheckParticipants(NewClaim claim, int index)
-    {
-        ParticipantRules.RequireList(claim.Participants, $"Claim {index}");
-
-        if (claim.Type == Vocabulary.ParentChild)
-        {
-            bool shaped = claim.Participants.Count == 2
-                && claim.Participants.Count(p => p.Role == Vocabulary.Parent) == 1
-                && claim.Participants.Count(p => p.Role == Vocabulary.Child) == 1
-                && claim.Participants[0].RecordPerson != claim.Participants[1].RecordPerson;
-            if (!shaped)
-            {
-                throw new BatchRejectedException(
-                    "invalid_participants",
-                    $"Claim {index} is parent_child, so it needs exactly two participants: one parent and one child, on different record-persons.");
-            }
-        }
-        else if (claim.Type == Vocabulary.Couple)
-        {
-            bool shaped = claim.Participants.Count == 2
-                && claim.Participants.All(p => p.Role == Vocabulary.Spouse)
-                && claim.Participants[0].RecordPerson != claim.Participants[1].RecordPerson;
-            if (!shaped)
-            {
-                throw new BatchRejectedException(
-                    "invalid_participants",
-                    $"Claim {index} is a couple, so it needs exactly two participants, both with the role spouse, on different record-persons.");
-            }
-        }
-        else
-        {
-            ParticipantRules.RequirePrincipals(claim.Participants, p => p.Principal, p => p.Role, p => p.RecordPerson, claim.Type, $"Claim {index}");
-        }
-    }
 }

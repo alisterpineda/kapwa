@@ -21,18 +21,20 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         string? sourceId = null,
         string imageNumber = "\"7\"",
         string entryNumber = "\"12\"",
-        string baptismType = "baptism",
+        string factType = "baptism",
         string secondRole = "child",
-        bool baptismPrincipal = true,
-        string participantRecordPerson = "dad",
-        string recordPersonRef = "kid",
+        string factName = "kid",
+        string nameRef = "kid",
         string? idempotencyKey = null,
-        bool bothSources = false)
+        bool bothSources = false,
+        bool neitherSource = false,
+        string sourceTitle = "Register A",
+        string relationshipTo = "kid")
     {
-        string source = sourceId is null || bothSources
-            ? """ "source": {"title": "Register A", "templateKey": "parish_register", "fields": {"parish": "Maribojoc"}}, """
+        string source = (sourceId is null && !neitherSource) || bothSources
+            ? $$$""" "source": {"title": {{{JsonSerializer.Serialize(sourceTitle)}}}, "notes": "Register of Maribojoc"}, """
             : "";
-        string sourceIdJson = sourceId is null ? "" : $"\"sourceId\": \"{sourceId}\",";
+        string sourceIdJson = sourceId is null || neitherSource ? "" : $"\"sourceId\": \"{sourceId}\",";
         string imageJson = imageNumber == "null" ? "" : $"\"imageNumber\": {imageNumber},";
         string key = idempotencyKey is null ? "" : $"\"idempotencyKey\": {JsonSerializer.Serialize(idempotencyKey)},";
         return $$$"""
@@ -41,28 +43,26 @@ public class McpSourceBundleTests(PostgresFixture postgres)
               {{{key}}}
               {{{sourceIdJson}}}
               {{{source}}}
-              "citation": {"film": "F", {{{imageJson}}} "entryNumber": {{{entryNumber}}}, "folio": "3", "folioSide": "verso", "accessDate": "2026-11-30", "templateKey": "baptism_entry", "fields": {"feeCura": "P 0.30"}},
-              "recordPersons": [
-                {"ref": {{{JsonSerializer.Serialize(recordPersonRef)}}}, "nameAsWritten": "Ana"},
-                {"ref": "dad", "nameAsWritten": "Luis"},
-                {"ref": "gp"}
+              "citation": {"film": "F", {{{imageJson}}} "entryNumber": {{{entryNumber}}}, "folio": "3", "folioSide": "verso", "accessDate": "2026-11-30", "notes": "Fee P 0.30"},
+              "names": [
+                {"ref": {{{JsonSerializer.Serialize(nameRef)}}}, "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}},
+                {"ref": "dad", "nameAsWritten": "Luis", "person": {"nameAsWritten": "Luis"}},
+                {"ref": "gp", "description": "madrina"}
               ],
-              "claims": [
-                {"type": "{{{baptismType}}}", "dateAsWritten": "1 de mayo", "informant": "the priest", "participants": [
-                  {"recordPerson": "kid", "role": "child", "principal": {{{(baptismPrincipal ? "true" : "false")}}}},
-                  {"recordPerson": "gp", "role": "godparent", "roleAsWritten": "madrina"}
-                ]},
-                {"type": "parent_child", "participants": [
-                  {"recordPerson": "{{{participantRecordPerson}}}", "role": "parent"},
-                  {"recordPerson": "kid", "role": "{{{secondRole}}}"}
+              "facts": [
+                {"type": "{{{factType}}}", "dateAsWritten": "1 de mayo", "participants": [
+                  {"name": "{{{factName}}}", "role": "{{{secondRole}}}"}
                 ]}
+              ],
+              "relationships": [
+                {"kind": "parent_child", "from": "dad", "to": "{{{relationshipTo}}}"}
               ]
             }
             """;
     }
 
     [Fact]
-    public async Task Add_source_bundle_loads_a_source_citation_record_persons_and_claims_as_one_batch()
+    public async Task Add_source_bundle_loads_a_source_citation_names_facts_and_relationships_as_one_batch()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -78,29 +78,31 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Guid batchId = content.GetProperty("batchId").GetGuid();
         Guid sourceId = content.GetProperty("sourceId").GetGuid();
         Guid citationId = content.GetProperty("citationId").GetGuid();
-        JsonElement recordPersons = content.GetProperty("recordPersons");
-        Assert.Equal(["kid", "dad", "gp"], recordPersons.EnumerateArray().Select(r => r.GetProperty("ref").GetString()));
-        Guid gpId = recordPersons[2].GetProperty("id").GetGuid();
-        List<Guid> claimIds = content.GetProperty("claimIds").EnumerateArray().Select(e => e.GetGuid()).ToList();
-        Assert.Equal(2, claimIds.Count);
+        JsonElement names = content.GetProperty("names");
+        Assert.Equal(["kid", "dad", "gp"], names.EnumerateArray().Select(r => r.GetProperty("ref").GetString()));
+        Guid gpId = names[2].GetProperty("id").GetGuid();
+        Guid factId = Assert.Single(content.GetProperty("facts").EnumerateArray()).GetProperty("factId").GetGuid();
+        Guid relationshipId = Assert.Single(content.GetProperty("relationships").EnumerateArray()).GetProperty("relationshipId").GetGuid();
 
         using IServiceScope scope = factory.Services.CreateScope();
         KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
         db.CurrentTreeId = treeId;
         Source source = await db.Set<Source>().SingleAsync(s => s.Id == sourceId, ct);
-        Assert.Equal("parish_register", source.TemplateKey);
+        Assert.Equal("Register of Maribojoc", source.Notes);
         Citation citation = await db.Set<Citation>().SingleAsync(c => c.Id == citationId, ct);
-        Assert.Contains("P 0.30", citation.Fields);
+        Assert.Equal("Fee P 0.30", citation.Notes);
         Assert.Equal("verso", citation.FolioSide);
         Assert.Equal(new DateOnly(2026, 11, 30), citation.AccessDate);
         Assert.Equal(source.Id, citation.SourceId);
-        Assert.Equal("baptism", (await db.Set<Claim>().SingleAsync(c => c.Id == claimIds[0], ct)).Type);
-        Assert.Equal("parent_child", (await db.Set<Claim>().SingleAsync(c => c.Id == claimIds[1], ct)).Type);
-        ClaimParticipant godparent = await db.Set<ClaimParticipant>().SingleAsync(p => p.Role == "godparent", ct);
-        Assert.Equal(gpId, godparent.RecordPersonId);
+        Assert.Equal("baptism", (await db.Set<Fact>().SingleAsync(f => f.Id == factId, ct)).Type);
+        Assert.Equal("parent_child", (await db.Set<Relationship>().SingleAsync(r => r.Id == relationshipId, ct)).Kind);
+        EntryName godparent = await db.Set<EntryName>().SingleAsync(n => n.Description == "madrina", ct);
+        Assert.Equal(gpId, godparent.Id);
+        Assert.Null(godparent.PersonId);
+        Assert.Equal(2, await db.Set<CitationLink>().CountAsync(l => l.CitationId == citationId, ct));
 
         List<AuditEntry> audit = await db.AuditEntries.Where(a => a.BatchId == batchId).ToListAsync(ct);
-        Assert.Equal(11, audit.Count);
+        Assert.Equal(14, audit.Count);
         Assert.All(audit, a => Assert.Equal(1, a.VersionAfter));
     }
 
@@ -130,14 +132,18 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Assert.NotEqual(true, second.IsError);
         Assert.Equal(sourceId, second.StructuredContent!.Value.GetProperty("sourceId").GetString());
 
+        long[] before = await testDb.CountRecordRowsAsync(ct, withAudit: true);
         await AssertRefusedAsync(Bundle(treeId, sourceId, imageNumber: "null", entryNumber: "\"14\""), "natural_key_required");
         await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"15\"", bothSources: true), "invalid_bundle");
-        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"16\"", baptismType: "burial"), "unknown_type");
-        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"17\"", secondRole: "parent"), "invalid_participants");
-        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"18\"", baptismPrincipal: false), "invalid_participants");
-        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"19\"", participantRecordPerson: "nobody"), "unknown_ref");
-        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"20\"", recordPersonRef: "ki\u0000d", idempotencyKey: "key-nul"), "invalid_text");
-        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"21\"", recordPersonRef: ""), "invalid_text");
+        await AssertRefusedAsync(Bundle(treeId, entryNumber: "\"15\"", neitherSource: true), "invalid_bundle");
+        await AssertRefusedAsync(Bundle(treeId, entryNumber: "\"15\"", sourceTitle: " "), "invalid_text");
+        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"16\"", factType: "christening"), "unknown_type");
+        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"17\"", secondRole: "sponsor"), "unknown_role");
+        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"19\"", factName: "nobody"), "unknown_ref");
+        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"20\"", nameRef: "ki\u0000d", idempotencyKey: "key-nul"), "invalid_text");
+        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"21\"", nameRef: ""), "invalid_text");
+        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"21\"", nameRef: "dad"), "duplicate_ref");
+        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"21\"", relationshipTo: "dad"), "invalid_participants");
 
         static string With(string bundle, Action<JsonObject> edit)
         {
@@ -148,17 +154,12 @@ public class McpSourceBundleTests(PostgresFixture postgres)
 
         string valid = Bundle(treeId, sourceId, entryNumber: "\"22\"");
         await AssertRefusedAsync(With(valid, b => b["citation"] = null), "invalid_bundle");
-        await AssertRefusedAsync(With(valid, b => b["recordPersons"]!.AsArray().Add(null)), "invalid_bundle");
-        await AssertRefusedAsync(With(valid, b => b["claims"]!.AsArray().Add(null)), "invalid_bundle");
-        await AssertRefusedAsync(With(valid, b => b["claims"]![0]!.AsObject().Remove("participants")), "invalid_participants");
-        await AssertRefusedAsync(With(valid, b => b["claims"]![0]!["participants"]!.AsArray().Add(null)), "invalid_participants");
-        await AssertRefusedAsync(
-            With(valid, b =>
-            {
-                System.Text.Json.Nodes.JsonArray pair = b["claims"]![1]!["participants"]!.AsArray();
-                pair[0]!["recordPerson"] = pair[1]!["recordPerson"]!.GetValue<string>();
-            }),
-            "invalid_participants");
+        await AssertRefusedAsync(With(valid, b => b["names"]!.AsArray().Add(null)), "invalid_bundle");
+        await AssertRefusedAsync(With(valid, b => b["facts"]!.AsArray().Add(null)), "invalid_bundle");
+        await AssertRefusedAsync(With(valid, b => b["relationships"]!.AsArray().Add(null)), "invalid_bundle");
+        await AssertRefusedAsync(With(valid, b => b["facts"]![0]!.AsObject().Remove("participants")), "invalid_participants");
+        await AssertRefusedAsync(With(valid, b => b["facts"]![0]!["participants"]!.AsArray().Add(null)), "invalid_participants");
+        Assert.Equal(before, await testDb.CountRecordRowsAsync(ct, withAudit: true));
 
         Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "Citations" """, ct));
     }
@@ -204,7 +205,6 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Assert.NotEqual(ana, luis);
         Assert.Equal(luis, loaded[2].GetProperty("personId").GetGuid());
         Assert.False(loaded[3].TryGetProperty("personId", out JsonElement pedro) && pedro.ValueKind != JsonValueKind.Null);
-        Assert.Empty(result.GetProperty("recordPersons").EnumerateArray());
 
         JsonElement found = await McpTestClient.CallOkAsync(
             client,
@@ -220,8 +220,6 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         long[] counts = await testDb.CountRecordRowsAsync(ct, withAudit: true);
         string other = """[{"ref": "x", "nameAsWritten": "X", "personId": "00000000-0000-0000-0000-000000000001", "person": {"nameAsWritten": "X"}}]""";
         await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", NamesBundle(treeId, other, entryNumber: "\"2\""), "invalid_name", ct);
-        await McpTestClient.AssertRefusedAsync(
-            client, "add_source_bundle", NamesBundle(treeId, """[{"ref": "x"}]""", """ "claims": [{"type": "baptism", "participants": []}] """, "\"3\""), "invalid_bundle", ct);
         await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", NamesBundle(treeId, """[null]""", entryNumber: "\"4\""), "invalid_bundle", ct);
         await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", NamesBundle(treeId, """[{"ref": ""}]""", entryNumber: "\"5\""), "invalid_text", ct);
         await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", NamesBundle(treeId, """[{"ref": "a"}, {"ref": "a"}]""", entryNumber: "\"6\""), "duplicate_ref", ct);
@@ -309,7 +307,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Guid birth = (await McpTestClient.CallOkAsync(
             client,
             "create_conclusion",
-            $$$"""{"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "birth", "date": "abt 1891", "participants": [{"personId": "{{{ana}}}", "role": "child", "principal": true}]}}""",
+            $$$"""{"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "birth", "date": "abt 1891", "participants": [{"personId": "{{{ana}}}", "role": "child"}]}}""",
             ct)).GetProperty("id").GetGuid();
 
         JsonElement result = await McpTestClient.CallOkAsync(

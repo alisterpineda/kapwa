@@ -146,7 +146,7 @@ public static class TestEntries
                 "create_conclusion",
                 $$$"""
                 {"treeId": "{{{tree}}}", "kind": "fact", "fact": {"type": "birth", "dateAsWritten": "about 1891", "date": "abt 1891",
-                  "participants": [{"personId": "{{{groomId}}}", "role": "child", "principal": true}]}}
+                  "participants": [{"personId": "{{{groomId}}}", "role": "child"}]}}
                 """,
                 ct)).GetProperty("id").GetGuid();
 

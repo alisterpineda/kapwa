@@ -36,7 +36,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
                     new CreatePersonOperation("p2", "female", "unknown"),
                     new CreatePersonNameOperation(null, new RecordRef(null, "p2"), "Ana Cruz", 0),
                     new CreateFactOperation("f", "birth", null, null, null),
-                    new CreateFactParticipantOperation(null, new RecordRef(null, "f"), new RecordRef(null, "p2"), "child", null, true),
+                    new CreateFactParticipantOperation(null, new RecordRef(null, "f"), new RecordRef(null, "p2"), "child", null),
                     new CreateRelationshipOperation(null, "parent_child", new RecordRef(null, "p1"), new RecordRef(null, "p2"), "birth", "proven"),
                 ]),
             ct);
@@ -73,7 +73,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
 
         BatchResult elsewhere = await executor.ExecuteAsync(actor, new BatchRequest(otherTreeId, [new CreatePersonOperation(null, "unknown", "unknown")]), ct);
         await Refuse(
-            new CreateFactParticipantOperation(null, new RecordRef(result.Results[3].RecordId, null), new RecordRef(elsewhere.Results[0].RecordId, null), "child", null, false),
+            new CreateFactParticipantOperation(null, new RecordRef(result.Results[3].RecordId, null), new RecordRef(elsewhere.Results[0].RecordId, null), "child", null),
             "record_not_found");
 
         await using KapwaDbContext after = postgres.CreateDbContext();
@@ -97,12 +97,12 @@ public class ConclusionBatchTests(PostgresFixture postgres)
             new BatchRequest(
                 treeId,
                 [
-                    new CreateSourceOperation("s", $"Register {id}", null, null),
-                    new CreateCitationOperation("c", new RecordRef(null, "s"), null, null, null, "1", "F", "1", null, null, null, null),
+                    new CreateSourceOperation("s", $"Register {id}"),
+                    new CreateCitationOperation("c", new RecordRef(null, "s"), null, null, null, "1", "F", "1", null, null),
                     new CreatePersonOperation("p1", "male", "unknown"),
                     new CreatePersonOperation("p2", "female", "unknown"),
                     new CreateFactOperation("f", "birth", null, null, null),
-                    new CreateFactParticipantOperation(null, new RecordRef(null, "f"), new RecordRef(null, "p2"), "child", null, true),
+                    new CreateFactParticipantOperation(null, new RecordRef(null, "f"), new RecordRef(null, "p2"), "child", null),
                     new CreateRelationshipOperation("r", "parent_child", new RecordRef(null, "p1"), new RecordRef(null, "p2"), "birth", "proven"),
                     new CreateCitationLinkOperation("lf", new RecordRef(null, "c"), 0, new RecordRef(null, "f"), null, "born at the house", null, true),
                     new CreateCitationLinkOperation("lr", new RecordRef(null, "c"), 1, null, new RecordRef(null, "r"), "son of", "stated", false),

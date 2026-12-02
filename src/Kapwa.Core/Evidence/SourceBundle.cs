@@ -9,21 +9,13 @@ public sealed record SourceBundle(
     Guid? SourceId,
     NewSource? Source,
     NewCitation Citation,
-    IReadOnlyList<NewRecordPerson>? RecordPersons = null,
-    IReadOnlyList<NewClaim>? Claims = null,
-    IReadOnlyList<NewEntryName>? Names = null,
+    IReadOnlyList<NewEntryName> Names,
     IReadOnlyList<NewEntryFact>? Facts = null,
     IReadOnlyList<NewEntryRelationship>? Relationships = null);
 
-public sealed record NewSource(string Title, string? TemplateKey = null, JsonElement? Fields = null, string? RepositoryName = null, Guid? DerivedFromSourceId = null, string? Notes = null);
+public sealed record NewSource(string Title, string? RepositoryName = null, Guid? DerivedFromSourceId = null, string? Notes = null);
 
-public sealed record NewCitation(string? Book = null, string? Folio = null, string? FolioSide = null, string? EntryNumber = null, string? Film = null, string? ImageNumber = null, string? Url = null, DateOnly? AccessDate = null, string? TemplateKey = null, JsonElement? Fields = null, NewExternalId? ExternalId = null, string? Notes = null);
-
-public sealed record NewRecordPerson(string Ref, string? NameAsWritten = null);
-
-public sealed record NewClaim(string Type, IReadOnlyList<NewClaimParticipant> Participants, string? Value = null, string? DateAsWritten = null, string? PlaceAsWritten = null, string? Informant = null, string? Quality = null, string? Date = null);
-
-public sealed record NewClaimParticipant(string RecordPerson, string Role, string? RoleAsWritten = null, bool Principal = false);
+public sealed record NewCitation(string? Book = null, string? Folio = null, string? FolioSide = null, string? EntryNumber = null, string? Film = null, string? ImageNumber = null, string? Url = null, DateOnly? AccessDate = null, NewExternalId? ExternalId = null, string? Notes = null);
 
 public sealed record NewEntryName(string Ref, string? NameAsWritten = null, string? Description = null, Guid? PersonId = null, NewEntryPerson? Person = null);
 

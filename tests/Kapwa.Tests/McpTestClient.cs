@@ -66,11 +66,11 @@ public static class McpTestClient
         return created.GetProperty("id").GetGuid();
     }
 
-    public static async Task LinkAsync(McpClient client, Guid treeId, Guid recordPersonId, Guid personId, CancellationToken ct) =>
+    public static async Task LinkNameAsync(McpClient client, Guid treeId, Guid entryNameId, Guid personId, CancellationToken ct) =>
         await CallOkAsync(
             client,
-            "link_record_persons",
-            $$$"""{"treeId": "{{{treeId}}}", "links": [{"recordPersonId": "{{{recordPersonId}}}", "personId": "{{{personId}}}", "confidence": "high"}]}""",
+            "link_entry_names",
+            $$$"""{"treeId": "{{{treeId}}}", "links": [{"entryNameId": "{{{entryNameId}}}", "personId": "{{{personId}}}"}]}""",
             ct);
 
     public static string Text(CallToolResult result) =>

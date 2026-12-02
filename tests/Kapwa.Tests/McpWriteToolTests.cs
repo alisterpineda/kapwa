@@ -27,8 +27,6 @@ public class McpWriteToolTests(PostgresFixture postgres)
         Guid treeId = await McpTestClient.CreateTreeAsync(writer, ct);
 
         Guid personId = default;
-        Guid recordPersonId = default;
-        Guid claimId = default;
         Guid citationId = default;
         string pngData = Convert.ToBase64String([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, .. new byte[16]]);
         string jpegData = Convert.ToBase64String([0xFF, 0xD8, 0xFF, .. new byte[16]]);
@@ -44,16 +42,6 @@ public class McpWriteToolTests(PostgresFixture postgres)
                 "create_conclusion",
                 key => $$$"""{"treeId": "{{{treeId}}}", "kind": "person", "person": {"nameAsWritten": "Ana"}, "idempotencyKey": "{{{key}}}"}""",
                 key => $$$"""{"treeId": "{{{treeId}}}", "kind": "person", "person": {"nameAsWritten": "Anna"}, "idempotencyKey": "{{{key}}}"}"""
-            ),
-            (
-                "link_record_persons",
-                key => LinkJson(treeId, recordPersonId, personId, "because", key),
-                key => LinkJson(treeId, recordPersonId, personId, "otherwise", key)
-            ),
-            (
-                "promote_claim",
-                key => $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{claimId}}}", "note": "first", "idempotencyKey": "{{{key}}}"}""",
-                key => $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{claimId}}}", "note": "second", "idempotencyKey": "{{{key}}}"}"""
             ),
             (
                 "find_or_create_person",
@@ -119,8 +107,6 @@ public class McpWriteToolTests(PostgresFixture postgres)
             switch (i)
             {
                 case 0:
-                    recordPersonId = structured.GetProperty("recordPersons")[0].GetProperty("id").GetGuid();
-                    claimId = structured.GetProperty("claimIds")[0].GetGuid();
                     citationId = structured.GetProperty("citationId").GetGuid();
                     break;
                 case 1:
@@ -129,13 +115,12 @@ public class McpWriteToolTests(PostgresFixture postgres)
             }
         }
 
-        Assert.Equal(6, batchIds.Distinct().Count());
+        Assert.Equal(4, batchIds.Distinct().Count());
 
         foreach ((string tool, string json) in new[]
         {
             ("add_source_bundle", BundleJson(treeId, "Register C", "k", bothSourceAndId: true)),
             ("create_conclusion", $$$"""{"treeId": "{{{treeId}}}", "kind": "couple"}"""),
-            ("promote_claim", $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{Guid.NewGuid()}}}"}"""),
             ("find_or_create_person", $$$"""{"treeId": "{{{treeId}}}", "externalId": {"system": "familysearch", "value": "X"}, "person": {"nameAsWritten": "Ana"}}"""),
             ("attach_media", $$$"""{"treeId": "{{{treeId}}}", "citationId": "{{{citationId}}}", "data": "{{{pngData}}}"}"""),
         })
@@ -157,17 +142,8 @@ public class McpWriteToolTests(PostgresFixture postgres)
           "source": {"title": "{{{title}}}"},
           {{{(bothSourceAndId ? $"\"sourceId\": \"{Guid.NewGuid()}\"," : string.Empty)}}}
           "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
-          "recordPersons": [{"ref": "kid"}],
-          "claims": [{"type": "birth", "participants": [{"recordPerson": "kid", "role": "child", "principal": true}]}],
-          "idempotencyKey": "{{{key}}}"
-        }
-        """;
-
-    private static string LinkJson(Guid treeId, Guid recordPersonId, Guid personId, string reasoning, string key) =>
-        $$$"""
-        {
-          "treeId": "{{{treeId}}}",
-          "links": [{"recordPersonId": "{{{recordPersonId}}}", "personId": "{{{personId}}}", "confidence": "high", "reasoning": "{{{reasoning}}}"}],
+          "names": [{"ref": "kid", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}],
+          "facts": [{"type": "birth", "participants": [{"name": "kid", "role": "child"}]}],
           "idempotencyKey": "{{{key}}}"
         }
         """;

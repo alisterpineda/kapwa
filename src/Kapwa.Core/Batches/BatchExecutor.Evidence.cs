@@ -3,7 +3,6 @@ using System.Text.Json;
 using Kapwa.Core.Dates;
 using Kapwa.Core.Media;
 using Kapwa.Core.Model;
-using Kapwa.Core.Templates;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -13,11 +12,8 @@ public partial class BatchExecutor
 {
     private const string SourceRecordType = "source";
     internal const string CitationRecordType = "citation";
-    private const string RecordPersonRecordType = "record_person";
     private const string EntryNameRecordType = "entry_name";
     private const string CitationLinkRecordType = "citation_link";
-    private const string ClaimRecordType = "claim";
-    private const string ClaimParticipantRecordType = "claim_participant";
     private const string RepositoryRecordType = "repository";
     private const string PlaceRecordType = "place";
     private const string NamePartRecordType = "name_part";
@@ -29,11 +25,8 @@ public partial class BatchExecutor
     {
         [typeof(Source)] = SourceRecordType,
         [typeof(Citation)] = CitationRecordType,
-        [typeof(RecordPerson)] = RecordPersonRecordType,
         [typeof(EntryName)] = EntryNameRecordType,
         [typeof(CitationLink)] = CitationLinkRecordType,
-        [typeof(Claim)] = ClaimRecordType,
-        [typeof(ClaimParticipant)] = ClaimParticipantRecordType,
         [typeof(Person)] = PersonRecordType,
         [typeof(PersonName)] = PersonNameRecordType,
         [typeof(Fact)] = FactRecordType,
@@ -90,103 +83,6 @@ public partial class BatchExecutor
         }
     }
 
-    private static void CheckFields(string? fields)
-    {
-        if (fields is null)
-        {
-            return;
-        }
-
-        const string message = "Fields must be a JSON object of at most 65536 characters with no \\u0000 escape.";
-        if (fields.Length > TextLimits.FieldsJson || fields.Contains("\\u0000", StringComparison.Ordinal))
-        {
-            throw new BatchRejectedException("invalid_fields", message);
-        }
-
-        try
-        {
-            using JsonDocument document = JsonDocument.Parse(fields);
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
-            {
-                throw new BatchRejectedException("invalid_fields", message);
-            }
-
-            DecodeStrings(document.RootElement);
-        }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
-        {
-            throw new BatchRejectedException("invalid_fields", message);
-        }
-    }
-
-    // Decodes every name and string value, which throws on text the parser lets through but the
-    // database refuses, such as an escaped lone surrogate.
-    private static void DecodeStrings(JsonElement element)
-    {
-        switch (element.ValueKind)
-        {
-            case JsonValueKind.Object:
-                foreach (JsonProperty property in element.EnumerateObject())
-                {
-                    _ = property.Name;
-                    DecodeStrings(property.Value);
-                }
-
-                break;
-            case JsonValueKind.Array:
-                foreach (JsonElement item in element.EnumerateArray())
-                {
-                    DecodeStrings(item);
-                }
-
-                break;
-            case JsonValueKind.String:
-                _ = element.GetString();
-                break;
-        }
-    }
-
-    // Checks the fields against the template the key names and returns that template, or null when there is no key.
-    private static SourceTemplate? CheckTemplate(string? templateKey, string? fields, string level)
-    {
-        if (templateKey is null)
-        {
-            if (fields is not null)
-            {
-                throw new BatchRejectedException("invalid_fields", "Fields need a templateKey.");
-            }
-
-            return null;
-        }
-
-        SourceTemplate? template = SourceTemplates.Find(templateKey);
-        if (template is null || template.Level != level)
-        {
-            throw new BatchRejectedException("unknown_template", $"The {level} template key must be one of: {string.Join(", ", SourceTemplates.All.Where(t => t.Level == level).Select(t => t.Key))}.");
-        }
-
-        if (fields is null)
-        {
-            return template;
-        }
-
-        using JsonDocument document = JsonDocument.Parse(fields);
-        foreach (JsonProperty property in document.RootElement.EnumerateObject())
-        {
-            if (!template.Fields.Contains(property.Name))
-            {
-                throw new BatchRejectedException("invalid_fields", $"The template {template.Key} does not define the field {property.Name}.");
-            }
-
-            if (property.Value.ValueKind != JsonValueKind.String)
-            {
-                throw new BatchRejectedException("invalid_fields", $"The field {property.Name} must be a string.");
-            }
-        }
-
-        return template;
-    }
-
     internal static void CheckMember(string value, IReadOnlyList<string> terms, string code, string what)
     {
         if (!terms.Contains(value))
@@ -226,23 +122,16 @@ public partial class BatchExecutor
 
                 break;
             case CreateSourceOperation source:
-                ValidateSource(source.Title, source.TemplateKey, source.Fields, source.Notes);
+                ValidateSource(source.Title, source.Notes);
                 break;
             case UpdateSourceOperation source:
-                ValidateSource(source.Title, source.TemplateKey, source.Fields, source.Notes);
+                ValidateSource(source.Title, source.Notes);
                 break;
             case CreateCitationOperation citation:
-                ValidateCitation(citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.TemplateKey, citation.Fields, citation.HasExternalId, citation.Notes);
+                ValidateCitation(citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.HasExternalId, citation.Notes);
                 break;
             case UpdateCitationOperation citation:
-                ValidateCitation(citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.TemplateKey, citation.Fields, citation.HasExternalId, citation.Notes);
-                break;
-            case CreateRecordPersonOperation recordPerson:
-                CheckText(recordPerson.NameAsWritten, TextLimits.Short);
-                CheckNotNegative(recordPerson.Position, "The position");
-                break;
-            case UpdateRecordPersonOperation recordPerson:
-                CheckText(recordPerson.NameAsWritten, TextLimits.Short);
+                ValidateCitation(citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.HasExternalId, citation.Notes);
                 break;
             case CreateEntryNameOperation entryName:
                 CheckText(entryName.NameAsWritten, TextLimits.Short);
@@ -253,43 +142,23 @@ public partial class BatchExecutor
                 CheckText(entryName.NameAsWritten, TextLimits.Short);
                 CheckText(entryName.Description, TextLimits.Long);
                 break;
-            case CreateClaimOperation claim:
-                ValidateClaim(claim.Type, claim.Quality, claim.Value, claim.Informant, claim.DateAsWritten, claim.PlaceAsWritten, claim.Date);
-                CheckNotNegative(claim.Position, "The position");
-                break;
-            case UpdateClaimOperation claim:
-                ValidateClaim(claim.Type, claim.Quality, claim.Value, claim.Informant, claim.DateAsWritten, claim.PlaceAsWritten, claim.Date);
-                break;
-            case CreateClaimParticipantOperation participant:
-                ValidateParticipant(participant.Role, participant.RoleAsWritten);
-                CheckNotNegative(participant.Position, "The position");
-                break;
-            case UpdateClaimParticipantOperation participant:
-                ValidateParticipant(participant.Role, participant.RoleAsWritten);
-                break;
         }
     }
 
-    private static void ValidateSource(string title, string? templateKey, string? fields, string? notes)
+    private static void ValidateSource(string title, string? notes)
     {
         CheckText(notes, TextLimits.Notes);
         CheckRequiredText(title, TextLimits.Short, "A source needs a title.");
-
-        CheckText(templateKey, TextLimits.Short);
-        CheckFields(fields);
-        CheckTemplate(templateKey, fields, SourceTemplates.SourceLevel);
     }
 
-    private static void ValidateCitation(string? book, string? folio, string? folioSide, string? entryNumber, string? film, string? imageNumber, string? url, string? templateKey, string? fields, bool hasExternalId, string? notes)
+    private static void ValidateCitation(string? book, string? folio, string? folioSide, string? entryNumber, string? film, string? imageNumber, string? url, bool hasExternalId, string? notes)
     {
         CheckText(notes, TextLimits.Notes);
-        foreach (string? text in new[] { book, folio, folioSide, entryNumber, film, imageNumber, url, templateKey })
+        foreach (string? text in new[] { book, folio, folioSide, entryNumber, film, imageNumber, url })
         {
             CheckText(text, TextLimits.Short);
         }
 
-        CheckFields(fields);
-        CheckTemplate(templateKey, fields, SourceTemplates.CitationLevel);
         if (folioSide is not null)
         {
             CheckMember(folioSide, Vocabulary.FolioSides, "invalid_value", "The folio side");
@@ -299,17 +168,6 @@ public partial class BatchExecutor
         {
             throw new BatchRejectedException("natural_key_required", "A citation needs an external ID, or a film, an image number and an entry number.");
         }
-    }
-
-    private static void ValidateClaim(string type, string quality, string? value, string? informant, string? dateAsWritten, string? placeAsWritten, string? date)
-    {
-        CheckMember(type, Vocabulary.ClaimTypes, "unknown_type", "The claim type");
-        CheckMember(quality, Vocabulary.InformationQualities, "invalid_value", "The information quality");
-        CheckText(value, TextLimits.Long);
-        CheckText(informant, TextLimits.Long);
-        CheckText(dateAsWritten, TextLimits.Short);
-        CheckText(placeAsWritten, TextLimits.Short);
-        CheckDate(date);
     }
 
     private static void ValidateParticipant(string role, string? roleAsWritten)
@@ -355,7 +213,7 @@ public partial class BatchExecutor
     }
 
     private static object SourceValues(Source source) =>
-        new { title = source.Title, templateKey = source.TemplateKey, templateVersion = source.TemplateVersion, fields = source.Fields, notes = source.Notes, repositoryId = source.RepositoryId, derivedFromSourceId = source.DerivedFromSourceId };
+        new { title = source.Title, notes = source.Notes, repositoryId = source.RepositoryId, derivedFromSourceId = source.DerivedFromSourceId };
 
     private static object CitationValues(Citation citation) =>
         new
@@ -369,38 +227,11 @@ public partial class BatchExecutor
             imageNumber = citation.ImageNumber,
             url = citation.Url,
             accessDate = citation.AccessDate,
-            templateKey = citation.TemplateKey,
-            templateVersion = citation.TemplateVersion,
-            fields = citation.Fields,
             notes = citation.Notes,
         };
 
-    private static object RecordPersonValues(RecordPerson recordPerson) =>
-        new { citationId = recordPerson.CitationId, position = recordPerson.Position, nameAsWritten = recordPerson.NameAsWritten };
-
     private static object EntryNameValues(EntryName entryName) =>
         new { citationId = entryName.CitationId, position = entryName.Position, nameAsWritten = entryName.NameAsWritten, description = entryName.Description, personId = entryName.PersonId };
-
-    private static object ClaimValues(Claim claim) =>
-        new
-        {
-            citationId = claim.CitationId,
-            position = claim.Position,
-            type = claim.Type,
-            value = claim.Value,
-            dateAsWritten = claim.DateAsWritten,
-            placeAsWritten = claim.PlaceAsWritten,
-            informant = claim.Informant,
-            quality = claim.Quality,
-            date = claim.Date,
-            sortDate = claim.SortDate,
-            sortDateEnd = claim.SortDateEnd,
-            dateQualifier = claim.DateQualifier,
-            calendar = claim.Calendar,
-        };
-
-    private static object ClaimParticipantValues(ClaimParticipant participant) =>
-        new { claimId = participant.ClaimId, recordPersonId = participant.RecordPersonId, role = participant.Role, roleAsWritten = participant.RoleAsWritten, isPrincipal = participant.IsPrincipal, position = participant.Position };
 
     private async Task<Applied> ApplyEvidenceAsync(BatchOperation operation, BatchState state, CancellationToken ct)
     {
@@ -444,7 +275,7 @@ public partial class BatchExecutor
             case CreateSourceOperation create:
                 {
                     Source source = new() { TreeId = state.TreeId, CreatedAt = now, Title = create.Title };
-                    await SetSourceAsync(source, create.Title, create.TemplateKey, create.Fields, create.Repository, create.DerivedFrom, create.Notes, state, ct);
+                    await SetSourceAsync(source, create.Title, create.Repository, create.DerivedFrom, create.Notes, state, ct);
                     db.Sources.Add(source);
                     return Created(SourceRecordType, source.Id, SourceValues(source));
                 }
@@ -453,7 +284,7 @@ public partial class BatchExecutor
                 {
                     Source source = await LoadAsync<Source>(update.Source, state, ct);
                     object before = SourceValues(source);
-                    await SetSourceAsync(source, update.Title, update.TemplateKey, update.Fields, update.Repository, update.DerivedFrom, update.Notes, state, ct);
+                    await SetSourceAsync(source, update.Title, update.Repository, update.DerivedFrom, update.Notes, state, ct);
                     return Updated(SourceRecordType, source, before, SourceValues(source));
                 }
 
@@ -467,7 +298,7 @@ public partial class BatchExecutor
                     }
 
                     Citation citation = new() { TreeId = state.TreeId, CreatedAt = now, SourceId = sourceId };
-                    SetCitation(citation, create.Book, create.Folio, create.FolioSide, create.EntryNumber, create.Film, create.ImageNumber, create.Url, create.AccessDate, create.TemplateKey, create.Fields, create.Notes);
+                    SetCitation(citation, create.Book, create.Folio, create.FolioSide, create.EntryNumber, create.Film, create.ImageNumber, create.Url, create.AccessDate, create.Notes);
                     db.Citations.Add(citation);
                     return Created(CitationRecordType, citation.Id, CitationValues(citation));
                 }
@@ -482,24 +313,8 @@ public partial class BatchExecutor
                     }
 
                     object before = CitationValues(citation);
-                    SetCitation(citation, update.Book, update.Folio, update.FolioSide, update.EntryNumber, update.Film, update.ImageNumber, update.Url, update.AccessDate, update.TemplateKey, update.Fields, update.Notes);
+                    SetCitation(citation, update.Book, update.Folio, update.FolioSide, update.EntryNumber, update.Film, update.ImageNumber, update.Url, update.AccessDate, update.Notes);
                     return Updated(CitationRecordType, citation, before, CitationValues(citation));
-                }
-
-            case CreateRecordPersonOperation create:
-                {
-                    Guid citationId = await ResolveAsync<Citation>(create.Citation, state, ct);
-                    RecordPerson recordPerson = new() { TreeId = state.TreeId, CreatedAt = now, CitationId = citationId, Position = create.Position, NameAsWritten = create.NameAsWritten };
-                    db.RecordPersons.Add(recordPerson);
-                    return Created(RecordPersonRecordType, recordPerson.Id, RecordPersonValues(recordPerson));
-                }
-
-            case UpdateRecordPersonOperation update:
-                {
-                    RecordPerson recordPerson = await LoadAsync<RecordPerson>(update.RecordPerson, state, ct);
-                    object before = RecordPersonValues(recordPerson);
-                    recordPerson.NameAsWritten = update.NameAsWritten;
-                    return Updated(RecordPersonRecordType, recordPerson, before, RecordPersonValues(recordPerson));
                 }
 
             case CreateEntryNameOperation create:
@@ -543,85 +358,21 @@ public partial class BatchExecutor
                     return Updated(EntryNameRecordType, entryName, before, EntryNameValues(entryName), AuditOperationType.Link);
                 }
 
-            case CreateClaimOperation create:
-                {
-                    Guid citationId = await ResolveAsync<Citation>(create.Citation, state, ct);
-                    Claim claim = new() { TreeId = state.TreeId, CreatedAt = now, CitationId = citationId, Position = create.Position, Type = create.Type, Quality = create.Quality };
-                    SetClaim(claim, create.Value, create.DateAsWritten, create.PlaceAsWritten, create.Informant, create.Date);
-                    db.Claims.Add(claim);
-                    return Created(ClaimRecordType, claim.Id, ClaimValues(claim));
-                }
-
-            case UpdateClaimOperation update:
-                {
-                    Claim claim = await LoadAsync<Claim>(update.Claim, state, ct);
-                    if (claim.Type != update.Type && await HasSupportLinkAsync(claim.Id, ct))
-                    {
-                        throw ClaimInUse();
-                    }
-
-                    object before = ClaimValues(claim);
-                    claim.Type = update.Type;
-                    claim.Quality = update.Quality;
-                    SetClaim(claim, update.Value, update.DateAsWritten, update.PlaceAsWritten, update.Informant, update.Date);
-                    return Updated(ClaimRecordType, claim, before, ClaimValues(claim));
-                }
-
-            case CreateClaimParticipantOperation create:
-                {
-                    Guid claimId = await ResolveAsync<Claim>(create.Claim, state, ct);
-                    Guid recordPersonId = await ResolveAsync<RecordPerson>(create.RecordPerson, state, ct);
-                    ClaimParticipant participant = new()
-                    {
-                        TreeId = state.TreeId,
-                        CreatedAt = now,
-                        ClaimId = claimId,
-                        RecordPersonId = recordPersonId,
-                        Role = create.Role,
-                        RoleAsWritten = create.RoleAsWritten,
-                        IsPrincipal = create.IsPrincipal,
-                        Position = create.Position,
-                    };
-                    db.ClaimParticipants.Add(participant);
-                    return Created(ClaimParticipantRecordType, participant.Id, ClaimParticipantValues(participant));
-                }
-
-            case UpdateClaimParticipantOperation update:
-                {
-                    ClaimParticipant participant = await LoadAsync<ClaimParticipant>(update.Participant, state, ct);
-                    Guid recordPersonId = await ResolveAsync<RecordPerson>(update.RecordPerson, state, ct);
-                    if ((participant.RecordPersonId != recordPersonId || participant.Role != update.Role || participant.IsPrincipal != update.IsPrincipal)
-                        && await HasSupportLinkAsync(participant.ClaimId, ct))
-                    {
-                        throw ClaimInUse();
-                    }
-
-                    object before = ClaimParticipantValues(participant);
-                    participant.RecordPersonId = recordPersonId;
-                    participant.Role = update.Role;
-                    participant.RoleAsWritten = update.RoleAsWritten;
-                    participant.IsPrincipal = update.IsPrincipal;
-                    return Updated(ClaimParticipantRecordType, participant, before, ClaimParticipantValues(participant));
-                }
-
             default:
                 return await ApplyConclusionAsync(operation, state, ct);
         }
     }
 
-    private async Task SetSourceAsync(Source source, string title, string? templateKey, string? fields, RecordRef? repository, RecordRef? derivedFrom, string? notes, BatchState state, CancellationToken ct)
+    private async Task SetSourceAsync(Source source, string title, RecordRef? repository, RecordRef? derivedFrom, string? notes, BatchState state, CancellationToken ct)
     {
         source.RepositoryId = repository is { } repositoryReference ? await ResolveAsync<Repository>(repositoryReference, state, ct) : null;
         source.DerivedFromSourceId = derivedFrom is { } derivedFromReference ? await ResolveAsync<Source>(derivedFromReference, state, ct) : null;
         source.Title = title;
-        source.TemplateKey = templateKey;
-        source.Fields = fields;
         source.Notes = notes;
-        source.TemplateVersion = CheckTemplate(templateKey, fields, SourceTemplates.SourceLevel)?.Version;
         source.SearchText = TextNormalizer.Normalize(title);
     }
 
-    private static void SetCitation(Citation citation, string? book, string? folio, string? folioSide, string? entryNumber, string? film, string? imageNumber, string? url, DateOnly? accessDate, string? templateKey, string? fields, string? notes)
+    private static void SetCitation(Citation citation, string? book, string? folio, string? folioSide, string? entryNumber, string? film, string? imageNumber, string? url, DateOnly? accessDate, string? notes)
     {
         citation.Notes = notes;
         citation.Book = book;
@@ -632,18 +383,6 @@ public partial class BatchExecutor
         citation.ImageNumber = imageNumber;
         citation.Url = url;
         citation.AccessDate = accessDate;
-        citation.TemplateKey = templateKey;
-        citation.TemplateVersion = CheckTemplate(templateKey, fields, SourceTemplates.CitationLevel)?.Version;
-        citation.Fields = fields;
-    }
-
-    private static void SetClaim(Claim claim, string? value, string? dateAsWritten, string? placeAsWritten, string? informant, string? date)
-    {
-        claim.Value = value;
-        claim.DateAsWritten = dateAsWritten;
-        claim.PlaceAsWritten = placeAsWritten;
-        claim.Informant = informant;
-        SetDate(claim, date);
     }
 
     // Whether a citation names its place in a register: the three locators that are its natural key without an external ID.
@@ -657,9 +396,6 @@ public partial class BatchExecutor
     // The live citations of a source at a film, image number and entry number: the natural key of a citation with no external ID.
     internal static IQueryable<Citation> CitationsAtLocators(KapwaDbContext db, Guid sourceId, string? film, string? imageNumber, string? entryNumber) =>
         db.Citations.Where(c => c.SourceId == sourceId && c.Film == film && c.ImageNumber == imageNumber && c.EntryNumber == entryNumber);
-
-    private Task<bool> HasSupportLinkAsync(Guid claimId, CancellationToken ct) =>
-        db.SupportLinks.AnyAsync(l => l.ClaimId == claimId, ct);
 
     private static Applied Created(string recordType, Guid id, object after) =>
         new(AuditOperationType.Create, recordType, id, 1, null, JsonSerializer.Serialize(after));
@@ -676,7 +412,4 @@ public partial class BatchExecutor
 
     private static BatchRejectedException CitationExists() =>
         new("citation_exists", "The source already has a citation with this film, image number and entry number.");
-
-    private static BatchRejectedException ClaimInUse() =>
-        new("claim_in_use", "The claim supports a conclusion, so its type and its participants' record-person, role and principal flag cannot change.");
 }

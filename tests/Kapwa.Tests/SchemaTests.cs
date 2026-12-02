@@ -45,6 +45,38 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task The_schema_comes_from_one_migration()
+    {
+        await using KapwaDbContext db = postgres.CreateDbContext();
+        string migration = Assert.Single(db.Database.GetMigrations());
+        Assert.EndsWith("_Initial", migration);
+    }
+
+    [Fact]
+    public async Task No_table_keeps_a_removed_column()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        TestDb testDb = new(postgres.ConnectionString);
+
+        Assert.Equal(
+            0,
+            await testDb.CountAsync(
+                """
+                SELECT count(*) FROM information_schema.columns
+                WHERE table_schema = 'public' AND column_name IN ('TemplateKey', 'TemplateVersion', 'Fields', 'IsPrincipal', 'Informant', 'Quality', 'Confidence', 'Stance')
+                """,
+                ct));
+        Assert.Equal(
+            2,
+            await testDb.CountAsync(
+                """
+                SELECT count(*) FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name IN ('Sources', 'Citations') AND column_name = 'Notes'
+                """,
+                ct));
+    }
+
+    [Fact]
     public async Task Evidence_rows_are_read_only_in_their_own_tree_and_only_while_live()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -76,13 +108,6 @@ public class SchemaTests(PostgresFixture postgres)
         }
 
         TestDb testDb = new(postgres.ConnectionString);
-        Assert.Equal(
-            1,
-            await testDb.CountAsync(
-                """SELECT count(*) FROM "Citations" WHERE "Id" = @id AND "Fields"->'x'->'y'->>1 = 'two'""",
-                ct,
-                ("id", first.Id)));
-
         EntryName name = new() { TreeId = treeA.Id, CitationId = first.Id, Position = 0, NameAsWritten = "Pedro", CreatedAt = now };
         await using (KapwaDbContext db = postgres.CreateDbContext())
         {
@@ -176,7 +201,6 @@ public class SchemaTests(PostgresFixture postgres)
             FactId = baptism.Id,
             PersonId = child.Id,
             Role = Vocabulary.Child,
-            IsPrincipal = true,
             CreatedAt = now,
         };
         Relationship relationship = new()
@@ -474,7 +498,7 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Schema_holds_exactly_the_expected_tables_and_one_asserted_link_per_record_person()
+    public async Task Schema_holds_exactly_the_expected_tables()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         TestDb testDb = new(postgres.ConnectionString);
@@ -494,92 +518,23 @@ public class SchemaTests(PostgresFixture postgres)
                 "AuditEntries",
                 "CitationLinks",
                 "Citations",
-                "ClaimParticipants",
-                "Claims",
                 "EntryNames",
                 "ExternalIds",
                 "FactParticipants",
                 "Facts",
                 "IdempotencyRecords",
-                "IdentityLinks",
                 "Media",
                 "NameParts",
                 "PersonNames",
                 "Persons",
                 "Places",
-                "RecordPersons",
                 "Relationships",
                 "Repositories",
                 "Sources",
-                "SupportLinks",
                 "Trees",
                 "Users",
             ],
             tables);
-
-        DateTimeOffset now = DateTimeOffset.UtcNow;
-        Tree[] trees = await SaveTreesAsync(["Links", "Other"], ct);
-        Tree tree = trees[0];
-        Tree other = trees[1];
-        Source source = new() { TreeId = tree.Id, Title = "Source", CreatedAt = now };
-        Citation citation = NewCitation(tree, source, "5");
-        RecordPerson recordPerson = new() { TreeId = tree.Id, CitationId = citation.Id, Position = 1, CreatedAt = now };
-        Person first = NewPerson(tree);
-        Person second = NewPerson(tree);
-        IdentityLink asserted = NewLink(tree, recordPerson, first, Vocabulary.Asserted);
-
-        await using (KapwaDbContext db = postgres.CreateDbContext())
-        {
-            db.Sources.Add(source);
-            db.Persons.AddRange(first, second);
-            await db.SaveChangesAsync(ct);
-        }
-
-        await using (KapwaDbContext db = postgres.CreateDbContext())
-        {
-            db.Citations.Add(citation);
-            await db.SaveChangesAsync(ct);
-        }
-
-        await using (KapwaDbContext db = postgres.CreateDbContext())
-        {
-            db.RecordPersons.Add(recordPerson);
-            await db.SaveChangesAsync(ct);
-        }
-
-        await using (KapwaDbContext db = postgres.CreateDbContext())
-        {
-            db.IdentityLinks.Add(asserted);
-            await db.SaveChangesAsync(ct);
-        }
-
-        await using (KapwaDbContext db = postgres.CreateDbContext())
-        {
-            db.IdentityLinks.Add(NewLink(tree, recordPerson, second, Vocabulary.Asserted));
-            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
-        }
-
-        IdentityLink rejected = NewLink(tree, recordPerson, second, Vocabulary.Rejected);
-        await using (KapwaDbContext db = postgres.CreateDbContext())
-        {
-            db.IdentityLinks.Add(rejected);
-            await db.SaveChangesAsync(ct);
-        }
-
-        await using (KapwaDbContext db = postgres.CreateDbContext())
-        {
-            db.CurrentTreeId = tree.Id;
-            Assert.Equal(2, await db.IdentityLinks.CountAsync(ct));
-        }
-
-        await using (KapwaDbContext db = postgres.CreateDbContext())
-        {
-            db.CurrentTreeId = other.Id;
-            Assert.Equal(0, await db.IdentityLinks.CountAsync(ct));
-        }
-
-        Assert.Equal(7, asserted.Id.Version);
-        Assert.Equal(1, asserted.Version);
     }
 
     private async Task<Tree[]> SaveTreesAsync(string[] names, CancellationToken ct)
@@ -604,17 +559,6 @@ public class SchemaTests(PostgresFixture postgres)
             CreatedAt = DateTimeOffset.UtcNow,
         };
 
-    private static IdentityLink NewLink(Tree tree, RecordPerson recordPerson, Person person, string status) =>
-        new()
-        {
-            TreeId = tree.Id,
-            RecordPersonId = recordPerson.Id,
-            PersonId = person.Id,
-            Confidence = "high",
-            Status = status,
-            CreatedAt = DateTimeOffset.UtcNow,
-        };
-
     private static ExternalId NewExternalId(Tree tree, string value, DateTimeOffset now) =>
         new()
         {
@@ -634,7 +578,6 @@ public class SchemaTests(PostgresFixture postgres)
             Film = "F1",
             ImageNumber = "10",
             EntryNumber = entryNumber,
-            Fields = """{"x":{"y":[1,"two"]}}""",
             CreatedAt = DateTimeOffset.UtcNow,
         };
 }

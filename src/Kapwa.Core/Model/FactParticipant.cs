@@ -10,5 +10,4 @@ public class FactParticipant : TreeRecord
 
     public string? RoleAsWritten { get; set; }
 
-    public bool IsPrincipal { get; set; }
 }

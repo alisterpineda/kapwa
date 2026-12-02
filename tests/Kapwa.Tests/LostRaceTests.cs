@@ -39,22 +39,16 @@ public class LostRaceTests(PostgresFixture postgres)
             new BatchRequest(
                 treeId,
                 [
-                    new CreateSourceOperation("s", $"Register {id}", null, null),
-                    new CreateCitationOperation("cit", Ref("s"), null, null, null, "1", "F", "1", null, null, null, null),
-                    new CreateRecordPersonOperation("kid", Ref("cit"), 0, "Ana"),
-                    new CreateClaimOperation("birth", Ref("cit"), 0, "birth", null, null, null, null, "primary"),
-                    new CreateClaimParticipantOperation(null, Ref("birth"), Ref("kid"), "child", null, true),
+                    new CreateSourceOperation("s", $"Register {id}"),
+                    new CreateCitationOperation("cit", Ref("s"), null, null, null, "1", "F", "1", null, null),
                     new CreatePersonOperation("ana", "female", "unknown"),
                     new CreateFactOperation("fact", "birth", null, null, null),
-                    new CreateFactParticipantOperation(null, Ref("fact"), Ref("ana"), "child", null, true),
+                    new CreateFactParticipantOperation(null, Ref("fact"), Ref("ana"), "child", null),
                 ]),
             ct);
         Guid Made(string name) => made.Results.Single(r => r.Ref == name).RecordId;
         Guid sourceId = Made("s");
-        Guid kid = Made("kid");
-        Guid claim = Made("birth");
         Guid ana = Made("ana");
-        Guid fact = Made("fact");
 
         // Another transaction holds the same row uncommitted: the batch's own duplicate check cannot see it, so its
         // insert waits on the unique index and fails once that transaction commits.
@@ -78,18 +72,8 @@ public class LostRaceTests(PostgresFixture postgres)
         await LosesAsync(
             new Citation { SourceId = sourceId, Film = "F", ImageNumber = "1", EntryNumber = "2" },
             "Citations",
-            new CreateCitationOperation(null, Id(sourceId), null, null, null, "2", "F", "1", null, null, null, null),
+            new CreateCitationOperation(null, Id(sourceId), null, null, null, "2", "F", "1", null, null),
             "citation_exists");
-        await LosesAsync(
-            new IdentityLink { RecordPersonId = kid, PersonId = ana, Confidence = "high", Status = "asserted" },
-            "IdentityLinks",
-            new CreateIdentityLinkOperation(null, Id(kid), Id(ana), "high", null),
-            "already_linked");
-        await LosesAsync(
-            new SupportLink { ClaimId = claim, TargetType = "fact", TargetId = fact, Stance = "supports" },
-            "SupportLinks",
-            new CreateSupportLinkOperation(null, Id(claim), "fact", Id(fact), "supports", null),
-            "support_exists");
         await LosesAsync(
             new ExternalId { RecordType = "person", RecordId = ana, System = "familysearch", Value = "PJJW-YBJ" },
             "ExternalIds",
@@ -104,8 +88,6 @@ public class LostRaceTests(PostgresFixture postgres)
         await using KapwaDbContext read = postgres.CreateDbContext();
         read.CurrentTreeId = treeId;
         Assert.Equal(2, await read.Citations.CountAsync(ct));
-        Assert.Equal(1, await read.IdentityLinks.CountAsync(ct));
-        Assert.Equal(1, await read.SupportLinks.CountAsync(ct));
         Assert.Equal(1, await read.ExternalIds.CountAsync(ct));
         Assert.Equal(1, await read.Repositories.CountAsync(ct));
         // The refused writes left no audit rows: only the tree's creation and the setup batch are recorded.
@@ -127,7 +109,7 @@ public class LostRaceTests(PostgresFixture postgres)
         Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
         Guid treeId = (await trees.CreateAsync(actor, $"tree-{id}", null, ct)).TreeId;
         BatchResult made = await executor.ExecuteAsync(
-            actor, new BatchRequest(treeId, [new CreateSourceOperation(null, $"Register {id}", null, null)]), ct);
+            actor, new BatchRequest(treeId, [new CreateSourceOperation(null, $"Register {id}")]), ct);
         Guid sourceId = made.Results[0].RecordId;
 
         // The first attempt runs on a context whose commit waits at a gate, so the retry starts while it is still in
@@ -157,7 +139,7 @@ public class LostRaceTests(PostgresFixture postgres)
         await RetryReplaysAsync(
             new BatchRequest(
                 treeId,
-                [new CreateCitationOperation(null, new RecordRef(sourceId, null), null, null, null, "1", "F", "1", null, null, null, null)],
+                [new CreateCitationOperation(null, new RecordRef(sourceId, null), null, null, null, "1", "F", "1", null, null)],
                 $"citation-{id}"),
             "Citations");
 

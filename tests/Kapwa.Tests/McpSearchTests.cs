@@ -43,8 +43,7 @@ public class McpSearchTests(PostgresFixture postgres)
               "treeId": "{{{treeId}}}",
               "source": {"title": "Maribojoc Church. Religious Marriage Records"},
               "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
-              "recordPersons": [{"ref": "a"}],
-              "claims": [{"type": "baptism", "participants": [{"recordPerson": "a", "role": "child", "principal": true}]}]
+              "names": [{"ref": "a", "nameAsWritten": "Ana"}]
             }
             """,
             ct);

@@ -20,11 +20,5 @@ public class Citation : TreeRecord
 
     public DateOnly? AccessDate { get; set; }
 
-    public string? TemplateKey { get; set; }
-
-    public string? Fields { get; set; }
-
-    public int? TemplateVersion { get; set; }
-
     public string? Notes { get; set; }
 }

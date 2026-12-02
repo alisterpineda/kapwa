@@ -34,8 +34,8 @@ public class McpSourceModelTests(PostgresFixture postgres)
                   "treeId": "{{{treeId}}}",
                   "source": {{{sourceJson}}},
                   "citation": {"film": "F", "imageNumber": "1", "entryNumber": "{{{entry}}}"},
-                  "recordPersons": [{"ref": "kid"}],
-                  "claims": [{"type": "baptism", "participants": [{"recordPerson": "kid", "role": "child", "principal": true}]}]
+                  "names": [{"ref": "kid", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}],
+                  "facts": [{"type": "baptism", "participants": [{"name": "kid", "role": "child"}]}]
                 }
                 """,
                 ct);
@@ -81,7 +81,7 @@ public class McpSourceModelTests(PostgresFixture postgres)
                 "create_conclusion",
                 $$$"""
                 {"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "residence", "value": "order {{{order}}}", "order": {{{order}}},
-                  "participants": [{"personId": "{{{person}}}", "role": "subject", "principal": true}]}}
+                  "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}
                 """,
                 ct);
         }
@@ -113,7 +113,7 @@ public class McpSourceModelTests(PostgresFixture postgres)
             "create_conclusion",
             $$$"""
             {"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "residence", "order": -1,
-              "participants": [{"personId": "{{{person}}}", "role": "subject", "principal": true}]}}
+              "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}
             """,
             ct);
         Assert.True(negative.IsError);

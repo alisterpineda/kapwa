@@ -13,7 +13,7 @@ namespace Kapwa.Tests;
 
 public class RestPersonTests(PostgresFixture postgres)
 {
-    private static readonly string[] Compared = ["id", "facts", "relationships", "recordPersons", "rejectedRecordPersons"];
+    private static readonly string[] Compared = ["id", "facts", "relationships", "entries"];
 
     [Fact]
     public async Task The_person_endpoint_returns_what_get_person_returns_and_hides_other_users_trees()

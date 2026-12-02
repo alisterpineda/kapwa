@@ -49,8 +49,7 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
         Guid[] factIds = facts.Select(f => f.Id).ToArray();
         List<FactParticipant> participants = await db.FactParticipants.AsNoTracking()
             .Where(p => factIds.Contains(p.FactId))
-            .OrderByDescending(p => p.IsPrincipal)
-            .ThenBy(p => p.Id)
+            .OrderBy(p => p.Id)
             .ToListAsync(ct);
         Guid[] participantIds = participants.Select(p => p.PersonId).Distinct().ToArray();
         Dictionary<Guid, string?> firstNames = await ReadQueries.FirstNamesAsync(db, participantIds, ct);
@@ -62,68 +61,6 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
             .ToListAsync(ct);
         Guid[] otherIds = relationships.Select(r => r.FromPersonId == personId ? r.ToPersonId : r.FromPersonId).Distinct().ToArray();
         Dictionary<Guid, string?> otherNames = await ReadQueries.FirstNamesAsync(db, otherIds, ct);
-
-        Guid[] targetIds = factIds.Concat(relationships.Select(r => r.Id)).ToArray();
-        List<SupportLink> links = await db.SupportLinks.AsNoTracking()
-            .Where(s => targetIds.Contains(s.TargetId))
-            .OrderBy(s => s.Id)
-            .ToListAsync(ct);
-        Guid[] claimIds = links.Select(s => s.ClaimId).Distinct().ToArray();
-        Dictionary<Guid, Claim> claims = await db.Claims.AsNoTracking()
-            .Where(c => claimIds.Contains(c.Id))
-            .ToDictionaryAsync(c => c.Id, ct);
-        Guid[] citationIds = claims.Values.Select(c => c.CitationId).Distinct().ToArray();
-        Dictionary<Guid, Citation> citations = await db.Citations.AsNoTracking()
-            .Where(c => citationIds.Contains(c.Id))
-            .ToDictionaryAsync(c => c.Id, ct);
-        Guid[] sourceIds = citations.Values.Select(c => c.SourceId).Distinct().ToArray();
-        Dictionary<Guid, Source> sources = await db.Sources.AsNoTracking()
-            .Where(s => sourceIds.Contains(s.Id))
-            .ToDictionaryAsync(s => s.Id, ct);
-
-        List<ClaimParticipant> claimParticipants = await db.ClaimParticipants.AsNoTracking()
-            .Where(p => claimIds.Contains(p.ClaimId))
-            .ToListAsync(ct);
-        Dictionary<Guid, IdentityLink> asserted = await BatchExecutor.AssertedLinksAsync(db, claimParticipants.Select(p => p.RecordPersonId).Distinct().ToArray(), ct);
-        Dictionary<Guid, List<FactParticipant>> factHolders = participants.GroupBy(p => p.FactId).ToDictionary(g => g.Key, g => g.ToList());
-        Dictionary<Guid, Relationship> relationshipsById = relationships.ToDictionary(r => r.Id);
-        Dictionary<Guid, Fact> factsById = facts.ToDictionary(f => f.Id);
-
-        bool NeedsReview(SupportLink link, Claim claim) =>
-            link.TargetType == Vocabulary.Fact && factsById.TryGetValue(link.TargetId, out Fact? fact)
-                ? SupportConsistency.NeedsReview(claim, claimParticipants, asserted, fact, factHolders.GetValueOrDefault(fact.Id, []))
-                : relationshipsById.TryGetValue(link.TargetId, out Relationship? relationship)
-                    && SupportConsistency.NeedsReview(claim, claimParticipants, asserted, relationship);
-
-        Dictionary<Guid, List<SupportView>> support = [];
-        foreach (SupportLink link in links)
-        {
-            if (!claims.TryGetValue(link.ClaimId, out Claim? claim)
-                || !citations.TryGetValue(claim.CitationId, out Citation? citation)
-                || !sources.TryGetValue(citation.SourceId, out Source? source))
-            {
-                continue;
-            }
-
-            if (!support.TryGetValue(link.TargetId, out List<SupportView>? list))
-            {
-                support[link.TargetId] = list = [];
-            }
-
-            list.Add(new SupportView(
-                link.Id,
-                claim.Id,
-                claim.Type,
-                link.Stance,
-                link.Note,
-                citation.Id,
-                source.Id,
-                new UntrustedClaimText(claim.Value, claim.DateAsWritten, claim.PlaceAsWritten, claim.Informant, source.Title),
-                ReadQueries.ViewDate(claim),
-                NeedsReview(link, claim)));
-        }
-
-        IReadOnlyList<SupportView> SupportOf(Guid targetId) => support.TryGetValue(targetId, out List<SupportView>? list) ? list : [];
 
         Guid[] relationshipIds = relationships.Select(r => r.Id).ToArray();
         List<CitationLink> citationLinks = await db.CitationLinks.AsNoTracking()
@@ -144,7 +81,7 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
             })
             .ToList();
 
-        bool IsUnsourced(Guid targetId) => !SupportOf(targetId).Any(s => s.Stance == Vocabulary.Supports) && CitationsOf(targetId).Count == 0;
+        bool IsUnsourced(Guid targetId) => CitationsOf(targetId).Count == 0;
 
         Guid[] placeIds = facts.Where(f => f.PlaceId is not null).Select(f => f.PlaceId!.Value).Distinct().ToArray();
         Dictionary<Guid, Place> places = await db.Places.AsNoTracking()
@@ -162,10 +99,8 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
                     .Select(p => new FactParticipantView(
                         p.PersonId,
                         p.Role,
-                        p.IsPrincipal,
                         new UntrustedParticipantText(p.RoleAsWritten, firstNames.GetValueOrDefault(p.PersonId))))
                     .ToList(),
-                SupportOf(f.Id),
                 ReadQueries.ViewDate(f),
                 f.PlaceId is { } placeId && places.TryGetValue(placeId, out Place? place)
                     ? new PlaceView(place.Id, place.ParentPlaceId, new UntrustedPlaceName(place.Name))
@@ -187,47 +122,9 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
                     r.Status,
                     r.Kind == Vocabulary.Couple ? Vocabulary.Spouse : isParent ? Vocabulary.Parent : Vocabulary.Child,
                     new RelatedPersonView(otherId, new UntrustedName(otherNames.GetValueOrDefault(otherId))),
-                    SupportOf(r.Id),
                     r.Order,
                     IsUnsourced(r.Id),
                     CitationsOf(r.Id));
-            })
-            .ToList();
-
-        List<IdentityLink> identityLinks = await db.IdentityLinks.AsNoTracking()
-            .Where(l => l.PersonId == personId && (l.Status == Vocabulary.Asserted || l.Status == Vocabulary.Rejected))
-            .OrderBy(l => l.Id)
-            .ToListAsync(ct);
-        Guid[] recordPersonIds = identityLinks.Select(l => l.RecordPersonId).ToArray();
-        Dictionary<Guid, RecordPerson> recordPersons = await db.RecordPersons.AsNoTracking()
-            .Where(r => recordPersonIds.Contains(r.Id))
-            .ToDictionaryAsync(r => r.Id, ct);
-        Guid[] linkedCitationIds = recordPersons.Values.Select(r => r.CitationId).Distinct().ToArray();
-        Dictionary<Guid, Citation> linkedCitations = await db.Citations.AsNoTracking()
-            .Where(c => linkedCitationIds.Contains(c.Id))
-            .ToDictionaryAsync(c => c.Id, ct);
-        Guid[] linkedSourceIds = linkedCitations.Values.Select(c => c.SourceId).Distinct().ToArray();
-        Dictionary<Guid, Source> linkedSources = await db.Sources.AsNoTracking()
-            .Where(s => linkedSourceIds.Contains(s.Id))
-            .ToDictionaryAsync(s => s.Id, ct);
-
-        List<LinkedRecordPersonView> LinkedWith(string status) => identityLinks
-            .Where(l => l.Status == status
-                && recordPersons.TryGetValue(l.RecordPersonId, out RecordPerson? r)
-                && linkedCitations.TryGetValue(r.CitationId, out Citation? c)
-                && linkedSources.ContainsKey(c.SourceId))
-            .Select(l =>
-            {
-                RecordPerson recordPerson = recordPersons[l.RecordPersonId];
-                Source source = linkedSources[linkedCitations[recordPerson.CitationId].SourceId];
-                return new LinkedRecordPersonView(
-                    recordPerson.Id,
-                    recordPerson.CitationId,
-                    l.Id,
-                    l.Confidence,
-                    l.Reasoning,
-                    new UntrustedRecordName(recordPerson.NameAsWritten, source.Title),
-                    source.Id);
             })
             .ToList();
 
@@ -252,6 +149,6 @@ public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection
             .Select(x => new NamedInEntryView(x.Name.Id, x.Citation.Id, x.Source.Id, new UntrustedEntryName(x.Name.NameAsWritten, x.Name.Description, x.Source.Title)))
             .ToList();
 
-        return projection.Project(actor, new PersonView(person.Id, person.Sex, person.LivingStatus, person.Version, names, factViews, relationshipViews, LinkedWith(Vocabulary.Asserted), externalIds, LinkedWith(Vocabulary.Rejected), entries));
+        return projection.Project(actor, new PersonView(person.Id, person.Sex, person.LivingStatus, person.Version, names, factViews, relationshipViews, externalIds, entries));
     }
 }

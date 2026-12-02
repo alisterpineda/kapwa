@@ -31,38 +31,31 @@ public class McpDateTests(PostgresFixture postgres)
               "treeId": "{{{treeId}}}",
               "source": {"title": "Register A"},
               "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
-              "recordPersons": [{"ref": "kid"}],
-              "claims": [
+              "names": [{"ref": "kid", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}],
+              "facts": [
                 {"type": "baptism", "dateAsWritten": "catorce de Octubre", "date": "abt 1917-10", "participants": [
-                  {"recordPerson": "kid", "role": "child", "principal": true}
+                  {"name": "kid", "role": "child"}
                 ]}
               ]
             }
             """,
             ct);
-        Guid recordPersonId = bundle.GetProperty("recordPersons")[0].GetProperty("id").GetGuid();
-        Guid claimId = bundle.GetProperty("claimIds")[0].GetGuid();
-        Guid person = await McpTestClient.CreatePersonAsync(client, treeId, "Ana", ct);
-        await McpTestClient.LinkAsync(client, treeId, recordPersonId, person, ct);
-        await McpTestClient.CallOkAsync(client, "promote_claim", $$$"""{"treeId": "{{{treeId}}}", "claimId": "{{{claimId}}}"}""", ct);
+        Guid person = bundle.GetProperty("names")[0].GetProperty("personId").GetGuid();
 
         JsonElement view = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"treeId": "{{{treeId}}}", "personId": "{{{person}}}"}""", ct);
         JsonElement baptism = Assert.Single(view.GetProperty("facts").EnumerateArray());
         AssertDate(baptism.GetProperty("date"), "abt 1917-10", "1917-10-01", null, "about");
         Assert.Equal("catorce de Octubre", baptism.GetProperty("untrusted").GetProperty("dateAsWritten").GetString());
-        JsonElement support = Assert.Single(baptism.GetProperty("support").EnumerateArray());
-        AssertDate(support.GetProperty("date"), "abt 1917-10", "1917-10-01", null, "about");
-        Assert.Equal("catorce de Octubre", support.GetProperty("untrusted").GetProperty("dateAsWritten").GetString());
 
         await McpTestClient.CallOkAsync(
             client,
             "create_conclusion",
-            $$$"""{"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "birth", "date": "bet 1880 and 1885", "participants": [{"personId": "{{{person}}}", "role": "subject", "principal": true}]}}""",
+            $$$"""{"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "birth", "date": "bet 1880 and 1885", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}""",
             ct);
         await McpTestClient.CallOkAsync(
             client,
             "create_conclusion",
-            $$$"""{"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "residence", "participants": [{"personId": "{{{person}}}", "role": "subject", "principal": true}]}}""",
+            $$$"""{"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "residence", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}""",
             ct);
         view = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"treeId": "{{{treeId}}}", "personId": "{{{person}}}"}""", ct);
         JsonElement[] facts = view.GetProperty("facts").EnumerateArray().ToArray();
@@ -72,13 +65,12 @@ public class McpDateTests(PostgresFixture postgres)
         Assert.False(residence.TryGetProperty("date", out JsonElement none) && none.ValueKind != JsonValueKind.Null);
 
         TestDb testDb = new(connectionString);
-        long claims = await testDb.CountAsync("""SELECT count(*) FROM "Claims" """, ct);
         long factCount = await testDb.CountAsync("""SELECT count(*) FROM "Facts" """, ct);
 
         CallToolResult refusedFact = await McpTestClient.CallJsonAsync(
             client,
             "create_conclusion",
-            $$$"""{"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "birth", "date": "catorce de Octubre", "participants": [{"personId": "{{{person}}}", "role": "subject", "principal": true}]}}""",
+            $$$"""{"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "birth", "date": "catorce de Octubre", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}""",
             ct);
         Assert.True(refusedFact.IsError);
         Assert.StartsWith("invalid_date", McpTestClient.Text(refusedFact));
@@ -91,15 +83,14 @@ public class McpDateTests(PostgresFixture postgres)
               "treeId": "{{{treeId}}}",
               "source": {"title": "Register B"},
               "citation": {"film": "F", "imageNumber": "2", "entryNumber": "2"},
-              "recordPersons": [{"ref": "kid"}],
-              "claims": [{"type": "baptism", "date": "catorce de Octubre", "participants": [{"recordPerson": "kid", "role": "child", "principal": true}]}]
+              "names": [{"ref": "kid", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}],
+              "facts": [{"type": "baptism", "date": "catorce de Octubre", "participants": [{"name": "kid", "role": "child"}]}]
             }
             """,
             ct);
         Assert.True(refusedBundle.IsError);
         Assert.StartsWith("invalid_date", McpTestClient.Text(refusedBundle));
 
-        Assert.Equal(claims, await testDb.CountAsync("""SELECT count(*) FROM "Claims" """, ct));
         Assert.Equal(factCount, await testDb.CountAsync("""SELECT count(*) FROM "Facts" """, ct));
         Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Sources" """, ct));
     }

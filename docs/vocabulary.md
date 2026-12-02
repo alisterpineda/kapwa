@@ -1,20 +1,8 @@
 # Vocabulary
 
-Every fixed term list in Kapwa is a set of lowercase snake_case strings. The same strings are stored in the database, written to audit rows and exchanged over MCP. Claims, facts and relationships share one vocabulary, so a `baptism` claim promotes to a `baptism` fact. The word a record itself uses (father, mother, padrino, Fiscal and the like) is kept as written in `roleAsWritten`, beside the fixed role.
+Every fixed term list in Kapwa is a set of lowercase snake_case strings. The same strings are stored in the database, written to audit rows and exchanged over MCP. The word a record itself uses (father, mother, padrino, Fiscal and the like) is kept as written in `roleAsWritten`, beside the fixed role.
 
 The lists are defined in code in `Vocabulary` (`src/Kapwa.Core/Vocabulary.cs`), and a test fails when this document and the code differ.
-
-## Claim types
-
-| Term | Meaning |
-| --- | --- |
-| `baptism` | A record says a person was baptised, with the date, the place and the people present. |
-| `birth` | A record says a person was born, with the date. |
-| `legitimacy` | A record says whether a person was born within marriage. |
-| `parent_child` | A record names one person as the parent of another. |
-| `marriage` | A record says two people were married, with the date, the place and the people present. |
-| `residence` | A record says where a person lived. |
-| `couple` | A record names two people as a couple. |
 
 ## Fact types
 
@@ -29,8 +17,6 @@ The lists are defined in code in `Vocabulary` (`src/Kapwa.Core/Vocabulary.cs`), 
 | `occupation` | A person's occupation; the value is free text. | `state` |
 | `death` | A death; the value is the cause, when known. | `event` |
 | `burial` | A burial. | `event` |
-
-A `parent_child` claim has no fact type: it promotes to a relationship. A `couple` claim has none either: it promotes to a relationship too.
 
 ## Fact kinds
 
@@ -53,21 +39,10 @@ A `parent_child` claim has no fact type: it promotes to a relationship. A `coupl
 
 | Term | Meaning |
 | --- | --- |
-| `child` | The person the event or relationship is about, or the child in a parent-child pair. |
+| `child` | The person a birth, baptism or legitimacy fact is about, or the child in a parent-child pair. |
 | `parent` | The parent in a parent-child pair. |
-| `godparent` | A person who sponsored the child at baptism (padrino, madrina). |
-| `officiant` | The person who performed the baptism or the marriage. |
-| `witness` | A person who was present and is named in the record. |
 | `spouse` | One of the two people in a marriage or a couple. |
-| `subject` | The one person a single-person fact, such as a residence, is about. |
-
-## Information quality
-
-| Term | Meaning |
-| --- | --- |
-| `primary` | The informant saw the event. |
-| `secondary` | The informant learned of the event from others, or recorded it after the fact. |
-| `undetermined` | It is not known which. |
+| `subject` | The person a fact other than a birth, baptism, legitimacy or marriage is about, such as a residence or an occupation. |
 
 ## Sex
 
@@ -111,35 +86,6 @@ A `parent_child` claim has no fact type: it promotes to a relationship. A `coupl
 | `proven` | The evidence supports the relationship. |
 | `challenged` | The relationship is in doubt. |
 | `disproven` | The evidence rules the relationship out. |
-
-## Identity link confidence
-
-| Term | Meaning |
-| --- | --- |
-| `low` | The match between a record-person and a person is a weak one. |
-| `medium` | The match is a fair one. |
-| `high` | The match is a strong one. |
-
-## Identity link statuses
-
-| Term | Meaning |
-| --- | --- |
-| `asserted` | The record-person is taken to be the person. |
-| `rejected` | The record-person was taken to be the person and no longer is. |
-
-## Support stances
-
-| Term | Meaning |
-| --- | --- |
-| `supports` | The claim backs the conclusion. |
-| `contradicts` | The claim goes against the conclusion. |
-
-## Support target types
-
-| Term | Meaning |
-| --- | --- |
-| `fact` | The conclusion a claim supports is a fact. |
-| `relationship` | The conclusion a claim supports is a relationship. |
 
 ## Folio sides
 

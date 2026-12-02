@@ -19,7 +19,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
 {
     private static readonly string[] RecordTables =
     [
-        "Sources", "Citations", "RecordPersons", "Claims", "ClaimParticipants", "ExternalIds", "Repositories", "AuditEntries", "IdentityLinks", "IdempotencyRecords",
+        "Sources", "Citations", "EntryNames", "Facts", "FactParticipants", "Relationships", "CitationLinks", "ExternalIds", "Repositories", "AuditEntries", "IdempotencyRecords",
     ];
 
     private sealed record Bundle(
@@ -32,9 +32,9 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         string? EntryNumber = null,
         string Folio = "3",
         string SecondName = "Luis",
-        bool ThirdRecordPerson = false,
-        string FirstClaimValue = "first",
-        bool SecondClaim = true,
+        bool ThirdName = false,
+        string FirstFactValue = "first",
+        bool SecondFact = true,
         string? Key = null)
     {
         public string Json()
@@ -60,31 +60,31 @@ public class McpBundleReloadTests(PostgresFixture postgres)
                 citation["entryNumber"] = EntryNumber;
             }
 
-            JsonArray recordPersons =
+            JsonArray names =
             [
-                new JsonObject { ["ref"] = "a", ["nameAsWritten"] = "Ana" },
-                new JsonObject { ["ref"] = "b", ["nameAsWritten"] = SecondName },
+                new JsonObject { ["ref"] = "a", ["nameAsWritten"] = "Ana", ["person"] = new JsonObject { ["nameAsWritten"] = "Ana" } },
+                new JsonObject { ["ref"] = "b", ["nameAsWritten"] = SecondName, ["person"] = new JsonObject { ["nameAsWritten"] = "Luis" } },
             ];
-            if (ThirdRecordPerson)
+            if (ThirdName)
             {
-                recordPersons.Add(new JsonObject { ["ref"] = "c", ["nameAsWritten"] = "Pedro" });
+                names.Add(new JsonObject { ["ref"] = "c", ["nameAsWritten"] = "Pedro" });
             }
 
-            JsonArray claims =
+            JsonArray facts =
             [
                 new JsonObject
                 {
                     ["type"] = "baptism",
-                    ["value"] = FirstClaimValue,
-                    ["participants"] = new JsonArray(new JsonObject { ["recordPerson"] = "a", ["role"] = "child", ["principal"] = true }),
+                    ["value"] = FirstFactValue,
+                    ["participants"] = new JsonArray(new JsonObject { ["name"] = "a", ["role"] = "child" }),
                 },
             ];
-            if (SecondClaim)
+            if (SecondFact)
             {
-                claims.Add(new JsonObject
+                facts.Add(new JsonObject
                 {
                     ["type"] = "birth",
-                    ["participants"] = new JsonArray(new JsonObject { ["recordPerson"] = "b", ["role"] = "child", ["principal"] = true }),
+                    ["participants"] = new JsonArray(new JsonObject { ["name"] = "b", ["role"] = "child" }),
                 });
             }
 
@@ -92,8 +92,8 @@ public class McpBundleReloadTests(PostgresFixture postgres)
             {
                 ["treeId"] = TreeId.ToString(),
                 ["citation"] = citation,
-                ["recordPersons"] = recordPersons,
-                ["claims"] = claims,
+                ["names"] = names,
+                ["facts"] = facts,
             };
             if (SourceId is { } sourceId)
             {
@@ -116,11 +116,6 @@ public class McpBundleReloadTests(PostgresFixture postgres)
     private static Guid? BatchIdOf(JsonElement result) =>
         result.TryGetProperty("batchId", out JsonElement batchId) && batchId.ValueKind != JsonValueKind.Null ? batchId.GetGuid() : null;
 
-    private static Guid? PersonIdOf(JsonElement result, int index) =>
-        result.GetProperty("recordPersons")[index].TryGetProperty("personId", out JsonElement personId) && personId.ValueKind != JsonValueKind.Null
-            ? personId.GetGuid()
-            : null;
-
     private static async Task<long[]> CountsAsync(TestDb testDb, CancellationToken ct)
     {
         List<long> counts = [];
@@ -130,101 +125,6 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         }
 
         return [.. counts];
-    }
-
-    [Fact]
-    public async Task Loading_a_bundle_again_writes_nothing_and_a_changed_bundle_updates_only_what_changed()
-    {
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        string connectionString = await postgres.CreateEmptyDatabaseAsync();
-        TestDb testDb = new(connectionString);
-        await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
-        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
-
-        Bundle bundle = new(treeId);
-        JsonElement first = await McpTestClient.CallOkAsync(client, "add_source_bundle", bundle.Json(), ct);
-        Assert.True(first.GetProperty("created").GetBoolean());
-        Assert.NotNull(BatchIdOf(first));
-        Guid sourceId = first.GetProperty("sourceId").GetGuid();
-        Guid citationId = first.GetProperty("citationId").GetGuid();
-        List<Guid> recordPersonIds = first.GetProperty("recordPersons").EnumerateArray().Select(r => r.GetProperty("id").GetGuid()).ToList();
-        List<Guid> claimIds = first.GetProperty("claimIds").EnumerateArray().Select(e => e.GetGuid()).ToList();
-        long[] counts = await CountsAsync(testDb, ct);
-
-        JsonElement again = await McpTestClient.CallOkAsync(client, "add_source_bundle", bundle.Json(), ct);
-        Assert.False(again.GetProperty("created").GetBoolean());
-        Assert.Null(BatchIdOf(again));
-        Assert.Equal(sourceId, again.GetProperty("sourceId").GetGuid());
-        Assert.Equal(citationId, again.GetProperty("citationId").GetGuid());
-        Assert.Equal(recordPersonIds, again.GetProperty("recordPersons").EnumerateArray().Select(r => r.GetProperty("id").GetGuid()));
-        Assert.Equal(claimIds, again.GetProperty("claimIds").EnumerateArray().Select(e => e.GetGuid()));
-        Assert.Equal(counts, await CountsAsync(testDb, ct));
-
-        JsonElement other = await McpTestClient.CallOkAsync(
-            client, "add_source_bundle", new Bundle(treeId, SourceTitle: "Register Two", ExternalId: "1:1:TEST-OTHER").Json(), ct);
-        Guid otherSourceId = other.GetProperty("sourceId").GetGuid();
-        counts = await CountsAsync(testDb, ct);
-        await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", new Bundle(treeId, SourceTitle: null, SourceId: otherSourceId).Json(), "citation_exists", ct);
-        Assert.Equal(counts, await CountsAsync(testDb, ct));
-
-        Guid personId = await McpTestClient.CreatePersonAsync(client, treeId, "Ana", ct);
-        await McpTestClient.LinkAsync(client, treeId, recordPersonIds[0], personId, ct);
-        counts = await CountsAsync(testDb, ct);
-        JsonElement linked = await McpTestClient.CallOkAsync(client, "add_source_bundle", bundle.Json(), ct);
-        Assert.Null(BatchIdOf(linked));
-        Assert.Equal(personId, PersonIdOf(linked, 0));
-        Assert.Null(PersonIdOf(linked, 1));
-        Assert.Equal(counts, await CountsAsync(testDb, ct));
-
-        Bundle keyed = new(treeId, SourceTitle: "Register Three", ExternalId: "1:1:TEST-4", Key: "reload-key-1");
-        JsonElement keyedFirst = await McpTestClient.CallOkAsync(client, "add_source_bundle", keyed.Json(), ct);
-        Assert.True(keyedFirst.GetProperty("created").GetBoolean());
-        Assert.Null(PersonIdOf(keyedFirst, 0));
-        Guid keyedPerson = await McpTestClient.CreatePersonAsync(client, treeId, "Ana", ct);
-        await McpTestClient.LinkAsync(client, treeId, keyedFirst.GetProperty("recordPersons")[0].GetProperty("id").GetGuid(), keyedPerson, ct);
-        JsonElement replay = await McpTestClient.CallOkAsync(client, "add_source_bundle", keyed.Json(), ct);
-        Assert.Equal(BatchIdOf(keyedFirst), BatchIdOf(replay));
-        Assert.True(replay.GetProperty("created").GetBoolean());
-        Assert.Equal(keyedPerson, PersonIdOf(replay, 0));
-        Assert.Equal(keyedFirst.GetProperty("citationId").GetGuid(), replay.GetProperty("citationId").GetGuid());
-
-        JsonElement changed = await McpTestClient.CallOkAsync(
-            client,
-            "add_source_bundle",
-            (bundle with { Folio = "4", SecondName = "Luisa", ThirdRecordPerson = true, FirstClaimValue = "changed", SecondClaim = false }).Json(),
-            ct);
-        Assert.False(changed.GetProperty("created").GetBoolean());
-        Guid changedBatch = BatchIdOf(changed)!.Value;
-        Assert.Equal(citationId, changed.GetProperty("citationId").GetGuid());
-        Assert.Equal(3, changed.GetProperty("recordPersons").GetArrayLength());
-        Assert.Single(changed.GetProperty("claimIds").EnumerateArray());
-
-        using IServiceScope scope = factory.Services.CreateScope();
-        KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
-        db.CurrentTreeId = treeId;
-        List<AuditEntry> audit = await db.AuditEntries.Where(a => a.BatchId == changedBatch).ToListAsync(ct);
-        List<AuditEntry> updates = audit.Where(a => a.OperationType == AuditOperationType.Update).ToList();
-        Assert.Equal(["citation", "claim", "record_person"], updates.Select(a => a.RecordType).Order());
-        Assert.All(updates, a => Assert.Equal(2, a.VersionAfter));
-        AuditEntry created = Assert.Single(audit, a => a.OperationType == AuditOperationType.Create);
-        Assert.Equal("record_person", created.RecordType);
-        Assert.Equal(4, audit.Count);
-
-        RecordPerson added = await db.RecordPersons.SingleAsync(r => r.Id == created.RecordId, ct);
-        Assert.Equal(2, added.Position);
-        Assert.Equal(2, await db.Claims.CountAsync(c => c.CitationId == citationId, ct));
-        Assert.Equal(claimIds[1], (await db.Claims.SingleAsync(c => c.Id == claimIds[1], ct)).Id);
-
-        long raised = 0;
-        foreach (string table in new[] { "Sources", "Citations", "RecordPersons", "Claims", "ClaimParticipants" })
-        {
-            raised += await testDb.CountAsync($"""SELECT count(*) FROM "{table}" WHERE "Version" > 1""", ct);
-        }
-
-        Assert.Equal(3, raised);
-        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Citations" WHERE "Version" = 2""", ct));
     }
 
     [Fact]
@@ -344,9 +244,9 @@ public class McpBundleReloadTests(PostgresFixture postgres)
 
         long[] counts = await CountsAsync(testDb, ct);
         await McpTestClient.AssertRefusedAsync(
-            client, "add_source_bundle", (entry with { ExternalId = "1:1:TEST-B", FirstClaimValue = "other" }).Json(), "citation_exists", ct);
+            client, "add_source_bundle", (entry with { ExternalId = "1:1:TEST-B", FirstFactValue = "other" }).Json(), "citation_exists", ct);
         Assert.Equal(counts, await CountsAsync(testDb, ct));
-        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Claims" WHERE "Value" = 'first' """, ct));
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Facts" WHERE "Value" = 'first' """, ct));
     }
 
     [Fact]
@@ -383,15 +283,16 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         Assert.Equal(counts, await CountsAsync(testDb, ct));
     }
 
+    // The records a change may point at: another source, an existing person and another place.
+    private sealed record Existing(Guid OtherSource, Guid Person, Guid OtherPlace);
+
     // What a re-load does when one value of the bundle differs, keyed by the record and property that holds the value.
     // A property with no entry here must be listed in NotCompared with the reason.
-    private static readonly Dictionary<string, Action<JsonObject, Guid>> Changes = new()
+    private static readonly Dictionary<string, Action<JsonObject, Existing>> Changes = new()
     {
-        ["NewSource.TemplateKey"] = (b, _) => b["source"]!.AsObject().Remove("templateKey"),
-        ["NewSource.Fields"] = (b, _) => b["source"]!["fields"] = new JsonObject { ["parish"] = "Maribojoc" },
         ["NewSource.Notes"] = (b, _) => b["source"]!["notes"] = "Parish: B",
         ["NewSource.RepositoryName"] = (b, _) => b["source"]!["repositoryName"] = "Another archive",
-        ["NewSource.DerivedFromSourceId"] = (b, other) => b["source"]!["derivedFromSourceId"] = other.ToString(),
+        ["NewSource.DerivedFromSourceId"] = (b, existing) => b["source"]!["derivedFromSourceId"] = existing.OtherSource.ToString(),
         ["NewCitation.Book"] = (b, _) => b["citation"]!["book"] = "2",
         ["NewCitation.Folio"] = (b, _) => b["citation"]!["folio"] = "2",
         ["NewCitation.FolioSide"] = (b, _) => b["citation"]!["folioSide"] = "verso",
@@ -400,34 +301,51 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         ["NewCitation.ImageNumber"] = (b, _) => b["citation"]!["imageNumber"] = "2",
         ["NewCitation.Url"] = (b, _) => b["citation"]!["url"] = "https://example.org/2",
         ["NewCitation.AccessDate"] = (b, _) => b["citation"]!["accessDate"] = "2026-12-02",
-        ["NewCitation.TemplateKey"] = (b, _) => b["citation"]!["templateKey"] = "marriage_entry",
         ["NewCitation.Notes"] = (b, _) => b["citation"]!["notes"] = "Fee: 2",
-        ["NewCitation.Fields"] = (b, _) => b["citation"]!["fields"] = new JsonObject { ["feeCura"] = "P 1" },
-        ["NewRecordPerson.NameAsWritten"] = (b, _) => b["recordPersons"]![0]!["nameAsWritten"] = "Anna",
-        ["NewClaim.Type"] = (b, _) => b["claims"]![0]!["type"] = "birth",
-        ["NewClaim.Value"] = (b, _) => b["claims"]![0]!["value"] = "2",
-        ["NewClaim.DateAsWritten"] = (b, _) => b["claims"]![0]!["dateAsWritten"] = "en 1918",
-        ["NewClaim.PlaceAsWritten"] = (b, _) => b["claims"]![0]!["placeAsWritten"] = "otra iglesia",
-        ["NewClaim.Informant"] = (b, _) => b["claims"]![0]!["informant"] = "otro",
-        ["NewClaim.Quality"] = (b, _) => b["claims"]![0]!["quality"] = "secondary",
-        ["NewClaim.Date"] = (b, _) => b["claims"]![0]!["date"] = "1918",
-        ["NewClaimParticipant.RecordPerson"] = (b, _) => b["claims"]![0]!["participants"]![1]!["recordPerson"] = "c",
-        ["NewClaimParticipant.Role"] = (b, _) => b["claims"]![0]!["participants"]![1]!["role"] = "officiant",
-        ["NewClaimParticipant.RoleAsWritten"] = (b, _) => b["claims"]![0]!["participants"]![1]!["roleAsWritten"] = "testigo",
-        ["NewClaimParticipant.Principal"] = (b, _) =>
-        {
-            b["claims"]![0]!["participants"]![0]!["principal"] = false;
-            b["claims"]![0]!["participants"]![1]!["principal"] = true;
-        },
+        ["NewEntryName.NameAsWritten"] = (b, _) => b["names"]![0]!["nameAsWritten"] = "Anna",
+        ["NewEntryName.Description"] = (b, _) => b["names"]![0]!["description"] = "otra",
+        ["NewEntryName.PersonId"] = (b, existing) => b["names"]![2]!["personId"] = existing.Person.ToString(),
+        ["NewEntryName.Person"] = (b, _) => b["names"]![3]!["person"] = new JsonObject { ["nameAsWritten"] = "Maria" },
+        ["NewEntryFact.Value"] = (b, _) => b["facts"]![0]!["value"] = "2",
+        ["NewEntryFact.DateAsWritten"] = (b, _) => b["facts"]![0]!["dateAsWritten"] = "en 1918",
+        ["NewEntryFact.Date"] = (b, _) => b["facts"]![0]!["date"] = "1918",
+        ["NewEntryFact.PlaceAsWritten"] = (b, _) => b["facts"]![0]!["placeAsWritten"] = "otra iglesia",
+        ["NewEntryFact.PlaceId"] = (b, existing) => b["facts"]![0]!["placeId"] = existing.OtherPlace.ToString(),
+        ["NewEntryFact.Quote"] = (b, _) => b["facts"]![0]!["quote"] = "bautizo",
+        ["NewEntryFact.Note"] = (b, _) => b["facts"]![0]!["note"] = "otra nota",
+        ["NewEntryRelationship.RelationshipType"] = (b, _) => b["relationships"]![0]!["relationshipType"] = "adopted",
+        ["NewEntryRelationship.Status"] = (b, _) => b["relationships"]![0]!["status"] = "challenged",
+        ["NewEntryRelationship.Quote"] = (b, _) => b["relationships"]![0]!["quote"] = "hijo de",
+        ["NewEntryRelationship.Note"] = (b, _) => b["relationships"]![0]!["note"] = "otra nota",
     };
 
     private static readonly Dictionary<string, string> NotCompared = new()
     {
         ["NewSource.Title"] = "finds the source, so another title is another source",
         ["NewCitation.ExternalId"] = "finds the citation, so another value is another citation",
-        ["NewRecordPerson.Ref"] = "names a record-person within the bundle and is not stored",
-        ["NewClaim.Participants"] = "compared through the properties of each participant",
+        ["NewEntryName.Ref"] = "names a name within the bundle and is not stored",
+        ["NewEntryPerson.NameAsWritten"] = "makes the person of a name that is not linked yet; a linked name keeps its person",
+        ["NewEntryPerson.Sex"] = "makes the person of a name that is not linked yet; a linked name keeps its person",
+        ["NewEntryPerson.LivingStatus"] = "makes the person of a name that is not linked yet; a linked name keeps its person",
+        ["NewEntryPerson.NameParts"] = "makes the person of a name that is not linked yet; a linked name keeps its person",
+        ["NewEntryPerson.ExternalId"] = "finds or makes the person of a name that is not linked yet; a linked name keeps its person",
+        ["NewEntryFact.Type"] = "a different type is not the stored fact, so the load is refused and writes nothing",
+        ["NewEntryFact.Participants"] = "compared through the properties of each participant",
+        ["NewEntryFact.Order"] = "set when the fact is created; a re-load ignores a change to it",
+        ["NewEntryFact.Ref"] = "names a fact within the bundle and is not stored",
+        ["NewEntryFact.FactId"] = "a factId other than the stored one is not the stored fact, so the load is refused and writes nothing",
+        ["NewEntryFact.SameAs"] = "points at an earlier item of the bundle; one that is not the stored fact is refused and writes nothing",
+        ["NewEntryFactParticipant.Name"] = "other people are not the stored fact, so the load is refused and writes nothing",
+        ["NewEntryFactParticipant.Role"] = "set when the participant is created; a re-load ignores a change to it",
+        ["NewEntryFactParticipant.RoleAsWritten"] = "set when the participant is created; a re-load ignores a change to it",
+        ["NewEntryRelationship.Kind"] = "a different kind is not the stored relationship, so the load is refused and writes nothing",
+        ["NewEntryRelationship.From"] = "other people are not the stored relationship, so the load is refused and writes nothing",
+        ["NewEntryRelationship.To"] = "other people are not the stored relationship, so the load is refused and writes nothing",
+        ["NewEntryRelationship.Order"] = "set when the relationship is created; a re-load ignores a change to it",
     };
+
+    // Linking a name cannot be undone, so loading the original again writes nothing after these.
+    private static readonly string[] LinksAName = ["NewEntryName.PersonId", "NewEntryName.Person"];
 
     [Fact]
     public async Task Changing_any_one_value_of_a_loaded_bundle_makes_the_next_load_write()
@@ -440,40 +358,53 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
 
         // A value the bundle can carry and this test does not change would let a re-load that ignores it pass unseen.
-        Type[] records = [typeof(NewSource), typeof(NewCitation), typeof(NewRecordPerson), typeof(NewClaim), typeof(NewClaimParticipant)];
+        Type[] records =
+        [
+            typeof(NewSource), typeof(NewCitation), typeof(NewEntryName), typeof(NewEntryPerson), typeof(NewEntryFact),
+            typeof(NewEntryFactParticipant), typeof(NewEntryRelationship),
+        ];
         IEnumerable<string> carried = records.SelectMany(r => r.GetProperties().Select(p => $"{r.Name}.{p.Name}"));
         Assert.Equal(carried.Order(StringComparer.Ordinal), Changes.Keys.Concat(NotCompared.Keys).Order(StringComparer.Ordinal));
 
         JsonElement other = await McpTestClient.CallOkAsync(client, "add_source_bundle", new Bundle(treeId, SourceTitle: "Register O", ExternalId: "1:1:OTHER").Json(), ct);
-        Guid otherSourceId = other.GetProperty("sourceId").GetGuid();
+        Guid person = await McpTestClient.CreatePersonAsync(client, treeId, "Pedro", ct);
+        Guid place = await McpTestClient.CreatePlaceAsync(client, treeId, "Jandig", null, ct);
+        Guid otherPlace = await McpTestClient.CreatePlaceAsync(client, treeId, "Loon", null, ct);
+        Existing existing = new(other.GetProperty("sourceId").GetGuid(), person, otherPlace);
 
         string original = $$$"""
             {
               "treeId": "{{{treeId}}}",
-              "source": {"title": "Register R", "templateKey": "parish_register", "repositoryName": "Diocesan archive"},
+              "source": {"title": "Register R", "repositoryName": "Diocesan archive"},
               "citation": {"book": "1", "folio": "1", "folioSide": "recto", "entryNumber": "1", "film": "F", "imageNumber": "1",
-                "url": "https://example.org/1", "accessDate": "2026-12-01", "templateKey": "baptism_entry",
+                "url": "https://example.org/1", "accessDate": "2026-12-01",
                 "externalId": {"system": "familysearch", "value": "1:1:TEST-1"}},
-              "recordPersons": [{"ref": "a", "nameAsWritten": "Ana"}, {"ref": "b", "nameAsWritten": "Luis"}, {"ref": "c", "nameAsWritten": "Pedro"}],
-              "claims": [{"type": "baptism", "value": "1", "dateAsWritten": "en 1917", "placeAsWritten": "esta iglesia", "informant": "el cura",
-                "quality": "primary", "date": "1917", "participants": [
-                  {"recordPerson": "a", "role": "child", "roleAsWritten": "hija", "principal": true},
-                  {"recordPerson": "b", "role": "witness", "roleAsWritten": "padrino"}]}]
+              "names": [
+                {"ref": "a", "nameAsWritten": "Ana", "description": "niña", "person": {"nameAsWritten": "Ana"}},
+                {"ref": "b", "nameAsWritten": "Luis", "person": {"nameAsWritten": "Luis"}},
+                {"ref": "c", "nameAsWritten": "Pedro"},
+                {"ref": "d", "nameAsWritten": "Maria"}],
+              "facts": [{"type": "baptism", "value": "1", "dateAsWritten": "en 1917", "date": "1917", "placeAsWritten": "esta iglesia",
+                "placeId": "{{{place}}}", "participants": [{"name": "a", "role": "child", "roleAsWritten": "hija"}],
+                "quote": "bautizó", "note": "una nota"}],
+              "relationships": [{"kind": "parent_child", "from": "b", "to": "a", "relationshipType": "birth", "status": "proven",
+                "quote": "hija de", "note": "otra"}]
             }
             """;
         await McpTestClient.CallOkAsync(client, "add_source_bundle", original, ct);
         Assert.Null(BatchIdOf(await McpTestClient.CallOkAsync(client, "add_source_bundle", original, ct)));
 
-        foreach ((string property, Action<JsonObject, Guid> change) in Changes)
+        foreach ((string property, Action<JsonObject, Existing> change) in Changes)
         {
             JsonObject changed = JsonNode.Parse(original)!.AsObject();
-            change(changed, otherSourceId);
+            change(changed, existing);
             JsonElement result = await McpTestClient.CallOkAsync(client, "add_source_bundle", changed.ToJsonString(), ct);
             Assert.True(BatchIdOf(result) is not null, $"A changed {property} was not written.");
             Assert.False(result.GetProperty("created").GetBoolean());
 
             // Back to the original, so the next change is the only difference.
-            Assert.True(BatchIdOf(await McpTestClient.CallOkAsync(client, "add_source_bundle", original, ct)) is not null, $"Restoring {property} was not written.");
+            JsonElement restored = await McpTestClient.CallOkAsync(client, "add_source_bundle", original, ct);
+            Assert.Equal(!LinksAName.Contains(property), BatchIdOf(restored) is not null);
         }
     }
 
@@ -508,7 +439,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         JsonElement birth = await McpTestClient.CallOkAsync(
             client,
             "create_conclusion",
-            $$$"""{"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "birth", "date": "abt 1891", "participants": [{"personId": "{{{zeta}}}", "role": "child", "principal": true}]}}""",
+            $$$"""{"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "birth", "date": "abt 1891", "participants": [{"personId": "{{{zeta}}}", "role": "child"}]}}""",
             ct);
         return birth.GetProperty("id").GetGuid();
     }

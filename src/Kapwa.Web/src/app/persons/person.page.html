@@ -55,7 +55,7 @@
                   {{ first ? ' with ' : ' and ' }}<a [routerLink]="['/trees', treeId(), 'persons', other.personId]">{{ other.untrusted.nameAsWritten ?? other.personId }}</a>
                 }
                 @if (ownRole(fact, person.id); as role) {
-                  <i class="written-role">"{{ role }}"</i>
+                  {{ ' ' }}<i class="written-role">"{{ role }}"</i>
                 }
               </div>
               <app-record-ref recordType="fact" [recordId]="fact.id" />

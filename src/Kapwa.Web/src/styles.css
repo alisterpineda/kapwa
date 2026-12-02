@@ -90,6 +90,13 @@
   }
 }
 
+/* Tailwind's reset leaves a link looking like the text around it: underline every link in a page, apart from the ones drawn as buttons. */
+@layer base {
+  main a:not([data-slot='button']) {
+    @apply underline decoration-muted-foreground/60 underline-offset-4 hover:decoration-foreground;
+  }
+}
+
 .notes {
   white-space: pre-line;
 }

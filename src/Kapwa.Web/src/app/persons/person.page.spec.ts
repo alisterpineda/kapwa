@@ -367,6 +367,17 @@ describe('PersonPage', () => {
     expect(hrefs(row)).not.toContain('/trees/t1/persons/p1');
   });
 
+  it('keeps a space between who a marriage was with and the role the record writes', async () => {
+    const marriage = fact('f8', 'marriage', 'event', {
+      participants: [
+        { personId: 'p1', role: 'spouse', untrusted: { roleAsWritten: 'contrayente', nameAsWritten: 'Juan Cruz' } },
+        participant('p7', 'spouse', 'Aleja Ramasola'),
+      ],
+    });
+    const el = await open(person({ facts: [marriage] }));
+    expect(el.querySelector('#fact-f8 div')!.textContent!.replace(/\s+/g, ' ')).toContain('with Aleja Ramasola "contrayente"');
+  });
+
   it('keeps the role the record writes for the viewed person, in quotes', async () => {
     const el = await open(person());
     expect(el.querySelector('#fact-f1')!.textContent).toContain('"bautizado"');

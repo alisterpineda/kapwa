@@ -94,6 +94,7 @@ describe('CitationPage', () => {
     expect(names[0].textContent).toContain('Juan Krus');
     expect(names[0].textContent).toContain('niño');
     expect(names[0].textContent).toContain('entry_name n1');
+    expect(names[0].textContent!.replace(/\s+/g, ' ')).toContain('niño entry_name n1');
     expect(hrefs(names[0])).toEqual(['/trees/t1/persons/p1']);
     expect(names[1].textContent).toContain('padrino');
     expect(names[1].textContent).toContain('not linked');
@@ -134,6 +135,7 @@ describe('CitationPage', () => {
     ]);
     expect(text(el, '#link-l2')).toContain('"hijo de"');
     expect(text(el, '#link-l2')).toContain('clear');
+    expect(text(el, '#link-l2').replace(/\s+/g, ' ')).toContain('Juan Cruz "hijo de" clear');
     expect(text(el, '#link-l3')).toContain('cites a deleted fact');
     expect(el.querySelector('#link-l3 a')).toBeNull();
     expect(text(el, '#link-l4')).toContain('cites a deleted relationship');

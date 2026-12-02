@@ -55,6 +55,8 @@ describe('SearchPage', () => {
     );
     const page = await settle(harness);
 
+    expect(page.querySelector('h1')?.classList.contains('text-2xl')).toBe(true);
+    expect(page.querySelector('ul li')!.textContent!.replace(/\s+/g, ' ')).toContain('Juan Alagon Male');
     const links = Array.from(page.querySelectorAll('ul a'));
     expect(links.map((a) => a.getAttribute('href'))).toEqual([
       '/trees/t1/persons/p1',

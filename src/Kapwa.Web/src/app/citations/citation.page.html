@@ -46,7 +46,7 @@
                     @if (name.untrusted.description) {
                       <span class="text-muted-foreground">{{ name.untrusted.description }}</span>
                     }
-                    <app-record-ref recordType="entry_name" [recordId]="name.id" />
+                    {{ ' ' }}<app-record-ref recordType="entry_name" [recordId]="name.id" />
                     @if (name.person; as person) {
                       is <a [routerLink]="['/trees', treeId(), 'persons', person.personId]">{{ person.untrusted.nameAsWritten ?? person.personId }}</a>
                     } @else {
@@ -81,10 +81,10 @@
                         }
                       }
                       @if (cite.untrusted.quote) {
-                        <i>"{{ cite.untrusted.quote }}"</i>
+                        {{ ' ' }}<i>"{{ cite.untrusted.quote }}"</i>
                       }
                       @if (cite.untrusted.note) {
-                        <span class="text-muted-foreground">{{ cite.untrusted.note }}</span>
+                        {{ ' ' }}<span class="text-muted-foreground">{{ cite.untrusted.note }}</span>
                       }
                     }
                   </li>

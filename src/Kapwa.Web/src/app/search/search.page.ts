@@ -20,7 +20,7 @@ type SearchState =
 @Component({
   imports: [RouterLink, HlmAlert, HlmCardImports],
   template: `
-    <h1>Search</h1>
+    <h1 class="mb-4 text-2xl font-semibold">Search</h1>
     @let current = state();
     @switch (current.status) {
       @case ('failed') {
@@ -39,7 +39,7 @@ type SearchState =
                     @if (hit.untrusted.writtenAs) {
                       <span class="written-as">, written <i>"{{ hit.untrusted.writtenAs }}"</i> in {{ hit.untrusted.writtenInSourceTitle }}</span>
                     }
-                    <span class="text-muted-foreground">{{ sexLabel(hit.sex) }}</span>
+                    {{ ' ' }}<span class="text-muted-foreground">{{ sexLabel(hit.sex) }}</span>
                   </li>
                 }
               </ul>

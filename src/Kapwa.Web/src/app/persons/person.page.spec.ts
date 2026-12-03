@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PersonPage } from './person.page';
 import { CitationLinkView, PersonView } from '../core/models';
@@ -498,5 +498,118 @@ describe('PersonPage', () => {
     expect(el.querySelector('#fact-a4')!.textContent?.match(/unsourced/g)?.length).toBe(1);
     const order = Array.from(el.querySelectorAll('.states article')).map((a) => a.id);
     expect(order).toEqual(['fact-a4', 'fact-a1', 'fact-a2', 'fact-a3']);
+  });
+
+  describe('editing', () => {
+    const twoNames = (): PersonView => {
+      const base = person();
+      return person({
+        names: [
+          base.names[0],
+          { id: 'n2', order: 1, untrusted: { nameAsWritten: 'Juanito' }, sortKey: 'juanito', parts: [] },
+        ],
+      });
+    };
+
+    const buttonIn = (root: ParentNode, text: string): HTMLButtonElement =>
+      Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.trim() === text)!;
+
+    const dialog = () =>
+      document.body.querySelector('app-person-details-dialog, app-person-name-dialog, app-confirm-dialog');
+
+    /** Waits for the dialog the click opened and lets it draw. */
+    async function settle(_page: HTMLElement): Promise<void> {
+      await vi.waitFor(() => expect(dialog()).not.toBeNull());
+      TestBed.tick();
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.tick();
+    }
+
+    function choose(selector: string, value: string): void {
+      const select = document.body.querySelector<HTMLSelectElement>(selector)!;
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+    }
+
+    afterEach(() => {
+      document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
+    });
+
+    it("saves the person's sex and living status and shows them without leaving the page", async () => {
+      const el = await open(person());
+      buttonIn(el, 'Edit').click();
+      await settle(el);
+      choose('#person-sex', 'female');
+      choose('#person-living-status', 'deceased');
+      document.body.querySelector<HTMLButtonElement>('app-person-details-dialog button[type="submit"]')!.click();
+
+      const put = http.expectOne(url);
+      expect(put.request.method).toBe('PUT');
+      expect(put.request.body).toEqual({ sex: 'female', livingStatus: 'deceased' });
+      put.flush(null, { status: 204, statusText: 'No Content' });
+      const reload = await pendingRequest(http, url);
+      expect(el.textContent).not.toContain('No such person.');
+      expect(el.textContent).toContain('Male · Deceased');
+      reload.flush(person({ sex: 'female' }));
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(el.querySelector('header p')!.textContent).toContain('Female · Deceased');
+      });
+      expect(el.textContent).not.toContain('No such person.');
+    });
+
+    it('makes a name the preferred one', async () => {
+      const el = await open(twoNames());
+      expect(buttonIn(el, 'Make preferred')).toBeTruthy();
+      buttonIn(el, 'Make preferred').click();
+      const put = http.expectOne('/api/persons/p1/name-order');
+      expect(put.request.method).toBe('PUT');
+      expect(put.request.body).toEqual({ nameIds: ['n2', 'n1'] });
+    });
+
+    it('edits a name and its parts with the existing values filled in', async () => {
+      const el = await open(person());
+      buttonIn(el, 'Edit name').click();
+      await settle(el);
+      const written = document.body.querySelector<HTMLInputElement>('#person-name-as-written')!;
+      expect(written.value).toBe('Juan Cruz');
+      written.value = 'Juan de la Cruz';
+      written.dispatchEvent(new Event('input'));
+      document.body.querySelector<HTMLButtonElement>('app-person-name-dialog button[type="submit"]')!.click();
+      const put = http.expectOne('/api/person-names/n1');
+      expect(put.request.method).toBe('PUT');
+      expect(put.request.body).toEqual({ nameAsWritten: 'Juan de la Cruz', nameParts: [{ type: 'given', value: 'Juan' }] });
+    });
+
+    it("offers no remove on a person's only name", async () => {
+      const el = await open(person());
+      expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Remove name')).toBe(false);
+      expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Make preferred')).toBe(false);
+    });
+
+    it('deletes the person after a confirmation and returns to the search page', async () => {
+      const el = await open(person());
+      buttonIn(el, 'Delete person').click();
+      await settle(el);
+      http.expectNone(url);
+      buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Delete person').click();
+      const del = await pendingRequest(http, url);
+      expect(del.request.method).toBe('DELETE');
+      del.flush(null, { status: 204, statusText: 'No Content' });
+      await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/'));
+    });
+
+    it("keeps the dialog open with the server's message when a save is refused", async () => {
+      const el = await open(person());
+      buttonIn(el, 'Edit').click();
+      await settle(el);
+      document.body.querySelector<HTMLButtonElement>('app-person-details-dialog button[type="submit"]')!.click();
+      http.expectOne(url).flush({ code: 'invalid_value', message: 'No such sex.' }, { status: 400, statusText: 'Bad Request' });
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(document.body.querySelector('app-person-details-dialog [role="alert"]')?.textContent).toContain('No such sex.');
+      });
+      expect(document.body.querySelector<HTMLButtonElement>('app-person-details-dialog button[type="submit"]')!.disabled).toBe(false);
+    });
   });
 });

@@ -187,3 +187,8 @@ export interface NewPerson {
   livingStatus?: string;
   nameParts?: { type: string; value: string }[];
 }
+
+export interface NewPersonName {
+  nameAsWritten: string;
+  nameParts?: { type: string; value: string }[];
+}

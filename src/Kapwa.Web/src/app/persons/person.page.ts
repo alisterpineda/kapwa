@@ -1,28 +1,40 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, inject, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmDialogService } from '@spartan-ng/helm/dialog';
+import { Observable, Subject } from 'rxjs';
+import type { ComponentType } from '@angular/cdk/portal';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
 import { ApiService } from '../core/api.service';
-import { PersonView } from '../core/models';
+import { EditService, writeMessage } from '../core/edit.service';
+import { NameView, PersonView } from '../core/models';
 import { formatDate, sameText } from '../core/dates';
 import { kinWord, label, livingLabel, sexLabel, unnamedPersonName } from '../core/labels';
 import { loadByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 import { LoadFailed } from '../core/load-failed';
 import { RecordRef } from '../core/record-ref';
+import { ConfirmDialog } from '../edit/confirm-dialog';
 import { CitationList } from './citation-list';
+import { PersonDetailsDialog } from './person-details-dialog';
+import { PersonNameDialog } from './person-name-dialog';
 
 @Component({
-  imports: [NgTemplateOutlet, LoadFailed, RouterLink, RecordRef, CitationList, HlmBadge, HlmButton, HlmCardImports],
+  imports: [NgTemplateOutlet, LoadFailed, RouterLink, RecordRef, CitationList, HlmAlert, HlmBadge, HlmButton, HlmCardImports],
   templateUrl: './person.page.html',
 })
 export class PersonPage {
   private readonly api = inject(ApiService);
+  private readonly edits = inject(EditService);
+  private readonly dialogs = inject(HlmDialogService);
+  private readonly router = inject(Router);
+  private readonly saved = new Subject<void>();
 
-  protected readonly state = loadByRoute((params) =>
-    this.api.person(params.get('personId') ?? ''),
-  );
+  protected readonly state = loadByRoute((params) => this.api.person(params.get('personId') ?? ''), this.saved);
+  /** What went wrong with the last remove, reorder or delete, which have no dialog to say it in. */
+  protected readonly actionMessage = signal<string | null>(null);
   protected readonly readyPerson = readyValue(this.state);
 
   protected readonly personName = personName;
@@ -34,6 +46,76 @@ export class PersonPage {
   constructor() {
     scrollToFragmentWhenReady(this.state);
     namePageWhenLoaded(this.state, 'personId', personName);
+  }
+
+  protected editDetails(person: PersonView): void {
+    this.open(PersonDetailsDialog, { personId: person.id, sex: person.sex, livingStatus: person.livingStatus });
+  }
+
+  protected addName(person: PersonView): void {
+    this.open(PersonNameDialog, { personId: person.id });
+  }
+
+  protected editName(person: PersonView, name: NameView): void {
+    this.open(PersonNameDialog, { personId: person.id, name });
+  }
+
+  protected removeName(name: NameView): void {
+    this.confirm(
+      { title: 'Remove name', text: `Remove the name "${name.untrusted.nameAsWritten ?? ''}" from this person?`, confirmLabel: 'Remove' },
+      () => this.edits.deletePersonName(name.id),
+      () => this.saved.next(),
+    );
+  }
+
+  /** Puts a name first by sending the full order of the person's names with it at the front. */
+  protected makePreferred(person: PersonView, name: NameView): void {
+    const ids = [name.id, ...person.names.filter((n) => n.id !== name.id).map((n) => n.id)];
+    this.actionMessage.set(null);
+    this.edits.orderPersonNames(person.id, ids).subscribe({
+      next: () => this.saved.next(),
+      error: (error: unknown) => this.actionMessage.set(writeMessage(error)),
+    });
+  }
+
+  protected deletePerson(person: PersonView): void {
+    this.confirm(
+      {
+        title: 'Delete person',
+        text: 'This deletes the person with their names, their external IDs, the facts and relationships they are on and those rows\' citation links. Names in entries that point at them are unlinked and stay in their entries.',
+        confirmLabel: 'Delete person',
+      },
+      () => this.edits.deletePerson(person.id),
+      () => void this.router.navigateByUrl('/'),
+    );
+  }
+
+  private open(component: ComponentType<unknown>, context: object): void {
+    this.dialogs
+      .open<boolean>(component, { contentClass: 'sm:max-w-lg', context })
+      .closed$.subscribe((saved) => {
+        if (saved) {
+          this.saved.next();
+        }
+      });
+  }
+
+  private confirm(
+    context: { title: string; text: string; confirmLabel: string },
+    action: () => Observable<unknown>,
+    done: () => void,
+  ): void {
+    this.actionMessage.set(null);
+    this.dialogs
+      .open<boolean>(ConfirmDialog, { contentClass: 'sm:max-w-md', context })
+      .closed$.subscribe((confirmed) => {
+        if (confirmed) {
+          action().subscribe({
+            next: done,
+            error: (error: unknown) => this.actionMessage.set(writeMessage(error)),
+          });
+        }
+      });
   }
 
   protected factDate(fact: Fact): string | null {

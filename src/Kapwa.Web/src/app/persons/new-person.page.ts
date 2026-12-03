@@ -1,9 +1,10 @@
-import { Component, inject, signal, viewChild } from '@angular/core';
+import { Component, inject, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { EditService, writeMessage } from '../core/edit.service';
+import { EditService } from '../core/edit.service';
 import { PersonForm } from '../edit/person-form';
+import { SaveState } from '../edit/save-state';
 
 /** The page that creates a person, and then opens their page. */
 @Component({
@@ -26,25 +27,16 @@ export class NewPersonPage {
   private readonly router = inject(Router);
   private readonly form = viewChild.required(PersonForm);
 
-  protected readonly saving = signal(false);
-  protected readonly message = signal<string | null>(null);
+  private readonly write = new SaveState();
+  protected readonly saving = this.write.saving;
+  protected readonly message = this.write.message;
 
   protected save(event: Event): void {
     event.preventDefault();
     const person = this.form().value();
-    if (!person || this.saving()) {
+    if (!person) {
       return;
     }
-    this.message.set(null);
-    this.saving.set(true);
-    this.edits.createPerson(person).subscribe({
-      next: ({ id }) => {
-        void this.router.navigate(['/persons', id]);
-      },
-      error: (error: unknown) => {
-        this.message.set(writeMessage(error));
-        this.saving.set(false);
-      },
-    });
+    this.write.run(this.edits.createPerson(person), ({ id }) => void this.router.navigate(['/persons', id]));
   }
 }

@@ -18,7 +18,9 @@ public sealed record BatchRequest(IReadOnlyList<BatchOperation> Operations, stri
 [JsonDerivedType(typeof(UpdateFactOperation), "fact.update")]
 [JsonDerivedType(typeof(UpdateRelationshipOperation), "relationship.update")]
 [JsonDerivedType(typeof(CreatePersonOperation), "person.create")]
+[JsonDerivedType(typeof(UpdatePersonOperation), "person.update")]
 [JsonDerivedType(typeof(CreatePersonNameOperation), "person_name.create")]
+[JsonDerivedType(typeof(UpdatePersonNameOperation), "person_name.update")]
 [JsonDerivedType(typeof(CreateNamePartOperation), "name_part.create")]
 [JsonDerivedType(typeof(CreatePlaceOperation), "place.create")]
 [JsonDerivedType(typeof(CreateFactOperation), "fact.create")]
@@ -26,6 +28,8 @@ public sealed record BatchRequest(IReadOnlyList<BatchOperation> Operations, stri
 [JsonDerivedType(typeof(CreateRelationshipOperation), "relationship.create")]
 [JsonDerivedType(typeof(CreateExternalIdOperation), "external_id.create")]
 [JsonDerivedType(typeof(CreateMediaOperation), "media.create")]
+[JsonDerivedType(typeof(DeleteRecordOperation), "record.delete")]
+[JsonDerivedType(typeof(UnlinkEntryNameOperation), "entry_name.unlink")]
 public abstract record BatchOperation(string? Ref)
 {
     // The records this operation points at. The executor validates every one before any write.
@@ -91,9 +95,19 @@ public sealed record UpdateCitationOperation(string? Ref, RecordRef Citation, st
 
 public sealed record CreatePersonOperation(string? Ref, string Sex, string LivingStatus) : BatchOperation(Ref);
 
+public sealed record UpdatePersonOperation(string? Ref, RecordRef Person, string Sex, string LivingStatus) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [Person];
+}
+
 public sealed record CreatePersonNameOperation(string? Ref, RecordRef Person, string NameAsWritten, int Order, string? SortKey = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Person];
+}
+
+public sealed record UpdatePersonNameOperation(string? Ref, RecordRef PersonName, string NameAsWritten, int Order, string? SortKey = null) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [PersonName];
 }
 
 public sealed record CreateNamePartOperation(string? Ref, RecordRef PersonName, int Position, string Type, string Value) : BatchOperation(Ref)
@@ -132,3 +146,13 @@ public sealed record CreateMediaOperation(string? Ref, RecordRef Citation, strin
 }
 
 public readonly record struct RecordRef(Guid? Id, string? Ref);
+
+public sealed record DeleteRecordOperation(string? Ref, string RecordType, RecordRef Record) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [Record];
+}
+
+public sealed record UnlinkEntryNameOperation(string? Ref, RecordRef EntryName) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [EntryName];
+}

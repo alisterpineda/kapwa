@@ -2,7 +2,7 @@ import { ElementRef, Signal, computed, effect, inject, signal } from '@angular/c
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, ParamMap } from '@angular/router';
-import { Observable, catchError, map, of, startWith, switchMap } from 'rxjs';
+import { EMPTY, Observable, catchError, map, merge, of, startWith, switchMap } from 'rxjs';
 import { PageNames } from './page-names';
 
 export type Loaded<T> =
@@ -14,23 +14,23 @@ export type Loaded<T> =
 /**
  * Fetches again whenever `inputs` emits, dropping the answer to an earlier fetch. The state is
  * `loading` until a fetch answers, and `onError` turns a failed fetch into a state, so a later
- * emission still loads. Call it while the page is being constructed.
+ * emission still loads. An input that `quiet` says yes to keeps the state it had until its fetch
+ * answers, with no `loading` in between. Call it while the page is being constructed.
  */
 export function loadOn<I, S>(
   inputs: Observable<I>,
   fetch: (input: I) => Observable<S>,
   onError: (error: unknown) => S,
   loading: S,
+  quiet?: (input: I) => boolean,
 ): Signal<S> {
   const state = signal<S>(loading);
   inputs
     .pipe(
-      switchMap((input) =>
-        fetch(input).pipe(
-          catchError((error: unknown) => of(onError(error))),
-          startWith(loading),
-        ),
-      ),
+      switchMap((input) => {
+        const load = fetch(input).pipe(catchError((error: unknown) => of(onError(error))));
+        return quiet?.(input) ? load : load.pipe(startWith(loading));
+      }),
       takeUntilDestroyed(),
     )
     .subscribe((next) => state.set(next));
@@ -40,14 +40,24 @@ export function loadOn<I, S>(
 /**
  * Loads a page's record again whenever the route's parameters change. A 404 gives `missing` and
  * any other failure gives `failed`; a later navigation still loads.
+ * Each emission of `again` fetches once more with the current route parameters and replaces the state only when the
+ * answer arrives, with no `loading` state in between, so the page stays drawn.
  * Call it while the page is being constructed.
  */
-export function loadByRoute<T>(fetch: (params: ParamMap) => Observable<T>): Signal<Loaded<T>> {
-  return loadOn<ParamMap, Loaded<T>>(
-    inject(ActivatedRoute).paramMap,
-    (params) => fetch(params).pipe(map((value): Loaded<T> => ({ status: 'ready', value }))),
+export function loadByRoute<T>(
+  fetch: (params: ParamMap) => Observable<T>,
+  again?: Observable<unknown>,
+): Signal<Loaded<T>> {
+  const route = inject(ActivatedRoute);
+  return loadOn<{ params: ParamMap; quiet: boolean }, Loaded<T>>(
+    merge(
+      route.paramMap.pipe(map((params) => ({ params, quiet: false }))),
+      (again ?? EMPTY).pipe(map(() => ({ params: route.snapshot.paramMap, quiet: true }))),
+    ),
+    ({ params }) => fetch(params).pipe(map((value): Loaded<T> => ({ status: 'ready', value }))),
     (error) => (error instanceof HttpErrorResponse && error.status === 404 ? { status: 'missing' } : { status: 'failed' }),
     { status: 'loading' },
+    ({ quiet }) => quiet,
   );
 }
 
@@ -59,15 +69,25 @@ export function readyValue<T>(state: Signal<Loaded<T>>): Signal<T | null> {
   });
 }
 
-/** Brings the element the URL fragment names into view once the page's record has rendered. */
+/**
+ * Brings the element the URL fragment names into view once the page's record has rendered. It does so once for each
+ * load that showed `loading` and each change of fragment, so a record loaded again in place leaves the page where the
+ * user scrolled it.
+ */
 export function scrollToFragmentWhenReady(state: Signal<Loaded<unknown>>): void {
   const host = inject<ElementRef<HTMLElement>>(ElementRef);
   const fragment = toSignal(inject(ActivatedRoute).fragment);
+  let shown: string | null = null;
   effect(() => {
     const target = fragment();
-    if (state().status !== 'ready' || !target) {
+    if (state().status !== 'ready') {
+      shown = null;
       return;
     }
+    if (!target || target === shown) {
+      return;
+    }
+    shown = target;
     // The element exists only after the record is drawn.
     setTimeout(() => {
       host.nativeElement.querySelector(`#${CSS.escape(target)}`)?.scrollIntoView?.();

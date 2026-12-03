@@ -6,24 +6,26 @@ namespace Kapwa.Core.Batches;
 public partial class BatchExecutor
 {
     internal const string PersonRecordType = "person";
-    private const string PersonNameRecordType = "person_name";
-    private const string FactRecordType = "fact";
-    private const string FactParticipantRecordType = "fact_participant";
-    private const string RelationshipRecordType = "relationship";
+    internal const string PersonNameRecordType = "person_name";
+    internal const string FactRecordType = "fact";
+    internal const string FactParticipantRecordType = "fact_participant";
+    internal const string RelationshipRecordType = "relationship";
 
     private static void ValidateConclusions(BatchOperation operation)
     {
         switch (operation)
         {
             case CreatePersonOperation person:
-                CheckMember(person.Sex, Vocabulary.Sexes, "invalid_value", "The sex");
-                CheckMember(person.LivingStatus, Vocabulary.LivingStatuses, "invalid_value", "The living status");
+                CheckPerson(person.Sex, person.LivingStatus);
+                break;
+            case UpdatePersonOperation person:
+                CheckPerson(person.Sex, person.LivingStatus);
+                break;
+            case UpdatePersonNameOperation name:
+                CheckPersonName(name.NameAsWritten, name.Order, name.SortKey);
                 break;
             case CreatePersonNameOperation name:
-                CheckRequiredText(name.NameAsWritten, TextLimits.Short, "A person needs a name as written.");
-
-                CheckNotNegative(name.Order, "The order");
-                CheckText(name.SortKey, TextLimits.Short);
+                CheckPersonName(name.NameAsWritten, name.Order, name.SortKey);
                 break;
             case CreateNamePartOperation part:
                 CheckMember(part.Type, Vocabulary.NamePartTypes, "invalid_value", "The name part type");
@@ -108,6 +110,40 @@ public partial class BatchExecutor
             calendar = fact.Calendar,
         };
 
+    private static void CheckPerson(string sex, string livingStatus)
+    {
+        CheckMember(sex, Vocabulary.Sexes, "invalid_value", "The sex");
+        CheckMember(livingStatus, Vocabulary.LivingStatuses, "invalid_value", "The living status");
+    }
+
+    private static void CheckPersonName(string nameAsWritten, int order, string? sortKey)
+    {
+        CheckRequiredText(nameAsWritten, TextLimits.Short, "A person needs a name as written.");
+
+        CheckNotNegative(order, "The order");
+        CheckText(sortKey, TextLimits.Short);
+    }
+
+    // Writes a name's spelling with the text it is searched by; the sort key is the normalized spelling unless one is given.
+    private static void SetPersonNameText(PersonName name, string nameAsWritten, string? sortKey)
+    {
+        name.NameAsWritten = nameAsWritten;
+        name.SearchText = TextNormalizer.Normalize(nameAsWritten);
+        name.SortKey = sortKey ?? name.SearchText;
+    }
+
+    private static object PersonValues(Person person) =>
+        new { sex = person.Sex, livingStatus = person.LivingStatus };
+
+    private static object NamePartValues(NamePart part) =>
+        new { personNameId = part.PersonNameId, position = part.Position, type = part.Type, value = part.Value };
+
+    private static object FactParticipantValues(FactParticipant participant) =>
+        new { factId = participant.FactId, personId = participant.PersonId, role = participant.Role, roleAsWritten = participant.RoleAsWritten };
+
+    private static object PersonNameValues(PersonName name) =>
+        new { personId = name.PersonId, nameAsWritten = name.NameAsWritten, order = name.Order, sortKey = name.SortKey };
+
     private static object RelationshipValues(Relationship relationship) =>
         new { kind = relationship.Kind, fromPersonId = relationship.FromPersonId, toPersonId = relationship.ToPersonId, relationshipType = relationship.RelationshipType, status = relationship.Status, order = relationship.Order };
 
@@ -120,18 +156,34 @@ public partial class BatchExecutor
                 {
                     Person person = new() { CreatedAt = now, Sex = create.Sex, LivingStatus = create.LivingStatus };
                     db.Persons.Add(person);
-                    return Created(PersonRecordType, person.Id, new { sex = person.Sex, livingStatus = person.LivingStatus });
+                    return Created(PersonRecordType, person.Id, PersonValues(person));
+                }
+
+            case UpdatePersonOperation update:
+                {
+                    Person person = await LoadAsync<Person>(update.Person, state, ct);
+                    object before = PersonValues(person);
+                    person.Sex = update.Sex;
+                    person.LivingStatus = update.LivingStatus;
+                    return Updated(PersonRecordType, person, before, PersonValues(person));
+                }
+
+            case UpdatePersonNameOperation update:
+                {
+                    PersonName name = await LoadAsync<PersonName>(update.PersonName, state, ct);
+                    object before = PersonNameValues(name);
+                    SetPersonNameText(name, update.NameAsWritten, update.SortKey);
+                    name.Order = update.Order;
+                    return Updated(PersonNameRecordType, name, before, PersonNameValues(name));
                 }
 
             case CreatePersonNameOperation create:
                 {
                     Guid personId = await ResolveAsync<Person>(create.Person, state, ct);
                     PersonName name = new() { CreatedAt = now, PersonId = personId, NameAsWritten = create.NameAsWritten, Order = create.Order };
-                    string searchText = TextNormalizer.Normalize(create.NameAsWritten);
-                    name.SearchText = searchText;
-                    name.SortKey = create.SortKey ?? searchText;
+                    SetPersonNameText(name, create.NameAsWritten, create.SortKey);
                     db.PersonNames.Add(name);
-                    return Created(PersonNameRecordType, name.Id, new { personId, nameAsWritten = name.NameAsWritten, order = name.Order, sortKey = name.SortKey });
+                    return Created(PersonNameRecordType, name.Id, PersonNameValues(name));
                 }
 
             case CreateNamePartOperation create:
@@ -139,7 +191,7 @@ public partial class BatchExecutor
                     Guid nameId = await ResolveAsync<PersonName>(create.PersonName, state, ct);
                     NamePart part = new() { CreatedAt = now, PersonNameId = nameId, Position = create.Position, Type = create.Type, Value = create.Value };
                     db.NameParts.Add(part);
-                    return Created(NamePartRecordType, part.Id, new { personNameId = nameId, position = part.Position, type = part.Type, value = part.Value });
+                    return Created(NamePartRecordType, part.Id, NamePartValues(part));
                 }
 
             case CreatePlaceOperation create:
@@ -202,7 +254,7 @@ public partial class BatchExecutor
                     return Created(
                         FactParticipantRecordType,
                         participant.Id,
-                        new { factId, personId, role = participant.Role, roleAsWritten = participant.RoleAsWritten });
+                        FactParticipantValues(participant));
                 }
 
             case CreateRelationshipOperation create:

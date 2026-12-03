@@ -27,12 +27,36 @@ public partial class BatchExecutor
                 CheckText(citationLink.Quote, TextLimits.Long);
                 CheckText(citationLink.Note, TextLimits.Long);
                 break;
+            case DeleteRecordOperation delete:
+                CheckMember(delete.RecordType, DeletableRecordTypes, "invalid_value", "The record type");
+                break;
             case CreateExternalIdOperation externalId:
                 CheckMember(externalId.RecordType, [PersonRecordType, CitationRecordType], "invalid_value", "The external ID's record type");
                 CheckExternalId(externalId.System, externalId.Value);
                 break;
         }
     }
+
+    private delegate Task<Applied> Deleter(BatchExecutor executor, RecordRef record, BatchState state, CancellationToken ct);
+
+    // How each record type that can be deleted is deleted. A type with no entry here cannot be.
+    private static readonly Dictionary<string, Deleter> Deleters = new()
+    {
+        [PersonRecordType] = (e, r, s, ct) => e.DeleteAsync<Person>(r, s, PersonRecordType, PersonValues, e.PersonInUseAsync, ct),
+        [PersonNameRecordType] = (e, r, s, ct) => e.DeleteAsync<PersonName>(r, s, PersonNameRecordType, PersonNameValues, e.PersonNameInUseAsync, ct),
+        [NamePartRecordType] = (e, r, s, ct) => e.DeleteAsync<NamePart>(r, s, NamePartRecordType, NamePartValues, null, ct),
+        [FactRecordType] = (e, r, s, ct) => e.DeleteAsync<Fact>(r, s, FactRecordType, FactValues, e.FactInUseAsync, ct),
+        [FactParticipantRecordType] = (e, r, s, ct) => e.DeleteAsync<FactParticipant>(r, s, FactParticipantRecordType, FactParticipantValues, null, ct),
+        [RelationshipRecordType] = (e, r, s, ct) => e.DeleteAsync<Relationship>(r, s, RelationshipRecordType, RelationshipValues, e.RelationshipInUseAsync, ct),
+        [EntryNameRecordType] = (e, r, s, ct) => e.DeleteAsync<EntryName>(r, s, EntryNameRecordType, EntryNameValues, null, ct),
+        [CitationLinkRecordType] = (e, r, s, ct) => e.DeleteAsync<CitationLink>(r, s, CitationLinkRecordType, CitationLinkValues, null, ct),
+        [ExternalIdRecordType] = (e, r, s, ct) => e.DeleteAsync<ExternalId>(r, s, ExternalIdRecordType, ExternalIdValues, null, ct),
+    };
+
+    private static readonly string[] DeletableRecordTypes = [.. Deleters.Keys];
+
+    private static object ExternalIdValues(ExternalId externalId) =>
+        new { recordType = externalId.RecordType, recordId = externalId.RecordId, system = externalId.System, value = externalId.Value };
 
     private async Task<Applied> ApplyLinkAsync(BatchOperation operation, BatchState state, CancellationToken ct)
     {
@@ -86,13 +110,63 @@ public partial class BatchExecutor
                         Value = create.Value,
                     };
                     db.ExternalIds.Add(externalId);
-                    return Created(ExternalIdRecordType, externalId.Id, new { recordType = externalId.RecordType, recordId, system = externalId.System, value = externalId.Value });
+                    return Created(ExternalIdRecordType, externalId.Id, ExternalIdValues(externalId));
+                }
+
+            case DeleteRecordOperation delete:
+                return await Deleters[delete.RecordType](this, delete.Record, state, ct);
+
+            case UnlinkEntryNameOperation unlink:
+                {
+                    EntryName entryName = await LoadAsync<EntryName>(unlink.EntryName, state, ct);
+                    if (entryName.PersonId is null)
+                    {
+                        throw new BatchRejectedException("not_linked", "The entry name is not linked to a person.");
+                    }
+
+                    object before = EntryNameValues(entryName);
+                    entryName.PersonId = null;
+                    return Updated(EntryNameRecordType, entryName, before, EntryNameValues(entryName), AuditOperationType.Unlink);
                 }
 
             default:
                 throw new BatchRejectedException("unknown_operation", "The operation type is not supported.");
         }
     }
+
+    // Soft-deletes a row, refused while a live row still points at it. Rows deleted earlier in the batch are
+    // already saved, so the query filter hides them from the check.
+    private async Task<Applied> DeleteAsync<T>(RecordRef reference, BatchState state, string recordType, Func<T, object> values, Func<T, Task<bool>>? inUse, CancellationToken ct)
+        where T : TreeRecord
+    {
+        T row = await LoadAsync<T>(reference, state, ct);
+        if (inUse is not null && await inUse(row))
+        {
+            throw new BatchRejectedException("record_in_use", $"The {recordType} is still used by other records and cannot be deleted.");
+        }
+
+        object before = values(row);
+        DateTimeOffset now = clock.GetUtcNow();
+        row.DeletedAt = now;
+        return Updated(recordType, row, before, new { deletedAt = now }, AuditOperationType.Delete);
+    }
+
+    private async Task<bool> PersonInUseAsync(Person person) =>
+        await db.PersonNames.AnyAsync(n => n.PersonId == person.Id)
+        || await db.FactParticipants.AnyAsync(p => p.PersonId == person.Id)
+        || await db.Relationships.AnyAsync(r => r.FromPersonId == person.Id || r.ToPersonId == person.Id)
+        || await db.ExternalIds.AnyAsync(e => e.RecordType == PersonRecordType && e.RecordId == person.Id)
+        || await db.EntryNames.AnyAsync(e => e.PersonId == person.Id);
+
+    private Task<bool> PersonNameInUseAsync(PersonName name) =>
+        db.NameParts.AnyAsync(p => p.PersonNameId == name.Id);
+
+    private Task<bool> RelationshipInUseAsync(Relationship relationship) =>
+        db.CitationLinks.AnyAsync(l => l.RelationshipId == relationship.Id);
+
+    private async Task<bool> FactInUseAsync(Fact fact) =>
+        await db.FactParticipants.AnyAsync(p => p.FactId == fact.Id)
+        || await db.CitationLinks.AnyAsync(l => l.FactId == fact.Id);
 
     private static object CitationLinkValues(CitationLink link) =>
         new { citationId = link.CitationId, position = link.Position, factId = link.FactId, relationshipId = link.RelationshipId, quote = link.Quote, note = link.Note, createdTarget = link.CreatedTarget };

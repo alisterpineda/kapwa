@@ -14,6 +14,12 @@ public static class PersonEndpoints
         app.MapGet("/api/persons/{personId:guid}", GetAsync).RequireWebSession();
         app.MapGet("/api/persons/{personId:guid}/pedigree", GetPedigreeAsync).RequireWebSession();
         app.MapPost("/api/persons", CreateAsync).RequireWebWrite();
+        app.MapPut("/api/persons/{personId:guid}", UpdateAsync).RequireWebWrite();
+        app.MapPost("/api/persons/{personId:guid}/names", AddNameAsync).RequireWebWrite();
+        app.MapPut("/api/person-names/{nameId:guid}", UpdateNameAsync).RequireWebWrite();
+        app.MapDelete("/api/person-names/{nameId:guid}", DeleteNameAsync).RequireWebWrite();
+        app.MapPut("/api/persons/{personId:guid}/name-order", OrderNamesAsync).RequireWebWrite();
+        app.MapDelete("/api/persons/{personId:guid}", DeleteAsync).RequireWebWrite();
         return app;
     }
 
@@ -23,6 +29,49 @@ public static class PersonEndpoints
             CreateConclusionResult created = await conclusions.CreateAsync(
                 ActorClaims.ToWebActor(user), new NewConclusion("person", Person: person), null, ct);
             return Results.Ok(new { id = created.Id });
+        });
+
+    public sealed record PersonDetails(string Sex, string LivingStatus);
+
+    public sealed record NameOrder(IReadOnlyList<Guid> NameIds);
+
+    private static Task<IResult> UpdateAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, PersonDetails details, CancellationToken ct) =>
+        RestResults.WriteAsync(async () =>
+        {
+            await edits.UpdateAsync(ActorClaims.ToWebActor(user), personId, details.Sex, details.LivingStatus, ct);
+            return Results.NoContent();
+        });
+
+    private static Task<IResult> DeleteAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, CancellationToken ct) =>
+        RestResults.WriteAsync(async () =>
+        {
+            await edits.DeleteAsync(ActorClaims.ToWebActor(user), personId, ct);
+            return Results.NoContent();
+        });
+
+    private static Task<IResult> AddNameAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, NewPersonName name, CancellationToken ct) =>
+        RestResults.WriteAsync(async () =>
+            Results.Ok(new { id = await edits.AddNameAsync(ActorClaims.ToWebActor(user), personId, name, ct) }));
+
+    private static Task<IResult> UpdateNameAsync(ClaimsPrincipal user, PersonEditService edits, Guid nameId, NewPersonName name, CancellationToken ct) =>
+        RestResults.WriteAsync(async () =>
+        {
+            await edits.UpdateNameAsync(ActorClaims.ToWebActor(user), nameId, name, ct);
+            return Results.NoContent();
+        });
+
+    private static Task<IResult> DeleteNameAsync(ClaimsPrincipal user, PersonEditService edits, Guid nameId, CancellationToken ct) =>
+        RestResults.WriteAsync(async () =>
+        {
+            await edits.DeleteNameAsync(ActorClaims.ToWebActor(user), nameId, ct);
+            return Results.NoContent();
+        });
+
+    private static Task<IResult> OrderNamesAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, NameOrder order, CancellationToken ct) =>
+        RestResults.WriteAsync(async () =>
+        {
+            await edits.OrderNamesAsync(ActorClaims.ToWebActor(user), personId, order.NameIds, ct);
+            return Results.NoContent();
         });
 
     private static async Task<IResult> GetAsync(ClaimsPrincipal user, PersonService persons, Guid personId, CancellationToken ct)

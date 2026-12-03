@@ -1,19 +1,19 @@
-import { Component } from '@angular/core';
-import { FormArray, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { Component, viewChild } from '@angular/core';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmInput } from '@spartan-ng/helm/input';
+import { FormArray, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { label, livingLabel, sexLabel } from '../core/labels';
-import { NewPerson } from '../core/models';
+import { NewPerson, NewPersonName } from '../core/models';
 import { livingStatuses, namePartTypes, sexes } from '../core/vocabulary';
 
 /**
- * The fields of a new person: the name as written, its typed parts, sex and living status. It holds no Save button
- * and sends nothing; the page around it asks for `value()` when the user saves.
+ * The fields of a person's name: the name as written and its typed parts. It holds no Save button and sends nothing;
+ * the page or dialog around it asks for `value()` when the user saves.
  */
 @Component({
-  selector: 'app-person-form',
+  selector: 'app-name-fields',
   imports: [ReactiveFormsModule, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports],
   template: `
     <div class="grid gap-6" [formGroup]="form">
@@ -45,7 +45,65 @@ import { livingStatuses, namePartTypes, sexes } from '../core/vocabulary';
           <button hlmBtn type="button" variant="outline" size="sm" (click)="addPart()">Add part</button>
         </div>
       </fieldset>
+    </div>
+  `,
+})
+export class NameFields {
+  protected readonly label = label;
+  protected readonly types = namePartTypes;
 
+  protected readonly parts = new FormArray<FormGroup<{ type: FormControl<string>; value: FormControl<string> }>>([]);
+
+  protected readonly form = new FormGroup({
+    nameAsWritten: new FormControl('', { nonNullable: true }),
+    parts: this.parts,
+  });
+
+  /** Whether the fields have been asked for their value while the name is blank. */
+  protected showBlankName = false;
+
+  /** Fills the fields with a name that already exists. */
+  set(name: { nameAsWritten: string; parts: { type: string; value: string }[] }): void {
+    this.form.controls.nameAsWritten.setValue(name.nameAsWritten);
+    this.parts.clear();
+    for (const part of name.parts) {
+      this.addPart(part);
+    }
+  }
+
+  protected addPart(part?: { type: string; value: string }): void {
+    this.parts.push(
+      new FormGroup({
+        type: new FormControl(part?.type ?? namePartTypes[0], { nonNullable: true }),
+        value: new FormControl(part?.value ?? '', { nonNullable: true }),
+      }),
+    );
+  }
+
+  protected removePart(index: number): void {
+    this.parts.removeAt(index);
+  }
+
+  /** The name the user wrote, or null while it is blank. Parts left without text are dropped. */
+  value(): NewPersonName | null {
+    const name = this.form.getRawValue().nameAsWritten.trim();
+    this.showBlankName = name === '';
+    if (name === '') {
+      return null;
+    }
+    const nameParts = this.parts.controls
+      .map((part) => ({ type: part.controls.type.value, value: part.controls.value.value.trim() }))
+      .filter((part) => part.value !== '');
+    return { nameAsWritten: name, ...(nameParts.length > 0 ? { nameParts } : {}) };
+  }
+}
+
+/** The selects for a person's sex and living status, both starting at unknown. It sends nothing; ask it for `value()`. */
+@Component({
+  selector: 'app-person-details-fields',
+  imports: [ReactiveFormsModule, HlmLabel, HlmNativeSelectImports],
+  template: `
+    <div class="grid gap-6" [formGroup]="form">
       <div class="grid gap-2">
         <label hlmLabel for="person-sex">Sex</label>
         <hlm-native-select selectId="person-sex" formControlName="sex">
@@ -66,50 +124,48 @@ import { livingStatuses, namePartTypes, sexes } from '../core/vocabulary';
     </div>
   `,
 })
-export class PersonForm {
-  protected readonly label = label;
+export class PersonDetailsFields {
   protected readonly sexLabel = sexLabel;
   protected readonly livingLabel = livingLabel;
-  protected readonly types = namePartTypes;
   protected readonly sexes = sexes;
   protected readonly statuses = livingStatuses;
 
-  protected readonly parts = new FormArray<FormGroup<{ type: FormControl<string>; value: FormControl<string> }>>([]);
-
   protected readonly form = new FormGroup({
-    nameAsWritten: new FormControl('', { nonNullable: true }),
-    parts: this.parts,
     sex: new FormControl('unknown', { nonNullable: true }),
     livingStatus: new FormControl('unknown', { nonNullable: true }),
   });
 
-  /** Whether the form has been asked for its value while the name is blank. */
-  protected showBlankName = false;
-
-  protected addPart(): void {
-    this.parts.push(
-      new FormGroup({
-        type: new FormControl(namePartTypes[0], { nonNullable: true }),
-        value: new FormControl('', { nonNullable: true }),
-      }),
-    );
+  /** Fills the selects with what a person already has. */
+  set(details: { sex: string; livingStatus: string }): void {
+    this.form.setValue(details);
   }
 
-  protected removePart(index: number): void {
-    this.parts.removeAt(index);
+  value(): { sex: string; livingStatus: string } {
+    return this.form.getRawValue();
   }
+}
+
+/**
+ * The fields of a new person: the name as written, its typed parts, sex and living status. It holds no Save button
+ * and sends nothing; the page around it asks for `value()` when the user saves.
+ */
+@Component({
+  selector: 'app-person-form',
+  imports: [NameFields, PersonDetailsFields],
+  template: `
+    <div class="grid gap-6">
+      <app-name-fields />
+      <app-person-details-fields />
+    </div>
+  `,
+})
+export class PersonForm {
+  private readonly nameFields = viewChild.required(NameFields);
+  private readonly details = viewChild.required(PersonDetailsFields);
 
   /** The person the user described, or null while the name is blank. Parts left without text are dropped. */
   value(): NewPerson | null {
-    const { nameAsWritten, sex, livingStatus } = this.form.getRawValue();
-    const name = nameAsWritten.trim();
-    this.showBlankName = name === '';
-    if (name === '') {
-      return null;
-    }
-    const nameParts = this.parts.controls
-      .map((part) => ({ type: part.controls.type.value, value: part.controls.value.value.trim() }))
-      .filter((part) => part.value !== '');
-    return { nameAsWritten: name, sex, livingStatus, ...(nameParts.length > 0 ? { nameParts } : {}) };
+    const name = this.nameFields().value();
+    return name ? { ...name, ...this.details().value() } : null;
   }
 }

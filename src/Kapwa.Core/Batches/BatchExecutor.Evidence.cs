@@ -12,12 +12,12 @@ public partial class BatchExecutor
 {
     private const string SourceRecordType = "source";
     internal const string CitationRecordType = "citation";
-    private const string EntryNameRecordType = "entry_name";
-    private const string CitationLinkRecordType = "citation_link";
+    internal const string EntryNameRecordType = "entry_name";
+    internal const string CitationLinkRecordType = "citation_link";
     private const string RepositoryRecordType = "repository";
     private const string PlaceRecordType = "place";
-    private const string NamePartRecordType = "name_part";
-    private const string ExternalIdRecordType = "external_id";
+    internal const string NamePartRecordType = "name_part";
+    internal const string ExternalIdRecordType = "external_id";
     private const string MediaRecordType = "media";
 
     // The record type each entity is audited and referenced as.

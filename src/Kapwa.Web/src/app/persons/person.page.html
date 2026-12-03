@@ -12,9 +12,14 @@
         <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
           <span>{{ sexLabel(person.sex) }} · {{ livingLabel(person.livingStatus) }}</span>
           <a hlmBtn variant="outline" size="sm" [routerLink]="['/persons', person.id, 'pedigree']">Pedigree</a>
+          <button hlmBtn type="button" variant="outline" size="sm" (click)="editDetails(person)">Edit</button>
+          <button hlmBtn type="button" variant="destructive" size="sm" (click)="deletePerson(person)">Delete person</button>
           <app-record-ref recordType="person" [recordId]="person.id" />
         </p>
       </header>
+      @if (actionMessage(); as text) {
+        <div hlmAlert variant="destructive" role="alert" class="mb-4">{{ text }}</div>
+      }
 
       <section hlmCard class="family mb-4">
         <header hlmCardHeader><h2 hlmCardTitle>Family</h2></header>
@@ -100,7 +105,10 @@
       </section>
 
       <section hlmCard class="mb-4">
-        <header hlmCardHeader><h2 hlmCardTitle>Names</h2></header>
+        <header hlmCardHeader class="flex items-center justify-between gap-2">
+          <h2 hlmCardTitle>Names</h2>
+          <button hlmBtn type="button" variant="outline" size="sm" (click)="addName(person)">Add name</button>
+        </header>
         <div hlmCardContent>
         <ul class="divide-y divide-border">
           @for (name of person.names; track name.id; let first = $first) {
@@ -115,6 +123,15 @@
                   (@for (part of name.parts; track $index; let last = $last) {{{ label(part.type) }}: {{ part.untrusted.value }}{{ last ? '' : ', ' }}})
                 </span>
               }
+              <span class="ml-2 inline-flex gap-1">
+                <button hlmBtn type="button" variant="outline" size="sm" (click)="editName(person, name)">Edit name</button>
+                @if (person.names.length > 1) {
+                  <button hlmBtn type="button" variant="outline" size="sm" (click)="removeName(name)">Remove name</button>
+                }
+                @if (!first) {
+                  <button hlmBtn type="button" variant="outline" size="sm" (click)="makePreferred(person, name)">Make preferred</button>
+                }
+              </span>
             </li>
           }
         </ul>

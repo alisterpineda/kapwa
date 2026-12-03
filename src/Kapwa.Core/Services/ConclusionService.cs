@@ -98,24 +98,30 @@ public class ConclusionService(BatchExecutor executor)
         [
             new CreatePersonOperation(personRef, person.Sex ?? Vocabulary.Unknown, person.LivingStatus ?? Vocabulary.Unknown),
         ];
-        if (person.NameParts?.Contains(null!) == true)
+        IReadOnlyList<NewNamePart> parts = CheckedParts(person.NameParts);
+        operations.Add(new CreatePersonNameOperation(nameRef, new RecordRef(null, personRef), person.NameAsWritten, 0, SortKey(parts)));
+        operations.AddRange(PartOperations(parts, new RecordRef(null, nameRef)));
+        return operations;
+    }
+
+    // The parts a name was given, none when it was given no list; a list holding a null is refused.
+    internal static IReadOnlyList<NewNamePart> CheckedParts(IReadOnlyList<NewNamePart>? parts)
+    {
+        if (parts?.Contains(null!) == true)
         {
             throw new BatchRejectedException("invalid_value", "A name part must not be null.");
         }
 
-        IReadOnlyList<NewNamePart> parts = person.NameParts ?? [];
-        operations.Add(new CreatePersonNameOperation(nameRef, new RecordRef(null, personRef), person.NameAsWritten, 0, parts.Count == 0 ? null : SortKey(parts)));
-        for (int index = 0; index < parts.Count; index++)
-        {
-            operations.Add(new CreateNamePartOperation(null, new RecordRef(null, nameRef), index, parts[index].Type, parts[index].Value));
-        }
-
-        return operations;
+        return parts ?? [];
     }
+
+    // The operations that write a name's parts, in the order given.
+    internal static IEnumerable<BatchOperation> PartOperations(IReadOnlyList<NewNamePart> parts, RecordRef name) =>
+        parts.Select((part, index) => new CreateNamePartOperation(null, name, index, part.Type, part.Value));
 
     // The surname parts in the order given, then a comma, then the given and middle parts. A name with only one of the
     // two sides is that side alone, with no comma; null when no part contributes.
-    private static string? SortKey(IReadOnlyList<NewNamePart> parts)
+    internal static string? SortKey(IReadOnlyList<NewNamePart> parts)
     {
         string surnames = string.Join(' ', parts.Where(p => Vocabulary.SurnamePartTypes.Contains(p.Type)).Select(p => p.Value));
         string givens = string.Join(' ', parts.Where(p => Vocabulary.GivenPartTypes.Contains(p.Type)).Select(p => p.Value));

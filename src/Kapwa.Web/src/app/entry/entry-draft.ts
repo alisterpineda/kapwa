@@ -1,5 +1,5 @@
 import { readPreference, removePreference, writePreference } from '../core/preferences';
-import { EntryForm, emptyForm } from './entry-form';
+import { EntryForm, emptyCouple, emptyFact, emptyFamily, emptyForm, emptyMatch, emptyName, emptyStoredRelationship } from './entry-form';
 
 /** What was typed on the screen and left unsaved, with when it was kept. */
 export interface EntryDraft {
@@ -35,14 +35,57 @@ export function readDraft(key: string): EntryDraft | null {
   }
 }
 
-/** Whether what was kept has every part of the form as the form has it now, so a draft from an older screen is not opened. */
+/**
+ * Whether what was kept has every part of the form as the form has it now, and every row and line of those parts has
+ * every field, so a draft from an older screen is not opened.
+ */
 function hasFormShape(kept: unknown): kept is EntryForm {
   if (typeof kept !== 'object' || kept === null) {
     return false;
   }
-  return Object.entries(emptyForm()).every(([part, blank]) => {
-    const value = (kept as Record<string, unknown>)[part];
-    return Array.isArray(blank) ? Array.isArray(value) : typeof value === 'object' && value !== null && !Array.isArray(value);
+  const blank = emptyForm();
+  const form = kept as Record<string, unknown>;
+  const everyItem = (part: string, row: object, whenSet: Record<string, object> = {}) =>
+    Array.isArray(form[part]) && (form[part] as unknown[]).every((item) => sameShape(item, row, whenSet));
+  return (
+    Object.entries(blank).every(([part, value]) =>
+      Array.isArray(value) ? Array.isArray(form[part]) : typeof form[part] === 'object' && form[part] !== null && !Array.isArray(form[part]),
+    ) &&
+    sameShape(form['source'], blank.source) &&
+    sameShape(form['locator'], blank.locator) &&
+    everyItem('names', emptyName(0), { match: emptyMatch() }) &&
+    everyItem('facts', emptyFact(0, 'birth')) &&
+    everyItem('families', emptyFamily(0)) &&
+    everyItem('couples', emptyCouple(0)) &&
+    everyItem('storedRelationships', emptyStoredRelationship())
+  );
+}
+
+/**
+ * Whether `kept` has every field of `blank`: a list where it has a list, an object that has the fields of the blank
+ * one, and the same type where it has a string, number or boolean. A field the blank holds as null is only checked
+ * for being there, unless `whenSet` gives the blank its value must have the fields of when it is not null.
+ */
+function sameShape(kept: unknown, blank: object, whenSet: Record<string, object> = {}): boolean {
+  if (typeof kept !== 'object' || kept === null || Array.isArray(kept)) {
+    return false;
+  }
+  const row = kept as Record<string, unknown>;
+  return Object.entries(blank).every(([field, value]) => {
+    if (!(field in row)) {
+      return false;
+    }
+    const have = row[field];
+    if (value === null && field in whenSet) {
+      return have === null || sameShape(have, whenSet[field]);
+    }
+    if (Array.isArray(value)) {
+      return Array.isArray(have);
+    }
+    if (typeof value === 'object' && value !== null) {
+      return sameShape(have, value);
+    }
+    return value === null || typeof have === typeof value;
   });
 }
 

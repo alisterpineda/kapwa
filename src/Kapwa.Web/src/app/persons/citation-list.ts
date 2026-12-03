@@ -1,7 +1,6 @@
 import { Component, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { HlmAlert } from '@spartan-ng/helm/alert';
-import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { RowMenu } from '../edit/row-menu';
@@ -16,7 +15,7 @@ import { confirmThen, openEditDialog } from '../edit/open-dialog';
  */
 @Component({
   selector: 'app-citation-list',
-  imports: [RouterLink, HlmAlert, HlmButton, HlmDropdownMenuImports, RowMenu],
+  imports: [RouterLink, HlmAlert, HlmDropdownMenuImports, RowMenu],
   template: `
     @if (citations().length > 0) {
       <ul class="citations ml-4 mt-1 space-y-0.5 border-l border-border pl-3 text-sm">

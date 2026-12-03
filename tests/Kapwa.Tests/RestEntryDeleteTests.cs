@@ -117,6 +117,49 @@ public class RestEntryDeleteTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_bundle_load_retried_after_its_entry_was_deleted_is_refused()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        const string arguments = """
+            {"idempotencyKey": "load-1", "source": {"title": "Register"}, "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"}, "names": [{"ref": "a"}]}
+            """;
+
+        JsonElement loaded = await McpTestClient.CallOkAsync(client, "add_source_bundle", arguments, ct);
+        Guid citationId = loaded.GetProperty("citationId").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/entries/{citationId}", null, ct)).StatusCode);
+
+        await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", arguments, "record_not_found", ct);
+
+        Assert.Empty(CitationIds(await WebTestClient.GetOkAsync(web, "/api/citations", ct)));
+    }
+
+    [Fact]
+    public async Task An_image_attach_retried_after_its_entry_was_deleted_is_refused()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
+        string arguments = JsonSerializer.Serialize(new { citationId, data = Convert.ToBase64String(TestMedia.Png()), idempotencyKey = "attach-1" });
+
+        JsonElement attached = await McpTestClient.CallOkAsync(client, "attach_media", arguments, ct);
+        Guid mediaId = attached.GetProperty("mediaId").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/entries/{citationId}", null, ct)).StatusCode);
+
+        await McpTestClient.AssertRefusedAsync(client, "attach_media", arguments, "record_not_found", ct);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync($"/api/media/{mediaId}", ct)).StatusCode);
+    }
+
+    [Fact]
     public async Task Deleting_with_conclusions_removed_takes_only_what_the_entry_alone_supports()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

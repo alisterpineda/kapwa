@@ -2,13 +2,14 @@ import { Routes } from '@angular/router';
 import { Trail } from './core/trail';
 import { SignedOutPage } from './core/signed-out.page';
 import { sessionGuard } from './core/session.guard';
-import { EntryPage } from './entry/entry.page';
 import { SearchPage } from './search/search.page';
 import { PedigreePage } from './pedigree/pedigree.page';
 import { NewPersonPage } from './persons/new-person.page';
 import { PersonPage } from './persons/person.page';
 import { PlacePage } from './places/place.page';
 import { PlacesPage } from './places/places.page';
+
+const entryPage = () => import('./entry/entry.page').then((m) => m.EntryPage);
 
 export const routes: Routes = [
   { path: 'signed-out', component: SignedOutPage },
@@ -33,13 +34,13 @@ export const routes: Routes = [
   },
   {
     path: 'citations/new',
-    component: EntryPage,
+    loadComponent: entryPage,
     canActivate: [sessionGuard],
     data: { trail: { page: 'New entry' } satisfies Trail },
   },
   {
     path: 'citations/:citationId',
-    component: EntryPage,
+    loadComponent: entryPage,
     canActivate: [sessionGuard],
     data: { trail: { record: { param: 'citationId', path: 'citations' } } satisfies Trail },
   },

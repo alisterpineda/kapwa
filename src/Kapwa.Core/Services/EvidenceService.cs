@@ -95,10 +95,14 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         BatchResult? ran = stored ?? batch;
         Guid citationId = found?.Id
             ?? ran?.Results.FirstOrDefault(r => r.Ref == CitationRef)?.RecordId
-            ?? throw new BatchRejectedException("record_not_found", "The citation of the replayed batch no longer exists.");
+            ?? throw ReplayedCitationGone();
         bool created = ran is not null ? ran.Results.Any(r => r.Ref == CitationRef) : found is null;
         return await ResultAsync(bundle, ran?.BatchId, citationId, created, edits, ct);
     }
+
+    // The refusal of a retried load whose citation is gone: the stored batch names none, or its entry was deleted since.
+    private static BatchRejectedException ReplayedCitationGone() =>
+        new("record_not_found", "The citation of the replayed batch no longer exists.");
 
     private static void ValidateNames(SourceBundle bundle)
     {
@@ -1021,7 +1025,8 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     // and an item this load skipped whole, are left out: they appear only under skipped.
     private async Task<SourceBundleResult> ResultAsync(SourceBundle bundle, Guid? batchId, Guid citationId, bool created, HandEdits edits, CancellationToken ct)
     {
-        Guid sourceId = await db.Citations.AsNoTracking().Where(c => c.Id == citationId).Select(c => c.SourceId).SingleAsync(ct);
+        Guid sourceId = await db.Citations.AsNoTracking().Where(c => c.Id == citationId).Select(c => (Guid?)c.SourceId).FirstOrDefaultAsync(ct)
+            ?? throw ReplayedCitationGone();
         IReadOnlyList<NewEntryName> names = bundle.Names;
         (Dictionary<int, EntryName> nameRows, Dictionary<int, CitationLink> factLinks, Dictionary<int, CitationLink> relationshipLinks) = await StoredEntryRowsAsync(citationId, withDeleted: false, ct);
         await LoadEntryEditsAsync(edits, nameRows, factLinks, relationshipLinks, ct);

@@ -51,6 +51,11 @@ export interface NameMatch {
   personName: string;
 }
 
+/** A match with every field blank. */
+export function emptyMatch(): NameMatch {
+  return { count: 0, personId: null, personName: '' };
+}
+
 /** A name written in the entry, as typed. */
 export interface NameRow {
   /** Tells the row apart from the others while rows come and go. */
@@ -282,6 +287,22 @@ export interface StoredRelationship {
   /** How many entries cite the relationship, this one included. */
   citedByCount: number;
   removal: Removal;
+}
+
+/** A stored relationship with every field blank. */
+export function emptyStoredRelationship(): StoredRelationship {
+  return {
+    citationLinkId: '',
+    relationshipId: '',
+    kind: '',
+    from: { personId: '', name: '' },
+    to: { personId: '', name: '' },
+    relationshipType: '',
+    status: null,
+    quote: '',
+    citedByCount: 0,
+    removal: null,
+  };
 }
 
 /** The stored parent-child relationships of one child and type, shown as one line of up to two parents. */

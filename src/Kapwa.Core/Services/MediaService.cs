@@ -28,7 +28,8 @@ public class MediaService(KapwaDbContext db, BatchExecutor executor, IMediaStora
         if (await executor.FindReplayAsync(actor, idempotencyKey, fingerprint, ct) is { } stored)
         {
             Guid storedId = stored.Results.First(r => r.RecordType == "media").RecordId;
-            MediaItem row = await db.Media.AsNoTracking().SingleAsync(m => m.Id == storedId, ct);
+            MediaItem row = await db.Media.AsNoTracking().FirstOrDefaultAsync(m => m.Id == storedId, ct)
+                ?? throw new BatchRejectedException("record_not_found", "The image of the replayed batch no longer exists.");
             return ToResult(stored.BatchId, row, true);
         }
 

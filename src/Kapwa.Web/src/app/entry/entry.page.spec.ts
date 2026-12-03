@@ -4,6 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
+import { emptyForm, emptyName } from './entry-form';
 import { CitationView } from '../core/models';
 import { dialogDrawn, findButton, noContent } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
@@ -1420,6 +1421,31 @@ describe('EntryPage draft', () => {
     window.localStorage.setItem('kapwa.entryDraft.new', JSON.stringify({ savedAt: 1, form: { names: [] } }));
     await go('/citations/new');
     expect(noticeShown()).toBe(false);
+  });
+
+  it('does not offer a draft whose parts lack a field the form has now', async () => {
+    const { recordId: _recordId, ...locator } = emptyForm().locator;
+    const old = [
+      { ...emptyForm(), names: [{ key: 0, id: null, nameAsWritten: 'Old' }] },
+      { ...emptyForm(), locator },
+      { ...emptyForm(), storedRelationships: [{ citationLinkId: 'l1', relationshipId: 'r1', kind: 'couple', quote: '' }] },
+    ];
+    for (const form of old) {
+      await go('/');
+      http.match(() => true);
+      window.localStorage.setItem('kapwa.entryDraft.new', JSON.stringify({ savedAt: 1, form }));
+      await go('/citations/new');
+      expect(noticeShown()).toBe(false);
+    }
+
+    await go('/');
+    http.match(() => true);
+    const whole = { ...emptyForm(), names: [{ ...emptyName(0), nameAsWritten: 'Kept' }] };
+    window.localStorage.setItem('kapwa.entryDraft.new', JSON.stringify({ savedAt: 1, form: whole }));
+    await go('/citations/new');
+    expect(noticeShown()).toBe(true);
+    press('Restore');
+    expect(root.querySelector<HTMLInputElement>('#name-0')!.value).toBe('Kept');
   });
 
   it('saving or discarding clears the draft', async () => {

@@ -66,26 +66,25 @@
             <div hlmCardContent>
               <ul class="divide-y divide-border">
                 @for (name of citation.names; track name.id) {
-                  <li class="entry-name py-1.5">
+                  <li class="entry-name flex items-start gap-2 py-1.5">
+                    <div class="min-w-0 flex-1">
                     {{ name.untrusted.nameAsWritten ?? 'name not transcribed' }}
                     @if (name.untrusted.description) {
                       <span class="text-muted-foreground">{{ name.untrusted.description }}</span>
                     }
-                    {{ ' ' }}<app-record-ref recordType="entry_name" [recordId]="name.id" />
+                    <div class="text-sm">
                     @if (name.person; as person) {
-                      is <a [routerLink]="['/persons', person.personId]">{{ person.untrusted.nameAsWritten ?? person.personId }}</a>
+                      <span class="text-muted-foreground">is </span><a class="hover:underline" [routerLink]="['/persons', person.personId]">{{ person.untrusted.nameAsWritten ?? person.personId }}</a>
                     } @else {
                       <span hlmBadge variant="secondary">not linked</span>
                     }
-                    <span class="ml-2 inline-flex flex-wrap gap-1">
-                      <button hlmBtn type="button" variant="outline" size="sm" (click)="editName(citation, name)">Edit</button>
-                      <button hlmBtn type="button" variant="outline" size="sm" (click)="removeName(name)">Remove</button>
-                      @if (name.person) {
-                        <button hlmBtn type="button" variant="outline" size="sm" (click)="unlinkName(name)">Unlink</button>
-                      } @else {
-                        <button hlmBtn type="button" variant="outline" size="sm" (click)="linkName(name)">Link</button>
-                      }
-                    </span>
+                    </div>
+                    <app-record-ref class="block" recordType="entry_name" [recordId]="name.id" />
+                    </div>
+                    @if (!name.person) {
+                      <button hlmBtn type="button" variant="outline" size="sm" (click)="linkName(name)">Link</button>
+                    }
+                    <app-row-menu [label]="'Actions for the name ' + (name.untrusted.nameAsWritten ?? 'not transcribed')" [menu]="entryNameMenu" [data]="{ $implicit: name, citation: citation }" />
                   </li>
                 }
               </ul>
@@ -98,13 +97,12 @@
             <div hlmCardContent>
               <ul class="divide-y divide-border">
                 @for (cite of citation.cites; track cite.citationLinkId) {
-                  <li [id]="'link-' + cite.citationLinkId" class="cite py-1.5">
+                  <li [id]="'link-' + cite.citationLinkId" class="cite flex items-start gap-2 py-1.5">
                     @if (cite.targetDeleted) {
-                      <span class="text-muted-foreground">cites a deleted {{ cite.targetType }}</span>
-                      <span class="ml-2 inline-flex flex-wrap gap-1">
-                        <button hlmBtn type="button" variant="outline" size="sm" (click)="removeCitation(cite)">Remove citation</button>
-                      </span>
+                      <span class="text-muted-foreground min-w-0 flex-1">cites a deleted {{ cite.targetType }}</span>
+                      <button hlmBtn type="button" variant="outline" size="sm" (click)="removeCitation(cite)">Remove citation</button>
                     } @else {
+                      <div class="min-w-0 flex-1">
                       @if (cite.conclusionType === 'parent_child' && cite.persons.length === 2) {
                         <ng-container *ngTemplateOutlet="personLink; context: { cite: cite, person: cite.persons[0] }" />, {{ parentWord(cite.persons[0].sex) }} of
                         <ng-container *ngTemplateOutlet="personLink; context: { cite: cite, person: cite.persons[1] }" />
@@ -124,12 +122,8 @@
                       @if (cite.untrusted.note) {
                         {{ ' ' }}<span class="text-muted-foreground">{{ cite.untrusted.note }}</span>
                       }
-                      <span class="ml-2 inline-flex flex-wrap gap-1">
-                        <button hlmBtn type="button" variant="outline" size="sm" (click)="editQuote(cite)">Edit quote</button>
-                        <button hlmBtn type="button" variant="outline" size="sm" (click)="removeCitation(cite)">Remove citation</button>
-                        <button hlmBtn type="button" variant="outline" size="sm" (click)="editConclusion(cite)">Edit</button>
-                        <button hlmBtn type="button" variant="outline" size="sm" (click)="removeConclusion(cite)">Remove</button>
-                      </span>
+                      </div>
+                      <app-row-menu [label]="'Actions for this ' + cite.targetType" [menu]="citeMenu" [data]="{ $implicit: cite }" />
                     }
                   </li>
                 }
@@ -153,4 +147,25 @@
 
 <ng-template #personLink let-cite="cite" let-person="person">
   <a [routerLink]="['/persons', person.personId]" [fragment]="cite.targetType + '-' + cite.targetId">{{ person.untrusted.nameAsWritten ?? person.personId }}</a>
+</ng-template>
+
+<ng-template #entryNameMenu let-name let-citation="citation">
+  <hlm-dropdown-menu class="min-w-40">
+    <button hlmDropdownMenuItem type="button" (triggered)="editName(citation, name)">Edit</button>
+    @if (name.person) {
+      <button hlmDropdownMenuItem type="button" (triggered)="unlinkName(name)">Unlink</button>
+    }
+    <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="removeName(name)">Remove</button>
+  </hlm-dropdown-menu>
+</ng-template>
+
+<!-- What can be done to a fact or relationship the entry cites: to the citation, which is this entry's, and to the fact or relationship itself. -->
+<ng-template #citeMenu let-cite>
+  <hlm-dropdown-menu class="min-w-48">
+    <button hlmDropdownMenuItem type="button" (triggered)="editConclusion(cite)">Edit {{ cite.targetType }}</button>
+    <button hlmDropdownMenuItem type="button" (triggered)="editQuote(cite)">Edit quote</button>
+    <div hlmDropdownMenuSeparator></div>
+    <button hlmDropdownMenuItem type="button" (triggered)="removeCitation(cite)">Remove citation</button>
+    <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="removeConclusion(cite)">Remove {{ cite.targetType }}</button>
+  </hlm-dropdown-menu>
 </ng-template>

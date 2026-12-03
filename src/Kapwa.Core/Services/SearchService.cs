@@ -7,7 +7,7 @@ namespace Kapwa.Core.Services;
 
 public class SearchService(KapwaDbContext db, IReadProjection projection)
 {
-    public const int MaxLimit = 50;
+    public const int MaxLimit = ListRules.MaxLimit;
 
     public async Task<SearchResult> SearchAsync(Actor actor, string kind, string query, int limit, CancellationToken ct)
     {
@@ -16,21 +16,8 @@ public class SearchService(KapwaDbContext db, IReadProjection projection)
             throw new BatchRejectedException("invalid_value", $"The kind must be one of: {string.Join(", ", Vocabulary.SearchKinds)}.");
         }
 
-        if (query.Length > TextLimits.Short || query.Contains('\0'))
-        {
-            throw new BatchRejectedException("invalid_query", $"The query holds at most {TextLimits.Short} characters and no NUL character.");
-        }
-
-        string normalized = TextNormalizer.Normalize(query);
-        if (normalized.Length == 0)
-        {
-            throw new BatchRejectedException("invalid_query", "The query must not be blank.");
-        }
-
-        if (limit is < 1 or > MaxLimit)
-        {
-            throw new BatchRejectedException("invalid_value", $"The limit must be from 1 to {MaxLimit}.");
-        }
+        string normalized = ListRules.NormalizeQuery(query);
+        ListRules.CheckLimit(limit);
 
         int take = limit + 1;
         List<SearchHit> hits = kind switch

@@ -6,6 +6,8 @@ import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
+import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
+import { RowMenu } from '../edit/row-menu';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Observable, Subject, map } from 'rxjs';
@@ -19,6 +21,7 @@ import { FactDialog, factContext } from '../edit/fact-dialog';
 import { RelationshipDialog, relationshipContext } from '../edit/relationship-dialog';
 import { writeMessage } from '../core/edit.service';
 import { kinWord, label } from '../core/labels';
+import { locatorParts } from '../core/locator';
 import { LoadFailed } from '../core/load-failed';
 import { RecordRef } from '../core/record-ref';
 import { AddFactDialog } from './add-fact-dialog';
@@ -32,7 +35,7 @@ import { ImageViewer } from './image-viewer';
 import { loadByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 
 @Component({
-  imports: [LoadFailed, NgTemplateOutlet, RouterLink, ImageViewer, RecordRef, HlmAlert, HlmBadge, HlmButton, HlmCardImports],
+  imports: [LoadFailed, NgTemplateOutlet, RouterLink, ImageViewer, RecordRef, HlmAlert, HlmBadge, HlmButton, HlmCardImports, HlmDropdownMenuImports, RowMenu],
   templateUrl: './citation.page.html',
 })
 export class CitationPage {
@@ -215,16 +218,13 @@ export class CitationPage {
   /** The locator fields that have a value, as label and text. */
   protected locators(citation: CitationView): { label: string; value: string }[] {
     const u = citation.untrusted;
-    const folio = u.folio ? (citation.folioSide ? `${u.folio} (${citation.folioSide})` : u.folio) : null;
-    const rows: [string, string | null][] = [
-      ['Book', u.book],
-      ['Folio', folio],
-      ['Entry', u.entryNumber],
-      ['Film', u.film],
-      ['Image', u.imageNumber],
+    const rest: [string, string | null][] = [
       ['URL', u.url],
       ['Accessed', citation.accessDate],
     ];
-    return rows.filter((r): r is [string, string] => !!r[1]).map(([label, value]) => ({ label, value }));
+    return [
+      ...locatorParts({ ...u, folioSide: citation.folioSide }),
+      ...rest.filter((r): r is [string, string] => !!r[1]).map(([label, value]) => ({ label, value })),
+    ];
   }
 }

@@ -33,6 +33,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PedigreeService>();
         services.AddScoped<ExternalIdService>();
         services.AddScoped<SearchService>();
+        services.AddScoped<BrowseService>();
         services.AddSingleton<IMediaStorage>(new LocalDiskMediaStorage(mediaPath));
         services.AddScoped<MediaService>();
         return services;

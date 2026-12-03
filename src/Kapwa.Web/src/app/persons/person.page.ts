@@ -8,6 +8,8 @@ import type { ComponentType } from '@angular/cdk/portal';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
+import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
+import { RowMenu } from '../edit/row-menu';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { NameView, NewRelative, PersonView } from '../core/models';
@@ -26,7 +28,7 @@ import { PersonNameDialog } from './person-name-dialog';
 import { RelativeDialog } from './relative-dialog';
 
 @Component({
-  imports: [NgTemplateOutlet, LoadFailed, RouterLink, RecordRef, CitationList, HlmAlert, HlmBadge, HlmButton, HlmCardImports],
+  imports: [NgTemplateOutlet, LoadFailed, RouterLink, RecordRef, CitationList, HlmAlert, HlmBadge, HlmButton, HlmCardImports, HlmDropdownMenuImports, RowMenu],
   templateUrl: './person.page.html',
 })
 export class PersonPage {

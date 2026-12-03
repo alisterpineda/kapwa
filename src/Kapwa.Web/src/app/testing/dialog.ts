@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { expect, vi } from 'vitest';
+import { recordIdsKey, recordIdsShown } from '../core/record-ids';
 
 /** What a write that answers with no body is flushed with. */
 export const noContent = { status: 204, statusText: 'No Content' };
@@ -7,6 +8,24 @@ export const noContent = { status: 204, statusText: 'No Content' };
 /** The button with exactly this text under the root, or undefined when there is none. */
 export function findButton(root: ParentNode, text: string): HTMLButtonElement | undefined {
   return Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.trim() === text);
+}
+
+/** Opens the menu of the row, which holds what can be done to it, and gives what the menu offers, in order. */
+export function openRowMenu(row: ParentNode): HTMLButtonElement[] {
+  // A menu opened earlier is drawn in the same place, so it is cleared first.
+  document.body.querySelectorAll('.cdk-overlay-container [data-slot="dropdown-menu"]').forEach((menu) => menu.remove());
+  row.querySelector<HTMLButtonElement>('button.row-menu')!.click();
+  return Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[hlmDropdownMenuItem]'));
+}
+
+/** The item with exactly this text in the row's menu, which it opens, or undefined when the menu has none. */
+export function menuItem(row: ParentNode, text: string): HTMLButtonElement | undefined {
+  return openRowMenu(row).find((item) => item.textContent?.trim() === text);
+}
+
+/** Shows record IDs, as the account menu does, for a test that reads them. Call it before the page is made. */
+export function showRecordIds(): void {
+  window.localStorage.setItem(recordIdsKey, recordIdsShown);
 }
 
 /** Types into a text box anywhere in the document, since a dialog is drawn outside the page's element. */

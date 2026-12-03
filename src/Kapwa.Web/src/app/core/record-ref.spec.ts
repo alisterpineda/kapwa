@@ -1,5 +1,6 @@
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { showRecordIds } from '../testing/dialog';
 import { RecordRef } from './record-ref';
 
 @Component({
@@ -15,10 +16,12 @@ describe('RecordRef', () => {
   beforeEach(() => {
     writeText.mockReset();
     writeText.mockResolvedValue(undefined);
+    showRecordIds();
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
   });
 
   afterEach(() => {
+    window.localStorage.clear();
     window.getSelection()?.removeAllRanges();
     if (original) {
       Object.defineProperty(navigator, 'clipboard', original);
@@ -42,6 +45,14 @@ describe('RecordRef', () => {
     fixture.detectChanges();
     return { el, button };
   }
+
+  it('draws nothing until record IDs are asked for', async () => {
+    window.localStorage.clear();
+    const { el } = await render();
+    expect(el.querySelector('code')).toBeNull();
+    expect(el.querySelector('button')).toBeNull();
+    expect(el.textContent?.trim()).toBe('');
+  });
 
   it('copies the record type and ID', async () => {
     const before = await render();

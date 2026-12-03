@@ -167,6 +167,29 @@ export interface SearchHit {
   untrusted: { nameAsWritten: string | null; writtenAs: string | null; writtenInSourceTitle: string | null };
 }
 
+/** The entries of the tree, newest first, or those a search found. */
+export interface EntryListResult {
+  results: EntryListItem[];
+  truncated: boolean;
+}
+
+export interface EntryListItem {
+  citationId: string;
+  sourceId: string;
+  folioSide: string | null;
+  createdAt: string;
+  untrusted: {
+    sourceTitle: string;
+    book: string | null;
+    folio: string | null;
+    entryNumber: string | null;
+    film: string | null;
+    imageNumber: string | null;
+    /** The first few names the entry writes, in its order. */
+    names: string[];
+  };
+}
+
 export interface PedigreeSlotView {
   number: number;
   personId: string;

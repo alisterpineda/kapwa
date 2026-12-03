@@ -1,16 +1,18 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Params, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideChevronsUpDown, lucideFilePlus, lucideLogOut, lucideMapPin, lucideSunMoon, lucideTreeDeciduous, lucideUserPlus } from '@ng-icons/lucide';
+import { lucideChevronsUpDown, lucideFilePlus, lucideHash, lucideLogOut, lucideMapPin, lucideSunMoon, lucideTreeDeciduous, lucideUserPlus } from '@ng-icons/lucide';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmSidebarImports } from '@spartan-ng/helm/sidebar';
 import { HlmSkeletonImports } from '@spartan-ng/helm/skeleton';
+import { RecordIds } from './core/record-ids';
 import { PageNames } from './core/page-names';
 import { SessionService } from './core/session.service';
 import { Trail } from './core/trail';
 import { SearchBox } from './search/search-box';
+import { dialogFits } from './edit/open-dialog';
 import { ThemeDialog } from './shell/theme-dialog';
 
 /** One step of the header's trail to the page that is open. */
@@ -37,12 +39,13 @@ interface Crumb {
     HlmSkeletonImports,
     SearchBox,
   ],
-  providers: [provideIcons({ lucideChevronsUpDown, lucideFilePlus, lucideLogOut, lucideMapPin, lucideSunMoon, lucideTreeDeciduous, lucideUserPlus })],
+  providers: [provideIcons({ lucideChevronsUpDown, lucideFilePlus, lucideHash, lucideLogOut, lucideMapPin, lucideSunMoon, lucideTreeDeciduous, lucideUserPlus })],
   selector: 'app-root',
   templateUrl: './app.html',
 })
 export class App {
   protected readonly session = inject(SessionService);
+  protected readonly recordIds = inject(RecordIds);
   private readonly router = inject(Router);
   private readonly pageNames = inject(PageNames);
   private readonly dialogs = inject(HlmDialogService);
@@ -87,7 +90,7 @@ export class App {
 
   /** Opens the dialog that chooses the app's theme. */
   protected openTheme(): void {
-    this.dialogs.open(ThemeDialog, { contentClass: 'sm:max-w-sm' });
+    this.dialogs.open(ThemeDialog, { contentClass: `sm:max-w-sm ${dialogFits}` });
   }
 
   protected async signOut(): Promise<void> {

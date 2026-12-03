@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { CitationView, PedigreeView, PersonView, PlacePageView, SearchResult } from './models';
+import { CitationView, EntryListResult, PedigreeView, PersonView, PlacePageView, SearchResult } from './models';
 
 /** The address an image is loaded from; the browser fetches it itself, with the session cookie. */
 export function mediaUrl(mediaId: string): string {
@@ -31,5 +31,15 @@ export class ApiService {
   /** Searches persons unless `kind` says `place` or `source`; the kind is sent only when it is given. */
   search(q: string, kind?: string): Observable<SearchResult> {
     return this.http.get<SearchResult>(`/api/search`, { params: kind ? { q, kind } : { q } });
+  }
+
+  /** The newest entries, or with `q` the newest entries whose source title or one of whose names contains it. */
+  entries(q: string | null, limit: number): Observable<EntryListResult> {
+    return this.http.get<EntryListResult>(`/api/citations`, { params: q === null ? { limit } : { q, limit } });
+  }
+
+  /** The persons added last. */
+  recentPersons(limit: number): Observable<SearchResult> {
+    return this.http.get<SearchResult>(`/api/persons`, { params: { limit } });
   }
 }

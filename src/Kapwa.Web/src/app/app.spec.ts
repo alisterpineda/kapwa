@@ -7,6 +7,7 @@ import { App } from './app';
 import { routes } from './app.routes';
 import { BrowserLocation } from './core/browser-location';
 import { pendingRequest } from './testing/http';
+import { RecordIds, recordIdsKey, recordIdsShown } from './core/record-ids';
 
 describe('App', () => {
   const assign = vi.fn<(url: string) => void>();
@@ -183,6 +184,24 @@ describe('App', () => {
     const root = await openTree('/', fixture);
     expect(await menuItem(root, fixture, 'Theme')).toBeTruthy();
     expect(await menuItem(root, fixture, 'Sign out')).toBeTruthy();
+  });
+
+  it('shows record IDs once the user menu is asked to, and keeps the choice in the browser', async () => {
+    window.localStorage.removeItem(recordIdsKey);
+    const fixture = TestBed.createComponent(App);
+    const root = await openTree('/', fixture);
+    const ids = TestBed.inject(RecordIds);
+    expect(ids.shown()).toBe(false);
+
+    await menuItem(root, fixture, 'Theme');
+    const item = Array.from(document.body.querySelectorAll<HTMLElement>('[hlmDropdownMenuCheckbox]')).find((el) =>
+      el.textContent?.includes('Show record IDs'),
+    );
+    item!.click();
+
+    expect(ids.shown()).toBe(true);
+    expect(window.localStorage.getItem(recordIdsKey)).toBe(recordIdsShown);
+    window.localStorage.removeItem(recordIdsKey);
   });
 
   it('signs out with a POST and stays signed out', async () => {

@@ -4,8 +4,9 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { SearchPage } from './search.page';
-import { SearchResult } from '../core/models';
+import { EntryListItem, EntryListResult, SearchResult } from '../core/models';
 import { SearchResubmit } from './search-box';
+import { vi } from 'vitest';
 import { pendingRequest } from '../testing/http';
 
 function hit(
@@ -28,6 +29,26 @@ function result(overrides: Partial<SearchResult> = {}): SearchResult {
   return { kind: 'person', results: [], truncated: false, ...overrides };
 }
 
+function entry(
+  citationId: string,
+  sourceTitle: string,
+  names: string[] = [],
+  overrides: Partial<EntryListItem['untrusted']> = {},
+  folioSide: string | null = null,
+): EntryListItem {
+  return {
+    citationId,
+    sourceId: 's1',
+    folioSide,
+    createdAt: '2026-12-01T00:00:00Z',
+    untrusted: { sourceTitle, book: null, folio: null, entryNumber: null, film: null, imageNumber: null, names, ...overrides },
+  };
+}
+
+function entries(results: EntryListItem[] = [], truncated = false): EntryListResult {
+  return { results, truncated };
+}
+
 describe('SearchPage', () => {
   let http: HttpTestingController;
 
@@ -42,6 +63,16 @@ describe('SearchPage', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
+  /** Answers the entries half of a search, or of the start page when there is no text. A request a failed search dropped is left alone. */
+  async function answerEntries(q: string | null, body: EntryListResult = entries()): Promise<void> {
+    const url = q === null ? '/api/citations?limit=10' : `/api/citations?q=${q}&limit=20`;
+    await vi.waitFor(() => {
+      const open = http.match(url).filter((request) => !request.cancelled);
+      expect(open.length).toBe(1);
+      open[0].flush(body);
+    });
+  }
+
   async function settle(harness: RouterTestingHarness): Promise<HTMLElement> {
     await harness.fixture.whenStable();
     harness.detectChanges();
@@ -53,6 +84,7 @@ describe('SearchPage', () => {
     (await pendingRequest(http, '/api/search?q=alag')).flush(
       result({ results: [hit('p1', 'Juan Alagon'), hit('p2', 'Maria Alagón', 'female')] }),
     );
+    await answerEntries('alag');
     const page = await settle(harness);
 
     expect(page.querySelector('h1')?.classList.contains('text-2xl')).toBe(true);
@@ -69,12 +101,16 @@ describe('SearchPage', () => {
   it('says when nothing matches and when there are more matches', async () => {
     const harness = await RouterTestingHarness.create('/?q=zzz');
     (await pendingRequest(http, '/api/search?q=zzz')).flush(result());
-    expect((await settle(harness)).textContent).toContain('No persons match.');
+    await answerEntries('zzz');
+    const none = (await settle(harness)).textContent;
+    expect(none).toContain('No persons match.');
+    expect(none).toContain('No entries match.');
 
     await harness.navigateByUrl('/?q=a');
     (await pendingRequest(http, '/api/search?q=a')).flush(
       result({ results: [hit('p1', 'Ana')], truncated: true }),
     );
+    await answerEntries('a');
     expect((await settle(harness)).textContent).toContain('More matches than shown. Narrow the search.');
   });
 
@@ -95,6 +131,7 @@ describe('SearchPage', () => {
 
     TestBed.inject(SearchResubmit).next();
     (await pendingRequest(http, '/api/search?q=jose')).flush(result({ results: [hit('p1', 'José')] }));
+    await answerEntries('jose');
 
     expect((await settle(harness)).querySelector('ul a')?.textContent).toContain('José');
   });
@@ -109,6 +146,7 @@ describe('SearchPage', () => {
         ],
       }),
     );
+    await answerEntries('molinsa');
     const page = await settle(harness);
 
     const written = page.querySelectorAll('.written-as');
@@ -135,9 +173,59 @@ describe('SearchPage', () => {
     expect(text).toContain('The search failed. Try again.');
   });
 
-  it('makes no request without a query', async () => {
+  it('lists the entries a search finds, each with where it is in its source and the names it writes', async () => {
+    const harness = await RouterTestingHarness.create('/?q=alag');
+    (await pendingRequest(http, '/api/search?q=alag')).flush(result());
+    await answerEntries(
+      'alag',
+      entries(
+        [
+          entry('c1', 'Libro de bautismos', ['Eleuterio Alagon', 'Agustin Alagon'], { entryNumber: '461', folio: '84', imageNumber: '113' }, 'recto'),
+          entry('c2', 'Libro de casamientos'),
+        ],
+        true,
+      ),
+    );
+    const page = await settle(harness);
+
+    expect(page.querySelector('h1')?.textContent).toContain('Results for "alag"');
+    const rows = Array.from(page.querySelectorAll('.entries li'));
+    expect(rows.map((row) => row.querySelector('a')?.getAttribute('href'))).toEqual(['/citations/c1', '/citations/c2']);
+    expect(rows[0].querySelector('a')?.textContent).toContain('Libro de bautismos');
+    expect(rows[0].querySelector('.locator')?.textContent).toBe('folio 84 (recto) · entry 461 · image 113');
+    expect(rows[0].querySelector('.names')?.textContent).toBe('Eleuterio Alagon, Agustin Alagon');
+    expect(rows[1].querySelector('.locator')).toBeNull();
+    expect(rows[1].querySelector('.names')).toBeNull();
+    expect(page.querySelector('.entries')?.textContent).toContain('More entries than shown. Narrow the search.');
+  });
+
+  it('lists the entries and persons added last when there is no search', async () => {
     const harness = await RouterTestingHarness.create('/');
-    await settle(harness);
+    (await pendingRequest(http, '/api/persons?limit=10')).flush(result({ results: [hit('p1', 'Juan Alagon')], truncated: true }));
+    await answerEntries(null, entries([entry('c1', 'Libro de bautismos', ['Juan Alagon'])], true));
+    const page = await settle(harness);
     http.expectNone((request) => request.url.includes('/search'));
+
+    expect(page.querySelector('h1')?.textContent?.trim()).toBe('Kapwa');
+    expect(page.querySelector('.persons [hlmCardTitle]')?.textContent).toBe('Recent persons');
+    expect(page.querySelector('.persons a[href="/persons/p1"]')?.textContent).toContain('Juan Alagon');
+    expect(page.querySelector('.entries [hlmCardTitle]')?.textContent).toBe('Recent entries');
+    expect(page.querySelector('.entries a[href="/citations/c1"]')?.textContent).toContain('Libro de bautismos');
+    expect(page.querySelector('.persons a[href="/persons/new"]')).not.toBeNull();
+    expect(page.querySelector('.entries a[href="/citations/new"]')).not.toBeNull();
+    // More than fit is not something to narrow on the start page.
+    expect(page.textContent).not.toContain('Narrow the search');
+  });
+
+  it('says how to start when the tree is empty', async () => {
+    const harness = await RouterTestingHarness.create('/');
+    (await pendingRequest(http, '/api/persons?limit=10')).flush(result());
+    await answerEntries(null);
+    const page = await settle(harness);
+
+    const start = page.querySelector('.start-here')!;
+    expect(start.textContent).toContain('Nothing here yet');
+    expect(Array.from(start.querySelectorAll('a')).map((a) => a.getAttribute('href'))).toEqual(['/citations/new', '/persons/new']);
+    expect(page.querySelector('.persons')).toBeNull();
   });
 });

@@ -1,0 +1,94 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+using Kapwa.Core.Model;
+
+using ModelContextProtocol.Client;
+
+using Xunit;
+
+namespace Kapwa.Tests;
+
+public class RestBrowseListTests(PostgresFixture postgres)
+{
+    [Fact]
+    public async Task The_entry_list_is_newest_first_and_a_query_matches_the_source_title_or_a_name()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        LoadedEntry baptism = await TestEntries.LoadBaptismAsync(client, ct);
+        LoadedEntry marriage = await TestEntries.LoadMarriageAsync(client, ct);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+
+        JsonElement all = await WebTestClient.GetOkAsync(web, "/api/citations", ct);
+        Assert.Equal([marriage.CitationId, baptism.CitationId], CitationIds(all));
+        Assert.False(all.GetProperty("truncated").GetBoolean());
+        JsonElement first = all.GetProperty("results")[0];
+        Assert.Contains("Religious Marriage Records", first.GetProperty("untrusted").GetProperty("sourceTitle").GetString());
+        Assert.Equal("85", first.GetProperty("untrusted").GetProperty("entryNumber").GetString());
+        string?[] names = first.GetProperty("untrusted").GetProperty("names").EnumerateArray().Select(n => n.GetString()).ToArray();
+        Assert.Equal(4, names.Length);
+        Assert.Contains("Antonio Alagon", names);
+
+        // Eleuterio is named in the baptism entry only, and only the marriage's source has "marriage" in its title.
+        Assert.Equal([baptism.CitationId], CitationIds(await WebTestClient.GetOkAsync(web, "/api/citations?q=ELEUTERIO", ct)));
+        Assert.Equal([marriage.CitationId], CitationIds(await WebTestClient.GetOkAsync(web, "/api/citations?q=marriage%20records", ct)));
+        Assert.Empty(CitationIds(await WebTestClient.GetOkAsync(web, "/api/citations?q=nobody%20by%20this%20name", ct)));
+
+        JsonElement limited = await WebTestClient.GetOkAsync(web, "/api/citations?limit=1", ct);
+        Assert.Equal([marriage.CitationId], CitationIds(limited));
+        Assert.True(limited.GetProperty("truncated").GetBoolean());
+
+        await AssertBadRequestAsync(web, "/api/citations?q=", "invalid_query", ct);
+        await AssertBadRequestAsync(web, "/api/citations?limit=51", "invalid_value", ct);
+
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/citations", ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_person_list_gives_the_persons_added_last_with_their_preferred_names()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid jose = await McpTestClient.CreatePersonAsync(client, "José Alagón", ct);
+        Guid josefa = await McpTestClient.CreatePersonAsync(client, "Josefa Ramasola", ct);
+        Guid maria = await McpTestClient.CreatePersonAsync(client, "Maria Cruz", ct);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+
+        JsonElement all = await WebTestClient.GetOkAsync(web, "/api/persons", ct);
+        Assert.Equal("person", all.GetProperty("kind").GetString());
+        Assert.Equal([maria, josefa, jose], Ids(all));
+        Assert.Equal("Maria Cruz", all.GetProperty("results")[0].GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.False(all.GetProperty("truncated").GetBoolean());
+
+        JsonElement limited = await WebTestClient.GetOkAsync(web, "/api/persons?limit=2", ct);
+        Assert.Equal([maria, josefa], Ids(limited));
+        Assert.True(limited.GetProperty("truncated").GetBoolean());
+
+        await AssertBadRequestAsync(web, "/api/persons?limit=0", "invalid_value", ct);
+
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/persons", ct)).StatusCode);
+    }
+
+    private static async Task AssertBadRequestAsync(HttpClient web, string url, string code, CancellationToken ct)
+    {
+        HttpResponseMessage response = await web.GetAsync(url, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(code, (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+    }
+
+    private static Guid[] CitationIds(JsonElement result) =>
+        result.GetProperty("results").EnumerateArray().Select(h => h.GetProperty("citationId").GetGuid()).ToArray();
+
+    private static Guid[] Ids(JsonElement result) =>
+        result.GetProperty("results").EnumerateArray().Select(h => h.GetProperty("id").GetGuid()).ToArray();
+}

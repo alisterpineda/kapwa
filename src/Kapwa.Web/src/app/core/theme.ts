@@ -1,4 +1,5 @@
 import { EnvironmentProviders, Injectable, inject, provideAppInitializer, signal } from '@angular/core';
+import { readPreference, writePreference } from './preferences';
 
 /** How the app's colours are chosen: `auto` follows the operating system's light or dark setting. */
 export type ThemeChoice = 'auto' | 'light' | 'dark';
@@ -31,7 +32,7 @@ export class AppTheme {
   readonly choice = this.chosen.asReadonly();
 
   start(): void {
-    this.chosen.set(asThemeChoice(stored()) ?? 'auto');
+    this.chosen.set(asThemeChoice(readPreference(storageKey)) ?? 'auto');
     // Some browsers, and the test environment, cannot report the system's setting.
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
       const system = window.matchMedia('(prefers-color-scheme: dark)');
@@ -47,11 +48,7 @@ export class AppTheme {
   /** Shows the app in `choice` and keeps it for the next visit. */
   choose(choice: ThemeChoice): void {
     this.chosen.set(choice);
-    try {
-      window.localStorage.setItem(storageKey, choice);
-    } catch {
-      // Storage can be turned off; the choice then lasts until the page is closed.
-    }
+    writePreference(storageKey, choice);
     this.apply();
   }
 
@@ -59,14 +56,6 @@ export class AppTheme {
     const choice = this.chosen();
     const dark = choice === 'auto' ? this.systemIsDark : choice === 'dark';
     document.documentElement.classList.toggle('dark', dark);
-  }
-}
-
-function stored(): string | null {
-  try {
-    return window.localStorage.getItem(storageKey);
-  } catch {
-    return null;
   }
 }
 

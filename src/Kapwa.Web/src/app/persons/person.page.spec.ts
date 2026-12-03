@@ -5,7 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PersonPage } from './person.page';
 import { CitationLinkView, PersonView } from '../core/models';
-import { dialogDrawn, findButton, noContent, typeInto } from '../testing/dialog';
+import { dialogDrawn, findButton, menuItem, noContent, openRowMenu, showRecordIds, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 
 const url = '/api/persons/p1';
@@ -159,6 +159,8 @@ describe('PersonPage', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
+  afterEach(() => window.localStorage.clear());
+
   async function open(body: PersonView | null): Promise<HTMLElement> {
     const harness = await RouterTestingHarness.create('/persons/p1');
     const request = await pendingRequest(http, url);
@@ -199,10 +201,25 @@ describe('PersonPage', () => {
     );
     expect(titles).toEqual(['Family', 'Facts', 'Names', 'Named in', 'External IDs']);
     expect(el.querySelector('#fact-f2 [hlmBadge]')?.textContent).toContain('unsourced');
+    expect(el.querySelector('app-record-ref button')).toBeNull();
+  });
+
+  it('shows record IDs only when they are asked for', async () => {
+    const hidden = await open(person());
+    expect(hidden.querySelectorAll('app-record-ref').length).toBeGreaterThan(0);
+    expect(hidden.textContent).not.toContain('person p1');
+    expect(hidden.textContent).not.toContain('fact f1');
+  });
+
+  it('shows each record ID with a button to copy it once they are asked for', async () => {
+    showRecordIds();
+    const el = await open(person());
+    expect(el.textContent).toContain('fact f1');
     expect(el.querySelector('app-record-ref button')?.hasAttribute('hlmBtn')).toBe(true);
   });
 
   it('shows no stored term outside the record references', async () => {
+    showRecordIds();
     const base = person();
     const el = await open(
       person({
@@ -449,6 +466,7 @@ describe('PersonPage', () => {
   });
 
   it('folds a repeated state into one line with a date per entry', async () => {
+    showRecordIds();
     const facts = [
       fact('f5', 'occupation', 'state', {
         value: 'cura parroco',
@@ -581,8 +599,9 @@ describe('PersonPage', () => {
 
     it('makes a name the preferred one', async () => {
       const el = await open(twoNames());
-      expect(buttonIn(el, 'Make preferred')).toBeTruthy();
-      buttonIn(el, 'Make preferred').click();
+      const names = el.querySelectorAll('section:nth-of-type(3) li');
+      expect(openRowMenu(names[0]).map((item) => item.textContent?.trim())).toEqual(['Edit name', 'Remove name']);
+      menuItem(names[1], 'Make preferred')!.click();
       const put = http.expectOne('/api/persons/p1/name-order');
       expect(put.request.method).toBe('PUT');
       expect(put.request.body).toEqual({ nameIds: ['n2', 'n1'] });
@@ -590,7 +609,7 @@ describe('PersonPage', () => {
 
     it('edits a name and its parts with the existing values filled in', async () => {
       const el = await open(person());
-      buttonIn(el, 'Edit name').click();
+      menuItem(el.querySelector('section:nth-of-type(3) li')!, 'Edit name')!.click();
       await settle(el);
       const written = document.body.querySelector<HTMLInputElement>('#person-name-as-written')!;
       expect(written.value).toBe('Juan Cruz');
@@ -604,13 +623,14 @@ describe('PersonPage', () => {
 
     it("offers no remove on a person's only name", async () => {
       const el = await open(person());
-      expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Remove name')).toBe(false);
-      expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Make preferred')).toBe(false);
+      const items = openRowMenu(el.querySelector('section:nth-of-type(3) li')!);
+      expect(items.map((item) => item.textContent?.trim())).toEqual(['Edit name']);
     });
 
     it('deletes the person after a confirmation and returns to the search page', async () => {
       const el = await open(person());
-      buttonIn(el, 'Delete person').click();
+      expect(findButton(el, 'Delete person')).toBeUndefined();
+      menuItem(el.querySelector('header')!, 'Delete person')!.click();
       await settle(el);
       http.expectNone(url);
       buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Delete person').click();
@@ -701,7 +721,7 @@ describe('PersonPage', () => {
           ],
         }),
       );
-      buttonIn(el.querySelector('#fact-f1')!, 'Edit').click();
+      menuItem(el.querySelector('#fact-f1')!, 'Edit')!.click();
       await settle(el);
       expect(document.body.querySelector<HTMLInputElement>('#fact-date')!.value).toBe('1914');
       type('#fact-date', '17 Nov 1914');
@@ -735,7 +755,7 @@ describe('PersonPage', () => {
       const el = await open(
         person({ facts: [fact('f1', 'residence', 'event', { dateAsWritten: '1914', date: dated('1914', '1914-01-01') })] }),
       );
-      buttonIn(el.querySelector('#fact-f1')!, 'Edit').click();
+      menuItem(el.querySelector('#fact-f1')!, 'Edit')!.click();
       await settle(el);
       type('#fact-date', '');
       saveIn('app-fact-dialog').click();
@@ -746,7 +766,7 @@ describe('PersonPage', () => {
 
     it('offers the marital statuses for a marital status fact', async () => {
       const el = await open(person({ facts: [fact('f1', 'marital_status', 'state', { value: 'married' })] }));
-      buttonIn(el.querySelector('#fact-f1')!, 'Edit').click();
+      menuItem(el.querySelector('#fact-f1')!, 'Edit')!.click();
       await settle(el);
       const select = document.body.querySelector<HTMLSelectElement>('select#fact-value')!;
       expect(Array.from(select.options).map((o) => o.value)).toEqual(['single', 'married', 'widowed', 'separated', 'divorced']);
@@ -758,7 +778,7 @@ describe('PersonPage', () => {
 
     it('removes one citation from a fact that has two', async () => {
       const el = await open(person());
-      buttonIn(el.querySelector('[data-link="l2"]')!, 'Remove').click();
+      menuItem(el.querySelector('[data-link="l2"]')!, 'Remove citation')!.click();
       await settle(el);
       http.expectNone('/api/citation-links/l2');
       buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Remove').click();
@@ -770,7 +790,7 @@ describe('PersonPage', () => {
 
     it('edits the quoted words of a citation link and sends a blank note as null', async () => {
       const el = await open(person());
-      buttonIn(el.querySelector('[data-link="l1"]')!, 'Edit').click();
+      menuItem(el.querySelector('[data-link="l1"]')!, 'Edit quote')!.click();
       await settle(el);
       expect(document.body.querySelector<HTMLInputElement>('#citation-link-quote')!.value).toBe('bautizado ayer');
       type('#citation-link-note', '');
@@ -781,7 +801,7 @@ describe('PersonPage', () => {
 
     it('edits a relationship and removes one after a confirmation', async () => {
       const el = await open(person());
-      buttonIn(el.querySelector('#relationship-r1')!, 'Edit').click();
+      menuItem(el.querySelector('#relationship-r1')!, 'Edit')!.click();
       await settle(el);
       choose('#relationship-type', 'adopted');
       choose('#relationship-status', 'challenged');
@@ -793,7 +813,7 @@ describe('PersonPage', () => {
 
     it('removes a relationship after a confirmation', async () => {
       const el = await open(person());
-      buttonIn(el.querySelector('#relationship-r1')!, 'Remove').click();
+      menuItem(el.querySelector('#relationship-r1')!, 'Remove')!.click();
       await settle(el);
       http.expectNone('/api/relationships/r1');
       buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Remove').click();
@@ -809,7 +829,9 @@ describe('PersonPage', () => {
         fact('f5', 'occupation', 'state', { value: 'Cura', date: dated('1917', '1917-01-01') }),
       ];
       const el = await open(person({ facts }));
-      buttonIn(el.querySelector('[data-fact="f5"]')!, 'Edit 1917').click();
+      const items = openRowMenu(el.querySelector('.states article')!);
+      expect(items.map((item) => item.textContent?.trim())).toEqual(['Edit 1914', 'Remove 1914', 'Edit 1917', 'Remove 1917']);
+      items[2].click();
       await settle(el);
       saveIn('app-fact-dialog').click();
       expect(http.expectOne('/api/facts/f5').request.method).toBe('PUT');
@@ -817,7 +839,7 @@ describe('PersonPage', () => {
 
     it("keeps the dialog open with the server's message when a fact edit is refused", async () => {
       const el = await open(person({ facts: [fact('f1', 'residence', 'event', { dateAsWritten: '1914' })] }));
-      buttonIn(el.querySelector('#fact-f1')!, 'Edit').click();
+      menuItem(el.querySelector('#fact-f1')!, 'Edit')!.click();
       await settle(el);
       saveIn('app-fact-dialog').click();
       http.expectOne('/api/facts/f1').flush({ code: 'invalid_value', message: 'Bad date.' }, { status: 400, statusText: 'Bad Request' });

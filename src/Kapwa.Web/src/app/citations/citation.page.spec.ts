@@ -5,7 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { CitationPage } from './citation.page';
 import { CitationView, CitedConclusionView, EntryNameView, PersonView } from '../core/models';
-import { dialogDrawn, findButton, noContent, typeInto } from '../testing/dialog';
+import { dialogDrawn, findButton, menuItem, noContent, openRowMenu, showRecordIds, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 
 const url = '/api/citations/cit1';
@@ -84,6 +84,8 @@ describe('CitationPage', () => {
 
   beforeEach(configure);
 
+  afterEach(() => window.localStorage.clear());
+
   async function open(body: CitationView | null, query = ''): Promise<HTMLElement> {
     const harness = await RouterTestingHarness.create(`/citations/cit1${query}`);
     const request = await pendingRequest(http, url);
@@ -110,6 +112,7 @@ describe('CitationPage', () => {
   });
 
   it('shows each name with its description and its person or not linked', async () => {
+    showRecordIds();
     const el = await open(
       citation({
         names: [
@@ -123,7 +126,7 @@ describe('CitationPage', () => {
     expect(names[0].textContent).toContain('Juan Krus');
     expect(names[0].textContent).toContain('niño');
     expect(names[0].textContent).toContain('entry_name n1');
-    expect(names[0].textContent!.replace(/\s+/g, ' ')).toContain('niño entry_name n1');
+    expect(names[0].textContent).toMatch(/niño\s*is\s*Juan Cruz\s*entry_name n1/);
     expect(hrefs(names[0])).toEqual(['/persons/p1']);
     expect(names[1].textContent).toContain('padrino');
     expect(names[1].textContent).toContain('not linked');
@@ -257,7 +260,7 @@ describe('CitationPage', () => {
 
     it('edits a fact the entry cites with the values the person\'s page holds', async () => {
       const el = await open(citedFact());
-      buttonIn(el.querySelector('#link-l1')!, 'Edit')!.click();
+      menuItem(el.querySelector('#link-l1')!, 'Edit fact')!.click();
       (await pendingRequest(http, '/api/persons/p1')).flush(personWith([residenceFact('17 Nov 1914')]));
       await settle();
       expect(document.body.querySelector<HTMLInputElement>('#fact-date')!.value).toBe('17 Nov 1914');
@@ -272,7 +275,7 @@ describe('CitationPage', () => {
 
     it('says the record could not be loaded and opens no dialog when the person fails to load', async () => {
       const el = await open(citedFact());
-      buttonIn(el.querySelector('#link-l1')!, 'Edit')!.click();
+      menuItem(el.querySelector('#link-l1')!, 'Edit fact')!.click();
       (await pendingRequest(http, '/api/persons/p1')).flush('down', { status: 500, statusText: 'Server Error' });
       await new Promise((resolve) => setTimeout(resolve));
       TestBed.tick();
@@ -282,7 +285,7 @@ describe('CitationPage', () => {
 
     it('removes the fact, not only its citation, when asked', async () => {
       const el = await open(citedFact());
-      buttonIn(el.querySelector('#link-l1')!, 'Remove')!.click();
+      menuItem(el.querySelector('#link-l1')!, 'Remove fact')!.click();
       await settle();
       http.expectNone('/api/facts/f1');
       buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Remove')!.click();
@@ -294,7 +297,7 @@ describe('CitationPage', () => {
 
     it('removes only the citation link', async () => {
       const el = await open(citedFact());
-      buttonIn(el.querySelector('#link-l1')!, 'Remove citation')!.click();
+      menuItem(el.querySelector('#link-l1')!, 'Remove citation')!.click();
       await settle();
       http.expectNone('/api/citation-links/l1');
       buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Remove')!.click();
@@ -306,7 +309,7 @@ describe('CitationPage', () => {
 
     it('edits the quoted words of the link', async () => {
       const el = await open(citedFact());
-      buttonIn(el.querySelector('#link-l1')!, 'Edit quote')!.click();
+      menuItem(el.querySelector('#link-l1')!, 'Edit quote')!.click();
       await settle();
       type('#citation-link-quote', 'vive en');
       document.body.querySelector<HTMLButtonElement>('app-citation-link-dialog button[type="submit"]')!.click();
@@ -382,7 +385,7 @@ describe('CitationPage', () => {
 
     it('edits a name\'s spelling and description', async () => {
       const el = await open(citation({ names: [entryName('n8', 'Juan Krus', null, null)] }));
-      findButton(el.querySelector('.entry-name')!, 'Edit')!.click();
+      menuItem(el.querySelector('.entry-name')!, 'Edit')!.click();
       await settle();
       expect(document.body.querySelector<HTMLInputElement>('#entry-name-spelling')!.value).toBe('Juan Krus');
       typeInto('#entry-name-spelling', 'Juan Cruz');
@@ -439,15 +442,15 @@ describe('CitationPage', () => {
         citation({ names: [entryName('n1', 'Juan Krus', null, named('p1', 'Juan Cruz')), entryName('n2', 'Pedro', null, null)] }),
       );
       const [linked, loose] = Array.from(el.querySelectorAll('.entry-name'));
-      expect(findButton(linked, 'Unlink')).toBeDefined();
       expect(findButton(linked, 'Link')).toBeUndefined();
+      expect(openRowMenu(linked).map((item) => item.textContent?.trim())).toEqual(['Edit', 'Unlink', 'Remove']);
       expect(findButton(loose, 'Link')).toBeDefined();
-      expect(findButton(loose, 'Unlink')).toBeUndefined();
+      expect(openRowMenu(loose).map((item) => item.textContent?.trim())).toEqual(['Edit', 'Remove']);
     });
 
     it('unlinks a name from its person', async () => {
       const el = await open(citation({ names: [entryName('n1', 'Juan Krus', null, named('p1', 'Juan Cruz'))] }));
-      findButton(el.querySelector('.entry-name')!, 'Unlink')!.click();
+      menuItem(el.querySelector('.entry-name')!, 'Unlink')!.click();
       const del = http.expectOne('/api/entry-names/n1/person');
       expect(del.request.method).toBe('DELETE');
       del.flush(null, noContent);
@@ -456,7 +459,7 @@ describe('CitationPage', () => {
 
     it('removes a name after a confirmation', async () => {
       const el = await open(citation({ names: [entryName('n1', 'Juan Krus', null, null)] }));
-      findButton(el.querySelector('.entry-name')!, 'Remove')!.click();
+      menuItem(el.querySelector('.entry-name')!, 'Remove')!.click();
       await settle();
       http.expectNone('/api/entry-names/n1');
       findButton(document.body.querySelector('app-confirm-dialog')!, 'Remove')!.click();

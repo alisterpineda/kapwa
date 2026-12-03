@@ -3,6 +3,8 @@ import { RouterLink } from '@angular/router';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
+import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
+import { RowMenu } from '../edit/row-menu';
 import { EditService } from '../core/edit.service';
 import { CitationLinkView } from '../core/models';
 import { CitationLinkDialog } from '../edit/citation-link-dialog';
@@ -14,12 +16,13 @@ import { confirmThen, openEditDialog } from '../edit/open-dialog';
  */
 @Component({
   selector: 'app-citation-list',
-  imports: [RouterLink, HlmAlert, HlmButton],
+  imports: [RouterLink, HlmAlert, HlmButton, HlmDropdownMenuImports, RowMenu],
   template: `
     @if (citations().length > 0) {
       <ul class="citations ml-4 mt-1 space-y-0.5 border-l border-border pl-3 text-sm">
         @for (c of citations(); track c.citationLinkId) {
-          <li [attr.data-link]="c.citationLinkId">
+          <li class="flex items-start gap-2" [attr.data-link]="c.citationLinkId">
+            <div class="min-w-0 flex-1">
             <a class="hover:underline" [routerLink]="['/citations', c.citationId]" [fragment]="'link-' + c.citationLinkId">
               {{ c.untrusted.sourceTitle }}
             </a>
@@ -29,11 +32,9 @@ import { confirmThen, openEditDialog } from '../edit/open-dialog';
             @if (c.untrusted.note) {
               <span class="text-muted-foreground">{{ c.untrusted.note }}</span>
             }
+            </div>
             @if (editable()) {
-              <span class="ml-2 inline-flex gap-1">
-                <button hlmBtn type="button" variant="outline" size="sm" (click)="edit(c)">Edit</button>
-                <button hlmBtn type="button" variant="outline" size="sm" (click)="remove(c)">Remove</button>
-              </span>
+              <app-row-menu label="Actions for this citation" [menu]="linkMenu" [data]="{ $implicit: c }" />
             }
           </li>
         }
@@ -42,6 +43,12 @@ import { confirmThen, openEditDialog } from '../edit/open-dialog';
         <div hlmAlert variant="destructive" role="alert" class="mt-2">{{ text }}</div>
       }
     }
+    <ng-template #linkMenu let-c>
+      <hlm-dropdown-menu class="min-w-40">
+        <button hlmDropdownMenuItem type="button" (triggered)="edit(c)">Edit quote</button>
+        <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="remove(c)">Remove citation</button>
+      </hlm-dropdown-menu>
+    </ng-template>
   `,
 })
 export class CitationList {

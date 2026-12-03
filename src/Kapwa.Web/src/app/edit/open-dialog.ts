@@ -4,6 +4,9 @@ import { Observable } from 'rxjs';
 import { writeMessage } from '../core/edit.service';
 import { ConfirmContext, ConfirmDialog } from './confirm-dialog';
 
+/** Keeps a dialog inside the window: one taller than the window scrolls, so its buttons can always be reached. */
+export const dialogFits = 'max-h-[calc(100dvh-2rem)] overflow-y-auto';
+
 /**
  * Opens a dialog that saves on its own and closes with `true`, or with what it saved, and calls `saved` with that
  * once it has.
@@ -15,7 +18,7 @@ export function openEditDialog<T = boolean>(
   saved: (result: T) => void,
 ): void {
   dialogs
-    .open<T>(component, { contentClass: 'sm:max-w-lg', context })
+    .open<T>(component, { contentClass: `sm:max-w-lg ${dialogFits}`, context })
     .closed$.subscribe((done) => {
       if (done) {
         saved(done);
@@ -35,7 +38,7 @@ export function confirmThen(
   refused: (message: string) => void,
 ): void {
   dialogs
-    .open<boolean>(ConfirmDialog, { contentClass: 'sm:max-w-md', context })
+    .open<boolean>(ConfirmDialog, { contentClass: `sm:max-w-md ${dialogFits}`, context })
     .closed$.subscribe((confirmed) => {
       if (confirmed) {
         action().subscribe({

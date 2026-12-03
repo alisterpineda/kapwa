@@ -116,6 +116,11 @@
       <ng-icon name="lucideSunMoon" />
       Theme
     </button>
+    <button hlmDropdownMenuCheckbox type="button" [checked]="recordIds.shown()" (triggered)="recordIds.toggle()">
+      <ng-icon name="lucideHash" />
+      Show record IDs
+      <hlm-dropdown-menu-checkbox-indicator />
+    </button>
     <div hlmDropdownMenuSeparator></div>
     <button hlmDropdownMenuItem type="button" (triggered)="signOut()">
       <ng-icon name="lucideLogOut" />

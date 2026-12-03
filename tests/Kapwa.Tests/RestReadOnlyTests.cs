@@ -30,6 +30,8 @@ public partial class RestReadOnlyTests(PostgresFixture postgres)
         "api/citations/{citationId:guid}",
         "api/places/{placeId:guid}",
         "api/search",
+        "api/citations",
+        "api/persons",
         "api/media/{mediaId:guid}",
         "api/auth/me",
     ];

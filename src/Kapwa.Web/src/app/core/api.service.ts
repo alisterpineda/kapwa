@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { CitationView, PedigreeView, PersonView, SearchResult } from './models';
+import { CitationView, PedigreeView, PersonView, PlacePageView, SearchResult } from './models';
 
 /** The address an image is loaded from; the browser fetches it itself, with the session cookie. */
 export function mediaUrl(mediaId: string): string {
@@ -22,6 +22,10 @@ export class ApiService {
 
   citation(citationId: string): Observable<CitationView> {
     return this.http.get<CitationView>(`/api/citations/${citationId}`);
+  }
+
+  place(placeId: string): Observable<PlacePageView> {
+    return this.http.get<PlacePageView>(`/api/places/${placeId}`);
   }
 
   /** Searches persons unless `kind` says `place` or `source`; the kind is sent only when it is given. */

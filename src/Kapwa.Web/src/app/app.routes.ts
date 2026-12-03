@@ -8,6 +8,8 @@ import { SearchPage } from './search/search.page';
 import { PedigreePage } from './pedigree/pedigree.page';
 import { NewPersonPage } from './persons/new-person.page';
 import { PersonPage } from './persons/person.page';
+import { PlacePage } from './places/place.page';
+import { PlacesPage } from './places/places.page';
 
 export const routes: Routes = [
   { path: 'signed-out', component: SignedOutPage },
@@ -41,5 +43,17 @@ export const routes: Routes = [
     component: CitationPage,
     canActivate: [sessionGuard],
     data: { trail: { record: { param: 'citationId', path: 'citations' } } satisfies Trail },
+  },
+  {
+    path: 'places',
+    component: PlacesPage,
+    canActivate: [sessionGuard],
+    data: { trail: { page: 'Places' } satisfies Trail },
+  },
+  {
+    path: 'places/:placeId',
+    component: PlacePage,
+    canActivate: [sessionGuard],
+    data: { trail: { record: { param: 'placeId', path: 'places' } } satisfies Trail },
   },
 ];

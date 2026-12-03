@@ -121,6 +121,7 @@ app.MapAuth();
 app.MapPersons();
 app.MapConclusions();
 app.MapCitations();
+app.MapPlaces();
 app.MapSearch();
 app.MapMedia();
 

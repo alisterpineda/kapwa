@@ -1,5 +1,8 @@
 using Kapwa.Core.Dates;
 using Kapwa.Core.Model;
+using Kapwa.Core.Reads;
+
+using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Batches;
 
@@ -34,6 +37,10 @@ public partial class BatchExecutor
                 CheckNotNegative(part.Position, "The position");
                 break;
             case CreatePlaceOperation place:
+                CheckRequiredText(place.Name, TextLimits.Short, "A place needs a name.");
+
+                break;
+            case UpdatePlaceOperation place:
                 CheckRequiredText(place.Name, TextLimits.Short, "A place needs a name.");
 
                 break;
@@ -199,7 +206,19 @@ public partial class BatchExecutor
                     Guid? parentId = create.ParentPlace is { } parentReference ? await ResolveAsync<Place>(parentReference, state, ct) : null;
                     Place place = new() { CreatedAt = now, Name = create.Name, ParentPlaceId = parentId, SearchText = TextNormalizer.Normalize(create.Name) };
                     db.Places.Add(place);
-                    return Created(PlaceRecordType, place.Id, new { name = place.Name, parentPlaceId = place.ParentPlaceId });
+                    return Created(PlaceRecordType, place.Id, PlaceValues(place));
+                }
+
+            case UpdatePlaceOperation update:
+                {
+                    Place place = await LoadAsync<Place>(update.Place, state, ct);
+                    Guid? parentId = update.ParentPlace is { } parentReference ? await ResolveAsync<Place>(parentReference, state, ct) : null;
+                    await CheckParentAsync(place.Id, parentId, ct);
+                    object before = PlaceValues(place);
+                    place.Name = update.Name;
+                    place.SearchText = TextNormalizer.Normalize(update.Name);
+                    place.ParentPlaceId = parentId;
+                    return Updated(PlaceRecordType, place, before, PlaceValues(place));
                 }
 
             case CreateFactOperation create:
@@ -292,6 +311,17 @@ public partial class BatchExecutor
 
             default:
                 return await ApplyLinkAsync(operation, state, ct);
+        }
+    }
+
+    private static object PlaceValues(Place place) => new { name = place.Name, parentPlaceId = place.ParentPlaceId };
+
+    // A place cannot sit under itself or under any place below it.
+    private async Task CheckParentAsync(Guid placeId, Guid? parentId, CancellationToken ct)
+    {
+        if ((await ReadQueries.PlacesUpFromAsync(db, parentId, ct)).Any(p => p.Id == placeId))
+        {
+            throw new BatchRejectedException("invalid_parent", "A place cannot sit under itself or under a place below it.");
         }
     }
 }

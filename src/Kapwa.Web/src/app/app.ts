@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Params, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideChevronsUpDown, lucideFilePlus, lucideLogOut, lucideSunMoon, lucideTreeDeciduous, lucideUserPlus } from '@ng-icons/lucide';
+import { lucideChevronsUpDown, lucideFilePlus, lucideLogOut, lucideMapPin, lucideSunMoon, lucideTreeDeciduous, lucideUserPlus } from '@ng-icons/lucide';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
@@ -37,7 +37,7 @@ interface Crumb {
     HlmSkeletonImports,
     SearchBox,
   ],
-  providers: [provideIcons({ lucideChevronsUpDown, lucideFilePlus, lucideLogOut, lucideSunMoon, lucideTreeDeciduous, lucideUserPlus })],
+  providers: [provideIcons({ lucideChevronsUpDown, lucideFilePlus, lucideLogOut, lucideMapPin, lucideSunMoon, lucideTreeDeciduous, lucideUserPlus })],
   selector: 'app-root',
   templateUrl: './app.html',
 })

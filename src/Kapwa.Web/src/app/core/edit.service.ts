@@ -10,6 +10,7 @@ import {
   NewPersonName,
   NewRelative,
   PersonChoiceRequest,
+  PlaceDetails,
   SourceDetails,
 } from './models';
 import { serverMessage } from './server-message';
@@ -26,6 +27,14 @@ export class EditService {
 
   createPerson(person: NewPerson): Observable<{ id: string }> {
     return this.http.post<{ id: string }>('/api/persons', person);
+  }
+
+  createPlace(place: PlaceDetails): Observable<{ id: string }> {
+    return this.http.post<{ id: string }>('/api/places', place);
+  }
+
+  updatePlace(placeId: string, place: PlaceDetails): Observable<void> {
+    return this.http.put<void>(`/api/places/${placeId}`, place);
   }
 
   createCitation(entry: NewCitationRequest): Observable<{ id: string; sourceId: string }> {

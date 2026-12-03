@@ -1,0 +1,79 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from '../app.routes';
+import { dialogDrawn, findButton, typeInto } from '../testing/dialog';
+import { pendingRequest } from '../testing/http';
+
+describe('PlacesPage', () => {
+  let http: HttpTestingController;
+  let root: HTMLElement;
+  let harness: RouterTestingHarness;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
+    }).compileComponents();
+    http = TestBed.inject(HttpTestingController);
+    harness = await RouterTestingHarness.create();
+    const navigation = harness.navigateByUrl('/places');
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await navigation;
+    root = harness.routeNativeElement as HTMLElement;
+  });
+
+  afterEach(() => {
+    document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
+  });
+
+  const hit = (id: string, name: string) => ({
+    id,
+    sex: null,
+    livingStatus: null,
+    parentPlaceId: null,
+    untrusted: { nameAsWritten: name, writtenAs: null, writtenInSourceTitle: null },
+  });
+
+  it('lists the places a search finds', async () => {
+    typeInto('#places-search', 'jan');
+    findButton(root, 'Search')!.click();
+    (await pendingRequest(http, '/api/search?q=jan&kind=place')).flush({ kind: 'place', truncated: false, results: [hit('pl3', 'Jandig')] });
+    harness.detectChanges();
+    const links = Array.from(root.querySelectorAll('a')).filter((a) => a.getAttribute('href') === '/places/pl3');
+    expect(links.map((a) => a.textContent!.trim())).toEqual(['Jandig']);
+  });
+
+  it('says when no place matches', async () => {
+    typeInto('#places-search', 'zzz');
+    findButton(root, 'Search')!.click();
+    (await pendingRequest(http, '/api/search?q=zzz&kind=place')).flush({ kind: 'place', truncated: false, results: [] });
+    harness.detectChanges();
+    expect(root.textContent).toContain('No places match.');
+  });
+
+  it('creates a place and opens its page', async () => {
+    findButton(root, 'New place')!.click();
+    await dialogDrawn('app-place-dialog');
+    expect(document.body.querySelector<HTMLInputElement>('#place-name')!.value).toBe('');
+    typeInto('#place-name', 'Loon');
+    document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
+    const post = http.expectOne('/api/places');
+    expect(post.request.method).toBe('POST');
+    expect(post.request.body).toEqual({ name: 'Loon', parentPlaceId: null });
+    post.flush({ id: 'pl7' });
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/places/pl7'));
+    await vi.waitFor(() => http.expectOne('/api/places/pl7'));
+  });
+
+  it('sends nothing while the name is blank', async () => {
+    findButton(root, 'New place')!.click();
+    await dialogDrawn('app-place-dialog');
+    document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
+    http.expectNone('/api/places');
+    TestBed.tick();
+    expect(document.body.querySelector('app-place-dialog')!.textContent).toContain('Enter a name.');
+  });
+});

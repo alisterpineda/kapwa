@@ -28,6 +28,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ConclusionEditService>();
         services.AddScoped<EntryEditService>();
         services.AddScoped<PersonService>();
+        services.AddScoped<PlaceService>();
         services.AddScoped<CitationService>();
         services.AddScoped<PedigreeService>();
         services.AddScoped<ExternalIdService>();

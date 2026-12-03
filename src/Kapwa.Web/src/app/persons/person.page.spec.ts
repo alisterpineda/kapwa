@@ -410,6 +410,24 @@ describe('PersonPage', () => {
     expect(el.querySelector('#fact-f1')!.textContent).toContain('"bautizado"');
   });
 
+  it("links a fact's place to the place's page", async () => {
+    const place = { id: 'pl4', untrusted: { name: 'Maribojoc' } } as NonNullable<PersonView['facts'][number]['place']>;
+    const facts = [
+      fact('e1', 'baptism', 'event', { place, date: dated('1914-11-17', '1914-11-17') }),
+      fact('s1', 'residence', 'state', { place, date: dated('1914', '1914-01-01') }),
+      fact('e2', 'burial', 'event', { placeAsWritten: 'Jandig' }),
+    ];
+    const el = await open(person({ facts }));
+    const text = (e: Element) => (e.textContent ?? '').replace(/\s+/g, ' ');
+    for (const id of ['e1', 's1']) {
+      const link = el.querySelector(`#fact-${id} a[href="/places/pl4"]`)!;
+      expect(link.textContent).toBe('Maribojoc');
+    }
+    expect(text(el.querySelector('#fact-e1 div')!)).toContain('Baptism: 17 November 1914, Maribojoc');
+    expect(el.querySelector('#fact-e2 a[href^="/places/"]')).toBeNull();
+    expect(text(el.querySelector('#fact-e2 div')!)).toContain('Burial: Jandig');
+  });
+
   it('keeps two places of one name on separate lines', async () => {
     const place = (id: string) => ({ id, untrusted: { name: 'San Isidro' } }) as NonNullable<PersonView['facts'][number]['place']>;
     const facts = [

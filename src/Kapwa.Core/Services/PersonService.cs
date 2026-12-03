@@ -99,7 +99,7 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
                     .ToList(),
                 ReadQueries.ViewDate(f),
                 f.PlaceId is { } placeId && places.TryGetValue(placeId, out Place? place)
-                    ? new PlaceView(place.Id, place.ParentPlaceId, new UntrustedPlaceName(place.Name))
+                    ? ReadQueries.ViewPlace(place)
                     : null,
                 f.Order,
                 IsUnsourced(f.Id),

@@ -28,6 +28,22 @@ internal static class ReadQueries
             ? new DateView(date, sortDate, row.SortDateEnd, qualifier, row.Calendar)
             : null;
 
+    public static PlaceView ViewPlace(Place place) => new(place.Id, place.ParentPlaceId, new UntrustedPlaceName(place.Name));
+
+    // The places above one, from the given parent up to the root; the visited set stops at a cycle, which should never be stored.
+    public static async Task<List<Place>> PlacesUpFromAsync(KapwaDbContext db, Guid? parentId, CancellationToken ct)
+    {
+        List<Place> above = [];
+        HashSet<Guid> seen = [];
+        while (parentId is { } id && seen.Add(id) && await db.Places.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct) is { } parent)
+        {
+            above.Add(parent);
+            parentId = parent.ParentPlaceId;
+        }
+
+        return above;
+    }
+
     // Each citation that is still readable together with its source; a citation whose source is not readable is left out.
     public static async Task<Dictionary<Guid, (Citation Citation, Source Source)>> CitationsWithSourcesAsync(KapwaDbContext db, Guid[] citationIds, CancellationToken ct)
     {

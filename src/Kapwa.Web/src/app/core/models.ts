@@ -256,3 +256,19 @@ export interface FactEdit {
   placeAsWritten: string | null;
   placeId: string | null;
 }
+
+/** A place's own page: the place, the places above it from its parent to the root, the places directly under it, and how many facts are there. */
+export interface PlacePageView {
+  id: string;
+  version: number;
+  untrusted: { name: string };
+  ancestors: PlaceView[];
+  children: PlaceView[];
+  factCount: number;
+}
+
+/** What a place is created with, or replaced by: its name and, when it sits under another place, that place. */
+export interface PlaceDetails {
+  name: string;
+  parentPlaceId: string | null;
+}

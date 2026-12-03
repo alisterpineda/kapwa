@@ -77,7 +77,7 @@
           @for (fact of personEvents; track fact.id) {
             <article class="py-1.5" [id]="'fact-' + fact.id">
               <div>
-                {{ eventLine(fact) }}
+                @for (piece of eventLine(fact); track $index) {@if (piece.placeId) {<a class="hover:underline" [routerLink]="['/places', piece.placeId]">{{ piece.text }}</a>} @else {{{ piece.text }}}}
                 @for (other of otherParticipants(fact, person.id); track other.personId; let first = $first) {
                   {{ first ? ' with ' : ' and ' }}<a [routerLink]="['/persons', other.personId]">{{ other.untrusted.nameAsWritten ?? other.personId }}</a>
                 }
@@ -99,7 +99,7 @@
         <div class="states divide-y divide-border" [class.border-t]="personEvents.length > 0">
           @for (row of personStates; track row.facts[0].id) {
             <article class="py-1.5" [id]="row.folded ? null : 'fact-' + row.facts[0].id">
-              <div>{{ stateHead(row) + (row.dated ? ', as of ' : '') }}@if (row.dated) {@for (fact of row.facts; track fact.id; let last = $last) {<span [id]="row.folded ? 'fact-' + fact.id : null">@if (fact.citations[0]; as first) {<a [routerLink]="['/citations', first.citationId]" [fragment]="'link-' + first.citationLinkId">{{ factDate(fact) }}</a>} @else {{{ factDate(fact) }}@if (row.folded) { <span hlmBadge variant="destructive">unsourced</span>}}</span>{{ last ? '' : ', ' }}}}</div>
+              <div>@for (piece of stateHead(row); track $index) {@if (piece.placeId) {<a class="hover:underline" [routerLink]="['/places', piece.placeId]">{{ piece.text }}</a>} @else {{{ piece.text }}}}{{ row.dated ? ', as of ' : '' }}@if (row.dated) {@for (fact of row.facts; track fact.id; let last = $last) {<span [id]="row.folded ? 'fact-' + fact.id : null">@if (fact.citations[0]; as first) {<a [routerLink]="['/citations', first.citationId]" [fragment]="'link-' + first.citationLinkId">{{ factDate(fact) }}</a>} @else {{{ factDate(fact) }}@if (row.folded) { <span hlmBadge variant="destructive">unsourced</span>}}</span>{{ last ? '' : ', ' }}}}</div>
               @for (fact of row.facts; track fact.id) {
                 <app-record-ref recordType="fact" [recordId]="fact.id" />
                 @if (row.folded) {

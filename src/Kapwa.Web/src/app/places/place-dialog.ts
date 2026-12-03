@@ -1,0 +1,80 @@
+import { Component, afterNextRender, inject, viewChild } from '@angular/core';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
+import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmDialogImports } from '@spartan-ng/helm/dialog';
+import { HlmInput } from '@spartan-ng/helm/input';
+import { HlmLabel } from '@spartan-ng/helm/label';
+import { EditService } from '../core/edit.service';
+import { PlaceDetails } from '../core/models';
+import { PlacePicker } from '../edit/place-picker';
+import { SaveState, textOrNull } from '../edit/save-state';
+
+/** The place being edited, or nothing for a new one. `parent` starts the picker. */
+export interface PlaceContext {
+  place?: { id: string; name: string; parent: { id: string; name: string } | null };
+}
+
+/**
+ * Creates a place, or renames one and moves it under another. Closes with the place's ID once the server has saved it,
+ * which is the new place's ID for a new one.
+ */
+@Component({
+  selector: 'app-place-dialog',
+  imports: [ReactiveFormsModule, PlacePicker, HlmAlert, HlmButton, HlmInput, HlmLabel, HlmDialogImports],
+  host: { class: 'grid gap-6' },
+  template: `
+    <hlm-dialog-header>
+      <h2 hlmDialogTitle>{{ context.place ? 'Edit place' : 'New place' }}</h2>
+    </hlm-dialog-header>
+    <form class="grid gap-6" novalidate [formGroup]="form" (submit)="save($event)">
+      <div class="grid gap-2">
+        <label hlmLabel for="place-name">Name</label>
+        <input hlmInput id="place-name" type="text" formControlName="name" />
+      </div>
+      <app-place-picker />
+      @if (message(); as text) {
+        <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
+      }
+      <hlm-dialog-footer>
+        <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
+        <button hlmBtn type="submit" [disabled]="saving()">Save</button>
+      </hlm-dialog-footer>
+    </form>
+  `,
+})
+export class PlaceDialog {
+  private readonly edits = inject(EditService);
+  protected readonly ref = inject<BrnDialogRef<string>>(BrnDialogRef);
+  protected readonly context = injectBrnDialogContext<PlaceContext>();
+  private readonly picker = viewChild.required(PlacePicker);
+
+  protected readonly form = new FormGroup({
+    name: new FormControl(this.context.place?.name ?? '', { nonNullable: true }),
+  });
+
+  private readonly write = new SaveState();
+  protected readonly saving = this.write.saving;
+  protected readonly message = this.write.message;
+
+  constructor() {
+    afterNextRender(() => this.picker().set(this.context.place?.parent ?? null));
+  }
+
+  protected save(event: Event): void {
+    event.preventDefault();
+    const name = textOrNull(this.form.getRawValue().name);
+    if (name === null) {
+      this.message.set('Enter a name.');
+      return;
+    }
+    const details: PlaceDetails = { name, parentPlaceId: this.picker().value() };
+    const place = this.context.place;
+    if (place) {
+      this.write.run(this.edits.updatePlace(place.id, details), () => this.ref.close(place.id));
+    } else {
+      this.write.run(this.edits.createPlace(details), ({ id }) => this.ref.close(id));
+    }
+  }
+}

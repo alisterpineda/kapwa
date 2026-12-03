@@ -4,13 +4,21 @@ import { Observable } from 'rxjs';
 import { writeMessage } from '../core/edit.service';
 import { ConfirmContext, ConfirmDialog } from './confirm-dialog';
 
-/** Opens a dialog that saves on its own and closes with `true`, and calls `saved` once it has. */
-export function openEditDialog(dialogs: HlmDialogService, component: ComponentType<unknown>, context: object, saved: () => void): void {
+/**
+ * Opens a dialog that saves on its own and closes with `true`, or with what it saved, and calls `saved` with that
+ * once it has.
+ */
+export function openEditDialog<T = boolean>(
+  dialogs: HlmDialogService,
+  component: ComponentType<unknown>,
+  context: object,
+  saved: (result: T) => void,
+): void {
   dialogs
-    .open<boolean>(component, { contentClass: 'sm:max-w-lg', context })
+    .open<T>(component, { contentClass: 'sm:max-w-lg', context })
     .closed$.subscribe((done) => {
       if (done) {
-        saved();
+        saved(done);
       }
     });
 }

@@ -176,18 +176,33 @@ export class PersonPage {
     return sameText(this.factPlace(a) ?? '', this.factPlace(b) ?? '');
   }
 
-  protected eventLine(fact: Fact): string {
-    const parts = [this.factDate(fact), this.factPlace(fact), fact.untrusted.value].filter((p): p is string => !!p);
-    return parts.length > 0 ? `${label(fact.type)}: ${parts.join(', ')}` : label(fact.type);
+  /** A fact's place as a line piece: a link to its page when the fact names a place record. */
+  private placePiece(fact: Fact): LinePiece | null {
+    const text = this.factPlace(fact);
+    return text ? { text, placeId: fact.place?.id } : null;
+  }
+
+  protected eventLine(fact: Fact): LinePiece[] {
+    const date = this.factDate(fact);
+    const value = fact.untrusted.value;
+    return this.line(label(fact.type), [date ? { text: date } : null, this.placePiece(fact), value ? { text: value } : null]);
   }
 
   /** The line up to "as of": the type, then the value and the place as the row's first fact writes them. */
-  protected stateHead(row: StateRow): string {
+  protected stateHead(row: StateRow): LinePiece[] {
     const fact = row.facts[0];
     const value = fact.untrusted.value;
     const shown = fact.type === 'marital_status' && value ? label(value) : value;
-    const body = [shown, this.factPlace(fact)].filter((p): p is string => !!p).join(', ');
-    return body ? `${label(fact.type)}: ${body}` : label(fact.type);
+    return this.line(label(fact.type), [shown ? { text: shown } : null, this.placePiece(fact)]);
+  }
+
+  /** The type, then a colon and the pieces that exist, apart by commas. */
+  private line(type: string, pieces: (LinePiece | null)[]): LinePiece[] {
+    const present = pieces.filter((p): p is LinePiece => p !== null);
+    if (present.length === 0) {
+      return [{ text: type }];
+    }
+    return [{ text: `${type}: ` }, ...present.flatMap((p, i) => (i === 0 ? [p] : [{ text: ', ' }, p]))];
   }
 
   protected otherParticipants(fact: Fact, personId: string): Fact['participants'] {
@@ -216,6 +231,12 @@ export class PersonPage {
 }
 
 type Fact = PersonView['facts'][number];
+
+/** One run of a fact's line: plain text, or a place's name that links to its page. */
+interface LinePiece {
+  text: string;
+  placeId?: string;
+}
 
 interface StateRow {
   facts: Fact[];

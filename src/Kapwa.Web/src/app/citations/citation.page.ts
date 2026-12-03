@@ -21,6 +21,9 @@ import { writeMessage } from '../core/edit.service';
 import { kinWord, label } from '../core/labels';
 import { LoadFailed } from '../core/load-failed';
 import { RecordRef } from '../core/record-ref';
+import { AddFactDialog } from './add-fact-dialog';
+import { EntryPerson } from './entry-person-select';
+import { AddRelationshipDialog } from './add-relationship-dialog';
 import { CitationDialog } from './citation-dialog';
 import { EntryNameDialog } from './entry-name-dialog';
 import { LinkNameDialog } from './link-name-dialog';
@@ -124,6 +127,27 @@ export class CitationPage {
         this.uploadMessage.set(writeMessage(error));
       },
     });
+  }
+
+  /** The people the entry's linked names stand for, each once, in the order the names are listed. */
+  protected people(citation: CitationView): EntryPerson[] {
+    const seen = new Set<string>();
+    const people: EntryPerson[] = [];
+    for (const name of citation.names) {
+      if (name.person && !seen.has(name.person.personId)) {
+        seen.add(name.person.personId);
+        people.push({ personId: name.person.personId, name: name.person.untrusted.nameAsWritten ?? name.person.personId });
+      }
+    }
+    return people;
+  }
+
+  protected addFact(citation: CitationView): void {
+    this.open(AddFactDialog, { citationId: citation.id, people: this.people(citation) });
+  }
+
+  protected addRelationship(citation: CitationView): void {
+    this.open(AddRelationshipDialog, { citationId: citation.id, people: this.people(citation) });
   }
 
   protected editQuote(cite: CitedConclusionView): void {

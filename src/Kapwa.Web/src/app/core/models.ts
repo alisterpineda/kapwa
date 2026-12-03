@@ -272,3 +272,40 @@ export interface PlaceDetails {
   name: string;
   parentPlaceId: string | null;
 }
+
+/** One person a new fact is about, and the part they play in it. A box left blank is left out. */
+export interface NewFactParticipant {
+  personId: string;
+  role: string;
+  roleAsWritten?: string;
+}
+
+/** A fact written fresh. A box left blank is left out. */
+export interface NewFact {
+  type: string;
+  participants: NewFactParticipant[];
+  value?: string;
+  dateAsWritten?: string;
+  date?: string;
+  placeAsWritten?: string;
+  placeId?: string;
+}
+
+/** A fact the entry cites: a new one, or the ID of one the tree already holds, never both. */
+export interface NewCitedFact {
+  fact?: NewFact;
+  factId?: string;
+  quote?: string;
+  note?: string;
+}
+
+/** A relationship the entry cites. For a parent and child, `fromPersonId` is the parent. */
+export interface NewCitedRelationship {
+  kind: string;
+  fromPersonId: string;
+  toPersonId: string;
+  relationshipType?: string;
+  status?: string;
+  quote?: string;
+  note?: string;
+}

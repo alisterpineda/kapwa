@@ -6,6 +6,8 @@ import {
   EntryNameDetails,
   FactEdit,
   NewCitationRequest,
+  NewCitedFact,
+  NewCitedRelationship,
   NewPerson,
   NewPersonName,
   NewRelative,
@@ -122,6 +124,20 @@ export class EditService {
 
   deleteRelationship(relationshipId: string): Observable<void> {
     return this.http.delete<void>(`/api/relationships/${relationshipId}`);
+  }
+
+  addCitedFact(citationId: string, fact: NewCitedFact): Observable<{ factId: string; citationLinkId: string; created: boolean }> {
+    return this.http.post<{ factId: string; citationLinkId: string; created: boolean }>(`/api/citations/${citationId}/facts`, fact);
+  }
+
+  addCitedRelationship(
+    citationId: string,
+    relationship: NewCitedRelationship,
+  ): Observable<{ relationshipId: string; citationLinkId: string; created: boolean }> {
+    return this.http.post<{ relationshipId: string; citationLinkId: string; created: boolean }>(
+      `/api/citations/${citationId}/relationships`,
+      relationship,
+    );
   }
 
   updateCitationLink(linkId: string, link: { quote: string | null; note: string | null }): Observable<void> {

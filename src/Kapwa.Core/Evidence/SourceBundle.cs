@@ -41,3 +41,8 @@ public sealed record NewEntryFact(
 public sealed record NewEntryFactParticipant(string Name, string Role, string? RoleAsWritten = null);
 
 public sealed record NewEntryRelationship(string Kind, string From, string To, string? RelationshipType = null, string? Status = null, int? Order = null, string? Quote = null, string? Note = null);
+
+// A fact an entry states, written new or already in the tree, with the words that cite it; exactly one of Fact and FactId.
+public sealed record NewCitedFact(NewFact? Fact = null, Guid? FactId = null, string? Quote = null, string? Note = null);
+
+public sealed record NewCitedRelationship(string Kind, Guid FromPersonId, Guid ToPersonId, string? RelationshipType = null, string? Status = null, string? Quote = null, string? Note = null);

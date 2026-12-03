@@ -1,17 +1,14 @@
 import { Component, afterNextRender, inject, viewChild } from '@angular/core';
-import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
-import { HlmInput } from '@spartan-ng/helm/input';
-import { HlmLabel } from '@spartan-ng/helm/label';
-import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { EditService } from '../core/edit.service';
 import { label } from '../core/labels';
 import { FactView } from '../core/models';
 import { maritalStatuses } from '../core/vocabulary';
-import { PlacePicker } from './place-picker';
+import { FactFields, factFieldsForm } from './fact-fields';
 import { SaveState, textOrNull } from './save-state';
 
 export interface FactContext {
@@ -42,38 +39,14 @@ export function factContext(fact: FactView): FactContext {
 /** Edits a fact's value, date and place. Closes with `true` once the server has saved them. */
 @Component({
   selector: 'app-fact-dialog',
-  imports: [PlacePicker, ReactiveFormsModule, HlmAlert, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports, HlmDialogImports],
+  imports: [FactFields, ReactiveFormsModule, HlmAlert, HlmButton, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
       <h2 hlmDialogTitle>Edit {{ label(context.type).toLowerCase() }}</h2>
     </hlm-dialog-header>
     <form class="grid gap-6" novalidate [formGroup]="form" (submit)="save($event)">
-      <div class="grid gap-2">
-        <label hlmLabel for="fact-value">Value</label>
-        @if (context.type === 'marital_status') {
-          <hlm-native-select selectId="fact-value" formControlName="value">
-            @for (status of statuses; track status) {
-              <option hlmNativeSelectOption [value]="status">{{ label(status) }}</option>
-            }
-          </hlm-native-select>
-        } @else {
-          <input hlmInput id="fact-value" type="text" formControlName="value" />
-        }
-      </div>
-      <div class="grid gap-2">
-        <label hlmLabel for="fact-date-as-written">Date as written</label>
-        <input hlmInput id="fact-date-as-written" type="text" formControlName="dateAsWritten" />
-      </div>
-      <div class="grid gap-2">
-        <label hlmLabel for="fact-date">Date</label>
-        <input hlmInput id="fact-date" type="text" formControlName="date" />
-      </div>
-      <div class="grid gap-2">
-        <label hlmLabel for="fact-place-as-written">Place as written</label>
-        <input hlmInput id="fact-place-as-written" type="text" formControlName="placeAsWritten" />
-      </div>
-      <app-place-picker />
+      <app-fact-fields [form]="form" [type]="context.type" />
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
@@ -88,17 +61,10 @@ export class FactDialog {
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<FactContext>();
-  private readonly places = viewChild.required(PlacePicker);
-
   protected readonly label = label;
-  protected readonly statuses = maritalStatuses;
+  private readonly fields = viewChild.required(FactFields);
 
-  protected readonly form = new FormGroup({
-    value: new FormControl('', { nonNullable: true }),
-    dateAsWritten: new FormControl('', { nonNullable: true }),
-    date: new FormControl('', { nonNullable: true }),
-    placeAsWritten: new FormControl('', { nonNullable: true }),
-  });
+  protected readonly form = factFieldsForm();
 
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
@@ -114,7 +80,7 @@ export class FactDialog {
       placeAsWritten: fact.placeAsWritten ?? '',
     });
     // The picker exists once the view is built.
-    afterNextRender(() => this.places().set(fact.place));
+    afterNextRender(() => this.fields().setPlace(fact.place));
   }
 
   protected save(event: Event): void {
@@ -126,7 +92,7 @@ export class FactDialog {
         dateAsWritten: textOrNull(form.dateAsWritten),
         date: textOrNull(form.date),
         placeAsWritten: textOrNull(form.placeAsWritten),
-        placeId: this.places().value(),
+        placeId: this.fields().placeId(),
       }),
       () => this.ref.close(true),
     );

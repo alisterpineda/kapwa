@@ -41,3 +41,8 @@ export const coupleTypes: readonly string[] = ['marriage', 'unknown'];
 export const parentChildStatuses: readonly string[] = ['proven', 'challenged', 'disproven'];
 
 export const folioSides: readonly string[] = ['recto', 'verso'];
+
+/** The relationship types a relationship of this kind can have. */
+export function relationshipTypesFor(kind: string): readonly string[] {
+  return kind === 'parent_child' ? parentChildTypes : coupleTypes;
+}

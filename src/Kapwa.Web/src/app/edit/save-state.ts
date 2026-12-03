@@ -32,3 +32,8 @@ export function textOrNull(text: string | null | undefined): string | null {
   const trimmed = text?.trim() ?? '';
   return trimmed === '' ? null : trimmed;
 }
+
+/** What a text box holds, or undefined when it is blank, so a request leaves the field out. */
+export function blankToUndefined(text: string | null | undefined): string | undefined {
+  return textOrNull(text) ?? undefined;
+}

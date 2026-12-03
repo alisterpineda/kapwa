@@ -520,4 +520,175 @@ describe('CitationPage', () => {
       expect(el.querySelector('.upload-failed')?.textContent).toContain('Only JPEG, PNG and WebP.');
     });
   });
+  describe('adding what the entry states', () => {
+    const dialogs = 'app-add-fact-dialog, app-add-relationship-dialog';
+    const settle = (): Promise<void> => dialogDrawn(dialogs);
+    const linked = () =>
+      citation({
+        names: [
+          entryName('n1', 'Juan Krus', null, named('p1', 'Juan Cruz')),
+          entryName('n2', 'Pedro Echavez', null, named('p2', 'Pedro Echavez')),
+          entryName('n3', 'Maria', null, null),
+        ],
+      });
+
+    afterEach(() => {
+      document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
+    });
+
+    function choose(selector: string, value: string): void {
+      const select = document.body.querySelector<HTMLSelectElement>(selector)!;
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+      TestBed.tick();
+    }
+
+    const save = (dialog: string) => document.body.querySelector<HTMLButtonElement>(`${dialog} button[type="submit"]`)!;
+
+    async function openFactDialog(): Promise<void> {
+      const el = await open(linked());
+      findButton(el, 'Add fact')!.click();
+      await settle();
+    }
+
+    it('writes a new fact about a linked name with the quoted words', async () => {
+      await openFactDialog();
+      choose('#add-fact-type', 'baptism');
+      choose('#add-fact-person', 'p1');
+      (await pendingRequest(http, '/api/persons/p1')).flush(personWith([residenceFact('17 Nov 1914')]));
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.tick();
+      expect(document.body.querySelector('app-add-fact-dialog')!.textContent).not.toContain('Cite a fact already in the tree');
+      typeInto('#fact-date', '14 Oct 1917');
+      typeInto('#add-fact-quote', 'bautizó solemnemente');
+      save('app-add-fact-dialog').click();
+      const post = http.expectOne('/api/citations/cit1/facts');
+      expect(post.request.method).toBe('POST');
+      expect(post.request.body.fact.type).toBe('baptism');
+      expect(post.request.body.fact.participants).toEqual([{ personId: 'p1', role: 'child' }]);
+      expect(post.request.body.fact.date).toBe('14 Oct 1917');
+      expect(post.request.body.quote).toBe('bautizó solemnemente');
+      expect('factId' in post.request.body).toBe(false);
+      post.flush({ factId: 'f9', citationLinkId: 'l9', created: true });
+      (await pendingRequest(http, url)).flush(linked());
+    });
+
+    it('cites a fact the person already has', async () => {
+      await openFactDialog();
+      choose('#add-fact-type', 'birth');
+      choose('#add-fact-person', 'p1');
+      const birth = { ...residenceFact('abt 1891'), id: 'f5', type: 'birth' };
+      (await pendingRequest(http, '/api/persons/p1')).flush(personWith([birth, residenceFact('17 Nov 1914')]));
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.tick();
+      const dialog = document.body.querySelector('app-add-fact-dialog')!;
+      expect(dialog.textContent).toContain('Cite a fact already in the tree');
+      expect(dialog.querySelectorAll('.existing-fact').length).toBe(1);
+      dialog.querySelector<HTMLButtonElement>('.existing-fact')!.click();
+      TestBed.tick();
+      typeInto('#add-fact-quote', 'veintitres años de edad');
+      save('app-add-fact-dialog').click();
+      const post = http.expectOne('/api/citations/cit1/facts');
+      expect(post.request.body).toEqual({ factId: 'f5', quote: 'veintitres años de edad' });
+      post.flush({ factId: 'f5', citationLinkId: 'l9', created: false });
+      (await pendingRequest(http, url)).flush(linked());
+    });
+
+    it('does not cite the last person\'s fact once another person is chosen', async () => {
+      await openFactDialog();
+      choose('#add-fact-type', 'birth');
+      choose('#add-fact-person', 'p1');
+      const birth = { ...residenceFact('abt 1891'), id: 'f5', type: 'birth' };
+      (await pendingRequest(http, '/api/persons/p1')).flush(personWith([birth]));
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.tick();
+      const dialog = document.body.querySelector('app-add-fact-dialog')!;
+      const stale = dialog.querySelector<HTMLButtonElement>('.existing-fact')!;
+      choose('#add-fact-person', 'p2');
+      // The other person's facts are still on their way: the first person's fact is no longer offered.
+      expect(dialog.querySelectorAll('.existing-fact').length).toBe(0);
+      stale.click();
+      (await pendingRequest(http, '/api/persons/p2')).flush(personWith([]));
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.tick();
+      save('app-add-fact-dialog').click();
+      const post = http.expectOne('/api/citations/cit1/facts');
+      expect('factId' in post.request.body).toBe(false);
+      expect(post.request.body.fact.participants).toEqual([{ personId: 'p2', role: 'child' }]);
+      post.flush({ factId: 'f9', citationLinkId: 'l9', created: true });
+      (await pendingRequest(http, url)).flush(linked());
+    });
+
+    it('cites a marriage already in the tree without asking for a second person', async () => {
+      await openFactDialog();
+      choose('#add-fact-type', 'marriage');
+      choose('#add-fact-person', 'p1');
+      const marriage = { ...residenceFact('17 Nov 1914'), id: 'f7', type: 'marriage' };
+      (await pendingRequest(http, '/api/persons/p1')).flush(personWith([marriage]));
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.tick();
+      expect(save('app-add-fact-dialog').disabled).toBe(true);
+      document.body.querySelector<HTMLButtonElement>('app-add-fact-dialog .existing-fact')!.click();
+      TestBed.tick();
+      expect(save('app-add-fact-dialog').disabled).toBe(false);
+      save('app-add-fact-dialog').click();
+      const post = http.expectOne('/api/citations/cit1/facts');
+      expect(post.request.body).toEqual({ factId: 'f7' });
+      post.flush({ factId: 'f7', citationLinkId: 'l9', created: false });
+      (await pendingRequest(http, url)).flush(linked());
+    });
+
+    it('asks for two different people for a marriage', async () => {
+      await openFactDialog();
+      choose('#add-fact-type', 'marriage');
+      choose('#add-fact-person', 'p1');
+      (await pendingRequest(http, '/api/persons/p1')).flush(personWith([]));
+      choose('#add-fact-person-2', 'p1');
+      expect(save('app-add-fact-dialog').disabled).toBe(true);
+      choose('#add-fact-person-2', 'p2');
+      expect(save('app-add-fact-dialog').disabled).toBe(false);
+      save('app-add-fact-dialog').click();
+      const post = http.expectOne('/api/citations/cit1/facts');
+      expect(post.request.body.fact.participants).toEqual([
+        { personId: 'p1', role: 'spouse' },
+        { personId: 'p2', role: 'spouse' },
+      ]);
+      post.flush({ factId: 'f9', citationLinkId: 'l9', created: true });
+      (await pendingRequest(http, url)).flush(linked());
+    });
+
+    it('offers only the entry\'s linked names as a fact\'s people', async () => {
+      await openFactDialog();
+      const options = Array.from(document.body.querySelectorAll<HTMLOptionElement>('#add-fact-person option'))
+        .map((o) => o.value)
+        .filter((v) => v !== '');
+      expect(options).toEqual(['p1', 'p2']);
+    });
+
+    it('writes a parent to child relationship in the direction chosen', async () => {
+      const el = await open(linked());
+      findButton(el, 'Add relationship')!.click();
+      await settle();
+      choose('#add-relationship-kind', 'parent_child');
+      choose('#add-relationship-from', 'p2');
+      choose('#add-relationship-to', 'p1');
+      typeInto('#add-relationship-quote', 'hijo de Pedro');
+      save('app-add-relationship-dialog').click();
+      const post = http.expectOne('/api/citations/cit1/relationships');
+      expect(post.request.method).toBe('POST');
+      expect(post.request.body.kind).toBe('parent_child');
+      expect(post.request.body.fromPersonId).toBe('p2');
+      expect(post.request.body.toPersonId).toBe('p1');
+      expect(post.request.body.quote).toBe('hijo de Pedro');
+      post.flush({ relationshipId: 'r9', citationLinkId: 'l9', created: true });
+      (await pendingRequest(http, url)).flush(linked());
+    });
+
+    it('cannot add a fact while no name is linked', async () => {
+      const el = await open(citation({ names: [entryName('n3', 'Maria', null, null)] }));
+      expect(findButton(el, 'Add fact')!.disabled).toBe(true);
+      expect(findButton(el, 'Add relationship')!.disabled).toBe(true);
+      expect(el.textContent).toContain('Link a name to a person first.');
+    });
+  });
 });

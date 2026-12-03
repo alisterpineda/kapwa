@@ -522,7 +522,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
                     throw new BatchRejectedException("invalid_participants", $"Fact {index} is a marriage, so its two spouses must be different people.");
                 }
 
-                int order = item.Order ?? await NextOrderAsync(people[0], item.Type!, highestOrder, ct);
+                int order = item.Order ?? await NextOrderAsync(db, people[0], item.Type!, highestOrder, ct);
                 highestOrder[(people[0], item.Type!)] = order;
                 plan = new FactPlan(new RecordRef(null, FactRef(index)), true, FactDetails.Of(item))
                 {
@@ -608,7 +608,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
                 .Where(r => r.Kind == item.Kind && SamePair(item.Kind, r.From, r.To, from, to))
                 .Select(r => (RecordRef?)r.Target)
                 .FirstOrDefault();
-            target ??= await ExistingRelationshipAsync(item.Kind, from, to, ct);
+            target ??= await ExistingRelationshipAsync(db, item.Kind, from, to, ct);
             bool created = target is null;
             if (created)
             {
@@ -763,7 +763,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     }
 
     // One more than the highest order among the live facts of the type the person takes part in, counting the bundle's own; 0 when there are none.
-    private async Task<int> NextOrderAsync(RecordRef person, string type, Dictionary<(RecordRef Person, string Type), int> inBundle, CancellationToken ct)
+    internal static async Task<int> NextOrderAsync(KapwaDbContext db, RecordRef person, string type, Dictionary<(RecordRef Person, string Type), int> inBundle, CancellationToken ct)
     {
         int? highest = inBundle.TryGetValue((person, type), out int seen) ? seen : null;
         if (person.Id is { } personId)
@@ -788,7 +788,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 
     // The live relationship of the kind between the two people: a couple in either direction; the lowest order, then the earliest ID.
     // The query states the rule of SamePair in a form the database can run; the two change together.
-    private async Task<RecordRef?> ExistingRelationshipAsync(string kind, RecordRef from, RecordRef to, CancellationToken ct)
+    internal static async Task<RecordRef?> ExistingRelationshipAsync(KapwaDbContext db, string kind, RecordRef from, RecordRef to, CancellationToken ct)
     {
         if (from.Id is not { } fromId || to.Id is not { } toId)
         {

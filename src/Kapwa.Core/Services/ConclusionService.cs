@@ -35,7 +35,6 @@ public class ConclusionService(BatchExecutor executor)
         }
 
         List<BatchOperation> operations = [];
-        RecordRef main = new(null, MainRef);
         switch (conclusion.Kind)
         {
             case PersonKind:
@@ -44,13 +43,7 @@ public class ConclusionService(BatchExecutor executor)
             case FactKind:
                 NewFact fact = conclusion.Fact!;
                 CheckParticipants(fact);
-                operations.Add(new CreateFactOperation(MainRef, fact.Type, fact.Value, fact.DateAsWritten, fact.PlaceAsWritten, fact.Date, fact.PlaceId is { } placeId ? new RecordRef(placeId, null) : null, fact.Order ?? 0));
-                foreach (NewFactParticipant participant in fact.Participants)
-                {
-                    operations.Add(new CreateFactParticipantOperation(
-                        null, main, new RecordRef(participant.PersonId, null), participant.Role, participant.RoleAsWritten));
-                }
-
+                operations.AddRange(FactOperations(fact, MainRef, fact.Order ?? 0));
                 break;
             case PlaceKind:
                 NewPlace place = conclusion.Place!;
@@ -133,9 +126,22 @@ public class ConclusionService(BatchExecutor executor)
         return TextNormalizer.Normalize(surnames.Length == 0 || givens.Length == 0 ? surnames + givens : $"{surnames}, {givens}");
     }
 
-    private static void CheckParticipants(NewFact fact)
+    internal static void CheckParticipants(NewFact fact)
     {
         ParticipantRules.RequireList(fact.Participants, "A fact");
         ParticipantRules.RequireParticipants(fact.Participants, p => p.Role, p => p.PersonId, fact.Type, "A fact");
+    }
+
+    // The operations that create a fact under the given reference at the given order, then its participants.
+    internal static IEnumerable<BatchOperation> FactOperations(NewFact fact, string factRef, int order)
+    {
+        yield return new CreateFactOperation(
+            factRef, fact.Type, fact.Value, fact.DateAsWritten, fact.PlaceAsWritten, fact.Date,
+            fact.PlaceId is { } placeId ? new RecordRef(placeId, null) : null, order);
+        foreach (NewFactParticipant participant in fact.Participants)
+        {
+            yield return new CreateFactParticipantOperation(
+                null, new RecordRef(null, factRef), new RecordRef(participant.PersonId, null), participant.Role, participant.RoleAsWritten);
+        }
     }
 }

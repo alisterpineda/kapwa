@@ -9,7 +9,7 @@ import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { EditService } from '../core/edit.service';
 import { label } from '../core/labels';
 import { RelationshipView } from '../core/models';
-import { coupleTypes, parentChildStatuses, parentChildTypes } from '../core/vocabulary';
+import { parentChildStatuses, relationshipTypesFor } from '../core/vocabulary';
 import { SaveState } from './save-state';
 
 export interface RelationshipContext {
@@ -74,7 +74,7 @@ export class RelationshipDialog {
 
   protected readonly label = label;
   protected readonly parentChild = this.context.kind === 'parent_child';
-  protected readonly types = this.parentChild ? parentChildTypes : coupleTypes;
+  protected readonly types = relationshipTypesFor(this.context.kind);
   protected readonly statuses = parentChildStatuses;
 
   protected readonly form = new FormGroup({

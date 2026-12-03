@@ -18,6 +18,8 @@ public static class CitationEndpoints
         app.MapPut("/api/citations/{citationId:guid}", UpdateAsync).RequireWebWrite();
         app.MapPut("/api/sources/{sourceId:guid}", UpdateSourceAsync).RequireWebWrite();
         app.MapPost("/api/citations/{citationId:guid}/names", AddNameAsync).RequireWebWrite();
+        app.MapPost("/api/citations/{citationId:guid}/facts", AddFactAsync).RequireWebWrite();
+        app.MapPost("/api/citations/{citationId:guid}/relationships", AddRelationshipAsync).RequireWebWrite();
         app.MapPut("/api/entry-names/{entryNameId:guid}", UpdateNameAsync).RequireWebWrite();
         app.MapDelete("/api/entry-names/{entryNameId:guid}", DeleteNameAsync).RequireWebWrite();
         app.MapPut("/api/entry-names/{entryNameId:guid}/person", LinkNameAsync).RequireWebWrite();
@@ -66,6 +68,20 @@ public static class CitationEndpoints
             PersonChoice? person = name.PersonId is null && name.Person is null ? null : name;
             AddedEntryName added = await edits.AddNameAsync(ActorClaims.ToWebActor(user), citationId, name.NameAsWritten, name.Description, person, ct);
             return Results.Ok(new { id = added.Id, personId = added.PersonId });
+        });
+
+    private static Task<IResult> AddFactAsync(ClaimsPrincipal user, EntryEditService edits, Guid citationId, NewCitedFact fact, CancellationToken ct) =>
+        RestResults.WriteAsync(async () =>
+        {
+            AddedCitedConclusion added = await edits.AddFactAsync(ActorClaims.ToWebActor(user), citationId, fact, ct);
+            return Results.Ok(new { factId = added.TargetId, citationLinkId = added.CitationLinkId, created = added.Created });
+        });
+
+    private static Task<IResult> AddRelationshipAsync(ClaimsPrincipal user, EntryEditService edits, Guid citationId, NewCitedRelationship relationship, CancellationToken ct) =>
+        RestResults.WriteAsync(async () =>
+        {
+            AddedCitedConclusion added = await edits.AddRelationshipAsync(ActorClaims.ToWebActor(user), citationId, relationship, ct);
+            return Results.Ok(new { relationshipId = added.TargetId, citationLinkId = added.CitationLinkId, created = added.Created });
         });
 
     private static Task<IResult> UpdateNameAsync(ClaimsPrincipal user, EntryEditService edits, Guid entryNameId, NameDetails name, CancellationToken ct) =>

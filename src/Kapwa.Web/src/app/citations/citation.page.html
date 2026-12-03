@@ -134,6 +134,15 @@
                   </li>
                 }
               </ul>
+              <p class="mt-2 flex flex-wrap items-center gap-2">
+                <button hlmBtn type="button" variant="outline" size="sm" [disabled]="people(citation).length === 0" (click)="addFact(citation)">Add fact</button>
+                <button hlmBtn type="button" variant="outline" size="sm" [disabled]="people(citation).length === 0" (click)="addRelationship(citation)">
+                  Add relationship
+                </button>
+                @if (people(citation).length === 0) {
+                  <span class="text-sm text-muted-foreground">Link a name to a person first.</span>
+                }
+              </p>
             </div>
           </section>
         </div>

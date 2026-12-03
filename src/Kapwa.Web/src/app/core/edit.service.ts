@@ -16,6 +16,7 @@ import {
   PlaceDetails,
   SavedEntry,
   SourceDetails,
+  UnsupportedChoice,
 } from './models';
 import { serverMessage } from './server-message';
 
@@ -48,6 +49,16 @@ export class EditService {
   /** Saves a new entry whole: its source, locators, names, facts and relationships, in one request. */
   saveNewEntry(entry: EntrySaveRequest): Observable<SavedEntry> {
     return this.http.post<SavedEntry>('/api/entries', entry);
+  }
+
+  /** Saves the changes to a stored entry whole, in one request. */
+  saveEntry(citationId: string, entry: EntrySaveRequest): Observable<void> {
+    return this.http.put<void>(`/api/entries/${citationId}`, entry);
+  }
+
+  /** Deletes a stored entry whole; its facts and relationships it alone supports stay uncited or go too. */
+  deleteEntry(citationId: string, conclusions: UnsupportedChoice): Observable<void> {
+    return this.http.delete<void>(`/api/entries/${citationId}`, { params: { conclusions } });
   }
 
   /** Sends the image itself as the request body, with its own type, and the caption in the query string. */

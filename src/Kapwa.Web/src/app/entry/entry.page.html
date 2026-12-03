@@ -1,11 +1,29 @@
+@switch (state().status) {
+  @case ('missing') {
+    <p>No such entry.</p>
+  }
+  @case ('failed') {
+    <app-load-failed />
+  }
+  @case ('ready') {
 <form novalidate (submit)="save($event)">
   <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-    <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-      <h1 class="text-2xl font-semibold">New entry</h1>
-      <p class="text-muted-foreground text-sm" data-counts>
-        {{ counts().names }} names · {{ counts().facts }} facts · {{ counts().relationships }} relationships
-      </p>
-    </div>
+    @if (existing()) {
+      <div class="space-y-1">
+        <h1 class="text-2xl font-semibold">{{ heading() }}</h1>
+        @if (heading() !== loaded().source.title) {
+          <p class="text-muted-foreground" data-source-title>{{ loaded().source.title }}</p>
+        }
+        <p><button hlmBtn type="button" variant="outline" size="sm" (click)="editSource()">Edit source</button></p>
+      </div>
+    } @else {
+      <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <h1 class="text-2xl font-semibold">New entry</h1>
+        <p class="text-muted-foreground text-sm" data-counts>
+          {{ counts().names }} names · {{ counts().facts }} facts · {{ counts().relationships }} relationships
+        </p>
+      </div>
+    }
     <div class="flex flex-wrap items-center gap-3">
       @if (message(); as text) {
         <span class="text-destructive text-sm" role="alert">{{ text }}</span>
@@ -16,20 +34,34 @@
           <a class="underline" [routerLink]="['/citations', saved.citationId]">Open it</a>
         </span>
       }
-      <a hlmBtn variant="outline" routerLink="/">Cancel</a>
-      <button hlmBtn type="submit" [disabled]="saving()">Save entry</button>
+      @if (existing()) {
+        <button hlmBtn variant="outline" type="button" [disabled]="!changed() || saving()" (click)="discard()">Discard changes</button>
+        <button hlmBtn type="submit" [disabled]="!changed() || saving()">Save changes</button>
+      } @else {
+        <a hlmBtn variant="outline" routerLink="/">Cancel</a>
+        <button hlmBtn type="submit" [disabled]="saving()">Save entry</button>
+      }
     </div>
   </div>
+  @if (imageFailed()) {
+    <p class="text-destructive mb-4 text-sm" role="alert" data-image-failed>
+      The entry was saved, but its image was not. Add it again in the image panel.
+    </p>
+  }
 
   <div class="grid gap-6 lg:grid-cols-2">
     <div class="lg:sticky lg:top-4 lg:self-start">
-      <app-image-panel (chosen)="holdImage($event)" />
+      <app-image-panel [holds]="!existing()" [media]="media()" [busy]="uploading()" (chosen)="imageChosen($event)" />
+      @if (uploadMessage(); as text) {
+        <p class="text-destructive mt-2 text-sm" role="alert">{{ text }}</p>
+      }
     </div>
 
     <div class="grid gap-6">
       <section class="grid gap-4" aria-labelledby="where-heading">
         <h2 id="where-heading" class="text-lg font-semibold">Where it is</h2>
 
+        @if (!existing()) {
         <div class="grid gap-2">
           <app-typeahead
             kind="source"
@@ -48,6 +80,7 @@
             <p class="text-destructive text-sm" role="alert">{{ text }}</p>
           }
         </div>
+        }
 
         <div class="grid gap-4 sm:grid-cols-2">
           <div class="grid gap-2">
@@ -99,10 +132,19 @@
               <label hlmLabel for="entry-access-date">Access date</label>
               <input hlmInput id="entry-access-date" type="date" [value]="form().locator.accessDate" (input)="setLocator('accessDate', $event)" />
             </div>
-            <div class="grid gap-2">
-              <label hlmLabel for="entry-record-id">FamilySearch record ID</label>
-              <input hlmInput id="entry-record-id" type="text" [value]="form().locator.recordId" (input)="setLocator('recordId', $event)" />
-            </div>
+            @if (existing()) {
+              @if (form().locator.recordId) {
+                <div class="grid gap-2">
+                  <span class="text-sm font-medium">FamilySearch record ID</span>
+                  <span class="text-sm" data-record-id>{{ form().locator.recordId }}</span>
+                </div>
+              }
+            } @else {
+              <div class="grid gap-2">
+                <label hlmLabel for="entry-record-id">FamilySearch record ID</label>
+                <input hlmInput id="entry-record-id" type="text" [value]="form().locator.recordId" (input)="setLocator('recordId', $event)" />
+              </div>
+            }
           </div>
           <div class="grid gap-2">
             <label hlmLabel for="entry-notes">Notes</label>
@@ -130,7 +172,16 @@
 
       <section class="grid gap-4" aria-labelledby="facts-heading">
         <h2 id="facts-heading" class="text-lg font-semibold">What it says</h2>
-        <app-fact-lines [facts]="form().facts" [names]="form().names" [shown]="shownProblems()" (changed)="setFacts($event)" />
+        @for (current of [round()]; track current) {
+          <app-fact-lines
+            [facts]="form().facts"
+            [loaded]="loaded().facts"
+            [names]="form().names"
+            [shown]="shownProblems()"
+            (changed)="setFacts($event)"
+            (removal)="changeRemoval($event)"
+          />
+        }
       </section>
 
       <section class="grid gap-4" aria-labelledby="relationships-heading">
@@ -140,15 +191,26 @@
           [couples]="form().couples"
           [names]="form().names"
           [shown]="shownProblems()"
+          [stored]="form().storedRelationships"
+          (storedChanged)="setStored($event)"
+          (removal)="changeRemoval($event)"
+          (relationshipEdited)="relationshipEdited()"
           (familiesChanged)="setFamilies($event)"
           (couplesChanged)="setCouples($event)"
         />
       </section>
 
       <div class="flex flex-wrap items-center justify-end gap-3">
-        <button hlmBtn variant="outline" type="button" [disabled]="saving()" (click)="save($event, true)">Save and start the next entry</button>
-        <button hlmBtn type="submit" [disabled]="saving()">Save entry</button>
+        @if (existing()) {
+          <button hlmBtn variant="outline" type="button" (click)="deleteEntry()">Delete entry</button>
+          <button hlmBtn type="submit" [disabled]="!changed() || saving()">Save changes</button>
+        } @else {
+          <button hlmBtn variant="outline" type="button" [disabled]="saving()" (click)="save($event, true)">Save and start the next entry</button>
+          <button hlmBtn type="submit" [disabled]="saving()">Save entry</button>
+        }
       </div>
     </div>
   </div>
 </form>
+  }
+}

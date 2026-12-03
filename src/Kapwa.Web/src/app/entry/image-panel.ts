@@ -1,6 +1,7 @@
-import { Component, OnDestroy, output, signal } from '@angular/core';
+import { Component, OnDestroy, input, output, signal } from '@angular/core';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { ImageViewer } from '../citations/image-viewer';
+import { MediaView } from '../core/models';
 
 const accepted = ['image/jpeg', 'image/png', 'image/webp'];
 
@@ -17,14 +18,16 @@ const accepted = ['image/jpeg', 'image/png', 'image/webp'];
     <div data-drop-area (dragover)="$event.preventDefault()" (drop)="onDrop($event)">
       @if (previewUrl(); as url) {
         <app-image-viewer [localUrl]="url" />
+      } @else if (media().length > 0) {
+        <app-image-viewer [media]="media()" />
       } @else {
         <div class="flex h-[40vh] flex-col items-center justify-center gap-3 border border-dashed border-border bg-muted p-6 text-center">
           <p class="text-muted-foreground text-sm">Drop an image here, or paste one from the clipboard.</p>
         </div>
       }
       <div class="mt-2 flex items-center gap-3">
-        <button hlmBtn variant="outline" size="sm" type="button" (click)="picker.click()">
-          {{ previewUrl() ? 'Choose a different image' : 'Choose an image' }}
+        <button hlmBtn variant="outline" size="sm" type="button" [disabled]="busy()" (click)="picker.click()">
+          {{ previewUrl() ? 'Choose a different image' : media().length > 0 ? 'Add an image' : 'Choose an image' }}
         </button>
         <input
           #picker
@@ -42,6 +45,12 @@ const accepted = ['image/jpeg', 'image/png', 'image/webp'];
   `,
 })
 export class ImagePanel implements OnDestroy {
+  /** The images a stored entry already has. */
+  readonly media = input<MediaView[]>([]);
+  /** Whether a chosen image is held and previewed, as on a new entry; else it is only reported, as the page sends it at once. */
+  readonly holds = input(true);
+  /** Whether the page is sending an image, so no other is taken meanwhile. */
+  readonly busy = input(false);
   /** The image the user chose, dropped or pasted. */
   readonly chosen = output<File>();
 
@@ -78,7 +87,7 @@ export class ImagePanel implements OnDestroy {
   }
 
   private take(file: File | null): void {
-    if (!file) {
+    if (!file || this.busy()) {
       return;
     }
     if (!accepted.includes(file.type)) {
@@ -87,7 +96,9 @@ export class ImagePanel implements OnDestroy {
     }
     this.forget();
     this.message.set(null);
-    this.previewUrl.set(URL.createObjectURL(file));
+    if (this.holds()) {
+      this.previewUrl.set(URL.createObjectURL(file));
+    }
     this.chosen.emit(file);
   }
 

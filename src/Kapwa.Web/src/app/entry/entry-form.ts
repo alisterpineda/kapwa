@@ -1,5 +1,17 @@
 import { readableDate } from '../core/dates';
-import { EntrySaveFact, EntrySaveName, EntrySaveRelationship, EntrySaveRequest, NewCitationFields, NewSource } from '../core/models';
+import {
+  CitationView,
+  CitedConclusionView,
+  EntrySaveFact,
+  EntrySaveName,
+  EntrySaveRelationship,
+  EntrySaveRemovals,
+  EntrySaveRequest,
+  NewCitationFields,
+  NewSource,
+  UnsupportedChoice,
+} from '../core/models';
+import { unnamedPersonName } from '../core/labels';
 import { factBoxes, factPeople, maritalStatuses, roleFor } from '../core/vocabulary';
 import { textOrNull } from '../edit/save-state';
 
@@ -43,6 +55,8 @@ export interface NameMatch {
 export interface NameRow {
   /** Tells the row apart from the others while rows come and go. */
   key: number;
+  /** The ID of the stored name the row stands for, or null for a row written in this form. */
+  id: string | null;
   nameAsWritten: string;
   description: string;
   /** Whether the row is a name only, linked to a person in the tree, or makes a new person when saved. */
@@ -56,10 +70,12 @@ export interface NameRow {
   match: NameMatch | null;
   /** The name for which the user answered that it is not the person found. */
   declined: string | null;
+  /** Whether the user removed a stored row, which goes when the entry is saved. */
+  removed: boolean;
 }
 
 export function emptyName(key: number): NameRow {
-  return { key, nameAsWritten: '', description: '', link: 'none', personId: null, personName: '', sex: 'unknown', match: null, declined: null };
+  return { key, id: null, nameAsWritten: '', description: '', link: 'none', personId: null, personName: '', sex: 'unknown', match: null, declined: null, removed: false };
 }
 
 /** The key for the next row or line of a list: one above the highest in use. */
@@ -68,7 +84,7 @@ export function nextKey(items: readonly { key: number }[]): number {
 }
 
 function isEmptyName(row: NameRow): boolean {
-  return row.nameAsWritten.trim() === '' && row.description.trim() === '' && row.link === 'none';
+  return row.id === null && row.nameAsWritten.trim() === '' && row.description.trim() === '' && row.link === 'none';
 }
 
 /** The rows with an empty one after them, so there is always a row to type the next name in. */
@@ -79,6 +95,12 @@ export function withTrailingEmptyName(rows: NameRow[]): NameRow[] {
   }
   return [...rows, emptyName(nextKey(rows))];
 }
+
+/**
+ * What the user did to a stored line: nothing, removed it and is being asked what becomes of the fact or relationships
+ * only this entry supports, or removed it and chose to keep those uncited or to remove them too.
+ */
+export type Removal = null | 'asking' | UnsupportedChoice;
 
 /** A fact the entry states, as typed. */
 export interface FactLine {
@@ -97,6 +119,18 @@ export interface FactLine {
   quote: string;
   /** The ID of a fact the person already has, when the line cites it instead of stating a new one. */
   existingFactId: string | null;
+  /** The ID of the citation link the line stands for, or null for a line written in this form. */
+  citationLinkId: string | null;
+  /** What a stored line cites when that has since been deleted: a line that can only be removed. */
+  deleted: 'fact' | 'relationship' | null;
+  /** The names of the people a stored line is about, for showing; a stored line's people are fixed. */
+  personNames: string[];
+  /** The ID of the fact the stored line cites, or null for a line written in this form. */
+  targetId: string | null;
+  /** How many entries cite the fact the stored line cites, this one included. */
+  citedByCount: number;
+  /** Whether the user removed a stored line, and what becomes of the fact it cites. */
+  removal: Removal;
 }
 
 /** A new line for a fact of this type, about no one yet. */
@@ -113,7 +147,24 @@ export function emptyFact(key: number, type: string): FactLine {
     placeName: '',
     quote: '',
     existingFactId: null,
+    citationLinkId: null,
+    deleted: null,
+    personNames: [],
+    targetId: null,
+    citedByCount: 0,
+    removal: null,
   };
+}
+
+/** Whether the line is one the entry stores, as opposed to one written in this form. */
+export function isStored(line: FactLine): boolean {
+  return line.citationLinkId !== null;
+}
+
+/** Whether a stored line differs from the one loaded with the same link, which is how a line comes to be marked changed. */
+export function factChanged(line: FactLine, loaded: readonly FactLine[]): boolean {
+  const before = loaded.find((l) => l.citationLinkId === line.citationLinkId);
+  return before === undefined || JSON.stringify(before) !== JSON.stringify(line);
 }
 
 /** The name rows a fact can be about: those linked to a person or marked as a new one, and written. */
@@ -135,7 +186,7 @@ export function linkedPersonId(rows: NameRow[], key: number): string | null {
 /** The ref each written name row is saved under, by the row's key. */
 export function nameRefs(rows: NameRow[]): Map<number, string> {
   const refs = new Map<number, string>();
-  for (const row of rows.filter((r) => r.nameAsWritten.trim() !== '')) {
+  for (const row of rows.filter((r) => !r.removed && (r.nameAsWritten.trim() !== '' || r.id !== null))) {
     refs.set(row.key, `n${refs.size}`);
   }
   return refs;
@@ -209,11 +260,57 @@ export function withNames(form: EntryForm, names: NameRow[]): EntryForm {
   return { ...form, names, facts };
 }
 
-/** What the user removes from a stored entry when saving it. */
-export interface FormRemovals {
-  nameIds: string[];
-  citationLinkIds: string[];
-  citationLinkIdsWithConclusion: string[];
+/** A person a stored relationship joins, as the read names them. */
+export interface StoredPerson {
+  personId: string;
+  name: string;
+}
+
+/** A relationship the stored entry cites, one per citation link. */
+export interface StoredRelationship {
+  citationLinkId: string;
+  relationshipId: string;
+  /** `parent_child` or `couple`. */
+  kind: string;
+  /** The parent of a parent-child relationship, or the first of a couple. */
+  from: StoredPerson;
+  /** The child of a parent-child relationship, or the second of a couple. */
+  to: StoredPerson;
+  relationshipType: string;
+  status: string | null;
+  quote: string;
+  /** How many entries cite the relationship, this one included. */
+  citedByCount: number;
+  removal: Removal;
+}
+
+/** The stored parent-child relationships of one child and type, shown as one line of up to two parents. */
+export interface StoredFamilyLine {
+  key: string;
+  child: StoredPerson;
+  type: string;
+  parents: StoredRelationship[];
+}
+
+/** The stored parent-child relationships grouped by child and type; a third parent starts another line. */
+export function storedFamilyLines(relationships: readonly StoredRelationship[]): StoredFamilyLine[] {
+  const lines: StoredFamilyLine[] = [];
+  for (const relationship of relationships.filter((r) => r.kind === 'parent_child')) {
+    const line = lines.find(
+      (l) => l.child.personId === relationship.to.personId && l.type === relationship.relationshipType && l.parents.length < 2,
+    );
+    if (line) {
+      line.parents.push(relationship);
+    } else {
+      lines.push({ key: relationship.citationLinkId, child: relationship.to, type: relationship.relationshipType, parents: [relationship] });
+    }
+  }
+  return lines;
+}
+
+/** The stored couple relationships, one line each. */
+export function storedCoupleLines(relationships: readonly StoredRelationship[]): StoredRelationship[] {
+  return relationships.filter((r) => r.kind === 'couple');
 }
 
 /** Everything the entry screen holds, as one plain object that is replaced on each change. */
@@ -224,7 +321,8 @@ export interface EntryForm {
   facts: FactLine[];
   families: FamilyLine[];
   couples: CoupleLine[];
-  removals: FormRemovals;
+  /** The relationships the stored entry cites. */
+  storedRelationships: StoredRelationship[];
 }
 
 export function emptyForm(): EntryForm {
@@ -246,7 +344,7 @@ export function emptyForm(): EntryForm {
     facts: [],
     families: [],
     couples: [],
-    removals: { nameIds: [], citationLinkIds: [], citationLinkIdsWithConclusion: [] },
+    storedRelationships: [],
   };
 }
 
@@ -282,6 +380,7 @@ export const dateFormsMessage = 'Use a date like 1917-10-14, 1917-10, 1917, 14 O
 export const noFamilyMessage = 'Choose the child and at least one parent.';
 export const noCoupleMessage = 'Choose both people.';
 export const samePersonTwiceMessage = 'A person cannot be on one line twice.';
+export const nameInUseMessage = 'A fact or relationship below still uses this name.';
 export const noLocatorMessage = 'Give a FamilySearch record ID, or all of film, image number and entry number.';
 
 export function problems(form: EntryForm): Problems {
@@ -296,22 +395,31 @@ export function problems(form: EntryForm): Problems {
     found['locator'] = noLocatorMessage;
   }
   for (const row of form.names) {
-    if (row.nameAsWritten.trim() === '' && (row.description.trim() !== '' || row.link !== 'none')) {
+    if (row.removed) {
+      continue;
+    }
+    if (row.id === null && row.nameAsWritten.trim() === '' && (row.description.trim() !== '' || row.link !== 'none')) {
       found[nameKey(row)] = nameNeededMessage;
     } else if (row.link === 'none' && row.match !== null && row.match.count === 1) {
       found[nameKey(row)] = nameUnansweredMessage;
     }
   }
   for (const line of form.facts) {
-    const people = peopleOf(line, form.names);
-    if (factPeople(line.type) === 'pair') {
-      if (people.length !== 2 || people[0] === people[1]) {
-        found[factKey(line)] = marriagePeopleMessage;
-      }
-    } else if (people.length === 0) {
-      found[factKey(line)] = noWhoMessage;
+    if (line.deleted !== null || line.removal !== null) {
+      continue;
     }
-    if (line.existingFactId === null && factBoxes(line.type).includes('date') && textOrNull(line.date) !== null && readableDate(line.date.trim()) === null) {
+    if (!isStored(line)) {
+      const people = peopleOf(line, form.names);
+      if (factPeople(line.type) === 'pair') {
+        if (people.length !== 2 || people[0] === people[1]) {
+          found[factKey(line)] = marriagePeopleMessage;
+        }
+      } else if (people.length === 0) {
+        found[factKey(line)] = noWhoMessage;
+      }
+    }
+    const usesDate = isStored(line) || factBoxes(line.type).includes('date');
+    if (line.existingFactId === null && usesDate && textOrNull(line.date) !== null && readableDate(line.date.trim()) === null) {
       found[factDateKey(line)] = dateFormsMessage;
     }
   }
@@ -332,7 +440,28 @@ export function problems(form: EntryForm): Problems {
       found[coupleKey(line)] = samePersonTwiceMessage;
     }
   }
+  for (const row of form.names) {
+    if (row.removed && newLinesName(form).has(row.key)) {
+      found[nameKey(row)] = nameInUseMessage;
+    }
+  }
   return found;
+}
+
+/** The keys of the name rows the lines written in this form are about. */
+function newLinesName(form: EntryForm): Set<number> {
+  const keys = new Set<number>();
+  for (const line of form.facts.filter((l) => !isStored(l))) {
+    peopleOf(line, form.names).forEach((key) => keys.add(key));
+  }
+  for (const line of form.families) {
+    keys.add(familyChild(line, form.names));
+    familyParents(line, form.names).forEach((key) => keys.add(key));
+  }
+  for (const line of form.couples) {
+    couplePeople(line, form.names).forEach((key) => keys.add(key));
+  }
+  return keys;
 }
 
 /** The key under which `problems` reports a family line. */
@@ -373,7 +502,11 @@ function saveNames(rows: NameRow[], refs: Map<number, string>): EntrySaveName[] 
   return rows
     .filter((row) => refs.has(row.key))
     .map((row) => {
-      const name: EntrySaveName = { ref: refs.get(row.key) ?? '', nameAsWritten: row.nameAsWritten.trim() };
+      const text = row.nameAsWritten.trim();
+      const name: EntrySaveName = { ref: refs.get(row.key) ?? '', nameAsWritten: text === '' ? null : text };
+      if (row.id !== null) {
+        name.id = row.id;
+      }
       const description = textOrNull(row.description);
       if (description !== null) {
         name.description = description;
@@ -381,15 +514,39 @@ function saveNames(rows: NameRow[], refs: Map<number, string>): EntrySaveName[] 
       if (row.link === 'person' && row.personId) {
         name.personId = row.personId;
       } else if (row.link === 'new') {
-        name.person = { nameAsWritten: name.nameAsWritten ?? '', sex: row.sex };
+        name.person = { nameAsWritten: text, sex: row.sex };
       }
       return name;
     });
 }
 
-function saveFacts(form: EntryForm, refs: Map<number, string>): EntrySaveFact[] {
+/** What a request says of a stored fact line: all five fact fields, so the ones the user cleared are cleared. */
+function saveStoredFact(line: FactLine): EntrySaveFact {
+  const fact: EntrySaveFact = { citationLinkId: line.citationLinkId ?? '' };
+  for (const key of ['value', 'dateAsWritten', 'date', 'placeAsWritten'] as const) {
+    const text = textOrNull(line[key]);
+    if (text !== null) {
+      fact[key] = text;
+    }
+  }
+  if (line.placeId) {
+    fact.placeId = line.placeId;
+  }
+  return withQuote(fact, line.quote);
+}
+
+function saveFacts(form: EntryForm, refs: Map<number, string>, loaded: EntryForm | null): EntrySaveFact[] {
   const facts: EntrySaveFact[] = [];
   for (const line of form.facts) {
+    if (line.deleted !== null || line.removal !== null) {
+      continue;
+    }
+    if (isStored(line)) {
+      if (loaded !== null && factChanged(line, loaded.facts)) {
+        facts.push(saveStoredFact(line));
+      }
+      continue;
+    }
     const role = roleFor(line.type);
     const groups = factPeople(line.type) === 'pair' ? [peopleOf(line, form.names)] : peopleOf(line, form.names).map((key) => [key]);
     for (const group of groups) {
@@ -421,8 +578,14 @@ function saveFacts(form: EntryForm, refs: Map<number, string>): EntrySaveFact[] 
   return facts;
 }
 
-function saveRelationships(form: EntryForm, refs: Map<number, string>): EntrySaveRelationship[] {
+function saveRelationships(form: EntryForm, refs: Map<number, string>, loaded: EntryForm | null): EntrySaveRelationship[] {
   const relationships: EntrySaveRelationship[] = [];
+  for (const stored of form.storedRelationships) {
+    const before = loaded?.storedRelationships.find((r) => r.citationLinkId === stored.citationLinkId);
+    if (stored.removal === null && before !== undefined && before.quote !== stored.quote) {
+      relationships.push(withQuote<EntrySaveRelationship>({ citationLinkId: stored.citationLinkId }, stored.quote));
+    }
+  }
   for (const line of form.families) {
     const child = familyChild(line, form.names);
     for (const parent of familyParents(line, form.names)) {
@@ -449,7 +612,7 @@ function newSource(source: SourceChoice): NewSource {
   return { title: source.title.trim(), ...(repositoryName ? { repositoryName } : {}), ...(notes ? { notes } : {}) };
 }
 
-function citationFields(locator: LocatorForm): NewCitationFields {
+function citationFields(locator: LocatorForm, stored: boolean): NewCitationFields {
   const fields: NewCitationFields = {};
   const set = <K extends Exclude<keyof NewCitationFields, 'externalId'>>(key: K, text: string): void => {
     const value = textOrNull(text);
@@ -467,21 +630,252 @@ function citationFields(locator: LocatorForm): NewCitationFields {
   set('accessDate', locator.accessDate);
   set('notes', locator.notes);
   const recordId = textOrNull(locator.recordId);
-  if (recordId !== null) {
+  if (recordId !== null && !stored) {
     fields.externalId = { system: externalIdSystem, value: recordId };
   }
   return fields;
 }
 
-/** The request that saves a new entry. Call it only when `problems` finds none. */
-export function toSaveRequest(form: EntryForm): EntrySaveRequest {
+/** A citation link of a stored line, with the fact or relationship it cites and what the user did to it. */
+interface StoredCite {
+  linkId: string;
+  kind: 'fact' | 'relationship';
+  targetId: string;
+  count: number;
+  removal: Removal;
+}
+
+/** Every citation link the form holds: stored lines, and lines written here that cite a fact already in the tree. */
+function storedCites(form: EntryForm): StoredCite[] {
+  const cites: StoredCite[] = [];
+  for (const line of form.facts) {
+    if (line.citationLinkId !== null && line.targetId !== null) {
+      cites.push({ linkId: line.citationLinkId, kind: line.deleted === 'relationship' ? 'relationship' : 'fact', targetId: line.targetId, count: line.citedByCount, removal: line.removal });
+    } else if (line.existingFactId !== null) {
+      cites.push({ linkId: '', kind: 'fact', targetId: line.existingFactId, count: 0, removal: null });
+    }
+  }
+  for (const r of form.storedRelationships) {
+    cites.push({ linkId: r.citationLinkId, kind: 'relationship', targetId: r.relationshipId, count: r.citedByCount, removal: r.removal });
+  }
+  return cites;
+}
+
+/** Whether this entry's only citation of what the link cites is the one the user is removing, so the fact or relationship loses all its evidence. */
+function onlyEvidence(form: EntryForm, linkId: string): boolean {
+  const cites = storedCites(form);
+  const cite = cites.find((c) => c.linkId === linkId);
+  return (
+    cite !== undefined &&
+    cite.count === 1 &&
+    cites.every((c) => c.linkId === linkId || c.kind !== cite.kind || c.targetId !== cite.targetId || c.removal !== null)
+  );
+}
+
+/** What the user does to the stored lines with these citation links. */
+export interface RemovalChange {
+  linkIds: string[];
+  /** `mark` marks them for removal, `keep` and `remove` answer the question that raised, and `undo` brings them back. */
+  action: 'mark' | 'undo' | UnsupportedChoice;
+}
+
+/** The form after the change to its stored lines. */
+export function withRemoval(form: EntryForm, change: RemovalChange): EntryForm {
+  let next = form;
+  for (const linkId of change.linkIds) {
+    const removal = (current: Removal): Removal => {
+      switch (change.action) {
+        case 'mark':
+          return onlyEvidence(next, linkId) ? 'asking' : 'keep';
+        case 'undo':
+          return null;
+        default:
+          return current === 'asking' ? change.action : current;
+      }
+    };
+    next = {
+      ...next,
+      facts: next.facts.map((l) => (l.citationLinkId === linkId ? { ...l, removal: removal(l.removal) } : l)),
+      storedRelationships: next.storedRelationships.map((r) => (r.citationLinkId === linkId ? { ...r, removal: removal(r.removal) } : r)),
+    };
+  }
+  return next;
+}
+
+/** What the request removes, or null for nothing: the names removed, and the citations of the lines removed. */
+function removalsOf(form: EntryForm): EntrySaveRemovals | null {
+  const removed = storedCites(form).filter((c) => c.removal !== null);
+  const citationLinkIds: string[] = [];
+  const citationLinkIdsWithConclusion: string[] = [];
+  const taken = new Set<string>();
+  for (const cite of removed) {
+    const target = `${cite.kind}:${cite.targetId}`;
+    // The fact or relationship goes too only when every line of this entry that cites it is removed.
+    const goes = cite.removal === 'remove' && storedCites(form).filter((c) => c.kind === cite.kind && c.targetId === cite.targetId).every((c) => c.removal !== null);
+    if (goes && !taken.has(target)) {
+      taken.add(target);
+      citationLinkIdsWithConclusion.push(cite.linkId);
+    } else {
+      citationLinkIds.push(cite.linkId);
+    }
+  }
+  const nameIds = form.names.filter((row) => row.removed && row.id !== null).map((row) => row.id ?? '');
+  const found: EntrySaveRemovals = {
+    ...(nameIds.length > 0 ? { nameIds } : {}),
+    ...(citationLinkIds.length > 0 ? { citationLinkIds } : {}),
+    ...(citationLinkIdsWithConclusion.length > 0 ? { citationLinkIdsWithConclusion } : {}),
+  };
+  return Object.keys(found).length > 0 ? found : null;
+}
+
+/**
+ * The request that saves the entry: a new one when `loaded` is null, else the changes to the stored entry that `loaded`
+ * is the form of. Call it only when `problems` finds none.
+ */
+export function toSaveRequest(form: EntryForm, loaded: EntryForm | null = null): EntrySaveRequest {
   const source = form.source;
   const refs = nameRefs(form.names);
-  return {
-    ...(source.mode === 'existing' && source.id ? { sourceId: source.id } : { source: newSource(source) }),
-    citation: citationFields(form.locator),
+  const request: EntrySaveRequest = {
+    citation: citationFields(form.locator, loaded !== null),
     names: saveNames(form.names, refs),
-    facts: saveFacts(form, refs),
-    relationships: saveRelationships(form, refs),
+    facts: saveFacts(form, refs, loaded),
+    relationships: saveRelationships(form, refs, loaded),
+  };
+  if (loaded === null) {
+    Object.assign(request, source.mode === 'existing' && source.id ? { sourceId: source.id } : { source: newSource(source) });
+  }
+  const remove = removalsOf(form);
+  if (remove !== null) {
+    request.remove = remove;
+  }
+  return request;
+}
+
+function storedFact(cite: CitedConclusionView, key: number): FactLine {
+  const base = {
+    ...emptyFact(key, cite.conclusionType ?? ''),
+    citationLinkId: cite.citationLinkId,
+    quote: cite.untrusted.quote ?? '',
+    targetId: cite.targetId,
+    citedByCount: cite.citedByCount ?? 0,
+  };
+  if (cite.targetDeleted || !cite.fact) {
+    return { ...base, deleted: 'fact' };
+  }
+  const fact = cite.fact;
+  return {
+    ...base,
+    value: fact.untrusted.value ?? '',
+    dateAsWritten: fact.untrusted.dateAsWritten ?? '',
+    date: fact.date?.normalized ?? '',
+    placeAsWritten: fact.untrusted.placeAsWritten ?? '',
+    placeId: fact.place?.id ?? null,
+    placeName: fact.place?.untrusted.name ?? '',
+    personNames: cite.persons.map((person) => person.untrusted.nameAsWritten ?? ''),
+  };
+}
+
+function storedRelationship(cite: CitedConclusionView): StoredRelationship {
+  const person = (index: number): StoredPerson => {
+    const found = cite.persons[index];
+    return { personId: found?.personId ?? '', name: found?.untrusted.nameAsWritten || unnamedPersonName };
+  };
+  return {
+    citationLinkId: cite.citationLinkId,
+    relationshipId: cite.targetId,
+    kind: cite.conclusionType ?? '',
+    from: person(0),
+    to: person(1),
+    relationshipType: cite.relationship?.relationshipType ?? '',
+    status: cite.relationship?.status ?? null,
+    quote: cite.untrusted.quote ?? '',
+    citedByCount: cite.citedByCount ?? 0,
+    removal: null,
+  };
+}
+
+/**
+ * The form with the type, status and count of each stored relationship taken from a fresh read, and nothing else: what
+ * was typed, the quotes and the removals stay as they were.
+ */
+export function withStoredRelationshipsFrom(form: EntryForm, view: CitationView): EntryForm {
+  const fresh = new Map(view.cites.filter((c) => c.relationship).map((c) => [c.citationLinkId, c]));
+  return {
+    ...form,
+    storedRelationships: form.storedRelationships.map((r) => {
+      const cite = fresh.get(r.citationLinkId);
+      return cite?.relationship
+        ? { ...r, relationshipType: cite.relationship.relationshipType, status: cite.relationship.status, citedByCount: cite.citedByCount ?? r.citedByCount }
+        : r;
+    }),
+  };
+}
+
+/** The form that shows a stored entry as it was read. */
+export function formFromCitation(view: CitationView): EntryForm {
+  const blank = emptyForm();
+  const recordId = view.externalIds.find((id) => id.system === externalIdSystem)?.untrusted.value ?? '';
+  const names: NameRow[] = [...view.names]
+    .sort((a, b) => a.position - b.position)
+    .map((name, key) => ({
+      ...emptyName(key),
+      id: name.id,
+      nameAsWritten: name.untrusted.nameAsWritten ?? '',
+      description: name.untrusted.description ?? '',
+      ...(name.person
+        ? { link: 'person' as const, personId: name.person.personId, personName: name.person.untrusted.nameAsWritten ?? name.person.personId }
+        : {}),
+    }));
+  const facts = [...view.cites]
+    .sort((a, b) => a.position - b.position)
+    .filter((cite) => cite.targetType === 'fact' || cite.targetDeleted)
+    .map((cite, key) => (cite.targetType === 'fact' ? storedFact(cite, key) : { ...storedFact(cite, key), deleted: 'relationship' as const }));
+  const storedRelationships = [...view.cites]
+    .sort((a, b) => a.position - b.position)
+    .filter((cite) => cite.targetType === 'relationship' && !cite.targetDeleted && cite.relationship)
+    .map(storedRelationship);
+  const text = view.untrusted;
+  return {
+    ...blank,
+    source: {
+      mode: 'existing',
+      id: view.source.id,
+      title: view.source.untrusted.title,
+      repositoryName: view.source.untrusted.repositoryName ?? '',
+      notes: view.source.untrusted.notes ?? '',
+    },
+    locator: {
+      book: text.book ?? '',
+      folio: text.folio ?? '',
+      folioSide: view.folioSide ?? '',
+      entryNumber: text.entryNumber ?? '',
+      film: text.film ?? '',
+      imageNumber: text.imageNumber ?? '',
+      url: text.url ?? '',
+      accessDate: view.accessDate ?? '',
+      recordId,
+      notes: text.notes ?? '',
+    },
+    names: withTrailingEmptyName(names),
+    facts,
+    storedRelationships,
+  };
+}
+
+/** What deleting a stored entry takes with it, counted from the entry as it was stored. */
+export interface DeletionCounts {
+  names: number;
+  citations: number;
+  /** The facts and relationships no other entry cites, each counted once however many times this entry cites it. */
+  onlyHere: number;
+}
+
+export function deletionCounts(stored: EntryForm): DeletionCounts {
+  // A cite of something deleted has a count of 0, so it is not among these.
+  const only = new Set(storedCites(stored).filter((cite) => cite.count === 1).map((cite) => `${cite.kind}:${cite.targetId}`));
+  return {
+    names: stored.names.filter((row) => row.id !== null).length,
+    citations: stored.facts.filter(isStored).length + stored.storedRelationships.length,
+    onlyHere: only.size,
   };
 }

@@ -11,6 +11,7 @@ import { SearchHit } from '../core/models';
 import { sexes } from '../core/vocabulary';
 import { PickerSearch } from '../edit/picker-search';
 import { NameMatch, NameRow, Problems, nameKey, withTrailingEmptyName } from './entry-form';
+import { RemovedMarker } from './removed-marker';
 import { Typeahead } from './typeahead';
 
 /** Unknown first, so a new person's sex is not guessed. */
@@ -28,7 +29,7 @@ interface RowSearch {
  */
 @Component({
   selector: 'app-name-rows',
-  imports: [RouterLink, Typeahead, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports],
+  imports: [RouterLink, RemovedMarker, Typeahead, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports],
   template: `
     <div class="grid gap-4">
       @for (row of names(); track row.key; let last = $last) {
@@ -43,6 +44,8 @@ interface RowSearch {
                 autocomplete="off"
                 [id]="'name-' + row.key"
                 [value]="row.nameAsWritten"
+                [disabled]="row.removed"
+                [class.line-through]="row.removed"
                 (input)="typeName(row, $event)"
                 (keydown.enter)="nextRow($event, row)"
               />
@@ -55,13 +58,17 @@ interface RowSearch {
                 type="text"
                 [id]="'described-' + row.key"
                 [value]="row.description"
+                [disabled]="row.removed"
+                [class.line-through]="row.removed"
                 (input)="typeDescription(row, $event)"
                 (keydown.enter)="nextRow($event, row)"
               />
             </div>
           </div>
 
-          @if (!last) {
+          @if (!last && row.removed) {
+            <app-removed-marker (undo)="undoRemove(row)" />
+          } @else if (!last) {
             <div class="flex flex-wrap items-center gap-2 text-sm">
               @switch (row.link) {
                 @case ('person') {
@@ -208,10 +215,19 @@ export class NameRows implements OnDestroy {
     this.update(row, { link: 'person', personId: hit.id, personName: hit.untrusted.nameAsWritten ?? row.nameAsWritten, match: null });
   }
 
+  /** Drops a row written in this form; a stored row is marked, and goes when the entry is saved. */
   protected remove(row: NameRow): void {
     this.dropSearch(row.key);
     this.stopFinding(row);
+    if (row.id !== null) {
+      this.update(row, { removed: true });
+      return;
+    }
     this.emit(this.names().filter((r) => r.key !== row.key));
+  }
+
+  protected undoRemove(row: NameRow): void {
+    this.update(row, { removed: false });
   }
 
   /** The row's own search, made when the user first edits its name. */

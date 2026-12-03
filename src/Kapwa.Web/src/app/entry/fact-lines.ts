@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, output } from '@angular/core';
+import { Component, effect, inject, input, output, signal } from '@angular/core';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
@@ -10,17 +10,28 @@ import { FactBox, factBoxes, factPeople, factTypes, maritalStatuses, valueLabel 
 import {
   FactLine,
   NameRow,
+  RemovalChange,
   Problems,
   dateFormsMessage,
   emptyFact,
+  factChanged,
+  factDateKey,
   factKey,
+  isStored,
   linkedPersonId,
   namedPeople,
   nextKey,
 } from './entry-form';
 import { EntryPersons } from './entry-persons';
+import { RemovalAnswer, RemovalPrompt } from './removal-prompt';
+import { RemovedMarker } from './removed-marker';
 import { describe } from './fact-words';
 import { Typeahead } from './typeahead';
+
+/** Whether a fact line holds something in the box. */
+function holds(line: FactLine, box: FactBox): boolean {
+  return box === 'place' ? line.placeId !== null : line[box].trim() !== '';
+}
 
 /**
  * The facts the entry states, one line each. A new line opens with the boxes its type uses and asks who it is about:
@@ -28,7 +39,7 @@ import { Typeahead } from './typeahead';
  */
 @Component({
   selector: 'app-fact-lines',
-  imports: [Typeahead, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports],
+  imports: [RemovalPrompt, RemovedMarker, Typeahead, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports],
   template: `
     <div class="grid gap-4">
       <div class="flex flex-wrap items-center gap-2">
@@ -41,21 +52,62 @@ import { Typeahead } from './typeahead';
       </div>
 
       @for (line of facts(); track line.key) {
-        <div class="grid gap-3 border-l-2 pl-3" data-fact-line>
+        @if (line.deleted !== null) {
+          <div class="flex items-center justify-between gap-2 border-l-2 pl-3" data-fact-line [attr.id]="linkId(line)">
+            <p class="text-muted-foreground" [class.line-through]="line.removal !== null">Cites a deleted {{ line.deleted }}.</p>
+            @if (line.removal !== null) {
+              <app-removed-marker (undo)="requestRemoval(line, 'undo')" />
+            } @else {
+              <button hlmBtn variant="ghost" size="sm" type="button" (click)="requestRemoval(line, 'mark')">Remove</button>
+            }
+          </div>
+        } @else {
+        <div class="grid gap-3 border-l-2 pl-3" data-fact-line [attr.id]="linkId(line)">
           <div class="flex items-center justify-between gap-2">
-            <h3 class="font-medium">{{ label(line.type) }}</h3>
-            <button
-              hlmBtn
-              variant="ghost"
-              size="sm"
-              type="button"
-              [attr.aria-label]="'Remove this ' + label(line.type).toLowerCase()"
-              (click)="remove(line)"
-            >
-              Remove
-            </button>
+            <h3 class="font-medium">
+              {{ label(line.type) }}
+              @if (isChanged(line)) {
+                <span class="text-muted-foreground ml-2 text-sm font-normal">Changed</span>
+              }
+            </h3>
+            @if (stored(line) && line.removal !== null) {
+              <app-removed-marker (undo)="requestRemoval(line, 'undo')" />
+            } @else if (stored(line)) {
+              <div class="flex items-center gap-1">
+                <button hlmBtn variant="ghost" size="sm" type="button" [attr.aria-expanded]="isOpen(line)" (click)="toggleOpen(line)">
+                  {{ isOpen(line) ? 'Done' : 'Edit' }}
+                </button>
+                <button hlmBtn variant="ghost" size="sm" type="button" (click)="requestRemoval(line, 'mark')">Remove</button>
+              </div>
+            } @else {
+              <button
+                hlmBtn
+                variant="ghost"
+                size="sm"
+                type="button"
+                [attr.aria-label]="'Remove this ' + label(line.type).toLowerCase()"
+                (click)="remove(line)"
+              >
+                Remove
+              </button>
+            }
           </div>
 
+          @if (stored(line) && (!isOpen(line) || line.removal !== null)) {
+            <p class="text-sm" data-summary [class.line-through]="line.removal !== null">{{ summary(line) }}</p>
+            @if (line.removal === null && shown()[factDateKey(line)]; as text) {
+              <p class="text-destructive text-sm" role="alert">{{ text }}</p>
+            }
+          }
+          @if (line.removal === 'asking') {
+            <app-removal-prompt text="This entry is the only evidence for this fact." (answered)="answer(line, $event)" />
+          }
+
+          @if (stored(line)) {
+            @if (isOpen(line) && line.removal === null) {
+              <p class="text-sm"><span class="font-medium">Who</span> {{ line.personNames.join(', ') }}</p>
+            }
+          } @else {
           <div class="grid gap-2">
             @if (pair(line)) {
               <div class="grid gap-3 sm:grid-cols-2">
@@ -102,6 +154,7 @@ import { Typeahead } from './typeahead';
               <p class="text-destructive text-sm" role="alert">{{ text }}</p>
             }
           </div>
+          }
 
           @if (offered(line); as facts) {
             @if (facts.length > 0) {
@@ -129,7 +182,7 @@ import { Typeahead } from './typeahead';
             }
           }
 
-          @if (line.existingFactId === null) {
+          @if (line.existingFactId === null && (!stored(line) || (isOpen(line) && line.removal === null))) {
             @if (uses(line, 'value')) {
               <div class="grid gap-2">
                 <label hlmLabel [for]="id(line, 'value')">{{ valueLabel(line.type) }}</label>
@@ -241,17 +294,20 @@ import { Typeahead } from './typeahead';
             }
           }
 
-          <div class="grid gap-2">
-            <label hlmLabel [for]="id(line, 'quote')">Quote</label>
-            <input
-              hlmInput
-              type="text"
-              [id]="id(line, 'quote')"
-              [value]="line.quote"
-              (input)="typeInto(line, 'quote', $event)"
-            />
-          </div>
+          @if (!stored(line) || (isOpen(line) && line.removal === null)) {
+            <div class="grid gap-2">
+              <label hlmLabel [for]="id(line, 'quote')">Quote</label>
+              <input
+                hlmInput
+                type="text"
+                [id]="id(line, 'quote')"
+                [value]="line.quote"
+                (input)="typeInto(line, 'quote', $event)"
+              />
+            </div>
+          }
         </div>
+        }
       }
     </div>
   `,
@@ -263,7 +319,11 @@ export class FactLines {
   readonly names = input.required<NameRow[]>();
   /** The messages to show, keyed as `problems` keys them. */
   readonly shown = input<Problems>({});
+  /** The fact lines as loaded, which a stored line is compared with to be marked changed. */
+  readonly loaded = input<FactLine[]>([]);
   readonly changed = output<FactLine[]>();
+  /** The user removing a stored line, answering what to do with what only this entry supports, or bringing a line back. */
+  readonly removal = output<RemovalChange>();
 
   private readonly persons = inject(EntryPersons);
 
@@ -271,10 +331,13 @@ export class FactLines {
   protected readonly describe = describe;
   protected readonly valueLabel = valueLabel;
   protected readonly factKey = factKey;
+  protected readonly factDateKey = factDateKey;
   protected readonly dateForms = dateFormsMessage;
   protected readonly types = factTypes;
   protected readonly statuses = maritalStatuses;
   protected readonly readable = readableDate;
+  /** The stored lines the user has opened to edit, by key. */
+  protected readonly open = signal<ReadonlySet<number>>(new Set());
 
   constructor() {
     // Asks for the read of each person a new line is about, so the facts they already have can be offered.
@@ -313,8 +376,45 @@ export class FactLines {
     return `fact-${line.key}-${box}`;
   }
 
+  /** Whether the line shows the box: its type uses it, or, for a stored line, it holds something. */
   protected uses(line: FactLine, box: FactBox): boolean {
-    return factBoxes(line.type).includes(box);
+    return factBoxes(line.type).includes(box) || (isStored(line) && holds(line, box));
+  }
+
+  protected readonly stored = isStored;
+
+  protected isChanged(line: FactLine): boolean {
+    return isStored(line) && line.removal === null && factChanged(line, this.loaded());
+  }
+
+  protected requestRemoval(line: FactLine, action: RemovalChange['action']): void {
+    this.removal.emit({ linkIds: line.citationLinkId === null ? [] : [line.citationLinkId], action });
+  }
+
+  protected answer(line: FactLine, answer: RemovalAnswer): void {
+    this.requestRemoval(line, answer === 'cancel' ? 'undo' : answer);
+  }
+
+  protected linkId(line: FactLine): string | null {
+    return line.citationLinkId === null ? null : `link-${line.citationLinkId}`;
+  }
+
+  protected isOpen(line: FactLine): boolean {
+    return this.open().has(line.key);
+  }
+
+  protected toggleOpen(line: FactLine): void {
+    this.open.update((keys) => {
+      return new Set(keys.has(line.key) ? [...keys].filter((key) => key !== line.key) : [...keys, line.key]);
+    });
+  }
+
+  /** What a stored line says, in a line: its people, value, date in words, place and quote. */
+  protected summary(line: FactLine): string {
+    const date = line.date.trim() !== '' ? (readableDate(line.date.trim()) ?? line.date) : line.dateAsWritten;
+    const parts = [line.personNames.join(', '), line.value, date, line.placeName || line.placeAsWritten];
+    const text = parts.filter((part) => part.trim() !== '').join(' · ');
+    return line.quote.trim() !== '' ? `${text} "${line.quote}"` : text;
   }
 
   protected add(type: string): void {

@@ -1,15 +1,21 @@
-import { Component, inject, input, output } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmInput } from '@spartan-ng/helm/input';
+import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { relationshipTypeLabel } from '../core/labels';
 import { parentChildTypes } from '../core/vocabulary';
+import { openEditDialog } from '../edit/open-dialog';
+import { RelationshipDialog } from '../edit/relationship-dialog';
 import {
   CoupleLine,
   FamilyLine,
   NameRow,
   Problems,
+  RemovalChange,
+  StoredFamilyLine,
+  StoredRelationship,
   coupleKey,
   couplePeople,
   emptyCouple,
@@ -20,13 +26,17 @@ import {
   linkedPersonId,
   namedPeople,
   nextKey,
+  storedCoupleLines,
+  storedFamilyLines,
 } from './entry-form';
 import { EntryPersons } from './entry-persons';
+import { RemovalAnswer, RemovalPrompt } from './removal-prompt';
+import { RemovedMarker } from './removed-marker';
 
 /** The family and couple lines the entry states, one line each. */
 @Component({
   selector: 'app-family-lines',
-  imports: [HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports],
+  imports: [RemovalPrompt, RemovedMarker, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports],
   template: `
     <div class="grid gap-4">
       <div class="flex flex-wrap items-center gap-2">
@@ -34,6 +44,70 @@ import { EntryPersons } from './entry-persons';
         <button hlmBtn variant="outline" size="sm" type="button" (click)="addFamily()">Parents of …</button>
         <button hlmBtn variant="outline" size="sm" type="button" (click)="addCouple()">Married couple</button>
       </div>
+
+      @for (line of storedFamilies(); track line.key) {
+        @let gone = removed(line.parents);
+        <div class="grid gap-3 border-l-2 pl-3" data-family-line data-stored>
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="font-medium">Parents of {{ line.child.name }}</h3>
+            @if (gone) {
+              <app-removed-marker (undo)="requestRemoval(line.parents, 'undo')" />
+            } @else {
+              <button hlmBtn variant="ghost" size="sm" type="button" (click)="requestRemoval(line.parents, 'mark')">Remove</button>
+            }
+          </div>
+          <div class="grid gap-1" [class.line-through]="gone">
+            @for (parent of line.parents; track parent.citationLinkId) {
+              <div class="flex items-center gap-2 text-sm" [attr.id]="'link-' + parent.citationLinkId">
+                <span>{{ parent.from.name }}</span>
+                @if (!gone) {
+                  <button hlmBtn variant="ghost" size="sm" type="button" (click)="editRelationship(parent)">Edit relationship</button>
+                }
+              </div>
+            }
+          </div>
+          <p class="text-muted-foreground text-sm">{{ summary(line.parents) }}</p>
+          @if (asking(line.parents); as count) {
+            <app-removal-prompt [text]="promptText(count)" (answered)="answer(line.parents, $event)" />
+          }
+          @if (!gone) {
+            @for (box of quoteBoxes(line.parents); track box.label) {
+              <div class="grid gap-2">
+                <label hlmLabel [for]="'quote-' + box.rels[0].citationLinkId">{{ box.label }}</label>
+                <input hlmInput type="text" [id]="'quote-' + box.rels[0].citationLinkId" [value]="box.rels[0].quote" (input)="setQuote(box.rels, typed($event))" />
+              </div>
+            }
+          }
+        </div>
+      }
+
+      @for (rel of storedCouples(); track rel.citationLinkId) {
+        @let gone = removed([rel]);
+        <div class="grid gap-3 border-l-2 pl-3" data-couple-line data-stored [attr.id]="'link-' + rel.citationLinkId">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="font-medium">Married couple</h3>
+            @if (gone) {
+              <app-removed-marker (undo)="requestRemoval([rel], 'undo')" />
+            } @else {
+              <div class="flex items-center gap-1">
+                <button hlmBtn variant="ghost" size="sm" type="button" (click)="editRelationship(rel)">Edit relationship</button>
+                <button hlmBtn variant="ghost" size="sm" type="button" (click)="requestRemoval([rel], 'mark')">Remove</button>
+              </div>
+            }
+          </div>
+          <p class="text-sm" [class.line-through]="gone">{{ rel.from.name }} and {{ rel.to.name }}</p>
+          <p class="text-muted-foreground text-sm">{{ summary([rel]) }}</p>
+          @if (asking([rel]); as count) {
+            <app-removal-prompt [text]="promptText(count)" (answered)="answer([rel], $event)" />
+          }
+          @if (!gone) {
+            <div class="grid gap-2">
+              <label hlmLabel [for]="'quote-' + rel.citationLinkId">Quote</label>
+              <input hlmInput type="text" [id]="'quote-' + rel.citationLinkId" [value]="rel.quote" (input)="setQuote([rel], typed($event))" />
+            </div>
+          }
+        </div>
+      }
 
       @for (line of families(); track line.key) {
         <div class="grid gap-3 border-l-2 pl-3" data-family-line>
@@ -178,15 +252,94 @@ export class FamilyLines {
   readonly names = input.required<NameRow[]>();
   /** The messages to show, keyed as `problems` keys them. */
   readonly shown = input<Problems>({});
+  /** The relationships the stored entry cites, shown as lines that have no type to choose. */
+  readonly stored = input<StoredRelationship[]>([]);
+  /** The stored relationships with a quote typed. */
+  readonly storedChanged = output<StoredRelationship[]>();
+  /** The user removing stored lines, answering what to do with what only this entry supports, or bringing them back. */
+  readonly removal = output<RemovalChange>();
+  /** A stored relationship's type or status was saved, so the entry's read has changed. */
+  readonly relationshipEdited = output<void>();
   readonly familiesChanged = output<FamilyLine[]>();
   readonly couplesChanged = output<CoupleLine[]>();
 
   private readonly persons = inject(EntryPersons);
+  private readonly dialogs = inject(HlmDialogService);
+
+  protected readonly storedFamilies = computed<StoredFamilyLine[]>(() => storedFamilyLines(this.stored()));
+  protected readonly storedCouples = computed(() => storedCoupleLines(this.stored()));
 
   protected readonly familyKey = familyKey;
   protected readonly coupleKey = coupleKey;
   protected readonly typeLabel = relationshipTypeLabel;
   protected readonly types = parentChildTypes;
+
+  protected removed(relationships: StoredRelationship[]): boolean {
+    return relationships.every((r) => r.removal !== null);
+  }
+
+  /** How many of the line's relationships wait for the answer to the question about what only this entry supports. */
+  protected asking(relationships: StoredRelationship[]): number {
+    return relationships.filter((r) => r.removal === 'asking').length;
+  }
+
+  protected promptText(count: number): string {
+    return count === 1
+      ? 'This entry is the only evidence for this relationship.'
+      : `This entry is the only evidence for these ${count} relationships.`;
+  }
+
+  protected requestRemoval(relationships: StoredRelationship[], action: RemovalChange['action']): void {
+    this.removal.emit({ linkIds: relationships.map((r) => r.citationLinkId), action });
+  }
+
+  protected answer(relationships: StoredRelationship[], answer: RemovalAnswer): void {
+    const asked = relationships.filter((r) => r.removal === 'asking');
+    // Cancelling the question puts the whole line back.
+    this.removal.emit(
+      answer === 'cancel'
+        ? { linkIds: relationships.map((r) => r.citationLinkId), action: 'undo' }
+        : { linkIds: asked.map((r) => r.citationLinkId), action: answer },
+    );
+  }
+
+  /** The type, status and count of a stored line, as grey text. */
+  protected summary(relationships: StoredRelationship[]): string {
+    const parts = [relationshipTypeLabel(relationships[0].relationshipType)];
+    const statuses = [...new Set(relationships.map((r) => r.status).filter((status): status is string => status !== null))];
+    if (statuses.length > 0) {
+      parts.push(statuses.map((status) => status.toLowerCase()).join(' / '));
+    }
+    const most = Math.max(...relationships.map((r) => r.citedByCount));
+    parts.push(most <= 1 ? 'cited by this entry only' : `cited by ${most} entries`);
+    return parts.join(' · ');
+  }
+
+  /** One quote box for a line whose relationships agree on their quote, else one box for each. */
+  protected quoteBoxes(relationships: StoredRelationship[]): { label: string; rels: StoredRelationship[] }[] {
+    return relationships.every((r) => r.quote === relationships[0].quote)
+      ? [{ label: 'Quote', rels: relationships }]
+      : relationships.map((r) => ({ label: `Quote, ${r.from.name}`, rels: [r] }));
+  }
+
+  protected setQuote(relationships: StoredRelationship[], quote: string): void {
+    const links = new Set(relationships.map((r) => r.citationLinkId));
+    this.storedChanged.emit(this.stored().map((r) => (links.has(r.citationLinkId) ? { ...r, quote } : r)));
+  }
+
+  protected editRelationship(relationship: StoredRelationship): void {
+    openEditDialog(
+      this.dialogs,
+      RelationshipDialog,
+      {
+        relationshipId: relationship.relationshipId,
+        kind: relationship.kind,
+        relationshipType: relationship.relationshipType,
+        status: relationship.status,
+      },
+      () => this.relationshipEdited.emit(),
+    );
+  }
 
   protected people(): NameRow[] {
     return namedPeople(this.names());

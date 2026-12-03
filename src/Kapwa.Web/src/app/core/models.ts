@@ -297,10 +297,13 @@ export interface EntrySaveRequest {
   remove?: EntrySaveRemovals;
 }
 
+/** What becomes of the facts and relationships an entry alone supports when its citations of them go: kept uncited, or removed too. */
+export type UnsupportedChoice = 'keep' | 'remove';
+
 export interface EntrySaveName {
   ref: string;
   id?: string;
-  nameAsWritten?: string;
+  nameAsWritten?: string | null;
   description?: string;
   personId?: string;
   person?: NewPerson;

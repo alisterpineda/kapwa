@@ -1,15 +1,42 @@
-import { Component, computed, inject, signal, viewChild } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
-import { catchError, finalize, map, of, switchMap } from 'rxjs';
+import { HlmDialogService } from '@spartan-ng/helm/dialog';
+import { Subject, catchError, finalize, map, of, switchMap } from 'rxjs';
+import { SourceDialog } from '../citations/source-dialog';
+import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { label } from '../core/labels';
-import { SearchHit } from '../core/models';
+import { LoadFailed } from '../core/load-failed';
+import { CitationView, MediaView, SearchHit } from '../core/models';
+import { loadByRoute, namePageWhenLoaded, scrollToFragmentWhenReady } from '../core/route-load';
 import { folioSides } from '../core/vocabulary';
-import { CoupleLine, EntryForm, FactLine, FamilyLine, NameRow, LocatorForm, SourceChoice, emptyForm, nextEntryForm, problems, toSaveRequest, withNames } from './entry-form';
+import { openEditDialog } from '../edit/open-dialog';
+import {
+  CoupleLine,
+  EntryForm,
+  FactLine,
+  FamilyLine,
+  LocatorForm,
+  NameRow,
+  RemovalChange,
+  SourceChoice,
+  StoredRelationship,
+  deletionCounts,
+  emptyForm,
+  formFromCitation,
+  nextEntryForm,
+  problems,
+  toSaveRequest,
+  withNames,
+  withRemoval,
+  withStoredRelationshipsFrom,
+} from './entry-form';
+import { DeleteEntryDialog } from './delete-entry-dialog';
 import { EntryPersons } from './entry-persons';
 import { FactLines } from './fact-lines';
 import { FamilyLines } from './family-lines';
@@ -17,9 +44,9 @@ import { ImagePanel } from './image-panel';
 import { NameRows } from './name-rows';
 import { Typeahead } from './typeahead';
 
-/** The screen that enters a register entry: the image on the left, one form on the right. */
+/** The screen that enters a register entry, or changes a stored one: the image on the left, one form on the right. */
 @Component({
-  imports: [RouterLink, FactLines, FamilyLines, ImagePanel, NameRows, Typeahead, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports],
+  imports: [LoadFailed, RouterLink, FactLines, FamilyLines, ImagePanel, NameRows, Typeahead, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports],
   providers: [EntryPersons],
   templateUrl: './entry.page.html',
 })
@@ -27,11 +54,48 @@ export class EntryPage {
   private readonly edits = inject(EditService);
   private readonly router = inject(Router);
   private readonly persons = inject(EntryPersons);
+  private readonly api = inject(ApiService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly dialogs = inject(HlmDialogService);
+
+  /** The ID of the stored entry the address names, or null at `/citations/new`. */
+  protected readonly entryId = toSignal(this.route.paramMap.pipe(map((params) => params.get('citationId'))), {
+    initialValue: this.route.snapshot.paramMap.get('citationId'),
+  });
+  /** Whether the entry the address names was saved before. */
+  protected readonly existing = computed(() => this.entryId() !== null);
+  /** Whether the entry saved without its image was sent here to add it again. */
+  protected readonly imageFailed = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('imageFailed') === '1')), {
+    initialValue: false,
+  });
+  /** Fires when a save has succeeded, so the stored entry is read again. */
+  protected readonly saved = new Subject<void>();
+  protected readonly state = loadByRoute((params) => {
+    const id = params.get('citationId');
+    return id ? this.api.citation(id) : of(null);
+  }, this.saved);
 
   protected readonly label = label;
   protected readonly sides = folioSides;
 
   protected readonly form = signal<EntryForm>(emptyForm());
+  /** The form as the stored entry was read, which what is typed is compared with. */
+  protected readonly loaded = signal<EntryForm>(emptyForm());
+  protected readonly media = signal<MediaView[]>([]);
+  protected readonly uploading = signal(false);
+  protected readonly uploadMessage = signal<string | null>(null);
+  /** Whether something on a stored entry differs from what was loaded. */
+  protected readonly changed = computed(() => JSON.stringify(this.form()) !== JSON.stringify(this.loaded()));
+  /** The entry's locator in words, which is its heading, or the source's title when it has none. */
+  protected readonly heading = computed(() => {
+    const { entryNumber, folio } = this.loaded().locator;
+    const entry = entryNumber.trim();
+    const page = folio.trim();
+    if (entry && page) {
+      return `Entry ${entry}, folio ${page}`;
+    }
+    return entry ? `Entry ${entry}` : page ? `Folio ${page}` : this.loaded().source.title;
+  });
   protected readonly moreDetails = signal(false);
   private readonly attempted = signal(false);
   private file: File | null = null;
@@ -43,18 +107,132 @@ export class EntryPage {
   protected readonly imageNotSaved = signal<{ citationId: string; entryNumber: string } | null>(null);
 
   protected readonly saving = signal(false);
+  /** Whether a save of a stored entry went through and the entry is being read again, during which nothing more is saved. */
+  private reading = false;
   protected readonly message = signal<string | null>(null);
+
+  constructor() {
+    scrollToFragmentWhenReady(this.state);
+    namePageWhenLoaded(this.state, 'citationId', (citation) => citation?.source.untrusted.title ?? '');
+    // A load of the stored entry, by a route change or after a save, replaces the form and the copy it is compared with.
+    effect(() => {
+      const current = this.state();
+      untracked(() => {
+        if (current.status === 'ready' && current.value !== null) {
+          this.openStored(current.value);
+        }
+        if (current.status !== 'loading' && this.reading) {
+          this.reading = false;
+          this.saving.set(false);
+        }
+      });
+    });
+  }
+
+  private openStored(view: CitationView): void {
+    const form = formFromCitation(view);
+    this.persons.forget();
+    this.attempted.set(false);
+    this.message.set(null);
+    this.round.update((n) => n + 1);
+    this.form.set(form);
+    this.loaded.set(form);
+    this.media.set(view.media);
+  }
+
+  /** Puts back what was loaded. */
+  protected discard(): void {
+    this.attempted.set(false);
+    this.message.set(null);
+    this.round.update((n) => n + 1);
+    this.form.set(this.loaded());
+  }
 
   protected readonly shownProblems = computed(() => (this.attempted() ? problems(this.form()) : {}));
 
   /** How many names, facts and relationships a save would send. */
   protected readonly counts = computed(() => {
+    if (this.existing()) {
+      return { names: 0, facts: 0, relationships: 0 };
+    }
     const request = toSaveRequest(this.form());
     return { names: request.names?.length ?? 0, facts: request.facts?.length ?? 0, relationships: request.relationships?.length ?? 0 };
   });
 
-  protected holdImage(file: File): void {
-    this.file = file;
+  /** Holds a new entry's image until it is saved; a stored entry's goes up at once. */
+  protected imageChosen(file: File): void {
+    const id = this.entryId();
+    if (id === null) {
+      this.file = file;
+      return;
+    }
+    this.uploadMessage.set(null);
+    this.uploading.set(true);
+    this.edits.uploadMedia(id, file).subscribe({
+      next: () => {
+        this.uploading.set(false);
+        if (this.imageFailed()) {
+          // The entry has its image now, so the address stops saying it has none.
+          void this.router.navigate([], { relativeTo: this.route, queryParams: { imageFailed: null }, queryParamsHandling: 'merge', replaceUrl: true });
+        }
+        // Only the images are read again, so what is typed stays as it is.
+        this.readAgain((view) => this.media.set(view.media));
+      },
+      error: (error: unknown) => {
+        this.uploading.set(false);
+        this.uploadMessage.set(writeMessage(error));
+      },
+    });
+  }
+
+  protected editSource(): void {
+    const source = this.loaded().source;
+    openEditDialog(this.dialogs, SourceDialog, { sourceId: source.id, title: source.title, notes: source.notes }, () => this.sourceEdited());
+  }
+
+  /** Reads the stored entry again without replacing the form, for the part of it that something other than a save changed. */
+  private readAgain(take: (view: CitationView) => void): void {
+    const id = this.entryId();
+    if (id !== null) {
+      this.api.citation(id).subscribe(take);
+    }
+  }
+
+  /** Reads the stored entry again and takes one part of it into both the form and the copy it is compared with. */
+  private takeFromStored(take: (form: EntryForm, view: CitationView) => EntryForm): void {
+    this.readAgain((view) => {
+      this.form.update((form) => take(form, view));
+      this.loaded.update((form) => take(form, view));
+    });
+  }
+
+  /** Takes the source's new title and notes, and only those. */
+  private sourceEdited(): void {
+    this.takeFromStored((form, view) => {
+      const { title, notes } = view.source.untrusted;
+      return { ...form, source: { ...form.source, title, notes: notes ?? '' } };
+    });
+  }
+
+  protected deleteEntry(): void {
+    const id = this.entryId();
+    if (id !== null) {
+      const context = { citationId: id, ...deletionCounts(this.loaded()) };
+      openEditDialog(this.dialogs, DeleteEntryDialog, context, () => void this.router.navigateByUrl('/'));
+    }
+  }
+
+  protected changeRemoval(change: RemovalChange): void {
+    this.form.update((form) => withRemoval(form, change));
+  }
+
+  protected setStored(storedRelationships: StoredRelationship[]): void {
+    this.form.update((form) => ({ ...form, storedRelationships }));
+  }
+
+  /** Takes the relationships' new types, statuses and counts, and only those. */
+  protected relationshipEdited(): void {
+    this.takeFromStored(withStoredRelationshipsFrom);
   }
 
   protected setSource(change: Partial<SourceChoice>): void {
@@ -112,6 +290,11 @@ export class EntryPage {
     if (Object.keys(problems(form)).length > 0) {
       return;
     }
+    const id = this.entryId();
+    if (id !== null) {
+      this.saveChanges(id, form);
+      return;
+    }
     const file = this.file;
     this.message.set(null);
     this.imageNotSaved.set(null);
@@ -138,6 +321,24 @@ export class EntryPage {
           }
         },
         error: (error: unknown) => this.message.set(writeMessage(error)),
+      });
+  }
+
+  private saveChanges(id: string, form: EntryForm): void {
+    this.message.set(null);
+    this.saving.set(true);
+    this.edits
+      .saveEntry(id, toSaveRequest(form, this.loaded()))
+      .subscribe({
+        // The form still differs from the loaded copy until the entry is read again, so the save stays closed until then.
+        next: () => {
+          this.reading = true;
+          this.saved.next();
+        },
+        error: (error: unknown) => {
+          this.saving.set(false);
+          this.message.set(writeMessage(error));
+        },
       });
   }
 

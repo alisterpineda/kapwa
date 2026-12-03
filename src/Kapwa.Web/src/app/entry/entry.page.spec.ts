@@ -4,7 +4,9 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
-import { findButton } from '../testing/dialog';
+import { CitationView } from '../core/models';
+import { dialogDrawn, findButton, noContent } from '../testing/dialog';
+import { pendingRequest } from '../testing/http';
 
 describe('EntryPage', () => {
   let http: HttpTestingController;
@@ -852,6 +854,468 @@ describe('EntryPage', () => {
       http.expectOne('/api/entries').flush({ citationId: 'c10', sourceId: 's1' });
       http.expectNone('/api/citations/c10/media');
       await settle();
+    });
+  });
+});
+
+describe('EntryPage on an existing entry', () => {
+  let http: HttpTestingController;
+  let root: HTMLElement;
+  let harness: RouterTestingHarness;
+
+  function stored(overrides: Partial<CitationView> = {}): CitationView {
+    const alagon = { personId: 'p1', sex: 'male', untrusted: { nameAsWritten: 'Eleuterio Alagon' } };
+    return {
+      id: 'c1',
+      version: 1,
+      source: { id: 's1', derivedFromSourceId: null, untrusted: { title: 'Libro de bautismos', repositoryName: null, notes: null } },
+      folioSide: null,
+      accessDate: null,
+      untrusted: { book: null, folio: '84', entryNumber: '461', film: '007768837', imageNumber: '113', url: null, notes: null },
+      media: [{ mediaId: 'm1', citationId: 'c1', contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { caption: null } }],
+      externalIds: [],
+      names: [
+        { id: 'n1', position: 0, untrusted: { nameAsWritten: 'Eleuterio Alagon', description: null }, person: alagon },
+        { id: 'n2', position: 1, untrusted: { nameAsWritten: 'Vicente Pantillana', description: 'padrino' }, person: null },
+      ],
+      cites: [
+        {
+          citationLinkId: 'l1',
+          position: 0,
+          targetType: 'fact',
+          targetId: 'f1',
+          conclusionType: 'baptism',
+          targetDeleted: false,
+          persons: [alagon],
+          untrusted: { quote: 'bautice a', note: null, sourceTitle: null },
+          fact: {
+            untrusted: { value: null, dateAsWritten: 'catorce de Octubre de mil novecientos diez y siete', placeAsWritten: null },
+            participants: [{ personId: 'p1', role: 'child', untrusted: { roleAsWritten: null, nameAsWritten: 'Eleuterio' } }],
+            date: { normalized: '1917-10-14', sortDate: '1917-10-14', qualifier: 'exact', calendar: 'gregorian' },
+            place: { id: 'pl1', untrusted: { name: 'Jandig' } },
+          },
+          citedByCount: 1,
+        },
+        {
+          citationLinkId: 'l2',
+          position: 1,
+          targetType: 'fact',
+          targetId: 'f2',
+          conclusionType: 'legitimacy',
+          targetDeleted: false,
+          persons: [alagon],
+          untrusted: { quote: null, note: null, sourceTitle: null },
+          fact: {
+            untrusted: { value: 'legitimate', dateAsWritten: null, placeAsWritten: 'barrio de Jandig' },
+            participants: [{ personId: 'p1', role: 'child', untrusted: { roleAsWritten: null, nameAsWritten: 'Eleuterio' } }],
+            date: null,
+            place: null,
+          },
+          citedByCount: 1,
+        },
+        {
+          citationLinkId: 'l3',
+          position: 2,
+          targetType: 'fact',
+          targetId: 'f3',
+          conclusionType: null,
+          targetDeleted: true,
+          persons: [],
+          untrusted: { quote: null, note: null, sourceTitle: null },
+          citedByCount: 0,
+        },
+      ],
+      ...overrides,
+    };
+  }
+
+  async function open(search = '', body: CitationView = stored()): Promise<void> {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)] });
+    http = TestBed.inject(HttpTestingController);
+    harness = await RouterTestingHarness.create();
+    const navigation = harness.navigateByUrl(`/citations/c1${search}`);
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    (await pendingRequest(http, '/api/citations/c1')).flush(body);
+    await navigation;
+    await settle();
+    root = harness.routeNativeElement as HTMLElement;
+  }
+
+  async function settle(): Promise<void> {
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+  }
+
+  beforeEach(() => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
+    URL.revokeObjectURL = vi.fn();
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  function type(selector: string, text: string): void {
+    const input = root.querySelector<HTMLInputElement>(selector)!;
+    input.value = text;
+    input.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+  }
+
+  function press(text: string, within: ParentNode = root): void {
+    findButton(within, text)!.click();
+    harness.detectChanges();
+  }
+
+  const saveChanges = () => findButton(root, 'Save changes')!;
+
+  it('opens filled and saves only what changed', async () => {
+    await open();
+    expect(root.querySelector('h1')!.textContent).toContain('Entry 461, folio 84');
+    expect(root.textContent).toContain('Libro de bautismos');
+    expect(root.querySelector<HTMLInputElement>('#name-0')!.value).toBe('Eleuterio Alagon');
+    expect(root.querySelector<HTMLInputElement>('#name-1')!.value).toBe('Vicente Pantillana');
+    const baptism = root.querySelector<HTMLElement>('#link-l1')!;
+    expect(baptism.textContent).toContain('14 October 1917');
+    expect(saveChanges().disabled).toBe(true);
+
+    press('Edit', baptism);
+    type('#fact-0-date', '1917-10-15');
+    type('#entry-folio', '85');
+    expect(baptism.textContent).toContain('Changed');
+    expect(root.querySelector('#link-l2')!.textContent).not.toContain('Changed');
+    expect(saveChanges().disabled).toBe(false);
+
+    press('Save changes');
+    const put = http.expectOne('/api/entries/c1');
+    expect(put.request.method).toBe('PUT');
+    const body = put.request.body;
+    expect('source' in body || 'sourceId' in body).toBe(false);
+    expect(body.citation.folio).toBe('85');
+    expect(body.facts).toEqual([
+      { citationLinkId: 'l1', value: undefined, dateAsWritten: 'catorce de Octubre de mil novecientos diez y siete', date: '1917-10-15', placeId: 'pl1', quote: 'bautice a' },
+    ].map((fact) => JSON.parse(JSON.stringify(fact))));
+    expect(body.names.map((n: { id: string }) => n.id)).toEqual(['n1', 'n2']);
+    expect(body.names[0].personId).toBe('p1');
+    put.flush(null, noContent);
+    const reload = await pendingRequest(http, '/api/citations/c1');
+    // Until the entry is read again the form still differs from what was loaded, and a second press must not save it twice.
+    harness.detectChanges();
+    expect(saveChanges().disabled).toBe(true);
+    root.querySelector('form')!.dispatchEvent(new Event('submit'));
+    http.expectNone('/api/entries/c1');
+    reload.flush(stored({ untrusted: { ...stored().untrusted, folio: '85' } }));
+    await settle();
+    expect(saveChanges().disabled).toBe(true);
+
+    type('#entry-folio', '86');
+    press('Save changes');
+    const second = http.expectOne('/api/entries/c1');
+    expect(second.request.body.citation.folio).toBe('86');
+    expect('facts' in second.request.body && second.request.body.facts.length).toBeFalsy();
+    second.flush(null, noContent);
+    (await pendingRequest(http, '/api/citations/c1')).flush(stored());
+  });
+
+  it('says why beside a closed line whose date cannot be read', async () => {
+    await open();
+    const baptism = root.querySelector<HTMLElement>('#link-l1')!;
+    press('Edit', baptism);
+    type('#fact-0-date', '14 Octo 1917');
+    press('Done', baptism);
+    press('Save changes');
+    http.expectNone('/api/entries/c1');
+    expect(baptism.querySelector('[role="alert"]')!.textContent).toContain('Use a date like');
+  });
+
+  it('returns what was loaded when changes are discarded', async () => {
+    await open();
+    type('#name-1', 'Someone else');
+    expect(saveChanges().disabled).toBe(false);
+    press('Discard changes');
+    expect(root.querySelector<HTMLInputElement>('#name-1')!.value).toBe('Vicente Pantillana');
+    expect(saveChanges().disabled).toBe(true);
+    http.expectNone(() => true);
+  });
+
+  it('uploads an image added to a saved entry at once and keeps unsaved edits', async () => {
+    await open('?imageFailed=1');
+    const sentence = 'The entry was saved, but its image was not. Add it again in the image panel.';
+    expect(root.textContent).toContain(sentence);
+    type('#name-1', 'Someone else');
+    const file = new File([new Uint8Array([1, 2, 3])], 'page.png', { type: 'image/png' });
+    const area = root.querySelector<HTMLElement>('[data-drop-area]')!;
+    const drop = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, 'dataTransfer', { value: { files: [file] } });
+    area.dispatchEvent(drop);
+    const upload = http.expectOne('/api/citations/c1/media');
+    expect(upload.request.method).toBe('POST');
+    expect(upload.request.body).toBe(file);
+    upload.flush({ id: 'm2', created: true });
+    const media = { mediaId: 'm2', citationId: 'c1', contentType: 'image/png', byteSize: 3, sha256: 'y', untrusted: { caption: null } };
+    (await pendingRequest(http, '/api/citations/c1')).flush(stored({ media: [...stored().media, media] }));
+    await vi.waitFor(() => {
+      harness.detectChanges();
+      expect(root.textContent).not.toContain(sentence);
+    });
+    expect(root.querySelector<HTMLInputElement>('#name-1')!.value).toBe('Someone else');
+    expect(root.textContent).toContain('1 of 2');
+  });
+
+  it('shows what a stored line holds, and a cite of a deleted fact as a line to remove', async () => {
+    await open();
+    const legitimacy = root.querySelector<HTMLElement>('#link-l2')!;
+    expect(legitimacy.querySelector('#fact-1-place-written')).toBeNull();
+    press('Edit', legitimacy);
+    expect(legitimacy.querySelector<HTMLInputElement>('#fact-1-place-written')!.value).toBe('barrio de Jandig');
+    expect(legitimacy.querySelector('#fact-1-value')).not.toBeNull();
+
+    const deleted = root.querySelector<HTMLElement>('#link-l3')!;
+    expect(deleted.textContent).toContain('Cites a deleted fact');
+    expect(Array.from(deleted.querySelectorAll('button')).map((b) => b.textContent?.trim())).toEqual(['Remove']);
+    press('Remove', deleted);
+    press('Save changes');
+    const body = http.expectOne('/api/entries/c1').request.body;
+    expect(body.remove).toEqual({ citationLinkIds: ['l3'] });
+    expect(root.querySelector('#link-l1')).not.toBeNull();
+  });
+
+  const person = (id: string, name: string) => ({ personId: id, sex: null, untrusted: { nameAsWritten: name } });
+
+  /** The entry's baptism, then father to child, mother to child and grandfather to father, as the read gives them. */
+  function related(types: string[] = ['birth', 'birth', 'adopted'], counts: number[] = [1, 1, 2]): CitationView {
+    const child = person('p1', 'Eleuterio Alagon');
+    const father = person('p2', 'Antonio Alagon');
+    const mother = person('p3', 'Tomasa Pantillana');
+    const grandfather = person('p4', 'Agustin Alagon');
+    const cite = (link: string, target: string, position: number, from: typeof child, to: typeof child, index: number) => ({
+      citationLinkId: link,
+      position,
+      targetType: 'relationship',
+      targetId: target,
+      conclusionType: 'parent_child',
+      targetDeleted: false,
+      persons: [from, to],
+      untrusted: { quote: index < 2 ? 'hijo legítimo' : null, note: null, sourceTitle: null },
+      relationship: { relationshipType: types[index], status: 'proven' },
+      citedByCount: counts[index],
+    });
+    const body = stored();
+    return {
+      ...body,
+      cites: [
+        body.cites[0],
+        cite('l4', 'r1', 0, father, child, 0),
+        cite('l5', 'r2', 1, mother, child, 1),
+        cite('l6', 'r3', 2, grandfather, father, 2),
+      ],
+    };
+  }
+
+  const compact = (element: Element): string => (element.textContent ?? '').replace(/\s+/g, ' ');
+  const familyLines = () => Array.from(root.querySelectorAll<HTMLElement>('[data-family-line]'));
+
+  describe('its stored relationships', () => {
+    afterEach(() => {
+      document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
+    });
+
+    async function editRelationship(line: HTMLElement, type: string, flushed: CitationView, id: string): Promise<void> {
+      press('Edit relationship', line);
+      await dialogDrawn('app-relationship-dialog');
+      const select = document.body.querySelector<HTMLSelectElement>('#relationship-type')!;
+      select.value = type;
+      select.dispatchEvent(new Event('change'));
+      TestBed.tick();
+      document.body.querySelector<HTMLButtonElement>('app-relationship-dialog button[type="submit"]')!.click();
+      const put = http.expectOne(`/api/relationships/${id}`);
+      expect(put.request.method).toBe('PUT');
+      expect(put.request.body.relationshipType).toBe(type);
+      put.flush(null, noContent);
+      (await pendingRequest(http, '/api/citations/c1')).flush(flushed);
+      await settle();
+    }
+
+    it('shows as one line per family with what the tree holds', async () => {
+      await open('', related());
+      const lines = familyLines();
+      expect(lines.length).toBe(2);
+      for (const name of ['Eleuterio Alagon', 'Antonio Alagon', 'Tomasa Pantillana']) {
+        expect(lines[0].textContent).toContain(name);
+      }
+      expect(compact(lines[0])).toContain('By birth · proven · cited by this entry only');
+      expect(compact(lines[1])).toContain('Adopted · proven · cited by 2 entries');
+      expect(lines[0].querySelector('select')).toBeNull();
+      expect(lines[1].querySelector('select')).toBeNull();
+      expect(root.querySelector('#link-l4')).not.toBeNull();
+      expect(root.querySelector('#link-l5')).not.toBeNull();
+      expect(root.querySelector('#link-l6')).not.toBeNull();
+
+      const quote = lines[0].querySelector<HTMLInputElement>('input')!;
+      quote.value = 'el hijo';
+      quote.dispatchEvent(new Event('input'));
+      harness.detectChanges();
+      press('Save changes');
+      const body = http.expectOne('/api/entries/c1').request.body;
+      expect(body.relationships).toEqual([
+        { citationLinkId: 'l4', quote: 'el hijo' },
+        { citationLinkId: 'l5', quote: 'el hijo' },
+      ]);
+    });
+
+    it('is edited at once and keeps unsaved edits', async () => {
+      await open('', related());
+      type('#name-1', 'Someone else');
+      await editRelationship(familyLines()[1], 'step', related(['birth', 'birth', 'step']), 'r3');
+      expect(compact(familyLines()[1])).toContain('Step · proven · cited by 2 entries');
+      expect(root.querySelector<HTMLInputElement>('#name-1')!.value).toBe('Someone else');
+      expect(saveChanges().disabled).toBe(false);
+
+      await editRelationship(root.querySelector<HTMLElement>('#link-l4')!, 'adopted', related(['adopted', 'birth', 'step']), 'r1');
+      expect(familyLines().length).toBe(3);
+      expect(compact(familyLines()[0])).toContain('Antonio Alagon');
+      expect(compact(familyLines()[0])).not.toContain('Tomasa Pantillana');
+      expect(compact(familyLines()[1])).toContain('Tomasa Pantillana');
+      expect(root.querySelector<HTMLInputElement>('#name-1')!.value).toBe('Someone else');
+    });
+  });
+
+  describe('deleting the entry', () => {
+    afterEach(() => {
+      document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
+    });
+
+    const dialog = () => document.body.querySelector<HTMLElement>('app-delete-entry-dialog')!;
+    const startPageOpened = async () => {
+      await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+      await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/'));
+    };
+    const deleteRequest = (conclusions: string) =>
+      http.expectOne((r) => r.url === '/api/entries/c1' && r.method === 'DELETE' && r.params.get('conclusions') === conclusions);
+
+    it('deleting an entry asks what to do with what only it supports', async () => {
+      await open('', related());
+      type('#entry-folio', '90');
+      press('Delete entry');
+      await dialogDrawn('app-delete-entry-dialog');
+      const text = (dialog().textContent ?? '').replace(/\s+/g, ' ');
+      expect(text).toContain('Its 2 names and 4 citations go with it.');
+      expect(text).toContain('3 facts and relationships are cited by this entry only.');
+      const [keep, remove] = Array.from(dialog().querySelectorAll<HTMLInputElement>('input[type="radio"]'));
+      expect(keep.checked).toBe(true);
+      expect(remove.checked).toBe(false);
+
+      remove.click();
+      TestBed.tick();
+      findButton(dialog(), 'Delete')!.click();
+      const request = deleteRequest('remove');
+      request.flush(null, noContent);
+      await startPageOpened();
+    });
+
+    it('shows no choice when other entries cite everything, and keeps it', async () => {
+      const shared = related(['birth', 'birth', 'adopted'], [2, 2, 2]);
+      await open('', { ...shared, cites: shared.cites.map((cite) => ({ ...cite, citedByCount: 2 })) });
+      press('Delete entry');
+      await dialogDrawn('app-delete-entry-dialog');
+      expect(dialog().querySelector('input[type="radio"]')).toBeNull();
+      expect(dialog().textContent).not.toContain('cited by this entry only');
+      findButton(dialog(), 'Delete')!.click();
+      deleteRequest('keep').flush(null, noContent);
+      await startPageOpened();
+    });
+
+    it('shows the refusal and stays', async () => {
+      await open();
+      press('Delete entry');
+      await dialogDrawn('app-delete-entry-dialog');
+      findButton(dialog(), 'Delete')!.click();
+      deleteRequest('keep').flush({ message: 'No.' }, { status: 409, statusText: 'Conflict' });
+      TestBed.tick();
+      expect(dialog().querySelector('[role="alert"]')).not.toBeNull();
+      expect(TestBed.inject(Router).url).toBe('/citations/c1');
+    });
+  });
+
+  describe('removing stored rows', () => {
+    const marked = (element: Element) => compact(element).includes('Will be removed');
+    const nameRow = (index: number) => root.querySelectorAll<HTMLElement>('[data-name-row]')[index];
+
+    it('waits for the save and can be brought back', async () => {
+      await open('', related());
+      press('Remove', nameRow(1));
+      press('Remove', familyLines()[1]);
+      expect(marked(nameRow(1))).toBe(true);
+      expect(marked(familyLines()[1])).toBe(true);
+      expect(familyLines()[1].textContent).not.toContain('only evidence');
+      http.expectNone(() => true);
+
+      press('Undo', nameRow(1));
+      expect(marked(nameRow(1))).toBe(false);
+      press('Save changes');
+      const body = http.expectOne('/api/entries/c1').request.body;
+      expect(body.remove).toEqual({ citationLinkIds: ['l6'] });
+      expect(body.names.map((n: { id: string }) => n.id)).toEqual(['n1', 'n2']);
+    });
+
+    it('sends a removed name by its ID and leaves it out of the names', async () => {
+      await open('', related());
+      press('Remove', nameRow(1));
+      press('Save changes');
+      const body = http.expectOne('/api/entries/c1').request.body;
+      expect(body.remove).toEqual({ nameIds: ['n2'] });
+      expect(body.names.map((n: { id: string }) => n.id)).toEqual(['n1']);
+    });
+
+    it('asks what to do with what only this entry supports, and keeps or removes as chosen', async () => {
+      await open('', related());
+      const first = familyLines()[0];
+      press('Remove', first);
+      expect(first.textContent).toContain('This entry is the only evidence for these 2 relationships.');
+      press('Remove them too', first);
+      expect(first.textContent).not.toContain('only evidence');
+      expect(marked(first)).toBe(true);
+
+      const baptism = root.querySelector<HTMLElement>('#link-l1')!;
+      press('Remove', baptism);
+      expect(baptism.textContent).toContain('This entry is the only evidence for this fact.');
+      press('Keep them, uncited', baptism);
+      expect(marked(baptism)).toBe(true);
+
+      press('Save changes');
+      const body = http.expectOne('/api/entries/c1').request.body;
+      expect(body.remove).toEqual({ citationLinkIds: ['l1'], citationLinkIdsWithConclusion: ['l4', 'l5'] });
+      expect(body.facts).toEqual([]);
+    });
+
+    it('puts a line back when its prompt is cancelled', async () => {
+      await open('', related());
+      press('Remove', familyLines()[0]);
+      press('Cancel', familyLines()[0]);
+      expect(marked(familyLines()[0])).toBe(false);
+      expect(saveChanges().disabled).toBe(true);
+    });
+
+    it('does not offer a fact another line of the entry still cites', async () => {
+      const body = stored();
+      const twice = { ...body.cites[0], citationLinkId: 'l9', position: 5 };
+      await open('', { ...body, cites: [...body.cites, twice] });
+      press('Remove', root.querySelector<HTMLElement>('#link-l1')!);
+      expect(root.querySelector('#link-l1')!.textContent).not.toContain('only evidence');
+      press('Save changes');
+      expect(http.expectOne('/api/entries/c1').request.body.remove).toEqual({ citationLinkIds: ['l1'] });
+    });
+
+    it('does not save while a new line still uses a removed name', async () => {
+      await open('', related());
+      press('Add to tree', nameRow(1));
+      press('Residence');
+      const line = Array.from(root.querySelectorAll<HTMLElement>('[data-fact-line]')).at(-1)!;
+      const who = line.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+      who[1].click();
+      harness.detectChanges();
+      press('Remove', nameRow(1));
+      press('Save changes');
+      http.expectNone('/api/entries/c1');
+      expect(root.textContent).toContain('A fact or relationship below still uses this name.');
     });
   });
 });

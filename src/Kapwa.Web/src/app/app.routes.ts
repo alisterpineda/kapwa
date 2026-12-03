@@ -2,7 +2,6 @@ import { Routes } from '@angular/router';
 import { Trail } from './core/trail';
 import { SignedOutPage } from './core/signed-out.page';
 import { sessionGuard } from './core/session.guard';
-import { CitationPage } from './citations/citation.page';
 import { EntryPage } from './entry/entry.page';
 import { SearchPage } from './search/search.page';
 import { PedigreePage } from './pedigree/pedigree.page';
@@ -40,7 +39,7 @@ export const routes: Routes = [
   },
   {
     path: 'citations/:citationId',
-    component: CitationPage,
+    component: EntryPage,
     canActivate: [sessionGuard],
     data: { trail: { record: { param: 'citationId', path: 'citations' } } satisfies Trail },
   },

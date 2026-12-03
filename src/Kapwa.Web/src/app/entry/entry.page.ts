@@ -1,4 +1,5 @@
-import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -36,6 +37,7 @@ import {
   withRemoval,
   withStoredRelationshipsFrom,
 } from './entry-form';
+import { EntryDraft, clearDraft, draftKey, readDraft, saveDraft } from './entry-draft';
 import { DeleteEntryDialog } from './delete-entry-dialog';
 import { EntryPersons } from './entry-persons';
 import { FactLines } from './fact-lines';
@@ -46,7 +48,7 @@ import { Typeahead } from './typeahead';
 
 /** The screen that enters a register entry, or changes a stored one: the image on the left, one form on the right. */
 @Component({
-  imports: [LoadFailed, RouterLink, FactLines, FamilyLines, ImagePanel, NameRows, Typeahead, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports],
+  imports: [DatePipe, LoadFailed, RouterLink, FactLines, FamilyLines, ImagePanel, NameRows, Typeahead, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports],
   providers: [EntryPersons],
   templateUrl: './entry.page.html',
 })
@@ -78,9 +80,10 @@ export class EntryPage {
   protected readonly label = label;
   protected readonly sides = folioSides;
 
-  protected readonly form = signal<EntryForm>(emptyForm());
+  private readonly blank = emptyForm();
+  protected readonly form = signal<EntryForm>(this.blank);
   /** The form as the stored entry was read, which what is typed is compared with. */
-  protected readonly loaded = signal<EntryForm>(emptyForm());
+  protected readonly loaded = signal<EntryForm>(this.blank);
   protected readonly media = signal<MediaView[]>([]);
   protected readonly uploading = signal(false);
   protected readonly uploadMessage = signal<string | null>(null);
@@ -101,6 +104,12 @@ export class EntryPage {
   private file: File | null = null;
   private readonly imagePanel = viewChild.required(ImagePanel);
 
+  /** The draft kept for this entry from an earlier visit, shown until it is restored or discarded. */
+  protected readonly offered = signal<EntryDraft | null>(null);
+  private draftTimer: ReturnType<typeof setTimeout> | undefined;
+  /** What the timer will keep, which leaving the screen keeps at once. */
+  private waiting: { key: string; form: EntryForm } | null = null;
+
   /** Counts forms started in place, so the name rows, which keep their own searches, begin again with each. */
   protected readonly round = signal(0);
   /** The entry saved without its image, when the next entry was started anyway. */
@@ -112,6 +121,7 @@ export class EntryPage {
   protected readonly message = signal<string | null>(null);
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.keepWaiting());
     scrollToFragmentWhenReady(this.state);
     namePageWhenLoaded(this.state, 'citationId', (citation) => citation?.source.untrusted.title ?? '');
     // A load of the stored entry, by a route change or after a save, replaces the form and the copy it is compared with.
@@ -120,6 +130,8 @@ export class EntryPage {
       untracked(() => {
         if (current.status === 'ready' && current.value !== null) {
           this.openStored(current.value);
+        } else if (current.status === 'ready' && this.draftCheckedFor !== draftKey(this.entryId())) {
+          this.offerDraft();
         }
         if (current.status !== 'loading' && this.reading) {
           this.reading = false;
@@ -129,8 +141,79 @@ export class EntryPage {
     });
   }
 
+  /** Keeps what is typed 500 ms after the last change, and forgets it when the form is back to its starting point. */
+  private readonly keepDraft = effect(() => {
+    const form = this.form();
+    const ready = this.state().status === 'ready';
+    untracked(() => {
+      const key = draftKey(this.entryId());
+      if (!ready || this.waiting?.key !== key) {
+        // The address moved on to another entry: what was waiting belongs to the one before, and is kept now.
+        this.keepWaiting();
+      } else {
+        this.stopWaiting();
+      }
+      // Until the entry the address names is opened, the form on the screen is still the one before's.
+      if (!ready || this.draftCheckedFor !== key) {
+        return;
+      }
+      const changed = this.changed();
+      if (this.offered() !== null) {
+        if (!changed) {
+          return;
+        }
+        // Typing past the notice chooses what is on the screen over the draft that was offered.
+        this.offered.set(null);
+      }
+      if (!changed) {
+        clearDraft(key);
+      } else {
+        this.waiting = { key, form };
+        this.draftTimer = setTimeout(() => this.keepWaiting(), 500);
+      }
+    });
+  });
+  /** The place whose draft was looked for, which is the entry the form on the screen belongs to. */
+  private draftCheckedFor: string | null = null;
+
+  private stopWaiting(): void {
+    clearTimeout(this.draftTimer);
+    this.waiting = null;
+  }
+
+  private keepWaiting(): void {
+    if (this.waiting) {
+      saveDraft(this.waiting.key, this.waiting.form);
+    }
+    this.stopWaiting();
+  }
+
+  /** Looks for a draft kept for the entry the address names. */
+  private offerDraft(): void {
+    this.draftCheckedFor = draftKey(this.entryId());
+    this.offered.set(readDraft(this.draftCheckedFor));
+  }
+
+  /** Forgets the draft of the entry the address names, and any still waiting to be kept. */
+  protected forgetDraft(): void {
+    this.stopWaiting();
+    clearDraft(draftKey(this.entryId()));
+    this.offered.set(null);
+  }
+
+  protected restoreDraft(): void {
+    const draft = this.offered();
+    if (draft !== null) {
+      this.offered.set(null);
+      this.attempted.set(false);
+      this.round.update((n) => n + 1);
+      this.form.set(draft.form);
+    }
+  }
+
   private openStored(view: CitationView): void {
     const form = formFromCitation(view);
+    this.offerDraft();
     this.persons.forget();
     this.attempted.set(false);
     this.message.set(null);
@@ -146,6 +229,7 @@ export class EntryPage {
     this.message.set(null);
     this.round.update((n) => n + 1);
     this.form.set(this.loaded());
+    this.forgetDraft();
   }
 
   protected readonly shownProblems = computed(() => (this.attempted() ? problems(this.form()) : {}));
@@ -218,7 +302,10 @@ export class EntryPage {
     const id = this.entryId();
     if (id !== null) {
       const context = { citationId: id, ...deletionCounts(this.loaded()) };
-      openEditDialog(this.dialogs, DeleteEntryDialog, context, () => void this.router.navigateByUrl('/'));
+      openEditDialog(this.dialogs, DeleteEntryDialog, context, () => {
+        this.forgetDraft();
+        void this.router.navigateByUrl('/');
+      });
     }
   }
 
@@ -314,6 +401,7 @@ export class EntryPage {
       )
       .subscribe({
         next: ({ citationId, sourceId, imageFailed }) => {
+          this.forgetDraft();
           if (startNext) {
             this.startNext(form, sourceId, citationId, imageFailed);
           } else {
@@ -332,6 +420,7 @@ export class EntryPage {
       .subscribe({
         // The form still differs from the loaded copy until the entry is read again, so the save stays closed until then.
         next: () => {
+          this.forgetDraft();
           this.reading = true;
           this.saved.next();
         },
@@ -350,7 +439,10 @@ export class EntryPage {
     this.imagePanel().clear();
     this.attempted.set(false);
     this.round.update((n) => n + 1);
-    this.form.set(nextEntryForm(saved, sourceId));
+    const next = nextEntryForm(saved, sourceId);
+    this.form.set(next);
+    // The prefilled form is where the next entry starts, so it alone is not a change.
+    this.loaded.set(next);
     this.imageNotSaved.set(imageFailed ? { citationId, entryNumber: saved.locator.entryNumber.trim() } : null);
     window.scrollTo(0, 0);
   }

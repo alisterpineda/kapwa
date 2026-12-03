@@ -15,3 +15,12 @@ export function writePreference(key: string, value: string): void {
     // Storage can be turned off; the choice then lasts until the page is closed.
   }
 }
+
+/** Forgets a choice kept in this browser. */
+export function removePreference(key: string): void {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Storage can be turned off; there is then nothing kept to forget.
+  }
+}

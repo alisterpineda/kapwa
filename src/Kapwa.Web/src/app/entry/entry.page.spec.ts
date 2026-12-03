@@ -8,14 +8,31 @@ import { CitationView } from '../core/models';
 import { dialogDrawn, findButton, noContent } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 
-describe('EntryPage', () => {
-  let http: HttpTestingController;
-  let root: HTMLElement;
-  let harness: RouterTestingHarness;
+let http: HttpTestingController;
+let root: HTMLElement;
+let harness: RouterTestingHarness;
 
+beforeEach(() => {
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
+  URL.revokeObjectURL = vi.fn();
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+function type(selector: string, text: string): void {
+  const input = root.querySelector<HTMLInputElement>(selector)!;
+  input.value = text;
+  input.dispatchEvent(new Event('input'));
+  harness.detectChanges();
+}
+
+function press(text: string, within: ParentNode = root): void {
+  findButton(within, text)!.click();
+  harness.detectChanges();
+}
+
+describe('EntryPage', () => {
   beforeEach(async () => {
-    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
-    URL.revokeObjectURL = vi.fn();
     await TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
     }).compileComponents();
@@ -27,24 +44,10 @@ describe('EntryPage', () => {
     root = harness.routeNativeElement as HTMLElement;
   });
 
-  afterEach(() => vi.restoreAllMocks());
-
-  function type(selector: string, text: string): void {
-    const input = root.querySelector<HTMLInputElement>(selector)!;
-    input.value = text;
-    input.dispatchEvent(new Event('input'));
-    harness.detectChanges();
-  }
-
   function typeLocators(): void {
     type('#entry-film', '1234');
     type('#entry-image-number', '57');
     type('#entry-entry-number', '112');
-  }
-
-  function press(text: string): void {
-    findButton(root, text)!.click();
-    harness.detectChanges();
   }
 
   function drop(file: File): void {
@@ -859,10 +862,6 @@ describe('EntryPage', () => {
 });
 
 describe('EntryPage on an existing entry', () => {
-  let http: HttpTestingController;
-  let root: HTMLElement;
-  let harness: RouterTestingHarness;
-
   function stored(overrides: Partial<CitationView> = {}): CitationView {
     const alagon = { personId: 'p1', sex: 'male', untrusted: { nameAsWritten: 'Eleuterio Alagon' } };
     return {
@@ -943,25 +942,6 @@ describe('EntryPage on an existing entry', () => {
 
   async function settle(): Promise<void> {
     await harness.fixture.whenStable();
-    harness.detectChanges();
-  }
-
-  beforeEach(() => {
-    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
-    URL.revokeObjectURL = vi.fn();
-  });
-
-  afterEach(() => vi.restoreAllMocks());
-
-  function type(selector: string, text: string): void {
-    const input = root.querySelector<HTMLInputElement>(selector)!;
-    input.value = text;
-    input.dispatchEvent(new Event('input'));
-    harness.detectChanges();
-  }
-
-  function press(text: string, within: ParentNode = root): void {
-    findButton(within, text)!.click();
     harness.detectChanges();
   }
 
@@ -1317,5 +1297,158 @@ describe('EntryPage on an existing entry', () => {
       http.expectNone('/api/entries/c1');
       expect(root.textContent).toContain('A fact or relationship below still uses this name.');
     });
+  });
+});
+
+describe('EntryPage draft', () => {
+  function stored(id: string): CitationView {
+    return {
+      id,
+      version: 1,
+      source: { id: 's1', derivedFromSourceId: null, untrusted: { title: 'Libro de bautismos', repositoryName: null, notes: null } },
+      folioSide: null,
+      accessDate: null,
+      untrusted: { book: null, folio: '84', entryNumber: '461', film: '007768837', imageNumber: '113', url: null, notes: null },
+      media: [],
+      externalIds: [],
+      names: [{ id: `n-${id}`, position: 0, untrusted: { nameAsWritten: `Name of ${id}`, description: null }, person: null }],
+      cites: [],
+    };
+  }
+
+  async function go(url: string, body?: CitationView): Promise<void> {
+    const navigation = harness.navigateByUrl(url);
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    if (body) {
+      (await pendingRequest(http, `/api/citations/${body.id}`)).flush(body);
+    }
+    await navigation;
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    root = harness.routeNativeElement as HTMLElement;
+  }
+
+  beforeEach(async () => {
+    window.localStorage.clear();
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)] });
+    http = TestBed.inject(HttpTestingController);
+    harness = await RouterTestingHarness.create();
+    const navigation = harness.navigateByUrl('/citations/new');
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await navigation;
+    root = harness.routeNativeElement as HTMLElement;
+  });
+
+  afterEach(() => window.localStorage.clear());
+
+  async function typeNewName(text: string): Promise<void> {
+    type('[data-name-box]', text);
+    const request = await vi.waitFor(() => http.expectOne((r) => r.url === '/api/search' && r.params.get('q') === text));
+    request.flush({ kind: 'person', truncated: false, results: [] });
+    harness.detectChanges();
+  }
+
+  const afterDebounce = () => new Promise<void>((resolve) => setTimeout(resolve, 600));
+  const nameBox = () => root.querySelector<HTMLInputElement>('[data-name-box]')!;
+  const noticeShown = () => root.textContent!.includes('You have unsaved changes from');
+
+  it('what was typed is offered again after leaving', async () => {
+    await typeNewName('Eleuterio Alagon');
+    await afterDebounce();
+    await go('/');
+    http.match(() => true);
+    await go('/citations/new');
+
+    expect(noticeShown()).toBe(true);
+    expect(nameBox().value).toBe('');
+    press('Restore');
+    expect(nameBox().value).toBe('Eleuterio Alagon');
+    expect(noticeShown()).toBe(false);
+  });
+
+  it('a draft belongs to its entry', async () => {
+    await go('/citations/a', stored('a'));
+    type('#name-0', 'Typed on a');
+    await afterDebounce();
+
+    await go('/citations/b', stored('b'));
+    expect(noticeShown()).toBe(false);
+    expect(root.textContent).not.toContain('Typed on a');
+    expect(root.querySelector<HTMLInputElement>('#name-0')!.value).toBe('Name of b');
+
+    await go('/citations/new');
+    expect(noticeShown()).toBe(false);
+    expect(root.textContent).not.toContain('Typed on a');
+
+    await go('/citations/a', stored('a'));
+    expect(noticeShown()).toBe(true);
+  });
+
+  it('typing past the notice keeps what is typed in place of the older draft', async () => {
+    await typeNewName('Eleuterio Alagon');
+    await afterDebounce();
+    await go('/');
+    http.match(() => true);
+    await go('/citations/new');
+    expect(noticeShown()).toBe(true);
+
+    await typeNewName('Vicente Pantillana');
+    expect(noticeShown()).toBe(false);
+    await afterDebounce();
+    await go('/');
+    http.match(() => true);
+    await go('/citations/new');
+    press('Restore');
+    expect(nameBox().value).toBe('Vicente Pantillana');
+  });
+
+  it('keeps what was typed just before moving to another entry', async () => {
+    await go('/citations/a', stored('a'));
+    type('#name-0', 'Typed on a');
+    await go('/citations/b', stored('b'));
+    expect(noticeShown()).toBe(false);
+
+    await go('/citations/a', stored('a'));
+    expect(noticeShown()).toBe(true);
+    press('Restore');
+    expect(root.querySelector<HTMLInputElement>('#name-0')!.value).toBe('Typed on a');
+  });
+
+  it('does not offer a draft kept by a screen whose form had other parts', async () => {
+    await go('/');
+    http.match(() => true);
+    window.localStorage.setItem('kapwa.entryDraft.new', JSON.stringify({ savedAt: 1, form: { names: [] } }));
+    await go('/citations/new');
+    expect(noticeShown()).toBe(false);
+  });
+
+  it('saving or discarding clears the draft', async () => {
+    await typeNewName('Eleuterio Alagon');
+    await afterDebounce();
+    await go('/');
+    await go('/citations/new');
+    press('Restore');
+    type('input[role="combobox"]', 'Libro');
+    root.querySelector<HTMLElement>('[role="option"]')!.click();
+    harness.detectChanges();
+    type('#entry-film', '1234');
+    type('#entry-image-number', '57');
+    type('#entry-entry-number', '112');
+    press('Save entry');
+    http.expectOne('/api/entries').flush({ citationId: 'c9', sourceId: 's1' });
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/citations/c9'));
+    http.match(() => true);
+    await afterDebounce();
+    await go('/citations/new');
+    expect(noticeShown()).toBe(false);
+
+    await go('/citations/a', stored('a'));
+    type('#name-0', 'Typed on a');
+    press('Discard changes');
+    await afterDebounce();
+    await go('/');
+    await go('/citations/a', stored('a'));
+    expect(noticeShown()).toBe(false);
   });
 });

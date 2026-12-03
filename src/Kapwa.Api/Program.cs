@@ -119,6 +119,7 @@ app.MapDefaultEndpoints();
 app.MapSetup();
 app.MapAuth();
 app.MapPersons();
+app.MapConclusions();
 app.MapCitations();
 app.MapSearch();
 app.MapMedia();

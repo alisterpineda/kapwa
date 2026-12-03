@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { NewPerson, NewPersonName } from './models';
+import { FactEdit, NewPerson, NewPersonName, NewRelative } from './models';
 import { serverMessage } from './server-message';
 
 /** What to tell the user about a write that failed: the server's own message when it gave one. */
@@ -40,5 +40,33 @@ export class EditService {
 
   deletePerson(personId: string): Observable<void> {
     return this.http.delete<void>(`/api/persons/${personId}`);
+  }
+
+  addRelative(personId: string, relative: NewRelative): Observable<{ relationshipId: string; personId: string }> {
+    return this.http.post<{ relationshipId: string; personId: string }>(`/api/persons/${personId}/relatives`, relative);
+  }
+
+  updateFact(factId: string, fact: FactEdit): Observable<void> {
+    return this.http.put<void>(`/api/facts/${factId}`, fact);
+  }
+
+  deleteFact(factId: string): Observable<void> {
+    return this.http.delete<void>(`/api/facts/${factId}`);
+  }
+
+  updateRelationship(relationshipId: string, relationship: { relationshipType: string; status: string | null }): Observable<void> {
+    return this.http.put<void>(`/api/relationships/${relationshipId}`, relationship);
+  }
+
+  deleteRelationship(relationshipId: string): Observable<void> {
+    return this.http.delete<void>(`/api/relationships/${relationshipId}`);
+  }
+
+  updateCitationLink(linkId: string, link: { quote: string | null; note: string | null }): Observable<void> {
+    return this.http.put<void>(`/api/citation-links/${linkId}`, link);
+  }
+
+  deleteCitationLink(linkId: string): Observable<void> {
+    return this.http.delete<void>(`/api/citation-links/${linkId}`);
   }
 }

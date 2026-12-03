@@ -17,11 +17,11 @@ public static class SearchEndpoints
         return app;
     }
 
-    private static async Task<IResult> SearchAsync(ClaimsPrincipal user, SearchService search, string? q, int? limit, CancellationToken ct)
+    private static async Task<IResult> SearchAsync(ClaimsPrincipal user, SearchService search, string? q, string? kind, int? limit, CancellationToken ct)
     {
         try
         {
-            SearchResult result = await search.SearchAsync(ActorClaims.ToWebActor(user), "person", q ?? "", limit ?? DefaultLimit, ct);
+            SearchResult result = await search.SearchAsync(ActorClaims.ToWebActor(user), kind ?? "person", q ?? "", limit ?? DefaultLimit, ct);
             return Results.Ok(result);
         }
         catch (BatchRejectedException rejected)

@@ -4,7 +4,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { CitationPage } from './citation.page';
-import { CitationView, CitedConclusionView, EntryNameView } from '../core/models';
+import { CitationView, CitedConclusionView, EntryNameView, PersonView } from '../core/models';
+import { dialogDrawn, findButton, noContent, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 
 const url = '/api/citations/cit1';
@@ -47,6 +48,24 @@ function citation(overrides: Partial<CitationView> = {}): CitationView {
     cites: [],
     ...overrides,
   };
+}
+
+function residenceFact(date: string): PersonView['facts'][number] {
+  return {
+    id: 'f1',
+    type: 'residence',
+    kind: 'event',
+    untrusted: { value: 'Calle Real', dateAsWritten: date, placeAsWritten: null },
+    date: { normalized: date, sortDate: '1914-11-17', qualifier: 'exact', calendar: 'gregorian' },
+    participants: [],
+    order: 0,
+    unsourced: false,
+    citations: [],
+  };
+}
+
+function personWith(facts: PersonView['facts']): PersonView {
+  return { id: 'p1', sex: 'male', livingStatus: 'deceased', version: 1, names: [], facts, relationships: [], externalIds: [], entries: [] };
 }
 
 describe('CitationPage', () => {
@@ -209,5 +228,88 @@ describe('CitationPage', () => {
   it('shows a message for an unknown citation', async () => {
     const el = await open(null);
     expect(el.textContent).toContain('No such citation.');
+  });
+  describe('editing what the entry cites', () => {
+    const buttonIn = findButton;
+
+    const dialogs = 'app-fact-dialog, app-confirm-dialog, app-citation-link-dialog, app-relationship-dialog';
+    const dialog = () => document.body.querySelector(dialogs);
+    const settle = (): Promise<void> => dialogDrawn(dialogs);
+
+    const type = typeInto;
+
+    const citedFact = () =>
+      citation({ cites: [cite('l1', 'fact', 'f1', { conclusionType: 'residence', persons: [named('p1', 'Juan Cruz')] })] });
+
+    afterEach(() => {
+      document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
+    });
+
+    it('edits a fact the entry cites with the values the person\'s page holds', async () => {
+      const el = await open(citedFact());
+      buttonIn(el.querySelector('#link-l1')!, 'Edit')!.click();
+      (await pendingRequest(http, '/api/persons/p1')).flush(personWith([residenceFact('17 Nov 1914')]));
+      await settle();
+      expect(document.body.querySelector<HTMLInputElement>('#fact-date')!.value).toBe('17 Nov 1914');
+      type('#fact-date', '18 Nov 1914');
+      document.body.querySelector<HTMLButtonElement>('app-fact-dialog button[type="submit"]')!.click();
+      const put = http.expectOne('/api/facts/f1');
+      expect(put.request.method).toBe('PUT');
+      expect(put.request.body.date).toBe('18 Nov 1914');
+      put.flush(null, noContent);
+      (await pendingRequest(http, url)).flush(citedFact());
+    });
+
+    it('says the record could not be loaded and opens no dialog when the person fails to load', async () => {
+      const el = await open(citedFact());
+      buttonIn(el.querySelector('#link-l1')!, 'Edit')!.click();
+      (await pendingRequest(http, '/api/persons/p1')).flush('down', { status: 500, statusText: 'Server Error' });
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.tick();
+      expect(dialog()).toBeNull();
+      expect(el.querySelector('[role="alert"]')?.textContent).toContain('could not be loaded');
+    });
+
+    it('removes the fact, not only its citation, when asked', async () => {
+      const el = await open(citedFact());
+      buttonIn(el.querySelector('#link-l1')!, 'Remove')!.click();
+      await settle();
+      http.expectNone('/api/facts/f1');
+      buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Remove')!.click();
+      const del = await pendingRequest(http, '/api/facts/f1');
+      expect(del.request.method).toBe('DELETE');
+      del.flush(null, noContent);
+      (await pendingRequest(http, url)).flush(citation());
+    });
+
+    it('removes only the citation link', async () => {
+      const el = await open(citedFact());
+      buttonIn(el.querySelector('#link-l1')!, 'Remove citation')!.click();
+      await settle();
+      http.expectNone('/api/citation-links/l1');
+      buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Remove')!.click();
+      const del = await pendingRequest(http, '/api/citation-links/l1');
+      expect(del.request.method).toBe('DELETE');
+      del.flush(null, noContent);
+      (await pendingRequest(http, url)).flush(citation());
+    });
+
+    it('edits the quoted words of the link', async () => {
+      const el = await open(citedFact());
+      buttonIn(el.querySelector('#link-l1')!, 'Edit quote')!.click();
+      await settle();
+      type('#citation-link-quote', 'vive en');
+      document.body.querySelector<HTMLButtonElement>('app-citation-link-dialog button[type="submit"]')!.click();
+      const put = http.expectOne('/api/citation-links/l1');
+      expect(put.request.body.quote).toBe('vive en');
+    });
+
+    it('offers only to remove the citation of a deleted fact', async () => {
+      const el = await open(
+        citation({ cites: [cite('l3', 'fact', 'f2', { targetDeleted: true, conclusionType: null })] }),
+      );
+      const names = Array.from(el.querySelectorAll('#link-l3 button')).map((b) => b.textContent?.trim());
+      expect(names).toEqual(['Remove citation']);
+    });
   });
 });

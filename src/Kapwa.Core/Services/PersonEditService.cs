@@ -6,9 +6,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class PersonEditService(BatchExecutor executor, KapwaDbContext db)
+public class PersonEditService(BatchExecutor executor, ConclusionService conclusions, KapwaDbContext db)
 {
     private const string NameRef = "name";
+    private const string RelativeRef = "relative";
+    private const string RelativeNameRef = "relativeName";
+    private const string RelationshipRef = "relationship";
 
     public async Task UpdateAsync(Actor actor, Guid personId, string sex, string livingStatus, CancellationToken ct)
     {
@@ -90,18 +93,12 @@ public class PersonEditService(BatchExecutor executor, KapwaDbContext db)
         List<Guid> factIds = await db.FactParticipants.Where(p => p.PersonId == personId).Select(p => p.FactId).Distinct().ToListAsync(ct);
         foreach (Guid factId in factIds)
         {
-            operations.AddRange((await db.CitationLinks.Where(l => l.FactId == factId).Select(l => l.Id).ToListAsync(ct))
-                .Select(id => (BatchOperation)new DeleteRecordOperation(null, BatchExecutor.CitationLinkRecordType, At(id))));
-            operations.AddRange((await db.FactParticipants.Where(p => p.FactId == factId).Select(p => p.Id).ToListAsync(ct))
-                .Select(id => (BatchOperation)new DeleteRecordOperation(null, BatchExecutor.FactParticipantRecordType, At(id))));
-            operations.Add(new DeleteRecordOperation(null, BatchExecutor.FactRecordType, At(factId)));
+            operations.AddRange(await ConclusionEditService.FactDeleteOperationsAsync(db, factId, ct));
         }
 
         foreach (Guid relationshipId in await db.Relationships.Where(r => r.FromPersonId == personId || r.ToPersonId == personId).Select(r => r.Id).ToListAsync(ct))
         {
-            operations.AddRange((await db.CitationLinks.Where(l => l.RelationshipId == relationshipId).Select(l => l.Id).ToListAsync(ct))
-                .Select(id => (BatchOperation)new DeleteRecordOperation(null, BatchExecutor.CitationLinkRecordType, At(id))));
-            operations.Add(new DeleteRecordOperation(null, BatchExecutor.RelationshipRecordType, At(relationshipId)));
+            operations.AddRange(await ConclusionEditService.RelationshipDeleteOperationsAsync(db, relationshipId, ct));
         }
 
         operations.AddRange((await db.ExternalIds.Where(e => e.RecordType == BatchExecutor.PersonRecordType && e.RecordId == personId).Select(e => e.Id).ToListAsync(ct))
@@ -124,6 +121,73 @@ public class PersonEditService(BatchExecutor executor, KapwaDbContext db)
         {
             throw new BatchRejectedException(rejected.Code, "This person has too much attached to delete in one go. Remove some facts first.");
         }
+    }
+
+    public async Task<AddedRelative> AddRelativeAsync(Actor actor, Guid personId, NewRelative relative, CancellationToken ct)
+    {
+        BatchExecutor.RequireWrite(actor);
+        if (relative.Relation is not (Vocabulary.Parent or Vocabulary.Spouse or Vocabulary.Child))
+        {
+            throw new BatchRejectedException("invalid_value", "The relation must be parent, spouse or child.");
+        }
+
+        if ((relative.PersonId is null) == (relative.Person is null))
+        {
+            throw new BatchRejectedException("invalid_value", "Give either an existing person or a new person, not both and not neither.");
+        }
+
+        if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
+        {
+            throw new BatchRejectedException("record_not_found", "The person does not exist.");
+        }
+
+        if (relative.PersonId is { } existingId)
+        {
+            if (!await db.Persons.AnyAsync(p => p.Id == existingId, ct))
+            {
+                throw new BatchRejectedException("record_not_found", "The relative does not exist.");
+            }
+
+            bool exists = relative.Relation switch
+            {
+                Vocabulary.Parent => await db.Relationships.AnyAsync(r => r.Kind == Vocabulary.ParentChild && r.FromPersonId == existingId && r.ToPersonId == personId, ct),
+                Vocabulary.Child => await db.Relationships.AnyAsync(r => r.Kind == Vocabulary.ParentChild && r.FromPersonId == personId && r.ToPersonId == existingId, ct),
+                _ => await db.Relationships.AnyAsync(r => r.Kind == Vocabulary.Couple
+                    && ((r.FromPersonId == personId && r.ToPersonId == existingId) || (r.FromPersonId == existingId && r.ToPersonId == personId)), ct),
+            };
+            if (exists)
+            {
+                throw new BatchRejectedException("relationship_exists", "That person already has this relationship with them.");
+            }
+        }
+
+        List<BatchOperation> operations = [];
+        RecordRef other;
+        if (relative.Person is { } person)
+        {
+            operations.AddRange(conclusions.PersonOperations(person, RelativeRef, RelativeNameRef));
+            other = new RecordRef(null, RelativeRef);
+        }
+        else
+        {
+            other = new RecordRef(relative.PersonId, null);
+        }
+
+        RecordRef page = new(personId, null);
+        string kind = relative.Relation == Vocabulary.Spouse ? Vocabulary.Couple : Vocabulary.ParentChild;
+        (RecordRef from, RecordRef to) = relative.Relation == Vocabulary.Parent ? (other, page) : (page, other);
+        operations.Add(new CreateRelationshipOperation(
+            RelationshipRef,
+            kind,
+            from,
+            to,
+            relative.RelationshipType ?? Vocabulary.DefaultRelationshipType(kind),
+            relative.Status ?? Vocabulary.DefaultRelationshipStatus(kind)));
+
+        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+        return new AddedRelative(
+            batch.Results.First(r => r.Ref == RelationshipRef).RecordId,
+            relative.PersonId ?? batch.Results.First(r => r.Ref == RelativeRef).RecordId);
     }
 
     public async Task OrderNamesAsync(Actor actor, Guid personId, IReadOnlyList<Guid> nameIds, CancellationToken ct)
@@ -163,3 +227,5 @@ public class PersonEditService(BatchExecutor executor, KapwaDbContext db)
 
     private static BatchRequest Batch(BatchOperation operation) => new([operation], null);
 }
+
+public sealed record AddedRelative(Guid RelationshipId, Guid PersonId);

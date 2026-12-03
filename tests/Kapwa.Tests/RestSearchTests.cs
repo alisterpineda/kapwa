@@ -48,6 +48,33 @@ public class RestSearchTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"/api/search?q=jose", ct)).StatusCode);
     }
 
+    [Fact]
+    public async Task The_search_finds_places_and_sources_when_asked_for_them()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        await TestEntries.LoadMarriageAsync(client, ct);
+        Guid person = await McpTestClient.CreatePersonAsync(client, "Maribojoc Santos", ct);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+
+        JsonElement persons = await WebTestClient.GetOkAsync(web, "/api/search?q=maribojoc", ct);
+        Assert.Equal("person", persons.GetProperty("kind").GetString());
+        Assert.Equal([person], Ids(persons));
+
+        JsonElement places = await WebTestClient.GetOkAsync(web, "/api/search?q=maribojoc&kind=place", ct);
+        JsonElement place = Assert.Single(places.GetProperty("results").EnumerateArray());
+        Assert.Equal("Maribojoc", place.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+
+        JsonElement sources = await WebTestClient.GetOkAsync(web, "/api/search?q=maribojoc&kind=source", ct);
+        JsonElement source = Assert.Single(sources.GetProperty("results").EnumerateArray());
+        Assert.Contains("Religious Marriage Records", source.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+
+        await AssertBadRequestAsync(web, "/api/search?q=maribojoc&kind=tree", "invalid_value", ct);
+    }
+
     private static async Task AssertBadRequestAsync(HttpClient web, string url, string code, CancellationToken ct)
     {
         HttpResponseMessage response = await web.GetAsync(url, ct);

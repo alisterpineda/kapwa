@@ -19,6 +19,7 @@ public static class PersonEndpoints
         app.MapPut("/api/person-names/{nameId:guid}", UpdateNameAsync).RequireWebWrite();
         app.MapDelete("/api/person-names/{nameId:guid}", DeleteNameAsync).RequireWebWrite();
         app.MapPut("/api/persons/{personId:guid}/name-order", OrderNamesAsync).RequireWebWrite();
+        app.MapPost("/api/persons/{personId:guid}/relatives", AddRelativeAsync).RequireWebWrite();
         app.MapDelete("/api/persons/{personId:guid}", DeleteAsync).RequireWebWrite();
         return app;
     }
@@ -47,6 +48,13 @@ public static class PersonEndpoints
         {
             await edits.DeleteAsync(ActorClaims.ToWebActor(user), personId, ct);
             return Results.NoContent();
+        });
+
+    private static Task<IResult> AddRelativeAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, NewRelative relative, CancellationToken ct) =>
+        RestResults.WriteAsync(async () =>
+        {
+            AddedRelative added = await edits.AddRelativeAsync(ActorClaims.ToWebActor(user), personId, relative, ct);
+            return Results.Ok(new { relationshipId = added.RelationshipId, personId = added.PersonId });
         });
 
     private static Task<IResult> AddNameAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, NewPersonName name, CancellationToken ct) =>

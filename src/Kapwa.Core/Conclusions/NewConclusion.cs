@@ -17,3 +17,5 @@ public sealed record NewRelationship(Guid ParentPersonId, Guid ChildPersonId, st
 public sealed record NewPlace(string Name, Guid? ParentPlaceId = null);
 
 public sealed record NewCouple(Guid FirstPersonId, Guid SecondPersonId, string? RelationshipType = null, int? Order = null);
+
+public sealed record NewRelative(string Relation, Guid? PersonId = null, NewPerson? Person = null, string? RelationshipType = null, string? Status = null);

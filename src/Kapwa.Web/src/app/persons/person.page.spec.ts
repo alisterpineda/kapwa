@@ -5,6 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PersonPage } from './person.page';
 import { CitationLinkView, PersonView } from '../core/models';
+import { dialogDrawn, findButton, noContent, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 
 const url = '/api/persons/p1';
@@ -511,19 +512,21 @@ describe('PersonPage', () => {
       });
     };
 
-    const buttonIn = (root: ParentNode, text: string): HTMLButtonElement =>
-      Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.trim() === text)!;
+    const buttonIn = (root: ParentNode, text: string): HTMLButtonElement => findButton(root, text)!;
 
-    const dialog = () =>
-      document.body.querySelector('app-person-details-dialog, app-person-name-dialog, app-confirm-dialog');
+    const dialogs =
+      'app-person-details-dialog, app-person-name-dialog, app-confirm-dialog, app-relative-dialog, app-fact-dialog, app-relationship-dialog, app-citation-link-dialog';
+    const dialog = () => document.body.querySelector(dialogs);
+
+    const saveIn = (dialogTag: string) =>
+      document.body.querySelector<HTMLButtonElement>(`${dialogTag} button[type="submit"]`)!;
+
+    const type = typeInto;
+
+    const place = (id: string, name: string) => ({ id, untrusted: { name } });
 
     /** Waits for the dialog the click opened and lets it draw. */
-    async function settle(_page: HTMLElement): Promise<void> {
-      await vi.waitFor(() => expect(dialog()).not.toBeNull());
-      TestBed.tick();
-      await new Promise((resolve) => setTimeout(resolve));
-      TestBed.tick();
-    }
+    const settle = (_page: HTMLElement): Promise<void> => dialogDrawn(dialogs);
 
     function choose(selector: string, value: string): void {
       const select = document.body.querySelector<HTMLSelectElement>(selector)!;
@@ -610,6 +613,201 @@ describe('PersonPage', () => {
         expect(document.body.querySelector('app-person-details-dialog [role="alert"]')?.textContent).toContain('No such sex.');
       });
       expect(document.body.querySelector<HTMLButtonElement>('app-person-details-dialog button[type="submit"]')!.disabled).toBe(false);
+    });
+
+    it('adds an existing person as a parent', async () => {
+      const el = await open(person());
+      buttonIn(el, 'Add parent').click();
+      await settle(el);
+      type('#person-picker-search', 'luis');
+      document.body.querySelector('app-relative-dialog')!.querySelector<HTMLButtonElement>('#person-picker-search + button')!.click();
+      const search = http.expectOne('/api/search?q=luis&kind=person');
+      search.flush({
+        kind: 'person',
+        truncated: false,
+        results: [
+          { id: 'p9', sex: 'male', livingStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Other', writtenAs: null, writtenInSourceTitle: null } },
+          { id: 'p2', sex: 'male', livingStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Luis Cruz', writtenAs: null, writtenInSourceTitle: null } },
+        ],
+      });
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(document.body.querySelectorAll('app-relative-dialog button.hit').length).toBe(2);
+      });
+      document.body.querySelectorAll<HTMLButtonElement>('app-relative-dialog button.hit')[1].click();
+      saveIn('app-relative-dialog').click();
+      const post = http.expectOne('/api/persons/p1/relatives');
+      expect(post.request.method).toBe('POST');
+      expect(post.request.body).toEqual({ relation: 'parent', personId: 'p2', relationshipType: 'birth', status: 'proven' });
+      post.flush({ relationshipId: 'r9', personId: 'p2' });
+      const reload = await pendingRequest(http, url);
+      reload.flush(person());
+    });
+
+    it('leaves the type and status out when a spouse is added', async () => {
+      const el = await open(person());
+      buttonIn(el, 'Add spouse').click();
+      await settle(el);
+      Array.from(document.body.querySelectorAll<HTMLButtonElement>('app-relative-dialog button'))
+        .find((b) => b.textContent?.trim() === 'New person')!
+        .click();
+      TestBed.tick();
+      type('#person-name-as-written', 'Maria Santos');
+      saveIn('app-relative-dialog').click();
+      const post = http.expectOne('/api/persons/p1/relatives');
+      expect(post.request.body).toEqual({
+        relation: 'spouse',
+        person: { nameAsWritten: 'Maria Santos', sex: 'unknown', livingStatus: 'unknown' },
+      });
+    });
+
+    it('shows no Add buttons inside the Parents, Spouses and Children groups', async () => {
+      const el = await open(person());
+      const family = el.querySelector('.family')!;
+      expect(family.querySelector('header')!.textContent).toContain('Add parent');
+      expect(family.querySelector('header')!.textContent).toContain('Add spouse');
+      expect(family.querySelector('header')!.textContent).toContain('Add child');
+      expect(family.querySelector('section')!.textContent).not.toContain('Add');
+    });
+
+    it("edits a fact's date and place", async () => {
+      const el = await open(
+        person({
+          facts: [
+            fact('f1', 'residence', 'event', {
+              value: 'Calle Real',
+              dateAsWritten: '1914',
+              date: dated('1914', '1914-01-01'),
+              place: place('pl1', 'Manila'),
+            }),
+          ],
+        }),
+      );
+      buttonIn(el.querySelector('#fact-f1')!, 'Edit').click();
+      await settle(el);
+      expect(document.body.querySelector<HTMLInputElement>('#fact-date')!.value).toBe('1914');
+      type('#fact-date', '17 Nov 1914');
+      type('#place-picker-search', 'cebu');
+      document.body.querySelector<HTMLButtonElement>('app-fact-dialog #place-picker-search + button')!.click();
+      http.expectOne('/api/search?q=cebu&kind=place').flush({
+        kind: 'place',
+        truncated: false,
+        results: [{ id: 'pl2', sex: null, livingStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Cebu', writtenAs: null, writtenInSourceTitle: null } }],
+      });
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(document.body.querySelector('app-fact-dialog button.hit')).not.toBeNull();
+      });
+      document.body.querySelector<HTMLButtonElement>('app-fact-dialog button.hit')!.click();
+      saveIn('app-fact-dialog').click();
+      const put = http.expectOne('/api/facts/f1');
+      expect(put.request.method).toBe('PUT');
+      expect(put.request.body).toEqual({
+        value: 'Calle Real',
+        dateAsWritten: '1914',
+        date: '17 Nov 1914',
+        placeAsWritten: null,
+        placeId: 'pl2',
+      });
+      put.flush(null, noContent);
+      (await pendingRequest(http, url)).flush(person());
+    });
+
+    it('sends a blank date as null', async () => {
+      const el = await open(
+        person({ facts: [fact('f1', 'residence', 'event', { dateAsWritten: '1914', date: dated('1914', '1914-01-01') })] }),
+      );
+      buttonIn(el.querySelector('#fact-f1')!, 'Edit').click();
+      await settle(el);
+      type('#fact-date', '');
+      saveIn('app-fact-dialog').click();
+      const put = http.expectOne('/api/facts/f1');
+      expect(put.request.body.date).toBeNull();
+      expect(put.request.body.value).toBeNull();
+    });
+
+    it('offers the marital statuses for a marital status fact', async () => {
+      const el = await open(person({ facts: [fact('f1', 'marital_status', 'state', { value: 'married' })] }));
+      buttonIn(el.querySelector('#fact-f1')!, 'Edit').click();
+      await settle(el);
+      const select = document.body.querySelector<HTMLSelectElement>('select#fact-value')!;
+      expect(Array.from(select.options).map((o) => o.value)).toEqual(['single', 'married', 'widowed', 'separated', 'divorced']);
+      expect(select.value).toBe('married');
+      choose('#fact-value', 'widowed');
+      saveIn('app-fact-dialog').click();
+      expect(http.expectOne('/api/facts/f1').request.body.value).toBe('widowed');
+    });
+
+    it('removes one citation from a fact that has two', async () => {
+      const el = await open(person());
+      buttonIn(el.querySelector('[data-link="l2"]')!, 'Remove').click();
+      await settle(el);
+      http.expectNone('/api/citation-links/l2');
+      buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Remove').click();
+      const del = await pendingRequest(http, '/api/citation-links/l2');
+      expect(del.request.method).toBe('DELETE');
+      del.flush(null, noContent);
+      (await pendingRequest(http, url)).flush(person());
+    });
+
+    it('edits the quoted words of a citation link and sends a blank note as null', async () => {
+      const el = await open(person());
+      buttonIn(el.querySelector('[data-link="l1"]')!, 'Edit').click();
+      await settle(el);
+      expect(document.body.querySelector<HTMLInputElement>('#citation-link-quote')!.value).toBe('bautizado ayer');
+      type('#citation-link-note', '');
+      saveIn('app-citation-link-dialog').click();
+      const put = http.expectOne('/api/citation-links/l1');
+      expect(put.request.body).toEqual({ quote: 'bautizado ayer', note: null });
+    });
+
+    it('edits a relationship and removes one after a confirmation', async () => {
+      const el = await open(person());
+      buttonIn(el.querySelector('#relationship-r1')!, 'Edit').click();
+      await settle(el);
+      choose('#relationship-type', 'adopted');
+      choose('#relationship-status', 'challenged');
+      saveIn('app-relationship-dialog').click();
+      const put = http.expectOne('/api/relationships/r1');
+      expect(put.request.method).toBe('PUT');
+      expect(put.request.body).toEqual({ relationshipType: 'adopted', status: 'challenged' });
+    });
+
+    it('removes a relationship after a confirmation', async () => {
+      const el = await open(person());
+      buttonIn(el.querySelector('#relationship-r1')!, 'Remove').click();
+      await settle(el);
+      http.expectNone('/api/relationships/r1');
+      buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Remove').click();
+      const del = await pendingRequest(http, '/api/relationships/r1');
+      expect(del.request.method).toBe('DELETE');
+      del.flush(null, noContent);
+      (await pendingRequest(http, url)).flush(person());
+    });
+
+    it('edits the fact behind one date of a folded state', async () => {
+      const facts = [
+        fact('f4', 'occupation', 'state', { value: 'Cura', date: dated('1914', '1914-01-01') }),
+        fact('f5', 'occupation', 'state', { value: 'Cura', date: dated('1917', '1917-01-01') }),
+      ];
+      const el = await open(person({ facts }));
+      buttonIn(el.querySelector('[data-fact="f5"]')!, 'Edit 1917').click();
+      await settle(el);
+      saveIn('app-fact-dialog').click();
+      expect(http.expectOne('/api/facts/f5').request.method).toBe('PUT');
+    });
+
+    it("keeps the dialog open with the server's message when a fact edit is refused", async () => {
+      const el = await open(person({ facts: [fact('f1', 'residence', 'event', { dateAsWritten: '1914' })] }));
+      buttonIn(el.querySelector('#fact-f1')!, 'Edit').click();
+      await settle(el);
+      saveIn('app-fact-dialog').click();
+      http.expectOne('/api/facts/f1').flush({ code: 'invalid_value', message: 'Bad date.' }, { status: 400, statusText: 'Bad Request' });
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(document.body.querySelector('app-fact-dialog [role="alert"]')?.textContent).toContain('Bad date.');
+      });
+      expect(saveIn('app-fact-dialog').disabled).toBe(false);
     });
   });
 });

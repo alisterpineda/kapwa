@@ -22,7 +22,14 @@
       }
 
       <section hlmCard class="family mb-4">
-        <header hlmCardHeader><h2 hlmCardTitle>Family</h2></header>
+        <header hlmCardHeader class="flex flex-wrap items-center justify-between gap-2">
+          <h2 hlmCardTitle>Family</h2>
+          <span class="inline-flex gap-1">
+            <button hlmBtn type="button" variant="outline" size="sm" (click)="addRelative(person, 'parent')">Add parent</button>
+            <button hlmBtn type="button" variant="outline" size="sm" (click)="addRelative(person, 'spouse')">Add spouse</button>
+            <button hlmBtn type="button" variant="outline" size="sm" (click)="addRelative(person, 'child')">Add child</button>
+          </span>
+        </header>
         <div hlmCardContent>
         @for (group of familyGroups(person); track group.heading) {
           <section class="mb-2">
@@ -43,7 +50,11 @@
                 @if (rel.unsourced) {
                   <span hlmBadge variant="destructive">unsourced</span>
                 }
-                <app-citation-list [citations]="rel.citations" />
+                <span class="ml-2 inline-flex gap-1">
+                  <button hlmBtn type="button" variant="outline" size="sm" (click)="editRelationship(rel)">Edit</button>
+                  <button hlmBtn type="button" variant="outline" size="sm" (click)="removeRelationship(rel)">Remove</button>
+                </span>
+                <app-citation-list [citations]="rel.citations" [editable]="true" (changed)="saved.next()" />
               </article>
             }
           </section>
@@ -78,7 +89,8 @@
               @if (fact.unsourced) {
                 <span hlmBadge variant="destructive">unsourced</span>
               }
-              <app-citation-list [citations]="fact.citations" />
+              <ng-container *ngTemplateOutlet="factButtons; context: { $implicit: fact, suffix: '' }" />
+              <app-citation-list [citations]="fact.citations" [editable]="true" (changed)="saved.next()" />
             </article>
           }
         </div>
@@ -90,12 +102,16 @@
               <div>{{ stateHead(row) + (row.dated ? ', as of ' : '') }}@if (row.dated) {@for (fact of row.facts; track fact.id; let last = $last) {<span [id]="row.folded ? 'fact-' + fact.id : null">@if (fact.citations[0]; as first) {<a [routerLink]="['/citations', first.citationId]" [fragment]="'link-' + first.citationLinkId">{{ factDate(fact) }}</a>} @else {{{ factDate(fact) }}@if (row.folded) { <span hlmBadge variant="destructive">unsourced</span>}}</span>{{ last ? '' : ', ' }}}}</div>
               @for (fact of row.facts; track fact.id) {
                 <app-record-ref recordType="fact" [recordId]="fact.id" />
+                @if (row.folded) {
+                  <ng-container *ngTemplateOutlet="factButtons; context: { $implicit: fact, suffix: ' ' + factDate(fact) }" />
+                }
               }
               @if (!row.folded) {
                 @if (row.facts[0].unsourced) {
                   <span hlmBadge variant="destructive">unsourced</span>
                 }
-                <app-citation-list [citations]="row.facts[0].citations" />
+                <ng-container *ngTemplateOutlet="factButtons; context: { $implicit: row.facts[0], suffix: '' }" />
+                <app-citation-list [citations]="row.facts[0].citations" [editable]="true" (changed)="saved.next()" />
               }
             </article>
           }
@@ -176,6 +192,13 @@
     }
   }
 }
+
+<ng-template #factButtons let-fact let-suffix="suffix">
+  <span class="ml-2 inline-flex gap-1" [attr.data-fact]="fact.id">
+    <button hlmBtn type="button" variant="outline" size="sm" (click)="editFact(fact)">Edit{{ suffix }}</button>
+    <button hlmBtn type="button" variant="outline" size="sm" (click)="removeFact(fact)">Remove{{ suffix }}</button>
+  </span>
+</ng-template>
 
 <ng-template #noneYet>
   <p class="text-muted-foreground">none yet</p>

@@ -1,0 +1,94 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+using Kapwa.Core;
+using Kapwa.Core.Model;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+using Xunit;
+
+namespace Kapwa.Tests;
+
+public class RestRelativeTests(PostgresFixture postgres)
+{
+    [Fact]
+    public async Task A_parent_a_spouse_and_a_child_are_added_as_unsourced_relationships_in_the_right_direction()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        async Task<Guid> CreatePersonAsync(string name, string? sex = null)
+        {
+            HttpResponseMessage response = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/persons", new { nameAsWritten = name, sex }, ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+        }
+
+        Guid luz = await CreatePersonAsync("Luz Alagon");
+        Guid pedro = await CreatePersonAsync("Pedro Alagon");
+        Guid maria = await CreatePersonAsync("Maria Santos");
+
+        JsonElement RelationshipWith(JsonElement page, Guid other) =>
+            page.GetProperty("relationships").EnumerateArray().Single(r => r.GetProperty("otherPerson").GetProperty("personId").GetGuid() == other);
+
+        HttpResponseMessage parent = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/persons/{luz}/relatives", new { relation = "parent", personId = pedro }, ct);
+        Assert.Equal(HttpStatusCode.OK, parent.StatusCode);
+        JsonElement parentBody = await parent.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Equal(pedro, parentBody.GetProperty("personId").GetGuid());
+
+        JsonElement luzPage = await WebTestClient.GetOkAsync(web, $"/api/persons/{luz}", ct);
+        JsonElement onLuz = RelationshipWith(luzPage, pedro);
+        Assert.Equal(parentBody.GetProperty("relationshipId").GetGuid(), onLuz.GetProperty("id").GetGuid());
+        Assert.Equal("parent_child", onLuz.GetProperty("kind").GetString());
+        Assert.Equal("child", onLuz.GetProperty("role").GetString());
+        Assert.True(onLuz.GetProperty("unsourced").GetBoolean());
+        Assert.Equal("birth", onLuz.GetProperty("relationshipType").GetString());
+        Assert.Equal("proven", onLuz.GetProperty("status").GetString());
+        JsonElement onPedro = RelationshipWith(await WebTestClient.GetOkAsync(web, $"/api/persons/{pedro}", ct), luz);
+        Assert.Equal("parent", onPedro.GetProperty("role").GetString());
+
+        HttpResponseMessage child = await WebTestClient.SendJsonAsync(
+            web, HttpMethod.Post, $"/api/persons/{luz}/relatives",
+            new { relation = "child", person = new { nameAsWritten = "Jose Cruz", sex = "male" } }, ct);
+        Assert.Equal(HttpStatusCode.OK, child.StatusCode);
+        Guid jose = (await child.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("personId").GetGuid();
+        JsonElement josePage = await WebTestClient.GetOkAsync(web, $"/api/persons/{jose}", ct);
+        Assert.Equal("male", josePage.GetProperty("sex").GetString());
+        Assert.Equal("child", RelationshipWith(josePage, luz).GetProperty("role").GetString());
+        Assert.Equal("parent", RelationshipWith(await WebTestClient.GetOkAsync(web, $"/api/persons/{luz}", ct), jose).GetProperty("role").GetString());
+
+        Assert.Equal(HttpStatusCode.OK, (await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/persons/{luz}/relatives", new { relation = "spouse", personId = maria }, ct)).StatusCode);
+        foreach ((Guid page, Guid other) in new[] { (luz, maria), (maria, luz) })
+        {
+            JsonElement couple = RelationshipWith(await WebTestClient.GetOkAsync(web, $"/api/persons/{page}", ct), other);
+            Assert.Equal("couple", couple.GetProperty("kind").GetString());
+            Assert.Equal("spouse", couple.GetProperty("role").GetString());
+        }
+
+        async Task AssertRejectedAsync(Guid page, object body, string code)
+        {
+            HttpResponseMessage response = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/persons/{page}/relatives", body, ct);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal(code, (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        }
+
+        await AssertRejectedAsync(luz, new { relation = "parent", personId = pedro }, "relationship_exists");
+        await AssertRejectedAsync(maria, new { relation = "spouse", personId = luz }, "relationship_exists");
+        await AssertRejectedAsync(luz, new { relation = "parent", personId = pedro, person = new { nameAsWritten = "X" } }, "invalid_value");
+        await AssertRejectedAsync(luz, new { relation = "parent" }, "invalid_value");
+        await AssertRejectedAsync(luz, new { relation = "cousin", personId = pedro }, "invalid_value");
+
+        using IServiceScope scope = factory.Services.CreateScope();
+        KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+        List<AuditEntry> rows = await db.AuditEntries.Where(a => a.RecordId == jose || a.RecordType == "relationship").ToListAsync(ct);
+        Assert.All(rows, r => Assert.Equal("web", r.ClientName));
+        AuditEntry josesCreate = rows.Single(a => a.RecordId == jose && a.OperationType == AuditOperationType.Create);
+        Assert.Contains(rows, a => a.RecordType == "relationship" && a.BatchId == josesCreate.BatchId);
+    }
+}

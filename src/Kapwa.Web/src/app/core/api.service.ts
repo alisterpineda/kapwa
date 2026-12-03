@@ -24,7 +24,8 @@ export class ApiService {
     return this.http.get<CitationView>(`/api/citations/${citationId}`);
   }
 
-  search(q: string): Observable<SearchResult> {
-    return this.http.get<SearchResult>(`/api/search`, { params: { q } });
+  /** Searches persons unless `kind` says `place` or `source`; the kind is sent only when it is given. */
+  search(q: string, kind?: string): Observable<SearchResult> {
+    return this.http.get<SearchResult>(`/api/search`, { params: kind ? { q, kind } : { q } });
   }
 }

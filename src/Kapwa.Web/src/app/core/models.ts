@@ -192,3 +192,21 @@ export interface NewPersonName {
   nameAsWritten: string;
   nameParts?: { type: string; value: string }[];
 }
+
+/** A parent, spouse or child to add: an existing person or a new one, never both. */
+export interface NewRelative {
+  relation: 'parent' | 'spouse' | 'child';
+  personId?: string;
+  person?: NewPerson;
+  relationshipType?: string;
+  status?: string;
+}
+
+/** What a fact is edited to. A field left null is cleared. */
+export interface FactEdit {
+  value: string | null;
+  dateAsWritten: string | null;
+  date: string | null;
+  placeAsWritten: string | null;
+  placeId: string | null;
+}

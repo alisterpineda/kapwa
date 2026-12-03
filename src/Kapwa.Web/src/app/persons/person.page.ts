@@ -10,16 +10,20 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
-import { NameView, PersonView } from '../core/models';
+import { NameView, NewRelative, PersonView } from '../core/models';
 import { formatDate, sameText } from '../core/dates';
 import { kinWord, label, livingLabel, sexLabel, unnamedPersonName } from '../core/labels';
 import { loadByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 import { LoadFailed } from '../core/load-failed';
 import { RecordRef } from '../core/record-ref';
-import { ConfirmDialog } from '../edit/confirm-dialog';
+import { ConfirmContext } from '../edit/confirm-dialog';
+import { confirmThen, openEditDialog } from '../edit/open-dialog';
+import { FactDialog, factContext } from '../edit/fact-dialog';
+import { RelationshipDialog, relationshipContext } from '../edit/relationship-dialog';
 import { CitationList } from './citation-list';
 import { PersonDetailsDialog } from './person-details-dialog';
 import { PersonNameDialog } from './person-name-dialog';
+import { RelativeDialog } from './relative-dialog';
 
 @Component({
   imports: [NgTemplateOutlet, LoadFailed, RouterLink, RecordRef, CitationList, HlmAlert, HlmBadge, HlmButton, HlmCardImports],
@@ -30,7 +34,8 @@ export class PersonPage {
   private readonly edits = inject(EditService);
   private readonly dialogs = inject(HlmDialogService);
   private readonly router = inject(Router);
-  private readonly saved = new Subject<void>();
+  /** Fires when a write has succeeded, so the page loads again. */
+  protected readonly saved = new Subject<void>();
 
   protected readonly state = loadByRoute((params) => this.api.person(params.get('personId') ?? ''), this.saved);
   /** What went wrong with the last remove, reorder or delete, which have no dialog to say it in. */
@@ -78,6 +83,34 @@ export class PersonPage {
     });
   }
 
+  protected addRelative(person: PersonView, relation: NewRelative['relation']): void {
+    this.open(RelativeDialog, { personId: person.id, relation });
+  }
+
+  protected editFact(fact: Fact): void {
+    this.open(FactDialog, factContext(fact));
+  }
+
+  protected removeFact(fact: Fact): void {
+    this.confirm(
+      { title: 'Remove fact', text: 'Remove this fact? Its citation links are removed with it.', confirmLabel: 'Remove' },
+      () => this.edits.deleteFact(fact.id),
+      () => this.saved.next(),
+    );
+  }
+
+  protected editRelationship(rel: PersonView['relationships'][number]): void {
+    this.open(RelationshipDialog, relationshipContext(rel));
+  }
+
+  protected removeRelationship(rel: PersonView['relationships'][number]): void {
+    this.confirm(
+      { title: 'Remove relationship', text: 'Remove this relationship? Its citation links are removed with it.', confirmLabel: 'Remove' },
+      () => this.edits.deleteRelationship(rel.id),
+      () => this.saved.next(),
+    );
+  }
+
   protected deletePerson(person: PersonView): void {
     this.confirm(
       {
@@ -91,31 +124,12 @@ export class PersonPage {
   }
 
   private open(component: ComponentType<unknown>, context: object): void {
-    this.dialogs
-      .open<boolean>(component, { contentClass: 'sm:max-w-lg', context })
-      .closed$.subscribe((saved) => {
-        if (saved) {
-          this.saved.next();
-        }
-      });
+    openEditDialog(this.dialogs, component, context, () => this.saved.next());
   }
 
-  private confirm(
-    context: { title: string; text: string; confirmLabel: string },
-    action: () => Observable<unknown>,
-    done: () => void,
-  ): void {
+  private confirm(context: ConfirmContext, action: () => Observable<unknown>, done: () => void): void {
     this.actionMessage.set(null);
-    this.dialogs
-      .open<boolean>(ConfirmDialog, { contentClass: 'sm:max-w-md', context })
-      .closed$.subscribe((confirmed) => {
-        if (confirmed) {
-          action().subscribe({
-            next: done,
-            error: (error: unknown) => this.actionMessage.set(writeMessage(error)),
-          });
-        }
-      });
+    confirmThen(this.dialogs, context, action, done, (message) => this.actionMessage.set(message));
   }
 
   protected factDate(fact: Fact): string | null {

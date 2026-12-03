@@ -26,3 +26,9 @@ export class SaveState {
     });
   }
 }
+
+/** What a text box holds, or null when it is blank, since the server refuses an empty string for a date. */
+export function textOrNull(text: string | null | undefined): string | null {
+  const trimmed = text?.trim() ?? '';
+  return trimmed === '' ? null : trimmed;
+}

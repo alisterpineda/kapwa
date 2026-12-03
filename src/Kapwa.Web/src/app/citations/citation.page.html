@@ -64,11 +64,17 @@
           <section hlmCard>
             <header hlmCardHeader><h2 hlmCardTitle>Facts and relationships</h2></header>
             <div hlmCardContent>
+              @if (actionMessage(); as text) {
+                <div hlmAlert variant="destructive" role="alert" class="mb-2">{{ text }}</div>
+              }
               <ul class="divide-y divide-border">
                 @for (cite of citation.cites; track cite.citationLinkId) {
                   <li [id]="'link-' + cite.citationLinkId" class="cite py-1.5">
                     @if (cite.targetDeleted) {
                       <span class="text-muted-foreground">cites a deleted {{ cite.targetType }}</span>
+                      <span class="ml-2 inline-flex flex-wrap gap-1">
+                        <button hlmBtn type="button" variant="outline" size="sm" (click)="removeCitation(cite)">Remove citation</button>
+                      </span>
                     } @else {
                       @if (cite.conclusionType === 'parent_child' && cite.persons.length === 2) {
                         <ng-container *ngTemplateOutlet="personLink; context: { cite: cite, person: cite.persons[0] }" />, {{ parentWord(cite.persons[0].sex) }} of
@@ -89,6 +95,12 @@
                       @if (cite.untrusted.note) {
                         {{ ' ' }}<span class="text-muted-foreground">{{ cite.untrusted.note }}</span>
                       }
+                      <span class="ml-2 inline-flex flex-wrap gap-1">
+                        <button hlmBtn type="button" variant="outline" size="sm" (click)="editQuote(cite)">Edit quote</button>
+                        <button hlmBtn type="button" variant="outline" size="sm" (click)="removeCitation(cite)">Remove citation</button>
+                        <button hlmBtn type="button" variant="outline" size="sm" (click)="editConclusion(cite)">Edit</button>
+                        <button hlmBtn type="button" variant="outline" size="sm" (click)="removeConclusion(cite)">Remove</button>
+                      </span>
                     }
                   </li>
                 }

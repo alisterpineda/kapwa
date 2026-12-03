@@ -1,6 +1,6 @@
 # Modelling errors
 
-This is the log of places where the data model cannot say what a record says, or says it wrongly. Add an entry when you meet one while browsing a tree in the web app, or while loading entries. Do not log typing mistakes in a transcription: fix those in the tree.
+This is the log of places where the data model cannot say what a record says, or says it wrongly. Add an entry when you meet one while browsing the tree in the web app, or while loading entries. Do not log typing mistakes in a transcription: fix those in the tree.
 
 The person, citation and pedigree pages of the web app show a record reference (the record type and its ID) with a "Copy" button. Paste it into the entry, so the record can be found again.
 

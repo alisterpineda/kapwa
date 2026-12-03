@@ -154,7 +154,8 @@ These are working words, not stored terms. The documents use each in one sense o
 | Entry | One record in a register, such as a baptism or a marriage. |
 | Bundle | What is sent for one entry in a single `add_source_bundle` call: the source, the citation, its names, and the facts and relationships it states. |
 | Batch | One write the server applies in a single transaction, all or nothing. Its rows share a batch ID in the audit table. It is the only unit the server records, shows or reverts. |
-| To load an entry | To make the calls that put one entry into a tree. This is a verb only: there is no "a load". Loading one entry usually takes several batches: one for each person or place created first, then one for the bundle. Nothing stored ties those batches together. |
+| The tree | Everything an instance holds: its people, places, sources and entries. An instance holds one tree. It is a plain word, not a record: it has no ID and no name. |
+| To load an entry | To make the calls that put one entry into the tree. This is a verb only: there is no "a load". Loading one entry usually takes several batches: one for each person or place created first, then one for the bundle. Nothing stored ties those batches together. |
 | Loader | Whoever loads an entry, a person or an agent. |
 
 ## Loading rules

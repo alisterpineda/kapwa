@@ -1,24 +1,24 @@
 # Kapwa: plan and phases
 
-A self-hosted genealogy web app built around evidence. Agreed 2026-11-30 as revision 4, after three rounds of independent review. Revision 5, 2026-12-01, adds Phases 2b and 2c after the first browse of the two test entries, and Phase 2d from code review. Revision 6, 2026-12-02, removes the claim layer after the Phase 2b ideation: facts and relationships cite record entries directly, and each entry lists the people it names. Revision 7, 2026-12-02, stops treating the loading of research as a phase: it is done alongside development, every schema change ships as a migration, and the old Phase 3 keeps only its tools for loading and undoing. Those now follow editing, as Phase 4a, with editing moved up to Phase 3. Export moves to Phase 5, and backup and restore to the later list. Merge and batch revert are built in the browser from the start, with no command-line version first. The words entry, bundle, batch, load and loader are fixed in `docs/vocabulary.md`.
+A self-hosted genealogy web app built around evidence. Agreed 2026-11-30 as revision 4, after three rounds of independent review. Revision 5, 2026-12-01, adds Phases 2b and 2c after the first browse of the two test entries, and Phase 2d from code review. Revision 6, 2026-12-02, removes the claim layer after the Phase 2b ideation: facts and relationships cite record entries directly, and each entry lists the people it names. Revision 7, 2026-12-02, stops treating the loading of research as a phase: it is done alongside development, every schema change ships as a migration, and the old Phase 3 keeps only its tools for loading and undoing. Those now follow editing, as Phase 4a, with editing moved up to Phase 3. Export moves to Phase 5, and backup and restore to the later list. Merge and batch revert are built in the browser from the start, with no command-line version first. Revision 8, 2026-12-02, makes an instance hold one tree: the tree leaves the schema, the tools and the routes, several trees per instance and copy-to-split move to the Later list, and Phase 2e does the work. The words entry, bundle, batch, load and loader are fixed in `docs/vocabulary.md`.
 
 ## Summary
 
-Kapwa is a research tool first, built so others could adopt it later. Its core idea is that everything you believe about a person cites the record entry it rests on, with the record's own words, and that each entry keeps its own list of the people it names, whether or not they are in the tree. AI tools connect over MCP and can write directly. Trees can be shared and, if people disagree, copied and taken separate ways.
+Kapwa is a research tool first, built so others could adopt it later. Its core idea is that everything you believe about a person cites the record entry it rests on, with the record's own words, and that each entry keeps its own list of the people it names, whether or not they are in the tree. AI tools connect over MCP and can write directly. An instance holds one tree, and sharing it arrives in V1.1.
 
-V1.0 has one user and is owner-only. Sharing arrives in V1.1.
+V1.0 is built for one user and has no roles, so anyone who can sign in reads and writes everything. Sharing with roles arrives in V1.1.
 
 ## Accepted positions
 
 These were considered and decided. They are not open questions.
 
 - **Getting data in:** an agent driving a browser reads FamilySearch profiles and original record images and writes into Kapwa over MCP. This workflow is already in use and is the import path for V1.0. No GEDCOM import. Loading is not a phase: the owner loads research alongside development, from Phase 2b on.
-- **Living persons in V1.0:** agents and exports see living persons' data unredacted. The only user is the owner, authorising their own clients. Redaction ships in V1.1.
-- **Simple keys:** one UUID per record plus a tree ID column, not composite keys.
+- **Living persons in V1.0:** agents and exports see living persons' data unredacted. V1.0 has no roles, so every user who can sign in sees living persons' data unredacted. Redaction ships in V1.1.
+- **Simple keys:** one UUID per record, not composite keys.
 - **No claim layer:** decided in revision 6, after browsing the two test entries. A record's statements are not stored a second time as claims to be promoted. Dropped with it: record-persons, match confidence and reasoning, support links, the promote operation, the informant text and information quality. For one researcher the layer added little, and what only it could do concerned people outside the tree, which the entry's list of names covers (decision 5).
 - **Deliberate cuts from the schema:** time-bounded place names and parents, the civil versus church hierarchy split, calendar and dual-year parsing, source templates, evidence type (direct, indirect, negative), a record of searches that found nothing, status on couple relationships, single-field revert, per-user competing conclusions.
-- **No proposals or merge-back between trees.** Copy-to-split only.
-- **The spec is expected to be wrong in places.** The first real records decide, not further review. Every schema change ships as a migration that carries the loaded data forward, so a change never costs a reload.
+- **One tree per instance:** decided in revision 8. The tree is not a record and has no ID or name, and a second tree is a second instance. Several trees per instance with copy-to-split are on the Later list, still with no proposals or merge-back.
+- **The spec is expected to be wrong in places.** The first real records decide, not further review. Every schema change ships as a migration that carries the loaded data forward, so a change never costs a reload. Revision 8 is the one exception: it regenerated the first migration because nothing was loaded.
 
 ## Decisions
 
@@ -66,9 +66,9 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 
 ### Storage rules
 
-25. **Keys:** UUIDv7 primary key and a tree ID column on every table. Copies get new IDs and keep an origin ID.
-26. **Query filters:** two separate named filters, one for tree scope and one for soft delete. Only the soft-delete filter may ever be bypassed. A test fails if any table lacks either, or if any code path bypasses tree scope.
-27. **External IDs:** one table (tree, record type, record ID, system, value), unique on tree, system and value among non-deleted rows.
+25. **Keys:** a UUIDv7 primary key on every table.
+26. **Query filters:** one named query filter, for soft delete, which may be bypassed where a read needs deleted rows. A test fails if any record table lacks it.
+27. **External IDs:** one table (record type, record ID, system, value), unique on system and value among non-deleted rows.
 28. Removed in revision 6. It was source templates with validated fields. A source and a citation each have one free-text notes box instead (decisions 2 and 3).
 29. **Soft delete everywhere.** An admin-only purge, run from the command line, hard-deletes a record and its media and blanks its audit values.
 30. **Row versions:** every record has a version number that increments on each write.
@@ -76,9 +76,9 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 
 ### Writes, audit, undo and merge
 
-32. **Batch executor:** every multi-row write runs as a batch: one transaction, all or nothing, at most 200 operations, bound to one tree. Operations can refer to records created earlier in the same batch. Every tool that writes more than one row is a fixed batch built on this.
+32. **Batch executor:** every multi-row write runs as a batch: one transaction, all or nothing, at most 200 operations. Operations can refer to records created earlier in the same batch. Every tool that writes more than one row is a fixed batch built on this.
 33. **Idempotency:** keys are scoped to user and client. The key, a request hash and the full response are stored in the same transaction as the write. A replay returns the stored response. The same key with a different payload is rejected.
-34. **Audit table:** append-only. Each row has tree, actor, client, timestamp, operation type (create, update, delete, link, unlink, merge, revert), batch ID, the row's version after the change, and before and after values.
+34. **Audit table:** append-only. Each row has actor, client, timestamp, operation type (create, update, delete, link, unlink, merge, revert), batch ID, the row's version after the change, and before and after values.
 35. **Undo:** revert a whole batch, as a new compensating batch. Refused if any affected row's current version differs from the version that batch left it at, or if any live row outside the batch refers to a row the batch created.
 36. **Merge:** an ordinary audited batch. It moves names, entry-name links, participants, relationships and external IDs to the surviving person, and soft-deletes the absorbed person with a pointer to the survivor.
    - Person-level fields: the survivor's values win.
@@ -89,9 +89,9 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 ### AI and MCP
 
 38. **Writes:** agents write directly with the authorising user's permissions. Every write is audited with the client's identity.
-39. **Scopes:** a client connected over OAuth acts with the authorising user's full permissions: V1.0 has no OAuth scopes and stores no grants. Consent and revocation happen in the identity provider. The provider checks who may connect only when a client first authorises, so taking that access away does not end a connection that already exists: cutting someone off means deactivating their account in the provider. What an agent may do without asking is set in the client. Per-client limits and a tree list are looked at again with sharing in V1.1.
+39. **Scopes:** a client connected over OAuth acts with the authorising user's full permissions: V1.0 has no OAuth scopes and stores no grants. Consent and revocation happen in the identity provider. The provider checks who may connect only when a client first authorises, so taking that access away does not end a connection that already exists: cutting someone off means deactivating their account in the provider. What an agent may do without asking is set in the client. Per-client limits are looked at again with sharing in V1.1. Every user who can sign in has full access until then.
 40. **Not available over MCP:** purge, merge, membership, copy, export.
-41. **Tools:** task-shaped, over the one service layer the REST API also uses. Who am I; create a tree; add or update a source bundle (source, citation, its names, and the facts and relationships it states, each cited); get a person with their evidence; create a conclusion; link an entry's names to persons (an unlinked name is linked, a name already linked to that person is skipped, and one linked to someone else is refused); search; find-or-create by external ID; walk ancestors or descendants; general batch write.
+41. **Tools:** task-shaped, over the one service layer the REST API also uses. Who am I; add or update a source bundle (source, citation, its names, and the facts and relationships it states, each cited); get a person with their evidence; create a conclusion; link an entry's names to persons (an unlinked name is linked, a name already linked to that person is skipped, and one linked to someone else is refused); search; find-or-create by external ID; walk ancestors or descendants; general batch write.
 42. **Untrusted text:** free text taken from records is returned in clearly marked fields, since it can contain instructions aimed at the agent.
 43. **Read path:** every read goes through one projection function. It is a pass-through in V1.0 and becomes the redaction layer in V1.1.
 44. **Loading an entry again:** a source bundle upserts against the citation's natural key, matching names, facts and relationships by position in the bundle. Profile data matches on FamilySearch IDs. Loading again updates the rows its entry created, and in a row it only cites it fills what is blank and changes nothing else. Skipping rows the user has edited since is built with editing in Phase 3.
@@ -109,14 +109,14 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 50. **GEDCOM 7 export:** V1.1.
 51. **Media:** local disk behind a storage interface. Served only through an authorising endpoint. File type checked by content, SVG and HTML refused, size caps, safe response headers. Agents send images inline. The server never fetches a URL on an agent's behalf.
 52. **Stack:** ASP.NET Core, Postgres, Angular SPA styled with SpartanNG on Tailwind CSS.
-53. **Hosting:** self-hosted, one container plus Postgres, several trees per instance.
+53. **Hosting:** self-hosted, one container plus Postgres, one tree per instance.
 54. **Licence and repo:** AGPL-3.0, public from the first commit, no tagged releases until V1.0.
 
 ## Phases
 
 Phases 0 to 5 make up V1.0. Phase 6 is V1.1. Estimates are spare-time weeks at about 8 hours a week, from the last review, and are rough.
 
-Ideation is an interview of the owner that settles a phase's open design questions before anything is planned or built. A phase that needs it says "Starts with ideation" and lists the questions it must settle, and its plan is written only once they are answered. Phase 2b's ideation was held on 2026-12-01 and 2026-12-02. Phase 2c started with one, and Phase 4a starts with one. No other phase does.
+Ideation is an interview of the owner that settles a phase's open design questions before anything is planned or built. A phase that needs it says "Starts with ideation" and lists the questions it must settle, and its plan is written only once they are answered. Phase 2b's ideation was held on 2026-12-01 and 2026-12-02. Phase 2e's ideation was held on 2026-12-02. Phase 2c started with one, and Phase 4a starts with one. No other phase does.
 
 Phases 0 to 2 are described as they were built, in the terms of revision 5: record-persons, claims and promote are what Phase 2b removes.
 
@@ -226,6 +226,21 @@ No ideation: Homestead, the owner's other self-hosted app, already keeps these k
 
 Done when: a test signs in on a fresh database, finds a key stored in the database, and finds the session still accepted by a second copy of the API started on that database; under `docker compose` with the sign-in settings given, a signed-in browser is still signed in after `docker compose up --force-recreate`; and the README says where the keys live.
 
+### Phase 2e: One tree per instance (not yet estimated)
+
+Added on 2026-12-02, in revision 8. Development should not go on with several trees in mind, and they are judged easy to bring back when sharing needs them, so the tree comes out of the design now, before Phase 3.
+
+- The tree leaves the schema: the table, the tree ID columns, the tree-scope filter and its test, and the binding of a batch to a tree all go. The change ships as a regenerated first migration that replaces the two existing ones, because nothing is loaded. A database created before it must be dropped and recreated.
+- `create_tree` and every `treeId` go from the MCP tools, so a fresh instance takes an entry with no call before it.
+- REST and web routes go flat, with the search page at `/`. The tree list page and the sidebar's list go, and the trail starts with "Kapwa".
+- Anyone who can sign in reads and writes everything the instance holds. The identity provider decides who gets in.
+
+Phases 0 to 2d are described as they were built, with trees.
+
+Done when: a database the migrations create has no trees table and no tree ID or owner column in any table; the MCP endpoint offers nine tools, none of them `create_tree` and none with a `treeId` in its input; the REST reads are under `/api/persons`, `/api/citations`, `/api/search` and `/api/media`, and `/api/trees` answers not found; the web app's routes are `/`, `/persons/:personId`, `/persons/:personId/pedigree` and `/citations/:citationId`, and every link and request its pages make uses them; and the sidebar shows the Kapwa link and the user menu with no list of trees, and the app never asks for one.
+
+Built on 2026-12-02.
+
 ### Phase 3: Editing evidence and people (5 to 7 weeks)
 
 Phase 4a until revision 7. It moved ahead of the loading tools because errors are found by browsing, and until these screens exist the only way to correct one is to have the agent load the entry again.
@@ -244,7 +259,7 @@ Until revision 7 this was Phase 3, "Load real research", and counted loading the
 
 - Walk ancestors and descendants, general batch write.
 - Merge in the browser (decision 36): from a person's page, merge that person into another.
-- Batch revert in the browser (decision 35): a page that lists a tree's batches, newest first, with what each wrote and an action to revert it. Reverting a merge's batch is the unmerge (decision 37).
+- Batch revert in the browser (decision 35): a page that lists the batches, newest first, with what each wrote and an action to revert it. Reverting a merge's batch is the unmerge (decision 37).
 
 Starts with ideation, on at least the questions listed below. Decisions 35 and 37 define revert only in outline, and the items above and the done-when below stand until the ideation rewrites them.
 
@@ -297,14 +312,13 @@ Done when: under `aspire run`, an MCP client connects by signing in to Keycloak 
 
 ### Phase 6: V1.1 sharing (10 to 14 weeks)
 
-- Membership, invitations and the owner, editor and viewer roles.
+- Membership, invitations and the owner, editor and viewer roles, for the instance's one tree.
 - Living-person redaction through the read projection, with one test per output.
-- Copy-to-split, owner only.
 - GEDCOM 7 export.
 - S3-compatible storage.
-- Decide whether clients need per-client limits or a tree list now that trees are shared (decision 39).
+- Decide whether clients need per-client limits now that the tree is shared (decision 39).
 
-Done when: a viewer sees no living person's details in any output, an owner can copy a tree, and the GEDCOM file opens in another genealogy program.
+Done when: a viewer sees no living person's details in any output, and the GEDCOM file opens in another genealogy program.
 
 ### Later
 
@@ -320,6 +334,7 @@ Not ordered.
 - Timeline and map views, more charts
 - DNA evidence
 - Federation
+- Several trees per instance, and copy-to-split between them
 - Local accounts, with first-admin bootstrap and lockout, for an instance with no identity provider
 - Backup script covering database and media, with a tested restore. Until then, backing up is the operator's own business
 

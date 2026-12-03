@@ -321,6 +321,14 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         return operations;
     }
 
+    // The live repository with this name, the same one wherever a source is given a repository by name.
+    internal static Task<Guid?> FindRepositoryIdAsync(KapwaDbContext db, string name, CancellationToken ct) =>
+        db.Repositories.AsNoTracking()
+            .Where(r => r.Name == name)
+            .OrderBy(r => r.Id)
+            .Select(r => (Guid?)r.Id)
+            .FirstOrDefaultAsync(ct);
+
     // The source of a bundle: a new one is created, and a live one with the title the bundle gives is updated when its values differ.
     // Returns the reference the citation uses.
     private async Task<RecordRef> AddSourceOperationsAsync(SourceBundle bundle, Source? existingSource, List<BatchOperation> operations, CancellationToken ct)
@@ -334,11 +342,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         if (source.RepositoryName is { } repositoryName)
         {
             BatchExecutor.CheckText(repositoryName, TextLimits.Short);
-            Guid? existingId = await db.Repositories.AsNoTracking()
-                .Where(r => r.Name == repositoryName)
-                .OrderBy(r => r.Id)
-                .Select(r => (Guid?)r.Id)
-                .FirstOrDefaultAsync(ct);
+            Guid? existingId = await FindRepositoryIdAsync(db, repositoryName, ct);
             if (existingId is { } found)
             {
                 repository = new RecordRef(found, null);

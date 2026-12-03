@@ -1,7 +1,17 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { FactEdit, NewPerson, NewPersonName, NewRelative } from './models';
+import {
+  CitationEdit,
+  EntryNameDetails,
+  FactEdit,
+  NewCitationRequest,
+  NewPerson,
+  NewPersonName,
+  NewRelative,
+  PersonChoiceRequest,
+  SourceDetails,
+} from './models';
 import { serverMessage } from './server-message';
 
 /** What to tell the user about a write that failed: the server's own message when it gave one. */
@@ -16,6 +26,49 @@ export class EditService {
 
   createPerson(person: NewPerson): Observable<{ id: string }> {
     return this.http.post<{ id: string }>('/api/persons', person);
+  }
+
+  createCitation(entry: NewCitationRequest): Observable<{ id: string; sourceId: string }> {
+    return this.http.post<{ id: string; sourceId: string }>('/api/citations', entry);
+  }
+
+  /** Sends the image itself as the request body, with its own type, and the caption in the query string. */
+  uploadMedia(citationId: string, file: Blob, caption?: string): Observable<{ id: string; created: boolean }> {
+    return this.http.post<{ id: string; created: boolean }>(`/api/citations/${citationId}/media`, file, {
+      params: caption ? { caption } : {},
+      headers: file.type ? { 'Content-Type': file.type } : {},
+    });
+  }
+
+  updateCitation(citationId: string, fields: CitationEdit): Observable<void> {
+    return this.http.put<void>(`/api/citations/${citationId}`, fields);
+  }
+
+  updateSource(sourceId: string, source: SourceDetails): Observable<void> {
+    return this.http.put<void>(`/api/sources/${sourceId}`, source);
+  }
+
+  addEntryName(
+    citationId: string,
+    name: EntryNameDetails & Partial<PersonChoiceRequest>,
+  ): Observable<{ id: string; personId: string | null }> {
+    return this.http.post<{ id: string; personId: string | null }>(`/api/citations/${citationId}/names`, name);
+  }
+
+  updateEntryName(entryNameId: string, name: EntryNameDetails): Observable<void> {
+    return this.http.put<void>(`/api/entry-names/${entryNameId}`, name);
+  }
+
+  deleteEntryName(entryNameId: string): Observable<void> {
+    return this.http.delete<void>(`/api/entry-names/${entryNameId}`);
+  }
+
+  linkEntryName(entryNameId: string, person: PersonChoiceRequest): Observable<{ personId: string }> {
+    return this.http.put<{ personId: string }>(`/api/entry-names/${entryNameId}/person`, person);
+  }
+
+  unlinkEntryName(entryNameId: string): Observable<void> {
+    return this.http.delete<void>(`/api/entry-names/${entryNameId}/person`);
   }
 
   updatePerson(personId: string, details: { sex: string; livingStatus: string }): Observable<void> {

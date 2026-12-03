@@ -2,6 +2,7 @@ using System.Security.Claims;
 
 using Kapwa.Api.Auth;
 using Kapwa.Core.Batches;
+using Kapwa.Core.Media;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
 
@@ -12,8 +13,21 @@ public static class MediaEndpoints
     public static IEndpointRouteBuilder MapMedia(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/media/{mediaId:guid}", GetAsync).RequireWebSession();
+        app.MapPost("/api/citations/{citationId:guid}/media", AttachAsync).RequireWebWrite();
         return app;
     }
+
+    private static Task<IResult> AttachAsync(
+        ClaimsPrincipal user, HttpRequest request, MediaService media, Guid citationId, string? caption, CancellationToken ct) =>
+        RestResults.WriteAsync(async () =>
+        {
+            // One byte past the limit is enough to show the image is too large.
+            byte[] buffer = new byte[MediaSniffer.MaxBytes + 1];
+            int length = await request.Body.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, ct);
+            MediaResult result = await media.AttachBytesAsync(
+                ActorClaims.ToWebActor(user), citationId, buffer.AsSpan(0, length).ToArray(), caption, null, null, ct);
+            return Results.Ok(new { id = result.MediaId, created = result.Created });
+        });
 
     private static async Task<IResult> GetAsync(
         ClaimsPrincipal user, HttpResponse response, MediaService media, Guid mediaId, CancellationToken ct)

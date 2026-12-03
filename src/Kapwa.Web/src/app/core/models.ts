@@ -202,6 +202,52 @@ export interface NewRelative {
   status?: string;
 }
 
+/** A source made along with its first citation. A field left blank is left out. */
+export interface NewSource {
+  title: string;
+  repositoryName?: string;
+  notes?: string;
+}
+
+/** The locator fields of a citation. A field left blank is left out. */
+export interface NewCitationFields {
+  book?: string;
+  folio?: string;
+  folioSide?: string;
+  entryNumber?: string;
+  film?: string;
+  imageNumber?: string;
+  url?: string;
+  accessDate?: string;
+  notes?: string;
+  externalId?: { system: string; value: string };
+}
+
+/** What an existing entry's locator fields are replaced with. A field left out is cleared. */
+export type CitationEdit = Omit<NewCitationFields, 'externalId'>;
+
+/** An entry name's spelling and description. */
+export interface EntryNameDetails {
+  nameAsWritten: string;
+  description: string | null;
+}
+
+/** The parts of a source that are edited by hand. */
+export interface SourceDetails {
+  title: string;
+  notes: string | null;
+}
+
+/** A person an entry name is linked to: one already in the tree, or a new one. */
+export type PersonChoiceRequest = { personId: string } | { person: NewPerson };
+
+/** A citation to create, under an existing source or a new one. */
+export interface NewCitationRequest {
+  sourceId?: string;
+  source?: NewSource;
+  citation: NewCitationFields;
+}
+
 /** What a fact is edited to. A field left null is cleared. */
 export interface FactEdit {
   value: string | null;

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { CitationPage } from './citation.page';
 import { CitationView, CitedConclusionView, EntryNameView, PersonView } from '../core/models';
@@ -71,7 +71,7 @@ function personWith(facts: PersonView['facts']): PersonView {
 describe('CitationPage', () => {
   let http: HttpTestingController;
 
-  beforeEach(() => {
+  function configure(): void {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
@@ -80,10 +80,12 @@ describe('CitationPage', () => {
       ],
     });
     http = TestBed.inject(HttpTestingController);
-  });
+  }
 
-  async function open(body: CitationView | null): Promise<HTMLElement> {
-    const harness = await RouterTestingHarness.create('/citations/cit1');
+  beforeEach(configure);
+
+  async function open(body: CitationView | null, query = ''): Promise<HTMLElement> {
+    const harness = await RouterTestingHarness.create(`/citations/cit1${query}`);
     const request = await pendingRequest(http, url);
     if (body) {
       request.flush(body);
@@ -98,6 +100,14 @@ describe('CitationPage', () => {
   const hrefs = (el: Element) =>
     Array.from(el.querySelectorAll('a')).map((a) => a.getAttribute('href'));
   const text = (el: Element, selector: string) => el.querySelector(selector)!.textContent ?? '';
+
+  it('says the image was not saved when the new entry page sends it so', async () => {
+    const sentence = 'The entry was saved, but its image was not. Add it again with Add image.';
+    expect((await open(citation(), '?imageFailed=1')).textContent).toContain(sentence);
+    TestBed.resetTestingModule();
+    configure();
+    expect((await open(citation())).textContent).not.toContain(sentence);
+  });
 
   it('shows each name with its description and its person or not linked', async () => {
     const el = await open(
@@ -310,6 +320,204 @@ describe('CitationPage', () => {
       );
       const names = Array.from(el.querySelectorAll('#link-l3 button')).map((b) => b.textContent?.trim());
       expect(names).toEqual(['Remove citation']);
+    });
+  });
+
+  describe('editing the entry, its source, its image and its names', () => {
+    const dialogs = 'app-citation-dialog, app-source-dialog, app-entry-name-dialog, app-link-name-dialog, app-confirm-dialog';
+    const settle = (): Promise<void> => dialogDrawn(dialogs);
+    const submit = (dialog: string) => document.body.querySelector<HTMLButtonElement>(`${dialog} button[type="submit"]`)!.click();
+
+    afterEach(() => {
+      document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
+    });
+
+    const withFilm = () =>
+      citation({ untrusted: { book: null, folio: '12', entryNumber: '112', film: '1234', imageNumber: null, url: null, notes: null } });
+
+    it('saves the entry\'s locators and notes', async () => {
+      const el = await open(withFilm());
+      findButton(el, 'Edit entry')!.click();
+      await settle();
+      expect(document.body.querySelector('#citation-record-id')).toBeNull();
+      expect(document.body.querySelector<HTMLInputElement>('#citation-film')!.value).toBe('1234');
+      typeInto('#citation-folio', '13');
+      typeInto('#citation-entry-number', '');
+      typeInto('#citation-notes', 'faded');
+      submit('app-citation-dialog');
+      const put = http.expectOne('/api/citations/cit1');
+      expect(put.request.method).toBe('PUT');
+      expect(put.request.body).toEqual({ folio: '13', folioSide: 'verso', film: '1234', notes: 'faded' });
+      put.flush(null, noContent);
+      (await pendingRequest(http, url)).flush(withFilm());
+    });
+
+    it('saves the source\'s title and notes', async () => {
+      const el = await open(citation());
+      findButton(el, 'Edit source')!.click();
+      await settle();
+      typeInto('#source-title', 'Libro de matrimonios');
+      typeInto('#source-notes', 'second volume');
+      submit('app-source-dialog');
+      const put = http.expectOne('/api/sources/src1');
+      expect(put.request.method).toBe('PUT');
+      expect(put.request.body).toEqual({ title: 'Libro de matrimonios', notes: 'second volume' });
+      put.flush(null, noContent);
+      (await pendingRequest(http, url)).flush(citation());
+    });
+
+    it('adds a name with its description and no person', async () => {
+      const el = await open(citation());
+      findButton(el, 'Add name')!.click();
+      await settle();
+      typeInto('#entry-name-spelling', 'Vicente Pantillana');
+      typeInto('#entry-name-description', 'padrino');
+      submit('app-entry-name-dialog');
+      const post = http.expectOne('/api/citations/cit1/names');
+      expect(post.request.method).toBe('POST');
+      expect(post.request.body).toEqual({ nameAsWritten: 'Vicente Pantillana', description: 'padrino' });
+      post.flush({ id: 'n9', personId: null });
+      (await pendingRequest(http, url)).flush(citation());
+    });
+
+    it('edits a name\'s spelling and description', async () => {
+      const el = await open(citation({ names: [entryName('n8', 'Juan Krus', null, null)] }));
+      findButton(el.querySelector('.entry-name')!, 'Edit')!.click();
+      await settle();
+      expect(document.body.querySelector<HTMLInputElement>('#entry-name-spelling')!.value).toBe('Juan Krus');
+      typeInto('#entry-name-spelling', 'Juan Cruz');
+      submit('app-entry-name-dialog');
+      const put = http.expectOne('/api/entry-names/n8');
+      expect(put.request.method).toBe('PUT');
+      expect(put.request.body).toEqual({ nameAsWritten: 'Juan Cruz', description: null });
+      put.flush(null, noContent);
+      (await pendingRequest(http, url)).flush(citation());
+    });
+
+    const unlinked = () => citation({ names: [entryName('n8', 'Juan Krus', null, null)] });
+
+    async function openLinkDialog(): Promise<void> {
+      const el = await open(unlinked());
+      findButton(el.querySelector('.entry-name')!, 'Link')!.click();
+      await settle();
+    }
+
+    it('links an unlinked name to a person the search finds', async () => {
+      await openLinkDialog();
+      typeInto('#person-picker-search', 'cruz');
+      findButton(document.body.querySelector('app-link-name-dialog')!, 'Search')!.click();
+      (await pendingRequest(http, '/api/search?q=cruz&kind=person')).flush({
+        kind: 'person',
+        truncated: false,
+        results: [{ id: 'p2', sex: 'male', livingStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Juan Cruz', writtenAs: null, writtenInSourceTitle: null } }],
+      });
+      TestBed.tick();
+      document.body.querySelector<HTMLButtonElement>('app-link-name-dialog button.hit')!.click();
+      submit('app-link-name-dialog');
+      const put = http.expectOne('/api/entry-names/n8/person');
+      expect(put.request.method).toBe('PUT');
+      expect(put.request.body).toEqual({ personId: 'p2' });
+      put.flush({ personId: 'p2' });
+      (await pendingRequest(http, url)).flush(unlinked());
+    });
+
+    it('links a name to a person made on the spot', async () => {
+      await openLinkDialog();
+      findButton(document.body.querySelector('app-link-name-dialog')!, 'New person')!.click();
+      TestBed.tick();
+      typeInto('#person-name-as-written', 'Juan Cruz');
+      submit('app-link-name-dialog');
+      const put = http.expectOne('/api/entry-names/n8/person');
+      expect('personId' in put.request.body).toBe(false);
+      expect(put.request.body.person.nameAsWritten).toBe('Juan Cruz');
+      put.flush({ personId: 'p9' });
+      (await pendingRequest(http, url)).flush(unlinked());
+    });
+
+    it('offers Unlink on a linked name and Link on an unlinked one', async () => {
+      const el = await open(
+        citation({ names: [entryName('n1', 'Juan Krus', null, named('p1', 'Juan Cruz')), entryName('n2', 'Pedro', null, null)] }),
+      );
+      const [linked, loose] = Array.from(el.querySelectorAll('.entry-name'));
+      expect(findButton(linked, 'Unlink')).toBeDefined();
+      expect(findButton(linked, 'Link')).toBeUndefined();
+      expect(findButton(loose, 'Link')).toBeDefined();
+      expect(findButton(loose, 'Unlink')).toBeUndefined();
+    });
+
+    it('unlinks a name from its person', async () => {
+      const el = await open(citation({ names: [entryName('n1', 'Juan Krus', null, named('p1', 'Juan Cruz'))] }));
+      findButton(el.querySelector('.entry-name')!, 'Unlink')!.click();
+      const del = http.expectOne('/api/entry-names/n1/person');
+      expect(del.request.method).toBe('DELETE');
+      del.flush(null, noContent);
+      (await pendingRequest(http, url)).flush(citation());
+    });
+
+    it('removes a name after a confirmation', async () => {
+      const el = await open(citation({ names: [entryName('n1', 'Juan Krus', null, null)] }));
+      findButton(el.querySelector('.entry-name')!, 'Remove')!.click();
+      await settle();
+      http.expectNone('/api/entry-names/n1');
+      findButton(document.body.querySelector('app-confirm-dialog')!, 'Remove')!.click();
+      const del = await pendingRequest(http, '/api/entry-names/n1');
+      expect(del.request.method).toBe('DELETE');
+      del.flush(null, noContent);
+      (await pendingRequest(http, url)).flush(citation());
+    });
+
+    it('keeps the dialog open and shows the message when a name is refused', async () => {
+      const el = await open(citation());
+      findButton(el, 'Add name')!.click();
+      await settle();
+      typeInto('#entry-name-spelling', 'X');
+      submit('app-entry-name-dialog');
+      http.expectOne('/api/citations/cit1/names').flush({ code: 'bad', message: 'Refused.' }, { status: 400, statusText: 'Bad Request' });
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.tick();
+      expect(document.body.querySelector('app-entry-name-dialog')!.textContent).toContain('Refused.');
+    });
+
+    it('uploads an image and shows it', async () => {
+      const el = await open(citation());
+      const file = new File([new Uint8Array([1, 2, 3])], 'page.png', { type: 'image/png' });
+      const input = el.querySelector<HTMLInputElement>('#add-image')!;
+      Object.defineProperty(input, 'files', { value: { item: () => file } });
+      input.dispatchEvent(new Event('change'));
+      const post = http.expectOne('/api/citations/cit1/media');
+      expect(post.request.method).toBe('POST');
+      expect(post.request.body).toBe(file);
+      post.flush({ id: 'm1', created: true });
+      (await pendingRequest(http, url)).flush(citation());
+    });
+
+    it('stops saying the image was not saved once one is uploaded', async () => {
+      const el = await open(citation(), '?imageFailed=1');
+      expect(el.querySelector('.image-failed')).not.toBeNull();
+      const file = new File([new Uint8Array([1, 2, 3])], 'page.png', { type: 'image/png' });
+      const input = el.querySelector<HTMLInputElement>('#add-image')!;
+      Object.defineProperty(input, 'files', { value: { item: () => file } });
+      input.dispatchEvent(new Event('change'));
+      http.expectOne('/api/citations/cit1/media').flush({ id: 'm1', created: true });
+      (await pendingRequest(http, url)).flush(citation());
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.tick();
+      expect(el.querySelector('.image-failed')).toBeNull();
+      expect(TestBed.inject(Router).url).toBe('/citations/cit1');
+    });
+
+    it('shows the message of a refused image', async () => {
+      const el = await open(citation());
+      const file = new File([new Uint8Array([1])], 'page.gif', { type: 'image/gif' });
+      const input = el.querySelector<HTMLInputElement>('#add-image')!;
+      Object.defineProperty(input, 'files', { value: { item: () => file } });
+      input.dispatchEvent(new Event('change'));
+      http
+        .expectOne('/api/citations/cit1/media')
+        .flush({ code: 'unsupported_media_type', message: 'Only JPEG, PNG and WebP.' }, { status: 400, statusText: 'Bad Request' });
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.tick();
+      expect(el.querySelector('.upload-failed')?.textContent).toContain('Only JPEG, PNG and WebP.');
     });
   });
 });

@@ -39,19 +39,23 @@ public static class WebTestClient
     }
 
     // Sends a write as the page does: the antiforgery token that /api/auth/me issues goes back in the header.
-    public static async Task<HttpResponseMessage> SendJsonAsync(HttpClient web, HttpMethod method, string url, object? body, CancellationToken ct)
+    public static Task<HttpResponseMessage> SendJsonAsync(HttpClient web, HttpMethod method, string url, object? body, CancellationToken ct) =>
+        SendAsync(web, method, url, body is null ? null : JsonContent.Create(body), withToken: true, ct);
+
+    // Sends a write with any body. Without the token it is the request of a page that never asked for one.
+    public static async Task<HttpResponseMessage> SendAsync(
+        HttpClient web, HttpMethod method, string url, HttpContent? content, bool withToken, CancellationToken ct)
     {
         HttpResponseMessage me = await web.GetAsync("/api/auth/me", ct);
         me.EnsureSuccessStatusCode();
-        string xsrf = SetCookieValue(me, "XSRF-TOKEN");
 
         using HttpRequestMessage request = new(method, url);
-        request.Headers.Add("X-XSRF-TOKEN", Uri.UnescapeDataString(xsrf));
-        if (body is not null)
+        if (withToken)
         {
-            request.Content = JsonContent.Create(body);
+            request.Headers.Add("X-XSRF-TOKEN", Uri.UnescapeDataString(SetCookieValue(me, "XSRF-TOKEN")));
         }
 
+        request.Content = content;
         return await web.SendAsync(request, ct);
     }
 

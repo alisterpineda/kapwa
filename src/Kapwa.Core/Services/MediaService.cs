@@ -32,7 +32,20 @@ public class MediaService(KapwaDbContext db, BatchExecutor executor, IMediaStora
             return ToResult(stored.BatchId, row, true);
         }
 
-        byte[] bytes = Decode(data);
+        return await AttachBytesAsync(actor, citationId, Decode(data), caption, idempotencyKey, fingerprint, ct);
+    }
+
+    public async Task<MediaResult> AttachBytesAsync(
+        Actor actor, Guid citationId, byte[] bytes, string? caption, string? idempotencyKey, string? fingerprint, CancellationToken ct)
+    {
+        BatchExecutor.RequireWrite(actor);
+        BatchExecutor.CheckText(caption, TextLimits.Long);
+
+        if (bytes.Length == 0)
+        {
+            throw new BatchRejectedException("invalid_media", "The image must not be empty.");
+        }
+
         if (bytes.Length > MediaSniffer.MaxBytes)
         {
             throw new BatchRejectedException("media_too_large", $"An image is at most {MediaSniffer.MaxBytes} bytes.");

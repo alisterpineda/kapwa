@@ -17,6 +17,8 @@ public sealed record NewSource(string Title, string? RepositoryName = null, Guid
 
 public sealed record NewCitation(string? Book = null, string? Folio = null, string? FolioSide = null, string? EntryNumber = null, string? Film = null, string? ImageNumber = null, string? Url = null, DateOnly? AccessDate = null, NewExternalId? ExternalId = null, string? Notes = null);
 
+public sealed record NewHandCitation(Guid? SourceId, NewSource? Source, NewCitation Citation);
+
 public sealed record NewEntryName(string Ref, string? NameAsWritten = null, string? Description = null, Guid? PersonId = null, NewEntryPerson? Person = null);
 
 public sealed record NewEntryPerson(string NameAsWritten, string? Sex = null, string? LivingStatus = null, IReadOnlyList<NewNamePart>? NameParts = null, NewExternalId? ExternalId = null);

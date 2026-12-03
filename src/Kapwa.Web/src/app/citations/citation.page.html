@@ -7,19 +7,40 @@
   }
   @case ('ready') {
     @if (readyCitation(); as citation) {
+      @if (imageFailed()) {
+        <div hlmAlert variant="destructive" role="alert" class="image-failed mb-4">The entry was saved, but its image was not. Add it again with Add image.</div>
+      }
       <header class="mb-4 space-y-1">
         <h1 class="text-2xl font-semibold">{{ citation.source.untrusted.title }}</h1>
         @if (citation.source.untrusted.repositoryName) {
           <p class="text-muted-foreground">{{ citation.source.untrusted.repositoryName }}</p>
         }
         <p><app-record-ref recordType="citation" [recordId]="citation.id" /></p>
+        <p><button hlmBtn type="button" variant="outline" size="sm" (click)="editSource(citation)">Edit source</button></p>
         @if (citation.source.untrusted.notes) {
           <p class="notes source-notes text-sm text-muted-foreground">{{ citation.source.untrusted.notes }}</p>
         }
       </header>
 
+      @if (actionMessage(); as text) {
+        <div hlmAlert variant="destructive" role="alert" class="action-message mb-4">{{ text }}</div>
+      }
       <div class="citation-layout grid gap-4 lg:grid-cols-2">
         <div class="citation-image lg:sticky lg:top-4 lg:self-start">
+          <div class="mb-2 grid gap-1">
+            <label class="text-sm font-medium" for="add-image">Add image</label>
+            <input
+              id="add-image"
+              class="text-sm"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              [disabled]="uploading()"
+              (change)="uploadImage(citation, $event)"
+            />
+            @if (uploadMessage(); as text) {
+              <div hlmAlert variant="destructive" role="alert" class="upload-failed">{{ text }}</div>
+            }
+          </div>
           <app-image-viewer [media]="citation.media" />
         </div>
 
@@ -36,6 +57,7 @@
               @if (citation.untrusted.notes) {
                 <p class="notes citation-notes mt-2">{{ citation.untrusted.notes }}</p>
               }
+              <p class="mt-2"><button hlmBtn type="button" variant="outline" size="sm" (click)="editEntry(citation)">Edit entry</button></p>
             </div>
           </section>
 
@@ -55,18 +77,25 @@
                     } @else {
                       <span hlmBadge variant="secondary">not linked</span>
                     }
+                    <span class="ml-2 inline-flex flex-wrap gap-1">
+                      <button hlmBtn type="button" variant="outline" size="sm" (click)="editName(citation, name)">Edit</button>
+                      <button hlmBtn type="button" variant="outline" size="sm" (click)="removeName(name)">Remove</button>
+                      @if (name.person) {
+                        <button hlmBtn type="button" variant="outline" size="sm" (click)="unlinkName(name)">Unlink</button>
+                      } @else {
+                        <button hlmBtn type="button" variant="outline" size="sm" (click)="linkName(name)">Link</button>
+                      }
+                    </span>
                   </li>
                 }
               </ul>
+              <p class="mt-2"><button hlmBtn type="button" variant="outline" size="sm" (click)="addName(citation)">Add name</button></p>
             </div>
           </section>
 
           <section hlmCard>
             <header hlmCardHeader><h2 hlmCardTitle>Facts and relationships</h2></header>
             <div hlmCardContent>
-              @if (actionMessage(); as text) {
-                <div hlmAlert variant="destructive" role="alert" class="mb-2">{{ text }}</div>
-              }
               <ul class="divide-y divide-border">
                 @for (cite of citation.cites; track cite.citationLinkId) {
                   <li [id]="'link-' + cite.citationLinkId" class="cite py-1.5">

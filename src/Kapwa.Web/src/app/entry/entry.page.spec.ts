@@ -45,6 +45,10 @@ describe('EntryPage', () => {
     root = harness.routeNativeElement as HTMLElement;
   });
 
+  it('shows no link to a source on a new entry', () => {
+    expect(root.querySelector('[data-source-link]')).toBeNull();
+  });
+
   function typeLocators(): void {
     type('#entry-film', '1234');
     type('#entry-image-number', '57');
@@ -947,6 +951,22 @@ describe('EntryPage on an existing entry', () => {
   }
 
   const saveChanges = () => findButton(root, 'Save changes')!;
+
+  it("links the source title under the heading to the source's page", async () => {
+    await open();
+    const link = root.querySelector<HTMLAnchorElement>('[data-source-link]')!;
+    expect(link.textContent!.trim()).toBe('Libro de bautismos');
+    expect(link.getAttribute('href')).toBe('/sources/s1');
+    expect(root.querySelector('h1')!.contains(link)).toBe(false);
+  });
+
+  it("links the source title to the source's page when it is the heading", async () => {
+    const base = stored();
+    await open('', { ...base, untrusted: { ...base.untrusted, entryNumber: null, folio: null } });
+    const link = root.querySelector<HTMLAnchorElement>('h1 [data-source-link]')!;
+    expect(link.textContent!.trim()).toBe('Libro de bautismos');
+    expect(link.getAttribute('href')).toBe('/sources/s1');
+  });
 
   it('opens filled and saves only what changed', async () => {
     await open();

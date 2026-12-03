@@ -125,6 +125,23 @@ describe('App', () => {
     expect(trail.querySelector('[hlmBreadcrumbPage]')?.textContent?.trim()).toBe('New person');
   });
 
+  it('names a source in the trail', async () => {
+    const fixture = TestBed.createComponent(App);
+    const root = await openTree('/sources/s1', fixture);
+    (await pendingRequest(http, '/api/sources/s1')).flush({
+      id: 's1',
+      version: 1,
+      derivedFromSourceId: null,
+      untrusted: { title: 'Maribojoc baptisms', repositoryName: null, notes: null },
+      entries: [],
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const trail = root.querySelector('nav[aria-label="Breadcrumb"]')!;
+    expect(trail.querySelector('a')?.textContent?.trim()).toBe('Kapwa');
+    expect(trail.querySelector('[hlmBreadcrumbPage]')?.textContent?.trim()).toBe('Maribojoc baptisms');
+  });
+
   it('offers a new person in the sidebar', async () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/', fixture);
@@ -132,6 +149,15 @@ describe('App', () => {
       (a) => a.textContent?.trim() === 'New person',
     );
     expect(link?.getAttribute('href')).toBe('/persons/new');
+  });
+
+  it('offers the sources in the sidebar', async () => {
+    const fixture = TestBed.createComponent(App);
+    const root = await openTree('/', fixture);
+    const link = Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a')).find(
+      (a) => a.textContent?.trim() === 'Sources',
+    );
+    expect(link?.getAttribute('href')).toBe('/sources');
   });
 
   it('says when signing out failed, outside the sidebar', async () => {

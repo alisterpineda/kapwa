@@ -8,6 +8,8 @@ import { NewPersonPage } from './persons/new-person.page';
 import { PersonPage } from './persons/person.page';
 import { PlacePage } from './places/place.page';
 import { PlacesPage } from './places/places.page';
+import { SourcePage } from './sources/source.page';
+import { SourcesPage } from './sources/sources.page';
 
 const entryPage = () => import('./entry/entry.page').then((m) => m.EntryPage);
 
@@ -55,5 +57,17 @@ export const routes: Routes = [
     component: PlacePage,
     canActivate: [sessionGuard],
     data: { trail: { record: { param: 'placeId', path: 'places' } } satisfies Trail },
+  },
+  {
+    path: 'sources',
+    component: SourcesPage,
+    canActivate: [sessionGuard],
+    data: { trail: { page: 'Sources' } satisfies Trail },
+  },
+  {
+    path: 'sources/:sourceId',
+    component: SourcePage,
+    canActivate: [sessionGuard],
+    data: { trail: { record: { param: 'sourceId', path: 'sources' } } satisfies Trail },
   },
 ];

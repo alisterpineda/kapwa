@@ -1,0 +1,88 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from '../app.routes';
+import { findButton, typeInto } from '../testing/dialog';
+import { pendingRequest } from '../testing/http';
+
+describe('SourcesPage', () => {
+  let http: HttpTestingController;
+  let root: HTMLElement;
+  let harness: RouterTestingHarness;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
+    }).compileComponents();
+    http = TestBed.inject(HttpTestingController);
+    harness = await RouterTestingHarness.create();
+    const navigation = harness.navigateByUrl('/sources');
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await navigation;
+    root = harness.routeNativeElement as HTMLElement;
+  });
+
+  const hit = (id: string, title: string) => ({
+    id,
+    sex: null,
+    livingStatus: null,
+    parentPlaceId: null,
+    untrusted: { nameAsWritten: title, writtenAs: null, writtenInSourceTitle: null },
+  });
+
+  const sourceLinks = () =>
+    Array.from(root.querySelectorAll('a')).filter((a) => a.getAttribute('href') === '/sources/s1');
+
+  it('lists the sources a search finds', async () => {
+    typeInto('#sources-search', 'marib');
+    findButton(root, 'Search')!.click();
+    (await pendingRequest(http, '/api/search?q=marib&kind=source')).flush({
+      kind: 'source',
+      truncated: false,
+      results: [hit('s1', 'Maribojoc baptisms')],
+    });
+    harness.detectChanges();
+    expect(sourceLinks().map((a) => a.textContent!.trim())).toEqual(['Maribojoc baptisms']);
+  });
+
+  it('says when no source matches', async () => {
+    typeInto('#sources-search', 'zzz');
+    findButton(root, 'Search')!.click();
+    (await pendingRequest(http, '/api/search?q=zzz&kind=source')).flush({ kind: 'source', truncated: false, results: [] });
+    harness.detectChanges();
+    expect(root.textContent).toContain('No sources match.');
+  });
+
+  it('shows no earlier matches when a later search fails', async () => {
+    typeInto('#sources-search', 'marib');
+    findButton(root, 'Search')!.click();
+    (await pendingRequest(http, '/api/search?q=marib&kind=source')).flush({
+      kind: 'source',
+      truncated: true,
+      results: [hit('s1', 'Maribojoc baptisms')],
+    });
+    harness.detectChanges();
+    typeInto('#sources-search', 'loon');
+    findButton(root, 'Search')!.click();
+    (await pendingRequest(http, '/api/search?q=loon&kind=source')).flush(null, { status: 500, statusText: 'Server Error' });
+    harness.detectChanges();
+    expect(root.textContent).toContain('The search failed. Try again.');
+    expect(sourceLinks()).toEqual([]);
+    expect(root.textContent).not.toContain('More matches than shown.');
+  });
+
+  it('says when there are more matches than shown', async () => {
+    typeInto('#sources-search', 'marib');
+    findButton(root, 'Search')!.click();
+    (await pendingRequest(http, '/api/search?q=marib&kind=source')).flush({
+      kind: 'source',
+      truncated: true,
+      results: [hit('s1', 'Maribojoc baptisms')],
+    });
+    harness.detectChanges();
+    expect(sourceLinks().map((a) => a.textContent!.trim())).toEqual(['Maribojoc baptisms']);
+    expect(root.textContent).toContain('More matches than shown. Narrow the search.');
+  });
+});

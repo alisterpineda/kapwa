@@ -10,7 +10,7 @@ import { loadOn } from '../core/route-load';
 import { serverMessage } from '../core/server-message';
 import { EntryListItem, EntryListResult, SearchResult } from '../core/models';
 import { sexLabel, unnamedPersonName } from '../core/labels';
-import { locatorParts } from '../core/locator';
+import { entryLocator } from '../core/locator';
 import { SearchResubmit } from './search-box';
 
 /** How many entries and persons the start page lists, and how many of each a search shows. */
@@ -22,13 +22,6 @@ type SearchState =
   | { status: 'failed'; message: string }
   /** `query` is the text searched for, or null on the start page, which lists what was added last. */
   | { status: 'ready'; query: string | null; persons: SearchResult; entries: EntryListResult };
-
-/** Where an entry is in its source, on one line: "folio 88 (recto) · entry 45 · image 212". */
-export function entryLocator(entry: EntryListItem): string {
-  return locatorParts({ ...entry.untrusted, folioSide: entry.folioSide })
-    .map((part) => `${part.label.toLowerCase()} ${part.value}`)
-    .join(' · ');
-}
 
 /**
  * The start page. With no search it lists the entries and persons added last, so there is always a way back to them.

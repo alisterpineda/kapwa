@@ -205,6 +205,15 @@ export interface EntryListItem {
   };
 }
 
+/** One source: its text and every entry under it, in register order. */
+export interface SourcePageView {
+  id: string;
+  version: number;
+  derivedFromSourceId: string | null;
+  untrusted: { title: string; repositoryName: string | null; notes: string | null };
+  entries: EntryListItem[];
+}
+
 export interface PedigreeSlotView {
   number: number;
   personId: string;

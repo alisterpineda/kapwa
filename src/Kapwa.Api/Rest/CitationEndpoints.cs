@@ -16,6 +16,7 @@ public static class CitationEndpoints
         app.MapGet("/api/citations/{citationId:guid}", GetAsync).RequireWebSession();
         app.MapPost("/api/citations", CreateAsync).RequireWebWrite();
         app.MapPut("/api/citations/{citationId:guid}", UpdateAsync).RequireWebWrite();
+        app.MapGet("/api/sources/{sourceId:guid}", GetSourceAsync).RequireWebSession();
         app.MapPut("/api/sources/{sourceId:guid}", UpdateSourceAsync).RequireWebWrite();
         app.MapPost("/api/citations/{citationId:guid}/names", AddNameAsync).RequireWebWrite();
         app.MapPost("/api/citations/{citationId:guid}/facts", AddFactAsync).RequireWebWrite();
@@ -39,6 +40,12 @@ public static class CitationEndpoints
     {
         CitationView? view = await citations.GetAsync(ActorClaims.ToWebActor(user), citationId, ct);
         return view is null ? RestResults.NotFound("citation_not_found", "No such citation.") : Results.Ok(view);
+    }
+
+    private static async Task<IResult> GetSourceAsync(ClaimsPrincipal user, BrowseService browse, Guid sourceId, CancellationToken ct)
+    {
+        SourcePageView? view = await browse.SourceAsync(ActorClaims.ToWebActor(user), sourceId, ct);
+        return view is null ? RestResults.NotFound("source_not_found", "No such source.") : Results.Ok(view);
     }
 
     private static Task<IResult> CreateAsync(ClaimsPrincipal user, EntryEditService edits, NewHandCitation entry, CancellationToken ct) =>

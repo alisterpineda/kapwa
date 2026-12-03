@@ -1,3 +1,5 @@
+import { EntryListItem } from './models';
+
 /** Where an entry is in its source. */
 export interface Locator {
   book: string | null;
@@ -19,4 +21,11 @@ export function locatorParts(locator: Locator): { label: string; value: string }
     ['Image', locator.imageNumber],
   ];
   return rows.filter((row): row is [string, string] => !!row[1]).map(([label, value]) => ({ label, value }));
+}
+
+/** Where an entry is in its source, on one line: "folio 88 (recto) · entry 45 · image 212". */
+export function entryLocator(entry: EntryListItem): string {
+  return locatorParts({ ...entry.untrusted, folioSide: entry.folioSide })
+    .map((part) => `${part.label.toLowerCase()} ${part.value}`)
+    .join(' · ');
 }

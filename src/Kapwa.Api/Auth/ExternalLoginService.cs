@@ -10,7 +10,7 @@ namespace Kapwa.Api.Auth;
 
 // Maps the identity provider's subject to a Kapwa user.
 public sealed class ExternalLoginService(
-    KapwaDbContext db, UserManager<User> users, SetupService setup, TimeProvider clock)
+    KapwaDbContext db, UserManager<User> users, TimeProvider clock)
 {
     public const string LoginProvider = "oidc";
 
@@ -20,7 +20,7 @@ public sealed class ExternalLoginService(
     public async Task<User?> ResolveAsync(string subject, string? preferredUserName, CancellationToken ct)
     {
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
-        await setup.LockUserCreationAsync(ct);
+        await RecordLocks.LockUserCreationAsync(db, ct);
         User? user = await ResolveLockedAsync(subject, preferredUserName, ct);
         await transaction.CommitAsync(ct);
         return user;

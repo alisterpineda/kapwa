@@ -51,7 +51,7 @@ public class QueryFilterTests(PostgresFixture postgres)
         string root = RepositoryRoot.Find();
         string sourceRoot = Path.Combine(root, "src");
         string migrations = Path.DirectorySeparatorChar + "Migrations" + Path.DirectorySeparatorChar;
-        string setupService = Path.Combine(sourceRoot, "Kapwa.Core", "Services", "SetupService.cs");
+        string recordLocks = Path.Combine(sourceRoot, "Kapwa.Core", "RecordLocks.cs");
 
         List<string> offenders = [];
         foreach (string file in Directory.EnumerateFiles(sourceRoot, "*.cs", SearchOption.AllDirectories))
@@ -61,10 +61,11 @@ public class QueryFilterTests(PostgresFixture postgres)
                 continue;
             }
 
-            bool isSetupService = Path.GetFullPath(file) == Path.GetFullPath(setupService);
+            bool isRecordLocks = Path.GetFullPath(file) == Path.GetFullPath(recordLocks);
             foreach (BypassFinding finding in UnauditedWriteScanner.Scan(File.ReadAllText(file)))
             {
-                if (isSetupService && finding.Kind == BypassKind.RawSql)
+                // The advisory locks are raw SQL that writes nothing.
+                if (isRecordLocks && finding.Kind == BypassKind.RawSql)
                 {
                     continue;
                 }

@@ -145,10 +145,30 @@ public partial class BatchExecutor
             throw new BatchRejectedException("record_in_use", $"The {recordType} is still used by other records and cannot be deleted.");
         }
 
+        if (row is PersonName name)
+        {
+            state.PersonsWhoLostAName.Add(name.PersonId);
+        }
+
         object before = values(row);
         DateTimeOffset now = clock.GetUtcNow();
         row.DeletedAt = now;
         return Updated(recordType, row, before, new { deletedAt = now }, AuditOperationType.Delete);
+    }
+
+    // A person keeps one name: a batch that removes a name of a person it does not also delete must leave them another.
+    // The lock makes removals for one person run one at a time, so each sees the names the one before it left.
+    private async Task CheckNamesKeptAsync(BatchState state, CancellationToken ct)
+    {
+        foreach (Guid personId in state.PersonsWhoLostAName.Order())
+        {
+            await RecordLocks.LockPersonNamesAsync(db, personId, ct);
+            if (await db.Persons.AsNoTracking().AnyAsync(p => p.Id == personId, ct)
+                && !await db.PersonNames.AsNoTracking().AnyAsync(n => n.PersonId == personId, ct))
+            {
+                throw new BatchRejectedException("name_required", "A person must keep one name.");
+            }
+        }
     }
 
     private async Task<bool> PersonInUseAsync(Person person) =>

@@ -62,11 +62,6 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
         BatchExecutor.RequireWrite(actor);
         PersonName stored = await db.PersonNames.FirstOrDefaultAsync(n => n.Id == nameId, ct)
             ?? throw new BatchRejectedException("record_not_found", "The name does not exist.");
-        if (await db.PersonNames.CountAsync(n => n.PersonId == stored.PersonId, ct) <= 1)
-        {
-            throw new BatchRejectedException("name_required", "A person must keep one name.");
-        }
-
         List<BatchOperation> operations = await db.NameParts.Where(p => p.PersonNameId == nameId)
             .Select(p => (BatchOperation)new DeleteRecordOperation(null, BatchExecutor.NamePartRecordType, new RecordRef(p.Id, null)))
             .ToListAsync(ct);

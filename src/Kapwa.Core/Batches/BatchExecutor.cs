@@ -29,6 +29,13 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
                 return replay;
             }
 
+            // Two moves at once could each pass the check for a loop and together make one, so batches that move a place
+            // run one at a time. The lock is taken before any write, so no batch waits for it while holding a row.
+            if (request.Operations.Any(o => o is UpdatePlaceOperation { ParentPlace: not null }))
+            {
+                await RecordLocks.LockPlaceMovesAsync(db, ct);
+            }
+
             BatchState state = new();
             List<OperationResult> results = new(request.Operations.Count);
             for (int sequence = 0; sequence < request.Operations.Count; sequence++)
@@ -62,6 +69,8 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
                 // Saved inside the transaction so a later operation's checks can query this one's rows.
                 await db.SaveChangesAsync(ct);
             }
+
+            await CheckNamesKeptAsync(state, ct);
 
             BatchResult result = new(batchId, results);
             if (request.IdempotencyKey is not null)
@@ -242,6 +251,9 @@ internal sealed record Applied(AuditOperationType Type, string RecordType, Guid 
 internal sealed class BatchState
 {
     public Dictionary<string, (string RecordType, Guid Id)> Created { get; } = new(StringComparer.Ordinal);
+
+    // The persons a name of whom the batch removed, checked at its end for a name left.
+    public HashSet<Guid> PersonsWhoLostAName { get; } = [];
 }
 
 internal sealed record RequestBody(IReadOnlyList<BatchOperation> Operations);

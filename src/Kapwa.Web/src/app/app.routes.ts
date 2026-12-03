@@ -3,7 +3,7 @@ import { Trail } from './core/trail';
 import { SignedOutPage } from './core/signed-out.page';
 import { sessionGuard } from './core/session.guard';
 import { CitationPage } from './citations/citation.page';
-import { NewEntryPage } from './citations/new-entry.page';
+import { EntryPage } from './entry/entry.page';
 import { SearchPage } from './search/search.page';
 import { PedigreePage } from './pedigree/pedigree.page';
 import { NewPersonPage } from './persons/new-person.page';
@@ -34,7 +34,7 @@ export const routes: Routes = [
   },
   {
     path: 'citations/new',
-    component: NewEntryPage,
+    component: EntryPage,
     canActivate: [sessionGuard],
     data: { trail: { page: 'New entry' } satisfies Trail },
   },

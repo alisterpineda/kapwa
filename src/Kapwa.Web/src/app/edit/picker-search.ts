@@ -6,6 +6,7 @@ import { SearchHit } from '../core/models';
 /** The search a picker runs for records of one kind, and what it found. A new search drops the one still open. */
 export class PickerSearch {
   private request: Subscription | null = null;
+  private timer: ReturnType<typeof setTimeout> | null = null;
 
   /** The hits of the last search, or null before the first one answers. */
   readonly hits = signal<SearchHit[] | null>(null);
@@ -33,5 +34,33 @@ export class PickerSearch {
       },
       error: () => this.failed.set(true),
     });
+  }
+
+  /**
+   * Searches for the text once 250 ms pass with no further call. Under two characters, trimmed, it searches nothing,
+   * drops any search still open and clears the hits. A new call replaces the one waiting and the one in flight.
+   */
+  runSoon(text: string): void {
+    this.cancel();
+    const q = text.trim();
+    if (q.length < 2) {
+      this.hits.set(null);
+      this.truncated.set(false);
+      return;
+    }
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.run(null, q);
+    }, 250);
+  }
+
+  /** Drops the search waiting for its pause and the one in flight. */
+  cancel(): void {
+    if (this.timer !== null) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    this.request?.unsubscribe();
+    this.request = null;
   }
 }

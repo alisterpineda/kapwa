@@ -13,26 +13,11 @@ import { ApiService } from '../core/api.service';
 import { EditService } from '../core/edit.service';
 import { label } from '../core/labels';
 import { FactView, NewCitedFact } from '../core/models';
-import { factTypes, maritalStatuses } from '../core/vocabulary';
+import { factTypes, maritalStatuses, roleFor } from '../core/vocabulary';
 import { FactFields, factFieldsForm } from '../edit/fact-fields';
 import { blankToUndefined, SaveState } from '../edit/save-state';
+import { describe } from '../entry/fact-words';
 import { EntryPeopleContext, EntryPersonSelect } from './entry-person-select';
-
-/** The part a person plays in a fact of this type. */
-export function roleFor(type: string): string {
-  if (type === 'birth' || type === 'baptism' || type === 'legitimacy') {
-    return 'child';
-  }
-  return type === 'marriage' ? 'spouse' : 'subject';
-}
-
-/** Words for a fact the person already has, so the user can tell which one to cite. */
-function describe(fact: FactView): string {
-  const when = fact.untrusted.dateAsWritten ?? fact.date?.normalized ?? null;
-  const where = fact.untrusted.placeAsWritten ?? fact.place?.untrusted.name ?? null;
-  const words = [fact.untrusted.value, when, where].filter((part): part is string => !!part);
-  return words.length > 0 ? words.join(', ') : label(fact.type);
-}
 
 /** Adds a fact the entry states about a person it names, or cites a fact the person already has. Closes with `true` once saved. */
 @Component({

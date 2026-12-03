@@ -84,3 +84,18 @@ export function kinWord(role: 'parent' | 'child' | 'spouse', sex: string | null 
 
 /** What a person with no name is called wherever a person's name is shown. */
 export const unnamedPersonName = 'Unnamed person';
+
+const relationshipTypeWords: Record<string, string> = {
+  birth: 'By birth',
+  adopted: 'Adopted',
+  foster: 'Foster',
+  step: 'Step',
+  guardian: 'Guardian',
+  marriage: 'Marriage',
+  unknown: 'Unknown',
+};
+
+/** A relationship type as the entry screen words it; `label` keeps its lower-case words for running text. */
+export function relationshipTypeLabel(type: string): string {
+  return relationshipTypeWords[type] ?? label(type);
+}

@@ -46,3 +46,45 @@ export const folioSides: readonly string[] = ['recto', 'verso'];
 export function relationshipTypesFor(kind: string): readonly string[] {
   return kind === 'parent_child' ? parentChildTypes : coupleTypes;
 }
+
+/** The boxes of a fact that a type uses. */
+export type FactBox = 'value' | 'dateAsWritten' | 'date' | 'placeAsWritten' | 'place';
+
+/** Which of a fact's boxes a type of fact uses. */
+export function factBoxes(type: string): readonly FactBox[] {
+  switch (type) {
+    case 'baptism':
+    case 'birth':
+    case 'marriage':
+    case 'burial':
+      return ['dateAsWritten', 'date', 'placeAsWritten', 'place'];
+    case 'death':
+      return ['value', 'dateAsWritten', 'date', 'placeAsWritten', 'place'];
+    case 'residence':
+      return ['placeAsWritten', 'place', 'date'];
+    case 'legitimacy':
+    case 'occupation':
+    case 'marital_status':
+      return ['value', 'date'];
+    default:
+      return [];
+  }
+}
+
+/** Whether a fact of this type is about each of its people alone, or about a pair of them together. */
+export function factPeople(type: string): 'each' | 'pair' {
+  return type === 'marriage' ? 'pair' : 'each';
+}
+
+/** What the value box of a fact of this type is called. */
+export function valueLabel(type: string): string {
+  return type === 'death' ? 'Cause' : type === 'marital_status' ? 'Status' : 'Value';
+}
+
+/** The part a person plays in a fact of this type. */
+export function roleFor(type: string): string {
+  if (type === 'birth' || type === 'baptism' || type === 'legitimacy') {
+    return 'child';
+  }
+  return type === 'marriage' ? 'spouse' : 'subject';
+}

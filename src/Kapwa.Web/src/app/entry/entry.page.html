@@ -1,0 +1,154 @@
+<form novalidate (submit)="save($event)">
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+      <h1 class="text-2xl font-semibold">New entry</h1>
+      <p class="text-muted-foreground text-sm" data-counts>
+        {{ counts().names }} names · {{ counts().facts }} facts · {{ counts().relationships }} relationships
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-3">
+      @if (message(); as text) {
+        <span class="text-destructive text-sm" role="alert">{{ text }}</span>
+      }
+      @if (imageNotSaved(); as saved) {
+        <span class="text-destructive text-sm" role="alert">
+          {{ saved.entryNumber ? 'Entry ' + saved.entryNumber : 'The entry' }} was saved, but its image was not.
+          <a class="underline" [routerLink]="['/citations', saved.citationId]">Open it</a>
+        </span>
+      }
+      <a hlmBtn variant="outline" routerLink="/">Cancel</a>
+      <button hlmBtn type="submit" [disabled]="saving()">Save entry</button>
+    </div>
+  </div>
+
+  <div class="grid gap-6 lg:grid-cols-2">
+    <div class="lg:sticky lg:top-4 lg:self-start">
+      <app-image-panel (chosen)="holdImage($event)" />
+    </div>
+
+    <div class="grid gap-6">
+      <section class="grid gap-4" aria-labelledby="where-heading">
+        <h2 id="where-heading" class="text-lg font-semibold">Where it is</h2>
+
+        <div class="grid gap-2">
+          <app-typeahead
+            kind="source"
+            label="Source"
+            placeholder="Search sources by title"
+            extra="New source"
+            [text]="form().source.title"
+            (typed)="typedSource($event)"
+            (picked)="pickedSource($event)"
+            (extraPicked)="newSource($event)"
+          />
+          @if (form().source.mode === 'new') {
+            <p class="text-muted-foreground text-sm">A new source, "{{ form().source.title }}", is made when you save.</p>
+          }
+          @if (shownProblems()['source']; as text) {
+            <p class="text-destructive text-sm" role="alert">{{ text }}</p>
+          }
+        </div>
+
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div class="grid gap-2">
+            <label hlmLabel for="entry-folio">Folio</label>
+            <input hlmInput id="entry-folio" type="text" [value]="form().locator.folio" (input)="setLocator('folio', $event)" />
+          </div>
+          <div class="grid gap-2">
+            <label hlmLabel for="entry-side">Side</label>
+            <hlm-native-select selectId="entry-side" [value]="form().locator.folioSide" (valueChange)="setLocatorValue('folioSide', $event)">
+              <option hlmNativeSelectOption value=""></option>
+              @for (side of sides; track side) {
+                <option hlmNativeSelectOption [value]="side">{{ label(side) }}</option>
+              }
+            </hlm-native-select>
+          </div>
+          <div class="grid gap-2">
+            <label hlmLabel for="entry-entry-number">Entry number</label>
+            <input hlmInput id="entry-entry-number" type="text" [value]="form().locator.entryNumber" (input)="setLocator('entryNumber', $event)" />
+          </div>
+          <div class="grid gap-2">
+            <label hlmLabel for="entry-film">Film</label>
+            <input hlmInput id="entry-film" type="text" [value]="form().locator.film" (input)="setLocator('film', $event)" />
+          </div>
+          <div class="grid gap-2">
+            <label hlmLabel for="entry-image-number">Image number</label>
+            <input hlmInput id="entry-image-number" type="text" [value]="form().locator.imageNumber" (input)="setLocator('imageNumber', $event)" />
+          </div>
+        </div>
+        @if (shownProblems()['locator']; as text) {
+          <p class="text-destructive text-sm" role="alert">{{ text }}</p>
+        }
+
+        <div>
+          <button hlmBtn variant="ghost" size="sm" type="button" [attr.aria-expanded]="moreDetails()" (click)="moreDetails.set(!moreDetails())">
+            More details
+          </button>
+        </div>
+        @if (moreDetails()) {
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div class="grid gap-2">
+              <label hlmLabel for="entry-book">Book</label>
+              <input hlmInput id="entry-book" type="text" [value]="form().locator.book" (input)="setLocator('book', $event)" />
+            </div>
+            <div class="grid gap-2">
+              <label hlmLabel for="entry-url">Link</label>
+              <input hlmInput id="entry-url" type="text" [value]="form().locator.url" (input)="setLocator('url', $event)" />
+            </div>
+            <div class="grid gap-2">
+              <label hlmLabel for="entry-access-date">Access date</label>
+              <input hlmInput id="entry-access-date" type="date" [value]="form().locator.accessDate" (input)="setLocator('accessDate', $event)" />
+            </div>
+            <div class="grid gap-2">
+              <label hlmLabel for="entry-record-id">FamilySearch record ID</label>
+              <input hlmInput id="entry-record-id" type="text" [value]="form().locator.recordId" (input)="setLocator('recordId', $event)" />
+            </div>
+          </div>
+          <div class="grid gap-2">
+            <label hlmLabel for="entry-notes">Notes</label>
+            <textarea hlmInput id="entry-notes" rows="3" [value]="form().locator.notes" (input)="setLocator('notes', $event)"></textarea>
+          </div>
+          @if (form().source.mode === 'new') {
+            <div class="grid gap-2">
+              <label hlmLabel for="entry-repository">Repository</label>
+              <input hlmInput id="entry-repository" type="text" [value]="form().source.repositoryName" (input)="setSourceText('repositoryName', $event)" />
+            </div>
+            <div class="grid gap-2">
+              <label hlmLabel for="entry-source-notes">Source notes</label>
+              <textarea hlmInput id="entry-source-notes" rows="3" [value]="form().source.notes" (input)="setSourceText('notes', $event)"></textarea>
+            </div>
+          }
+        }
+      </section>
+
+      <section class="grid gap-4" aria-labelledby="names-heading">
+        <h2 id="names-heading" class="text-lg font-semibold">Who it names</h2>
+        @for (current of [round()]; track current) {
+          <app-name-rows [names]="form().names" [shown]="shownProblems()" (changed)="setNames($event)" />
+        }
+      </section>
+
+      <section class="grid gap-4" aria-labelledby="facts-heading">
+        <h2 id="facts-heading" class="text-lg font-semibold">What it says</h2>
+        <app-fact-lines [facts]="form().facts" [names]="form().names" [shown]="shownProblems()" (changed)="setFacts($event)" />
+      </section>
+
+      <section class="grid gap-4" aria-labelledby="relationships-heading">
+        <h2 id="relationships-heading" class="text-lg font-semibold">How they are related</h2>
+        <app-family-lines
+          [families]="form().families"
+          [couples]="form().couples"
+          [names]="form().names"
+          [shown]="shownProblems()"
+          (familiesChanged)="setFamilies($event)"
+          (couplesChanged)="setCouples($event)"
+        />
+      </section>
+
+      <div class="flex flex-wrap items-center justify-end gap-3">
+        <button hlmBtn variant="outline" type="button" [disabled]="saving()" (click)="save($event, true)">Save and start the next entry</button>
+        <button hlmBtn type="submit" [disabled]="saving()">Save entry</button>
+      </div>
+    </div>
+  </div>
+</form>

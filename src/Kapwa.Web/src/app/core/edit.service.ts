@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import {
   CitationEdit,
   EntryNameDetails,
+  EntrySaveRequest,
   FactEdit,
   NewCitationRequest,
   NewCitedFact,
@@ -13,6 +14,7 @@ import {
   NewRelative,
   PersonChoiceRequest,
   PlaceDetails,
+  SavedEntry,
   SourceDetails,
 } from './models';
 import { serverMessage } from './server-message';
@@ -41,6 +43,11 @@ export class EditService {
 
   createCitation(entry: NewCitationRequest): Observable<{ id: string; sourceId: string }> {
     return this.http.post<{ id: string; sourceId: string }>('/api/citations', entry);
+  }
+
+  /** Saves a new entry whole: its source, locators, names, facts and relationships, in one request. */
+  saveNewEntry(entry: EntrySaveRequest): Observable<SavedEntry> {
+    return this.http.post<SavedEntry>('/api/entries', entry);
   }
 
   /** Sends the image itself as the request body, with its own type, and the caption in the query string. */

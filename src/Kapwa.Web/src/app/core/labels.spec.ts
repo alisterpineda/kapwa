@@ -1,4 +1,4 @@
-import { kinWord, label, livingLabel, sexLabel } from './labels';
+import { kinWord, label, livingLabel, relationshipTypeLabel, sexLabel } from './labels';
 
 describe('labels', () => {
   it('gives every stored term its plain words and never an underscore', () => {
@@ -20,5 +20,17 @@ describe('labels', () => {
     expect(kinWord('child', 'male')).toBe('Son');
     expect(kinWord('parent', 'female')).toBe('Mother');
     expect(kinWord('spouse', 'female')).toBe('Wife');
+  });
+
+  it('words each relationship type for the entry screen', () => {
+    expect(['birth', 'adopted', 'foster', 'step', 'guardian', 'unknown'].map(relationshipTypeLabel)).toEqual([
+      'By birth',
+      'Adopted',
+      'Foster',
+      'Step',
+      'Guardian',
+      'Unknown',
+    ]);
+    expect(relationshipTypeLabel('marriage')).toBe('Marriage');
   });
 });

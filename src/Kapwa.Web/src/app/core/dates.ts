@@ -50,6 +50,9 @@ function parsePart(words: string[]): Part | null {
 }
 
 function validPart(part: Part): boolean {
+  if (part.year < 1) {
+    return false;
+  }
   if (part.month !== null && (part.month < 1 || part.month > 12)) {
     return false;
   }
@@ -77,11 +80,15 @@ function parseValid(words: string[]): Part | null {
   return part && validPart(part) ? part : null;
 }
 
-// Reads the grammar the server's DateParser accepts and words it at the precision it holds.
-export function formatDate(normalized: string): string {
-  const words = normalized.split(/\s+/).filter((w) => w.length > 0);
+function startOf(part: Part): number {
+  return part.year * 10000 + (part.month ?? 1) * 100 + (part.day ?? 1);
+}
+
+// Reads the grammar the server's DateParser accepts and words it at the precision it holds; null when it does not accept the text.
+export function readableDate(text: string): string | null {
+  const words = text.split(/\s+/).filter((w) => w.length > 0);
   if (words.length === 0) {
-    return normalized;
+    return null;
   }
   const qualifiers: Record<string, string> = {
     abt: 'about',
@@ -94,19 +101,24 @@ export function formatDate(normalized: string): string {
   const first = words[0].toLowerCase();
   if (first in qualifiers) {
     const part = parseValid(words.slice(1));
-    return part ? `${qualifiers[first]} ${writePart(part)}` : normalized;
+    return part ? `${qualifiers[first]} ${writePart(part)}` : null;
   }
   if (first === 'bet' || first === 'between') {
     const and = words.findIndex((w, i) => i > 0 && w.toLowerCase() === 'and');
     if (and < 0) {
-      return normalized;
+      return null;
     }
     const start = parseValid(words.slice(1, and));
     const end = parseValid(words.slice(and + 1));
-    return start && end ? `between ${writePart(start)} and ${writePart(end)}` : normalized;
+    return start && end && startOf(end) >= startOf(start) ? `between ${writePart(start)} and ${writePart(end)}` : null;
   }
   const part = parseValid(words);
-  return part ? writePart(part) : normalized;
+  return part ? writePart(part) : null;
+}
+
+// Words a date the server accepts, and gives any other text back as it is.
+export function formatDate(normalized: string): string {
+  return readableDate(normalized) ?? normalized;
 }
 
 // Makes text comparable the way the server's TextNormalizer does: no accents, lower case, single spaces.

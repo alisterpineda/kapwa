@@ -1,0 +1,101 @@
+import { Component, OnDestroy, output, signal } from '@angular/core';
+import { HlmButton } from '@spartan-ng/helm/button';
+import { ImageViewer } from '../citations/image-viewer';
+
+const accepted = ['image/jpeg', 'image/png', 'image/webp'];
+
+/**
+ * The image side of the entry screen: a drop area with a file picker while no image is held, and a preview of the
+ * held image after. An image can be chosen, dropped on the panel or pasted from the clipboard. It sends nothing; the
+ * page around it uploads what `chosen` reports.
+ */
+@Component({
+  selector: 'app-image-panel',
+  imports: [HlmButton, ImageViewer],
+  host: { '(document:paste)': 'onPaste($event)' },
+  template: `
+    <div data-drop-area (dragover)="$event.preventDefault()" (drop)="onDrop($event)">
+      @if (previewUrl(); as url) {
+        <app-image-viewer [localUrl]="url" />
+      } @else {
+        <div class="flex h-[40vh] flex-col items-center justify-center gap-3 border border-dashed border-border bg-muted p-6 text-center">
+          <p class="text-muted-foreground text-sm">Drop an image here, or paste one from the clipboard.</p>
+        </div>
+      }
+      <div class="mt-2 flex items-center gap-3">
+        <button hlmBtn variant="outline" size="sm" type="button" (click)="picker.click()">
+          {{ previewUrl() ? 'Choose a different image' : 'Choose an image' }}
+        </button>
+        <input
+          #picker
+          class="hidden"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          aria-label="Image file"
+          (change)="onPick($event)"
+        />
+      </div>
+      @if (message(); as text) {
+        <p class="text-destructive mt-2 text-sm" role="alert">{{ text }}</p>
+      }
+    </div>
+  `,
+})
+export class ImagePanel implements OnDestroy {
+  /** The image the user chose, dropped or pasted. */
+  readonly chosen = output<File>();
+
+  protected readonly previewUrl = signal<string | null>(null);
+  protected readonly message = signal<string | null>(null);
+
+  ngOnDestroy(): void {
+    this.forget();
+  }
+
+  /** Drops the held image and its preview. */
+  clear(): void {
+    this.forget();
+    this.message.set(null);
+  }
+
+  protected onPick(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.take(input.files?.item(0) ?? null);
+    input.value = '';
+  }
+
+  protected onDrop(event: Event): void {
+    event.preventDefault();
+    this.take((event as DragEvent).dataTransfer?.files?.[0] ?? null);
+  }
+
+  protected onPaste(event: ClipboardEvent): void {
+    const file = event.clipboardData?.files?.[0] ?? null;
+    if (file) {
+      event.preventDefault();
+      this.take(file);
+    }
+  }
+
+  private take(file: File | null): void {
+    if (!file) {
+      return;
+    }
+    if (!accepted.includes(file.type)) {
+      this.message.set('Use a JPEG, PNG or WebP image.');
+      return;
+    }
+    this.forget();
+    this.message.set(null);
+    this.previewUrl.set(URL.createObjectURL(file));
+    this.chosen.emit(file);
+  }
+
+  private forget(): void {
+    const url = this.previewUrl();
+    if (url !== null) {
+      URL.revokeObjectURL(url);
+      this.previewUrl.set(null);
+    }
+  }
+}

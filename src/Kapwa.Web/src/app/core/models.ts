@@ -286,6 +286,64 @@ export interface NewCitationRequest {
   citation: NewCitationFields;
 }
 
+/** An entry as the browser saves it whole: its source and locators, its names, and the facts and relationships it states. */
+export interface EntrySaveRequest {
+  sourceId?: string;
+  source?: NewSource;
+  citation: NewCitationFields;
+  names?: EntrySaveName[];
+  facts?: EntrySaveFact[];
+  relationships?: EntrySaveRelationship[];
+  remove?: EntrySaveRemovals;
+}
+
+export interface EntrySaveName {
+  ref: string;
+  id?: string;
+  nameAsWritten?: string;
+  description?: string;
+  personId?: string;
+  person?: NewPerson;
+}
+
+export interface EntrySaveParticipant {
+  name: string;
+  role: string;
+}
+
+export interface EntrySaveFact {
+  citationLinkId?: string;
+  type?: string;
+  participants?: EntrySaveParticipant[];
+  factId?: string;
+  value?: string;
+  dateAsWritten?: string;
+  date?: string;
+  placeAsWritten?: string;
+  placeId?: string;
+  quote?: string;
+}
+
+export interface EntrySaveRelationship {
+  citationLinkId?: string;
+  kind?: string;
+  from?: string;
+  to?: string;
+  relationshipType?: string;
+  quote?: string;
+}
+
+export interface EntrySaveRemovals {
+  nameIds?: string[];
+  citationLinkIds?: string[];
+  citationLinkIdsWithConclusion?: string[];
+}
+
+export interface SavedEntry {
+  citationId: string;
+  sourceId: string;
+}
+
 /** What a fact is edited to. A field left null is cleared. */
 export interface FactEdit {
   value: string | null;

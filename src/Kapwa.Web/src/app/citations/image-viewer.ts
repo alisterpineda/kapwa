@@ -12,12 +12,12 @@ const maxScale = 8;
   selector: 'app-image-viewer',
   imports: [HlmButton],
   template: `
-    @if (media().length === 0) {
+    @if (!hasImage()) {
       <p class="text-muted-foreground">No images attached.</p>
     } @else {
       <div>
         <div class="mb-2 flex flex-wrap items-center gap-2">
-          @if (media().length > 1) {
+          @if (media().length > 1 && !localUrl()) {
             <button hlmBtn variant="outline" size="sm" type="button" (click)="step(-1)" [disabled]="index() === 0">Previous</button>
             <span class="text-sm text-muted-foreground">{{ index() + 1 }} of {{ media().length }}</span>
             <button hlmBtn variant="outline" size="sm" type="button" (click)="step(1)" [disabled]="index() === media().length - 1">Next</button>
@@ -26,7 +26,7 @@ const maxScale = 8;
           <button hlmBtn variant="outline" size="sm" type="button" (click)="zoom(1 / zoomStep)">Zoom out</button>
           <button hlmBtn variant="outline" size="sm" type="button" (click)="reset()">Reset</button>
         </div>
-        @if (current(); as item) {
+        @if (hasImage()) {
           <figure class="m-0">
             <div
               class="flex h-[70vh] cursor-grab touch-none items-center justify-center overflow-hidden border border-border bg-muted"
@@ -39,13 +39,13 @@ const maxScale = 8;
               <img
                 class="max-h-full max-w-full origin-center select-none"
                 [src]="src()"
-                [alt]="item.untrusted.caption ?? 'Citation image'"
+                [alt]="current()?.untrusted?.caption ?? 'Citation image'"
                 [style.transform]="transform()"
                 draggable="false"
               />
             </div>
-            @if (item.untrusted.caption) {
-              <figcaption class="mt-1 text-sm text-muted-foreground">{{ item.untrusted.caption }}</figcaption>
+            @if (current()?.untrusted?.caption; as caption) {
+              <figcaption class="mt-1 text-sm text-muted-foreground">{{ caption }}</figcaption>
             }
           </figure>
         }
@@ -54,7 +54,9 @@ const maxScale = 8;
   `,
 })
 export class ImageViewer {
-  readonly media = input.required<MediaView[]>();
+  readonly media = input<MediaView[]>([]);
+  /** An image held in the browser and not yet saved, shown in place of the stored ones. */
+  readonly localUrl = input<string | null>(null);
 
   protected readonly zoomStep = zoomStep;
   protected readonly index = signal(0);
@@ -62,7 +64,12 @@ export class ImageViewer {
   protected readonly x = signal(0);
   protected readonly y = signal(0);
   protected readonly current = computed(() => this.media()[this.index()] ?? null);
+  protected readonly hasImage = computed(() => this.localUrl() !== null || this.media().length > 0);
   protected readonly src = computed(() => {
+    const local = this.localUrl();
+    if (local !== null) {
+      return local;
+    }
     const item = this.current();
     return item ? mediaUrl(item.mediaId) : null;
   });

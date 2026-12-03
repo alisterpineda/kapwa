@@ -5,11 +5,18 @@ import { sessionGuard } from './core/session.guard';
 import { CitationPage } from './citations/citation.page';
 import { SearchPage } from './search/search.page';
 import { PedigreePage } from './pedigree/pedigree.page';
+import { NewPersonPage } from './persons/new-person.page';
 import { PersonPage } from './persons/person.page';
 
 export const routes: Routes = [
   { path: 'signed-out', component: SignedOutPage },
   { path: '', pathMatch: 'full', component: SearchPage, canActivate: [sessionGuard] },
+  {
+    path: 'persons/new',
+    component: NewPersonPage,
+    canActivate: [sessionGuard],
+    data: { trail: { page: 'New person' } satisfies Trail },
+  },
   {
     path: 'persons/:personId',
     component: PersonPage,

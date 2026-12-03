@@ -1,6 +1,7 @@
 using System.Security.Claims;
 
 using Kapwa.Api.Auth;
+using Kapwa.Core.Conclusions;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
 
@@ -12,8 +13,17 @@ public static class PersonEndpoints
     {
         app.MapGet("/api/persons/{personId:guid}", GetAsync).RequireWebSession();
         app.MapGet("/api/persons/{personId:guid}/pedigree", GetPedigreeAsync).RequireWebSession();
+        app.MapPost("/api/persons", CreateAsync).RequireWebWrite();
         return app;
     }
+
+    private static Task<IResult> CreateAsync(ClaimsPrincipal user, ConclusionService conclusions, NewPerson person, CancellationToken ct) =>
+        RestResults.WriteAsync(async () =>
+        {
+            CreateConclusionResult created = await conclusions.CreateAsync(
+                ActorClaims.ToWebActor(user), new NewConclusion("person", Person: person), null, ct);
+            return Results.Ok(new { id = created.Id });
+        });
 
     private static async Task<IResult> GetAsync(ClaimsPrincipal user, PersonService persons, Guid personId, CancellationToken ct)
     {

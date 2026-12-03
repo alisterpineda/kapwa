@@ -11,6 +11,8 @@ namespace Kapwa.Api.Auth;
 
 public sealed record MeResponse(Guid UserId, string UserName);
 
+public sealed class WebWriteMetadata;
+
 public static class AuthEndpoints
 {
     public const string WebSessionPolicy = "WebSession";
@@ -33,6 +35,10 @@ public static class AuthEndpoints
     // Only the session cookie opens the endpoint, and a caller without one gets 401, not a redirect to sign in.
     public static RouteHandlerBuilder RequireWebSession(this RouteHandlerBuilder builder) =>
         builder.RequireAuthorization(WebSessionPolicy).DisableCookieRedirect();
+
+    // A write also needs the antiforgery token, which the middleware in Program.cs checks for endpoints carrying this marker.
+    public static RouteHandlerBuilder RequireWebWrite(this RouteHandlerBuilder builder) =>
+        builder.RequireWebSession().WithMetadata(new WebWriteMetadata());
 
     private static async Task<IResult> LoginAsync(
         string? returnUrl, IAuthenticationSchemeProvider schemes, IWebHostEnvironment environment)

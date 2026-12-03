@@ -38,6 +38,23 @@ public static class WebTestClient
         return await response.Content.ReadFromJsonAsync<JsonElement>(ct);
     }
 
+    // Sends a write as the page does: the antiforgery token that /api/auth/me issues goes back in the header.
+    public static async Task<HttpResponseMessage> SendJsonAsync(HttpClient web, HttpMethod method, string url, object? body, CancellationToken ct)
+    {
+        HttpResponseMessage me = await web.GetAsync("/api/auth/me", ct);
+        me.EnsureSuccessStatusCode();
+        string xsrf = SetCookieValue(me, "XSRF-TOKEN");
+
+        using HttpRequestMessage request = new(method, url);
+        request.Headers.Add("X-XSRF-TOKEN", Uri.UnescapeDataString(xsrf));
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+
+        return await web.SendAsync(request, ct);
+    }
+
     // The value a response sets for the named cookie, as sent, without its attributes.
     public static string SetCookieValue(HttpResponseMessage response, string name) =>
         response.Headers.GetValues("Set-Cookie")

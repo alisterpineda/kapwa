@@ -27,7 +27,10 @@
       "@spartan-ng/helm/dropdown-menu": ["./libs/spartan/dropdown-menu/src/index.ts"],
       "@spartan-ng/helm/dialog": ["./libs/spartan/dialog/src/index.ts"],
       "@spartan-ng/helm/toggle-group": ["./libs/spartan/toggle-group/src/index.ts"],
-      "@spartan-ng/helm/toggle": ["./libs/spartan/toggle/src/index.ts"]
+      "@spartan-ng/helm/toggle": ["./libs/spartan/toggle/src/index.ts"],
+      "@spartan-ng/helm/label": ["./libs/spartan/label/src/index.ts"],
+      "@spartan-ng/helm/textarea": ["./libs/spartan/textarea/src/index.ts"],
+      "@spartan-ng/helm/native-select": ["./libs/spartan/native-select/src/index.ts"]
     }
   },
   "angularCompilerOptions": {

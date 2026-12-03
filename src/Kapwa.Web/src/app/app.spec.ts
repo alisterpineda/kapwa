@@ -113,6 +113,26 @@ describe('App', () => {
     expect(trail.textContent).toContain('Not found');
   });
 
+  it('names a page that shows no record after a linked Kapwa', async () => {
+    const fixture = TestBed.createComponent(App);
+    const root = await openTree('/persons/new', fixture);
+    const trail = root.querySelector('nav[aria-label="Breadcrumb"]')!;
+    expect(Array.from(trail.querySelectorAll('a')).map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
+      ['Kapwa', '/'],
+    ]);
+    expect(trail.textContent).toContain('New person');
+    expect(trail.querySelector('[hlmBreadcrumbPage]')?.textContent?.trim()).toBe('New person');
+  });
+
+  it('offers a new person in the sidebar', async () => {
+    const fixture = TestBed.createComponent(App);
+    const root = await openTree('/', fixture);
+    const link = Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a')).find(
+      (a) => a.textContent?.trim() === 'New person',
+    );
+    expect(link?.getAttribute('href')).toBe('/persons/new');
+  });
+
   it('says when signing out failed, outside the sidebar', async () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/', fixture);

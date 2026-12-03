@@ -179,3 +179,11 @@ export interface PedigreeView {
   rootPersonId: string;
   slots: PedigreeSlotView[];
 }
+
+/** The requests the app writes with. A text box or select the user left blank is left out, never sent empty. */
+export interface NewPerson {
+  nameAsWritten: string;
+  sex?: string;
+  livingStatus?: string;
+  nameParts?: { type: string; value: string }[];
+}

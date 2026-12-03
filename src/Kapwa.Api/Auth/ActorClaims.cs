@@ -55,9 +55,9 @@ public static class ActorClaims
     public static Actor ToWebActor(ClaimsPrincipal user) => new(
         Guid.Parse(Required(user, ClaimTypes.NameIdentifier)),
         Required(user, ClaimTypes.Name),
-        Guid.Empty,
-        "web",
-        TokenScope.ReadOnly);
+        Actor.WebClientId,
+        Actor.WebClientName,
+        TokenScope.ReadWrite);
 
     private static string Required(ClaimsPrincipal user, string type) =>
         user.FindFirst(type)?.Value ?? throw new InvalidOperationException($"The claim {type} is missing.");

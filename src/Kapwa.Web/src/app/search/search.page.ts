@@ -6,6 +6,7 @@ import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmCardImports } from '@spartan-ng/helm/card';
 import { ApiService } from '../core/api.service';
 import { loadOn } from '../core/route-load';
+import { serverMessage } from '../core/server-message';
 import { SearchResult } from '../core/models';
 import { sexLabel, unnamedPersonName } from '../core/labels';
 import { SearchResubmit } from './search-box';
@@ -72,9 +73,8 @@ export class SearchPage {
         : this.api.search(q).pipe(map((result): SearchState => ({ status: 'ready', result })));
     },
     (error) => {
-      return error instanceof HttpErrorResponse && error.status === 400 && typeof error.error?.message === 'string'
-        ? { status: 'failed', message: error.error.message }
-        : { status: 'failed', message: 'The search failed. Try again.' };
+      const refusal = error instanceof HttpErrorResponse && error.status === 400 ? serverMessage(error) : null;
+      return { status: 'failed', message: refusal ?? 'The search failed. Try again.' };
     },
     { status: 'loading' },
   );

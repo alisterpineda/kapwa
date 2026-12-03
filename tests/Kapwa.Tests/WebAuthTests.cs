@@ -70,15 +70,12 @@ public class WebAuthTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsync("/api/auth/logout", null, ct)).StatusCode);
 
         using HttpClient signedIn = await WebTestClient.SignedInAsync(factory, user.Id);
-        HttpResponseMessage me = await signedIn.GetAsync("/api/auth/me", ct);
-        string xsrf = WebTestClient.SetCookieValue(me, "XSRF-TOKEN");
-
+        Assert.Equal(HttpStatusCode.OK, (await signedIn.GetAsync("/api/auth/me", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await signedIn.PostAsync("/api/auth/logout", null, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await signedIn.GetAsync("/api/auth/me", ct)).StatusCode);
 
-        using HttpRequestMessage logout = new(HttpMethod.Post, "/api/auth/logout");
-        logout.Headers.Add("X-XSRF-TOKEN", Uri.UnescapeDataString(xsrf));
-        Assert.Equal(HttpStatusCode.NoContent, (await signedIn.SendAsync(logout, ct)).StatusCode);
+        HttpResponseMessage signedOut = await WebTestClient.SendJsonAsync(signedIn, HttpMethod.Post, "/api/auth/logout", null, ct);
+        Assert.Equal(HttpStatusCode.NoContent, signedOut.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await signedIn.GetAsync("/api/auth/me", ct)).StatusCode);
     }
 

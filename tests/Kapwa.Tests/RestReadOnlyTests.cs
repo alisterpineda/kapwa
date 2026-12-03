@@ -34,33 +34,45 @@ public partial class RestReadOnlyTests(PostgresFixture postgres)
     ];
 
     [Fact]
-    public async Task Every_rest_endpoint_reads_except_sign_out_and_setup()
+    public async Task Every_rest_write_carries_the_antiforgery_gate()
     {
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
 
-        Dictionary<string, string[]> methodsByRoute = factory.Services.GetServices<EndpointDataSource>()
+        RouteEndpoint[] endpoints = factory.Services.GetServices<EndpointDataSource>()
             .SelectMany(source => source.Endpoints)
             .OfType<RouteEndpoint>()
-            .Select(endpoint => (Pattern: endpoint.RoutePattern.RawText!.TrimStart('/'), Endpoint: endpoint))
-            .Where(e => e.Pattern.StartsWith("api/", StringComparison.Ordinal) && !e.Pattern.Contains("{**", StringComparison.Ordinal))
+            .Where(e => e.RoutePattern.RawText!.TrimStart('/').StartsWith("api/", StringComparison.Ordinal)
+                && !e.RoutePattern.RawText!.Contains("{**", StringComparison.Ordinal))
+            .ToArray();
+
+        Dictionary<string, string[]> methodsByRoute = endpoints
+            .GroupBy(e => e.RoutePattern.RawText!.TrimStart('/'))
             .ToDictionary(
-                e => e.Pattern,
-                e => (e.Endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? []).Order().ToArray());
+                g => g.Key,
+                g => g.SelectMany(e => e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? []).Distinct().Order().ToArray());
 
         foreach (string route in ExpectedReads)
         {
-            Assert.True(methodsByRoute.ContainsKey(route), $"Route {route} is not mapped.");
+            Assert.True(methodsByRoute.TryGetValue(route, out string[]? methods), $"Route {route} is not mapped.");
+            Assert.Contains("GET", methods!);
         }
 
-        Dictionary<string, string[]> writers = methodsByRoute.Where(r => r.Value is not ["GET"]).ToDictionary();
-        Assert.Equal(["api/auth/logout", "api/setup"], writers.Keys.Order().ToArray());
-        Assert.All(writers.Values, methods => Assert.Equal(["POST"], methods));
+        string[] ungated = ["api/auth/logout", "api/setup"];
+        foreach (RouteEndpoint endpoint in endpoints)
+        {
+            string route = endpoint.RoutePattern.RawText!.TrimStart('/');
+            string[] methods = (endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? []).ToArray();
+            if (methods.All(m => m == "GET") || ungated.Contains(route))
+            {
+                continue;
+            }
 
-        ClaimsPrincipal signedIn = new(new ClaimsIdentity(
-            [new Claim(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString()), new Claim(ClaimTypes.Name, "someone")],
-            "test"));
-        Assert.Equal(TokenScope.ReadOnly, ActorClaims.ToWebActor(signedIn).Scope);
+            Assert.True(endpoint.Metadata.GetMetadata<WebWriteMetadata>() is not null, $"{string.Join('/', methods)} {route} has no antiforgery gate.");
+        }
+
+        Assert.Equal(["POST"], methodsByRoute["api/auth/logout"]);
+        Assert.Equal(["POST"], methodsByRoute["api/setup"]);
     }
 
     [Fact]
@@ -81,7 +93,7 @@ public partial class RestReadOnlyTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_session_cannot_write_through_a_service()
+    public async Task A_session_writes_through_a_service_as_the_web_client()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -91,17 +103,24 @@ public partial class RestReadOnlyTests(PostgresFixture postgres)
         Actor web = ActorClaims.ToWebActor(ActorClaims.ToPrincipal(owner, "test"));
         Assert.Equal(owner.UserId, web.UserId);
 
-        BatchRejectedException refused = await Assert.ThrowsAsync<BatchRejectedException>(() =>
-            scope.ServiceProvider.GetRequiredService<ConclusionService>().CreateAsync(
-                web, new NewConclusion("person", new NewPerson("Ana", "female"), null, null), null, ct));
+        await scope.ServiceProvider.GetRequiredService<ConclusionService>().CreateAsync(
+            web, new NewConclusion("person", new NewPerson("Ana", "female"), null, null), null, ct);
 
-        Assert.Equal("forbidden_scope", refused.Code);
         KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
-        Assert.Equal(0, await db.Persons.CountAsync(ct));
+        Assert.Equal(1, await db.Persons.CountAsync(ct));
+        List<AuditEntry> rows = await db.AuditEntries.ToListAsync(ct);
+        Assert.NotEmpty(rows);
+        Assert.Single(rows.Select(r => r.BatchId).Distinct());
+        Assert.All(rows, row =>
+        {
+            Assert.Equal("web", row.ClientName);
+            Assert.Equal(Guid.Empty, row.ClientId);
+            Assert.Equal(owner.UserId, row.ActorUserId);
+        });
     }
 
     [Fact]
-    public void Only_sign_out_sends_a_request_from_the_web_app_that_is_not_a_get()
+    public void Only_two_files_of_the_web_app_send_a_request_that_is_not_a_get()
     {
         string root = Path.Combine(RepositoryRoot.Find(), "src", "Kapwa.Web", "src", "app");
         string[] sources = Directory.EnumerateFiles(root, "*.ts", SearchOption.AllDirectories)
@@ -113,7 +132,7 @@ public partial class RestReadOnlyTests(PostgresFixture postgres)
             .SelectMany(f => WritingCall().Matches(File.ReadAllText(f)).Select(_ => Path.GetFileName(f)))
             .ToArray();
 
-        Assert.Equal(["session.service.ts"], writers);
+        Assert.Equal(["edit.service.ts", "session.service.ts"], writers.Distinct().Order().ToArray());
     }
 
     [GeneratedRegex(@"\.(post|put|patch|delete)\s*[<(]")]

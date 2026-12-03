@@ -64,6 +64,41 @@ public partial class VocabularyTests
         CheckFactKinds(lines);
     }
 
+    [Fact]
+    public void The_web_apps_lists_match_the_vocabulary()
+    {
+        Dictionary<string, IReadOnlyList<string>> expected = new()
+        {
+            ["namePartTypes"] = Vocabulary.NamePartTypes,
+            ["sexes"] = Vocabulary.Sexes,
+            ["livingStatuses"] = Vocabulary.LivingStatuses,
+            ["factTypes"] = Vocabulary.FactTypes,
+            ["eventFactTypes"] = Vocabulary.EventFactTypes,
+            ["maritalStatuses"] = Vocabulary.MaritalStatuses,
+            ["relationshipKinds"] = Vocabulary.RelationshipKinds,
+            ["parentChildTypes"] = Vocabulary.RelationshipTypes,
+            ["coupleTypes"] = Vocabulary.CoupleTypes,
+            ["parentChildStatuses"] = Vocabulary.RelationshipStatuses,
+            ["folioSides"] = Vocabulary.FolioSides,
+        };
+        string source = File.ReadAllText(Path.Combine(RepositoryRoot.Find(), "src", "Kapwa.Web", "src", "app", "core", "vocabulary.ts"));
+
+        Dictionary<string, string[]> exported = WebList().Matches(source)
+            .ToDictionary(m => m.Groups[1].Value, m => QuotedTerm().Matches(m.Groups[2].Value).Select(t => t.Groups[1].Value).ToArray());
+
+        Assert.Equal(expected.Keys.Order(), exported.Keys.Order());
+        foreach ((string name, IReadOnlyList<string> terms) in expected)
+        {
+            Assert.True(terms.SequenceEqual(exported[name]), $"'{name}' lists [{string.Join(", ", exported[name])}], Vocabulary has [{string.Join(", ", terms)}].");
+        }
+    }
+
+    [GeneratedRegex(@"export const (\w+)\s*:\s*readonly string\[\]\s*=\s*\[([^\]]*)\]")]
+    private static partial Regex WebList();
+
+    [GeneratedRegex(@"'([^']*)'")]
+    private static partial Regex QuotedTerm();
+
     private static void CheckFactKinds(string[] lines)
     {
         int start = Array.IndexOf(lines, "## Fact types");

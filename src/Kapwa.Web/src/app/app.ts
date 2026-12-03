@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Params, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideChevronsUpDown, lucideLogOut, lucideSunMoon, lucideTreeDeciduous } from '@ng-icons/lucide';
+import { lucideChevronsUpDown, lucideLogOut, lucideSunMoon, lucideTreeDeciduous, lucideUserPlus } from '@ng-icons/lucide';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
@@ -37,7 +37,7 @@ interface Crumb {
     HlmSkeletonImports,
     SearchBox,
   ],
-  providers: [provideIcons({ lucideChevronsUpDown, lucideLogOut, lucideSunMoon, lucideTreeDeciduous })],
+  providers: [provideIcons({ lucideChevronsUpDown, lucideLogOut, lucideSunMoon, lucideTreeDeciduous, lucideUserPlus })],
   selector: 'app-root',
   templateUrl: './app.html',
 })
@@ -55,8 +55,11 @@ export class App {
   /** The header's trail: Kapwa, then the person or entry the page shows, then the view of it when the page is one. */
   protected readonly crumbs = computed<Crumb[]>(() => {
     const { params, trail } = this.page();
-    const id: string | undefined = trail ? params[trail.record.param] : undefined;
     const kapwa: Crumb = { label: 'Kapwa', link: '/' };
+    if (trail && 'page' in trail) {
+      return [kapwa, { label: trail.page }];
+    }
+    const id: string | undefined = trail ? params[trail.record.param] : undefined;
     if (!trail || !id) {
       return [{ label: kapwa.label }];
     }

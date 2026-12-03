@@ -6,6 +6,7 @@ using Kapwa.Api.Setup;
 using Kapwa.Core;
 using Kapwa.Core.Model;
 
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
@@ -94,6 +95,24 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
+app.Use(async (context, next) =>
+{
+    if (context.GetEndpoint()?.Metadata.GetMetadata<WebWriteMetadata>() is not null)
+    {
+        try
+        {
+            await context.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(context);
+        }
+        catch (AntiforgeryValidationException)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new { code = "antiforgery_failed", message = "The page is out of date. Reload it and try again." });
+            return;
+        }
+    }
+
+    await next();
+});
 
 app.MapDefaultEndpoints();
 

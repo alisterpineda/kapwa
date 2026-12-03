@@ -78,7 +78,7 @@ The three are optional as a set. With none of them, as in `compose.yaml`, the AP
 
 A reverse proxy in front of Kapwa must send `X-Forwarded-Proto` and pass the browser's `Host` header through unchanged, so the redirect URI sent to the provider is built with the scheme and address the browser used. The image trusts `X-Forwarded-For` and `X-Forwarded-Proto`; it does not read `X-Forwarded-Host`.
 
-Create the first user with `/api/setup` (see First run) before anyone signs in: until a user exists, a sign-in is refused with 409 and creates nothing. The first person to sign in takes over the user that `/api/setup` created, when that is the instance's only user and has no sign-in of its own yet. Anyone who signs in after that gets a new user. Every signed-in user reads and writes everything the instance holds, so who may sign in is decided in the identity provider.
+Create the first user with `/api/setup` (see First run) before anyone signs in: until a user exists, a sign-in is refused with 409 and creates nothing. The first person to sign in takes over the user that `/api/setup` created, when that is the instance's only user and has no sign-in of its own yet. Anyone who signs in after that gets a new user. Every signed-in user reads and writes everything the instance holds, so who may sign in is decided in the identity provider. A signed-in user can edit from the browser. Every write is one audited batch from the client "web", and it needs the antiforgery token that `GET /api/auth/me` issues, sent back in the `X-XSRF-TOKEN` header; without it the write is refused with 400 `antiforgery_failed`.
 
 ## MCP tools
 

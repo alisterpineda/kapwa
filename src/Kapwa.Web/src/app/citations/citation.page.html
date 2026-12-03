@@ -20,7 +20,7 @@
 
       <div class="citation-layout grid gap-4 lg:grid-cols-2">
         <div class="citation-image lg:sticky lg:top-4 lg:self-start">
-          <app-image-viewer [treeId]="treeId()" [media]="citation.media" />
+          <app-image-viewer [media]="citation.media" />
         </div>
 
         <div class="citation-details space-y-4">
@@ -51,7 +51,7 @@
                     }
                     {{ ' ' }}<app-record-ref recordType="entry_name" [recordId]="name.id" />
                     @if (name.person; as person) {
-                      is <a [routerLink]="['/trees', treeId(), 'persons', person.personId]">{{ person.untrusted.nameAsWritten ?? person.personId }}</a>
+                      is <a [routerLink]="['/persons', person.personId]">{{ person.untrusted.nameAsWritten ?? person.personId }}</a>
                     } @else {
                       <span hlmBadge variant="secondary">not linked</span>
                     }
@@ -102,5 +102,5 @@
 }
 
 <ng-template #personLink let-cite="cite" let-person="person">
-  <a [routerLink]="['/trees', treeId(), 'persons', person.personId]" [fragment]="cite.targetType + '-' + cite.targetId">{{ person.untrusted.nameAsWritten ?? person.personId }}</a>
+  <a [routerLink]="['/persons', person.personId]" [fragment]="cite.targetType + '-' + cite.targetId">{{ person.untrusted.nameAsWritten ?? person.personId }}</a>
 </ng-template>

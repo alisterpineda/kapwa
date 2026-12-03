@@ -53,7 +53,7 @@ describe('App', () => {
   it('shows who is signed in', async () => {
     const fixture = TestBed.createComponent(App);
     const harness = await RouterTestingHarness.create();
-    const navigation = harness.navigateByUrl('/trees/t1');
+    const navigation = harness.navigateByUrl('/');
     (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner' });
     await navigation;
     await fixture.whenStable();
@@ -73,50 +73,22 @@ describe('App', () => {
     );
   }
 
-  it('lists the trees in a sidebar and marks the one that is open', async () => {
+  it('shows no list of trees and never asks for one', async () => {
     const fixture = TestBed.createComponent(App);
-    const root = await openTree('/trees/t2', fixture);
-    (await pendingRequest(http, '/api/trees')).flush([
-      { id: 't1', name: 'Alagon family', version: 1 },
-      { id: 't2', name: 'Ramasola family', version: 1 },
-    ]);
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    const links = Array.from(root.querySelectorAll('hlm-sidebar nav[aria-label="Trees"] a'));
-    expect(links.map((a) => a.textContent?.trim())).toEqual(['Alagon family', 'Ramasola family']);
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/trees/t1', '/trees/t2']);
-    expect(links.map((a) => a.getAttribute('aria-current'))).toEqual([null, 'page']);
-    expect(root.querySelector('nav[aria-label="Breadcrumb"]')?.textContent).toContain('Ramasola family');
-  });
-
-  it('asks for the trees once, however many pages are opened', async () => {
-    const fixture = TestBed.createComponent(App);
-    await openTree('/trees/t1', fixture);
-    (await pendingRequest(http, '/api/trees')).flush([{ id: 't1', name: 'Alagon family', version: 1 }]);
-    await signedIn(TestBed.inject(Router).navigateByUrl('/trees/t1/persons/p1'), fixture);
-    http.expectNone('/api/trees');
-  });
-
-  it('does not say there are no trees when they could not be loaded, and still names the trail', async () => {
-    const fixture = TestBed.createComponent(App);
-    const root = await openTree('/trees/t1', fixture);
-    expect(root.querySelector('nav[aria-label="Breadcrumb"] [hlmSkeleton]')).toBeTruthy();
-    (await pendingRequest(http, '/api/trees')).flush(null, { status: 500, statusText: 'Server Error' });
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    expect(root.querySelector('hlm-sidebar')?.textContent).not.toContain('No trees yet.');
+    const root = await openTree('/', fixture);
+    http.expectNone((request) => request.url.endsWith('trees'));
+    expect(root.querySelector('nav[aria-label="Trees"]')).toBeNull();
+    const home = root.querySelector('hlm-sidebar a[href="/"]');
+    expect(home?.textContent?.trim()).toBe('Kapwa');
     const trail = root.querySelector('nav[aria-label="Breadcrumb"]')!;
-    expect(trail.querySelector('[hlmSkeleton]')).toBeNull();
-    expect(trail.textContent).toContain('Tree');
+    expect(trail.textContent?.trim()).toBe('Kapwa');
+    expect(trail.querySelector('a')).toBeNull();
   });
 
-  it('leads from a pedigree back to the person and the tree, and says when the person is not found', async () => {
+  it('leads from a pedigree back to the person and to Kapwa, and says when the person is not found', async () => {
     const fixture = TestBed.createComponent(App);
-    const root = await openTree('/trees/t1/persons/p1/pedigree', fixture);
-    (await pendingRequest(http, '/api/trees')).flush([{ id: 't1', name: 'Alagon family', version: 1 }]);
-    (await pendingRequest(http, '/api/trees/t1/persons/p1/pedigree')).flush({
+    const root = await openTree('/persons/p1/pedigree', fixture);
+    (await pendingRequest(http, '/api/persons/p1/pedigree')).flush({
       rootPersonId: 'p1',
       slots: [{ number: 1, personId: 'p1', sex: 'male', moreParents: 0, untrusted: { nameAsWritten: 'Antonio Alagon' } }],
     });
@@ -125,13 +97,13 @@ describe('App', () => {
 
     const trail = root.querySelector('nav[aria-label="Breadcrumb"]')!;
     expect(Array.from(trail.querySelectorAll('a')).map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
-      ['Alagon family', '/trees/t1'],
-      ['Antonio Alagon', '/trees/t1/persons/p1'],
+      ['Kapwa', '/'],
+      ['Antonio Alagon', '/persons/p1'],
     ]);
     expect(trail.textContent).toContain('Pedigree');
 
-    await signedIn(TestBed.inject(Router).navigateByUrl('/trees/t1/persons/gone'), fixture);
-    (await pendingRequest(http, '/api/trees/t1/persons/gone')).flush(
+    await signedIn(TestBed.inject(Router).navigateByUrl('/persons/gone'), fixture);
+    (await pendingRequest(http, '/api/persons/gone')).flush(
       { code: 'person_not_found', message: 'x' },
       { status: 404, statusText: 'Not Found' },
     );
@@ -143,7 +115,7 @@ describe('App', () => {
 
   it('says when signing out failed, outside the sidebar', async () => {
     const fixture = TestBed.createComponent(App);
-    const root = await openTree('/trees/t1', fixture);
+    const root = await openTree('/', fixture);
     (await menuItem(root, fixture, 'Sign out'))!.click();
     (await pendingRequest(http, '/api/auth/logout')).flush(null, { status: 500, statusText: 'Server Error' });
     await fixture.whenStable();
@@ -152,26 +124,26 @@ describe('App', () => {
     const alert = root.querySelector('main [role="alert"]');
     expect(alert?.textContent).toContain('Could not sign out. Try again.');
     expect(root.querySelector('hlm-sidebar [role="alert"]')).toBeNull();
-    expect(TestBed.inject(Router).url).toBe('/trees/t1');
+    expect(TestBed.inject(Router).url).toBe('/');
   });
 
   it('drops the failed sign-out message when another page is opened', async () => {
     const fixture = TestBed.createComponent(App);
-    const root = await openTree('/trees/t1', fixture);
+    const root = await openTree('/', fixture);
     (await menuItem(root, fixture, 'Sign out'))!.click();
     (await pendingRequest(http, '/api/auth/logout')).flush(null, { status: 500, statusText: 'Server Error' });
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.querySelector('main [role="alert"]')).toBeTruthy();
 
-    await signedIn(TestBed.inject(Router).navigateByUrl('/trees/t1/persons/p1'), fixture);
+    await signedIn(TestBed.inject(Router).navigateByUrl('/persons/p1'), fixture);
     expect(root.querySelector('main [role="alert"]')).toBeNull();
   });
 
   it('says in the trail when the page could not be loaded', async () => {
     const fixture = TestBed.createComponent(App);
-    const root = await openTree('/trees/t1/persons/p1', fixture);
-    (await pendingRequest(http, '/api/trees/t1/persons/p1')).flush('down', { status: 500, statusText: 'Server Error' });
+    const root = await openTree('/persons/p1', fixture);
+    (await pendingRequest(http, '/api/persons/p1')).flush('down', { status: 500, statusText: 'Server Error' });
     await fixture.whenStable();
     fixture.detectChanges();
     const trail = root.querySelector('nav[aria-label="Breadcrumb"]')!;
@@ -188,7 +160,7 @@ describe('App', () => {
 
   it('offers the theme and signing out in the user menu', async () => {
     const fixture = TestBed.createComponent(App);
-    const root = await openTree('/trees/t1', fixture);
+    const root = await openTree('/', fixture);
     expect(await menuItem(root, fixture, 'Theme')).toBeTruthy();
     expect(await menuItem(root, fixture, 'Sign out')).toBeTruthy();
   });
@@ -196,7 +168,7 @@ describe('App', () => {
   it('signs out with a POST and stays signed out', async () => {
     const fixture = TestBed.createComponent(App);
     const harness = await RouterTestingHarness.create();
-    const navigation = harness.navigateByUrl('/trees/t1');
+    const navigation = harness.navigateByUrl('/');
     (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner' });
     await navigation;
     await fixture.whenStable();
@@ -223,15 +195,15 @@ describe('App', () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
-  it("offers the tree's search box on a tree page and not on the tree list", async () => {
+  it('offers the search box on every signed-in page', async () => {
     const fixture = TestBed.createComponent(App);
-    const root = await openTree('/trees/t1', fixture);
+    const root = await openTree('/', fixture);
     const input = root.querySelector('header input[type="search"]');
     expect(input).toBeTruthy();
     expect(input?.hasAttribute('hlmInput')).toBe(true);
 
-    await signedIn(TestBed.inject(Router).navigateByUrl('/'), fixture);
-    expect(root.querySelector('header input[type="search"]')).toBeNull();
+    await signedIn(TestBed.inject(Router).navigateByUrl('/persons/p1'), fixture);
+    expect(root.querySelector('header input[type="search"]')).toBeTruthy();
   });
 
   it('keeps the page in a centred column', async () => {

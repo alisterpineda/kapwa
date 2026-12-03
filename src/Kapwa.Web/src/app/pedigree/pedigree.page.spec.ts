@@ -31,15 +31,15 @@ describe('PedigreePage', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([{ path: 'trees/:treeId/persons/:personId/pedigree', component: PedigreePage }]),
+        provideRouter([{ path: 'persons/:personId/pedigree', component: PedigreePage }]),
       ],
     });
     http = TestBed.inject(HttpTestingController);
   });
 
   async function open(): Promise<{ harness: RouterTestingHarness; el: HTMLElement }> {
-    const harness = await RouterTestingHarness.create('/trees/t1/persons/p1/pedigree');
-    const request = await pendingRequest(http, '/api/trees/t1/persons/p1/pedigree');
+    const harness = await RouterTestingHarness.create('/persons/p1/pedigree');
+    const request = await pendingRequest(http, '/api/persons/p1/pedigree');
     request.flush(pedigree('p1', 'Root Name'));
     await harness.fixture.whenStable();
     harness.detectChanges();
@@ -88,16 +88,16 @@ describe('PedigreePage', () => {
   });
 
   it('calls a root with no name what their own page calls them, and says when the pedigree could not be loaded', async () => {
-    const harness = await RouterTestingHarness.create('/trees/t1/persons/p1/pedigree');
-    (await pendingRequest(http, '/api/trees/t1/persons/p1/pedigree')).flush({ rootPersonId: 'p1', slots: [slot(1, 'p1', null)] });
+    const harness = await RouterTestingHarness.create('/persons/p1/pedigree');
+    (await pendingRequest(http, '/api/persons/p1/pedigree')).flush({ rootPersonId: 'p1', slots: [slot(1, 'p1', null)] });
     await harness.fixture.whenStable();
     harness.detectChanges();
     const el = harness.routeNativeElement as HTMLElement;
     expect(el.querySelector('h1')?.textContent).toContain('Pedigree of Unnamed person');
     expect(el.querySelector('.pedigree-box button')?.textContent).toContain('Unnamed person');
 
-    await harness.navigateByUrl('/trees/t1/persons/p9/pedigree');
-    (await pendingRequest(http, '/api/trees/t1/persons/p9/pedigree')).flush('down', { status: 500, statusText: 'Server Error' });
+    await harness.navigateByUrl('/persons/p9/pedigree');
+    (await pendingRequest(http, '/api/persons/p9/pedigree')).flush('down', { status: 500, statusText: 'Server Error' });
     await harness.fixture.whenStable();
     harness.detectChanges();
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Could not load this page. Try again.');
@@ -106,8 +106,8 @@ describe('PedigreePage', () => {
   it('re-roots on the clicked person', async () => {
     const { harness, el } = await open();
     boxes(el)[4].querySelector('button')!.click();
-    const request = await pendingRequest(http, '/api/trees/t1/persons/p5/pedigree');
-    expect(TestBed.inject(Router).url).toBe('/trees/t1/persons/p5/pedigree');
+    const request = await pendingRequest(http, '/api/persons/p5/pedigree');
+    expect(TestBed.inject(Router).url).toBe('/persons/p5/pedigree');
     request.flush(pedigree('p5', 'Maternal Grandfather'));
     await harness.fixture.whenStable();
     harness.detectChanges();
@@ -118,9 +118,9 @@ describe('PedigreePage', () => {
     const { el } = await open();
     const more = boxes(el)[2].querySelector('a');
     expect(more?.textContent).toContain('+1 more');
-    expect(more?.getAttribute('href')).toBe('/trees/t1/persons/p3');
+    expect(more?.getAttribute('href')).toBe('/persons/p3');
     const rootLink = el.querySelector('h1 a');
     expect(rootLink?.textContent).toContain('Root Name');
-    expect(rootLink?.getAttribute('href')).toBe('/trees/t1/persons/p1');
+    expect(rootLink?.getAttribute('href')).toBe('/persons/p1');
   });
 });

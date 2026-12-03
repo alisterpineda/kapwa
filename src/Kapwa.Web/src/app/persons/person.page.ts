@@ -1,7 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
@@ -20,11 +19,9 @@ import { CitationList } from './citation-list';
 })
 export class PersonPage {
   private readonly api = inject(ApiService);
-  private readonly params = toSignal(inject(ActivatedRoute).paramMap);
 
-  protected readonly treeId = () => this.params()?.get('treeId') ?? '';
   protected readonly state = loadByRoute((params) =>
-    this.api.person(params.get('treeId') ?? '', params.get('personId') ?? ''),
+    this.api.person(params.get('personId') ?? ''),
   );
   protected readonly readyPerson = readyValue(this.state);
 

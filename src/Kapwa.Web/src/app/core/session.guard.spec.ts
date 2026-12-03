@@ -14,10 +14,10 @@ class SecretPage {}
 class FakeLocation {
   assign = vi.fn<(url: string) => void>();
   href() {
-    return 'http://localhost:4200/trees/t1/persons/p1?x=1#fact-f1';
+    return 'http://localhost:4200/persons/p1?x=1#fact-f1';
   }
   path() {
-    return '/trees/t1/persons/p1?x=1#fact-f1';
+    return '/persons/p1?x=1#fact-f1';
   }
 }
 
@@ -63,6 +63,6 @@ describe('sessionGuard', () => {
 
   it('returns the absolute URL in dev mode and the local path otherwise', () => {
     expect(returnTarget(location, true)).toBe(location.href());
-    expect(returnTarget(location, false)).toBe('/trees/t1/persons/p1?x=1#fact-f1');
+    expect(returnTarget(location, false)).toBe('/persons/p1?x=1#fact-f1');
   });
 });

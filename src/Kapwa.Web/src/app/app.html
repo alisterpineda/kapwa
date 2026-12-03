@@ -16,32 +16,7 @@
           </li>
         </ul>
       </div>
-      <div hlmSidebarContent>
-        <nav hlmSidebarGroup aria-label="Trees">
-          <div hlmSidebarGroupLabel>Trees</div>
-          <ul hlmSidebarMenu>
-            @for (tree of trees() ?? []; track tree.id) {
-              <li hlmSidebarMenuItem>
-                <a
-                  hlmSidebarMenuButton
-                  [routerLink]="['/trees', tree.id]"
-                  closeMobileSidebarOnClick
-                  [tooltip]="tree.name"
-                  [isActive]="tree.id === treeId()"
-                  [attr.aria-current]="tree.id === treeId() ? 'page' : null"
-                >
-                  <ng-icon name="lucideNetwork" />
-                  <span>{{ tree.name }}</span>
-                </a>
-              </li>
-            } @empty {
-              @if (trees() !== null) {
-                <li class="text-muted-foreground px-2 text-sm group-data-[collapsible=icon]:hidden">No trees yet.</li>
-              }
-            }
-          </ul>
-        </nav>
-      </div>
+      <div hlmSidebarContent></div>
       <div hlmSidebarFooter>
         <ul hlmSidebarMenu>
           <li hlmSidebarMenuItem>
@@ -93,9 +68,7 @@
           </ol>
         </nav>
         <div class="flex-1 md:hidden"></div>
-        @if (treeId(); as id) {
-          <app-search-box class="w-full max-w-sm" [treeId]="id" />
-        }
+        <app-search-box class="w-full max-w-sm" />
       } @else {
         <h1 class="text-lg font-semibold"><a routerLink="/">Kapwa</a></h1>
       }

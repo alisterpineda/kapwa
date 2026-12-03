@@ -1,8 +1,7 @@
 import { Component, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, ParamMap, RouterLink } from '@angular/router';
-import { combineLatest, map, of, startWith, switchMap } from 'rxjs';
+import { map, of, startWith, switchMap } from 'rxjs';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmCardImports } from '@spartan-ng/helm/card';
 import { ApiService } from '../core/api.service';
@@ -35,7 +34,7 @@ type SearchState =
               <ul class="divide-y divide-border">
                 @for (hit of current.result.results; track hit.id) {
                   <li class="py-1.5">
-                    <a class="font-medium hover:underline" [routerLink]="['/trees', treeId(), 'persons', hit.id]">{{ hit.untrusted.nameAsWritten ?? unnamedPersonName }}</a>
+                    <a class="font-medium hover:underline" [routerLink]="['/persons', hit.id]">{{ hit.untrusted.nameAsWritten ?? unnamedPersonName }}</a>
                     @if (hit.untrusted.writtenAs) {
                       <span class="written-as">, written <i>"{{ hit.untrusted.writtenAs }}"</i> in {{ hit.untrusted.writtenInSourceTitle }}</span>
                     }
@@ -59,25 +58,20 @@ export class SearchPage {
   private readonly api = inject(ApiService);
   private readonly resubmit = inject(SearchResubmit);
   private readonly route = inject(ActivatedRoute);
-  private readonly params = toSignal(this.route.paramMap);
 
-  protected readonly treeId = () => this.params()?.get('treeId') ?? '';
 
-  protected readonly state = loadOn<[ParamMap, ParamMap], SearchState>(
+  protected readonly state = loadOn<ParamMap, SearchState>(
     this.resubmit.requests.pipe(
       startWith(undefined),
-      switchMap(() => combineLatest([this.route.paramMap, this.route.queryParamMap])),
+      switchMap(() => this.route.queryParamMap),
     ),
-    ([params, query]) => {
+    (query) => {
       const q = query.get('q');
       return q === null
         ? of<SearchState>({ status: 'idle' })
-        : this.api.search(params.get('treeId') ?? '', q).pipe(map((result): SearchState => ({ status: 'ready', result })));
+        : this.api.search(q).pipe(map((result): SearchState => ({ status: 'ready', result })));
     },
     (error) => {
-      if (error instanceof HttpErrorResponse && error.status === 404) {
-        return { status: 'failed', message: 'No such tree.' };
-      }
       return error instanceof HttpErrorResponse && error.status === 400 && typeof error.error?.message === 'string'
         ? { status: 'failed', message: error.error.message }
         : { status: 'failed', message: 'The search failed. Try again.' };

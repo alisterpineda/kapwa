@@ -9,7 +9,7 @@ function media(id: string, caption: string | null = null): MediaView {
 
 @Component({
   imports: [ImageViewer],
-  template: '<app-image-viewer treeId="t1" [media]="media" />',
+  template: '<app-image-viewer [media]="media" />',
 })
 class Host {
   media: MediaView[] = [];
@@ -39,13 +39,13 @@ describe('ImageViewer', () => {
 
   it('shows the first image and steps to the next', async () => {
     const v = await render([media('m1', 'Page <b>one</b>'), media('m2')]);
-    expect(v.img()!.getAttribute('src')).toBe('/api/trees/t1/media/m1');
+    expect(v.img()!.getAttribute('src')).toBe('/api/media/m1');
     expect(v.el.textContent).toContain('1 of 2');
     expect(v.el.textContent).toContain('Page <b>one</b>');
     expect(v.el.querySelector('figcaption b')).toBeNull();
     expect(v.button('Previous').disabled).toBe(true);
     await v.click('Next');
-    expect(v.img()!.getAttribute('src')).toBe('/api/trees/t1/media/m2');
+    expect(v.img()!.getAttribute('src')).toBe('/api/media/m2');
     expect(v.el.textContent).toContain('2 of 2');
     expect(v.button('Next').disabled).toBe(true);
     expect(v.button('Previous').disabled).toBe(false);

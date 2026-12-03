@@ -1,9 +1,8 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmCardImports } from '@spartan-ng/helm/card';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { CitationView } from '../core/models';
 import { kinWord, label } from '../core/labels';
@@ -18,11 +17,9 @@ import { loadByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady 
 })
 export class CitationPage {
   private readonly api = inject(ApiService);
-  private readonly params = toSignal(inject(ActivatedRoute).paramMap);
 
-  protected readonly treeId = () => this.params()?.get('treeId') ?? '';
   protected readonly state = loadByRoute((params) =>
-    this.api.citation(params.get('treeId') ?? '', params.get('citationId') ?? ''),
+    this.api.citation(params.get('citationId') ?? ''),
   );
   protected readonly readyCitation = readyValue(this.state);
 

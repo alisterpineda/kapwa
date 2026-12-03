@@ -54,7 +54,6 @@ const maxScale = 8;
   `,
 })
 export class ImageViewer {
-  readonly treeId = input.required<string>();
   readonly media = input.required<MediaView[]>();
 
   protected readonly zoomStep = zoomStep;
@@ -65,7 +64,7 @@ export class ImageViewer {
   protected readonly current = computed(() => this.media()[this.index()] ?? null);
   protected readonly src = computed(() => {
     const item = this.current();
-    return item ? mediaUrl(this.treeId(), item.mediaId) : null;
+    return item ? mediaUrl(item.mediaId) : null;
   });
   protected readonly transform = computed(
     () => `translate(${this.x()}px, ${this.y()}px) scale(${this.scale()})`,

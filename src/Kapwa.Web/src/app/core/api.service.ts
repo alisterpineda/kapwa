@@ -3,38 +3,28 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { CitationView, PedigreeView, PersonView, SearchResult } from './models';
 
-export interface TreeSummary {
-  id: string;
-  name: string;
-  version: number;
-}
-
 /** The address an image is loaded from; the browser fetches it itself, with the session cookie. */
-export function mediaUrl(treeId: string, mediaId: string): string {
-  return `/api/trees/${treeId}/media/${mediaId}`;
+export function mediaUrl(mediaId: string): string {
+  return `/api/media/${mediaId}`;
 }
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private readonly http = inject(HttpClient);
 
-  trees(): Observable<TreeSummary[]> {
-    return this.http.get<TreeSummary[]>('/api/trees');
+  person(personId: string): Observable<PersonView> {
+    return this.http.get<PersonView>(`/api/persons/${personId}`);
   }
 
-  person(treeId: string, personId: string): Observable<PersonView> {
-    return this.http.get<PersonView>(`/api/trees/${treeId}/persons/${personId}`);
+  pedigree(personId: string): Observable<PedigreeView> {
+    return this.http.get<PedigreeView>(`/api/persons/${personId}/pedigree`);
   }
 
-  pedigree(treeId: string, personId: string): Observable<PedigreeView> {
-    return this.http.get<PedigreeView>(`/api/trees/${treeId}/persons/${personId}/pedigree`);
+  citation(citationId: string): Observable<CitationView> {
+    return this.http.get<CitationView>(`/api/citations/${citationId}`);
   }
 
-  citation(treeId: string, citationId: string): Observable<CitationView> {
-    return this.http.get<CitationView>(`/api/trees/${treeId}/citations/${citationId}`);
-  }
-
-  search(treeId: string, q: string): Observable<SearchResult> {
-    return this.http.get<SearchResult>(`/api/trees/${treeId}/search`, { params: { q } });
+  search(q: string): Observable<SearchResult> {
+    return this.http.get<SearchResult>(`/api/search`, { params: { q } });
   }
 }

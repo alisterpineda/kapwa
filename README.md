@@ -59,7 +59,7 @@ Setup is open until its first use, and anyone who can reach a fresh instance can
 
 ## Web app
 
-The web app is an Angular app in `src/Kapwa.Web`, scaffolded with `npx @angular/cli@22 new kapwa-web --directory src/Kapwa.Web --defaults --style=css --ssr=false --skip-git --ai-config=none`. Angular 22 needs Node `^22.22.3 || ^24.15.0 || >=26.0.0`; use Node 24. The screens use SpartanNG components, generated into `src/Kapwa.Web/libs/spartan` with `npx ng g @spartan-ng/cli:ui <name>`, on Tailwind CSS v4, with icons from `@ng-icons/lucide`. Signed-in pages share a sidebar with the user's trees and a user menu, which chooses the theme (auto, light or dark, kept in the browser) and signs out. Run these in `src/Kapwa.Web` after `npm install`:
+The web app is an Angular app in `src/Kapwa.Web`, scaffolded with `npx @angular/cli@22 new kapwa-web --directory src/Kapwa.Web --defaults --style=css --ssr=false --skip-git --ai-config=none`. Angular 22 needs Node `^22.22.3 || ^24.15.0 || >=26.0.0`; use Node 24. The screens use SpartanNG components, generated into `src/Kapwa.Web/libs/spartan` with `npx ng g @spartan-ng/cli:ui <name>`, on Tailwind CSS v4, with icons from `@ng-icons/lucide`. Signed-in pages share a sidebar with a user menu, which chooses the theme (auto, light or dark, kept in the browser) and signs out, and a header that holds the trail and the search. Run these in `src/Kapwa.Web` after `npm install`:
 
 - `npm test -- --watch=false` runs the unit tests once with Vitest (`ng test` watches by default in a terminal, and `--watch` is the option `ng test --help` lists).
 - `npm run build` writes the app to `dist/kapwa-web/browser`.

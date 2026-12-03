@@ -7,7 +7,7 @@ import { CitationPage } from './citation.page';
 import { CitationView, CitedConclusionView, EntryNameView } from '../core/models';
 import { pendingRequest } from '../testing/http';
 
-const url = '/api/trees/t1/citations/cit1';
+const url = '/api/citations/cit1';
 
 const named = (personId: string, name: string) => ({ personId, sex: 'male', untrusted: { nameAsWritten: name } });
 
@@ -57,14 +57,14 @@ describe('CitationPage', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([{ path: 'trees/:treeId/citations/:citationId', component: CitationPage }]),
+        provideRouter([{ path: 'citations/:citationId', component: CitationPage }]),
       ],
     });
     http = TestBed.inject(HttpTestingController);
   });
 
   async function open(body: CitationView | null): Promise<HTMLElement> {
-    const harness = await RouterTestingHarness.create('/trees/t1/citations/cit1');
+    const harness = await RouterTestingHarness.create('/citations/cit1');
     const request = await pendingRequest(http, url);
     if (body) {
       request.flush(body);
@@ -95,7 +95,7 @@ describe('CitationPage', () => {
     expect(names[0].textContent).toContain('niño');
     expect(names[0].textContent).toContain('entry_name n1');
     expect(names[0].textContent!.replace(/\s+/g, ' ')).toContain('niño entry_name n1');
-    expect(hrefs(names[0])).toEqual(['/trees/t1/persons/p1']);
+    expect(hrefs(names[0])).toEqual(['/persons/p1']);
     expect(names[1].textContent).toContain('padrino');
     expect(names[1].textContent).toContain('not linked');
     expect(names[1].querySelector('a')).toBeNull();
@@ -126,12 +126,12 @@ describe('CitationPage', () => {
         ],
       }),
     );
-    expect(hrefs(el.querySelector('#link-l1')!)).toEqual(['/trees/t1/persons/p1#fact-f1']);
+    expect(hrefs(el.querySelector('#link-l1')!)).toEqual(['/persons/p1#fact-f1']);
     expect(text(el, '#link-l1')).toContain('Baptism');
     expect(text(el, '#link-l1')).toContain('"bautizó"');
     expect(hrefs(el.querySelector('#link-l2')!)).toEqual([
-      '/trees/t1/persons/p2#relationship-r1',
-      '/trees/t1/persons/p1#relationship-r1',
+      '/persons/p2#relationship-r1',
+      '/persons/p1#relationship-r1',
     ]);
     expect(text(el, '#link-l2')).toContain('"hijo de"');
     expect(text(el, '#link-l2')).toContain('clear');
@@ -161,8 +161,8 @@ describe('CitationPage', () => {
     expect(squash('#link-l3')).toContain('Antonio Alagon and Aleja Ramasola, spouses');
     expect(squash('#link-l4')).toContain('Marital status:');
     expect(hrefs(el.querySelector('#link-l1')!)).toEqual([
-      '/trees/t1/persons/p2#relationship-r1',
-      '/trees/t1/persons/p1#relationship-r1',
+      '/persons/p2#relationship-r1',
+      '/persons/p1#relationship-r1',
     ]);
     const clone = el.cloneNode(true) as HTMLElement;
     clone.querySelectorAll('app-record-ref').forEach((r) => r.remove());

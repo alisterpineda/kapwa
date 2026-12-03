@@ -1,4 +1,4 @@
-import { Component, Injectable, inject, input } from '@angular/core';
+import { Component, Injectable, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subject } from 'rxjs';
@@ -37,7 +37,6 @@ export class SearchResubmit {
   `,
 })
 export class SearchBox {
-  readonly treeId = input.required<string>();
 
   private readonly router = inject(Router);
   private readonly resubmit = inject(SearchResubmit);
@@ -47,7 +46,7 @@ export class SearchBox {
 
   protected submit(event: Event, text: string): void {
     event.preventDefault();
-    const target = this.router.createUrlTree(['/trees', this.treeId()], { queryParams: { q: text } });
+    const target = this.router.createUrlTree(['/'], { queryParams: { q: text } });
     if (this.router.serializeUrl(target) === this.router.serializeUrl(this.router.parseUrl(this.router.url))) {
       this.resubmit.next();
       return;

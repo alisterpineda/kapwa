@@ -7,7 +7,7 @@
   }
   @case ('ready') {
     @if (readyPedigree(); as pedigree) {
-      <h1 class="text-2xl font-semibold">Pedigree of <a [routerLink]="['/trees', treeId(), 'persons', pedigree.rootPersonId]">{{ rootName() }}</a></h1>
+      <h1 class="text-2xl font-semibold">Pedigree of <a [routerLink]="['/persons', pedigree.rootPersonId]">{{ rootName() }}</a></h1>
       <p class="text-muted-foreground"><app-record-ref recordType="person" [recordId]="pedigree.rootPersonId" /></p>
       <div class="pedigree my-4 grid gap-2" [style.grid-template-columns]="columns" [style.grid-template-rows]="rows">
         @for (box of boxes(); track box.number) {
@@ -18,7 +18,7 @@
                 <span class="text-muted-foreground">{{ sexLabel(slot.sex) }}</span>
               </button>
               @if (slot.moreParents > 0) {
-                <a class="px-2 text-sm underline" [routerLink]="['/trees', treeId(), 'persons', slot.personId]">+{{ slot.moreParents }} more</a>
+                <a class="px-2 text-sm underline" [routerLink]="['/persons', slot.personId]">+{{ slot.moreParents }} more</a>
               }
             } @else {
               -

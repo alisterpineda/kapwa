@@ -7,7 +7,7 @@ import { PersonPage } from './person.page';
 import { CitationLinkView, PersonView } from '../core/models';
 import { pendingRequest } from '../testing/http';
 
-const url = '/api/trees/t1/persons/p1';
+const url = '/api/persons/p1';
 
 function link(id: string, citationId: string, overrides: Partial<CitationLinkView['untrusted']> = {}): CitationLinkView {
   return {
@@ -152,14 +152,14 @@ describe('PersonPage', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([{ path: 'trees/:treeId/persons/:personId', component: PersonPage }]),
+        provideRouter([{ path: 'persons/:personId', component: PersonPage }]),
       ],
     });
     http = TestBed.inject(HttpTestingController);
   });
 
   async function open(body: PersonView | null): Promise<HTMLElement> {
-    const harness = await RouterTestingHarness.create('/trees/t1/persons/p1');
+    const harness = await RouterTestingHarness.create('/persons/p1');
     const request = await pendingRequest(http, url);
     if (body) {
       request.flush(body);
@@ -177,14 +177,14 @@ describe('PersonPage', () => {
   it('shows each fact and relationship with the entries it cites and their quoted words', async () => {
     const el = await open(person());
     const fact = el.querySelector('#fact-f1')!;
-    expect(hrefs(fact)).toContain('/trees/t1/citations/cit1#link-l1');
-    expect(hrefs(fact)).toContain('/trees/t1/citations/cit4#link-l2');
+    expect(hrefs(fact)).toContain('/citations/cit1#link-l1');
+    expect(hrefs(fact)).toContain('/citations/cit4#link-l2');
     expect(fact.textContent).toContain('Libro cit1');
     expect(fact.textContent).toContain('Libro cit4');
     expect(fact.textContent).toContain('"bautizado ayer"');
     expect(fact.textContent).toContain('page 2');
     expect(fact.textContent).not.toContain('unsourced');
-    expect(hrefs(el.querySelector('#relationship-r1')!)).toContain('/trees/t1/citations/cit2#link-l3');
+    expect(hrefs(el.querySelector('#relationship-r1')!)).toContain('/citations/cit2#link-l3');
 
     const unsourced = el.querySelector('#fact-f2')!;
     expect(unsourced.textContent).toContain('unsourced');
@@ -247,7 +247,7 @@ describe('PersonPage', () => {
     expect(named.textContent).toContain('Libro cit1');
     expect(named.textContent).toContain('Juan Cruz Sr');
     expect(named.textContent).toContain('Libro cit3');
-    expect(hrefs(named)).toEqual(['/trees/t1/citations/cit1', '/trees/t1/citations/cit3']);
+    expect(hrefs(named)).toEqual(['/citations/cit1', '/citations/cit3']);
   });
 
   it('gives an entry whose name was not transcribed a link that can be read', async () => {
@@ -277,24 +277,24 @@ describe('PersonPage', () => {
       participants: [participant('p1', 'spouse', 'Juan Cruz'), participant('p7', 'spouse', 'Aleja Ramasola')],
     });
     const el = await open(person({ facts: [marriage] }));
-    expect(hrefs(el.querySelector('#fact-f8')!)).toContain('/trees/t1/persons/p7');
-    expect(hrefs(el.querySelector('#relationship-r1')!)).toContain('/trees/t1/persons/p2');
+    expect(hrefs(el.querySelector('#fact-f8')!)).toContain('/persons/p7');
+    expect(hrefs(el.querySelector('#relationship-r1')!)).toContain('/persons/p2');
   });
 
   it('still loads the next person after a load fails', async () => {
-    const harness = await RouterTestingHarness.create('/trees/t1/persons/p1');
+    const harness = await RouterTestingHarness.create('/persons/p1');
     (await pendingRequest(http, url)).flush('down', { status: 500, statusText: 'Server Error' });
     await harness.fixture.whenStable();
 
-    await harness.navigateByUrl('/trees/t1/persons/p2');
-    (await pendingRequest(http, '/api/trees/t1/persons/p2')).flush(person({ id: 'p2' }));
+    await harness.navigateByUrl('/persons/p2');
+    (await pendingRequest(http, '/api/persons/p2')).flush(person({ id: 'p2' }));
     await harness.fixture.whenStable();
     harness.detectChanges();
     expect((harness.routeNativeElement as HTMLElement).textContent).toContain('Juan Cruz');
   });
 
   it('says the page could not be loaded when the server fails', async () => {
-    const harness = await RouterTestingHarness.create('/trees/t1/persons/p1');
+    const harness = await RouterTestingHarness.create('/persons/p1');
     (await pendingRequest(http, url)).flush('down', { status: 500, statusText: 'Server Error' });
     await harness.fixture.whenStable();
     harness.detectChanges();
@@ -389,8 +389,8 @@ describe('PersonPage', () => {
     const el = await open(person({ facts: [marriage] }));
     const row = el.querySelector('#fact-f8')!;
     expect((row.textContent ?? '').replace(/\s+/g, ' ')).toContain('with Aleja Ramasola');
-    expect(hrefs(row)).toContain('/trees/t1/persons/p7');
-    expect(hrefs(row)).not.toContain('/trees/t1/persons/p1');
+    expect(hrefs(row)).toContain('/persons/p7');
+    expect(hrefs(row)).not.toContain('/persons/p1');
   });
 
   it('keeps a space between who a marriage was with and the role the record writes', async () => {
@@ -456,7 +456,7 @@ describe('PersonPage', () => {
 
     expect(text(el)).not.toContain('cura parroco');
     const links = hrefs(row);
-    expect(links).toEqual(['/trees/t1/citations/cit1#link-l7', '/trees/t1/citations/cit2#link-l8']);
+    expect(links).toEqual(['/citations/cit1#link-l7', '/citations/cit2#link-l8']);
     const last = row.querySelector('#fact-f7')!;
     expect(last.querySelector('a')).toBeNull();
     expect(text(last)).toContain('1920');
@@ -490,7 +490,7 @@ describe('PersonPage', () => {
     ];
     const el = await open(person({ facts }));
     const alone = el.querySelector('#fact-a1')!;
-    expect(hrefs(alone)).toContain('/trees/t1/citations/cit1#link-l1');
+    expect(hrefs(alone)).toContain('/citations/cit1#link-l1');
     expect(alone.textContent).toContain('as of 1914');
     expect(el.querySelector('#fact-a2')!.textContent).not.toContain('as of');
     expect(el.querySelector('#fact-a3')!.textContent).not.toContain('as of');

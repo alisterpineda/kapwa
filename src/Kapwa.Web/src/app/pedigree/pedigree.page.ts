@@ -1,6 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { ApiService } from '../core/api.service';
 import { PedigreeSlotView } from '../core/models';
@@ -28,11 +27,9 @@ export class PedigreePage {
   protected readonly unnamedPersonName = unnamedPersonName;
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
-  private readonly params = toSignal(inject(ActivatedRoute).paramMap);
 
-  protected readonly treeId = () => this.params()?.get('treeId') ?? '';
   protected readonly state = loadByRoute((params) =>
-    this.api.pedigree(params.get('treeId') ?? '', params.get('personId') ?? ''),
+    this.api.pedigree(params.get('personId') ?? ''),
   );
   protected readonly readyPedigree = readyValue(this.state);
 
@@ -66,6 +63,6 @@ export class PedigreePage {
   }
 
   protected reroot(personId: string): void {
-    void this.router.navigate(['/trees', this.treeId(), 'persons', personId, 'pedigree']);
+    void this.router.navigate(['/persons', personId, 'pedigree']);
   }
 }

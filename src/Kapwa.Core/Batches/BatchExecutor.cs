@@ -13,8 +13,6 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
 {
     public const int MaxOperations = 200;
 
-    private const string TreeRecordType = "tree";
-
     public async Task<BatchResult> ExecuteAsync(Actor actor, BatchRequest request, CancellationToken ct = default)
     {
         RequireWrite(actor);
@@ -22,8 +20,6 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
 
         string? requestHash = request.IdempotencyKey is null ? null : HashRequest(request);
         Guid batchId = Guid.CreateVersion7();
-        Guid treeId = request.TreeId ?? Guid.CreateVersion7();
-        db.CurrentTreeId = treeId;
 
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
         try
@@ -33,28 +29,13 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
                 return replay;
             }
 
-            Tree? tree = null;
-            if (request.TreeId is not null)
-            {
-                tree = await db.Trees.SingleOrDefaultAsync(t => t.Id == treeId, ct);
-                if (tree is null || tree.OwnerUserId != actor.UserId)
-                {
-                    throw new BatchRejectedException("tree_not_found", "The tree does not exist.");
-                }
-            }
-
-            BatchState state = new(treeId, tree);
+            BatchState state = new();
             List<OperationResult> results = new(request.Operations.Count);
             for (int sequence = 0; sequence < request.Operations.Count; sequence++)
             {
                 BatchOperation operation = request.Operations[sequence];
-                Applied applied = operation switch
-                {
-                    CreateTreeOperation create => ApplyCreateTree(actor, create, state),
-                    RenameTreeOperation rename => ApplyRenameTree(rename, state),
-                    // Each group of operations hands the types it does not know to the next: evidence, conclusions, links.
-                    _ => await ApplyEvidenceAsync(operation, state, ct),
-                };
+                // Each group of operations hands the types it does not know to the next: evidence, conclusions, links.
+                Applied applied = await ApplyEvidenceAsync(operation, state, ct);
 
                 if (operation.Ref is not null)
                 {
@@ -63,7 +44,6 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
 
                 db.AuditEntries.Add(new AuditEntry
                 {
-                    TreeId = treeId,
                     ActorUserId = actor.UserId,
                     ClientId = actor.ClientId,
                     ClientName = actor.ClientName,
@@ -83,7 +63,7 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
                 await db.SaveChangesAsync(ct);
             }
 
-            BatchResult result = new(batchId, treeId, results);
+            BatchResult result = new(batchId, results);
             if (request.IdempotencyKey is not null)
             {
                 db.IdempotencyRecords.Add(new IdempotencyRecord
@@ -162,10 +142,10 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
     private static BatchRejectedException? LostRace(string index) =>
         index switch
         {
-            "IX_Citations_TreeId_SourceId_Film_ImageNumber_EntryNumber" => CitationExists(),
-            "IX_ExternalIds_TreeId_System_Value" => ExternalIdExists(),
+            "IX_Citations_SourceId_Film_ImageNumber_EntryNumber" => CitationExists(),
+            "IX_ExternalIds_System_Value" => ExternalIdExists(),
             "IX_Media_CitationId_Sha256" => MediaExists(),
-            "IX_Repositories_TreeId_Name" => RepositoryExists(),
+            "IX_Repositories_Name" => RepositoryExists(),
             _ => null,
         };
 
@@ -189,7 +169,7 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
     private static string HashRequest(BatchRequest request) =>
         request.Fingerprint is { } fingerprint
             ? Sha256Hex.Of(fingerprint)
-            : Sha256Hex.Of(JsonSerializer.Serialize(new RequestBody(request.TreeId, request.Operations)));
+            : Sha256Hex.Of(JsonSerializer.Serialize(new RequestBody(request.Operations)));
 
     // The stored response of an earlier request with this key and fingerprint, asked for before the caller reads
     // anything to build its operations. Null when there is no key or no stored response.
@@ -209,39 +189,6 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
         }
     }
 
-    private static string TreeValues(Tree tree) => JsonSerializer.Serialize(new { name = tree.Name });
-
-    private Applied ApplyCreateTree(Actor actor, CreateTreeOperation create, BatchState state)
-    {
-        Tree tree = new()
-        {
-            Id = state.TreeId,
-            Name = create.Name,
-            OwnerUserId = actor.UserId,
-            CreatedAt = clock.GetUtcNow(),
-        };
-        db.Trees.Add(tree);
-        state.Tree = tree;
-        return new Applied(AuditOperationType.Create, TreeRecordType, tree.Id, tree.Version, null, TreeValues(tree));
-    }
-
-    private static Applied ApplyRenameTree(RenameTreeOperation rename, BatchState state)
-    {
-        Guid targetId = rename.Tree.Id ?? ResolveRef(rename.Tree, TreeRecordType, state);
-        if (targetId != state.TreeId || state.Tree is not { } tree)
-        {
-            throw new BatchRejectedException("tree_mismatch", "The operation targets a tree other than the one the batch is bound to.");
-        }
-
-        string before = TreeValues(tree);
-        tree.Name = rename.Name;
-        tree.Version++;
-        return new Applied(AuditOperationType.Update, TreeRecordType, tree.Id, tree.Version, before, TreeValues(tree));
-    }
-
-    private static bool IsValidTreeName(string? name) =>
-        !string.IsNullOrWhiteSpace(name) && name.Length <= Tree.NameMaxLength && !name.Any(char.IsControl);
-
     private static void Validate(BatchRequest request)
     {
         if (request.Operations.Count == 0)
@@ -252,11 +199,6 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
         if (request.Operations.Count > MaxOperations)
         {
             throw new BatchRejectedException("too_many_operations", $"A batch holds at most {MaxOperations} operations.");
-        }
-
-        if (request.TreeId is null && request.Operations[0] is not CreateTreeOperation)
-        {
-            throw new BatchRejectedException("tree_required", "A batch needs a tree, or must start by creating one.");
         }
 
         CheckIdempotencyKey(request.IdempotencyKey);
@@ -270,27 +212,9 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
                 CheckText(operation.Ref, TextLimits.Short);
             }
 
-            if (operation is CreateTreeOperation && (request.TreeId is not null || i != 0))
-            {
-                throw new BatchRejectedException("tree_mismatch", "Create-tree is allowed only as the first operation of a batch with no tree.");
-            }
-
             ValidateEvidence(operation);
             ValidateConclusions(operation);
             ValidateLinks(operation);
-
-            bool invalidName = operation switch
-            {
-                CreateTreeOperation create => !IsValidTreeName(create.Name),
-                RenameTreeOperation rename => !IsValidTreeName(rename.Name),
-                _ => false,
-            };
-            if (invalidName)
-            {
-                throw new BatchRejectedException(
-                    "invalid_name",
-                    $"A tree name must not be blank, and holds at most {Tree.NameMaxLength} characters and no control characters.");
-            }
 
             foreach (RecordRef reference in operation.References)
             {
@@ -315,13 +239,9 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
 
 internal sealed record Applied(AuditOperationType Type, string RecordType, Guid RecordId, int VersionAfter, string? Before, string After);
 
-internal sealed class BatchState(Guid treeId, Tree? tree)
+internal sealed class BatchState
 {
-    public Guid TreeId { get; } = treeId;
-
-    public Tree? Tree { get; set; } = tree;
-
     public Dictionary<string, (string RecordType, Guid Id)> Created { get; } = new(StringComparer.Ordinal);
 }
 
-internal sealed record RequestBody(Guid? TreeId, IReadOnlyList<BatchOperation> Operations);
+internal sealed record RequestBody(IReadOnlyList<BatchOperation> Operations);

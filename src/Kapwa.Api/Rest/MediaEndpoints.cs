@@ -11,16 +11,16 @@ public static class MediaEndpoints
 {
     public static IEndpointRouteBuilder MapMedia(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/trees/{treeId:guid}/media/{mediaId:guid}", GetAsync).RequireWebSession();
+        app.MapGet("/api/media/{mediaId:guid}", GetAsync).RequireWebSession();
         return app;
     }
 
     private static async Task<IResult> GetAsync(
-        ClaimsPrincipal user, HttpResponse response, MediaService media, Guid treeId, Guid mediaId, CancellationToken ct)
+        ClaimsPrincipal user, HttpResponse response, MediaService media, Guid mediaId, CancellationToken ct)
     {
         try
         {
-            MediaFile file = await media.GetAsync(ActorClaims.ToWebActor(user), treeId, mediaId, ct);
+            MediaFile file = await media.GetAsync(ActorClaims.ToWebActor(user), mediaId, ct);
             response.Headers["X-Content-Type-Options"] = "nosniff";
             response.Headers.ContentDisposition = "inline";
             response.Headers.CacheControl = "private, max-age=3600";

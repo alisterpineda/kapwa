@@ -17,13 +17,13 @@ public class CitationReadTests(PostgresFixture postgres)
     [Fact]
     public async Task A_citation_lists_its_names_with_their_people_and_the_facts_and_relationships_that_cite_it()
     {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
-        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString);
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         string id = Guid.NewGuid().ToString("N");
         await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync($"owner-{id}", ct);
         Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
-        Guid treeId = (await scope.ServiceProvider.GetRequiredService<TreeService>().CreateAsync(actor, $"tree-{id}", null, ct)).TreeId;
         SourceBundle bundle = new(
             null,
             new NewSource($"Libro-{id}", RepositoryName: $"Archivo-{id}"),
@@ -37,9 +37,9 @@ public class CitationReadTests(PostgresFixture postgres)
             Facts: [new NewEntryFact("baptism", [new NewEntryFactParticipant("ana", "child")], Quote: "bautizó")],
             Relationships: [new NewEntryRelationship("parent_child", "rosa", "ana", Quote: "hija de")]);
 
-        SourceBundleResult result = await scope.ServiceProvider.GetRequiredService<EvidenceService>().AddSourceBundleAsync(actor, treeId, bundle, null, ct);
+        SourceBundleResult result = await scope.ServiceProvider.GetRequiredService<EvidenceService>().AddSourceBundleAsync(actor, bundle, null, ct);
         CitationService citations = scope.ServiceProvider.GetRequiredService<CitationService>();
-        CitationView view = (await citations.GetAsync(actor, treeId, result.CitationId, ct))!;
+        CitationView view = (await citations.GetAsync(actor, result.CitationId, ct))!;
 
         Assert.Equal($"Libro-{id}", view.Source.Untrusted.Title);
         Assert.Equal($"Archivo-{id}", view.Source.Untrusted.RepositoryName);
@@ -59,15 +59,14 @@ public class CitationReadTests(PostgresFixture postgres)
         Assert.Equal(["Rosa", "Ana"], view.Cites[1].Persons.Select(p => p.Untrusted.NameAsWritten).ToArray());
         Assert.All(view.Cites, c => Assert.False(c.TargetDeleted));
 
-        await using (KapwaDbContext db = postgres.CreateDbContext())
+        await using (KapwaDbContext db = database.CreateDbContext())
         {
-            db.CurrentTreeId = treeId;
             Fact fact = await db.Facts.SingleAsync(f => f.Id == result.Facts[0].FactId, ct);
             fact.DeletedAt = DateTimeOffset.UtcNow;
             await db.SaveChangesAsync(ct);
         }
 
-        view = (await citations.GetAsync(actor, treeId, result.CitationId, ct))!;
+        view = (await citations.GetAsync(actor, result.CitationId, ct))!;
         CitedConclusionView deleted = view.Cites[0];
         Assert.True(deleted.TargetDeleted);
         Assert.Null(deleted.ConclusionType);
@@ -75,22 +74,26 @@ public class CitationReadTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_citation_in_another_users_tree_is_not_found()
+    public async Task A_citation_is_read_by_a_user_who_did_not_write_it()
     {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
-        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString);
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         string id = Guid.NewGuid().ToString("N");
         await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync($"owner-{id}", ct);
         Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
-        Guid treeId = (await scope.ServiceProvider.GetRequiredService<TreeService>().CreateAsync(actor, $"tree-{id}", null, ct)).TreeId;
         SourceBundle bundle = new(null, new NewSource($"Libro-{id}"), new NewCitation(Film: "F", ImageNumber: "1", EntryNumber: "112"), Names: []);
-        SourceBundleResult loaded = await scope.ServiceProvider.GetRequiredService<EvidenceService>().AddSourceBundleAsync(actor, treeId, bundle, null, ct);
+        SourceBundleResult loaded = await scope.ServiceProvider.GetRequiredService<EvidenceService>().AddSourceBundleAsync(actor, bundle, null, ct);
         await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync($"other-{id}", ct);
         Actor other = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"other-{id}", ct);
 
-        CitationView? view = await scope.ServiceProvider.GetRequiredService<CitationService>().GetAsync(other, treeId, loaded.CitationId, ct);
+        CitationService citations = scope.ServiceProvider.GetRequiredService<CitationService>();
+        CitationView? written = await citations.GetAsync(actor, loaded.CitationId, ct);
+        CitationView? view = await citations.GetAsync(other, loaded.CitationId, ct);
 
-        Assert.Null(view);
+        Assert.NotNull(view);
+        Assert.Equal(written!.Id, view.Id);
+        Assert.Equal(written.Source.Untrusted.Title, view.Source.Untrusted.Title);
     }
 }

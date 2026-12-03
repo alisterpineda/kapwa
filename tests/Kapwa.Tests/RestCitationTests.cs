@@ -22,14 +22,13 @@ public class RestCitationTests(PostgresFixture postgres)
         (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         (_, User stranger, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
-        LoadedEntry entry = await TestEntries.LoadMarriageAsync(client, treeId, ct);
+        LoadedEntry entry = await TestEntries.LoadMarriageAsync(client, ct);
 
         JsonObject fixture = await TestEntries.ReadMarriageFixtureAsync(ct);
         JsonArray fixtureNames = fixture["names"]!.AsArray();
 
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
-        HttpResponseMessage response = await web.GetAsync($"/api/trees/{treeId}/citations/{entry.CitationId}", ct);
+        HttpResponseMessage response = await web.GetAsync($"/api/citations/{entry.CitationId}", ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         JsonElement body = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
 
@@ -57,14 +56,15 @@ public class RestCitationTests(PostgresFixture postgres)
         Guid[] spouses = marriage.GetProperty("persons").EnumerateArray().Select(p => p.GetProperty("personId").GetGuid()).ToArray();
         Assert.Equivalent(new[] { entry.Persons["groom"], entry.Persons["bride"] }, spouses);
 
-        HttpResponseMessage missing = await web.GetAsync($"/api/trees/{treeId}/citations/{Guid.NewGuid()}", ct);
+        HttpResponseMessage missing = await web.GetAsync($"/api/citations/{Guid.NewGuid()}", ct);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
         Assert.Equal("citation_not_found", (await missing.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
 
         using HttpClient other = await WebTestClient.SignedInAsync(factory, stranger.Id);
-        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/trees/{treeId}/citations/{entry.CitationId}", ct)).StatusCode);
+        JsonElement fromOther = await WebTestClient.GetOkAsync(other, $"/api/citations/{entry.CitationId}", ct);
+        Assert.Equal(entry.CitationId, fromOther.GetProperty("id").GetGuid());
 
         using HttpClient anonymous = WebTestClient.Anonymous(factory);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"/api/trees/{treeId}/citations/{entry.CitationId}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"/api/citations/{entry.CitationId}", ct)).StatusCode);
     }
 }

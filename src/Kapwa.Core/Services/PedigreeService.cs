@@ -5,20 +5,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class PedigreeService(KapwaDbContext db, TreeService trees, IReadProjection projection)
+public class PedigreeService(KapwaDbContext db, IReadProjection projection)
 {
     // The root counts as the first generation, so four generations make 15 slots.
     private const int Generations = 4;
 
     private sealed record Slot(int Number, Person Person, int MoreParents);
 
-    public async Task<PedigreeView?> GetAsync(Actor actor, Guid treeId, Guid personId, CancellationToken ct)
+    public async Task<PedigreeView?> GetAsync(Actor actor, Guid personId, CancellationToken ct)
     {
-        if (await trees.GetAsync(actor, treeId, ct) is null)
-        {
-            return null;
-        }
-
         Person? root = await db.Persons.AsNoTracking().FirstOrDefaultAsync(p => p.Id == personId, ct);
         if (root is null)
         {

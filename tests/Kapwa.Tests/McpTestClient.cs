@@ -53,36 +53,26 @@ public static class McpTestClient
         Assert.StartsWith(code, Text(refused));
     }
 
-    public static async Task<Guid> CreatePersonAsync(McpClient client, Guid treeId, string name, CancellationToken ct) =>
-        (await CallOkAsync(client, "create_conclusion", $$$"""{"treeId": "{{{treeId}}}", "kind": "person", "person": {"nameAsWritten": "{{{name}}}"}}""", ct))
+    public static async Task<Guid> CreatePersonAsync(McpClient client, string name, CancellationToken ct) =>
+        (await CallOkAsync(client, "create_conclusion", $$$"""{"kind": "person", "person": {"nameAsWritten": "{{{name}}}"}}""", ct))
             .GetProperty("id").GetGuid();
 
-    public static async Task<Guid> CreatePlaceAsync(McpClient client, Guid treeId, string name, Guid? parentPlaceId, CancellationToken ct)
+    public static async Task<Guid> CreatePlaceAsync(McpClient client, string name, Guid? parentPlaceId, CancellationToken ct)
     {
         string parentJson = parentPlaceId is null ? "" : $$$""", "parentPlaceId": "{{{parentPlaceId}}}" """;
         JsonElement created = await CallOkAsync(
-            client, "create_conclusion", $$$"""{"treeId": "{{{treeId}}}", "kind": "place", "place": {"name": "{{{name}}}"{{{parentJson}}}}}""", ct);
+            client, "create_conclusion", $$$"""{"kind": "place", "place": {"name": "{{{name}}}"{{{parentJson}}}}}""", ct);
         Assert.Equal("place", created.GetProperty("kind").GetString());
         return created.GetProperty("id").GetGuid();
     }
 
-    public static async Task LinkNameAsync(McpClient client, Guid treeId, Guid entryNameId, Guid personId, CancellationToken ct) =>
+    public static async Task LinkNameAsync(McpClient client, Guid entryNameId, Guid personId, CancellationToken ct) =>
         await CallOkAsync(
             client,
             "link_entry_names",
-            $$$"""{"treeId": "{{{treeId}}}", "links": [{"entryNameId": "{{{entryNameId}}}", "personId": "{{{personId}}}"}]}""",
+            $$$"""{"links": [{"entryNameId": "{{{entryNameId}}}", "personId": "{{{personId}}}"}]}""",
             ct);
 
     public static string Text(CallToolResult result) =>
         Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
-
-    public static async Task<Guid> CreateTreeAsync(McpClient client, CancellationToken ct)
-    {
-        CallToolResult created = await client.CallToolAsync(
-            "create_tree",
-            new Dictionary<string, object?> { ["name"] = $"tree-{Guid.NewGuid()}" },
-            cancellationToken: ct);
-        Assert.NotEqual(true, created.IsError);
-        return created.StructuredContent!.Value.GetProperty("treeId").GetGuid();
-    }
 }

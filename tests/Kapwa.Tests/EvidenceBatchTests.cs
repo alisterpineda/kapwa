@@ -15,17 +15,17 @@ public class EvidenceBatchTests(PostgresFixture postgres)
     [Fact]
     public async Task Entry_names_are_written_updated_and_linked_as_versioned_audited_rows()
     {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
-        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString);
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         string id = Guid.NewGuid().ToString("N");
-        (Actor actor, Guid treeId) = await TestTrees.NewTreeAsync(scope.ServiceProvider, id, ct);
+        Actor actor = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
 
         BatchResult first = await executor.ExecuteAsync(
             actor,
             new BatchRequest(
-                treeId,
                 [
                     new CreateSourceOperation("s", $"Register {id}"),
                     new CreateCitationOperation("c", new RecordRef(null, "s"), null, null, null, "1", "F", "1", null, null),
@@ -43,7 +43,6 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         BatchResult second = await executor.ExecuteAsync(
             actor,
             new BatchRequest(
-                treeId,
                 [
                     new UpdateEntryNameOperation(null, new RecordRef(unlinked, null), "Pedro Cruz", "the groom, a widower"),
                     new LinkEntryNameOperation(null, new RecordRef(unlinked, null), new RecordRef(personId, null)),
@@ -51,9 +50,8 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             ct);
         Assert.Equal([2, 3], second.Results.Select(r => r.Version));
 
-        await using (KapwaDbContext read = postgres.CreateDbContext())
+        await using (KapwaDbContext read = database.CreateDbContext())
         {
-            read.CurrentTreeId = treeId;
             List<EntryName> names = await read.EntryNames.OrderBy(n => n.Position).ToListAsync(ct);
             Assert.Equal(
                 [("Pedro Cruz", "the groom, a widower", personId, 3), ("Ana", null, personId, 1)],
@@ -75,28 +73,24 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         await BatchAssert.RejectedAsync(
             executor,
             actor,
-            treeId,
             [new LinkEntryNameOperation(null, new RecordRef(unlinked, null), new RecordRef(personId, null))],
             "already_linked",
             ct);
         await BatchAssert.RejectedAsync(
             executor,
             actor,
-            treeId,
             [new LinkEntryNameOperation(null, new RecordRef(linked, null), new RecordRef(personId, null))],
             "already_linked",
             ct);
         await BatchAssert.RejectedAsync(
             executor,
             actor,
-            treeId,
             [new CreateEntryNameOperation(null, new RecordRef(first.Results[1].RecordId, null), -1, null, null, null)],
             "invalid_value",
             ct);
         await BatchAssert.RejectedAsync(
             executor,
             actor,
-            treeId,
             [new UpdateEntryNameOperation(null, new RecordRef(linked, null), new string('x', 513), null)],
             "invalid_text",
             ct);
@@ -105,17 +99,17 @@ public class EvidenceBatchTests(PostgresFixture postgres)
     [Fact]
     public async Task An_entry_name_keeps_search_text_that_follows_its_spelling()
     {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
-        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString);
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         string id = Guid.NewGuid().ToString("N");
-        (Actor actor, Guid treeId) = await TestTrees.NewTreeAsync(scope.ServiceProvider, id, ct);
+        Actor actor = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
 
         BatchResult created = await executor.ExecuteAsync(
             actor,
             new BatchRequest(
-                treeId,
                 [
                     new CreateSourceOperation("s", $"Register {id}"),
                     new CreateCitationOperation("c", new RecordRef(null, "s"), null, null, null, "1", "F", "1", null, null),
@@ -128,8 +122,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
 
         async Task<(string?, string)> ReadAsync(Guid entryName)
         {
-            await using KapwaDbContext read = postgres.CreateDbContext();
-            read.CurrentTreeId = treeId;
+            await using KapwaDbContext read = database.CreateDbContext();
             EntryName row = await read.EntryNames.SingleAsync(n => n.Id == entryName, ct);
             return (row.NameAsWritten, row.SearchText);
         }
@@ -139,7 +132,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
 
         await executor.ExecuteAsync(
             actor,
-            new BatchRequest(treeId, [new UpdateEntryNameOperation(null, new RecordRef(written, null), "Josefa", null)]),
+            new BatchRequest([new UpdateEntryNameOperation(null, new RecordRef(written, null), "Josefa", null)]),
             ct);
         Assert.Equal(("Josefa", "josefa"), await ReadAsync(written));
     }
@@ -147,19 +140,19 @@ public class EvidenceBatchTests(PostgresFixture postgres)
     [Fact]
     public async Task An_entry_name_is_stored_when_its_search_text_is_longer_than_the_name()
     {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
-        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString);
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         string id = Guid.NewGuid().ToString("N");
-        (Actor actor, Guid treeId) = await TestTrees.NewTreeAsync(scope.ServiceProvider, id, ct);
+        Actor actor = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
 
         // Normalising takes each Hangul syllable apart, so the search text of a name the limit allows runs past it.
         string name = new('한', 300);
         BatchResult created = await executor.ExecuteAsync(
             actor,
             new BatchRequest(
-                treeId,
                 [
                     new CreateSourceOperation("s", $"Register {id}"),
                     new CreateCitationOperation("c", new RecordRef(null, "s"), null, null, null, "1", "F", "1", null, null),
@@ -167,8 +160,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
                 ]),
             ct);
 
-        await using KapwaDbContext read = postgres.CreateDbContext();
-        read.CurrentTreeId = treeId;
+        await using KapwaDbContext read = database.CreateDbContext();
         EntryName row = await read.EntryNames.SingleAsync(n => n.Id == created.Results[2].RecordId, ct);
         Assert.Equal(name, row.NameAsWritten);
         Assert.True(row.SearchText.Length > TextLimits.Short);
@@ -177,17 +169,17 @@ public class EvidenceBatchTests(PostgresFixture postgres)
     [Fact]
     public async Task Source_and_citation_operations_write_versioned_audited_rows_and_refuse_a_duplicate_citation()
     {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
-        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString);
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         string id = Guid.NewGuid().ToString("N");
-        (Actor actor, Guid treeId) = await TestTrees.NewTreeAsync(scope.ServiceProvider, id, ct);
+        Actor actor = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
 
         BatchResult first = await executor.ExecuteAsync(
             actor,
             new BatchRequest(
-                treeId,
                 [
                     new CreateSourceOperation("s", $"Register {id}"),
                     new CreateCitationOperation(null, new RecordRef(null, "s"), null, "84", null, "461", "F", "113", null, null),
@@ -198,9 +190,8 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         Assert.All(first.Results, r => Assert.Equal(1, r.Version));
 
         Guid sourceId = first.Results[0].RecordId;
-        await using (KapwaDbContext read = postgres.CreateDbContext())
+        await using (KapwaDbContext read = database.CreateDbContext())
         {
-            read.CurrentTreeId = treeId;
             Source source = await read.Sources.SingleAsync(ct);
             Citation citation = await read.Citations.SingleAsync(ct);
             Assert.Equal(1, source.Version);
@@ -221,51 +212,45 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         BatchOperation Citation(string entry, string? film = "F", string? image = "113", RecordRef? source = null) =>
             new CreateCitationOperation(null, source ?? new RecordRef(sourceId, null), null, null, null, entry, film, image, null, null);
 
-        await BatchAssert.RejectedAsync(executor, actor, treeId, [Citation("461")], "citation_exists", ct);
+        await BatchAssert.RejectedAsync(executor, actor, [Citation("461")], "citation_exists", ct);
 
-        BatchResult other = await executor.ExecuteAsync(actor, new BatchRequest(treeId, [Citation("462")]), ct);
+        BatchResult other = await executor.ExecuteAsync(actor, new BatchRequest([Citation("462")]), ct);
         Assert.Equal("citation", other.Results[0].RecordType);
 
-        await BatchAssert.RejectedAsync(executor, actor, treeId, [Citation("464", film: null)], "natural_key_required", ct);
-        await BatchAssert.RejectedAsync(executor, actor, treeId, [Citation("465", source: new RecordRef(Guid.NewGuid(), null))], "record_not_found", ct);
+        await BatchAssert.RejectedAsync(executor, actor, [Citation("464", film: null)], "natural_key_required", ct);
+        await BatchAssert.RejectedAsync(executor, actor, [Citation("465", source: new RecordRef(Guid.NewGuid(), null))], "record_not_found", ct);
 
         CreateCitationOperation named = new("c", new RecordRef(sourceId, null), null, null, null, "463", "F", "113", null, null);
-        await BatchAssert.RejectedAsync(executor, actor, treeId, [named, Citation("466", source: new RecordRef(null, "c"))], "invalid_ref", ct);
+        await BatchAssert.RejectedAsync(executor, actor, [named, Citation("466", source: new RecordRef(null, "c"))], "invalid_ref", ct);
 
-        await BatchAssert.RejectedAsync(executor, actor, treeId, [new CreateSourceOperation(null, "Bad\0title")], "invalid_text", ct);
-        await BatchAssert.RejectedAsync(executor, actor, treeId, [new CreateSourceOperation("a\0b", "Fine title")], "invalid_text", ct);
+        await BatchAssert.RejectedAsync(executor, actor, [new CreateSourceOperation(null, "Bad\0title")], "invalid_text", ct);
+        await BatchAssert.RejectedAsync(executor, actor, [new CreateSourceOperation("a\0b", "Fine title")], "invalid_text", ct);
 
         string queued = $"Q-{id}";
         await BatchAssert.RejectedAsync(
             executor,
             actor,
-            treeId,
             [new CreateSourceOperation(null, queued), Citation("467", source: new RecordRef(Guid.NewGuid(), null))],
             "record_not_found",
             ct);
 
-        await using (KapwaDbContext read = postgres.CreateDbContext())
+        await using (KapwaDbContext read = database.CreateDbContext())
         {
-            read.CurrentTreeId = treeId;
             Assert.Equal(0, await read.Sources.CountAsync(s => s.Title == queued, ct));
             Assert.Equal(2, await read.Citations.CountAsync(ct));
         }
-
-        UserService users = scope.ServiceProvider.GetRequiredService<UserService>();
-        await users.CreateAsync($"stranger-{id}", ct);
-        Actor stranger = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"stranger-{id}", ct);
-        await BatchAssert.RejectedAsync(executor, stranger, treeId, [new CreateSourceOperation(null, "Theirs")], "tree_not_found", ct);
     }
 
     [Fact]
     public async Task Update_operations_raise_the_version_and_audit_the_values_before_and_after()
     {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
-        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString);
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         string id = Guid.NewGuid().ToString("N");
-        (Actor actor, Guid treeId) = await TestTrees.NewTreeAsync(scope.ServiceProvider, id, ct);
+        Actor actor = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
 
         static RecordRef Ref(string name) => new(null, name);
         static RecordRef Id(Guid value) => new(value, null);
@@ -273,7 +258,6 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         BatchResult created = await executor.ExecuteAsync(
             actor,
             new BatchRequest(
-                treeId,
                 [
                     new CreateSourceOperation("s", $"Register {id}"),
                     new CreateCitationOperation("c1", Ref("s"), null, "84", null, "1", "F", "1", null, null),
@@ -289,7 +273,6 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         BatchResult updated = await executor.ExecuteAsync(
             actor,
             new BatchRequest(
-                treeId,
                 [
                     new UpdateSourceOperation(null, Id(sourceId), newTitle),
                     new UpdateCitationOperation(null, Id(citationId), null, "85", null, "1", "F", "1", null, null),
@@ -300,9 +283,8 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         Assert.Equal(updatedIds, updated.Results.Select(r => r.RecordId));
         Assert.All(updated.Results, r => Assert.Equal(2, r.Version));
 
-        await using (KapwaDbContext read = postgres.CreateDbContext())
+        await using (KapwaDbContext read = database.CreateDbContext())
         {
-            read.CurrentTreeId = treeId;
             Source source = await read.Sources.SingleAsync(ct);
             Assert.Equal((2, newTitle, TextNormalizer.Normalize(newTitle)), (source.Version, source.Title, source.SearchText));
             Assert.Equal((2, "85"), ((await read.Citations.SingleAsync(c => c.Id == citationId, ct)) is { } c ? (c.Version, c.Folio) : default));
@@ -323,19 +305,18 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         }
 
         Task Refuse(string code, params BatchOperation[] operations) =>
-            BatchAssert.RejectedAsync(executor, actor, treeId, operations, code, ct);
+            BatchAssert.RejectedAsync(executor, actor, operations, code, ct);
 
         // An update whose values equal the row's is still applied.
         BatchResult same = await executor.ExecuteAsync(
             actor,
-            new BatchRequest(treeId, [new UpdateCitationOperation(null, Id(citationId), null, "85", null, "1", "F", "1", null, null)]),
+            new BatchRequest([new UpdateCitationOperation(null, Id(citationId), null, "85", null, "1", "F", "1", null, null)]),
             ct);
         Assert.Equal(3, Assert.Single(same.Results).Version);
 
         await Refuse("citation_exists", new UpdateCitationOperation(null, Id(secondCitationId), null, null, null, "1", "F", "1", null, null));
 
-        await using KapwaDbContext after = postgres.CreateDbContext();
-        after.CurrentTreeId = treeId;
+        await using KapwaDbContext after = database.CreateDbContext();
         Assert.Equal(1, (await after.Citations.SingleAsync(c => c.Id == secondCitationId, ct)).Version);
     }
 }

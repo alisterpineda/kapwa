@@ -17,7 +17,6 @@ namespace Kapwa.Core.Migrations
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    TreeId = table.Column<Guid>(type: "uuid", nullable: false),
                     ActorUserId = table.Column<Guid>(type: "uuid", nullable: false),
                     ClientId = table.Column<Guid>(type: "uuid", nullable: false),
                     ClientName = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
@@ -37,6 +36,38 @@ namespace Kapwa.Core.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "DataProtectionKeys",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "integer", nullable: false)
+                        .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                    FriendlyName = table.Column<string>(type: "text", nullable: true),
+                    Xml = table.Column<string>(type: "text", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_DataProtectionKeys", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "ExternalIds",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    RecordType = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
+                    RecordId = table.Column<Guid>(type: "uuid", nullable: false),
+                    System = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
+                    Value = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
+                    Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_ExternalIds", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "IdempotencyRecords",
                 columns: table => new
                 {
@@ -51,6 +82,61 @@ namespace Kapwa.Core.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_IdempotencyRecords", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "Persons",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Sex = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
+                    LivingStatus = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
+                    Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_Persons", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "Places",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Name = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
+                    ParentPlaceId = table.Column<Guid>(type: "uuid", nullable: true),
+                    SearchText = table.Column<string>(type: "text", nullable: false),
+                    Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_Places", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_Places_Places_ParentPlaceId",
+                        column: x => x.ParentPlaceId,
+                        principalTable: "Places",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "Repositories",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Name = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
+                    SearchText = table.Column<string>(type: "text", nullable: false),
+                    Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_Repositories", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -77,6 +163,125 @@ namespace Kapwa.Core.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_Users", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "PersonNames",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    PersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    NameAsWritten = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
+                    Order = table.Column<int>(type: "integer", nullable: false),
+                    SortKey = table.Column<string>(type: "text", nullable: false),
+                    SearchText = table.Column<string>(type: "text", nullable: false),
+                    Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_PersonNames", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_PersonNames_Persons_PersonId",
+                        column: x => x.PersonId,
+                        principalTable: "Persons",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "Relationships",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Kind = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
+                    FromPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ToPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    RelationshipType = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
+                    Status = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: true),
+                    Order = table.Column<int>(type: "integer", nullable: false),
+                    Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_Relationships", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_Relationships_Persons_FromPersonId",
+                        column: x => x.FromPersonId,
+                        principalTable: "Persons",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_Relationships_Persons_ToPersonId",
+                        column: x => x.ToPersonId,
+                        principalTable: "Persons",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "Facts",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Type = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
+                    Value = table.Column<string>(type: "character varying(4000)", maxLength: 4000, nullable: true),
+                    DateAsWritten = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: true),
+                    Date = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: true),
+                    SortDate = table.Column<DateOnly>(type: "date", nullable: true),
+                    SortDateEnd = table.Column<DateOnly>(type: "date", nullable: true),
+                    DateQualifier = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: true),
+                    Calendar = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false, defaultValue: "gregorian"),
+                    PlaceAsWritten = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: true),
+                    PlaceId = table.Column<Guid>(type: "uuid", nullable: true),
+                    Order = table.Column<int>(type: "integer", nullable: false),
+                    Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_Facts", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_Facts_Places_PlaceId",
+                        column: x => x.PlaceId,
+                        principalTable: "Places",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "Sources",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Title = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
+                    RepositoryId = table.Column<Guid>(type: "uuid", nullable: true),
+                    DerivedFromSourceId = table.Column<Guid>(type: "uuid", nullable: true),
+                    Notes = table.Column<string>(type: "text", nullable: true),
+                    SearchText = table.Column<string>(type: "text", nullable: false),
+                    Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_Sources", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_Sources_Repositories_RepositoryId",
+                        column: x => x.RepositoryId,
+                        principalTable: "Repositories",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_Sources_Sources_DerivedFromSourceId",
+                        column: x => x.DerivedFromSourceId,
+                        principalTable: "Sources",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateTable(
@@ -165,276 +370,6 @@ namespace Kapwa.Core.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "Trees",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    Name = table.Column<string>(type: "text", nullable: false),
-                    OwnerUserId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
-                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_Trees", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK_Trees_Users_OwnerUserId",
-                        column: x => x.OwnerUserId,
-                        principalTable: "Users",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "ExternalIds",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    RecordType = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
-                    RecordId = table.Column<Guid>(type: "uuid", nullable: false),
-                    System = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
-                    Value = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
-                    TreeId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
-                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_ExternalIds", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK_ExternalIds_Trees_TreeId",
-                        column: x => x.TreeId,
-                        principalTable: "Trees",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "Persons",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    Sex = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
-                    LivingStatus = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
-                    TreeId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
-                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_Persons", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK_Persons_Trees_TreeId",
-                        column: x => x.TreeId,
-                        principalTable: "Trees",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "Places",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    Name = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
-                    ParentPlaceId = table.Column<Guid>(type: "uuid", nullable: true),
-                    SearchText = table.Column<string>(type: "text", nullable: false),
-                    TreeId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
-                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_Places", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK_Places_Places_ParentPlaceId",
-                        column: x => x.ParentPlaceId,
-                        principalTable: "Places",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "FK_Places_Trees_TreeId",
-                        column: x => x.TreeId,
-                        principalTable: "Trees",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "Repositories",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    Name = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
-                    SearchText = table.Column<string>(type: "text", nullable: false),
-                    TreeId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
-                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_Repositories", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK_Repositories_Trees_TreeId",
-                        column: x => x.TreeId,
-                        principalTable: "Trees",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "PersonNames",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    PersonId = table.Column<Guid>(type: "uuid", nullable: false),
-                    NameAsWritten = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
-                    Order = table.Column<int>(type: "integer", nullable: false),
-                    SortKey = table.Column<string>(type: "text", nullable: false),
-                    SearchText = table.Column<string>(type: "text", nullable: false),
-                    TreeId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
-                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_PersonNames", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK_PersonNames_Persons_PersonId",
-                        column: x => x.PersonId,
-                        principalTable: "Persons",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "FK_PersonNames_Trees_TreeId",
-                        column: x => x.TreeId,
-                        principalTable: "Trees",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "Relationships",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    Kind = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
-                    FromPersonId = table.Column<Guid>(type: "uuid", nullable: false),
-                    ToPersonId = table.Column<Guid>(type: "uuid", nullable: false),
-                    RelationshipType = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
-                    Status = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: true),
-                    Order = table.Column<int>(type: "integer", nullable: false),
-                    TreeId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
-                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_Relationships", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK_Relationships_Persons_FromPersonId",
-                        column: x => x.FromPersonId,
-                        principalTable: "Persons",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "FK_Relationships_Persons_ToPersonId",
-                        column: x => x.ToPersonId,
-                        principalTable: "Persons",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "FK_Relationships_Trees_TreeId",
-                        column: x => x.TreeId,
-                        principalTable: "Trees",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "Facts",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    Type = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
-                    Value = table.Column<string>(type: "character varying(4000)", maxLength: 4000, nullable: true),
-                    DateAsWritten = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: true),
-                    Date = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: true),
-                    SortDate = table.Column<DateOnly>(type: "date", nullable: true),
-                    SortDateEnd = table.Column<DateOnly>(type: "date", nullable: true),
-                    DateQualifier = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: true),
-                    Calendar = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false, defaultValue: "gregorian"),
-                    PlaceAsWritten = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: true),
-                    PlaceId = table.Column<Guid>(type: "uuid", nullable: true),
-                    Order = table.Column<int>(type: "integer", nullable: false),
-                    TreeId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
-                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_Facts", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK_Facts_Places_PlaceId",
-                        column: x => x.PlaceId,
-                        principalTable: "Places",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "FK_Facts_Trees_TreeId",
-                        column: x => x.TreeId,
-                        principalTable: "Trees",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "Sources",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    Title = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
-                    RepositoryId = table.Column<Guid>(type: "uuid", nullable: true),
-                    DerivedFromSourceId = table.Column<Guid>(type: "uuid", nullable: true),
-                    Notes = table.Column<string>(type: "text", nullable: true),
-                    SearchText = table.Column<string>(type: "text", nullable: false),
-                    TreeId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
-                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_Sources", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK_Sources_Repositories_RepositoryId",
-                        column: x => x.RepositoryId,
-                        principalTable: "Repositories",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "FK_Sources_Sources_DerivedFromSourceId",
-                        column: x => x.DerivedFromSourceId,
-                        principalTable: "Sources",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "FK_Sources_Trees_TreeId",
-                        column: x => x.TreeId,
-                        principalTable: "Trees",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
                 name: "NameParts",
                 columns: table => new
                 {
@@ -443,7 +378,6 @@ namespace Kapwa.Core.Migrations
                     Position = table.Column<int>(type: "integer", nullable: false),
                     Type = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
                     Value = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
-                    TreeId = table.Column<Guid>(type: "uuid", nullable: false),
                     Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
                     CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
@@ -457,12 +391,6 @@ namespace Kapwa.Core.Migrations
                         principalTable: "PersonNames",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "FK_NameParts_Trees_TreeId",
-                        column: x => x.TreeId,
-                        principalTable: "Trees",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
                 });
 
             migrationBuilder.CreateTable(
@@ -474,7 +402,6 @@ namespace Kapwa.Core.Migrations
                     PersonId = table.Column<Guid>(type: "uuid", nullable: false),
                     Role = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
                     RoleAsWritten = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: true),
-                    TreeId = table.Column<Guid>(type: "uuid", nullable: false),
                     Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
                     CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
@@ -494,12 +421,6 @@ namespace Kapwa.Core.Migrations
                         principalTable: "Persons",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "FK_FactParticipants_Trees_TreeId",
-                        column: x => x.TreeId,
-                        principalTable: "Trees",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
                 });
 
             migrationBuilder.CreateTable(
@@ -517,7 +438,6 @@ namespace Kapwa.Core.Migrations
                     Url = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: true),
                     AccessDate = table.Column<DateOnly>(type: "date", nullable: true),
                     Notes = table.Column<string>(type: "text", nullable: true),
-                    TreeId = table.Column<Guid>(type: "uuid", nullable: false),
                     Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
                     CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
@@ -531,12 +451,6 @@ namespace Kapwa.Core.Migrations
                         principalTable: "Sources",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "FK_Citations_Trees_TreeId",
-                        column: x => x.TreeId,
-                        principalTable: "Trees",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
                 });
 
             migrationBuilder.CreateTable(
@@ -551,7 +465,6 @@ namespace Kapwa.Core.Migrations
                     Quote = table.Column<string>(type: "character varying(4000)", maxLength: 4000, nullable: true),
                     Note = table.Column<string>(type: "character varying(4000)", maxLength: 4000, nullable: true),
                     CreatedTarget = table.Column<bool>(type: "boolean", nullable: false),
-                    TreeId = table.Column<Guid>(type: "uuid", nullable: false),
                     Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
                     CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
@@ -578,12 +491,6 @@ namespace Kapwa.Core.Migrations
                         principalTable: "Relationships",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "FK_CitationLinks_Trees_TreeId",
-                        column: x => x.TreeId,
-                        principalTable: "Trees",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
                 });
 
             migrationBuilder.CreateTable(
@@ -597,7 +504,6 @@ namespace Kapwa.Core.Migrations
                     SearchText = table.Column<string>(type: "text", nullable: false),
                     Description = table.Column<string>(type: "character varying(4000)", maxLength: 4000, nullable: true),
                     PersonId = table.Column<Guid>(type: "uuid", nullable: true),
-                    TreeId = table.Column<Guid>(type: "uuid", nullable: false),
                     Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
                     CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
@@ -617,12 +523,6 @@ namespace Kapwa.Core.Migrations
                         principalTable: "Persons",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "FK_EntryNames_Trees_TreeId",
-                        column: x => x.TreeId,
-                        principalTable: "Trees",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
                 });
 
             migrationBuilder.CreateTable(
@@ -635,7 +535,6 @@ namespace Kapwa.Core.Migrations
                     ByteSize = table.Column<long>(type: "bigint", nullable: false),
                     Sha256 = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     Caption = table.Column<string>(type: "character varying(4000)", maxLength: 4000, nullable: true),
-                    TreeId = table.Column<Guid>(type: "uuid", nullable: false),
                     Version = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
                     CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
@@ -649,12 +548,6 @@ namespace Kapwa.Core.Migrations
                         principalTable: "Citations",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "FK_Media_Trees_TreeId",
-                        column: x => x.TreeId,
-                        principalTable: "Trees",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
                 });
 
             migrationBuilder.CreateIndex(
@@ -699,19 +592,9 @@ namespace Kapwa.Core.Migrations
                 column: "RelationshipId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_CitationLinks_TreeId",
-                table: "CitationLinks",
-                column: "TreeId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_Citations_SourceId",
+                name: "IX_Citations_SourceId_Film_ImageNumber_EntryNumber",
                 table: "Citations",
-                column: "SourceId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_Citations_TreeId_SourceId_Film_ImageNumber_EntryNumber",
-                table: "Citations",
-                columns: new[] { "TreeId", "SourceId", "Film", "ImageNumber", "EntryNumber" },
+                columns: new[] { "SourceId", "Film", "ImageNumber", "EntryNumber" },
                 unique: true,
                 filter: "\"DeletedAt\" IS NULL");
 
@@ -726,14 +609,9 @@ namespace Kapwa.Core.Migrations
                 column: "PersonId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_EntryNames_TreeId",
-                table: "EntryNames",
-                column: "TreeId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_ExternalIds_TreeId_System_Value",
+                name: "IX_ExternalIds_System_Value",
                 table: "ExternalIds",
-                columns: new[] { "TreeId", "System", "Value" },
+                columns: new[] { "System", "Value" },
                 unique: true,
                 filter: "\"DeletedAt\" IS NULL");
 
@@ -748,19 +626,9 @@ namespace Kapwa.Core.Migrations
                 column: "PersonId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_FactParticipants_TreeId",
-                table: "FactParticipants",
-                column: "TreeId");
-
-            migrationBuilder.CreateIndex(
                 name: "IX_Facts_PlaceId",
                 table: "Facts",
                 column: "PlaceId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_Facts_TreeId",
-                table: "Facts",
-                column: "TreeId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_IdempotencyRecords_UserId_ClientId_Key",
@@ -776,19 +644,9 @@ namespace Kapwa.Core.Migrations
                 filter: "\"DeletedAt\" IS NULL");
 
             migrationBuilder.CreateIndex(
-                name: "IX_Media_TreeId",
-                table: "Media",
-                column: "TreeId");
-
-            migrationBuilder.CreateIndex(
                 name: "IX_NameParts_PersonNameId",
                 table: "NameParts",
                 column: "PersonNameId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_NameParts_TreeId",
-                table: "NameParts",
-                column: "TreeId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_PersonNames_PersonId",
@@ -796,24 +654,9 @@ namespace Kapwa.Core.Migrations
                 column: "PersonId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_PersonNames_TreeId",
-                table: "PersonNames",
-                column: "TreeId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_Persons_TreeId",
-                table: "Persons",
-                column: "TreeId");
-
-            migrationBuilder.CreateIndex(
                 name: "IX_Places_ParentPlaceId",
                 table: "Places",
                 column: "ParentPlaceId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_Places_TreeId",
-                table: "Places",
-                column: "TreeId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Relationships_FromPersonId",
@@ -826,14 +669,9 @@ namespace Kapwa.Core.Migrations
                 column: "ToPersonId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_Relationships_TreeId",
-                table: "Relationships",
-                column: "TreeId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_Repositories_TreeId_Name",
+                name: "IX_Repositories_Name",
                 table: "Repositories",
-                columns: new[] { "TreeId", "Name" },
+                column: "Name",
                 unique: true,
                 filter: "\"DeletedAt\" IS NULL");
 
@@ -846,16 +684,6 @@ namespace Kapwa.Core.Migrations
                 name: "IX_Sources_RepositoryId",
                 table: "Sources",
                 column: "RepositoryId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_Sources_TreeId",
-                table: "Sources",
-                column: "TreeId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_Trees_OwnerUserId",
-                table: "Trees",
-                column: "OwnerUserId");
 
             migrationBuilder.CreateIndex(
                 name: "EmailIndex",
@@ -897,6 +725,9 @@ namespace Kapwa.Core.Migrations
                 name: "CitationLinks");
 
             migrationBuilder.DropTable(
+                name: "DataProtectionKeys");
+
+            migrationBuilder.DropTable(
                 name: "EntryNames");
 
             migrationBuilder.DropTable(
@@ -913,6 +744,9 @@ namespace Kapwa.Core.Migrations
 
             migrationBuilder.DropTable(
                 name: "NameParts");
+
+            migrationBuilder.DropTable(
+                name: "Users");
 
             migrationBuilder.DropTable(
                 name: "Relationships");
@@ -937,12 +771,6 @@ namespace Kapwa.Core.Migrations
 
             migrationBuilder.DropTable(
                 name: "Repositories");
-
-            migrationBuilder.DropTable(
-                name: "Trees");
-
-            migrationBuilder.DropTable(
-                name: "Users");
         }
     }
 }

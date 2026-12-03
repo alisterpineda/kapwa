@@ -6,15 +6,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class CitationService(KapwaDbContext db, TreeService trees, IReadProjection projection)
+public class CitationService(KapwaDbContext db, IReadProjection projection)
 {
-    public async Task<CitationView?> GetAsync(Actor actor, Guid treeId, Guid citationId, CancellationToken ct)
+    public async Task<CitationView?> GetAsync(Actor actor, Guid citationId, CancellationToken ct)
     {
-        if (await trees.GetAsync(actor, treeId, ct) is null)
-        {
-            return null;
-        }
-
         Citation? citation = await db.Citations.AsNoTracking().FirstOrDefaultAsync(c => c.Id == citationId, ct);
         if (citation is null)
         {

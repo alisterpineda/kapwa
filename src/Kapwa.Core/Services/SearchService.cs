@@ -5,17 +5,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class SearchService(KapwaDbContext db, TreeService trees, IReadProjection projection)
+public class SearchService(KapwaDbContext db, IReadProjection projection)
 {
     public const int MaxLimit = 50;
 
-    public async Task<SearchResult?> SearchAsync(Actor actor, Guid treeId, string kind, string query, int limit, CancellationToken ct)
+    public async Task<SearchResult> SearchAsync(Actor actor, string kind, string query, int limit, CancellationToken ct)
     {
-        if (await trees.GetAsync(actor, treeId, ct) is null)
-        {
-            return null;
-        }
-
         if (!Vocabulary.SearchKinds.Contains(kind))
         {
             throw new BatchRejectedException("invalid_value", $"The kind must be one of: {string.Join(", ", Vocabulary.SearchKinds)}.");

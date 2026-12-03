@@ -19,13 +19,12 @@ public class McpNameTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
 
         JsonElement created = await McpTestClient.CallOkAsync(
             client,
             "create_conclusion",
             $$$"""
-            {"treeId": "{{{treeId}}}", "kind": "person", "person": {"nameAsWritten": "Dña. María de la Peña y Ávila", "nameParts": [
+            {"kind": "person", "person": {"nameAsWritten": "Dña. María de la Peña y Ávila", "nameParts": [
               {"type": "title", "value": "Dña."},
               {"type": "given", "value": "María"},
               {"type": "surname_prefix", "value": "de la"},
@@ -36,7 +35,7 @@ public class McpNameTests(PostgresFixture postgres)
         Guid personId = created.GetProperty("id").GetGuid();
         Guid batchId = created.GetProperty("batchId").GetGuid();
 
-        JsonElement view = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"treeId": "{{{treeId}}}", "personId": "{{{personId}}}"}""", ct);
+        JsonElement view = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{personId}}}"}""", ct);
         JsonElement name = Assert.Single(view.GetProperty("names").EnumerateArray());
         Assert.Equal("de la pena avila, maria", name.GetProperty("sortKey").GetString());
         JsonElement[] parts = name.GetProperty("parts").EnumerateArray().ToArray();
@@ -47,8 +46,8 @@ public class McpNameTests(PostgresFixture postgres)
             ["Dña.", "María", "de la", "Peña", "Ávila"],
             parts.Select(p => p.GetProperty("untrusted").GetProperty("value").GetString()));
 
-        Guid plainId = await McpTestClient.CreatePersonAsync(client, treeId, "José Cabanura", ct);
-        JsonElement plain = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"treeId": "{{{treeId}}}", "personId": "{{{plainId}}}"}""", ct);
+        Guid plainId = await McpTestClient.CreatePersonAsync(client, "José Cabanura", ct);
+        JsonElement plain = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{plainId}}}"}""", ct);
         JsonElement plainName = Assert.Single(plain.GetProperty("names").EnumerateArray());
         Assert.Equal("jose cabanura", plainName.GetProperty("sortKey").GetString());
         Assert.Empty(plainName.GetProperty("parts").EnumerateArray());
@@ -58,10 +57,10 @@ public class McpNameTests(PostgresFixture postgres)
             JsonElement made = await McpTestClient.CallOkAsync(
                 client,
                 "create_conclusion",
-                $$$"""{"treeId": "{{{treeId}}}", "kind": "person", "person": {"nameAsWritten": "X", "nameParts": [{{{partsJson}}}]}}""",
+                $$$"""{"kind": "person", "person": {"nameAsWritten": "X", "nameParts": [{{{partsJson}}}]}}""",
                 ct);
             JsonElement got = await McpTestClient.CallOkAsync(
-                client, "get_person", $$$"""{"treeId": "{{{treeId}}}", "personId": "{{{made.GetProperty("id").GetGuid()}}}"}""", ct);
+                client, "get_person", $$$"""{"personId": "{{{made.GetProperty("id").GetGuid()}}}"}""", ct);
             return Assert.Single(got.GetProperty("names").EnumerateArray()).GetProperty("sortKey").GetString();
         }
 
@@ -78,7 +77,7 @@ public class McpNameTests(PostgresFixture postgres)
             McpTestClient.AssertRefusedAsync(
                 client,
                 "create_conclusion",
-                $$$"""{"treeId": "{{{treeId}}}", "kind": "person", "person": {"nameAsWritten": "X", "nameParts": [{{{partJson}}}]}}""",
+                $$$"""{"kind": "person", "person": {"nameAsWritten": "X", "nameParts": [{{{partJson}}}]}}""",
                 code,
                 ct);
 

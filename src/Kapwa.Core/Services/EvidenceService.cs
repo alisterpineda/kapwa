@@ -12,17 +12,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class EvidenceService(BatchExecutor executor, KapwaDbContext db, TreeService trees, ConclusionService conclusions)
+public class EvidenceService(BatchExecutor executor, KapwaDbContext db, ConclusionService conclusions)
 {
     private const string SourceRef = "source";
     private const string CitationRef = "citation";
     private const string RepositoryRef = "repository";
 
-    public async Task<SourceBundleResult> AddSourceBundleAsync(Actor actor, Guid treeId, SourceBundle bundle, string? idempotencyKey, CancellationToken ct)
+    public async Task<SourceBundleResult> AddSourceBundleAsync(Actor actor, SourceBundle bundle, string? idempotencyKey, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
-
-        await trees.RequireAsync(actor, treeId, ct);
 
         if ((bundle.SourceId is null) == (bundle.Source is null))
         {
@@ -53,7 +51,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, TreeServ
             BatchExecutor.CheckRequiredText(newSource.Title, TextLimits.Short, "A source needs a title.");
         }
 
-        string fingerprint = JsonSerializer.Serialize(new { treeId, bundle });
+        string fingerprint = JsonSerializer.Serialize(new { bundle });
         BatchResult? stored = await executor.FindReplayAsync(actor, idempotencyKey, fingerprint, ct);
 
         // Several live sources can share the bundle's title. The one that already holds the citation is the bundle's source,
@@ -79,7 +77,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, TreeServ
                 : await ReloadOperationsAsync(bundle, found, existingSource, ct);
             if (operations.Count > 0)
             {
-                batch = await executor.ExecuteAsync(actor, new BatchRequest(treeId, operations, idempotencyKey, fingerprint), ct);
+                batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, idempotencyKey, fingerprint), ct);
             }
         }
 

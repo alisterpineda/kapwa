@@ -13,16 +13,16 @@ public static class SearchEndpoints
 
     public static IEndpointRouteBuilder MapSearch(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/trees/{treeId:guid}/search", SearchAsync).RequireWebSession();
+        app.MapGet("/api/search", SearchAsync).RequireWebSession();
         return app;
     }
 
-    private static async Task<IResult> SearchAsync(ClaimsPrincipal user, SearchService search, Guid treeId, string? q, int? limit, CancellationToken ct)
+    private static async Task<IResult> SearchAsync(ClaimsPrincipal user, SearchService search, string? q, int? limit, CancellationToken ct)
     {
         try
         {
-            SearchResult? result = await search.SearchAsync(ActorClaims.ToWebActor(user), treeId, "person", q ?? "", limit ?? DefaultLimit, ct);
-            return result is null ? RestResults.NotFound("tree_not_found", "No such tree.") : Results.Ok(result);
+            SearchResult result = await search.SearchAsync(ActorClaims.ToWebActor(user), "person", q ?? "", limit ?? DefaultLimit, ct);
+            return Results.Ok(result);
         }
         catch (BatchRejectedException rejected)
         {

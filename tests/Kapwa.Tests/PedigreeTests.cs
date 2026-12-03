@@ -21,20 +21,21 @@ public class PedigreeTests(PostgresFixture postgres)
     [Fact]
     public async Task The_pedigree_stops_at_the_great_grandparents_and_numbers_each_ancestor()
     {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
-        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString);
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        (Actor actor, Guid treeId) = await TestTrees.NewTreeAsync(scope.ServiceProvider, Guid.NewGuid().ToString("N"), ct);
-        Guid g1 = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, treeId, "G1", "male", ct);
-        Guid g2 = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, treeId, "G2", "male", ct);
-        Guid g3 = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, treeId, "G3", "male", ct);
-        Guid g4 = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, treeId, "G4", "male", ct);
-        Guid g5 = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, treeId, "G5", "male", ct);
-        Guid m = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, treeId, "M", "female", ct);
-        Guid mm = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, treeId, "MM", "female", ct);
-        await LinkAsync(scope.ServiceProvider, actor, treeId, ct, (g2, g1, 0, "proven"), (m, g1, 0, "proven"), (g3, g2, 0, "proven"), (g4, g3, 0, "proven"), (g5, g4, 0, "proven"), (mm, m, 0, "proven"));
+        Actor actor = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
+        Guid g1 = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "G1", "male", ct);
+        Guid g2 = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "G2", "male", ct);
+        Guid g3 = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "G3", "male", ct);
+        Guid g4 = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "G4", "male", ct);
+        Guid g5 = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "G5", "male", ct);
+        Guid m = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "M", "female", ct);
+        Guid mm = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "MM", "female", ct);
+        await LinkAsync(scope.ServiceProvider, actor, ct, (g2, g1, 0, "proven"), (m, g1, 0, "proven"), (g3, g2, 0, "proven"), (g4, g3, 0, "proven"), (g5, g4, 0, "proven"), (mm, m, 0, "proven"));
 
-        PedigreeView? view = await scope.ServiceProvider.GetRequiredService<PedigreeService>().GetAsync(actor, treeId, g1, ct);
+        PedigreeView? view = await scope.ServiceProvider.GetRequiredService<PedigreeService>().GetAsync(actor, g1, ct);
 
         Assert.NotNull(view);
         Assert.Equal(g1, view.RootPersonId);
@@ -49,46 +50,46 @@ public class PedigreeTests(PostgresFixture postgres)
     [Fact]
     public async Task Parents_are_chosen_by_status_order_and_sex()
     {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
-        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString);
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        (Actor actor, Guid treeId) = await TestTrees.NewTreeAsync(scope.ServiceProvider, Guid.NewGuid().ToString("N"), ct);
+        Actor actor = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
         IServiceProvider services = scope.ServiceProvider;
-        Guid child = await TestTrees.AddPersonAsync(services, actor, treeId, "Child", "female", ct);
-        Guid d = await TestTrees.AddPersonAsync(services, actor, treeId, "D", "male", ct);
-        Guid f0 = await TestTrees.AddPersonAsync(services, actor, treeId, "F0", "male", ct);
-        Guid f1 = await TestTrees.AddPersonAsync(services, actor, treeId, "F1", "male", ct);
-        Guid u = await TestTrees.AddPersonAsync(services, actor, treeId, "U", "unknown", ct);
-        Guid w = await TestTrees.AddPersonAsync(services, actor, treeId, "W", "female", ct);
-        Guid second = await TestTrees.AddPersonAsync(services, actor, treeId, "Second", "female", ct);
-        Guid third = await TestTrees.AddPersonAsync(services, actor, treeId, "Third", "female", ct);
+        Guid child = await TestTrees.AddPersonAsync(services, actor, "Child", "female", ct);
+        Guid d = await TestTrees.AddPersonAsync(services, actor, "D", "male", ct);
+        Guid f0 = await TestTrees.AddPersonAsync(services, actor, "F0", "male", ct);
+        Guid f1 = await TestTrees.AddPersonAsync(services, actor, "F1", "male", ct);
+        Guid u = await TestTrees.AddPersonAsync(services, actor, "U", "unknown", ct);
+        Guid w = await TestTrees.AddPersonAsync(services, actor, "W", "female", ct);
+        Guid second = await TestTrees.AddPersonAsync(services, actor, "Second", "female", ct);
+        Guid third = await TestTrees.AddPersonAsync(services, actor, "Third", "female", ct);
 
         await LinkAsync(
-            services, actor, treeId, ct,
+            services, actor, ct,
             (d, child, 0, "disproven"), (f0, child, 1, "proven"), (f1, child, 2, "proven"), (u, child, 3, "proven"), (w, child, 4, "challenged"),
             (u, second, 0, "proven"), (f0, second, 1, "proven"),
             (w, third, 0, "proven"));
-        await using (KapwaDbContext db = postgres.CreateDbContext())
+        await using (KapwaDbContext db = database.CreateDbContext())
         {
-            db.CurrentTreeId = treeId;
             Relationship fromW = await db.Relationships.SingleAsync(r => r.FromPersonId == w && r.ToPersonId == child, ct);
             fromW.Status = null;
             await db.SaveChangesAsync(ct);
         }
 
         PedigreeService pedigree = services.GetRequiredService<PedigreeService>();
-        PedigreeView first = (await pedigree.GetAsync(actor, treeId, child, ct))!;
+        PedigreeView first = (await pedigree.GetAsync(actor, child, ct))!;
         Assert.Equal(
             [(1, "Child"), (2, "F0"), (3, "W")],
             first.Slots.Select(s => (s.Number, s.Untrusted.NameAsWritten!)).ToArray());
         Assert.Equal(2, first.Slots[0].MoreParents);
 
-        PedigreeView other = (await pedigree.GetAsync(actor, treeId, second, ct))!;
+        PedigreeView other = (await pedigree.GetAsync(actor, second, ct))!;
         Assert.Equal(
             [(1, "Second"), (2, "F0"), (3, "U")],
             other.Slots.Select(s => (s.Number, s.Untrusted.NameAsWritten!)).ToArray());
 
-        PedigreeView only = (await pedigree.GetAsync(actor, treeId, third, ct))!;
+        PedigreeView only = (await pedigree.GetAsync(actor, third, ct))!;
         Assert.Equal(
             [(1, "Third"), (3, "W")],
             only.Slots.Select(s => (s.Number, s.Untrusted.NameAsWritten!)).ToArray());
@@ -97,28 +98,29 @@ public class PedigreeTests(PostgresFixture postgres)
     [Fact]
     public async Task A_parent_related_twice_to_a_child_is_one_parent()
     {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
-        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString);
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         IServiceProvider services = scope.ServiceProvider;
-        (Actor actor, Guid treeId) = await TestTrees.NewTreeAsync(services, Guid.NewGuid().ToString("N"), ct);
-        Guid child = await TestTrees.AddPersonAsync(services, actor, treeId, "Child", "female", ct);
-        Guid u = await TestTrees.AddPersonAsync(services, actor, treeId, "U", "unknown", ct);
-        Guid other = await TestTrees.AddPersonAsync(services, actor, treeId, "Other", "female", ct);
-        Guid f = await TestTrees.AddPersonAsync(services, actor, treeId, "F", "male", ct);
+        Actor actor = await TestActors.CreateReadWriteAsync(services, $"owner-{Guid.NewGuid():N}", ct);
+        Guid child = await TestTrees.AddPersonAsync(services, actor, "Child", "female", ct);
+        Guid u = await TestTrees.AddPersonAsync(services, actor, "U", "unknown", ct);
+        Guid other = await TestTrees.AddPersonAsync(services, actor, "Other", "female", ct);
+        Guid f = await TestTrees.AddPersonAsync(services, actor, "F", "male", ct);
         await LinkAsync(
-            services, actor, treeId, ct,
+            services, actor, ct,
             (u, child, 0, "proven"), (u, child, 1, "proven"),
             (f, other, 0, "proven"), (f, other, 1, "challenged"));
 
         PedigreeService pedigree = services.GetRequiredService<PedigreeService>();
-        PedigreeView first = (await pedigree.GetAsync(actor, treeId, child, ct))!;
+        PedigreeView first = (await pedigree.GetAsync(actor, child, ct))!;
         Assert.Equal(
             [(1, "Child"), (2, "U")],
             first.Slots.Select(s => (s.Number, s.Untrusted.NameAsWritten!)).ToArray());
         Assert.Equal(0, first.Slots[0].MoreParents);
 
-        PedigreeView second = (await pedigree.GetAsync(actor, treeId, other, ct))!;
+        PedigreeView second = (await pedigree.GetAsync(actor, other, ct))!;
         Assert.Equal(
             [(1, "Other"), (2, "F")],
             second.Slots.Select(s => (s.Number, s.Untrusted.NameAsWritten!)).ToArray());
@@ -126,24 +128,22 @@ public class PedigreeTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task The_pedigree_endpoint_serves_the_owner_only()
+    public async Task The_pedigree_endpoint_serves_any_signed_in_user()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
         (_, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite, userName: null);
         (_, User stranger, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
-        Guid treeId;
         Guid personId;
         using (IServiceScope scope = factory.Services.CreateScope())
         {
             Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, owner.UserName!, ct);
-            treeId = (await scope.ServiceProvider.GetRequiredService<TreeService>().CreateAsync(actor, $"tree-{Guid.NewGuid()}", null, ct)).TreeId;
-            personId = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, treeId, "Ana", "female", ct);
+            personId = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "Ana", "female", ct);
         }
 
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
-        HttpResponseMessage response = await web.GetAsync($"/api/trees/{treeId}/persons/{personId}/pedigree", ct);
+        HttpResponseMessage response = await web.GetAsync($"/api/persons/{personId}/pedigree", ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         JsonElement body = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Equal(personId, body.GetProperty("rootPersonId").GetGuid());
@@ -151,27 +151,27 @@ public class PedigreeTests(PostgresFixture postgres)
         Assert.Equal(1, slot.GetProperty("number").GetInt32());
         Assert.Equal("Ana", slot.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
 
-        HttpResponseMessage missing = await web.GetAsync($"/api/trees/{treeId}/persons/{Guid.NewGuid()}/pedigree", ct);
+        HttpResponseMessage missing = await web.GetAsync($"/api/persons/{Guid.NewGuid()}/pedigree", ct);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
         Assert.Equal("person_not_found", (await missing.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
 
         using HttpClient other = await WebTestClient.SignedInAsync(factory, stranger.Id);
-        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/trees/{treeId}/persons/{personId}/pedigree", ct)).StatusCode);
+        JsonElement fromOther = await WebTestClient.GetOkAsync(other, $"/api/persons/{personId}/pedigree", ct);
+        Assert.Equal(personId, fromOther.GetProperty("rootPersonId").GetGuid());
 
         using HttpClient anonymous = WebTestClient.Anonymous(factory);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"/api/trees/{treeId}/persons/{personId}/pedigree", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"/api/persons/{personId}/pedigree", ct)).StatusCode);
     }
 
     private static async Task LinkAsync(
         IServiceProvider services,
         Actor actor,
-        Guid treeId,
         CancellationToken ct,
         params (Guid Parent, Guid Child, int Order, string Status)[] links)
     {
         BatchOperation[] operations = links
             .Select(l => (BatchOperation)new CreateRelationshipOperation(null, Vocabulary.ParentChild, new RecordRef(l.Parent, null), new RecordRef(l.Child, null), Vocabulary.Birth, l.Status, l.Order))
             .ToArray();
-        await services.GetRequiredService<BatchExecutor>().ExecuteAsync(actor, new BatchRequest(treeId, operations), ct);
+        await services.GetRequiredService<BatchExecutor>().ExecuteAsync(actor, new BatchRequest(operations), ct);
     }
 }

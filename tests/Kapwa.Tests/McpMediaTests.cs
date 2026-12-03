@@ -27,16 +27,13 @@ public class McpMediaTests(PostgresFixture postgres)
         (string readToken, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadOnly, userName: user.UserName);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         await using McpClient readClient = await McpTestClient.ConnectAsync(factory, readToken);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
-        Guid otherTreeId = await McpTestClient.CreateTreeAsync(client, ct);
-        Guid citationId = await TestMedia.LoadCitationAsync(client, treeId, ct);
-        Guid otherCitationId = await TestMedia.LoadCitationAsync(client, otherTreeId, ct);
+        Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
 
-        string Args(Guid tree, Guid citation, byte[] bytes, string? caption = null) =>
-            Args64(tree, citation, Convert.ToBase64String(bytes), caption);
+        string Args(Guid citation, byte[] bytes, string? caption = null) =>
+            Args64(citation, Convert.ToBase64String(bytes), caption);
 
-        static string Args64(Guid tree, Guid citation, string data, string? caption = null) =>
-            JsonSerializer.Serialize(new { treeId = tree, citationId = citation, data, caption });
+        static string Args64(Guid citation, string data, string? caption = null) =>
+            JsonSerializer.Serialize(new { citationId = citation, data, caption });
 
         async Task<int> RowsAsync()
         {
@@ -46,7 +43,7 @@ public class McpMediaTests(PostgresFixture postgres)
         }
 
         byte[] png = TestMedia.Png();
-        JsonElement first = await McpTestClient.CallOkAsync(client, "attach_media", Args(treeId, citationId, png, "folio 153"), ct);
+        JsonElement first = await McpTestClient.CallOkAsync(client, "attach_media", Args(citationId, png, "folio 153"), ct);
         Assert.True(first.GetProperty("created").GetBoolean());
         Assert.Equal("image/png", first.GetProperty("contentType").GetString());
         Assert.Equal(png.Length, first.GetProperty("byteSize").GetInt64());
@@ -63,19 +60,19 @@ public class McpMediaTests(PostgresFixture postgres)
             Assert.Equal(first.GetProperty("mediaId").GetGuid(), audit.RecordId);
         }
 
-        Assert.Equal(png, await File.ReadAllBytesAsync(Path.Combine(factory.MediaPath, treeId.ToString(), sha), ct));
+        Assert.Equal(png, await File.ReadAllBytesAsync(Path.Combine(factory.MediaPath, sha), ct));
 
-        JsonElement again = await McpTestClient.CallOkAsync(client, "attach_media", Args(treeId, citationId, png), ct);
+        JsonElement again = await McpTestClient.CallOkAsync(client, "attach_media", Args(citationId, png), ct);
         Assert.False(again.GetProperty("created").GetBoolean());
         Assert.True(!again.TryGetProperty("batchId", out JsonElement againBatch) || againBatch.ValueKind == JsonValueKind.Null);
         Assert.Equal(first.GetProperty("mediaId").GetGuid(), again.GetProperty("mediaId").GetGuid());
         Assert.Equal(1, await RowsAsync());
 
-        JsonElement jpeg = await McpTestClient.CallOkAsync(client, "attach_media", Args(treeId, citationId, Padded([0xFF, 0xD8, 0xFF])), ct);
+        JsonElement jpeg = await McpTestClient.CallOkAsync(client, "attach_media", Args(citationId, Padded([0xFF, 0xD8, 0xFF])), ct);
         Assert.Equal("image/jpeg", jpeg.GetProperty("contentType").GetString());
 
         byte[] webp = [.. "RIFF"u8, 0, 0, 0, 0, .. "WEBP"u8, .. new byte[8]];
-        JsonElement webpResult = await McpTestClient.CallOkAsync(client, "attach_media", Args(treeId, citationId, webp), ct);
+        JsonElement webpResult = await McpTestClient.CallOkAsync(client, "attach_media", Args(citationId, webp), ct);
         Assert.Equal("image/webp", webpResult.GetProperty("contentType").GetString());
         Assert.Equal(3, await RowsAsync());
 
@@ -85,18 +82,18 @@ public class McpMediaTests(PostgresFixture postgres)
             Assert.Equal(3, await RowsAsync());
         }
 
-        await RefusedAsync(client, Args(treeId, citationId, "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"u8.ToArray()), "unsupported_media_type");
-        await RefusedAsync(client, Args(treeId, citationId, "<!doctype html><html></html>"u8.ToArray()), "unsupported_media_type");
-        await RefusedAsync(client, Args(treeId, citationId, [0x20, .. TestMedia.PngSignature, 0, 0]), "unsupported_media_type");
-        await RefusedAsync(client, Args(treeId, citationId, [.. "RIFF"u8, 0, 0, 0, 0, .. "WAVE"u8, 0, 0]), "unsupported_media_type");
-        await RefusedAsync(client, Args64(treeId, citationId, "not base64!"), "invalid_media");
-        await RefusedAsync(client, Args64(treeId, citationId, ""), "invalid_media");
-        await RefusedAsync(client, Args(treeId, citationId, TestMedia.Png(10_485_761 - TestMedia.PngSignature.Length)), "media_too_large");
-        await RefusedAsync(client, Args(treeId, otherCitationId, png), "record_not_found");
-        await RefusedAsync(readClient, Args(treeId, citationId, TestMedia.Png(32)), "forbidden_scope");
+        await RefusedAsync(client, Args(citationId, "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"u8.ToArray()), "unsupported_media_type");
+        await RefusedAsync(client, Args(citationId, "<!doctype html><html></html>"u8.ToArray()), "unsupported_media_type");
+        await RefusedAsync(client, Args(citationId, [0x20, .. TestMedia.PngSignature, 0, 0]), "unsupported_media_type");
+        await RefusedAsync(client, Args(citationId, [.. "RIFF"u8, 0, 0, 0, 0, .. "WAVE"u8, 0, 0]), "unsupported_media_type");
+        await RefusedAsync(client, Args64(citationId, "not base64!"), "invalid_media");
+        await RefusedAsync(client, Args64(citationId, ""), "invalid_media");
+        await RefusedAsync(client, Args(citationId, TestMedia.Png(10_485_761 - TestMedia.PngSignature.Length)), "media_too_large");
+        await RefusedAsync(client, Args(Guid.NewGuid(), png), "record_not_found");
+        await RefusedAsync(readClient, Args(citationId, TestMedia.Png(32)), "forbidden_scope");
 
         // The largest image that is accepted.
-        JsonElement largest = await McpTestClient.CallOkAsync(client, "attach_media", Args(treeId, citationId, TestMedia.Png(10_485_760 - TestMedia.PngSignature.Length)), ct);
+        JsonElement largest = await McpTestClient.CallOkAsync(client, "attach_media", Args(citationId, TestMedia.Png(10_485_760 - TestMedia.PngSignature.Length)), ct);
         Assert.Equal(10_485_760, largest.GetProperty("byteSize").GetInt64());
     }
 
@@ -108,11 +105,10 @@ public class McpMediaTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
-        Guid citationId = await TestMedia.LoadCitationAsync(client, treeId, ct);
+        Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
 
         string Args(byte[] bytes) => JsonSerializer.Serialize(
-            new { treeId, citationId, data = Convert.ToBase64String(bytes), idempotencyKey = "attach-1" });
+            new { citationId, data = Convert.ToBase64String(bytes), idempotencyKey = "attach-1" });
 
         JsonElement first = await McpTestClient.CallOkAsync(client, "attach_media", Args(TestMedia.Png()), ct);
         JsonElement replay = await McpTestClient.CallOkAsync(client, "attach_media", Args(TestMedia.Png()), ct);
@@ -133,26 +129,24 @@ public class McpMediaTests(PostgresFixture postgres)
         (string readToken, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadOnly, userName: user.UserName);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         await using McpClient readClient = await McpTestClient.ConnectAsync(factory, readToken);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
-        Guid otherTreeId = await McpTestClient.CreateTreeAsync(client, ct);
-        Guid citationId = await TestMedia.LoadCitationAsync(client, treeId, ct);
+        Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
 
         byte[] png = TestMedia.Png();
         byte[] jpeg = Padded([0xFF, 0xD8, 0xFF], 24);
         JsonElement attached = await McpTestClient.CallOkAsync(
             client, "attach_media",
-            JsonSerializer.Serialize(new { treeId, citationId, data = Convert.ToBase64String(png), caption = "folio 153" }), ct);
+            JsonSerializer.Serialize(new { citationId, data = Convert.ToBase64String(png), caption = "folio 153" }), ct);
         await McpTestClient.CallOkAsync(
             client, "attach_media",
-            JsonSerializer.Serialize(new { treeId, citationId, data = Convert.ToBase64String(jpeg) }), ct);
+            JsonSerializer.Serialize(new { citationId, data = Convert.ToBase64String(jpeg) }), ct);
         Guid mediaId = attached.GetProperty("mediaId").GetGuid();
         string sha = attached.GetProperty("sha256").GetString()!;
 
-        static string Args(Guid tree, Guid media) => JsonSerializer.Serialize(new { treeId = tree, mediaId = media });
+        static string Args(Guid media) => JsonSerializer.Serialize(new { mediaId = media });
 
         foreach (McpClient who in new[] { client, readClient })
         {
-            CallToolResult result = await McpTestClient.CallJsonAsync(who, "get_media", Args(treeId, mediaId), ct);
+            CallToolResult result = await McpTestClient.CallJsonAsync(who, "get_media", Args(mediaId), ct);
             Assert.NotEqual(true, result.IsError);
             ImageContentBlock image = Assert.Single(result.Content.OfType<ImageContentBlock>());
             Assert.Equal("image/png", image.MimeType);
@@ -167,10 +161,9 @@ public class McpMediaTests(PostgresFixture postgres)
             Assert.Equal("folio 153", structured.GetProperty("untrusted").GetProperty("caption").GetString());
         }
 
-        await McpTestClient.AssertRefusedAsync(client, "get_media", Args(otherTreeId, mediaId), "media_not_found", ct);
-        await McpTestClient.AssertRefusedAsync(client, "get_media", Args(treeId, Guid.NewGuid()), "media_not_found", ct);
+        await McpTestClient.AssertRefusedAsync(client, "get_media", Args(Guid.NewGuid()), "media_not_found", ct);
 
-        File.Delete(Path.Combine(factory.MediaPath, treeId.ToString(), sha));
-        await McpTestClient.AssertRefusedAsync(client, "get_media", Args(treeId, mediaId), "media_missing", ct);
+        File.Delete(Path.Combine(factory.MediaPath, sha));
+        await McpTestClient.AssertRefusedAsync(client, "get_media", Args(mediaId), "media_missing", ct);
     }
 }

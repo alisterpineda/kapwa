@@ -14,4 +14,11 @@ public static class TestActors
         (string token, _) = await tokens.MintAsync(userName, clientName, TokenScope.ReadWrite, TimeSpan.FromDays(1), ct);
         return (await tokens.ValidateAsync(token, ct))!;
     }
+
+    /// <summary>Creates the user, then mints a read-write token for it and returns the actor that token stands for.</summary>
+    public static async Task<Actor> CreateReadWriteAsync(IServiceProvider services, string userName, CancellationToken ct, string clientName = "test")
+    {
+        await services.GetRequiredService<UserService>().CreateAsync(userName, ct);
+        return await ReadWriteAsync(services, userName, ct, clientName);
+    }
 }

@@ -20,10 +20,9 @@ public class McpMarriageEntryTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
         TestDb testDb = new(connectionString);
 
-        LoadedEntry first = await TestEntries.LoadMarriageAsync(client, treeId, ct);
+        LoadedEntry first = await TestEntries.LoadMarriageAsync(client, ct);
         Assert.True(first.Bundle.GetProperty("created").GetBoolean());
         Assert.NotNull(first.BundleBatchId);
         Assert.Equal(9, first.Names.Count);
@@ -32,7 +31,7 @@ public class McpMarriageEntryTests(PostgresFixture postgres)
         Assert.DoesNotContain("witness2", first.Persons.Keys);
 
         async Task<JsonElement> GetPersonAsync(Guid personId) =>
-            await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"treeId": "{{{treeId}}}", "personId": "{{{personId}}}"}""", ct);
+            await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{personId}}}"}""", ct);
 
         JsonElement groom = await GetPersonAsync(first.Persons["groom"]);
         JsonElement bride = await GetPersonAsync(first.Persons["bride"]);
@@ -79,7 +78,7 @@ public class McpMarriageEntryTests(PostgresFixture postgres)
         Assert.Equal(2, Items(brideBirth.GetProperty("citations")).Length);
 
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
-        JsonElement citation = await WebTestClient.GetOkAsync(web, $"/api/trees/{treeId}/citations/{first.CitationId}", ct);
+        JsonElement citation = await WebTestClient.GetOkAsync(web, $"/api/citations/{first.CitationId}", ct);
         foreach (string witness in new[] { "José Cabanura", "Josefa Molmisa" })
         {
             JsonElement name = Assert.Single(Items(citation.GetProperty("names")), n => n.GetProperty("untrusted").GetProperty("nameAsWritten").GetString() == witness);
@@ -88,7 +87,7 @@ public class McpMarriageEntryTests(PostgresFixture postgres)
         }
 
         long[] before = await testDb.CountRecordRowsAsync(ct, withAudit: true);
-        LoadedEntry second = await TestEntries.LoadMarriageAsync(client, treeId, ct);
+        LoadedEntry second = await TestEntries.LoadMarriageAsync(client, ct);
         Assert.False(second.Bundle.GetProperty("created").GetBoolean());
         Assert.Null(second.BundleBatchId);
         Assert.Equal(before, await testDb.CountRecordRowsAsync(ct, withAudit: true));

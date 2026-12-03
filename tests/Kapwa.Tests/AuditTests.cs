@@ -15,11 +15,12 @@ public class AuditTests(PostgresFixture postgres)
     [Fact]
     public async Task Each_operation_bumps_the_row_version_and_appends_one_audit_row()
     {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
         DateTimeOffset t1 = new(2030, 1, 2, 3, 4, 5, TimeSpan.Zero);
         DateTimeOffset t2 = t1.AddHours(1);
         TestClock clock = new() { UtcNow = t1 };
-        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString, s => s.AddSingleton<TimeProvider>(clock));
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString, s => s.AddSingleton<TimeProvider>(clock));
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         string id = Guid.NewGuid().ToString("N");
@@ -30,22 +31,22 @@ public class AuditTests(PostgresFixture postgres)
 
         BatchResult first = await executor.ExecuteAsync(
             actor,
-            new BatchRequest(null, [new CreateTreeOperation("t", $"A-{id}"), new RenameTreeOperation(null, new RecordRef(null, "t"), $"B-{id}")]),
+            new BatchRequest([new CreateSourceOperation("s", $"A-{id}"), new UpdateSourceOperation(null, new RecordRef(null, "s"), $"B-{id}")]),
             ct);
         Assert.Equal([1, 2], first.Results.Select(r => r.Version));
+        Guid sourceId = first.Results[0].RecordId;
 
         clock.UtcNow = t2;
         BatchResult second = await executor.ExecuteAsync(
             actor,
-            new BatchRequest(first.TreeId, [new RenameTreeOperation(null, new RecordRef(first.TreeId, null), $"C-{id}")]),
+            new BatchRequest([new UpdateSourceOperation(null, new RecordRef(sourceId, null), $"C-{id}")]),
             ct);
         Assert.Equal([3], second.Results.Select(r => r.Version));
 
-        await using KapwaDbContext read = postgres.CreateDbContext();
-        read.CurrentTreeId = first.TreeId;
-        Tree tree = await read.Trees.SingleAsync(ct);
-        Assert.Equal(3, tree.Version);
-        Assert.Equal(t1, tree.CreatedAt);
+        await using KapwaDbContext read = database.CreateDbContext();
+        Source source = await read.Sources.SingleAsync(ct);
+        Assert.Equal(3, source.Version);
+        Assert.Equal(t1, source.CreatedAt);
 
         List<AuditEntry> rows = await read.AuditEntries.OrderBy(a => a.VersionAfter).ToListAsync(ct);
         Assert.Equal([1, 2, 3], rows.Select(r => r.VersionAfter));
@@ -60,25 +61,36 @@ public class AuditTests(PostgresFixture postgres)
             Assert.Equal(actor.UserId, r.ActorUserId);
             Assert.Equal(actor.ClientId, r.ClientId);
             Assert.Equal(actor.ClientName, r.ClientName);
-            Assert.Equal(first.TreeId, r.TreeId);
-            Assert.Equal("tree", r.RecordType);
-            Assert.Equal(first.TreeId, r.RecordId);
+            Assert.Equal("source", r.RecordType);
+            Assert.Equal(sourceId, r.RecordId);
         });
 
         Assert.Null(rows[0].Before);
-        Assert.Equal($"A-{id}", Name(rows[0].After));
-        Assert.Equal($"A-{id}", Name(rows[1].Before));
-        Assert.Equal($"B-{id}", Name(rows[1].After));
-        Assert.Equal($"B-{id}", Name(rows[2].Before));
-        Assert.Equal($"C-{id}", Name(rows[2].After));
+        Assert.Equal($"A-{id}", Title(rows[0].After));
+        Assert.Equal($"A-{id}", Title(rows[1].Before));
+        Assert.Equal($"B-{id}", Title(rows[1].After));
+        Assert.Equal($"B-{id}", Title(rows[2].Before));
+        Assert.Equal($"C-{id}", Title(rows[2].After));
 
         rows[0].RecordType = "changed";
         await Assert.ThrowsAsync<InvalidOperationException>(() => read.SaveChangesAsync(ct));
-
-        await using KapwaDbContext unscoped = postgres.CreateDbContext();
-        Assert.Empty(await unscoped.AuditEntries.Where(a => a.TreeId == first.TreeId).ToListAsync(ct));
     }
 
-    private static string Name(string? json) =>
-        System.Text.Json.JsonDocument.Parse(json!).RootElement.GetProperty("name").GetString()!;
+    [Fact]
+    public async Task An_audit_row_has_no_tree_column()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        TestDb db = new(database.ConnectionString);
+
+        Assert.Equal(
+            0,
+            await db.CountAsync(
+                """SELECT count(*) FROM information_schema.columns WHERE table_name = 'AuditEntries' AND column_name = 'TreeId'""", ct));
+        Assert.True(
+            await db.CountAsync("""SELECT count(*) FROM information_schema.columns WHERE table_name = 'AuditEntries'""", ct) > 0);
+    }
+
+    private static string Title(string? json) =>
+        System.Text.Json.JsonDocument.Parse(json!).RootElement.GetProperty("title").GetString()!;
 }

@@ -19,17 +19,16 @@ public class LostRaceTests(PostgresFixture postgres)
     [Fact]
     public async Task A_write_that_loses_a_race_to_a_unique_index_gets_the_code_of_the_duplicate_it_ran_into()
     {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
-        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString);
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         UserService users = scope.ServiceProvider.GetRequiredService<UserService>();
-        TreeService trees = scope.ServiceProvider.GetRequiredService<TreeService>();
-        TestDb testDb = new(postgres.ConnectionString);
+        TestDb testDb = new(database.ConnectionString);
         string id = Guid.NewGuid().ToString("N");
         await users.CreateAsync($"owner-{id}", ct);
         Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
-        Guid treeId = (await trees.CreateAsync(actor, $"tree-{id}", null, ct)).TreeId;
 
         static RecordRef Ref(string name) => new(null, name);
         static RecordRef Id(Guid value) => new(value, null);
@@ -37,7 +36,6 @@ public class LostRaceTests(PostgresFixture postgres)
         BatchResult made = await executor.ExecuteAsync(
             actor,
             new BatchRequest(
-                treeId,
                 [
                     new CreateSourceOperation("s", $"Register {id}"),
                     new CreateCitationOperation("cit", Ref("s"), null, null, null, "1", "F", "1", null, null),
@@ -54,14 +52,13 @@ public class LostRaceTests(PostgresFixture postgres)
         // insert waits on the unique index and fails once that transaction commits.
         async Task LosesAsync(TreeRecord winner, string table, BatchOperation operation, string code)
         {
-            await using KapwaDbContext other = postgres.CreateDbContext();
+            await using KapwaDbContext other = database.CreateDbContext();
             await using IDbContextTransaction held = await other.Database.BeginTransactionAsync(ct);
-            winner.TreeId = treeId;
             winner.CreatedAt = DateTimeOffset.UtcNow;
             other.Add(winner);
             await other.SaveChangesAsync(ct);
 
-            Task<BatchResult> losing = executor.ExecuteAsync(actor, new BatchRequest(treeId, [operation]), ct);
+            Task<BatchResult> losing = executor.ExecuteAsync(actor, new BatchRequest([operation]), ct);
             await WaitsOnUniqueIndexAsync(testDb, table, losing, ct);
 
             await held.CommitAsync(ct);
@@ -85,31 +82,29 @@ public class LostRaceTests(PostgresFixture postgres)
             new CreateRepositoryOperation(null, "Diocesan archive"),
             "repository_exists");
 
-        await using KapwaDbContext read = postgres.CreateDbContext();
-        read.CurrentTreeId = treeId;
+        await using KapwaDbContext read = database.CreateDbContext();
         Assert.Equal(2, await read.Citations.CountAsync(ct));
         Assert.Equal(1, await read.ExternalIds.CountAsync(ct));
         Assert.Equal(1, await read.Repositories.CountAsync(ct));
-        // The refused writes left no audit rows: only the tree's creation and the setup batch are recorded.
-        Assert.Equal(0, await read.AuditEntries.CountAsync(a => a.BatchId != made.BatchId && a.RecordType != "tree", ct));
+        // The refused writes left no audit rows: only the setup batch is recorded.
+        Assert.Equal(0, await read.AuditEntries.CountAsync(a => a.BatchId != made.BatchId, ct));
     }
 
     [Fact]
     public async Task A_retry_that_loses_the_race_to_its_own_first_attempt_gets_that_attempt_s_response()
     {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
-        await using ServiceProvider provider = TestServices.Build(postgres.ConnectionString);
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         UserService users = scope.ServiceProvider.GetRequiredService<UserService>();
-        TreeService trees = scope.ServiceProvider.GetRequiredService<TreeService>();
-        TestDb testDb = new(postgres.ConnectionString);
+        TestDb testDb = new(database.ConnectionString);
         string id = Guid.NewGuid().ToString("N");
         await users.CreateAsync($"owner-{id}", ct);
         Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
-        Guid treeId = (await trees.CreateAsync(actor, $"tree-{id}", null, ct)).TreeId;
         BatchResult made = await executor.ExecuteAsync(
-            actor, new BatchRequest(treeId, [new CreateSourceOperation(null, $"Register {id}")]), ct);
+            actor, new BatchRequest([new CreateSourceOperation(null, $"Register {id}")]), ct);
         Guid sourceId = made.Results[0].RecordId;
 
         // The first attempt runs on a context whose commit waits at a gate, so the retry starts while it is still in
@@ -118,8 +113,8 @@ public class LostRaceTests(PostgresFixture postgres)
         {
             HeldCommit gate = new();
             await using ServiceProvider slow = TestServices.Build(
-                postgres.ConnectionString,
-                services => services.AddDbContext<KapwaDbContext>(options => options.UseNpgsql(postgres.ConnectionString).AddInterceptors(gate)));
+                database.ConnectionString,
+                services => services.AddDbContext<KapwaDbContext>(options => options.UseNpgsql(database.ConnectionString).AddInterceptors(gate)));
             await using AsyncServiceScope slowScope = slow.CreateAsyncScope();
             BatchExecutor slowExecutor = slowScope.ServiceProvider.GetRequiredService<BatchExecutor>();
 
@@ -138,18 +133,16 @@ public class LostRaceTests(PostgresFixture postgres)
         // The retry's citation runs into the first attempt's.
         await RetryReplaysAsync(
             new BatchRequest(
-                treeId,
                 [new CreateCitationOperation(null, new RecordRef(sourceId, null), null, null, null, "1", "F", "1", null, null)],
                 $"citation-{id}"),
             "Citations");
 
         // A person collides with nothing, so the retry only runs into the first attempt's record of the key itself.
         await RetryReplaysAsync(
-            new BatchRequest(treeId, [new CreatePersonOperation(null, "female", "unknown")], $"person-{id}"),
+            new BatchRequest([new CreatePersonOperation(null, "female", "unknown")], $"person-{id}"),
             "IdempotencyRecords");
 
-        await using KapwaDbContext read = postgres.CreateDbContext();
-        read.CurrentTreeId = treeId;
+        await using KapwaDbContext read = database.CreateDbContext();
         Assert.Equal(1, await read.Citations.CountAsync(ct));
         Assert.Equal(1, await read.Persons.CountAsync(ct));
     }

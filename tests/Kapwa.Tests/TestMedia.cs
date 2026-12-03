@@ -9,13 +9,12 @@ public static class TestMedia
 
     public static byte[] Png(int padding = 16) => [.. PngSignature, .. new byte[padding]];
 
-    public static async Task<Guid> LoadCitationAsync(McpClient client, Guid treeId, CancellationToken ct) =>
+    public static async Task<Guid> LoadCitationAsync(McpClient client, CancellationToken ct) =>
         (await McpTestClient.CallOkAsync(
             client,
             "add_source_bundle",
             $$$"""
             {
-              "treeId": "{{{treeId}}}",
               "source": {"title": "Register"},
               "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
               "names": [{"ref": "a"}]

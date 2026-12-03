@@ -14,62 +14,25 @@ namespace Kapwa.Tests;
 public class ReadProjectionTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task Tree_reads_pass_through_the_projection_unchanged()
-    {
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        string id = Guid.NewGuid().ToString("N");
-        RecordingProjection recorder = new();
-
-        await using (ServiceProvider provider = TestServices.Build(
-            postgres.ConnectionString,
-            services => services.AddSingleton<IReadProjection>(recorder)))
-        {
-            await using AsyncServiceScope scope = provider.CreateAsyncScope();
-            await CreateUsersAsync(scope.ServiceProvider, id, ct);
-            Actor owner = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
-            TreeService trees = scope.ServiceProvider.GetRequiredService<TreeService>();
-
-            BatchResult created = await trees.CreateAsync(owner, $"Tree-{id}", null, ct);
-            TreeView? view = await trees.GetAsync(owner, created.TreeId, ct);
-
-            Assert.Equal("projected", view?.Name);
-            Assert.Equal(owner, recorder.Actor);
-            Assert.Equal(new TreeView(created.TreeId, $"Tree-{id}", 1), recorder.Received);
-        }
-
-        await using (ServiceProvider provider = TestServices.Build(postgres.ConnectionString))
-        {
-            await using AsyncServiceScope scope = provider.CreateAsyncScope();
-            Actor owner = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
-            Actor other = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"other-{id}", ct);
-            TreeService trees = scope.ServiceProvider.GetRequiredService<TreeService>();
-            BatchResult created = await trees.CreateAsync(owner, $"Real-{id}", null, ct);
-
-            Assert.Equal(new TreeView(created.TreeId, $"Real-{id}", 1), await trees.GetAsync(owner, created.TreeId, ct));
-            Assert.Null(await trees.GetAsync(other, created.TreeId, ct));
-        }
-    }
-
-    [Fact]
     public async Task Person_reads_pass_through_the_projection()
     {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
         string id = Guid.NewGuid().ToString("N");
         RecordingProjection recorder = new();
 
         await using ServiceProvider provider = TestServices.Build(
-            postgres.ConnectionString,
+            database.ConnectionString,
             services => services.AddSingleton<IReadProjection>(recorder));
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         await new UserService(scope.ServiceProvider.GetRequiredService<KapwaDbContext>(), TimeProvider.System).CreateAsync($"owner-{id}", ct);
         Actor owner = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
-        BatchResult tree = await scope.ServiceProvider.GetRequiredService<TreeService>().CreateAsync(owner, $"Tree-{id}", null, ct);
         ConclusionService conclusions = scope.ServiceProvider.GetRequiredService<ConclusionService>();
         CreateConclusionResult created = await conclusions.CreateAsync(
-            owner, tree.TreeId, new NewConclusion("person", new NewPerson("Ana", "female"), null, null), null, ct);
+            owner, new NewConclusion("person", new NewPerson("Ana", "female"), null, null), null, ct);
         Guid personId = created.Id;
 
-        PersonView? view = await scope.ServiceProvider.GetRequiredService<PersonService>().GetAsync(owner, tree.TreeId, personId, ct);
+        PersonView? view = await scope.ServiceProvider.GetRequiredService<PersonService>().GetAsync(owner, personId, ct);
 
         Assert.Equal("other", view?.Sex);
         Assert.Equal(owner, recorder.Actor);
@@ -80,21 +43,20 @@ public class ReadProjectionTests(PostgresFixture postgres)
     [Fact]
     public async Task Citation_reads_pass_through_the_projection()
     {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
         string id = Guid.NewGuid().ToString("N");
         RecordingProjection recorder = new();
 
         await using ServiceProvider provider = TestServices.Build(
-            postgres.ConnectionString,
+            database.ConnectionString,
             services => services.AddSingleton<IReadProjection>(recorder));
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         await new UserService(scope.ServiceProvider.GetRequiredService<KapwaDbContext>(), TimeProvider.System).CreateAsync($"owner-{id}", ct);
         Actor owner = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
-        BatchResult tree = await scope.ServiceProvider.GetRequiredService<TreeService>().CreateAsync(owner, $"Tree-{id}", null, ct);
         BatchResult evidence = await scope.ServiceProvider.GetRequiredService<BatchExecutor>().ExecuteAsync(
             owner,
             new BatchRequest(
-                tree.TreeId,
                 [
                     new CreateSourceOperation("s", $"Libro-{id}"),
                     new CreateCitationOperation("cit", new RecordRef(null, "s"), null, null, null, "7", "F", "1", null, null),
@@ -102,7 +64,7 @@ public class ReadProjectionTests(PostgresFixture postgres)
             ct);
         Guid citationId = evidence.Results[1].RecordId;
 
-        CitationView? view = await scope.ServiceProvider.GetRequiredService<CitationService>().GetAsync(owner, tree.TreeId, citationId, ct);
+        CitationView? view = await scope.ServiceProvider.GetRequiredService<CitationService>().GetAsync(owner, citationId, ct);
 
         Assert.Equal("7", view?.Untrusted.EntryNumber);
         Assert.Equal(owner, recorder.Actor);
@@ -113,18 +75,20 @@ public class ReadProjectionTests(PostgresFixture postgres)
     [Fact]
     public async Task Pedigree_reads_pass_through_the_projection()
     {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
         string id = Guid.NewGuid().ToString("N");
         RecordingProjection recorder = new();
 
         await using ServiceProvider provider = TestServices.Build(
-            postgres.ConnectionString,
+            database.ConnectionString,
             services => services.AddSingleton<IReadProjection>(recorder));
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        (Actor owner, Guid treeId) = await TestTrees.NewTreeAsync(scope.ServiceProvider, id, ct);
-        Guid personId = await TestTrees.AddPersonAsync(scope.ServiceProvider, owner, treeId, "Ana", "female", ct);
+        await new UserService(scope.ServiceProvider.GetRequiredService<KapwaDbContext>(), TimeProvider.System).CreateAsync($"owner-{id}", ct);
+        Actor owner = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        Guid personId = await TestTrees.AddPersonAsync(scope.ServiceProvider, owner, "Ana", "female", ct);
 
-        PedigreeView? view = await scope.ServiceProvider.GetRequiredService<PedigreeService>().GetAsync(owner, treeId, personId, ct);
+        PedigreeView? view = await scope.ServiceProvider.GetRequiredService<PedigreeService>().GetAsync(owner, personId, ct);
 
         Assert.Equal(owner, recorder.Actor);
         PedigreeView received = Assert.IsType<PedigreeView>(recorder.Received);
@@ -135,34 +99,27 @@ public class ReadProjectionTests(PostgresFixture postgres)
     [Fact]
     public async Task Search_results_pass_through_the_projection()
     {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
         string id = Guid.NewGuid().ToString("N");
         RecordingProjection recorder = new();
 
         await using ServiceProvider provider = TestServices.Build(
-            postgres.ConnectionString,
+            database.ConnectionString,
             services => services.AddSingleton<IReadProjection>(recorder));
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         await new UserService(scope.ServiceProvider.GetRequiredService<KapwaDbContext>(), TimeProvider.System).CreateAsync($"owner-{id}", ct);
         Actor owner = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
-        BatchResult tree = await scope.ServiceProvider.GetRequiredService<TreeService>().CreateAsync(owner, $"Tree-{id}", null, ct);
         CreateConclusionResult created = await scope.ServiceProvider.GetRequiredService<ConclusionService>().CreateAsync(
-            owner, tree.TreeId, new NewConclusion("person", new NewPerson("Ana", "female"), null, null), null, ct);
+            owner, new NewConclusion("person", new NewPerson("Ana", "female"), null, null), null, ct);
 
-        SearchResult? result = await scope.ServiceProvider.GetRequiredService<SearchService>()
-            .SearchAsync(owner, tree.TreeId, "person", "ana", 20, ct);
+        SearchResult result = await scope.ServiceProvider.GetRequiredService<SearchService>()
+            .SearchAsync(owner, "person", "ana", 20, ct);
 
         Assert.Equal(owner, recorder.Actor);
         SearchResult received = Assert.IsType<SearchResult>(recorder.Received);
         Assert.Equal(created.Id, Assert.Single(received.Results).Id);
         Assert.Equal(received, result);
-    }
-
-    private static async Task CreateUsersAsync(IServiceProvider services, string id, CancellationToken ct)
-    {
-        UserService users = services.GetRequiredService<UserService>();
-        await users.CreateAsync($"owner-{id}", ct);
-        await users.CreateAsync($"other-{id}", ct);
     }
 
     private sealed class RecordingProjection : IReadProjection
@@ -177,7 +134,6 @@ public class ReadProjectionTests(PostgresFixture postgres)
             Received = value;
             return value switch
             {
-                TreeView view => (T)(object)(view with { Name = "projected" }),
                 PersonView person => (T)(object)(person with { Sex = "other" }),
                 _ => value,
             };

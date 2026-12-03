@@ -45,7 +45,6 @@ public partial class BatchExecutor
                     Guid? relationshipId = create.Relationship is { } relationship ? await ResolveAsync<Relationship>(relationship, state, ct) : null;
                     CitationLink link = new()
                     {
-                        TreeId = state.TreeId,
                         CreatedAt = clock.GetUtcNow(),
                         CitationId = citationId,
                         Position = create.Position,
@@ -80,7 +79,6 @@ public partial class BatchExecutor
 
                     ExternalId externalId = new()
                     {
-                        TreeId = state.TreeId,
                         CreatedAt = clock.GetUtcNow(),
                         RecordType = create.RecordType,
                         RecordId = recordId,

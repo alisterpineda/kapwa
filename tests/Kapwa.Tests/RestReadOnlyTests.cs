@@ -1,4 +1,7 @@
+using System.Net;
+using System.Net.Http.Json;
 using System.Security.Claims;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using Kapwa.Api.Auth;
@@ -22,12 +25,11 @@ public partial class RestReadOnlyTests(PostgresFixture postgres)
 {
     private static readonly string[] ExpectedReads =
     [
-        "api/trees",
-        "api/trees/{treeId:guid}/persons/{personId:guid}",
-        "api/trees/{treeId:guid}/persons/{personId:guid}/pedigree",
-        "api/trees/{treeId:guid}/citations/{citationId:guid}",
-        "api/trees/{treeId:guid}/search",
-        "api/trees/{treeId:guid}/media/{mediaId:guid}",
+        "api/persons/{personId:guid}",
+        "api/persons/{personId:guid}/pedigree",
+        "api/citations/{citationId:guid}",
+        "api/search",
+        "api/media/{mediaId:guid}",
         "api/auth/me",
     ];
 
@@ -62,23 +64,39 @@ public partial class RestReadOnlyTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task The_tree_routes_are_gone()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        foreach (string url in new[] { "/api/trees", $"/api/trees/{Guid.NewGuid()}/search?q=a" })
+        {
+            HttpResponseMessage response = await web.GetAsync(url, ct);
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.Equal("not_found", (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        }
+    }
+
+    [Fact]
     public async Task A_session_cannot_write_through_a_service()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
         using IServiceScope scope = factory.Services.CreateScope();
-        (Actor owner, Guid treeId) = await TestTrees.NewTreeAsync(scope.ServiceProvider, Guid.NewGuid().ToString("N"), ct);
+        Actor owner = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
         Actor web = ActorClaims.ToWebActor(ActorClaims.ToPrincipal(owner, "test"));
         Assert.Equal(owner.UserId, web.UserId);
 
         BatchRejectedException refused = await Assert.ThrowsAsync<BatchRejectedException>(() =>
             scope.ServiceProvider.GetRequiredService<ConclusionService>().CreateAsync(
-                web, treeId, new NewConclusion("person", new NewPerson("Ana", "female"), null, null), null, ct));
+                web, new NewConclusion("person", new NewPerson("Ana", "female"), null, null), null, ct));
 
         Assert.Equal("forbidden_scope", refused.Code);
         KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
-        db.CurrentTreeId = treeId;
         Assert.Equal(0, await db.Persons.CountAsync(ct));
     }
 

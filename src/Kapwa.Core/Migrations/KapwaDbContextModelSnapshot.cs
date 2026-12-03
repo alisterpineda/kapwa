@@ -104,9 +104,6 @@ namespace Kapwa.Core.Migrations
                     b.Property<DateTimeOffset>("Timestamp")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("TreeId")
-                        .HasColumnType("uuid");
-
                     b.Property<int>("VersionAfter")
                         .HasColumnType("integer");
 
@@ -161,9 +158,6 @@ namespace Kapwa.Core.Migrations
                     b.Property<Guid>("SourceId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("TreeId")
-                        .HasColumnType("uuid");
-
                     b.Property<string>("Url")
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
@@ -176,9 +170,7 @@ namespace Kapwa.Core.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SourceId");
-
-                    b.HasIndex("TreeId", "SourceId", "Film", "ImageNumber", "EntryNumber")
+                    b.HasIndex("SourceId", "Film", "ImageNumber", "EntryNumber")
                         .IsUnique()
                         .HasFilter("\"DeletedAt\" IS NULL");
 
@@ -219,9 +211,6 @@ namespace Kapwa.Core.Migrations
                     b.Property<Guid?>("RelationshipId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("TreeId")
-                        .HasColumnType("uuid");
-
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
@@ -235,8 +224,6 @@ namespace Kapwa.Core.Migrations
                     b.HasIndex("FactId");
 
                     b.HasIndex("RelationshipId");
-
-                    b.HasIndex("TreeId");
 
                     b.ToTable("CitationLinks", t =>
                         {
@@ -276,9 +263,6 @@ namespace Kapwa.Core.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<Guid>("TreeId")
-                        .HasColumnType("uuid");
-
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
@@ -290,8 +274,6 @@ namespace Kapwa.Core.Migrations
                     b.HasIndex("CitationId");
 
                     b.HasIndex("PersonId");
-
-                    b.HasIndex("TreeId");
 
                     b.ToTable("EntryNames");
                 });
@@ -320,9 +302,6 @@ namespace Kapwa.Core.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
-                    b.Property<Guid>("TreeId")
-                        .HasColumnType("uuid");
-
                     b.Property<string>("Value")
                         .IsRequired()
                         .HasMaxLength(512)
@@ -336,7 +315,7 @@ namespace Kapwa.Core.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TreeId", "System", "Value")
+                    b.HasIndex("System", "Value")
                         .IsUnique()
                         .HasFilter("\"DeletedAt\" IS NULL");
 
@@ -389,9 +368,6 @@ namespace Kapwa.Core.Migrations
                     b.Property<DateOnly?>("SortDateEnd")
                         .HasColumnType("date");
 
-                    b.Property<Guid>("TreeId")
-                        .HasColumnType("uuid");
-
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(512)
@@ -410,8 +386,6 @@ namespace Kapwa.Core.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("PlaceId");
-
-                    b.HasIndex("TreeId");
 
                     b.ToTable("Facts");
                 });
@@ -442,9 +416,6 @@ namespace Kapwa.Core.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
-                    b.Property<Guid>("TreeId")
-                        .HasColumnType("uuid");
-
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
@@ -456,8 +427,6 @@ namespace Kapwa.Core.Migrations
                     b.HasIndex("FactId");
 
                     b.HasIndex("PersonId");
-
-                    b.HasIndex("TreeId");
 
                     b.ToTable("FactParticipants");
                 });
@@ -528,9 +497,6 @@ namespace Kapwa.Core.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
-                    b.Property<Guid>("TreeId")
-                        .HasColumnType("uuid");
-
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
@@ -538,8 +504,6 @@ namespace Kapwa.Core.Migrations
                         .HasDefaultValue(1);
 
                     b.HasKey("Id");
-
-                    b.HasIndex("TreeId");
 
                     b.HasIndex("CitationId", "Sha256")
                         .IsUnique()
@@ -565,9 +529,6 @@ namespace Kapwa.Core.Migrations
                     b.Property<int>("Position")
                         .HasColumnType("integer");
 
-                    b.Property<Guid>("TreeId")
-                        .HasColumnType("uuid");
-
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(512)
@@ -587,8 +548,6 @@ namespace Kapwa.Core.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("PersonNameId");
-
-                    b.HasIndex("TreeId");
 
                     b.ToTable("NameParts");
                 });
@@ -614,9 +573,6 @@ namespace Kapwa.Core.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
-                    b.Property<Guid>("TreeId")
-                        .HasColumnType("uuid");
-
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
@@ -624,8 +580,6 @@ namespace Kapwa.Core.Migrations
                         .HasDefaultValue(1);
 
                     b.HasKey("Id");
-
-                    b.HasIndex("TreeId");
 
                     b.ToTable("Persons");
                 });
@@ -660,9 +614,6 @@ namespace Kapwa.Core.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<Guid>("TreeId")
-                        .HasColumnType("uuid");
-
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
@@ -672,8 +623,6 @@ namespace Kapwa.Core.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("PersonId");
-
-                    b.HasIndex("TreeId");
 
                     b.ToTable("PersonNames");
                 });
@@ -701,9 +650,6 @@ namespace Kapwa.Core.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<Guid>("TreeId")
-                        .HasColumnType("uuid");
-
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
@@ -713,8 +659,6 @@ namespace Kapwa.Core.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ParentPlaceId");
-
-                    b.HasIndex("TreeId");
 
                     b.ToTable("Places");
                 });
@@ -753,9 +697,6 @@ namespace Kapwa.Core.Migrations
                     b.Property<Guid>("ToPersonId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("TreeId")
-                        .HasColumnType("uuid");
-
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
@@ -767,8 +708,6 @@ namespace Kapwa.Core.Migrations
                     b.HasIndex("FromPersonId");
 
                     b.HasIndex("ToPersonId");
-
-                    b.HasIndex("TreeId");
 
                     b.ToTable("Relationships");
                 });
@@ -793,9 +732,6 @@ namespace Kapwa.Core.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<Guid>("TreeId")
-                        .HasColumnType("uuid");
-
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
@@ -804,7 +740,7 @@ namespace Kapwa.Core.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TreeId", "Name")
+                    b.HasIndex("Name")
                         .IsUnique()
                         .HasFilter("\"DeletedAt\" IS NULL");
 
@@ -840,9 +776,6 @@ namespace Kapwa.Core.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
-                    b.Property<Guid>("TreeId")
-                        .HasColumnType("uuid");
-
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
@@ -855,40 +788,7 @@ namespace Kapwa.Core.Migrations
 
                     b.HasIndex("RepositoryId");
 
-                    b.HasIndex("TreeId");
-
                     b.ToTable("Sources");
-                });
-
-            modelBuilder.Entity("Kapwa.Core.Model.Tree", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTimeOffset?>("DeletedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<Guid>("OwnerUserId")
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("Version")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(1);
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("OwnerUserId");
-
-                    b.ToTable("Trees");
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.User", b =>
@@ -1060,12 +960,6 @@ namespace Kapwa.Core.Migrations
                         .HasForeignKey("SourceId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-
-                    b.HasOne("Kapwa.Core.Model.Tree", null)
-                        .WithMany()
-                        .HasForeignKey("TreeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.CitationLink", b =>
@@ -1085,12 +979,6 @@ namespace Kapwa.Core.Migrations
                         .WithMany()
                         .HasForeignKey("RelationshipId")
                         .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("Kapwa.Core.Model.Tree", null)
-                        .WithMany()
-                        .HasForeignKey("TreeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.EntryName", b =>
@@ -1105,21 +993,6 @@ namespace Kapwa.Core.Migrations
                         .WithMany()
                         .HasForeignKey("PersonId")
                         .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("Kapwa.Core.Model.Tree", null)
-                        .WithMany()
-                        .HasForeignKey("TreeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Kapwa.Core.Model.ExternalId", b =>
-                {
-                    b.HasOne("Kapwa.Core.Model.Tree", null)
-                        .WithMany()
-                        .HasForeignKey("TreeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.Fact", b =>
@@ -1128,12 +1001,6 @@ namespace Kapwa.Core.Migrations
                         .WithMany()
                         .HasForeignKey("PlaceId")
                         .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("Kapwa.Core.Model.Tree", null)
-                        .WithMany()
-                        .HasForeignKey("TreeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.FactParticipant", b =>
@@ -1149,12 +1016,6 @@ namespace Kapwa.Core.Migrations
                         .HasForeignKey("PersonId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-
-                    b.HasOne("Kapwa.Core.Model.Tree", null)
-                        .WithMany()
-                        .HasForeignKey("TreeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.MediaItem", b =>
@@ -1163,12 +1024,6 @@ namespace Kapwa.Core.Migrations
                         .WithMany()
                         .HasForeignKey("CitationId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Kapwa.Core.Model.Tree", null)
-                        .WithMany()
-                        .HasForeignKey("TreeId")
-                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -1179,21 +1034,6 @@ namespace Kapwa.Core.Migrations
                         .HasForeignKey("PersonNameId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-
-                    b.HasOne("Kapwa.Core.Model.Tree", null)
-                        .WithMany()
-                        .HasForeignKey("TreeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Kapwa.Core.Model.Person", b =>
-                {
-                    b.HasOne("Kapwa.Core.Model.Tree", null)
-                        .WithMany()
-                        .HasForeignKey("TreeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.PersonName", b =>
@@ -1203,12 +1043,6 @@ namespace Kapwa.Core.Migrations
                         .HasForeignKey("PersonId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-
-                    b.HasOne("Kapwa.Core.Model.Tree", null)
-                        .WithMany()
-                        .HasForeignKey("TreeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.Place", b =>
@@ -1217,12 +1051,6 @@ namespace Kapwa.Core.Migrations
                         .WithMany()
                         .HasForeignKey("ParentPlaceId")
                         .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("Kapwa.Core.Model.Tree", null)
-                        .WithMany()
-                        .HasForeignKey("TreeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.Relationship", b =>
@@ -1238,21 +1066,6 @@ namespace Kapwa.Core.Migrations
                         .HasForeignKey("ToPersonId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-
-                    b.HasOne("Kapwa.Core.Model.Tree", null)
-                        .WithMany()
-                        .HasForeignKey("TreeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Kapwa.Core.Model.Repository", b =>
-                {
-                    b.HasOne("Kapwa.Core.Model.Tree", null)
-                        .WithMany()
-                        .HasForeignKey("TreeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.Source", b =>
@@ -1266,21 +1079,6 @@ namespace Kapwa.Core.Migrations
                         .WithMany()
                         .HasForeignKey("RepositoryId")
                         .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("Kapwa.Core.Model.Tree", null)
-                        .WithMany()
-                        .HasForeignKey("TreeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Kapwa.Core.Model.Tree", b =>
-                {
-                    b.HasOne("Kapwa.Core.Model.User", null)
-                        .WithMany()
-                        .HasForeignKey("OwnerUserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>

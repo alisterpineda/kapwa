@@ -10,13 +10,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class ExternalIdService(KapwaDbContext db, TreeService trees, BatchExecutor executor, ConclusionService conclusions)
+public class ExternalIdService(KapwaDbContext db, BatchExecutor executor, ConclusionService conclusions)
 {
     public async Task<FindOrCreatePersonResult> FindOrCreatePersonAsync(
-        Actor actor, Guid treeId, NewExternalId externalId, NewPerson person, string? idempotencyKey, CancellationToken ct)
+        Actor actor, NewExternalId externalId, NewPerson person, string? idempotencyKey, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
-        await trees.RequireAsync(actor, treeId, ct);
 
         if (externalId is null || person is null)
         {
@@ -26,7 +25,7 @@ public class ExternalIdService(KapwaDbContext db, TreeService trees, BatchExecut
         // The lookup below uses the external ID, so it is checked first as the batch would check it.
         BatchExecutor.CheckExternalId(externalId.System, externalId.Value);
 
-        string fingerprint = JsonSerializer.Serialize(new { treeId, externalId, person });
+        string fingerprint = JsonSerializer.Serialize(new { externalId, person });
         if (await executor.FindReplayAsync(actor, idempotencyKey, fingerprint, ct) is { } stored)
         {
             return Created(stored);
@@ -40,7 +39,7 @@ public class ExternalIdService(KapwaDbContext db, TreeService trees, BatchExecut
         List<BatchOperation> operations = conclusions.PersonOperations(person);
         operations.Add(new CreateExternalIdOperation(null, BatchExecutor.PersonRecordType, new RecordRef(null, ConclusionService.MainRef), externalId.System, externalId.Value));
 
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(treeId, operations, idempotencyKey, fingerprint), ct);
+        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, idempotencyKey, fingerprint), ct);
         return Created(batch);
     }
 

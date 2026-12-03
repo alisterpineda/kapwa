@@ -24,7 +24,6 @@ public class McpWriteToolTests(PostgresFixture postgres)
         await using McpClient writer = await McpTestClient.ConnectAsync(factory, writeToken);
         await using McpClient reader = await McpTestClient.ConnectAsync(factory, readToken);
         TestDb testDb = new(connectionString);
-        Guid treeId = await McpTestClient.CreateTreeAsync(writer, ct);
 
         Guid personId = default;
         Guid citationId = default;
@@ -35,23 +34,23 @@ public class McpWriteToolTests(PostgresFixture postgres)
         [
             (
                 "add_source_bundle",
-                key => BundleJson(treeId, "Register A", key),
-                key => BundleJson(treeId, "Register B", key)
+                key => BundleJson("Register A", key),
+                key => BundleJson("Register B", key)
             ),
             (
                 "create_conclusion",
-                key => $$$"""{"treeId": "{{{treeId}}}", "kind": "person", "person": {"nameAsWritten": "Ana"}, "idempotencyKey": "{{{key}}}"}""",
-                key => $$$"""{"treeId": "{{{treeId}}}", "kind": "person", "person": {"nameAsWritten": "Anna"}, "idempotencyKey": "{{{key}}}"}"""
+                key => $$$"""{"kind": "person", "person": {"nameAsWritten": "Ana"}, "idempotencyKey": "{{{key}}}"}""",
+                key => $$$"""{"kind": "person", "person": {"nameAsWritten": "Anna"}, "idempotencyKey": "{{{key}}}"}"""
             ),
             (
                 "find_or_create_person",
-                key => $$$"""{"treeId": "{{{treeId}}}", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}, "person": {"nameAsWritten": "Ana"}, "idempotencyKey": "{{{key}}}"}""",
-                key => $$$"""{"treeId": "{{{treeId}}}", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}, "person": {"nameAsWritten": "Anna"}, "idempotencyKey": "{{{key}}}"}"""
+                key => $$$"""{"externalId": {"system": "familysearch", "value": "PJJW-YBJ"}, "person": {"nameAsWritten": "Ana"}, "idempotencyKey": "{{{key}}}"}""",
+                key => $$$"""{"externalId": {"system": "familysearch", "value": "PJJW-YBJ"}, "person": {"nameAsWritten": "Anna"}, "idempotencyKey": "{{{key}}}"}"""
             ),
             (
                 "attach_media",
-                key => $$$"""{"treeId": "{{{treeId}}}", "citationId": "{{{citationId}}}", "data": "{{{pngData}}}", "idempotencyKey": "{{{key}}}"}""",
-                key => $$$"""{"treeId": "{{{treeId}}}", "citationId": "{{{citationId}}}", "data": "{{{jpegData}}}", "idempotencyKey": "{{{key}}}"}"""
+                key => $$$"""{"citationId": "{{{citationId}}}", "data": "{{{pngData}}}", "idempotencyKey": "{{{key}}}"}""",
+                key => $$$"""{"citationId": "{{{citationId}}}", "data": "{{{jpegData}}}", "idempotencyKey": "{{{key}}}"}"""
             ),
         ];
 
@@ -119,10 +118,10 @@ public class McpWriteToolTests(PostgresFixture postgres)
 
         foreach ((string tool, string json) in new[]
         {
-            ("add_source_bundle", BundleJson(treeId, "Register C", "k", bothSourceAndId: true)),
-            ("create_conclusion", $$$"""{"treeId": "{{{treeId}}}", "kind": "couple"}"""),
-            ("find_or_create_person", $$$"""{"treeId": "{{{treeId}}}", "externalId": {"system": "familysearch", "value": "X"}, "person": {"nameAsWritten": "Ana"}}"""),
-            ("attach_media", $$$"""{"treeId": "{{{treeId}}}", "citationId": "{{{citationId}}}", "data": "{{{pngData}}}"}"""),
+            ("add_source_bundle", BundleJson("Register C", "k", bothSourceAndId: true)),
+            ("create_conclusion", $$$"""{"kind": "couple"}"""),
+            ("find_or_create_person", $$$"""{"externalId": {"system": "familysearch", "value": "X"}, "person": {"nameAsWritten": "Ana"}}"""),
+            ("attach_media", $$$"""{"citationId": "{{{citationId}}}", "data": "{{{pngData}}}"}"""),
         })
         {
             CallToolResult refused = await McpTestClient.CallJsonAsync(reader, tool, json, ct);
@@ -131,14 +130,13 @@ public class McpWriteToolTests(PostgresFixture postgres)
         }
 
         CallToolResult read = await McpTestClient.CallJsonAsync(
-            reader, "get_person", $$$"""{"treeId": "{{{treeId}}}", "personId": "{{{personId}}}"}""", ct);
+            reader, "get_person", $$$"""{"personId": "{{{personId}}}"}""", ct);
         Assert.NotEqual(true, read.IsError);
     }
 
-    private static string BundleJson(Guid treeId, string title, string key, bool bothSourceAndId = false) =>
+    private static string BundleJson(string title, string key, bool bothSourceAndId = false) =>
         $$$"""
         {
-          "treeId": "{{{treeId}}}",
           "source": {"title": "{{{title}}}"},
           {{{(bothSourceAndId ? $"\"sourceId\": \"{Guid.NewGuid()}\"," : string.Empty)}}}
           "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},

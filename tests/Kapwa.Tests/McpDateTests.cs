@@ -21,14 +21,12 @@ public class McpDateTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
 
         JsonElement bundle = await McpTestClient.CallOkAsync(
             client,
             "add_source_bundle",
             $$$"""
             {
-              "treeId": "{{{treeId}}}",
               "source": {"title": "Register A"},
               "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
               "names": [{"ref": "kid", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}],
@@ -42,7 +40,7 @@ public class McpDateTests(PostgresFixture postgres)
             ct);
         Guid person = bundle.GetProperty("names")[0].GetProperty("personId").GetGuid();
 
-        JsonElement view = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"treeId": "{{{treeId}}}", "personId": "{{{person}}}"}""", ct);
+        JsonElement view = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{person}}}"}""", ct);
         JsonElement baptism = Assert.Single(view.GetProperty("facts").EnumerateArray());
         AssertDate(baptism.GetProperty("date"), "abt 1917-10", "1917-10-01", null, "about");
         Assert.Equal("catorce de Octubre", baptism.GetProperty("untrusted").GetProperty("dateAsWritten").GetString());
@@ -50,14 +48,14 @@ public class McpDateTests(PostgresFixture postgres)
         await McpTestClient.CallOkAsync(
             client,
             "create_conclusion",
-            $$$"""{"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "birth", "date": "bet 1880 and 1885", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}""",
+            $$$"""{"kind": "fact", "fact": {"type": "birth", "date": "bet 1880 and 1885", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}""",
             ct);
         await McpTestClient.CallOkAsync(
             client,
             "create_conclusion",
-            $$$"""{"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "residence", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}""",
+            $$$"""{"kind": "fact", "fact": {"type": "residence", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}""",
             ct);
-        view = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"treeId": "{{{treeId}}}", "personId": "{{{person}}}"}""", ct);
+        view = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{person}}}"}""", ct);
         JsonElement[] facts = view.GetProperty("facts").EnumerateArray().ToArray();
         JsonElement birth = Assert.Single(facts, f => f.GetProperty("type").GetString() == "birth");
         AssertDate(birth.GetProperty("date"), "bet 1880 and 1885", "1880-01-01", "1885-01-01", "between");
@@ -70,7 +68,7 @@ public class McpDateTests(PostgresFixture postgres)
         CallToolResult refusedFact = await McpTestClient.CallJsonAsync(
             client,
             "create_conclusion",
-            $$$"""{"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "birth", "date": "catorce de Octubre", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}""",
+            $$$"""{"kind": "fact", "fact": {"type": "birth", "date": "catorce de Octubre", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}""",
             ct);
         Assert.True(refusedFact.IsError);
         Assert.StartsWith("invalid_date", McpTestClient.Text(refusedFact));
@@ -80,7 +78,6 @@ public class McpDateTests(PostgresFixture postgres)
             "add_source_bundle",
             $$$"""
             {
-              "treeId": "{{{treeId}}}",
               "source": {"title": "Register B"},
               "citation": {"film": "F", "imageNumber": "2", "entryNumber": "2"},
               "names": [{"ref": "kid", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}],

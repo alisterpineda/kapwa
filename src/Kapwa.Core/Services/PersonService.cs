@@ -6,15 +6,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class PersonService(KapwaDbContext db, TreeService trees, IReadProjection projection)
+public class PersonService(KapwaDbContext db, IReadProjection projection)
 {
-    public async Task<PersonView?> GetAsync(Actor actor, Guid treeId, Guid personId, CancellationToken ct)
+    public async Task<PersonView?> GetAsync(Actor actor, Guid personId, CancellationToken ct)
     {
-        if (await trees.GetAsync(actor, treeId, ct) is null)
-        {
-            return null;
-        }
-
         Person? person = await db.Persons.AsNoTracking().FirstOrDefaultAsync(p => p.Id == personId, ct);
         if (person is null)
         {

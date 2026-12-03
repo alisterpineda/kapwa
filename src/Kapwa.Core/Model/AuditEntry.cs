@@ -6,8 +6,6 @@ public class AuditEntry
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
 
-    public Guid TreeId { get; set; }
-
     public Guid ActorUserId { get; set; }
 
     public Guid ClientId { get; set; }

@@ -27,8 +27,8 @@ public sealed class TestDb(string connectionString)
     public async Task<long> CountUsersAsync(CancellationToken ct) =>
         await CountAsync("""SELECT count(*) FROM "Users" """, ct);
 
-    public async Task<long> CountTreesNamedAsync(string name, CancellationToken ct) =>
-        await CountAsync("""SELECT count(*) FROM "Trees" WHERE "Name" = @name""", ct, ("name", name));
+    public async Task<long> CountSourcesTitledAsync(string title, CancellationToken ct) =>
+        await CountAsync("""SELECT count(*) FROM "Sources" WHERE "Title" = @title""", ct, ("title", title));
 
     public async Task<long> CountAsync(string sql, CancellationToken ct, params (string Name, object Value)[] parameters)
     {

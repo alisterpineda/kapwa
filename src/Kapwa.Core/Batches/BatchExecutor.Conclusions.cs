@@ -118,7 +118,7 @@ public partial class BatchExecutor
         {
             case CreatePersonOperation create:
                 {
-                    Person person = new() { TreeId = state.TreeId, CreatedAt = now, Sex = create.Sex, LivingStatus = create.LivingStatus };
+                    Person person = new() { CreatedAt = now, Sex = create.Sex, LivingStatus = create.LivingStatus };
                     db.Persons.Add(person);
                     return Created(PersonRecordType, person.Id, new { sex = person.Sex, livingStatus = person.LivingStatus });
                 }
@@ -126,7 +126,7 @@ public partial class BatchExecutor
             case CreatePersonNameOperation create:
                 {
                     Guid personId = await ResolveAsync<Person>(create.Person, state, ct);
-                    PersonName name = new() { TreeId = state.TreeId, CreatedAt = now, PersonId = personId, NameAsWritten = create.NameAsWritten, Order = create.Order };
+                    PersonName name = new() { CreatedAt = now, PersonId = personId, NameAsWritten = create.NameAsWritten, Order = create.Order };
                     string searchText = TextNormalizer.Normalize(create.NameAsWritten);
                     name.SearchText = searchText;
                     name.SortKey = create.SortKey ?? searchText;
@@ -137,7 +137,7 @@ public partial class BatchExecutor
             case CreateNamePartOperation create:
                 {
                     Guid nameId = await ResolveAsync<PersonName>(create.PersonName, state, ct);
-                    NamePart part = new() { TreeId = state.TreeId, CreatedAt = now, PersonNameId = nameId, Position = create.Position, Type = create.Type, Value = create.Value };
+                    NamePart part = new() { CreatedAt = now, PersonNameId = nameId, Position = create.Position, Type = create.Type, Value = create.Value };
                     db.NameParts.Add(part);
                     return Created(NamePartRecordType, part.Id, new { personNameId = nameId, position = part.Position, type = part.Type, value = part.Value });
                 }
@@ -145,7 +145,7 @@ public partial class BatchExecutor
             case CreatePlaceOperation create:
                 {
                     Guid? parentId = create.ParentPlace is { } parentReference ? await ResolveAsync<Place>(parentReference, state, ct) : null;
-                    Place place = new() { TreeId = state.TreeId, CreatedAt = now, Name = create.Name, ParentPlaceId = parentId, SearchText = TextNormalizer.Normalize(create.Name) };
+                    Place place = new() { CreatedAt = now, Name = create.Name, ParentPlaceId = parentId, SearchText = TextNormalizer.Normalize(create.Name) };
                     db.Places.Add(place);
                     return Created(PlaceRecordType, place.Id, new { name = place.Name, parentPlaceId = place.ParentPlaceId });
                 }
@@ -155,7 +155,6 @@ public partial class BatchExecutor
                     Guid? placeId = create.Place is { } placeReference ? await ResolveAsync<Place>(placeReference, state, ct) : null;
                     Fact fact = new()
                     {
-                        TreeId = state.TreeId,
                         CreatedAt = now,
                         Type = create.Type,
                         Value = create.Value,
@@ -193,7 +192,6 @@ public partial class BatchExecutor
                     Guid personId = await ResolveAsync<Person>(create.Person, state, ct);
                     FactParticipant participant = new()
                     {
-                        TreeId = state.TreeId,
                         CreatedAt = now,
                         FactId = factId,
                         PersonId = personId,
@@ -218,7 +216,6 @@ public partial class BatchExecutor
 
                     Relationship relationship = new()
                     {
-                        TreeId = state.TreeId,
                         CreatedAt = now,
                         Kind = create.Kind,
                         FromPersonId = fromPersonId,

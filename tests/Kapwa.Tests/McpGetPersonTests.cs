@@ -14,13 +14,13 @@ public class McpGetPersonTests(PostgresFixture postgres)
     private static readonly string[] RecordTextNames =
         ["nameAsWritten", "roleAsWritten", "dateAsWritten", "placeAsWritten", "value", "informant", "sourceTitle"];
 
-    private static async Task<JsonElement> GetPersonAsync(McpClient client, Guid treeId, Guid personId, CancellationToken ct) =>
-        await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"treeId": "{{{treeId}}}", "personId": "{{{personId}}}"}""", ct);
+    private static async Task<JsonElement> GetPersonAsync(McpClient client, Guid personId, CancellationToken ct) =>
+        await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{personId}}}"}""", ct);
 
-    private static async Task AssertNotFoundAsync(McpClient client, Guid treeId, Guid personId, CancellationToken ct)
+    private static async Task AssertNotFoundAsync(McpClient client, Guid personId, CancellationToken ct)
     {
         CallToolResult result = await McpTestClient.CallJsonAsync(
-            client, "get_person", $$$"""{"treeId": "{{{treeId}}}", "personId": "{{{personId}}}"}""", ct);
+            client, "get_person", $$$"""{"personId": "{{{personId}}}"}""", ct);
         Assert.True(result.IsError);
         Assert.StartsWith("person_not_found", McpTestClient.Text(result));
     }
@@ -63,16 +63,12 @@ public class McpGetPersonTests(PostgresFixture postgres)
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         await using McpClient readClient = await McpTestClient.ConnectAsync(factory, readToken);
         await using McpClient otherClient = await McpTestClient.ConnectAsync(factory, otherToken);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
-        Guid otherTreeId = await McpTestClient.CreateTreeAsync(client, ct);
-        Guid strangerInOtherTree = await McpTestClient.CreatePersonAsync(client, otherTreeId, "Elsewhere", ct);
 
         JsonElement bundle = await McpTestClient.CallOkAsync(
             client,
             "add_source_bundle",
             $$$"""
             {
-              "treeId": "{{{treeId}}}",
               "source": {"title": "Register A"},
               "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
               "names": [
@@ -98,10 +94,10 @@ public class McpGetPersonTests(PostgresFixture postgres)
         await McpTestClient.CallOkAsync(
             client,
             "create_conclusion",
-            $$$"""{"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "birth", "participants": [{"personId": "{{{ana}}}", "role": "child"}]}}""",
+            $$$"""{"kind": "fact", "fact": {"type": "birth", "participants": [{"personId": "{{{ana}}}", "role": "child"}]}}""",
             ct);
 
-        JsonElement anaView = await GetPersonAsync(readClient, treeId, ana, ct);
+        JsonElement anaView = await GetPersonAsync(readClient, ana, ct);
         Assert.Equal(ana, anaView.GetProperty("id").GetGuid());
         Assert.True(anaView.TryGetProperty("sex", out _));
         Assert.True(anaView.TryGetProperty("livingStatus", out _));
@@ -134,20 +130,19 @@ public class McpGetPersonTests(PostgresFixture postgres)
 
         AssertRecordTextOnlyUnderUntrusted(anaView, false);
 
-        JsonElement luisView = await GetPersonAsync(readClient, treeId, luis, ct);
+        JsonElement luisView = await GetPersonAsync(readClient, luis, ct);
         JsonElement luisRelationship = Assert.Single(luisView.GetProperty("relationships").EnumerateArray());
         Assert.Equal("parent", luisRelationship.GetProperty("role").GetString());
         Assert.Equal(relationship.GetProperty("id").GetGuid(), luisRelationship.GetProperty("id").GetGuid());
         Assert.Empty(luisView.GetProperty("facts").EnumerateArray());
 
-        JsonElement rosaView = await GetPersonAsync(readClient, treeId, rosa, ct);
+        JsonElement rosaView = await GetPersonAsync(readClient, rosa, ct);
         Assert.Empty(rosaView.GetProperty("facts").EnumerateArray());
         Assert.Empty(rosaView.GetProperty("relationships").EnumerateArray());
         Assert.Equal("madrina", Assert.Single(rosaView.GetProperty("entries").EnumerateArray()).GetProperty("untrusted").GetProperty("description").GetString());
 
-        await AssertNotFoundAsync(readClient, treeId, strangerInOtherTree, ct);
-        await AssertNotFoundAsync(readClient, treeId, Guid.NewGuid(), ct);
-        await AssertNotFoundAsync(otherClient, treeId, ana, ct);
+        await AssertNotFoundAsync(readClient, Guid.NewGuid(), ct);
+        Assert.Equal(ana, (await GetPersonAsync(otherClient, ana, ct)).GetProperty("id").GetGuid());
     }
 
     [Fact]
@@ -158,14 +153,12 @@ public class McpGetPersonTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
 
         JsonElement bundle = await McpTestClient.CallOkAsync(
             client,
             "add_source_bundle",
             $$$"""
             {
-              "treeId": "{{{treeId}}}",
               "source": {"title": "Register B"},
               "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
               "names": [
@@ -179,19 +172,19 @@ public class McpGetPersonTests(PostgresFixture postgres)
             ct);
         Guid ana = bundle.GetProperty("names")[0].GetProperty("personId").GetGuid();
         Guid luis = bundle.GetProperty("names")[1].GetProperty("personId").GetGuid();
-        Guid pedro = await McpTestClient.CreatePersonAsync(client, treeId, "Pedro", ct);
+        Guid pedro = await McpTestClient.CreatePersonAsync(client, "Pedro", ct);
         await McpTestClient.CallOkAsync(
             client,
             "create_conclusion",
-            $$$"""{"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "birth", "participants": [{"personId": "{{{ana}}}", "role": "child"}]}}""",
+            $$$"""{"kind": "fact", "fact": {"type": "birth", "participants": [{"personId": "{{{ana}}}", "role": "child"}]}}""",
             ct);
         await McpTestClient.CallOkAsync(
             client,
             "create_conclusion",
-            $$$"""{"treeId": "{{{treeId}}}", "kind": "relationship", "relationship": {"parentPersonId": "{{{pedro}}}", "childPersonId": "{{{ana}}}", "order": 1}}""",
+            $$$"""{"kind": "relationship", "relationship": {"parentPersonId": "{{{pedro}}}", "childPersonId": "{{{ana}}}", "order": 1}}""",
             ct);
 
-        JsonElement view = await GetPersonAsync(client, treeId, ana, ct);
+        JsonElement view = await GetPersonAsync(client, ana, ct);
 
         Assert.Equal(
             [("baptism", false), ("birth", true)],
@@ -209,15 +202,13 @@ public class McpGetPersonTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
-        Guid ana = await McpTestClient.CreatePersonAsync(client, treeId, "Ana", ct);
+        Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
 
         JsonElement first = await McpTestClient.CallOkAsync(
             client,
             "add_source_bundle",
             $$$"""
             {
-              "treeId": "{{{treeId}}}",
               "source": {"title": "Register A"},
               "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
               "names": [
@@ -235,7 +226,6 @@ public class McpGetPersonTests(PostgresFixture postgres)
             "add_source_bundle",
             $$$"""
             {
-              "treeId": "{{{treeId}}}",
               "source": {"title": "Register B"},
               "citation": {"film": "F", "imageNumber": "2", "entryNumber": "1"},
               "names": [{"ref": "ana", "nameAsWritten": "Anna", "description": "soltera", "personId": "{{{ana}}}"}],
@@ -246,10 +236,10 @@ public class McpGetPersonTests(PostgresFixture postgres)
         await McpTestClient.CallOkAsync(
             client,
             "create_conclusion",
-            $$$"""{"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "residence", "participants": [{"personId": "{{{ana}}}", "role": "subject"}]}}""",
+            $$$"""{"kind": "fact", "fact": {"type": "residence", "participants": [{"personId": "{{{ana}}}", "role": "subject"}]}}""",
             ct);
 
-        JsonElement view = await GetPersonAsync(client, treeId, ana, ct);
+        JsonElement view = await GetPersonAsync(client, ana, ct);
 
         JsonElement baptism = Assert.Single(view.GetProperty("facts").EnumerateArray(), f => f.GetProperty("type").GetString() == "baptism");
         JsonElement[] cites = baptism.GetProperty("citations").EnumerateArray().ToArray();

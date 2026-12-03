@@ -9,9 +9,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class LinkService(KapwaDbContext db, TreeService trees, BatchExecutor executor)
+public class LinkService(KapwaDbContext db, BatchExecutor executor)
 {
-    public async Task<LinkEntryNamesResult> LinkEntryNamesAsync(Actor actor, Guid treeId, IReadOnlyList<NewEntryNameLink> links, string? idempotencyKey, CancellationToken ct)
+    public async Task<LinkEntryNamesResult> LinkEntryNamesAsync(Actor actor, IReadOnlyList<NewEntryNameLink> links, string? idempotencyKey, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
 
@@ -25,9 +25,7 @@ public class LinkService(KapwaDbContext db, TreeService trees, BatchExecutor exe
             throw new BatchRejectedException("invalid_value", "A link must not be null.");
         }
 
-        await trees.RequireAsync(actor, treeId, ct);
-
-        string fingerprint = JsonSerializer.Serialize(new { treeId, links });
+        string fingerprint = JsonSerializer.Serialize(new { links });
         LinkEntryNamesResult Result(Guid? batchId) => new(batchId, links.Select(l => l.EntryNameId).ToList());
         if (await executor.FindReplayAsync(actor, idempotencyKey, fingerprint, ct) is { } stored)
         {
@@ -68,7 +66,7 @@ public class LinkService(KapwaDbContext db, TreeService trees, BatchExecutor exe
         Guid? batchId = null;
         if (operations.Count > 0)
         {
-            batchId = (await executor.ExecuteAsync(actor, new BatchRequest(treeId, operations, idempotencyKey, fingerprint), ct)).BatchId;
+            batchId = (await executor.ExecuteAsync(actor, new BatchRequest(operations, idempotencyKey, fingerprint), ct)).BatchId;
         }
 
         return Result(batchId);

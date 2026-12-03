@@ -21,14 +21,13 @@ public class McpBaptismEntryTests(PostgresFixture postgres)
         (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         TestDb testDb = new(connectionString);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
 
-        LoadedEntry loaded = await TestEntries.LoadBaptismAsync(client, treeId, ct);
+        LoadedEntry loaded = await TestEntries.LoadBaptismAsync(client, ct);
         Assert.NotNull(loaded.BundleBatchId);
         IReadOnlyDictionary<string, Guid> persons = loaded.Persons;
 
         async Task<JsonElement> PersonAsync(string key) =>
-            await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"treeId": "{{{treeId}}}", "personId": "{{{persons[key]}}}"}""", ct);
+            await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{persons[key]}}}"}""", ct);
 
         JsonElement child = await PersonAsync("child");
         JsonElement[] facts = Items(child.GetProperty("facts"));
@@ -63,7 +62,7 @@ public class McpBaptismEntryTests(PostgresFixture postgres)
         }
 
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
-        JsonElement citation = await WebTestClient.GetOkAsync(web, $"/api/trees/{treeId}/citations/{loaded.CitationId}", ct);
+        JsonElement citation = await WebTestClient.GetOkAsync(web, $"/api/citations/{loaded.CitationId}", ct);
         JsonElement[] names = Items(citation.GetProperty("names"));
         Assert.Equal(12, names.Length);
         JsonElement godfather = Assert.Single(names, n => n.GetProperty("untrusted").GetProperty("nameAsWritten").GetString() == "Vicente Pantillana");
@@ -73,7 +72,7 @@ public class McpBaptismEntryTests(PostgresFixture postgres)
         Assert.Contains("Diocese: Cebú", citation.GetProperty("source").GetProperty("untrusted").GetProperty("notes").GetString());
 
         long[] before = await testDb.CountRecordRowsAsync(ct, withAudit: true);
-        LoadedEntry again = await TestEntries.LoadBaptismAsync(client, treeId, ct);
+        LoadedEntry again = await TestEntries.LoadBaptismAsync(client, ct);
         Assert.Null(again.BundleBatchId);
         Assert.Equal(before, await testDb.CountRecordRowsAsync(ct, withAudit: true));
     }

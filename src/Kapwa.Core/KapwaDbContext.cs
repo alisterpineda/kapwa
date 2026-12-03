@@ -9,8 +9,6 @@ namespace Kapwa.Core;
 
 public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : IdentityUserContext<User, Guid>(options), IDataProtectionKeyContext
 {
-    public DbSet<Tree> Trees => Set<Tree>();
-
     public DbSet<AccessToken> AccessTokens => Set<AccessToken>();
 
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
@@ -47,11 +45,6 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
-    public Guid? CurrentTreeId { get; set; }
-
-    // Set only while a user's own trees are listed, when no tree is selected yet.
-    public Guid? CurrentOwnerId { get; set; }
-
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -64,24 +57,12 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             user.HasIndex(u => u.UserName).IsUnique();
         });
 
-        modelBuilder.Entity<Tree>(tree =>
-        {
-            tree.Property(t => t.Id).ValueGeneratedNever();
-            tree.Property(t => t.Version).HasDefaultValue(1).IsConcurrencyToken();
-            tree.HasOne<User>().WithMany().HasForeignKey(t => t.OwnerUserId);
-            tree.HasQueryFilter(
-                QueryFilterNames.TreeScope,
-                t => t.Id == CurrentTreeId || (CurrentTreeId == null && CurrentOwnerId != null && t.OwnerUserId == CurrentOwnerId));
-            tree.HasQueryFilter(QueryFilterNames.SoftDelete, t => t.DeletedAt == null);
-        });
-
         modelBuilder.Entity<AuditEntry>(audit =>
         {
             audit.Property(a => a.Id).ValueGeneratedNever();
             audit.Property(a => a.ClientName).HasMaxLength(AccessToken.ClientNameMaxLength);
             audit.Property(a => a.OperationType).HasConversion<string>();
             audit.HasIndex(a => a.BatchId);
-            audit.HasQueryFilter(QueryFilterNames.TreeScope, a => a.TreeId == CurrentTreeId);
         });
 
         modelBuilder.Entity<IdempotencyRecord>(record =>
@@ -118,7 +99,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             citation.Property(c => c.Url).HasMaxLength(TextLimits.Short);
             citation.HasOne<Source>().WithMany().HasForeignKey(c => c.SourceId).OnDelete(DeleteBehavior.Restrict);
             citation
-                .HasIndex(c => new { c.TreeId, c.SourceId, c.Film, c.ImageNumber, c.EntryNumber })
+                .HasIndex(c => new { c.SourceId, c.Film, c.ImageNumber, c.EntryNumber })
                 .IsUnique()
                 .HasFilter("\"DeletedAt\" IS NULL");
         });
@@ -188,7 +169,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         ConfigureTreeRecord<Repository>(modelBuilder, repository =>
         {
             repository.Property(r => r.Name).HasMaxLength(TextLimits.Short);
-            repository.HasIndex(r => new { r.TreeId, r.Name })
+            repository.HasIndex(r => r.Name)
                 .IsUnique()
                 .HasFilter("\"DeletedAt\" IS NULL");
         });
@@ -211,7 +192,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             externalId.Property(e => e.RecordType).HasMaxLength(TextLimits.Short);
             externalId.Property(e => e.System).HasMaxLength(TextLimits.Short);
             externalId.Property(e => e.Value).HasMaxLength(TextLimits.Short);
-            externalId.HasIndex(e => new { e.TreeId, e.System, e.Value })
+            externalId.HasIndex(e => new { e.System, e.Value })
                 .IsUnique()
                 .HasFilter("\"DeletedAt\" IS NULL");
         });
@@ -235,8 +216,6 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         {
             entity.Property(e => e.Id).ValueGeneratedNever();
             entity.Property(e => e.Version).HasDefaultValue(1).IsConcurrencyToken();
-            entity.HasOne<Tree>().WithMany().HasForeignKey(e => e.TreeId);
-            entity.HasQueryFilter(QueryFilterNames.TreeScope, e => e.TreeId == CurrentTreeId);
             entity.HasQueryFilter(QueryFilterNames.SoftDelete, e => e.DeletedAt == null);
             configure?.Invoke(entity);
         });

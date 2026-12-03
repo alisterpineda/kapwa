@@ -17,7 +17,6 @@ namespace Kapwa.Tests;
 public class McpSourceBundleTests(PostgresFixture postgres)
 {
     private static string Bundle(
-        Guid treeId,
         string? sourceId = null,
         string imageNumber = "\"7\"",
         string entryNumber = "\"12\"",
@@ -39,7 +38,6 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         string key = idempotencyKey is null ? "" : $"\"idempotencyKey\": {JsonSerializer.Serialize(idempotencyKey)},";
         return $$$"""
             {
-              "treeId": "{{{treeId}}}",
               {{{key}}}
               {{{sourceIdJson}}}
               {{{source}}}
@@ -62,6 +60,35 @@ public class McpSourceBundleTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_fresh_instance_takes_an_entry_with_no_call_before_it()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        JsonElement bundle = await McpTestClient.CallOkAsync(
+            client,
+            "add_source_bundle",
+            """
+            {
+              "source": {"title": "Register"},
+              "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
+              "names": [{"ref": "a", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}]
+            }
+            """,
+            ct);
+        Guid citationId = bundle.GetProperty("citationId").GetGuid();
+        Guid personId = bundle.GetProperty("names")[0].GetProperty("personId").GetGuid();
+
+        JsonElement person = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{personId}}}"}""", ct);
+
+        Assert.Equal(personId, person.GetProperty("id").GetGuid());
+        Assert.Equal(citationId, Assert.Single(person.GetProperty("entries").EnumerateArray()).GetProperty("citationId").GetGuid());
+    }
+
+    [Fact]
     public async Task Add_source_bundle_loads_a_source_citation_names_facts_and_relationships_as_one_batch()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -69,9 +96,8 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
 
-        CallToolResult result = await McpTestClient.CallJsonAsync(client, "add_source_bundle", Bundle(treeId), ct);
+        CallToolResult result = await McpTestClient.CallJsonAsync(client, "add_source_bundle", Bundle(), ct);
 
         Assert.NotEqual(true, result.IsError);
         JsonElement content = result.StructuredContent!.Value;
@@ -86,7 +112,6 @@ public class McpSourceBundleTests(PostgresFixture postgres)
 
         using IServiceScope scope = factory.Services.CreateScope();
         KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
-        db.CurrentTreeId = treeId;
         Source source = await db.Set<Source>().SingleAsync(s => s.Id == sourceId, ct);
         Assert.Equal("Register of Maribojoc", source.Notes);
         Citation citation = await db.Set<Citation>().SingleAsync(c => c.Id == citationId, ct);
@@ -115,9 +140,8 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
 
-        CallToolResult first = await McpTestClient.CallJsonAsync(client, "add_source_bundle", Bundle(treeId), ct);
+        CallToolResult first = await McpTestClient.CallJsonAsync(client, "add_source_bundle", Bundle(), ct);
         Assert.NotEqual(true, first.IsError);
         string sourceId = first.StructuredContent!.Value.GetProperty("sourceId").GetString()!;
 
@@ -128,22 +152,22 @@ public class McpSourceBundleTests(PostgresFixture postgres)
             Assert.StartsWith(code, McpTestClient.Text(refused));
         }
 
-        CallToolResult second = await McpTestClient.CallJsonAsync(client, "add_source_bundle", Bundle(treeId, sourceId, entryNumber: "\"13\""), ct);
+        CallToolResult second = await McpTestClient.CallJsonAsync(client, "add_source_bundle", Bundle(sourceId, entryNumber: "\"13\""), ct);
         Assert.NotEqual(true, second.IsError);
         Assert.Equal(sourceId, second.StructuredContent!.Value.GetProperty("sourceId").GetString());
 
         long[] before = await testDb.CountRecordRowsAsync(ct, withAudit: true);
-        await AssertRefusedAsync(Bundle(treeId, sourceId, imageNumber: "null", entryNumber: "\"14\""), "natural_key_required");
-        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"15\"", bothSources: true), "invalid_bundle");
-        await AssertRefusedAsync(Bundle(treeId, entryNumber: "\"15\"", neitherSource: true), "invalid_bundle");
-        await AssertRefusedAsync(Bundle(treeId, entryNumber: "\"15\"", sourceTitle: " "), "invalid_text");
-        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"16\"", factType: "christening"), "unknown_type");
-        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"17\"", secondRole: "sponsor"), "unknown_role");
-        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"19\"", factName: "nobody"), "unknown_ref");
-        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"20\"", nameRef: "ki\u0000d", idempotencyKey: "key-nul"), "invalid_text");
-        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"21\"", nameRef: ""), "invalid_text");
-        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"21\"", nameRef: "dad"), "duplicate_ref");
-        await AssertRefusedAsync(Bundle(treeId, sourceId, entryNumber: "\"21\"", relationshipTo: "dad"), "invalid_participants");
+        await AssertRefusedAsync(Bundle(sourceId, imageNumber: "null", entryNumber: "\"14\""), "natural_key_required");
+        await AssertRefusedAsync(Bundle(sourceId, entryNumber: "\"15\"", bothSources: true), "invalid_bundle");
+        await AssertRefusedAsync(Bundle(entryNumber: "\"15\"", neitherSource: true), "invalid_bundle");
+        await AssertRefusedAsync(Bundle(entryNumber: "\"15\"", sourceTitle: " "), "invalid_text");
+        await AssertRefusedAsync(Bundle(sourceId, entryNumber: "\"16\"", factType: "christening"), "unknown_type");
+        await AssertRefusedAsync(Bundle(sourceId, entryNumber: "\"17\"", secondRole: "sponsor"), "unknown_role");
+        await AssertRefusedAsync(Bundle(sourceId, entryNumber: "\"19\"", factName: "nobody"), "unknown_ref");
+        await AssertRefusedAsync(Bundle(sourceId, entryNumber: "\"20\"", nameRef: "ki\u0000d", idempotencyKey: "key-nul"), "invalid_text");
+        await AssertRefusedAsync(Bundle(sourceId, entryNumber: "\"21\"", nameRef: ""), "invalid_text");
+        await AssertRefusedAsync(Bundle(sourceId, entryNumber: "\"21\"", nameRef: "dad"), "duplicate_ref");
+        await AssertRefusedAsync(Bundle(sourceId, entryNumber: "\"21\"", relationshipTo: "dad"), "invalid_participants");
 
         static string With(string bundle, Action<JsonObject> edit)
         {
@@ -152,7 +176,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
             return root.ToJsonString();
         }
 
-        string valid = Bundle(treeId, sourceId, entryNumber: "\"22\"");
+        string valid = Bundle(sourceId, entryNumber: "\"22\"");
         await AssertRefusedAsync(With(valid, b => b["citation"] = null), "invalid_bundle");
         await AssertRefusedAsync(With(valid, b => b["names"]!.AsArray().Add(null)), "invalid_bundle");
         await AssertRefusedAsync(With(valid, b => b["facts"]!.AsArray().Add(null)), "invalid_bundle");
@@ -164,10 +188,9 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "Citations" """, ct));
     }
 
-    private static string NamesBundle(Guid treeId, string names, string? extra = null, string entryNumber = "\"1\"") =>
+    private static string NamesBundle(string names, string? extra = null, string entryNumber = "\"1\"") =>
         $$$"""
             {
-              "treeId": "{{{treeId}}}",
               "source": {"title": "Register B"},
               "citation": {"film": "F", "imageNumber": "1", "entryNumber": {{{entryNumber}}}},
               "names": {{{names}}}{{{(extra is null ? "" : ", " + extra)}}}
@@ -183,8 +206,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
-        Guid ana = await McpTestClient.CreatePersonAsync(client, treeId, "Ana", ct);
+        Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
         long batchesBefore = await testDb.CountAsync("""SELECT count(DISTINCT "BatchId") FROM "AuditEntries" """, ct);
 
         string names = $$$$"""
@@ -195,7 +217,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
               {"ref": "pedro", "nameAsWritten": "Pedro"}
             ]
             """;
-        JsonElement result = await McpTestClient.CallOkAsync(client, "add_source_bundle", NamesBundle(treeId, names), ct);
+        JsonElement result = await McpTestClient.CallOkAsync(client, "add_source_bundle", NamesBundle(names), ct);
 
         JsonElement loaded = result.GetProperty("names");
         Assert.Equal(["ana", "luis", "luys", "pedro"], loaded.EnumerateArray().Select(n => n.GetProperty("ref").GetString()));
@@ -209,7 +231,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         JsonElement found = await McpTestClient.CallOkAsync(
             client,
             "find_or_create_person",
-            $$$"""{"treeId": "{{{treeId}}}", "externalId": {"system": "familysearch", "value": "T-1"}, "person": {"nameAsWritten": "Other"}}""",
+            $$$"""{"externalId": {"system": "familysearch", "value": "T-1"}, "person": {"nameAsWritten": "Other"}}""",
             ct);
         Assert.Equal(luis, found.GetProperty("personId").GetGuid());
         Assert.False(found.GetProperty("created").GetBoolean());
@@ -219,28 +241,26 @@ public class McpSourceBundleTests(PostgresFixture postgres)
 
         long[] counts = await testDb.CountRecordRowsAsync(ct, withAudit: true);
         string other = """[{"ref": "x", "nameAsWritten": "X", "personId": "00000000-0000-0000-0000-000000000001", "person": {"nameAsWritten": "X"}}]""";
-        await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", NamesBundle(treeId, other, entryNumber: "\"2\""), "invalid_name", ct);
-        await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", NamesBundle(treeId, """[null]""", entryNumber: "\"4\""), "invalid_bundle", ct);
-        await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", NamesBundle(treeId, """[{"ref": ""}]""", entryNumber: "\"5\""), "invalid_text", ct);
-        await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", NamesBundle(treeId, """[{"ref": "a"}, {"ref": "a"}]""", entryNumber: "\"6\""), "duplicate_ref", ct);
+        await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", NamesBundle(other, entryNumber: "\"2\""), "invalid_name", ct);
+        await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", NamesBundle("""[null]""", entryNumber: "\"4\""), "invalid_bundle", ct);
+        await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", NamesBundle("""[{"ref": ""}]""", entryNumber: "\"5\""), "invalid_text", ct);
+        await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", NamesBundle("""[{"ref": "a"}, {"ref": "a"}]""", entryNumber: "\"6\""), "duplicate_ref", ct);
         Assert.Equal(counts, await testDb.CountRecordRowsAsync(ct, withAudit: true));
     }
 
-    private static string EntryBundle(Guid treeId, string entryNumber, string names, string? facts = null, string? relationships = null) =>
+    private static string EntryBundle(string entryNumber, string names, string? facts = null, string? relationships = null) =>
         $$$"""
             {
-              "treeId": "{{{treeId}}}",
               "source": {"title": "Register C"},
               "citation": {"film": "F", "imageNumber": "1", "entryNumber": "{{{entryNumber}}}"},
               "names": {{{names}}}{{{(facts is null ? "" : ", \"facts\": " + facts)}}}{{{(relationships is null ? "" : ", \"relationships\": " + relationships)}}}
             }
             """;
 
-    private static async Task<T> InTreeAsync<T>(KapwaApiFactory factory, Guid treeId, Func<KapwaDbContext, Task<T>> read)
+    private static async Task<T> InTreeAsync<T>(KapwaApiFactory factory, Func<KapwaDbContext, Task<T>> read)
     {
         using IServiceScope scope = factory.Services.CreateScope();
         KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
-        db.CurrentTreeId = treeId;
         return await read(db);
     }
 
@@ -252,13 +272,11 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
 
         JsonElement result = await McpTestClient.CallOkAsync(
             client,
             "add_source_bundle",
             EntryBundle(
-                treeId,
                 "1",
                 """[{"ref": "ana", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}, {"ref": "rosa", "nameAsWritten": "Rosa", "person": {"nameAsWritten": "Rosa"}}]""",
                 """[{"type": "baptism", "dateAsWritten": "1 de mayo", "participants": [{"name": "ana", "role": "child"}], "quote": "bautizó"}]""",
@@ -271,7 +289,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Assert.True(result.GetProperty("facts")[0].GetProperty("created").GetBoolean());
         Assert.True(result.GetProperty("relationships")[0].GetProperty("created").GetBoolean());
 
-        await InTreeAsync(factory, treeId, async db =>
+        await InTreeAsync(factory, async db =>
         {
             Fact fact = await db.Facts.SingleAsync(ct);
             Assert.Equal(factId, fact.Id);
@@ -302,19 +320,17 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
-        Guid ana = await McpTestClient.CreatePersonAsync(client, treeId, "Ana", ct);
+        Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
         Guid birth = (await McpTestClient.CallOkAsync(
             client,
             "create_conclusion",
-            $$$"""{"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "birth", "date": "abt 1891", "participants": [{"personId": "{{{ana}}}", "role": "child"}]}}""",
+            $$$"""{"kind": "fact", "fact": {"type": "birth", "date": "abt 1891", "participants": [{"personId": "{{{ana}}}", "role": "child"}]}}""",
             ct)).GetProperty("id").GetGuid();
 
         JsonElement result = await McpTestClient.CallOkAsync(
             client,
             "add_source_bundle",
             EntryBundle(
-                treeId,
                 "1",
                 $$$"""[{"ref": "ana", "personId": "{{{ana}}}"}]""",
                 $$$"""
@@ -327,7 +343,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
 
         Assert.Equal([birth, birth], result.GetProperty("facts").EnumerateArray().Select(f => f.GetProperty("factId").GetGuid()));
         Assert.All(result.GetProperty("facts").EnumerateArray(), f => Assert.False(f.GetProperty("created").GetBoolean()));
-        await InTreeAsync(factory, treeId, async db =>
+        await InTreeAsync(factory, async db =>
         {
             Fact fact = await db.Facts.SingleAsync(ct);
             Assert.Equal("abt 1891", fact.Date);
@@ -350,17 +366,16 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
-        Guid ana = await McpTestClient.CreatePersonAsync(client, treeId, "Ana", ct);
-        Guid rosa = await McpTestClient.CreatePersonAsync(client, treeId, "Rosa", ct);
+        Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
+        Guid rosa = await McpTestClient.CreatePersonAsync(client, "Rosa", ct);
         string names = $$$"""[{"ref": "ana", "personId": "{{{ana}}}"}, {"ref": "rosa", "personId": "{{{rosa}}}"}]""";
 
         JsonElement first = await McpTestClient.CallOkAsync(
-            client, "add_source_bundle", EntryBundle(treeId, "1", names, relationships: """[{"kind": "parent_child", "from": "rosa", "to": "ana"}]"""), ct);
+            client, "add_source_bundle", EntryBundle("1", names, relationships: """[{"kind": "parent_child", "from": "rosa", "to": "ana"}]"""), ct);
         JsonElement second = await McpTestClient.CallOkAsync(
             client,
             "add_source_bundle",
-            EntryBundle(treeId, "2", names, relationships: """[{"kind": "parent_child", "from": "rosa", "to": "ana"}, {"kind": "parent_child", "from": "ana", "to": "rosa"}]"""),
+            EntryBundle("2", names, relationships: """[{"kind": "parent_child", "from": "rosa", "to": "ana"}, {"kind": "parent_child", "from": "ana", "to": "rosa"}]"""),
             ct);
 
         Guid shared = first.GetProperty("relationships")[0].GetProperty("relationshipId").GetGuid();
@@ -371,7 +386,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Assert.NotEqual(shared, reverse);
         Assert.True(second.GetProperty("relationships")[1].GetProperty("created").GetBoolean());
 
-        await InTreeAsync(factory, treeId, async db =>
+        await InTreeAsync(factory, async db =>
         {
             Assert.Equal(2, await db.Relationships.CountAsync(ct));
             Relationship row = await db.Relationships.SingleAsync(r => r.Id == shared, ct);
@@ -392,15 +407,14 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
-        Guid ana = await McpTestClient.CreatePersonAsync(client, treeId, "Ana", ct);
-        Guid luis = await McpTestClient.CreatePersonAsync(client, treeId, "Luis", ct);
+        Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
+        Guid luis = await McpTestClient.CreatePersonAsync(client, "Luis", ct);
         string names = $$$"""[{"ref": "ana", "personId": "{{{ana}}}"}, {"ref": "ana2", "personId": "{{{ana}}}"}, {"ref": "luis", "personId": "{{{luis}}}"}, {"ref": "nobody"}]""";
         long[] before = await testDb.CountRecordRowsAsync(ct, withAudit: true);
 
         async Task RefusedAsync(string facts, string code, string entry)
         {
-            await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", EntryBundle(treeId, entry, names, facts), code, ct);
+            await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", EntryBundle(entry, names, facts), code, ct);
             Assert.Equal(before, await testDb.CountRecordRowsAsync(ct, withAudit: true));
         }
 
@@ -426,10 +440,10 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         JsonElement marriage = await McpTestClient.CallOkAsync(
             client,
             "add_source_bundle",
-            EntryBundle(treeId, "19", names, """[{"type": "marriage", "participants": [{"name": "ana", "role": "spouse"}, {"name": "luis", "role": "spouse"}]}]"""),
+            EntryBundle("19", names, """[{"type": "marriage", "participants": [{"name": "ana", "role": "spouse"}, {"name": "luis", "role": "spouse"}]}]"""),
             ct);
         Guid factId = marriage.GetProperty("facts")[0].GetProperty("factId").GetGuid();
-        await InTreeAsync(factory, treeId, async db =>
+        await InTreeAsync(factory, async db =>
         {
             List<FactParticipant> participants = await db.FactParticipants.Where(p => p.FactId == factId).ToListAsync(ct);
             Assert.Equal([ana, luis], participants.Select(p => p.PersonId).Order());
@@ -448,7 +462,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
         CallToolResult refused = await McpTestClient.CallJsonAsync(
-            client, "add_source_bundle", Bundle(Guid.NewGuid(), bothSources: true, sourceId: Guid.NewGuid().ToString()), ct);
+            client, "add_source_bundle", Bundle(Guid.NewGuid().ToString(), bothSources: true), ct);
 
         Assert.True(refused.IsError);
         Assert.StartsWith("forbidden_scope", McpTestClient.Text(refused));

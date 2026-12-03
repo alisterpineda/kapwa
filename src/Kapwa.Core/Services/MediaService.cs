@@ -10,13 +10,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class MediaService(KapwaDbContext db, TreeService trees, BatchExecutor executor, IMediaStorage storage, IReadProjection projection)
+public class MediaService(KapwaDbContext db, BatchExecutor executor, IMediaStorage storage, IReadProjection projection)
 {
     public async Task<MediaResult> AttachAsync(
-        Actor actor, Guid treeId, Guid citationId, string data, string? caption, string? idempotencyKey, CancellationToken ct)
+        Actor actor, Guid citationId, string data, string? caption, string? idempotencyKey, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
-        await trees.RequireAsync(actor, treeId, ct);
 
         if (data is null)
         {
@@ -25,7 +24,7 @@ public class MediaService(KapwaDbContext db, TreeService trees, BatchExecutor ex
 
         BatchExecutor.CheckText(caption, TextLimits.Long);
 
-        string fingerprint = JsonSerializer.Serialize(new { treeId, citationId, data = Sha256Hex.Of(data), caption });
+        string fingerprint = JsonSerializer.Serialize(new { citationId, data = Sha256Hex.Of(data), caption });
         if (await executor.FindReplayAsync(actor, idempotencyKey, fingerprint, ct) is { } stored)
         {
             Guid storedId = stored.Results.First(r => r.RecordType == "media").RecordId;
@@ -54,12 +53,11 @@ public class MediaService(KapwaDbContext db, TreeService trees, BatchExecutor ex
             return ToResult(null, existing, false);
         }
 
-        await storage.SaveAsync($"{treeId}/{sha256}", bytes, ct);
+        await storage.SaveAsync(sha256, bytes, ct);
 
         BatchResult batch = await executor.ExecuteAsync(
             actor,
             new BatchRequest(
-                treeId,
                 [new CreateMediaOperation(null, new RecordRef(citationId, null), contentType, bytes.Length, sha256, caption)],
                 idempotencyKey,
                 fingerprint),
@@ -67,16 +65,11 @@ public class MediaService(KapwaDbContext db, TreeService trees, BatchExecutor ex
         return new MediaResult(batch.BatchId, batch.Results[0].RecordId, citationId, contentType, bytes.Length, sha256, true);
     }
 
-    public async Task<MediaFile> GetAsync(Actor actor, Guid treeId, Guid mediaId, CancellationToken ct)
+    public async Task<MediaFile> GetAsync(Actor actor, Guid mediaId, CancellationToken ct)
     {
-        if (await trees.GetAsync(actor, treeId, ct) is null)
-        {
-            throw new BatchRejectedException("media_not_found", "No such media.");
-        }
-
         MediaItem row = await db.Media.AsNoTracking().FirstOrDefaultAsync(m => m.Id == mediaId, ct)
             ?? throw new BatchRejectedException("media_not_found", "No such media.");
-        byte[] bytes = await storage.ReadAsync($"{treeId}/{row.Sha256}", ct)
+        byte[] bytes = await storage.ReadAsync(row.Sha256, ct)
             ?? throw new BatchRejectedException("media_missing", "The file for this media is no longer stored.");
         MediaView view = projection.Project(
             actor,

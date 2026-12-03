@@ -21,9 +21,8 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
-        LoadedEntry baptism = await TestEntries.LoadBaptismAsync(client, treeId, ct);
-        LoadedEntry marriage = await TestEntries.LoadMarriageAsync(client, treeId, ct);
+        LoadedEntry baptism = await TestEntries.LoadBaptismAsync(client, ct);
+        LoadedEntry marriage = await TestEntries.LoadMarriageAsync(client, ct);
 
         JsonObject baptismFixture = await TestEntries.ReadBaptismFixtureAsync(ct);
         JsonObject marriageFixture = await TestEntries.ReadMarriageFixtureAsync(ct);
@@ -46,7 +45,7 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
             await McpTestClient.CallOkAsync(
                 client,
                 "attach_media",
-                JsonSerializer.Serialize(new { treeId, citationId = entry.CitationId, data = Convert.ToBase64String(png) }),
+                JsonSerializer.Serialize(new { citationId = entry.CitationId, data = Convert.ToBase64String(png) }),
                 ct);
             images[entry.CitationId] = png;
         }
@@ -57,10 +56,10 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
         foreach ((Guid personId, string name) in names)
         {
             string firstWord = name.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
-            JsonElement found = await WebTestClient.GetOkAsync(web, $"/api/trees/{treeId}/search?q={Uri.EscapeDataString(firstWord)}&limit=50", ct);
+            JsonElement found = await WebTestClient.GetOkAsync(web, $"/api/search?q={Uri.EscapeDataString(firstWord)}&limit=50", ct);
             Assert.Contains(personId, found.GetProperty("results").EnumerateArray().Select(h => h.GetProperty("id").GetGuid()));
 
-            JsonElement person = await WebTestClient.GetOkAsync(web, $"/api/trees/{treeId}/persons/{personId}", ct);
+            JsonElement person = await WebTestClient.GetOkAsync(web, $"/api/persons/{personId}", ct);
             foreach (JsonElement fact in person.GetProperty("facts").EnumerateArray())
             {
                 AddCitations(fact.GetProperty("citations"), citationsSeen);
@@ -78,7 +77,7 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
 
         foreach (Guid citationId in citationsSeen)
         {
-            JsonElement citation = await WebTestClient.GetOkAsync(web, $"/api/trees/{treeId}/citations/{citationId}", ct);
+            JsonElement citation = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
             List<Guid> linked = [];
             foreach (JsonElement name in citation.GetProperty("names").EnumerateArray())
             {
@@ -97,21 +96,21 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
             foreach (Guid personId in linked.Distinct())
             {
                 Assert.Contains(personId, loadedPersons);
-                await WebTestClient.GetOkAsync(web, $"/api/trees/{treeId}/persons/{personId}", ct);
+                await WebTestClient.GetOkAsync(web, $"/api/persons/{personId}", ct);
             }
 
             JsonElement media = Assert.Single(citation.GetProperty("media").EnumerateArray());
-            HttpResponseMessage served = await web.GetAsync($"/api/trees/{treeId}/media/{media.GetProperty("mediaId").GetGuid()}", ct);
+            HttpResponseMessage served = await web.GetAsync($"/api/media/{media.GetProperty("mediaId").GetGuid()}", ct);
             Assert.Equal(HttpStatusCode.OK, served.StatusCode);
             Assert.Equal(images[citationId], await served.Content.ReadAsByteArrayAsync(ct));
         }
 
-        JsonElement childPedigree = await WebTestClient.GetOkAsync(web, $"/api/trees/{treeId}/persons/{baptism.Persons["child"]}/pedigree", ct);
+        JsonElement childPedigree = await WebTestClient.GetOkAsync(web, $"/api/persons/{baptism.Persons["child"]}/pedigree", ct);
         Assert.Equal(
             [(2, baptism.Persons["father"]), (3, baptism.Persons["mother"])],
             ParentSlots(childPedigree));
 
-        JsonElement groomPedigree = await WebTestClient.GetOkAsync(web, $"/api/trees/{treeId}/persons/{marriage.Persons["groom"]}/pedigree", ct);
+        JsonElement groomPedigree = await WebTestClient.GetOkAsync(web, $"/api/persons/{marriage.Persons["groom"]}/pedigree", ct);
         Assert.Equal(
             [(2, marriage.Persons["groomFather"]), (3, marriage.Persons["groomMother"])],
             ParentSlots(groomPedigree));
@@ -127,18 +126,17 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
             await using KapwaApiFactory factory = new(connectionString);
             (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
             await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-            Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
             LoadedEntry baptism;
             LoadedEntry marriage;
             if (baptismFirst)
             {
-                baptism = await TestEntries.LoadBaptismAsync(client, treeId, ct);
-                marriage = await TestEntries.LoadMarriageAsync(client, treeId, ct);
+                baptism = await TestEntries.LoadBaptismAsync(client, ct);
+                marriage = await TestEntries.LoadMarriageAsync(client, ct);
             }
             else
             {
-                marriage = await TestEntries.LoadMarriageAsync(client, treeId, ct);
-                baptism = await TestEntries.LoadBaptismAsync(client, treeId, ct);
+                marriage = await TestEntries.LoadMarriageAsync(client, ct);
+                baptism = await TestEntries.LoadBaptismAsync(client, ct);
             }
 
             Guid[] distinct = baptism.Persons.Values.Concat(marriage.Persons.Values).Distinct().ToArray();
@@ -148,7 +146,7 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
             Assert.Equal(baptism.Persons["mother"], marriage.Persons["bride"]);
 
             using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
-            async Task<JsonElement> PersonAsync(Guid id) => await WebTestClient.GetOkAsync(web, $"/api/trees/{treeId}/persons/{id}", ct);
+            async Task<JsonElement> PersonAsync(Guid id) => await WebTestClient.GetOkAsync(web, $"/api/persons/{id}", ct);
 
             foreach ((string parent, string child) in new[] { ("groomFather", "groom"), ("groomMother", "groom"), ("brideFather", "bride"), ("brideMother", "bride") })
             {
@@ -192,12 +190,11 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
-        await TestEntries.LoadBaptismAsync(client, treeId, ct);
-        LoadedEntry marriage = await TestEntries.LoadMarriageAsync(client, treeId, ct);
+        await TestEntries.LoadBaptismAsync(client, ct);
+        LoadedEntry marriage = await TestEntries.LoadMarriageAsync(client, ct);
 
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
-        JsonElement found = await WebTestClient.GetOkAsync(web, $"/api/trees/{treeId}/search?q=molinsa", ct);
+        JsonElement found = await WebTestClient.GetOkAsync(web, $"/api/search?q=molinsa", ct);
 
         JsonElement hit = Assert.Single(found.GetProperty("results").EnumerateArray());
         Assert.Equal(marriage.Persons["groomMother"], hit.GetProperty("id").GetGuid());
@@ -212,16 +209,15 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
-        await TestEntries.LoadBaptismAsync(client, treeId, ct);
-        LoadedEntry marriage = await TestEntries.LoadMarriageAsync(client, treeId, ct);
+        await TestEntries.LoadBaptismAsync(client, ct);
+        LoadedEntry marriage = await TestEntries.LoadMarriageAsync(client, ct);
 
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
         Guid groom = marriage.Persons["groom"];
         Guid father = marriage.Persons["groomFather"];
         Guid mother = marriage.Persons["groomMother"];
 
-        JsonElement person = await WebTestClient.GetOkAsync(web, $"/api/trees/{treeId}/persons/{groom}", ct);
+        JsonElement person = await WebTestClient.GetOkAsync(web, $"/api/persons/{groom}", ct);
         Dictionary<Guid, string?> parents = person.GetProperty("relationships").EnumerateArray()
             .Where(r => r.GetProperty("kind").GetString() == "parent_child")
             .ToDictionary(
@@ -230,7 +226,7 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
         Assert.Equal("male", parents[father]);
         Assert.Equal("female", parents[mother]);
 
-        JsonElement citation = await WebTestClient.GetOkAsync(web, $"/api/trees/{treeId}/citations/{marriage.CitationId}", ct);
+        JsonElement citation = await WebTestClient.GetOkAsync(web, $"/api/citations/{marriage.CitationId}", ct);
         JsonElement[] pair = citation.GetProperty("cites").EnumerateArray()
             .Where(c => c.GetProperty("conclusionType").GetString() == "parent_child")
             .Select(c => c.GetProperty("persons").EnumerateArray().ToArray())

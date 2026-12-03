@@ -248,7 +248,6 @@ public partial class BatchExecutor
 
                     MediaItem media = new()
                     {
-                        TreeId = state.TreeId,
                         CreatedAt = now,
                         CitationId = citationId,
                         ContentType = create.ContentType,
@@ -267,14 +266,14 @@ public partial class BatchExecutor
                         throw RepositoryExists();
                     }
 
-                    Repository repository = new() { TreeId = state.TreeId, CreatedAt = now, Name = create.Name, SearchText = TextNormalizer.Normalize(create.Name) };
+                    Repository repository = new() { CreatedAt = now, Name = create.Name, SearchText = TextNormalizer.Normalize(create.Name) };
                     db.Repositories.Add(repository);
                     return Created(RepositoryRecordType, repository.Id, new { name = repository.Name });
                 }
 
             case CreateSourceOperation create:
                 {
-                    Source source = new() { TreeId = state.TreeId, CreatedAt = now, Title = create.Title };
+                    Source source = new() { CreatedAt = now, Title = create.Title };
                     await SetSourceAsync(source, create.Title, create.Repository, create.DerivedFrom, create.Notes, state, ct);
                     db.Sources.Add(source);
                     return Created(SourceRecordType, source.Id, SourceValues(source));
@@ -297,7 +296,7 @@ public partial class BatchExecutor
                         throw CitationExists();
                     }
 
-                    Citation citation = new() { TreeId = state.TreeId, CreatedAt = now, SourceId = sourceId };
+                    Citation citation = new() { CreatedAt = now, SourceId = sourceId };
                     SetCitation(citation, create.Book, create.Folio, create.FolioSide, create.EntryNumber, create.Film, create.ImageNumber, create.Url, create.AccessDate, create.Notes);
                     db.Citations.Add(citation);
                     return Created(CitationRecordType, citation.Id, CitationValues(citation));
@@ -323,7 +322,6 @@ public partial class BatchExecutor
                     Guid? personId = create.Person is { } person ? await ResolveAsync<Person>(person, state, ct) : null;
                     EntryName entryName = new()
                     {
-                        TreeId = state.TreeId,
                         CreatedAt = now,
                         CitationId = citationId,
                         Position = create.Position,

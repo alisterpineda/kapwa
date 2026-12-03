@@ -22,12 +22,10 @@ public sealed class PostgresFixture : IAsyncLifetime
     {
         await _container.StartAsync();
 
-        await using KapwaDbContext db = CreateDbContext();
-        await db.Database.MigrateAsync();
+        await MigrateAsync(new TestDatabase(ConnectionString));
     }
 
-    public KapwaDbContext CreateDbContext() =>
-        new(new DbContextOptionsBuilder<KapwaDbContext>().UseNpgsql(ConnectionString).Options);
+    public KapwaDbContext CreateDbContext() => new TestDatabase(ConnectionString).CreateDbContext();
 
     public async Task<string> CreateEmptyDatabaseAsync()
     {
@@ -37,6 +35,19 @@ public sealed class PostgresFixture : IAsyncLifetime
         await using NpgsqlCommand create = new($"CREATE DATABASE {name}", connection);
         await create.ExecuteNonQueryAsync();
         return new NpgsqlConnectionStringBuilder(ConnectionString) { Database = name, Pooling = false }.ConnectionString;
+    }
+
+    public async Task<TestDatabase> CreateMigratedDatabaseAsync()
+    {
+        TestDatabase database = new(await CreateEmptyDatabaseAsync());
+        await MigrateAsync(database);
+        return database;
+    }
+
+    private static async Task MigrateAsync(TestDatabase database)
+    {
+        await using KapwaDbContext db = database.CreateDbContext();
+        await db.Database.MigrateAsync();
     }
 
     public async ValueTask DisposeAsync()

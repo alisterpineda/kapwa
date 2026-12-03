@@ -4,7 +4,7 @@ Kapwa is a self-hosted genealogy web app built around evidence. Everything you b
 
 ## Status
 
-Kapwa is pre-release. There are no tagged releases until V1.0. Schema changes ship as migrations that carry existing data forward.
+Kapwa is pre-release. There are no tagged releases until V1.0. Schema changes ship as migrations that carry existing data forward. There is one exception so far: the change to one tree per instance replaced the first migration, so a database created before it must be dropped and recreated. "Running locally" says how to start over.
 
 ## Running locally
 
@@ -78,20 +78,19 @@ The three are optional as a set. With none of them, as in `compose.yaml`, the AP
 
 A reverse proxy in front of Kapwa must send `X-Forwarded-Proto` and pass the browser's `Host` header through unchanged, so the redirect URI sent to the provider is built with the scheme and address the browser used. The image trusts `X-Forwarded-For` and `X-Forwarded-Proto`; it does not read `X-Forwarded-Host`.
 
-Create the first user with `/api/setup` (see First run) before anyone signs in: until a user exists, a sign-in is refused with 409 and creates nothing. The first person to sign in takes over the user that `/api/setup` created, when that is the instance's only user and has no sign-in of its own yet. Anyone who signs in after that gets a new user who owns no trees.
+Create the first user with `/api/setup` (see First run) before anyone signs in: until a user exists, a sign-in is refused with 409 and creates nothing. The first person to sign in takes over the user that `/api/setup` created, when that is the instance's only user and has no sign-in of its own yet. Anyone who signs in after that gets a new user. Every signed-in user reads and writes everything the instance holds, so who may sign in is decided in the identity provider.
 
 ## MCP tools
 
-AI tools connect to `/mcp` with a bearer token and get ten tools:
+AI tools connect to `/mcp` with a bearer token and get nine tools:
 
 - `who_am_i` returns the user, client and scopes of the token making the call.
-- `create_tree` creates a tree owned by the calling user.
 - `add_source_bundle` writes one entry of a source in one batch: the source, the citation, the names the entry lists, and the facts and relationships it states, each citing the entry with the words it quotes. A name can be linked to an existing person or to a new one, which the same call creates.
 - `create_conclusion` creates one person, place, fact, or parent-child or couple relationship that cites no entry.
 - `link_entry_names` links names listed on entries to existing persons. A name takes one person, and a link cannot be undone or moved.
 - `find_or_create_person` returns the person that carries an external ID (a FamilySearch ID), or creates that person with the ID, and says which.
 - `get_person` returns a person with their names, facts, relationships and external IDs. Each fact and relationship comes with the entries it cites and their quoted words, and is marked unsourced when it cites none. The person also comes with the entries that name them, each with the spelling it uses.
-- `search` finds the persons, places or sources of a tree whose name contains a query, ignoring case and accents, up to 50 at a time. A person is also found by a spelling on an entry name linked to them, such as "Molinsa" for Tomasa Molina; such a hit says which spelling matched and in which source, as `untrusted.writtenAs` and `untrusted.writtenInSourceTitle`.
+- `search` finds the persons, places or sources whose name contains a query, ignoring case and accents, up to 50 at a time. A person is also found by a spelling on an entry name linked to them, such as "Molinsa" for Tomasa Molina; such a hit says which spelling matched and in which source, as `untrusted.writtenAs` and `untrusted.writtenInSourceTitle`.
 - `attach_media` stores a JPEG, PNG or WebP image of up to 10 MB, sent inline as base64, on a citation.
 - `get_media` returns a stored image as MCP image content, with its metadata.
 
@@ -105,7 +104,7 @@ The plan and its phases are in [docs/kapwa-plan.md](docs/kapwa-plan.md).
 
 The fixed term lists (fact types, participant roles and the rest) are in [docs/vocabulary.md](docs/vocabulary.md).
 
-The modelling errors found while browsing a tree are logged in [docs/modelling-errors.md](docs/modelling-errors.md).
+The modelling errors found while browsing the tree are logged in [docs/modelling-errors.md](docs/modelling-errors.md).
 
 ## Licence
 

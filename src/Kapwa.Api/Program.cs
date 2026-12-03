@@ -99,7 +99,6 @@ app.MapDefaultEndpoints();
 
 app.MapSetup();
 app.MapAuth();
-app.MapTrees();
 app.MapPersons();
 app.MapCitations();
 app.MapSearch();

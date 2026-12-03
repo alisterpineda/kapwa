@@ -24,16 +24,13 @@ public class McpSearchTests(PostgresFixture postgres)
         (string readToken, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadOnly, userName: user.UserName);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         await using McpClient readClient = await McpTestClient.ConnectAsync(factory, readToken);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
-        Guid otherTreeId = await McpTestClient.CreateTreeAsync(client, ct);
 
-        Guid jose = await McpTestClient.CreatePersonAsync(client, treeId, "José Cabanura", ct);
-        Guid josefa = await McpTestClient.CreatePersonAsync(client, treeId, "Josefa Molmisa", ct);
-        Guid anaLuz = await McpTestClient.CreatePersonAsync(client, treeId, "Ana_Luz 100%", ct);
-        await McpTestClient.CreatePersonAsync(client, otherTreeId, "José Elsewhere", ct);
+        Guid jose = await McpTestClient.CreatePersonAsync(client, "José Cabanura", ct);
+        Guid josefa = await McpTestClient.CreatePersonAsync(client, "Josefa Molmisa", ct);
+        Guid anaLuz = await McpTestClient.CreatePersonAsync(client, "Ana_Luz 100%", ct);
 
         Task<Guid> CreatePlaceAsync(string name, Guid? parent = null) =>
-            McpTestClient.CreatePlaceAsync(client, treeId, name, parent, ct);
+            McpTestClient.CreatePlaceAsync(client, name, parent, ct);
 
         Guid philippines = await CreatePlaceAsync("Philippines");
         await CreatePlaceAsync("Maribojoc");
@@ -44,7 +41,6 @@ public class McpSearchTests(PostgresFixture postgres)
             "add_source_bundle",
             $$$"""
             {
-              "treeId": "{{{treeId}}}",
               "source": {"title": "Maribojoc Church. Religious Marriage Records"},
               "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
               "names": [{"ref": "a", "nameAsWritten": "Ana"}]
@@ -53,47 +49,45 @@ public class McpSearchTests(PostgresFixture postgres)
             ct);
         Guid sourceId = bundle.GetProperty("sourceId").GetGuid();
 
-        async Task<JsonElement> SearchAsync(McpClient who, Guid tree, string kind, string query, string extra = "") =>
+        async Task<JsonElement> SearchAsync(McpClient who, string kind, string query, string extra = "") =>
             await McpTestClient.CallOkAsync(
                 who,
                 "search",
-                $$$"""{"treeId": "{{{tree}}}", "kind": "{{{kind}}}", "query": {{{JsonSerializer.Serialize(query)}}}{{{extra}}}}""",
+                $$$"""{"kind": "{{{kind}}}", "query": {{{JsonSerializer.Serialize(query)}}}{{{extra}}}}""",
                 ct);
 
         static Guid[] Ids(JsonElement result) =>
             result.GetProperty("results").EnumerateArray().Select(h => h.GetProperty("id").GetGuid()).ToArray();
 
-        JsonElement joses = await SearchAsync(client, treeId, "person", "JOSE");
+        JsonElement joses = await SearchAsync(client, "person", "JOSE");
         Assert.Equal("person", joses.GetProperty("kind").GetString());
         Assert.Equal([jose, josefa], Ids(joses));
         Assert.False(joses.GetProperty("truncated").GetBoolean());
         Assert.Equal("José Cabanura", joses.GetProperty("results")[0].GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
 
-        Assert.Equal([jose], Ids(await SearchAsync(client, treeId, "person", "cabañura")));
+        Assert.Equal([jose], Ids(await SearchAsync(client, "person", "cabañura")));
 
-        JsonElement places = await SearchAsync(client, treeId, "place", "cebu");
+        JsonElement places = await SearchAsync(client, "place", "cebu");
         Assert.Equal([cebu], Ids(places));
         Assert.Equal(philippines, places.GetProperty("results")[0].GetProperty("parentPlaceId").GetGuid());
         Assert.Equal("Cebú", places.GetProperty("results")[0].GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
 
-        Assert.Equal([sourceId], Ids(await SearchAsync(client, treeId, "source", "marriage")));
-        Assert.Empty(Ids(await SearchAsync(client, treeId, "person", "maribojoc")));
-        Assert.Equal([anaLuz], Ids(await SearchAsync(client, treeId, "person", "%")));
-        Assert.Equal([anaLuz], Ids(await SearchAsync(client, treeId, "person", "_")));
+        Assert.Equal([sourceId], Ids(await SearchAsync(client, "source", "marriage")));
+        Assert.Empty(Ids(await SearchAsync(client, "person", "maribojoc")));
+        Assert.Equal([anaLuz], Ids(await SearchAsync(client, "person", "%")));
+        Assert.Equal([anaLuz], Ids(await SearchAsync(client, "person", "_")));
 
-        JsonElement limited = await SearchAsync(client, treeId, "person", "jose", ", \"limit\": 1");
+        JsonElement limited = await SearchAsync(client, "person", "jose", ", \"limit\": 1");
         Assert.Single(Ids(limited));
         Assert.True(limited.GetProperty("truncated").GetBoolean());
 
-        Assert.Empty(Ids(await SearchAsync(client, otherTreeId, "place", "cebu")));
-        Assert.Single(Ids(await SearchAsync(client, otherTreeId, "person", "jose")));
-        Assert.Equal([jose, josefa], Ids(await SearchAsync(readClient, treeId, "person", "jose")));
+        Assert.Equal([jose, josefa], Ids(await SearchAsync(readClient, "person", "jose")));
 
         async Task AssertRefusedAsync(string kind, string query, string code, string extra = "") =>
             await McpTestClient.AssertRefusedAsync(
                 client,
                 "search",
-                $$$"""{"treeId": "{{{treeId}}}", "kind": "{{{kind}}}", "query": {{{JsonSerializer.Serialize(query)}}}{{{extra}}}}""",
+                $$$"""{"kind": "{{{kind}}}", "query": {{{JsonSerializer.Serialize(query)}}}{{{extra}}}}""",
                 code,
                 ct);
 
@@ -102,8 +96,6 @@ public class McpSearchTests(PostgresFixture postgres)
         await AssertRefusedAsync("fact", "jose", "invalid_value");
         await AssertRefusedAsync("person", "jose", "invalid_value", ", \"limit\": 51");
         await AssertRefusedAsync("person", "jose", "invalid_value", ", \"limit\": 0");
-        await McpTestClient.AssertRefusedAsync(
-            client, "search", $$$"""{"treeId": "{{{Guid.NewGuid()}}}", "kind": "person", "query": "jose"}""", "tree_not_found", ct);
     }
 
     [Fact]
@@ -114,18 +106,15 @@ public class McpSearchTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
-        Guid otherTreeId = await McpTestClient.CreateTreeAsync(client, ct);
 
-        Guid tomasa = await McpTestClient.CreatePersonAsync(client, treeId, "Tomasa Molina", ct);
-        Guid pedro = await McpTestClient.CreatePersonAsync(client, treeId, "Pedro Molinsa", ct);
+        Guid tomasa = await McpTestClient.CreatePersonAsync(client, "Tomasa Molina", ct);
+        Guid pedro = await McpTestClient.CreatePersonAsync(client, "Pedro Molinsa", ct);
 
         JsonElement bundle = await McpTestClient.CallOkAsync(
             client,
             "add_source_bundle",
             $$$"""
             {
-              "treeId": "{{{treeId}}}",
               "source": {"title": "Libro de casamientos"},
               "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
               "names": [
@@ -137,11 +126,11 @@ public class McpSearchTests(PostgresFixture postgres)
             ct);
         Guid citationId = bundle.GetProperty("citationId").GetGuid();
 
-        async Task<JsonElement> SearchAsync(Guid tree, string query) =>
+        async Task<JsonElement> SearchAsync(string query) =>
             await McpTestClient.CallOkAsync(
                 client,
                 "search",
-                $$$"""{"treeId": "{{{tree}}}", "kind": "person", "query": {{{JsonSerializer.Serialize(query)}}}}""",
+                $$$"""{"kind": "person", "query": {{{JsonSerializer.Serialize(query)}}}}""",
                 ct);
 
         static Guid[] Ids(JsonElement result) =>
@@ -152,7 +141,7 @@ public class McpSearchTests(PostgresFixture postgres)
                 ? value.GetString()
                 : null;
 
-        JsonElement spelling = await SearchAsync(treeId, "molinsa");
+        JsonElement spelling = await SearchAsync("molinsa");
         Assert.Equal([pedro, tomasa], Ids(spelling));
         JsonElement tomasaHit = spelling.GetProperty("results")[1];
         Assert.Equal("Tomasa Molinsa", Field(tomasaHit, "writtenAs"));
@@ -161,23 +150,21 @@ public class McpSearchTests(PostgresFixture postgres)
         Assert.Null(Field(pedroHit, "writtenAs"));
         Assert.Null(Field(pedroHit, "writtenInSourceTitle"));
 
-        JsonElement byName = await SearchAsync(treeId, "tomasa");
+        JsonElement byName = await SearchAsync("tomasa");
         Assert.Equal([tomasa], Ids(byName));
         Assert.Null(Field(byName.GetProperty("results")[0], "writtenAs"));
         Assert.Null(Field(byName.GetProperty("results")[0], "writtenInSourceTitle"));
 
-        Assert.Empty(Ids(await SearchAsync(treeId, "molinsay")));
-        Assert.Empty(Ids(await SearchAsync(otherTreeId, "molinsa")));
+        Assert.Empty(Ids(await SearchAsync("molinsay")));
 
         using (IServiceScope scope = factory.Services.CreateScope())
         {
             KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
-            db.CurrentTreeId = treeId;
             Citation citation = await db.Citations.SingleAsync(c => c.Id == citationId, ct);
             citation.DeletedAt = DateTimeOffset.UtcNow;
             await db.SaveChangesAsync(ct);
         }
 
-        Assert.Equal([pedro], Ids(await SearchAsync(treeId, "molinsa")));
+        Assert.Equal([pedro], Ids(await SearchAsync("molinsa")));
     }
 }

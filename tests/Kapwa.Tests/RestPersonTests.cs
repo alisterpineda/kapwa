@@ -16,7 +16,7 @@ public class RestPersonTests(PostgresFixture postgres)
     private static readonly string[] Compared = ["id", "facts", "relationships", "entries"];
 
     [Fact]
-    public async Task The_person_endpoint_returns_what_get_person_returns_and_hides_other_users_trees()
+    public async Task The_person_endpoint_returns_what_get_person_returns_to_any_signed_in_user()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -24,14 +24,13 @@ public class RestPersonTests(PostgresFixture postgres)
         (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         (_, User stranger, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
-        LoadedEntry entry = await TestEntries.LoadBaptismAsync(client, treeId, ct);
+        LoadedEntry entry = await TestEntries.LoadBaptismAsync(client, ct);
         Guid childId = entry.Persons["child"];
 
-        JsonElement viaMcp = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"treeId": "{{{treeId}}}", "personId": "{{{childId}}}"}""", ct);
+        JsonElement viaMcp = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{childId}}}"}""", ct);
 
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
-        HttpResponseMessage response = await web.GetAsync($"/api/trees/{treeId}/persons/{childId}", ct);
+        HttpResponseMessage response = await web.GetAsync($"/api/persons/{childId}", ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         JsonElement body = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
 
@@ -44,15 +43,16 @@ public class RestPersonTests(PostgresFixture postgres)
         Assert.False(baptism.GetProperty("unsourced").GetBoolean());
         Assert.Contains(baptism.GetProperty("citations").EnumerateArray(), c => c.GetProperty("citationId").GetGuid() == entry.CitationId);
 
-        HttpResponseMessage missing = await web.GetAsync($"/api/trees/{treeId}/persons/{Guid.NewGuid()}", ct);
+        HttpResponseMessage missing = await web.GetAsync($"/api/persons/{Guid.NewGuid()}", ct);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
         Assert.Equal("person_not_found", (await missing.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
 
         using HttpClient other = await WebTestClient.SignedInAsync(factory, stranger.Id);
-        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/trees/{treeId}/persons/{childId}", ct)).StatusCode);
+        JsonElement fromOther = await WebTestClient.GetOkAsync(other, $"/api/persons/{childId}", ct);
+        Assert.Equal(childId, fromOther.GetProperty("id").GetGuid());
 
         using HttpClient anonymous = WebTestClient.Anonymous(factory);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"/api/trees/{treeId}/persons/{childId}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"/api/persons/{childId}", ct)).StatusCode);
     }
 
     private static string WithoutNulls(JsonElement element) => Strip(JsonNode.Parse(element.GetRawText())).ToJsonString();

@@ -23,7 +23,6 @@ public class McpSourceModelTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid treeId = await McpTestClient.CreateTreeAsync(client, ct);
 
         Task<CallToolResult> LoadAsync(string sourceJson, string entry) =>
             McpTestClient.CallJsonAsync(
@@ -31,7 +30,6 @@ public class McpSourceModelTests(PostgresFixture postgres)
                 "add_source_bundle",
                 $$$"""
                 {
-                  "treeId": "{{{treeId}}}",
                   "source": {{{sourceJson}}},
                   "citation": {"film": "F", "imageNumber": "1", "entryNumber": "{{{entry}}}"},
                   "names": [{"ref": "kid", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}],
@@ -50,7 +48,6 @@ public class McpSourceModelTests(PostgresFixture postgres)
         using (IServiceScope scope = factory.Services.CreateScope())
         {
             KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
-            db.CurrentTreeId = treeId;
             Repository repository = await db.Repositories.SingleAsync(ct);
             Assert.Equal("FamilySearch", repository.Name);
             Source one = await db.Sources.SingleAsync(s => s.Id == firstSource, ct);
@@ -73,33 +70,33 @@ public class McpSourceModelTests(PostgresFixture postgres)
         Assert.Equal(sources, await testDb.CountAsync("""SELECT count(*) FROM "Sources" """, ct));
         Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Repositories" """, ct));
 
-        Guid person = await McpTestClient.CreatePersonAsync(client, treeId, "Ana", ct);
+        Guid person = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
         foreach (int order in new[] { 2, 0, 1 })
         {
             await McpTestClient.CallOkAsync(
                 client,
                 "create_conclusion",
                 $$$"""
-                {"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "residence", "value": "order {{{order}}}", "order": {{{order}}},
+                {"kind": "fact", "fact": {"type": "residence", "value": "order {{{order}}}", "order": {{{order}}},
                   "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}
                 """,
                 ct);
         }
 
-        Guid late = await McpTestClient.CreatePersonAsync(client, treeId, "Late Parent", ct);
-        Guid early = await McpTestClient.CreatePersonAsync(client, treeId, "Early Parent", ct);
+        Guid late = await McpTestClient.CreatePersonAsync(client, "Late Parent", ct);
+        Guid early = await McpTestClient.CreatePersonAsync(client, "Early Parent", ct);
         await McpTestClient.CallOkAsync(
             client,
             "create_conclusion",
-            $$$"""{"treeId": "{{{treeId}}}", "kind": "relationship", "relationship": {"parentPersonId": "{{{late}}}", "childPersonId": "{{{person}}}", "order": 1}}""",
+            $$$"""{"kind": "relationship", "relationship": {"parentPersonId": "{{{late}}}", "childPersonId": "{{{person}}}", "order": 1}}""",
             ct);
         await McpTestClient.CallOkAsync(
             client,
             "create_conclusion",
-            $$$"""{"treeId": "{{{treeId}}}", "kind": "relationship", "relationship": {"parentPersonId": "{{{early}}}", "childPersonId": "{{{person}}}", "order": 0}}""",
+            $$$"""{"kind": "relationship", "relationship": {"parentPersonId": "{{{early}}}", "childPersonId": "{{{person}}}", "order": 0}}""",
             ct);
 
-        JsonElement view = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"treeId": "{{{treeId}}}", "personId": "{{{person}}}"}""", ct);
+        JsonElement view = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{person}}}"}""", ct);
         Assert.Equal(
             ["order 0", "order 1", "order 2"],
             view.GetProperty("facts").EnumerateArray().Select(f => f.GetProperty("untrusted").GetProperty("value").GetString()));
@@ -112,7 +109,7 @@ public class McpSourceModelTests(PostgresFixture postgres)
             client,
             "create_conclusion",
             $$$"""
-            {"treeId": "{{{treeId}}}", "kind": "fact", "fact": {"type": "residence", "order": -1,
+            {"kind": "fact", "fact": {"type": "residence", "order": -1,
               "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}
             """,
             ct);

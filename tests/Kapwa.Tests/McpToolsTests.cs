@@ -53,34 +53,17 @@ public class McpToolsTests(PostgresFixture postgres)
 
         IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
 
-        Assert.Equal(["add_source_bundle", "attach_media", "create_conclusion", "create_tree", "find_or_create_person", "get_media", "get_person", "link_entry_names", "search", "who_am_i"], tools.Select(t => t.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["add_source_bundle", "attach_media", "create_conclusion", "find_or_create_person", "get_media", "get_person", "link_entry_names", "search", "who_am_i"], tools.Select(t => t.Name).Order(StringComparer.Ordinal));
 
         foreach (McpClientTool tool in tools)
         {
+            Assert.False(tool.ProtocolTool.InputSchema.GetProperty("properties").TryGetProperty("treeId", out _), tool.Name);
             string text = tool.Description + JsonSerializer.Serialize(tool.ProtocolTool.InputSchema);
             foreach (string word in new[] { "claim", "record-person", "recordPerson", "promote", "stance", "confidence", "informant", "template", "fields" })
             {
                 Assert.DoesNotContain(word, text, StringComparison.OrdinalIgnoreCase);
             }
         }
-    }
-
-    [Fact]
-    public async Task Create_tree_advertises_the_fields_it_returns_as_its_output_schema()
-    {
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        string connectionString = await postgres.CreateEmptyDatabaseAsync();
-        await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
-        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-
-        IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
-
-        McpClientTool createTree = Assert.Single(tools, t => t.Name == "create_tree");
-        JsonElement properties = createTree.ProtocolTool.OutputSchema!.Value.GetProperty("properties");
-        Assert.Equal(
-            ["batchId", "treeId", "version"],
-            properties.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
     }
 
     [Fact]

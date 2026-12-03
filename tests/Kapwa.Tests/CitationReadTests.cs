@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using Kapwa.Core;
 using Kapwa.Core.Batches;
 using Kapwa.Core.Evidence;
@@ -7,6 +9,8 @@ using Kapwa.Core.Services;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+
+using ModelContextProtocol.Client;
 
 using Xunit;
 
@@ -95,5 +99,58 @@ public class CitationReadTests(PostgresFixture postgres)
         Assert.NotNull(view);
         Assert.Equal(written!.Id, view.Id);
         Assert.Equal(written.Source.Untrusted.Title, view.Source.Untrusted.Title);
+    }
+
+    [Fact]
+    public async Task An_entry_read_carries_each_cited_fact_and_relationship_in_full_and_how_many_entries_cite_it()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        LoadedEntry baptism = await TestEntries.LoadBaptismAsync(client, ct);
+        LoadedEntry marriage = await TestEntries.LoadMarriageAsync(client, ct);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+
+        JsonElement baptismRead = await WebTestClient.GetOkAsync(web, $"/api/citations/{baptism.CitationId}", ct);
+        JsonElement[] cites = baptismRead.GetProperty("cites").EnumerateArray().ToArray();
+
+        JsonElement baptismFact = cites.Single(c => c.GetProperty("conclusionType").GetString() == "baptism");
+        JsonElement fact = baptismFact.GetProperty("fact");
+        Assert.Equal("catorce de Octubre de mil novecientos diez y siete", fact.GetProperty("untrusted").GetProperty("dateAsWritten").GetString());
+        Assert.Equal("1917-10-14", fact.GetProperty("date").GetProperty("normalized").GetString());
+        Assert.StartsWith("esta Iglesia de mi cargo", fact.GetProperty("untrusted").GetProperty("placeAsWritten").GetString());
+        Assert.Equal(JsonValueKind.Null, fact.GetProperty("place").ValueKind);
+        JsonElement participant = Assert.Single(fact.GetProperty("participants").EnumerateArray());
+        Assert.Equal("child", participant.GetProperty("role").GetString());
+        Assert.Equal(baptism.Persons["child"], participant.GetProperty("personId").GetGuid());
+        Assert.Equal(1, baptismFact.GetProperty("citedByCount").GetInt32());
+
+        JsonElement residence = cites.Single(c =>
+            c.GetProperty("conclusionType").GetString() == "residence"
+            && c.GetProperty("fact").GetProperty("participants")[0].GetProperty("personId").GetGuid() == baptism.Persons["father"]);
+        JsonElement place = residence.GetProperty("fact").GetProperty("place");
+        Assert.Equal("Jandig", place.GetProperty("untrusted").GetProperty("name").GetString());
+        Assert.NotEqual(Guid.Empty, place.GetProperty("id").GetGuid());
+
+        static JsonElement ParentLink(JsonElement[] all, Guid from, Guid to) => all.Single(c =>
+            c.GetProperty("targetType").GetString() == "relationship"
+            && c.GetProperty("persons")[0].GetProperty("personId").GetGuid() == from
+            && c.GetProperty("persons")[1].GetProperty("personId").GetGuid() == to);
+
+        JsonElement grandfatherToFather = ParentLink(cites, baptism.Persons["paternalGrandfather"], baptism.Persons["father"]);
+        Assert.Equal("birth", grandfatherToFather.GetProperty("relationship").GetProperty("relationshipType").GetString());
+        Assert.Equal("proven", grandfatherToFather.GetProperty("relationship").GetProperty("status").GetString());
+        Assert.Equal(2, grandfatherToFather.GetProperty("citedByCount").GetInt32());
+        Assert.Equal(1, ParentLink(cites, baptism.Persons["father"], baptism.Persons["child"]).GetProperty("citedByCount").GetInt32());
+
+        JsonElement marriageRead = await WebTestClient.GetOkAsync(web, $"/api/citations/{marriage.CitationId}", ct);
+        JsonElement[] birthCites = marriageRead.GetProperty("cites").EnumerateArray()
+            .Where(c => c.GetProperty("conclusionType").GetString() == "birth"
+                && c.GetProperty("fact").GetProperty("participants")[0].GetProperty("personId").GetGuid() == marriage.Persons["groom"])
+            .ToArray();
+        Assert.Equal(2, birthCites.Length);
+        Assert.All(birthCites, c => Assert.Equal(1, c.GetProperty("citedByCount").GetInt32()));
     }
 }

@@ -106,7 +106,7 @@ public class EditBatchTests(PostgresFixture postgres)
         await BatchAssert.RejectedAsync(
             executor,
             actor,
-            [new DeleteRecordOperation(null, "citation", new RecordRef(personId, null))],
+            [new DeleteRecordOperation(null, "source", new RecordRef(personId, null))],
             "invalid_value",
             ct);
 

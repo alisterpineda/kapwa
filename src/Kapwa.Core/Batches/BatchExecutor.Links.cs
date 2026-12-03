@@ -51,6 +51,8 @@ public partial class BatchExecutor
         [EntryNameRecordType] = (e, r, s, ct) => e.DeleteAsync<EntryName>(r, s, EntryNameRecordType, EntryNameValues, null, ct),
         [CitationLinkRecordType] = (e, r, s, ct) => e.DeleteAsync<CitationLink>(r, s, CitationLinkRecordType, CitationLinkValues, null, ct),
         [ExternalIdRecordType] = (e, r, s, ct) => e.DeleteAsync<ExternalId>(r, s, ExternalIdRecordType, ExternalIdValues, null, ct),
+        [CitationRecordType] = (e, r, s, ct) => e.DeleteAsync<Citation>(r, s, CitationRecordType, CitationValues, e.CitationInUseAsync, ct),
+        [MediaRecordType] = (e, r, s, ct) => e.DeleteAsync<MediaItem>(r, s, MediaRecordType, MediaValues, null, ct),
     };
 
     private static readonly string[] DeletableRecordTypes = [.. Deleters.Keys];
@@ -183,6 +185,28 @@ public partial class BatchExecutor
 
     private Task<bool> RelationshipInUseAsync(Relationship relationship) =>
         db.CitationLinks.AnyAsync(l => l.RelationshipId == relationship.Id);
+
+    // The live rows that hang off a citation, by record type. A citation is in use while any is left, so deleting an entry deletes each of them first.
+    internal static readonly IReadOnlyList<(string RecordType, Func<KapwaDbContext, Guid, IQueryable<Guid>> Ids)> CitationDependents =
+    [
+        (CitationLinkRecordType, (db, citationId) => db.CitationLinks.Where(l => l.CitationId == citationId).Select(l => l.Id)),
+        (EntryNameRecordType, (db, citationId) => db.EntryNames.Where(e => e.CitationId == citationId).Select(e => e.Id)),
+        (MediaRecordType, (db, citationId) => db.Media.Where(m => m.CitationId == citationId).Select(m => m.Id)),
+        (ExternalIdRecordType, (db, citationId) => db.ExternalIds.Where(e => e.RecordType == CitationRecordType && e.RecordId == citationId).Select(e => e.Id)),
+    ];
+
+    private async Task<bool> CitationInUseAsync(Citation citation)
+    {
+        foreach ((_, Func<KapwaDbContext, Guid, IQueryable<Guid>> ids) in CitationDependents)
+        {
+            if (await ids(db, citation.Id).AnyAsync())
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private async Task<bool> FactInUseAsync(Fact fact) =>
         await db.FactParticipants.AnyAsync(p => p.FactId == fact.Id)

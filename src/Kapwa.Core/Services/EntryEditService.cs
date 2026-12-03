@@ -23,14 +23,31 @@ public class EntryEditService(BatchExecutor executor, ConclusionService conclusi
     public async Task<CreatedCitation> CreateCitationAsync(Actor actor, NewHandCitation entry, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
-        if (entry is null || entry.Citation is null || (entry.SourceId is null) == (entry.Source is null))
+        if (entry is null)
         {
             throw new BatchRejectedException("invalid_value", "Give either an existing source or a new source, with the citation, not both and not neither.");
         }
 
         List<BatchOperation> operations = [];
+        await AddCitationOperationsAsync(db, entry.SourceId, entry.Source, entry.Citation, operations, ct);
+
+        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+        (Guid citationId, Guid sourceId) = await CreatedCitationAsync(db, batch, ct);
+        return new CreatedCitation(citationId, sourceId);
+    }
+
+    // Adds the operations that make an entry's citation under the ref CitationRef, with its record ID when it has one: under the
+    // existing source, or under a new one, whose repository is the stored one of that name or a new one.
+    internal static async Task<RecordRef> AddCitationOperationsAsync(
+        KapwaDbContext db, Guid? sourceId, NewSource? newSource, NewCitation citation, List<BatchOperation> operations, CancellationToken ct)
+    {
+        if (citation is null || (sourceId is null) == (newSource is null))
+        {
+            throw new BatchRejectedException("invalid_value", "Give either an existing source or a new source, with the citation, not both and not neither.");
+        }
+
         RecordRef source;
-        if (entry.Source is { } newSource)
+        if (newSource is not null)
         {
             RecordRef? repository = null;
             if (newSource.RepositoryName is { } repositoryName)
@@ -52,23 +69,28 @@ public class EntryEditService(BatchExecutor executor, ConclusionService conclusi
         }
         else
         {
-            source = new RecordRef(entry.SourceId, null);
+            source = new RecordRef(sourceId, null);
         }
 
-        NewCitation citation = entry.Citation;
         operations.Add(new CreateCitationOperation(
             CitationRef, source, citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber,
             citation.Film, citation.ImageNumber, citation.Url, citation.AccessDate,
             citation.ExternalId is not null, citation.Notes));
+        RecordRef reference = new(null, CitationRef);
         if (citation.ExternalId is { } externalId)
         {
-            operations.Add(new CreateExternalIdOperation(null, BatchExecutor.CitationRecordType, new RecordRef(null, CitationRef), externalId.System, externalId.Value));
+            operations.Add(new CreateExternalIdOperation(null, BatchExecutor.CitationRecordType, reference, externalId.System, externalId.Value));
         }
 
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+        return reference;
+    }
+
+    // The entry and the source a batch holding the operations of AddCitationOperationsAsync made or used.
+    internal static async Task<(Guid CitationId, Guid SourceId)> CreatedCitationAsync(KapwaDbContext db, BatchResult batch, CancellationToken ct)
+    {
         Guid citationId = batch.Results.First(r => r.Ref == CitationRef).RecordId;
         Guid sourceId = await db.Citations.AsNoTracking().Where(c => c.Id == citationId).Select(c => c.SourceId).SingleAsync(ct);
-        return new CreatedCitation(citationId, sourceId);
+        return (citationId, sourceId);
     }
 
     public async Task UpdateCitationAsync(Actor actor, Guid citationId, NewCitation citation, CancellationToken ct)
@@ -105,7 +127,7 @@ public class EntryEditService(BatchExecutor executor, ConclusionService conclusi
         await RequireCitationAsync(citationId, ct);
         List<BatchOperation> operations = [];
         RecordRef? personRef = await PersonOperationsAsync(person, operations, ct);
-        int position = (await db.EntryNames.IgnoreQueryFilters().Where(e => e.CitationId == citationId).Select(e => (int?)e.Position).MaxAsync(ct)) + 1 ?? 0;
+        int position = await EvidenceService.NextNamePositionAsync(db, citationId, ct);
         operations.Add(new CreateEntryNameOperation(EntryNameRef, new RecordRef(citationId, null), position, nameAsWritten, description, personRef));
 
         BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
@@ -137,7 +159,7 @@ public class EntryEditService(BatchExecutor executor, ConclusionService conclusi
             fact = new RecordRef(cited.FactId, null);
         }
 
-        int position = await NextLinkPositionAsync(citationId, fact: true, ct);
+        int position = await EvidenceService.NextLinkPositionAsync(db, citationId, fact: true, ct);
         operations.Add(new CreateCitationLinkOperation(LinkRef, new RecordRef(citationId, null), position, fact, null, cited.Quote, cited.Note, created));
         BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
         return new AddedCitedConclusion(
@@ -177,7 +199,7 @@ public class EntryEditService(BatchExecutor executor, ConclusionService conclusi
                 cited.Status ?? Vocabulary.DefaultRelationshipStatus(cited.Kind)));
         }
 
-        int position = await NextLinkPositionAsync(citationId, fact: false, ct);
+        int position = await EvidenceService.NextLinkPositionAsync(db, citationId, fact: false, ct);
         operations.Add(new CreateCitationLinkOperation(LinkRef, new RecordRef(citationId, null), position, null, relationship, cited.Quote, cited.Note, created));
         BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
         return new AddedCitedConclusion(
@@ -222,14 +244,6 @@ public class EntryEditService(BatchExecutor executor, ConclusionService conclusi
         {
             throw new BatchRejectedException("record_not_found", "The entry does not exist.");
         }
-    }
-
-    // One above the highest position any link of the group has on the entry, deleted links included; fact links and relationship links are numbered apart.
-    private async Task<int> NextLinkPositionAsync(Guid citationId, bool fact, CancellationToken ct)
-    {
-        IQueryable<CitationLink> links = db.CitationLinks.IgnoreQueryFilters().Where(l => l.CitationId == citationId);
-        links = fact ? links.Where(l => l.FactId != null) : links.Where(l => l.RelationshipId != null);
-        return (await links.Select(l => (int?)l.Position).MaxAsync(ct)) + 1 ?? 0;
     }
 
     // Adds the operations that make a new person, when the choice is one, and returns the reference to the person;

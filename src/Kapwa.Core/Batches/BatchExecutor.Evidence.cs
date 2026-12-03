@@ -18,7 +18,7 @@ public partial class BatchExecutor
     private const string PlaceRecordType = "place";
     internal const string NamePartRecordType = "name_part";
     internal const string ExternalIdRecordType = "external_id";
-    private const string MediaRecordType = "media";
+    internal const string MediaRecordType = "media";
 
     // The record type each entity is audited and referenced as.
     private static readonly Dictionary<Type, string> RecordTypes = new()
@@ -229,6 +229,9 @@ public partial class BatchExecutor
             accessDate = citation.AccessDate,
             notes = citation.Notes,
         };
+
+    private static object MediaValues(MediaItem media) =>
+        new { citationId = media.CitationId, contentType = media.ContentType, byteSize = media.ByteSize, sha256 = media.Sha256 };
 
     private static object EntryNameValues(EntryName entryName) =>
         new { citationId = entryName.CitationId, position = entryName.Position, nameAsWritten = entryName.NameAsWritten, description = entryName.Description, personId = entryName.PersonId };

@@ -136,6 +136,21 @@ export interface CitedConclusionView {
   targetDeleted: boolean;
   persons: RelatedPersonView[];
   untrusted: { quote: string | null; note: string | null; sourceTitle: string | null };
+  fact?: CitedFactView | null;
+  relationship?: CitedRelationshipView | null;
+  citedByCount?: number;
+}
+
+export interface CitedFactView {
+  untrusted: { value: string | null; dateAsWritten: string | null; placeAsWritten: string | null };
+  participants: { personId: string; role: string; untrusted: { roleAsWritten: string | null; nameAsWritten: string | null } }[];
+  date: DateView | null;
+  place: PlaceView | null;
+}
+
+export interface CitedRelationshipView {
+  relationshipType: string;
+  status: string | null;
 }
 
 export interface MediaView {

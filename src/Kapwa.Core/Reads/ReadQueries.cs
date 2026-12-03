@@ -28,6 +28,18 @@ internal static class ReadQueries
             ? new DateView(date, sortDate, row.SortDateEnd, qualifier, row.Calendar)
             : null;
 
+    // What a fact says: its text, its participants with their first names, its date and its place when the place is readable.
+    public static CitedFactView ViewFact(
+        Fact fact, IEnumerable<FactParticipant> participants, Dictionary<Guid, string?> firstNames, Dictionary<Guid, Place> places) =>
+        new(
+            new UntrustedFactText(fact.Value, fact.DateAsWritten, fact.PlaceAsWritten),
+            participants
+                .Where(p => p.FactId == fact.Id)
+                .Select(p => new FactParticipantView(p.PersonId, p.Role, new UntrustedParticipantText(p.RoleAsWritten, firstNames.GetValueOrDefault(p.PersonId))))
+                .ToList(),
+            ViewDate(fact),
+            fact.PlaceId is { } placeId && places.TryGetValue(placeId, out Place? place) ? ViewPlace(place) : null);
+
     public static PlaceView ViewPlace(Place place) => new(place.Id, place.ParentPlaceId, new UntrustedPlaceName(place.Name));
 
     // The places above one, from the given parent up to the root; the visited set stops at a cycle, which should never be stored.

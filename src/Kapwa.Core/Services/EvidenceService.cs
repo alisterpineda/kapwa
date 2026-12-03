@@ -975,11 +975,23 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     }
 
     // Whether two relationships of one kind join the same two people: in the same direction, or for a couple in either.
-    private static bool SamePair<T>(string kind, T from, T to, T otherFrom, T otherTo)
+    internal static bool SamePair<T>(string kind, T from, T to, T otherFrom, T otherTo)
     {
         EqualityComparer<T> equal = EqualityComparer<T>.Default;
         return (equal.Equals(from, otherFrom) && equal.Equals(to, otherTo))
             || (kind == Vocabulary.Couple && equal.Equals(from, otherTo) && equal.Equals(to, otherFrom));
+    }
+
+    // The position of the next name added to an entry: one above the highest any name of it has, deleted names included.
+    internal static async Task<int> NextNamePositionAsync(KapwaDbContext db, Guid citationId, CancellationToken ct) =>
+        (await db.EntryNames.IgnoreQueryFilters().Where(e => e.CitationId == citationId).Select(e => (int?)e.Position).MaxAsync(ct)) + 1 ?? 0;
+
+    // One above the highest position any link of the group has on the entry, deleted links included; fact links and relationship links are numbered apart.
+    internal static async Task<int> NextLinkPositionAsync(KapwaDbContext db, Guid citationId, bool fact, CancellationToken ct)
+    {
+        IQueryable<CitationLink> links = db.CitationLinks.IgnoreQueryFilters().Where(l => l.CitationId == citationId);
+        links = fact ? links.Where(l => l.FactId != null) : links.Where(l => l.RelationshipId != null);
+        return (await links.Select(l => (int?)l.Position).MaxAsync(ct)) + 1 ?? 0;
     }
 
     // The live relationship of the kind between the two people: a couple in either direction; the lowest order, then the earliest ID.

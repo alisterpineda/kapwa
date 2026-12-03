@@ -85,25 +85,12 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
             .ToDictionaryAsync(p => p.Id, ct);
 
         List<FactView> factViews = facts
-            .Select(f => new FactView(
-                f.Id,
-                f.Type,
-                Vocabulary.FactKindOf(f.Type),
-                new UntrustedFactText(f.Value, f.DateAsWritten, f.PlaceAsWritten),
-                participants
-                    .Where(p => p.FactId == f.Id)
-                    .Select(p => new FactParticipantView(
-                        p.PersonId,
-                        p.Role,
-                        new UntrustedParticipantText(p.RoleAsWritten, firstNames.GetValueOrDefault(p.PersonId))))
-                    .ToList(),
-                ReadQueries.ViewDate(f),
-                f.PlaceId is { } placeId && places.TryGetValue(placeId, out Place? place)
-                    ? ReadQueries.ViewPlace(place)
-                    : null,
-                f.Order,
-                IsUnsourced(f.Id),
-                CitationsOf(f.Id)))
+            .Select(f =>
+            {
+                CitedFactView said = ReadQueries.ViewFact(f, participants, firstNames, places);
+                return new FactView(
+                    f.Id, f.Type, Vocabulary.FactKindOf(f.Type), said.Untrusted, said.Participants, said.Date, said.Place, f.Order, IsUnsourced(f.Id), CitationsOf(f.Id));
+            })
             .ToList();
 
         List<RelationshipView> relationshipViews = relationships

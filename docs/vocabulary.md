@@ -157,6 +157,7 @@ These are working words, not stored terms. The documents use each in one sense o
 | The tree | Everything an instance holds: its people, places, sources and entries. An instance holds one tree. It is a plain word, not a record: it has no ID and no name. |
 | To load an entry | To make the calls that put one entry into the tree. This is a verb only: there is no "a load". Loading one entry usually takes several batches: one for each person or place created first, then one for the bundle. Nothing stored ties those batches together. |
 | Loader | Whoever loads an entry, a person or an agent. |
+| Edited by hand | A row whose latest change was made in the browser. Loading its entry again skips it. |
 
 ## Loading rules
 

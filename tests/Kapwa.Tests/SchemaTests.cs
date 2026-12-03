@@ -435,6 +435,21 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task The_audit_table_is_indexed_by_record()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        TestDb testDb = new(database.ConnectionString);
+        List<string> definitions = await testDb.QueryStringsAsync(
+            "SELECT indexdef FROM pg_indexes WHERE tablename = 'AuditEntries'",
+            ct);
+        Assert.Contains(
+            definitions,
+            d => d.IndexOf("\"RecordType\"", StringComparison.Ordinal) is int t and >= 0
+                && d.IndexOf("\"RecordId\"", StringComparison.Ordinal) > t);
+    }
+
+    [Fact]
     public async Task Schema_holds_exactly_the_expected_tables()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

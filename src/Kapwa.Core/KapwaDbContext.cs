@@ -63,6 +63,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             audit.Property(a => a.ClientName).HasMaxLength(AccessToken.ClientNameMaxLength);
             audit.Property(a => a.OperationType).HasConversion<string>();
             audit.HasIndex(a => a.BatchId);
+            audit.HasIndex(a => new { a.RecordType, a.RecordId });
         });
 
         modelBuilder.Entity<IdempotencyRecord>(record =>

@@ -70,7 +70,7 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 26. **Query filters:** one named query filter, for soft delete, which may be bypassed where a read needs deleted rows. A test fails if any record table lacks it.
 27. **External IDs:** one table (record type, record ID, system, value), unique on system and value among non-deleted rows.
 28. Removed in revision 6. It was source templates with validated fields. A source and a citation each have one free-text notes box instead (decisions 2 and 3).
-29. **Soft delete everywhere.** An admin-only purge, run from the command line, hard-deletes a record and its media and blanks its audit values.
+29. **Soft delete everywhere.** An admin-only purge, run from the command line, hard-deletes a record and its media and blanks its audit values. The browser reaches soft delete for a person, a person's name, a fact, a relationship, a citation link and an entry name.
 30. **Row versions:** every record has a version number that increments on each write.
 31. **Users:** the user table exists from Phase 0 using the key type ASP.NET Core Identity will use, so audit rows need no remapping when sign-in arrives.
 
@@ -94,7 +94,7 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 41. **Tools:** task-shaped, over the one service layer the REST API also uses. Who am I; add or update a source bundle (source, citation, its names, and the facts and relationships it states, each cited); get a person with their evidence; create a conclusion; link an entry's names to persons (an unlinked name is linked, a name already linked to that person is skipped, and one linked to someone else is refused); search; find-or-create by external ID; walk ancestors or descendants; general batch write.
 42. **Untrusted text:** free text taken from records is returned in clearly marked fields, since it can contain instructions aimed at the agent.
 43. **Read path:** every read goes through one projection function. It is a pass-through in V1.0 and becomes the redaction layer in V1.1.
-44. **Loading an entry again:** a source bundle upserts against the citation's natural key, matching names, facts and relationships by position in the bundle. Profile data matches on FamilySearch IDs. Loading again updates the rows its entry created, and in a row it only cites it fills what is blank and changes nothing else. Skipping rows the user has edited since is built with editing in Phase 3.
+44. **Loading an entry again:** a source bundle upserts against the citation's natural key, matching names, facts and relationships by position in the bundle. Profile data matches on FamilySearch IDs. Loading again updates the rows its entry created, and in a row it only cites it fills what is blank and changes nothing else. Loading again skips every row whose latest change was made in the browser, does not bring back a row removed there, and lists what it skipped.
 
 ### Tokens and sign-in
 
@@ -250,6 +250,8 @@ Phase 4a until revision 7. It moved ahead of the loading tools because errors ar
 - Place editing.
 
 Done when: you can enter a new record entry by hand from an image, list and link its names, write its facts, and add, edit and soft-delete a person.
+
+Built on 2026-12-03.
 
 Estimated in revision 5, for an evidence view with promote. Not re-estimated.
 

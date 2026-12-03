@@ -111,6 +111,8 @@ namespace Kapwa.Core.Migrations
 
                     b.HasIndex("BatchId");
 
+                    b.HasIndex("RecordType", "RecordId");
+
                     b.ToTable("AuditEntries");
                 });
 

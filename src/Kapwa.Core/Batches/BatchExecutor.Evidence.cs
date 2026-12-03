@@ -10,7 +10,7 @@ namespace Kapwa.Core.Batches;
 
 public partial class BatchExecutor
 {
-    private const string SourceRecordType = "source";
+    internal const string SourceRecordType = "source";
     internal const string CitationRecordType = "citation";
     internal const string EntryNameRecordType = "entry_name";
     internal const string CitationLinkRecordType = "citation_link";

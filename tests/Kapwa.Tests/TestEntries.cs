@@ -12,7 +12,8 @@ public sealed record LoadedEntry(
     Guid CitationId,
     IReadOnlyDictionary<string, Guid> Names,
     IReadOnlyDictionary<string, Guid> Persons,
-    Guid? BundleBatchId);
+    Guid? BundleBatchId,
+    JsonObject? Request = null);
 
 public static class TestEntries
 {
@@ -28,21 +29,27 @@ public static class TestEntries
 
     private static JsonElement[] Items(JsonElement array) => array.EnumerateArray().ToArray();
 
-    private static Guid? BatchId(JsonElement result) =>
+    internal static Guid? BatchId(JsonElement result) =>
         result.TryGetProperty("batchId", out JsonElement batch) && batch.ValueKind == JsonValueKind.String ? batch.GetGuid() : null;
 
     public static async Task<JsonObject> ReadBaptismFixtureAsync(CancellationToken ct) =>
         JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "maribojoc-1917-entry-461.json"), ct))!.AsObject();
 
-    public static async Task<LoadedEntry> LoadBaptismAsync(McpClient client, CancellationToken ct)
+    // The baptism entry as add_source_bundle takes it: its places made and its priest linked when he is in the tree.
+    public static async Task<JsonObject> PrepareBaptismAsync(McpClient client, CancellationToken ct)
     {
         JsonObject entry = await ReadBaptismFixtureAsync(ct);
         Dictionary<string, Guid> places = await EnsurePlacesAsync(client, ct);
         ReplacePlaces(entry, places);
         await LinkPriestAsync(client, entry, ct);
+        return entry;
+    }
 
+    public static async Task<LoadedEntry> LoadBaptismAsync(McpClient client, CancellationToken ct)
+    {
+        JsonObject entry = await PrepareBaptismAsync(client, ct);
         JsonElement bundle = await McpTestClient.CallOkAsync(client, "add_source_bundle", entry.ToJsonString(), ct);
-        return Loaded(bundle);
+        return Loaded(bundle, entry);
     }
 
     // The priest signs both entries and has no FamilySearch ID, so an agent searches for him by name and passes his ID when exactly one person is found.
@@ -80,14 +87,14 @@ public static class TestEntries
         }
     }
 
-    private static LoadedEntry Loaded(JsonElement bundle)
+    private static LoadedEntry Loaded(JsonElement bundle, JsonObject request)
     {
         Dictionary<string, Guid> names = Items(bundle.GetProperty("names"))
             .ToDictionary(n => n.GetProperty("ref").GetString()!, n => n.GetProperty("id").GetGuid());
         Dictionary<string, Guid> persons = Items(bundle.GetProperty("names"))
             .Where(n => n.TryGetProperty("personId", out JsonElement p) && p.ValueKind == JsonValueKind.String)
             .ToDictionary(n => n.GetProperty("ref").GetString()!, n => n.GetProperty("personId").GetGuid());
-        return new LoadedEntry(bundle, bundle.GetProperty("citationId").GetGuid(), names, persons, BatchId(bundle));
+        return new LoadedEntry(bundle, bundle.GetProperty("citationId").GetGuid(), names, persons, BatchId(bundle), request);
     }
 
     // Finds or creates the chain Philippines, Bohol, Maribojoc, Jandig and returns each place's ID by name.
@@ -157,6 +164,6 @@ public static class TestEntries
             }
         }
 
-        return Loaded(await McpTestClient.CallOkAsync(client, "add_source_bundle", entry.ToJsonString(), ct));
+        return Loaded(await McpTestClient.CallOkAsync(client, "add_source_bundle", entry.ToJsonString(), ct), entry);
     }
 }

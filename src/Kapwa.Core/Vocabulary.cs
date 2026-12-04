@@ -124,5 +124,5 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> ExternalIdSystems { get; } = ["familysearch"];
 
-    public static IReadOnlyList<string> SearchKinds { get; } = ["person", "place", "source"];
+    public static IReadOnlyList<string> SearchKinds { get; } = ["person", "place", "source", "repository"];
 }

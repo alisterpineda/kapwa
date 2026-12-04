@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-// The lists the browser starts from: the citations, persons, places and sources of the tree, newest first.
+// The lists the browser starts from: the citations, persons, places, sources and repositories of the tree, newest first.
 public class BrowseService(KapwaDbContext db, IReadProjection projection)
 {
     // The names shown with each citation, in the order the citation writes them.
@@ -125,6 +125,17 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
             from s in db.Sources.AsNoTracking()
             orderby s.CreatedAt descending, s.Id descending
             select new SearchHit(s.Id, null, null, null, new UntrustedSearchHit(s.Title, null, null)),
+            limit,
+            ct);
+
+    // The repositories added last.
+    public Task<SearchResult> RecentRepositoriesAsync(Actor actor, int limit, CancellationToken ct) =>
+        RecentAsync(
+            actor,
+            "repository",
+            from r in db.Repositories.AsNoTracking()
+            orderby r.CreatedAt descending, r.Id descending
+            select new SearchHit(r.Id, null, null, null, new UntrustedSearchHit(r.Name, null, null)),
             limit,
             ct);
 

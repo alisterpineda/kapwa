@@ -18,6 +18,7 @@ public static class SearchEndpoints
         app.MapGet("/api/persons", RecentPersonsAsync).RequireWebSession();
         app.MapGet("/api/places", RecentPlacesAsync).RequireWebSession();
         app.MapGet("/api/sources", RecentSourcesAsync).RequireWebSession();
+        app.MapGet("/api/repositories", RecentRepositoriesAsync).RequireWebSession();
         return app;
     }
 
@@ -36,6 +37,10 @@ public static class SearchEndpoints
     // The sources added last.
     private static Task<IResult> RecentSourcesAsync(ClaimsPrincipal user, BrowseService browse, int? limit, CancellationToken ct) =>
         ReadAsync(() => browse.RecentSourcesAsync(ActorClaims.ToWebActor(user), limit ?? DefaultLimit, ct));
+
+    // The repositories added last.
+    private static Task<IResult> RecentRepositoriesAsync(ClaimsPrincipal user, BrowseService browse, int? limit, CancellationToken ct) =>
+        ReadAsync(() => browse.RecentRepositoriesAsync(ActorClaims.ToWebActor(user), limit ?? DefaultLimit, ct));
 
     private static Task<IResult> SearchAsync(ClaimsPrincipal user, SearchService search, string? q, string? kind, int? limit, CancellationToken ct) =>
         ReadAsync(() => search.SearchAsync(ActorClaims.ToWebActor(user), kind ?? "person", q ?? "", limit ?? DefaultLimit, ct));

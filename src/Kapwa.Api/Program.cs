@@ -122,6 +122,7 @@ app.MapPersons();
 app.MapConclusions();
 app.MapCitations();
 app.MapPlaces();
+app.MapRepositories();
 app.MapSearch();
 app.MapMedia();
 

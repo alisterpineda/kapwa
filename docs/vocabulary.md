@@ -144,6 +144,7 @@ The lists are defined in code in `Vocabulary` (`src/Kapwa.Core/Vocabulary.cs`), 
 | `person` | Search for persons by name. |
 | `place` | Search for places by name. |
 | `source` | Search for sources by title. |
+| `repository` | Search for repositories by name. |
 
 ## Words for loading
 

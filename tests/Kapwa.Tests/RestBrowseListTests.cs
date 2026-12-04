@@ -109,6 +109,42 @@ public class RestBrowseListTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task The_repositories_added_last_are_listed_newest_first_and_found_by_name()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+
+        Task<Guid> CreateAsync(string name) => WebTestClient.CreateAsync(web, "/api/repositories", new { name }, ct);
+
+        Guid archivoA = await CreateAsync("Archivo A");
+        Guid biblioteca = await CreateAsync("Biblioteca");
+        Guid archivoC = await CreateAsync("Archivo C");
+
+        JsonElement all = await WebTestClient.GetOkAsync(web, "/api/repositories", ct);
+        Assert.Equal("repository", all.GetProperty("kind").GetString());
+        Assert.Equal([archivoC, biblioteca, archivoA], Ids(all));
+        Assert.Equal("Archivo C", all.GetProperty("results")[0].GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.False(all.GetProperty("truncated").GetBoolean());
+
+        JsonElement limited = await WebTestClient.GetOkAsync(web, "/api/repositories?limit=2", ct);
+        Assert.Equal([archivoC, biblioteca], Ids(limited));
+        Assert.True(limited.GetProperty("truncated").GetBoolean());
+
+        JsonElement found = await WebTestClient.GetOkAsync(web, "/api/search?kind=repository&q=archivo", ct);
+        Assert.Equal("repository", found.GetProperty("kind").GetString());
+        Assert.Equal([archivoA, archivoC], Ids(found));
+        Assert.Equal(
+            ["Archivo A", "Archivo C"],
+            found.GetProperty("results").EnumerateArray().Select(r => r.GetProperty("untrusted").GetProperty("nameAsWritten").GetString()!).ToArray());
+
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/repositories", ct)).StatusCode);
+    }
+
+    [Fact]
     public async Task The_source_list_gives_the_sources_added_last()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

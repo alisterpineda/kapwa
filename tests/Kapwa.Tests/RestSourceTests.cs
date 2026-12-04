@@ -85,7 +85,7 @@ public class RestSourceTests(PostgresFixture postgres)
 
         (Guid citationId, Guid sourceId) = await SaveCitationAsync(
             web,
-            new { title = "Maribojoc. Baptisms 1900", holdings = new[] { new { repositoryName = "FamilySearch", note = "film 1" } } },
+            new { title = "Maribojoc. Baptisms 1900", holdings = new[] { new { repositoryName = "FamilySearch", note = (string?)"film 1" } } },
             Locator("h-1"),
             ct);
 
@@ -196,6 +196,87 @@ public class RestSourceTests(PostgresFixture postgres)
         }
 
         HttpResponseMessage missing = await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/sources/{Guid.NewGuid()}", new { title = "Nothing" }, ct);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_source_is_created_on_its_own_with_its_holdings()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Guid id = await WebTestClient.CreateAsync(
+            web,
+            "/api/sources",
+            new
+            {
+                title = "Maribojoc. Marriages 1914",
+                notes = "Bound register",
+                holdings = new[] { new { repositoryName = "FamilySearch", note = (string?)"film 1" }, new { repositoryName = "Maribojoc parish", note = (string?)null } },
+            },
+            ct);
+
+        JsonElement page = await WebTestClient.GetOkAsync(web, $"/api/sources/{id}", ct);
+        Assert.Equal("Maribojoc. Marriages 1914", page.GetProperty("untrusted").GetProperty("title").GetString());
+        Assert.Equal("Bound register", page.GetProperty("untrusted").GetProperty("notes").GetString());
+        Assert.Equal(
+            ["FamilySearch", "Maribojoc parish"],
+            page.GetProperty("holdings").EnumerateArray().Select(h => h.GetProperty("untrusted").GetProperty("repositoryName").GetString()!).ToArray());
+        Assert.Equal("film 1", page.GetProperty("holdings")[0].GetProperty("untrusted").GetProperty("note").GetString());
+        Assert.Empty(page.GetProperty("citations").EnumerateArray());
+
+        TestDb db = new(connectionString);
+        long before = await db.CountAsync("""SELECT count(*) FROM "Sources" """, ct);
+        HttpResponseMessage blank = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/sources", new { title = "  " }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, blank.StatusCode);
+        Assert.Equal(before, await db.CountAsync("""SELECT count(*) FROM "Sources" """, ct));
+    }
+
+    [Fact]
+    public async Task Saving_a_source_makes_its_holdings_match_the_list_and_leaves_them_alone_without_one()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Guid id = await WebTestClient.CreateAsync(
+            web,
+            "/api/sources",
+            new { title = "Loon. Baptisms", holdings = new[] { new { repositoryName = "A", note = (string?)"original" }, new { repositoryName = "B", note = (string?)null } } },
+            ct);
+        JsonElement before = await WebTestClient.GetOkAsync(web, $"/api/sources/{id}", ct);
+        Guid holdingA = before.GetProperty("holdings")[0].GetProperty("id").GetGuid();
+
+        HttpResponseMessage saved = await WebTestClient.SendJsonAsync(
+            web,
+            HttpMethod.Put,
+            $"/api/sources/{id}",
+            new { title = "Loon. Baptisms 1900", notes = "Bound", holdings = new[] { new { repositoryName = "A", note = (string?)"film 1" }, new { repositoryName = "C", note = (string?)null } } },
+            ct);
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        JsonElement after = await WebTestClient.GetOkAsync(web, $"/api/sources/{id}", ct);
+        Assert.Equal("Loon. Baptisms 1900", after.GetProperty("untrusted").GetProperty("title").GetString());
+        JsonElement[] holdings = after.GetProperty("holdings").EnumerateArray().ToArray();
+        Assert.Equal(["A", "C"], holdings.Select(h => h.GetProperty("untrusted").GetProperty("repositoryName").GetString()!).ToArray());
+        Assert.Equal("film 1", holdings[0].GetProperty("untrusted").GetProperty("note").GetString());
+        Assert.Equal(holdingA, holdings[0].GetProperty("id").GetGuid());
+        TestDb db = new(connectionString);
+        Assert.Equal(1, await db.CountAsync("""SELECT count(*) FROM "Repositories" WHERE "Name" = 'B' AND "DeletedAt" IS NULL""", ct));
+
+        HttpResponseMessage titleOnly = await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/sources/{id}", new { title = "Loon. Baptisms 1901", notes = "Bound again" }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, titleOnly.StatusCode);
+        JsonElement last = await WebTestClient.GetOkAsync(web, $"/api/sources/{id}", ct);
+        Assert.Equal("Loon. Baptisms 1901", last.GetProperty("untrusted").GetProperty("title").GetString());
+        Assert.Equal(
+            holdings.Select(h => h.GetProperty("id").GetGuid()).ToArray(),
+            last.GetProperty("holdings").EnumerateArray().Select(h => h.GetProperty("id").GetGuid()).ToArray());
+
+        HttpResponseMessage missing = await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/sources/{Guid.NewGuid()}", new { title = "Nothing", holdings = Array.Empty<object>() }, ct);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
 }

@@ -1,0 +1,46 @@
+using Kapwa.Core.Batches;
+using Kapwa.Core.Evidence;
+
+using Microsoft.EntityFrameworkCore;
+
+namespace Kapwa.Core.Services;
+
+public class SourceService(BatchExecutor executor, KapwaDbContext db)
+{
+    private const string SourceRef = "source";
+
+    // Makes a source on its own, with no citation, and returns its ID.
+    public async Task<Guid> CreateAsync(Actor actor, NewSource source, CancellationToken ct)
+    {
+        BatchExecutor.RequireWrite(actor);
+        RequireBody(source);
+        List<BatchOperation> operations = [new CreateSourceOperation(SourceRef, source.Title, source.Notes)];
+        await HoldingOperations.AddAsync(db, new RecordRef(null, SourceRef), source.Holdings, false, operations, ct);
+        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+        return batch.Results.First(r => r.Ref == SourceRef).RecordId;
+    }
+
+    // Saves the source's title and notes, and, when the source gives holdings, makes its holdings match them.
+    public async Task UpdateAsync(Actor actor, Guid sourceId, NewSource source, CancellationToken ct)
+    {
+        BatchExecutor.RequireWrite(actor);
+        RequireBody(source);
+        if (!await db.Sources.AsNoTracking().AnyAsync(s => s.Id == sourceId, ct))
+        {
+            throw new BatchRejectedException("record_not_found", "The source does not exist.");
+        }
+
+        RecordRef reference = new(sourceId, null);
+        List<BatchOperation> operations = [new UpdateSourceOperation(null, reference, source.Title, source.Notes)];
+        await HoldingOperations.AddAsync(db, reference, source.Holdings, true, operations, ct);
+        await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+    }
+
+    private static void RequireBody(NewSource? source)
+    {
+        if (source is null)
+        {
+            throw new BatchRejectedException("invalid_value", "Give the source.");
+        }
+    }
+}

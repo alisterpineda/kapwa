@@ -19,6 +19,7 @@ public static class CitationEndpoints
         app.MapPut("/api/citations/{citationId:guid}", UpdateAsync).RequireWebWrite();
         app.MapDelete("/api/citations/{citationId:guid}", DeleteAsync).RequireWebWrite();
         app.MapGet("/api/sources/{sourceId:guid}", GetSourceAsync).RequireWebSession();
+        app.MapPost("/api/sources", CreateSourceAsync).RequireWebWrite();
         app.MapPut("/api/sources/{sourceId:guid}", UpdateSourceAsync).RequireWebWrite();
         app.MapPost("/api/citations/{citationId:guid}/names", AddNameAsync).RequireWebWrite();
         app.MapPost("/api/citations/{citationId:guid}/facts", AddFactAsync).RequireWebWrite();
@@ -35,8 +36,6 @@ public static class CitationEndpoints
         : PersonChoice(PersonId, Person);
 
     public sealed record NameDetails(string NameAsWritten, string? Description = null);
-
-    public sealed record SourceDetails(string Title, string? Notes);
 
     private static async Task<IResult> GetAsync(ClaimsPrincipal user, CitationService citations, Guid citationId, CancellationToken ct)
     {
@@ -72,10 +71,13 @@ public static class CitationEndpoints
             return Results.NoContent();
         });
 
-    private static Task<IResult> UpdateSourceAsync(ClaimsPrincipal user, CitationEditService edits, Guid sourceId, SourceDetails details, CancellationToken ct) =>
+    private static Task<IResult> CreateSourceAsync(ClaimsPrincipal user, SourceService sources, NewSource source, CancellationToken ct) =>
+        RestResults.WriteAsync(async () => Results.Ok(new { id = await sources.CreateAsync(ActorClaims.ToWebActor(user), source, ct) }));
+
+    private static Task<IResult> UpdateSourceAsync(ClaimsPrincipal user, SourceService sources, Guid sourceId, NewSource source, CancellationToken ct) =>
         RestResults.WriteAsync(async () =>
         {
-            await edits.UpdateSourceAsync(ActorClaims.ToWebActor(user), sourceId, details.Title, details.Notes, ct);
+            await sources.UpdateAsync(ActorClaims.ToWebActor(user), sourceId, source, ct);
             return Results.NoContent();
         });
 

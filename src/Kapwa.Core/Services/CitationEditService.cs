@@ -62,21 +62,6 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
         return (citationId, sourceId);
     }
 
-    public async Task UpdateSourceAsync(Actor actor, Guid sourceId, string title, string? notes, CancellationToken ct)
-    {
-        BatchExecutor.RequireWrite(actor);
-        if (!await db.Sources.AsNoTracking().AnyAsync(s => s.Id == sourceId, ct))
-        {
-            throw new BatchRejectedException("record_not_found", "The source does not exist.");
-        }
-
-        await executor.ExecuteAsync(actor, new BatchRequest([new UpdateSourceOperation(
-            null,
-            new RecordRef(sourceId, null),
-            title,
-            notes)], null), ct);
-    }
-
     public async Task<AddedCitationName> AddNameAsync(Actor actor, Guid citationId, string nameAsWritten, string? description, PersonChoice? person, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);

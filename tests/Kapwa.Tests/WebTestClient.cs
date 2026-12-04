@@ -38,6 +38,14 @@ public static class WebTestClient
         return await response.Content.ReadFromJsonAsync<JsonElement>(ct);
     }
 
+    // Posts a new record and gives the ID the answer carries.
+    public static async Task<Guid> CreateAsync(HttpClient web, string url, object body, CancellationToken ct)
+    {
+        HttpResponseMessage response = await SendJsonAsync(web, HttpMethod.Post, url, body, ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+    }
+
     // Sends a write as the page does: the antiforgery token that /api/auth/me issues goes back in the header.
     public static Task<HttpResponseMessage> SendJsonAsync(HttpClient web, HttpMethod method, string url, object? body, CancellationToken ct) =>
         SendAsync(web, method, url, body is null ? null : JsonContent.Create(body), withToken: true, ct);

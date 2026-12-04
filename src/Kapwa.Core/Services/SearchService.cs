@@ -24,6 +24,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection)
         {
             "person" => await FindPersonsAsync(normalized, take, ct),
             "place" => await FindPlacesAsync(normalized, take, ct),
+            "repository" => await FindRepositoriesAsync(normalized, take, ct),
             _ => await FindSourcesAsync(normalized, take, ct),
         };
 
@@ -78,27 +79,35 @@ public class SearchService(KapwaDbContext db, IReadProjection projection)
         }).ToList();
     }
 
-    private async Task<List<SearchHit>> FindPlacesAsync(string normalized, int take, CancellationToken ct)
+    private Task<List<SearchHit>> FindPlacesAsync(string normalized, int take, CancellationToken ct) =>
+        FindByNameAsync(db.Places.Select(p => new NamedRow { Id = p.Id, ParentPlaceId = p.ParentPlaceId, Name = p.Name, SearchText = p.SearchText }), normalized, take, ct);
+
+    private Task<List<SearchHit>> FindRepositoriesAsync(string normalized, int take, CancellationToken ct) =>
+        FindByNameAsync(db.Repositories.Select(r => new NamedRow { Id = r.Id, Name = r.Name, SearchText = r.SearchText }), normalized, take, ct);
+
+    private Task<List<SearchHit>> FindSourcesAsync(string normalized, int take, CancellationToken ct) =>
+        FindByNameAsync(db.Sources.Select(s => new NamedRow { Id = s.Id, Name = s.Title, SearchText = s.SearchText }), normalized, take, ct);
+
+    // The one rule for the kinds found by a single name: the normalised name contains the query, ordered by that name.
+    private static async Task<List<SearchHit>> FindByNameAsync(IQueryable<NamedRow> records, string normalized, int take, CancellationToken ct)
     {
-        var rows = await db.Places.AsNoTracking()
-            .Where(p => p.SearchText.Contains(normalized))
-            .OrderBy(p => p.SearchText)
-            .ThenBy(p => p.Id)
-            .Select(p => new { p.Id, p.ParentPlaceId, p.Name })
+        List<NamedRow> rows = await records.AsNoTracking()
+            .Where(r => r.SearchText.Contains(normalized))
+            .OrderBy(r => r.SearchText)
+            .ThenBy(r => r.Id)
             .Take(take)
             .ToListAsync(ct);
         return rows.Select(r => new SearchHit(r.Id, null, null, r.ParentPlaceId, new UntrustedSearchHit(r.Name))).ToList();
     }
 
-    private async Task<List<SearchHit>> FindSourcesAsync(string normalized, int take, CancellationToken ct)
+    private sealed class NamedRow
     {
-        var rows = await db.Sources.AsNoTracking()
-            .Where(s => s.SearchText.Contains(normalized))
-            .OrderBy(s => s.SearchText)
-            .ThenBy(s => s.Id)
-            .Select(s => new { s.Id, s.Title })
-            .Take(take)
-            .ToListAsync(ct);
-        return rows.Select(r => new SearchHit(r.Id, null, null, null, new UntrustedSearchHit(r.Title))).ToList();
+        public Guid Id { get; init; }
+
+        public Guid? ParentPlaceId { get; init; }
+
+        public required string Name { get; init; }
+
+        public required string SearchText { get; init; }
     }
 }

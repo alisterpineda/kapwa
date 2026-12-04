@@ -11,7 +11,7 @@ namespace Kapwa.Core.Services;
 
 public class LinkService(KapwaDbContext db, BatchExecutor executor)
 {
-    public async Task<LinkEntryNamesResult> LinkEntryNamesAsync(Actor actor, IReadOnlyList<NewEntryNameLink> links, string? idempotencyKey, CancellationToken ct)
+    public async Task<LinkCitationNamesResult> LinkCitationNamesAsync(Actor actor, IReadOnlyList<NewCitationNameLink> links, string? idempotencyKey, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
 
@@ -26,7 +26,7 @@ public class LinkService(KapwaDbContext db, BatchExecutor executor)
         }
 
         string fingerprint = JsonSerializer.Serialize(new { links });
-        LinkEntryNamesResult Result(Guid? batchId) => new(batchId, links.Select(l => l.EntryNameId).ToList());
+        LinkCitationNamesResult Result(Guid? batchId) => new(batchId, links.Select(l => l.CitationNameId).ToList());
         if (await executor.FindReplayAsync(actor, idempotencyKey, fingerprint, ct) is { } stored)
         {
             return Result(stored.BatchId);
@@ -34,22 +34,22 @@ public class LinkService(KapwaDbContext db, BatchExecutor executor)
 
         // A link to the person the name is already linked to is skipped, whether the link stood before this call
         // or is an earlier entry of it; a link to another person is refused.
-        List<Guid> ids = links.Select(l => l.EntryNameId).Distinct().ToList();
-        Dictionary<Guid, Guid?> standing = await db.EntryNames
+        List<Guid> ids = links.Select(l => l.CitationNameId).Distinct().ToList();
+        Dictionary<Guid, Guid?> standing = await db.CitationNames
             .Where(n => ids.Contains(n.Id))
             .ToDictionaryAsync(n => n.Id, n => n.PersonId, ct);
         Dictionary<Guid, Guid> requested = [];
         List<BatchOperation> operations = [];
-        foreach (NewEntryNameLink link in links)
+        foreach (NewCitationNameLink link in links)
         {
-            if (requested.TryGetValue(link.EntryNameId, out Guid earlier))
+            if (requested.TryGetValue(link.CitationNameId, out Guid earlier))
             {
                 if (earlier != link.PersonId)
                 {
                     throw new BatchRejectedException("already_linked", "The call links one entry name to two different persons.");
                 }
             }
-            else if (standing.TryGetValue(link.EntryNameId, out Guid? existing) && existing is not null)
+            else if (standing.TryGetValue(link.CitationNameId, out Guid? existing) && existing is not null)
             {
                 if (existing != link.PersonId)
                 {
@@ -58,8 +58,8 @@ public class LinkService(KapwaDbContext db, BatchExecutor executor)
             }
             else
             {
-                requested[link.EntryNameId] = link.PersonId;
-                operations.Add(new LinkEntryNameOperation(null, new RecordRef(link.EntryNameId, null), new RecordRef(link.PersonId, null)));
+                requested[link.CitationNameId] = link.PersonId;
+                operations.Add(new LinkCitationNameOperation(null, new RecordRef(link.CitationNameId, null), new RecordRef(link.PersonId, null)));
             }
         }
 

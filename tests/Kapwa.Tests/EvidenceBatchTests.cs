@@ -3,6 +3,8 @@ using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
 
+using System.Text.Json;
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -12,6 +14,23 @@ namespace Kapwa.Tests;
 
 public class EvidenceBatchTests(PostgresFixture postgres)
 {
+    [Fact]
+    public void A_batch_names_its_operations_on_a_name_after_the_citation_name()
+    {
+        RecordRef name = new(Guid.NewGuid(), null);
+        BatchOperation[] operations =
+        [
+            new CreateCitationNameOperation(null, new RecordRef(Guid.NewGuid(), null), 0, "Ana", null),
+            new UpdateCitationNameOperation(null, name, "Ana", null),
+            new LinkCitationNameOperation(null, name, new RecordRef(Guid.NewGuid(), null)),
+            new UnlinkCitationNameOperation(null, name),
+        ];
+
+        string[] types = [.. operations.Select(o => JsonDocument.Parse(JsonSerializer.Serialize<BatchOperation>(o)).RootElement.GetProperty("type").GetString()!)];
+
+        Assert.Equal(["citation_name.create", "citation_name.update", "citation_name.link", "citation_name.unlink"], types);
+    }
+
     [Fact]
     public async Task Entry_names_are_written_updated_and_linked_as_versioned_audited_rows()
     {
@@ -30,35 +49,35 @@ public class EvidenceBatchTests(PostgresFixture postgres)
                     new CreateSourceOperation("s", $"Register {id}"),
                     new CreateCitationOperation("c", new RecordRef(null, "s"), null, null, null, "1", "F", "1", null, null),
                     new CreatePersonOperation("p", "male", "unknown"),
-                    new CreateEntryNameOperation("n0", new RecordRef(null, "c"), 0, "Pedro", "the groom", null),
-                    new CreateEntryNameOperation("n1", new RecordRef(null, "c"), 1, "Ana", null, new RecordRef(null, "p")),
+                    new CreateCitationNameOperation("n0", new RecordRef(null, "c"), 0, "Pedro", "the groom", null),
+                    new CreateCitationNameOperation("n1", new RecordRef(null, "c"), 1, "Ana", null, new RecordRef(null, "p")),
                 ]),
             ct);
 
         Guid personId = first.Results[2].RecordId;
         Guid unlinked = first.Results[3].RecordId;
         Guid linked = first.Results[4].RecordId;
-        Assert.Equal(["entry_name", "entry_name"], first.Results.Skip(3).Select(r => r.RecordType));
+        Assert.Equal(["citation_name", "citation_name"], first.Results.Skip(3).Select(r => r.RecordType));
 
         BatchResult second = await executor.ExecuteAsync(
             actor,
             new BatchRequest(
                 [
-                    new UpdateEntryNameOperation(null, new RecordRef(unlinked, null), "Pedro Cruz", "the groom, a widower"),
-                    new LinkEntryNameOperation(null, new RecordRef(unlinked, null), new RecordRef(personId, null)),
+                    new UpdateCitationNameOperation(null, new RecordRef(unlinked, null), "Pedro Cruz", "the groom, a widower"),
+                    new LinkCitationNameOperation(null, new RecordRef(unlinked, null), new RecordRef(personId, null)),
                 ]),
             ct);
         Assert.Equal([2, 3], second.Results.Select(r => r.Version));
 
         await using (KapwaDbContext read = database.CreateDbContext())
         {
-            List<EntryName> names = await read.EntryNames.OrderBy(n => n.Position).ToListAsync(ct);
+            List<CitationName> names = await read.CitationNames.OrderBy(n => n.Position).ToListAsync(ct);
             Assert.Equal(
                 [("Pedro Cruz", "the groom, a widower", personId, 3), ("Ana", null, personId, 1)],
                 names.Select(n => (n.NameAsWritten, n.Description, n.PersonId, n.Version)));
             Assert.Equal(first.Results[1].RecordId, names[0].CitationId);
 
-            List<AuditEntry> created = await read.AuditEntries.Where(a => a.BatchId == first.BatchId && a.RecordType == "entry_name").ToListAsync(ct);
+            List<AuditEntry> created = await read.AuditEntries.Where(a => a.BatchId == first.BatchId && a.RecordType == "citation_name").ToListAsync(ct);
             Assert.Equal(2, created.Count);
             Assert.All(created, a => Assert.Equal(AuditOperationType.Create, a.OperationType));
 
@@ -73,25 +92,25 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         await BatchAssert.RejectedAsync(
             executor,
             actor,
-            [new LinkEntryNameOperation(null, new RecordRef(unlinked, null), new RecordRef(personId, null))],
+            [new LinkCitationNameOperation(null, new RecordRef(unlinked, null), new RecordRef(personId, null))],
             "already_linked",
             ct);
         await BatchAssert.RejectedAsync(
             executor,
             actor,
-            [new LinkEntryNameOperation(null, new RecordRef(linked, null), new RecordRef(personId, null))],
+            [new LinkCitationNameOperation(null, new RecordRef(linked, null), new RecordRef(personId, null))],
             "already_linked",
             ct);
         await BatchAssert.RejectedAsync(
             executor,
             actor,
-            [new CreateEntryNameOperation(null, new RecordRef(first.Results[1].RecordId, null), -1, null, null, null)],
+            [new CreateCitationNameOperation(null, new RecordRef(first.Results[1].RecordId, null), -1, null, null, null)],
             "invalid_value",
             ct);
         await BatchAssert.RejectedAsync(
             executor,
             actor,
-            [new UpdateEntryNameOperation(null, new RecordRef(linked, null), new string('x', 513), null)],
+            [new UpdateCitationNameOperation(null, new RecordRef(linked, null), new string('x', 513), null)],
             "invalid_text",
             ct);
     }
@@ -113,8 +132,8 @@ public class EvidenceBatchTests(PostgresFixture postgres)
                 [
                     new CreateSourceOperation("s", $"Register {id}"),
                     new CreateCitationOperation("c", new RecordRef(null, "s"), null, null, null, "1", "F", "1", null, null),
-                    new CreateEntryNameOperation("n0", new RecordRef(null, "c"), 0, "José  ALAGÓN", null, null),
-                    new CreateEntryNameOperation("n1", new RecordRef(null, "c"), 1, null, "the godmother", null),
+                    new CreateCitationNameOperation("n0", new RecordRef(null, "c"), 0, "José  ALAGÓN", null, null),
+                    new CreateCitationNameOperation("n1", new RecordRef(null, "c"), 1, null, "the godmother", null),
                 ]),
             ct);
         Guid written = created.Results[2].RecordId;
@@ -123,7 +142,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         async Task<(string?, string)> ReadAsync(Guid entryName)
         {
             await using KapwaDbContext read = database.CreateDbContext();
-            EntryName row = await read.EntryNames.SingleAsync(n => n.Id == entryName, ct);
+            CitationName row = await read.CitationNames.SingleAsync(n => n.Id == entryName, ct);
             return (row.NameAsWritten, row.SearchText);
         }
 
@@ -132,7 +151,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
 
         await executor.ExecuteAsync(
             actor,
-            new BatchRequest([new UpdateEntryNameOperation(null, new RecordRef(written, null), "Josefa", null)]),
+            new BatchRequest([new UpdateCitationNameOperation(null, new RecordRef(written, null), "Josefa", null)]),
             ct);
         Assert.Equal(("Josefa", "josefa"), await ReadAsync(written));
     }
@@ -156,12 +175,12 @@ public class EvidenceBatchTests(PostgresFixture postgres)
                 [
                     new CreateSourceOperation("s", $"Register {id}"),
                     new CreateCitationOperation("c", new RecordRef(null, "s"), null, null, null, "1", "F", "1", null, null),
-                    new CreateEntryNameOperation("n0", new RecordRef(null, "c"), 0, name, null, null),
+                    new CreateCitationNameOperation("n0", new RecordRef(null, "c"), 0, name, null, null),
                 ]),
             ct);
 
         await using KapwaDbContext read = database.CreateDbContext();
-        EntryName row = await read.EntryNames.SingleAsync(n => n.Id == created.Results[2].RecordId, ct);
+        CitationName row = await read.CitationNames.SingleAsync(n => n.Id == created.Results[2].RecordId, ct);
         Assert.Equal(name, row.NameAsWritten);
         Assert.True(row.SearchText.Length > TextLimits.Short);
     }

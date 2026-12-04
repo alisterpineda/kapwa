@@ -117,21 +117,21 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
             .Select(e => new ExternalIdView(e.System, new UntrustedExternalId(e.Value)))
             .ToListAsync(ct);
 
-        List<EntryName> entryNames = await db.EntryNames.AsNoTracking()
+        List<CitationName> entryNames = await db.CitationNames.AsNoTracking()
             .Where(n => n.PersonId == personId)
             .ToListAsync(ct);
         Dictionary<Guid, (Citation Citation, Source Source)> naming = await ReadQueries.CitationsWithSourcesAsync(
             db, entryNames.Select(n => n.CitationId).Distinct().ToArray(), ct);
-        List<NamedInEntryView> entries = entryNames
+        List<NamedInCitationView> namedIn = entryNames
             .Where(n => naming.ContainsKey(n.CitationId))
             .Select(n => (Name: n, naming[n.CitationId].Citation, naming[n.CitationId].Source))
             .OrderBy(x => x.Source.Title, StringComparer.Ordinal)
             .ThenBy(x => x.Citation.Id)
             .ThenBy(x => x.Name.Position)
             .ThenBy(x => x.Name.Id)
-            .Select(x => new NamedInEntryView(x.Name.Id, x.Citation.Id, x.Source.Id, new UntrustedEntryName(x.Name.NameAsWritten, x.Name.Description, x.Source.Title)))
+            .Select(x => new NamedInCitationView(x.Name.Id, x.Citation.Id, x.Source.Id, new UntrustedCitationName(x.Name.NameAsWritten, x.Name.Description, x.Source.Title)))
             .ToList();
 
-        return projection.Project(actor, new PersonView(person.Id, person.Sex, person.LivingStatus, person.Version, names, factViews, relationshipViews, externalIds, entries));
+        return projection.Project(actor, new PersonView(person.Id, person.Sex, person.LivingStatus, person.Version, names, factViews, relationshipViews, externalIds, namedIn));
     }
 }

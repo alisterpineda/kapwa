@@ -38,7 +38,7 @@ public class CitationService(KapwaDbContext db, IReadProjection projection)
             .Select(e => new ExternalIdView(e.System, new UntrustedExternalId(e.Value)))
             .ToListAsync(ct);
 
-        List<EntryName> entryNames = await db.EntryNames.AsNoTracking()
+        List<CitationName> entryNames = await db.CitationNames.AsNoTracking()
             .Where(n => n.CitationId == citationId)
             .OrderBy(n => n.Position)
             .ThenBy(n => n.Id)
@@ -77,11 +77,11 @@ public class CitationService(KapwaDbContext db, IReadProjection projection)
         Dictionary<Guid, string> entryPersonSexes = await ReadQueries.SexesAsync(db, namedPersonIds, ct);
         RelatedPersonView EntryPerson(Guid personId) => new(personId, entryPersonSexes.GetValueOrDefault(personId), new UntrustedName(entryPersonNames.GetValueOrDefault(personId)));
 
-        List<EntryNameView> nameViews = entryNames
-            .Select(n => new EntryNameView(
+        List<CitationNameView> nameViews = entryNames
+            .Select(n => new CitationNameView(
                 n.Id,
                 n.Position,
-                new UntrustedEntryNameText(n.NameAsWritten, n.Description),
+                new UntrustedCitationNameText(n.NameAsWritten, n.Description),
                 n.PersonId is { } linkedId ? EntryPerson(linkedId) : null))
             .ToList();
 

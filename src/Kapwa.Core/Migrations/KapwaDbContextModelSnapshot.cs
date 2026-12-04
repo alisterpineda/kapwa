@@ -233,7 +233,7 @@ namespace Kapwa.Core.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Kapwa.Core.Model.EntryName", b =>
+            modelBuilder.Entity("Kapwa.Core.Model.CitationName", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
@@ -277,7 +277,7 @@ namespace Kapwa.Core.Migrations
 
                     b.HasIndex("PersonId");
 
-                    b.ToTable("EntryNames");
+                    b.ToTable("CitationNames");
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.ExternalId", b =>
@@ -983,7 +983,7 @@ namespace Kapwa.Core.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
-            modelBuilder.Entity("Kapwa.Core.Model.EntryName", b =>
+            modelBuilder.Entity("Kapwa.Core.Model.CitationName", b =>
                 {
                     b.HasOne("Kapwa.Core.Model.Citation", null)
                         .WithMany()

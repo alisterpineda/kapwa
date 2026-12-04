@@ -25,7 +25,7 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
         {
             entries = entries.Where(e =>
                 e.SourceSearchText.Contains(normalized)
-                || db.EntryNames.Any(n => n.CitationId == e.Citation.Id && n.SearchText.Contains(normalized)));
+                || db.CitationNames.Any(n => n.CitationId == e.Citation.Id && n.SearchText.Contains(normalized)));
         }
 
         // A UUIDv7 sorts by when it was made, which breaks ties between entries created in the same instant.
@@ -39,7 +39,7 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
 
         Guid[] citationIds = rows.Select(r => r.Citation.Id).ToArray();
         ILookup<Guid, string> namesByCitation = await NamesByCitationAsync(
-            db.EntryNames.Where(n => citationIds.Contains(n.CitationId)), ct);
+            db.CitationNames.Where(n => citationIds.Contains(n.CitationId)), ct);
 
         List<EntryListItem> items = rows.Select(r => EntryRow(r.Citation, r.SourceTitle, namesByCitation)).ToList();
         return projection.Project(actor, new EntryListResult(items, truncated));
@@ -63,7 +63,7 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
 
         // Filtered by the source, not by a list of entry IDs, since a source's entries have no cap.
         ILookup<Guid, string> namesByCitation = await NamesByCitationAsync(
-            db.EntryNames.Where(n => db.Citations.Any(c => c.Id == n.CitationId && c.SourceId == sourceId)), ct);
+            db.CitationNames.Where(n => db.Citations.Any(c => c.Id == n.CitationId && c.SourceId == sourceId)), ct);
 
         List<EntryListItem> entries = citations.Select(c => EntryRow(c, source.Title, namesByCitation)).ToList();
         return projection.Project(
@@ -72,7 +72,7 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
     }
 
     // The names the given entry names write, by entry, in the order each entry writes them.
-    private static async Task<ILookup<Guid, string>> NamesByCitationAsync(IQueryable<EntryName> entryNames, CancellationToken ct)
+    private static async Task<ILookup<Guid, string>> NamesByCitationAsync(IQueryable<CitationName> entryNames, CancellationToken ct)
     {
         var names = await entryNames.AsNoTracking()
             .Where(n => n.NameAsWritten != null)

@@ -62,7 +62,7 @@ public class RestEntryDeleteTests(PostgresFixture postgres)
         JsonElement baptismFact = Assert.Single(Facts(child, "baptism"));
         Assert.True(baptismFact.GetProperty("unsourced").GetBoolean());
         JsonElement antonio = await WebTestClient.GetOkAsync(web, $"/api/persons/{baptism.Persons["father"]}", ct);
-        Assert.DoesNotContain(baptism.CitationId, antonio.GetProperty("entries").EnumerateArray().Select(e => e.GetProperty("citationId").GetGuid()));
+        Assert.DoesNotContain(baptism.CitationId, antonio.GetProperty("namedIn").EnumerateArray().Select(e => e.GetProperty("citationId").GetGuid()));
 
         // Only how many entries cite a shared parent line changes; everything else the marriage reads is as before.
         Assert.Equal(
@@ -71,7 +71,7 @@ public class RestEntryDeleteTests(PostgresFixture postgres)
 
         using IServiceScope scope = factory.Services.CreateScope();
         KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
-        List<EntryName> names = await db.EntryNames.IgnoreQueryFilters().Where(n => n.CitationId == baptism.CitationId).ToListAsync(ct);
+        List<CitationName> names = await db.CitationNames.IgnoreQueryFilters().Where(n => n.CitationId == baptism.CitationId).ToListAsync(ct);
         List<CitationLink> links = await db.CitationLinks.IgnoreQueryFilters().Where(l => l.CitationId == baptism.CitationId).ToListAsync(ct);
         List<MediaItem> media = await db.Media.IgnoreQueryFilters().Where(m => m.CitationId == baptism.CitationId).ToListAsync(ct);
         Assert.NotEmpty(names);

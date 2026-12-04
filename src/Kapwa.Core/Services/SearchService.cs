@@ -35,7 +35,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection)
     {
         IQueryable<Guid> matchedByName = db.PersonNames.Where(n => n.SearchText.Contains(normalized)).Select(n => n.PersonId);
         var matchingEntryNames =
-            from en in db.EntryNames
+            from en in db.CitationNames
             join c in db.Citations on en.CitationId equals c.Id
             join s in db.Sources on c.SourceId equals s.Id
             where en.PersonId != null && en.SearchText.Contains(normalized)

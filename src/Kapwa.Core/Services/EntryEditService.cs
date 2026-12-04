@@ -13,7 +13,7 @@ public class EntryEditService(BatchExecutor executor, ConclusionService conclusi
     private const string RepositoryRef = "repository";
     private const string SourceRef = "source";
     private const string CitationRef = "citation";
-    private const string EntryNameRef = "entryName";
+    private const string CitationNameRef = "citationName";
     private const string PersonRef = "person";
     private const string PersonNameRef = "personName";
     private const string FactRef = "fact";
@@ -121,17 +121,17 @@ public class EntryEditService(BatchExecutor executor, ConclusionService conclusi
             notes)], null), ct);
     }
 
-    public async Task<AddedEntryName> AddNameAsync(Actor actor, Guid citationId, string nameAsWritten, string? description, PersonChoice? person, CancellationToken ct)
+    public async Task<AddedCitationName> AddNameAsync(Actor actor, Guid citationId, string nameAsWritten, string? description, PersonChoice? person, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
         await RequireCitationAsync(citationId, ct);
         List<BatchOperation> operations = [];
         RecordRef? personRef = await PersonOperationsAsync(person, operations, ct);
         int position = await EvidenceService.NextNamePositionAsync(db, citationId, ct);
-        operations.Add(new CreateEntryNameOperation(EntryNameRef, new RecordRef(citationId, null), position, nameAsWritten, description, personRef));
+        operations.Add(new CreateCitationNameOperation(CitationNameRef, new RecordRef(citationId, null), position, nameAsWritten, description, personRef));
 
         BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
-        return new AddedEntryName(batch.Results.First(r => r.Ref == EntryNameRef).RecordId, PersonIdOf(batch, person));
+        return new AddedCitationName(batch.Results.First(r => r.Ref == CitationNameRef).RecordId, PersonIdOf(batch, person));
     }
 
     public async Task<AddedCitedConclusion> AddFactAsync(Actor actor, Guid citationId, NewCitedFact cited, CancellationToken ct)
@@ -208,34 +208,34 @@ public class EntryEditService(BatchExecutor executor, ConclusionService conclusi
             created);
     }
 
-    public async Task UpdateNameAsync(Actor actor, Guid entryNameId, string nameAsWritten, string? description, CancellationToken ct)
+    public async Task UpdateNameAsync(Actor actor, Guid citationNameId, string nameAsWritten, string? description, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
-        await executor.ExecuteAsync(actor, new BatchRequest([new UpdateEntryNameOperation(null, new RecordRef(entryNameId, null), nameAsWritten, description)], null), ct);
+        await executor.ExecuteAsync(actor, new BatchRequest([new UpdateCitationNameOperation(null, new RecordRef(citationNameId, null), nameAsWritten, description)], null), ct);
     }
 
-    public async Task DeleteNameAsync(Actor actor, Guid entryNameId, CancellationToken ct)
+    public async Task DeleteNameAsync(Actor actor, Guid citationNameId, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
-        await executor.ExecuteAsync(actor, new BatchRequest([new DeleteRecordOperation(null, BatchExecutor.EntryNameRecordType, new RecordRef(entryNameId, null))], null), ct);
+        await executor.ExecuteAsync(actor, new BatchRequest([new DeleteRecordOperation(null, BatchExecutor.CitationNameRecordType, new RecordRef(citationNameId, null))], null), ct);
     }
 
-    public async Task<Guid> LinkNameAsync(Actor actor, Guid entryNameId, PersonChoice person, CancellationToken ct)
+    public async Task<Guid> LinkNameAsync(Actor actor, Guid citationNameId, PersonChoice person, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
         List<BatchOperation> operations = [];
         RecordRef personRef = await PersonOperationsAsync(person, operations, ct)
             ?? throw PersonChoiceRefused();
-        operations.Add(new LinkEntryNameOperation(null, new RecordRef(entryNameId, null), personRef));
+        operations.Add(new LinkCitationNameOperation(null, new RecordRef(citationNameId, null), personRef));
 
         BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
         return PersonIdOf(batch, person) ?? throw new InvalidOperationException("The link names no person.");
     }
 
-    public async Task UnlinkNameAsync(Actor actor, Guid entryNameId, CancellationToken ct)
+    public async Task UnlinkNameAsync(Actor actor, Guid citationNameId, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
-        await executor.ExecuteAsync(actor, new BatchRequest([new UnlinkEntryNameOperation(null, new RecordRef(entryNameId, null))], null), ct);
+        await executor.ExecuteAsync(actor, new BatchRequest([new UnlinkCitationNameOperation(null, new RecordRef(citationNameId, null))], null), ct);
     }
 
     private async Task RequireCitationAsync(Guid citationId, CancellationToken ct)
@@ -284,6 +284,6 @@ public class EntryEditService(BatchExecutor executor, ConclusionService conclusi
 
 public sealed record CreatedCitation(Guid Id, Guid SourceId);
 
-public sealed record AddedEntryName(Guid Id, Guid? PersonId);
+public sealed record AddedCitationName(Guid Id, Guid? PersonId);
 
 public sealed record AddedCitedConclusion(Guid TargetId, Guid CitationLinkId, bool Created);

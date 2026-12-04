@@ -9,7 +9,7 @@ export interface PersonView {
   facts: FactView[];
   relationships: RelationshipView[];
   externalIds: ExternalIdView[];
-  entries: NamedInEntryView[];
+  namedIn: NamedInEntryView[];
 }
 
 export interface ExternalIdView {
@@ -75,7 +75,7 @@ export interface CitationLinkView {
 }
 
 export interface NamedInEntryView {
-  entryNameId: string;
+  citationNameId: string;
   citationId: string;
   sourceId: string;
   untrusted: { nameAsWritten: string | null; description: string | null; sourceTitle: string | null };

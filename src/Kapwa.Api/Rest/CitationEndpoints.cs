@@ -21,10 +21,10 @@ public static class CitationEndpoints
         app.MapPost("/api/citations/{citationId:guid}/names", AddNameAsync).RequireWebWrite();
         app.MapPost("/api/citations/{citationId:guid}/facts", AddFactAsync).RequireWebWrite();
         app.MapPost("/api/citations/{citationId:guid}/relationships", AddRelationshipAsync).RequireWebWrite();
-        app.MapPut("/api/entry-names/{entryNameId:guid}", UpdateNameAsync).RequireWebWrite();
-        app.MapDelete("/api/entry-names/{entryNameId:guid}", DeleteNameAsync).RequireWebWrite();
-        app.MapPut("/api/entry-names/{entryNameId:guid}/person", LinkNameAsync).RequireWebWrite();
-        app.MapDelete("/api/entry-names/{entryNameId:guid}/person", UnlinkNameAsync).RequireWebWrite();
+        app.MapPut("/api/citation-names/{citationNameId:guid}", UpdateNameAsync).RequireWebWrite();
+        app.MapDelete("/api/citation-names/{citationNameId:guid}", DeleteNameAsync).RequireWebWrite();
+        app.MapPut("/api/citation-names/{citationNameId:guid}/person", LinkNameAsync).RequireWebWrite();
+        app.MapDelete("/api/citation-names/{citationNameId:guid}/person", UnlinkNameAsync).RequireWebWrite();
         return app;
     }
 
@@ -73,7 +73,7 @@ public static class CitationEndpoints
         RestResults.WriteAsync(async () =>
         {
             PersonChoice? person = name.PersonId is null && name.Person is null ? null : name;
-            AddedEntryName added = await edits.AddNameAsync(ActorClaims.ToWebActor(user), citationId, name.NameAsWritten, name.Description, person, ct);
+            AddedCitationName added = await edits.AddNameAsync(ActorClaims.ToWebActor(user), citationId, name.NameAsWritten, name.Description, person, ct);
             return Results.Ok(new { id = added.Id, personId = added.PersonId });
         });
 
@@ -91,31 +91,31 @@ public static class CitationEndpoints
             return Results.Ok(new { relationshipId = added.TargetId, citationLinkId = added.CitationLinkId, created = added.Created });
         });
 
-    private static Task<IResult> UpdateNameAsync(ClaimsPrincipal user, EntryEditService edits, Guid entryNameId, NameDetails name, CancellationToken ct) =>
+    private static Task<IResult> UpdateNameAsync(ClaimsPrincipal user, EntryEditService edits, Guid citationNameId, NameDetails name, CancellationToken ct) =>
         RestResults.WriteAsync(async () =>
         {
-            await edits.UpdateNameAsync(ActorClaims.ToWebActor(user), entryNameId, name.NameAsWritten, name.Description, ct);
+            await edits.UpdateNameAsync(ActorClaims.ToWebActor(user), citationNameId, name.NameAsWritten, name.Description, ct);
             return Results.NoContent();
         });
 
-    private static Task<IResult> DeleteNameAsync(ClaimsPrincipal user, EntryEditService edits, Guid entryNameId, CancellationToken ct) =>
+    private static Task<IResult> DeleteNameAsync(ClaimsPrincipal user, EntryEditService edits, Guid citationNameId, CancellationToken ct) =>
         RestResults.WriteAsync(async () =>
         {
-            await edits.DeleteNameAsync(ActorClaims.ToWebActor(user), entryNameId, ct);
+            await edits.DeleteNameAsync(ActorClaims.ToWebActor(user), citationNameId, ct);
             return Results.NoContent();
         });
 
-    private static Task<IResult> LinkNameAsync(ClaimsPrincipal user, EntryEditService edits, Guid entryNameId, PersonChoice person, CancellationToken ct) =>
+    private static Task<IResult> LinkNameAsync(ClaimsPrincipal user, EntryEditService edits, Guid citationNameId, PersonChoice person, CancellationToken ct) =>
         RestResults.WriteAsync(async () =>
         {
-            Guid personId = await edits.LinkNameAsync(ActorClaims.ToWebActor(user), entryNameId, person, ct);
+            Guid personId = await edits.LinkNameAsync(ActorClaims.ToWebActor(user), citationNameId, person, ct);
             return Results.Ok(new { personId });
         });
 
-    private static Task<IResult> UnlinkNameAsync(ClaimsPrincipal user, EntryEditService edits, Guid entryNameId, CancellationToken ct) =>
+    private static Task<IResult> UnlinkNameAsync(ClaimsPrincipal user, EntryEditService edits, Guid citationNameId, CancellationToken ct) =>
         RestResults.WriteAsync(async () =>
         {
-            await edits.UnlinkNameAsync(ActorClaims.ToWebActor(user), entryNameId, ct);
+            await edits.UnlinkNameAsync(ActorClaims.ToWebActor(user), citationNameId, ct);
             return Results.NoContent();
         });
 }

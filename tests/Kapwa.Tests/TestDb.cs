@@ -6,7 +6,7 @@ public sealed class TestDb(string connectionString)
 {
     private static readonly string[] RecordTables =
     [
-        "Sources", "Citations", "EntryNames", "CitationLinks", "Persons",
+        "Sources", "Citations", "CitationNames", "CitationLinks", "Persons",
         "PersonNames", "Facts", "FactParticipants", "Relationships",
         "Repositories", "Places", "NameParts", "ExternalIds", "Media",
     ];
@@ -41,6 +41,19 @@ public sealed class TestDb(string connectionString)
         }
 
         return (long)(await command.ExecuteScalarAsync(ct))!;
+    }
+
+    public async Task ExecuteAsync(string sql, CancellationToken ct, params (string Name, object Value)[] parameters)
+    {
+        await using NpgsqlConnection connection = new(connectionString);
+        await connection.OpenAsync(ct);
+        await using NpgsqlCommand command = new(sql, connection);
+        foreach ((string name, object value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value);
+        }
+
+        await command.ExecuteNonQueryAsync(ct);
     }
 
     public async Task<List<string>> QueryStringsAsync(string sql, CancellationToken ct)

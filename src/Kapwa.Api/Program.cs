@@ -131,8 +131,9 @@ app.MapMcp("/mcp").RequireAuthorization(p => p
     .RequireAuthenticatedUser());
 
 // A miss under /api is a client error, not a page of the app. GET and HEAD only: a catch-all for
-// every method would answer body-less POSTs meant for endpoints such as /api/setup.
-app.MapMethods("/api/{**rest}", [HttpMethods.Get, HttpMethods.Head], () => RestResults.NotFound("not_found", "No such endpoint."))
+// every method would answer body-less POSTs meant for endpoints such as /api/setup. PUT and DELETE
+// are included so a route that has been removed answers 404 and not 405.
+app.MapMethods("/api/{**rest}", [HttpMethods.Get, HttpMethods.Head, HttpMethods.Put, HttpMethods.Delete], () => RestResults.NotFound("not_found", "No such endpoint."))
     .AllowAnonymous()
     .ExcludeFromDescription();
 

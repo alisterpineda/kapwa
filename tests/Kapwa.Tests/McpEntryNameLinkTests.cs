@@ -20,8 +20,8 @@ public class McpEntryNameLinkTests(PostgresFixture postgres)
             }
             """;
 
-    private static string LinksJson(Guid entryNameId, Guid personId, string? key = null) =>
-        $$$"""{"links": [{"entryNameId": "{{{entryNameId}}}", "personId": "{{{personId}}}"}]{{{(key is null ? "" : $", \"idempotencyKey\": \"{key}\"")}}}}""";
+    private static string LinksJson(Guid citationNameId, Guid personId, string? key = null) =>
+        $$$"""{"links": [{"citationNameId": "{{{citationNameId}}}", "personId": "{{{personId}}}"}]{{{(key is null ? "" : $", \"idempotencyKey\": \"{key}\"")}}}}""";
 
     [Fact]
     public async Task Linking_an_entry_name_sets_its_person_once_and_refuses_another_person()
@@ -41,15 +41,15 @@ public class McpEntryNameLinkTests(PostgresFixture postgres)
         Guid first = bundle.GetProperty("names")[0].GetProperty("id").GetGuid();
         Guid second = bundle.GetProperty("names")[1].GetProperty("id").GetGuid();
 
-        CallToolResult forbidden = await McpTestClient.CallJsonAsync(reader, "link_entry_names", LinksJson(first, ana), ct);
+        CallToolResult forbidden = await McpTestClient.CallJsonAsync(reader, "link_citation_names", LinksJson(first, ana), ct);
         Assert.True(forbidden.IsError);
         Assert.StartsWith("forbidden_scope", McpTestClient.Text(forbidden));
 
-        CallToolResult linked = await McpTestClient.CallJsonAsync(client, "link_entry_names", LinksJson(first, ana, "link-1"), ct);
+        CallToolResult linked = await McpTestClient.CallJsonAsync(client, "link_citation_names", LinksJson(first, ana, "link-1"), ct);
         Assert.NotEqual(true, linked.IsError);
         JsonElement content = linked.StructuredContent!.Value;
         Guid batchId = content.GetProperty("batchId").GetGuid();
-        Assert.Equal([first], content.GetProperty("entryNameIds").EnumerateArray().Select(e => e.GetGuid()));
+        Assert.Equal([first], content.GetProperty("citationNameIds").EnumerateArray().Select(e => e.GetGuid()));
         Assert.Equal(1, await testDb.CountAsync(
             $"""SELECT count(*) FROM "AuditEntries" WHERE "BatchId" = '{batchId}' AND "OperationType" = '{AuditOperationType.Link}' AND "VersionAfter" = 2 AND "RecordId" = '{first}' """, ct));
 
@@ -58,26 +58,26 @@ public class McpEntryNameLinkTests(PostgresFixture postgres)
 
         long audit = await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" """, ct);
 
-        CallToolResult again = await McpTestClient.CallJsonAsync(client, "link_entry_names", LinksJson(first, ana), ct);
+        CallToolResult again = await McpTestClient.CallJsonAsync(client, "link_citation_names", LinksJson(first, ana), ct);
         Assert.NotEqual(true, again.IsError);
         Assert.False(again.StructuredContent!.Value.TryGetProperty("batchId", out JsonElement skipped) && skipped.ValueKind != JsonValueKind.Null);
         Assert.Equal(audit, await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" """, ct));
 
-        await McpTestClient.AssertRefusedAsync(client, "link_entry_names", LinksJson(first, rosa), "already_linked", ct);
+        await McpTestClient.AssertRefusedAsync(client, "link_citation_names", LinksJson(first, rosa), "already_linked", ct);
         await McpTestClient.AssertRefusedAsync(
             client,
-            "link_entry_names",
-            $$$"""{"links": [{"entryNameId": "{{{second}}}", "personId": "{{{ana}}}"}, {"entryNameId": "{{{second}}}", "personId": "{{{rosa}}}"}]}""",
+            "link_citation_names",
+            $$$"""{"links": [{"citationNameId": "{{{second}}}", "personId": "{{{ana}}}"}, {"citationNameId": "{{{second}}}", "personId": "{{{rosa}}}"}]}""",
             "already_linked",
             ct);
         Assert.Equal(audit, await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" """, ct));
 
-        CallToolResult replay = await McpTestClient.CallJsonAsync(client, "link_entry_names", LinksJson(first, ana, "link-1"), ct);
+        CallToolResult replay = await McpTestClient.CallJsonAsync(client, "link_citation_names", LinksJson(first, ana, "link-1"), ct);
         Assert.NotEqual(true, replay.IsError);
         Assert.Equal(content.GetRawText(), replay.StructuredContent!.Value.GetRawText());
         Assert.Equal(audit, await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" """, ct));
 
-        await McpTestClient.AssertRefusedAsync(client, "link_entry_names", LinksJson(second, rosa, "link-1"), "idempotency_conflict", ct);
+        await McpTestClient.AssertRefusedAsync(client, "link_citation_names", LinksJson(second, rosa, "link-1"), "idempotency_conflict", ct);
         Assert.Equal(audit, await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" """, ct));
     }
 }

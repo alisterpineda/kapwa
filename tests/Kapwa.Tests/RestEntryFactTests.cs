@@ -55,7 +55,7 @@ public class RestEntryFactTests(PostgresFixture postgres)
         foreach ((string name, Guid person) in new[] { ("Vicente", child), ("Antonio", father), ("Josefa", mother) })
         {
             Guid entryName = await OkIdAsync(await SendAsync(HttpMethod.Post, $"/api/citations/{citationId}/names", new { nameAsWritten = name }));
-            Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Put, $"/api/entry-names/{entryName}/person", new { personId = person })).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Put, $"/api/citation-names/{entryName}/person", new { personId = person })).StatusCode);
         }
 
         // The father already holds an unsourced birth and an unsourced parent relationship to the child.

@@ -13,7 +13,7 @@ namespace Kapwa.Tests;
 
 public class RestPersonTests(PostgresFixture postgres)
 {
-    private static readonly string[] Compared = ["id", "facts", "relationships", "entries"];
+    private static readonly string[] Compared = ["id", "facts", "relationships", "namedIn"];
 
     [Fact]
     public async Task The_person_endpoint_returns_what_get_person_returns_to_any_signed_in_user()
@@ -38,6 +38,9 @@ public class RestPersonTests(PostgresFixture postgres)
         {
             Assert.Equal(WithoutNulls(viaMcp.GetProperty(property)), WithoutNulls(body.GetProperty(property)));
         }
+
+        Assert.True(body.TryGetProperty("namedIn", out _));
+        Assert.False(body.TryGetProperty("entries", out _));
 
         JsonElement baptism = Assert.Single(body.GetProperty("facts").EnumerateArray(), f => f.GetProperty("type").GetString() == "baptism");
         Assert.False(baptism.GetProperty("unsourced").GetBoolean());

@@ -4,7 +4,11 @@ using Kapwa.Core.Services;
 
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
+
+using Npgsql;
 
 using Xunit;
 
@@ -94,25 +98,25 @@ public class SchemaTests(PostgresFixture postgres)
 
 
         TestDb testDb = new(database.ConnectionString);
-        EntryName name = new() { CitationId = first.Id, Position = 0, NameAsWritten = "Pedro", CreatedAt = now };
+        CitationName name = new() { CitationId = first.Id, Position = 0, NameAsWritten = "Pedro", CreatedAt = now };
         await using (KapwaDbContext db = database.CreateDbContext())
         {
-            db.EntryNames.Add(name);
+            db.CitationNames.Add(name);
             await db.SaveChangesAsync(ct);
         }
 
 
         await using (KapwaDbContext db = database.CreateDbContext())
         {
-            Assert.Equal([name.Id], await db.EntryNames.Select(n => n.Id).ToListAsync(ct));
-            (await db.EntryNames.SingleAsync(ct)).DeletedAt = now;
+            Assert.Equal([name.Id], await db.CitationNames.Select(n => n.Id).ToListAsync(ct));
+            (await db.CitationNames.SingleAsync(ct)).DeletedAt = now;
             await db.SaveChangesAsync(ct);
         }
 
         await using (KapwaDbContext db = database.CreateDbContext())
         {
-            Assert.Empty(await db.EntryNames.ToListAsync(ct));
-            Assert.Equal([name.Id], await db.EntryNames.IgnoreQueryFilters([QueryFilterNames.SoftDelete]).Select(n => n.Id).ToListAsync(ct));
+            Assert.Empty(await db.CitationNames.ToListAsync(ct));
+            Assert.Equal([name.Id], await db.CitationNames.IgnoreQueryFilters([QueryFilterNames.SoftDelete]).Select(n => n.Id).ToListAsync(ct));
         }
 
         Citation duplicate = NewCitation(sourceA, "5");
@@ -450,6 +454,78 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Name_rows_audit_rows_and_stored_results_survive_the_rename_to_citation_names()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        Guid sourceId = Guid.CreateVersion7();
+        Guid citationId = Guid.CreateVersion7();
+        Guid nameId = Guid.CreateVersion7();
+        Guid nameAuditId = Guid.CreateVersion7();
+        Guid citationAuditId = Guid.CreateVersion7();
+        Guid idempotencyId = Guid.CreateVersion7();
+        Guid batchId = Guid.CreateVersion7();
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20261203141232_AuditByRecord", ct);
+        }
+
+        await testDb.ExecuteAsync(
+            """
+            INSERT INTO "Sources" ("Id", "Title", "SearchText", "CreatedAt") VALUES (@source, 'Baptisms', 'baptisms', now());
+            INSERT INTO "Citations" ("Id", "SourceId", "EntryNumber", "CreatedAt") VALUES (@citation, @source, '461', now());
+            INSERT INTO "EntryNames" ("Id", "CitationId", "Position", "NameAsWritten", "SearchText", "Description", "CreatedAt")
+                VALUES (@name, @citation, 0, 'Pedro', 'pedro', 'padrino', now());
+            INSERT INTO "AuditEntries" ("Id", "ActorUserId", "ClientId", "ClientName", "Timestamp", "OperationType", "BatchId", "Sequence", "RecordType", "RecordId", "VersionAfter")
+                VALUES (@nameAudit, @batch, @batch, 'test', now(), 'Create', @batch, 0, 'entry_name', @name, 1),
+                       (@citationAudit, @batch, @batch, 'test', now(), 'Create', @batch, 1, 'citation', @citation, 1);
+            INSERT INTO "IdempotencyRecords" ("Id", "UserId", "ClientId", "Key", "RequestHash", "Response", "CreatedAt")
+                VALUES (@idempotency, @batch, @batch, 'key-1', 'hash', @response::jsonb, now());
+            """,
+            ct,
+            ("source", sourceId),
+            ("citation", citationId),
+            ("name", nameId),
+            ("nameAudit", nameAuditId),
+            ("citationAudit", citationAuditId),
+            ("idempotency", idempotencyId),
+            ("batch", batchId),
+            ("response", $$"""{"BatchId":"{{batchId}}","Results":[{"Ref":"entry_name","RecordType":"entry_name","RecordId":"{{nameId}}","Version":1}]}"""));
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+        }
+
+        Assert.Equal(
+            1,
+            await testDb.CountAsync(
+                """
+                SELECT count(*) FROM "CitationNames"
+                WHERE "Id" = @id AND "CitationId" = @citation AND "NameAsWritten" = 'Pedro' AND "Description" = 'padrino'
+                """,
+                ct,
+                ("id", nameId),
+                ("citation", citationId)));
+        Assert.Equal(0, await testDb.CountAsync("""SELECT count(*) FROM information_schema.tables WHERE table_name = 'EntryNames'""", ct));
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" WHERE "Id" = @id AND "RecordType" = 'citation_name'""", ct, ("id", nameAuditId)));
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" WHERE "Id" = @id AND "RecordType" = 'citation'""", ct, ("id", citationAuditId)));
+        Assert.Equal(
+            1,
+            await testDb.CountAsync(
+                """
+                SELECT count(*) FROM "IdempotencyRecords"
+                WHERE "Id" = @id
+                    AND "Response"->'Results'->0->>'RecordType' = 'citation_name'
+                    AND "Response"->'Results'->0->>'Ref' = 'entry_name'
+                """,
+                ct,
+                ("id", idempotencyId)));
+    }
+
+    [Fact]
     public async Task Schema_holds_exactly_the_expected_tables()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -469,9 +545,9 @@ public class SchemaTests(PostgresFixture postgres)
                 "AspNetUserTokens",
                 "AuditEntries",
                 "CitationLinks",
+                "CitationNames",
                 "Citations",
                 "DataProtectionKeys",
-                "EntryNames",
                 "ExternalIds",
                 "FactParticipants",
                 "Facts",

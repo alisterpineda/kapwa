@@ -80,9 +80,9 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
         List<BatchOperation> operations = [];
         static RecordRef At(Guid id) => new(id, null);
 
-        foreach (Guid entryNameId in await db.EntryNames.Where(e => e.PersonId == personId).Select(e => e.Id).ToListAsync(ct))
+        foreach (Guid citationNameId in await db.CitationNames.Where(e => e.PersonId == personId).Select(e => e.Id).ToListAsync(ct))
         {
-            operations.Add(new UnlinkEntryNameOperation(null, At(entryNameId)));
+            operations.Add(new UnlinkCitationNameOperation(null, At(citationNameId)));
         }
 
         List<Guid> factIds = await db.FactParticipants.Where(p => p.PersonId == personId).Select(p => p.FactId).Distinct().ToListAsync(ct);

@@ -19,7 +19,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
 {
     private static readonly string[] RecordTables =
     [
-        "Sources", "Citations", "EntryNames", "Facts", "FactParticipants", "Relationships", "CitationLinks", "ExternalIds", "Repositories", "AuditEntries", "IdempotencyRecords",
+        "Sources", "Citations", "CitationNames", "Facts", "FactParticipants", "Relationships", "CitationLinks", "ExternalIds", "Repositories", "AuditEntries", "IdempotencyRecords",
     ];
 
     private sealed record Bundle(
@@ -488,11 +488,11 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         Assert.Equal(
             3,
             await testDb.CountAsync(
-                """SELECT count(*) FROM "AuditEntries" WHERE "BatchId" = @id AND "OperationType" = 'Update' AND "VersionAfter" = 2 AND "RecordType" IN ('entry_name', 'fact', 'citation_link')""",
+                """SELECT count(*) FROM "AuditEntries" WHERE "BatchId" = @id AND "OperationType" = 'Update' AND "VersionAfter" = 2 AND "RecordType" IN ('citation_name', 'fact', 'citation_link')""",
                 ct,
                 ("id", batchId)));
-        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "EntryNames" WHERE "Version" = 2 AND "Description" = 'padrino de pila'""", ct));
-        Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "EntryNames" WHERE "Version" = 1""", ct));
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "CitationNames" WHERE "Version" = 2 AND "Description" = 'padrino de pila'""", ct));
+        Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "CitationNames" WHERE "Version" = 1""", ct));
         Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Facts" WHERE "Type" = 'baptism' AND "Version" = 2 AND "Date" = '1918'""", ct));
         Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "CitationLinks" WHERE "Version" = 2 AND "Quote" = 'hijo legitimo de'""", ct));
         Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "CitationLinks" WHERE "Version" = 1""", ct));
@@ -559,8 +559,8 @@ public class McpBundleReloadTests(PostgresFixture postgres)
 
         Guid batchId = BatchIdOf(result)!.Value;
         Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" WHERE "BatchId" = @id""", ct, ("id", batchId)));
-        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" WHERE "BatchId" = @id AND "OperationType" = 'Link' AND "RecordType" = 'entry_name' AND "VersionAfter" = 2""", ct, ("id", batchId)));
-        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" WHERE "BatchId" = @id AND "OperationType" = 'Create' AND "RecordType" = 'entry_name' """, ct, ("id", batchId)));
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" WHERE "BatchId" = @id AND "OperationType" = 'Link' AND "RecordType" = 'citation_name' AND "VersionAfter" = 2""", ct, ("id", batchId)));
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" WHERE "BatchId" = @id AND "OperationType" = 'Create' AND "RecordType" = 'citation_name' """, ct, ("id", batchId)));
         JsonElement names = result.GetProperty("names");
         Assert.Equal(4, names.GetArrayLength());
         Assert.Equal(luis, names[1].GetProperty("personId").GetGuid());

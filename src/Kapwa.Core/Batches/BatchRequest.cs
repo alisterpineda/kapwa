@@ -10,9 +10,9 @@ public sealed record BatchRequest(IReadOnlyList<BatchOperation> Operations, stri
 [JsonDerivedType(typeof(CreateCitationOperation), "citation.create")]
 [JsonDerivedType(typeof(UpdateSourceOperation), "source.update")]
 [JsonDerivedType(typeof(UpdateCitationOperation), "citation.update")]
-[JsonDerivedType(typeof(CreateEntryNameOperation), "entry_name.create")]
-[JsonDerivedType(typeof(UpdateEntryNameOperation), "entry_name.update")]
-[JsonDerivedType(typeof(LinkEntryNameOperation), "entry_name.link")]
+[JsonDerivedType(typeof(CreateCitationNameOperation), "citation_name.create")]
+[JsonDerivedType(typeof(UpdateCitationNameOperation), "citation_name.update")]
+[JsonDerivedType(typeof(LinkCitationNameOperation), "citation_name.link")]
 [JsonDerivedType(typeof(CreateCitationLinkOperation), "citation_link.create")]
 [JsonDerivedType(typeof(UpdateCitationLinkOperation), "citation_link.update")]
 [JsonDerivedType(typeof(UpdateFactOperation), "fact.update")]
@@ -30,7 +30,7 @@ public sealed record BatchRequest(IReadOnlyList<BatchOperation> Operations, stri
 [JsonDerivedType(typeof(CreateExternalIdOperation), "external_id.create")]
 [JsonDerivedType(typeof(CreateMediaOperation), "media.create")]
 [JsonDerivedType(typeof(DeleteRecordOperation), "record.delete")]
-[JsonDerivedType(typeof(UnlinkEntryNameOperation), "entry_name.unlink")]
+[JsonDerivedType(typeof(UnlinkCitationNameOperation), "citation_name.unlink")]
 public abstract record BatchOperation(string? Ref)
 {
     // The records this operation points at. The executor validates every one before any write.
@@ -49,19 +49,19 @@ public sealed record CreateCitationOperation(string? Ref, RecordRef Source, stri
     internal override IReadOnlyList<RecordRef> References => [Source];
 }
 
-public sealed record CreateEntryNameOperation(string? Ref, RecordRef Citation, int Position, string? NameAsWritten, string? Description, RecordRef? Person = null) : BatchOperation(Ref)
+public sealed record CreateCitationNameOperation(string? Ref, RecordRef Citation, int Position, string? NameAsWritten, string? Description, RecordRef? Person = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Citation, .. Person is { } person ? [person] : Array.Empty<RecordRef>()];
 }
 
-public sealed record UpdateEntryNameOperation(string? Ref, RecordRef EntryName, string? NameAsWritten, string? Description) : BatchOperation(Ref)
+public sealed record UpdateCitationNameOperation(string? Ref, RecordRef CitationName, string? NameAsWritten, string? Description) : BatchOperation(Ref)
 {
-    internal override IReadOnlyList<RecordRef> References => [EntryName];
+    internal override IReadOnlyList<RecordRef> References => [CitationName];
 }
 
-public sealed record LinkEntryNameOperation(string? Ref, RecordRef EntryName, RecordRef Person) : BatchOperation(Ref)
+public sealed record LinkCitationNameOperation(string? Ref, RecordRef CitationName, RecordRef Person) : BatchOperation(Ref)
 {
-    internal override IReadOnlyList<RecordRef> References => [EntryName, Person];
+    internal override IReadOnlyList<RecordRef> References => [CitationName, Person];
 }
 
 public sealed record CreateCitationLinkOperation(string? Ref, RecordRef Citation, int Position, RecordRef? Fact, RecordRef? Relationship, string? Quote, string? Note, bool CreatedTarget) : BatchOperation(Ref)
@@ -158,7 +158,7 @@ public sealed record DeleteRecordOperation(string? Ref, string RecordType, Recor
     internal override IReadOnlyList<RecordRef> References => [Record];
 }
 
-public sealed record UnlinkEntryNameOperation(string? Ref, RecordRef EntryName) : BatchOperation(Ref)
+public sealed record UnlinkCitationNameOperation(string? Ref, RecordRef CitationName) : BatchOperation(Ref)
 {
-    internal override IReadOnlyList<RecordRef> References => [EntryName];
+    internal override IReadOnlyList<RecordRef> References => [CitationName];
 }

@@ -470,7 +470,7 @@ describe('EntryPage', () => {
       names: [],
       relationships: [],
       externalIds: [],
-      entries: [],
+      namedIn: [],
       facts: [
         {
           id: 'f1',
@@ -529,7 +529,7 @@ describe('EntryPage', () => {
       names: [],
       relationships: [],
       externalIds: [],
-      entries: [],
+      namedIn: [],
       facts: [
         {
           id: 'f1',
@@ -573,7 +573,7 @@ describe('EntryPage', () => {
       names: [],
       relationships: [],
       externalIds: [],
-      entries: [],
+      namedIn: [],
       facts: [
         {
           id: 'f1',
@@ -617,7 +617,7 @@ describe('EntryPage', () => {
       facts: [],
       relationships,
       externalIds: [],
-      entries: [],
+      namedIn: [],
     };
   }
 
@@ -783,7 +783,7 @@ describe('EntryPage', () => {
     });
 
     it('reads a person again for the next entry, since the save may have changed them', async () => {
-      const person = { id: 'p1', sex: 'male', livingStatus: 'unknown', version: 1, names: [], relationships: [], externalIds: [], entries: [], facts: [] };
+      const person = { id: 'p1', sex: 'male', livingStatus: 'unknown', version: 1, names: [], relationships: [], externalIds: [], namedIn: [], facts: [] };
       await chooseFoundSource();
       typeLocators();
       await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);

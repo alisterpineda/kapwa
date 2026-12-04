@@ -48,7 +48,7 @@ public partial class BatchExecutor
         [FactRecordType] = (e, r, s, ct) => e.DeleteAsync<Fact>(r, s, FactRecordType, FactValues, e.FactInUseAsync, ct),
         [FactParticipantRecordType] = (e, r, s, ct) => e.DeleteAsync<FactParticipant>(r, s, FactParticipantRecordType, FactParticipantValues, null, ct),
         [RelationshipRecordType] = (e, r, s, ct) => e.DeleteAsync<Relationship>(r, s, RelationshipRecordType, RelationshipValues, e.RelationshipInUseAsync, ct),
-        [EntryNameRecordType] = (e, r, s, ct) => e.DeleteAsync<EntryName>(r, s, EntryNameRecordType, EntryNameValues, null, ct),
+        [CitationNameRecordType] = (e, r, s, ct) => e.DeleteAsync<CitationName>(r, s, CitationNameRecordType, CitationNameValues, null, ct),
         [CitationLinkRecordType] = (e, r, s, ct) => e.DeleteAsync<CitationLink>(r, s, CitationLinkRecordType, CitationLinkValues, null, ct),
         [ExternalIdRecordType] = (e, r, s, ct) => e.DeleteAsync<ExternalId>(r, s, ExternalIdRecordType, ExternalIdValues, null, ct),
         [CitationRecordType] = (e, r, s, ct) => e.DeleteAsync<Citation>(r, s, CitationRecordType, CitationValues, e.CitationInUseAsync, ct),
@@ -118,17 +118,17 @@ public partial class BatchExecutor
             case DeleteRecordOperation delete:
                 return await Deleters[delete.RecordType](this, delete.Record, state, ct);
 
-            case UnlinkEntryNameOperation unlink:
+            case UnlinkCitationNameOperation unlink:
                 {
-                    EntryName entryName = await LoadAsync<EntryName>(unlink.EntryName, state, ct);
+                    CitationName entryName = await LoadAsync<CitationName>(unlink.CitationName, state, ct);
                     if (entryName.PersonId is null)
                     {
                         throw new BatchRejectedException("not_linked", "The entry name is not linked to a person.");
                     }
 
-                    object before = EntryNameValues(entryName);
+                    object before = CitationNameValues(entryName);
                     entryName.PersonId = null;
-                    return Updated(EntryNameRecordType, entryName, before, EntryNameValues(entryName), AuditOperationType.Unlink);
+                    return Updated(CitationNameRecordType, entryName, before, CitationNameValues(entryName), AuditOperationType.Unlink);
                 }
 
             default:
@@ -178,7 +178,7 @@ public partial class BatchExecutor
         || await db.FactParticipants.AnyAsync(p => p.PersonId == person.Id)
         || await db.Relationships.AnyAsync(r => r.FromPersonId == person.Id || r.ToPersonId == person.Id)
         || await db.ExternalIds.AnyAsync(e => e.RecordType == PersonRecordType && e.RecordId == person.Id)
-        || await db.EntryNames.AnyAsync(e => e.PersonId == person.Id);
+        || await db.CitationNames.AnyAsync(e => e.PersonId == person.Id);
 
     private Task<bool> PersonNameInUseAsync(PersonName name) =>
         db.NameParts.AnyAsync(p => p.PersonNameId == name.Id);
@@ -190,7 +190,7 @@ public partial class BatchExecutor
     internal static readonly IReadOnlyList<(string RecordType, Func<KapwaDbContext, Guid, IQueryable<Guid>> Ids)> CitationDependents =
     [
         (CitationLinkRecordType, (db, citationId) => db.CitationLinks.Where(l => l.CitationId == citationId).Select(l => l.Id)),
-        (EntryNameRecordType, (db, citationId) => db.EntryNames.Where(e => e.CitationId == citationId).Select(e => e.Id)),
+        (CitationNameRecordType, (db, citationId) => db.CitationNames.Where(e => e.CitationId == citationId).Select(e => e.Id)),
         (MediaRecordType, (db, citationId) => db.Media.Where(m => m.CitationId == citationId).Select(m => m.Id)),
         (ExternalIdRecordType, (db, citationId) => db.ExternalIds.Where(e => e.RecordType == CitationRecordType && e.RecordId == citationId).Select(e => e.Id)),
     ];

@@ -47,43 +47,60 @@ public class RestEntryNameTests(PostgresFixture postgres)
         Assert.Equal([0, 1, 2], names.Select(n => n.GetProperty("position").GetInt32()));
         Assert.Equal("padrino", names[1].GetProperty("untrusted").GetProperty("description").GetString());
 
+        // The old routes are gone, and the stored name stays as it was.
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Put, $"/api/citation-names/{first}/person", new { personId = existingPerson })).StatusCode);
+        foreach ((HttpMethod method, string path, object? body) in new (HttpMethod, string, object?)[]
+        {
+            (HttpMethod.Put, $"/api/entry-names/{first}", new { nameAsWritten = "Changed" }),
+            (HttpMethod.Delete, $"/api/entry-names/{first}", null),
+            (HttpMethod.Put, $"/api/entry-names/{first}/person", new { personId = existingPerson }),
+            (HttpMethod.Delete, $"/api/entry-names/{first}/person", null),
+        })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(method, path, body)).StatusCode);
+        }
+        JsonElement kept = Names(await CitationAsync(citationId))[0];
+        Assert.Equal("Antonio", kept.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal(existingPerson, kept.GetProperty("person").GetProperty("personId").GetGuid());
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/citation-names/{first}/person", null)).StatusCode);
+
         // Editing changes the spelling and keeps the position.
-        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, $"/api/entry-names/{first}", new { nameAsWritten = "Antonio Molinsa y Cruz" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, $"/api/citation-names/{first}", new { nameAsWritten = "Antonio Molinsa y Cruz" })).StatusCode);
         JsonElement edited = Names(await CitationAsync(citationId))[0];
         Assert.Equal("Antonio Molinsa y Cruz", edited.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Equal(0, edited.GetProperty("position").GetInt32());
 
         // Linking to an existing person.
-        Assert.Equal(existingPerson, await OkIdAsync(await SendAsync(HttpMethod.Put, $"/api/entry-names/{first}/person", new { personId = existingPerson }), "personId"));
+        Assert.Equal(existingPerson, await OkIdAsync(await SendAsync(HttpMethod.Put, $"/api/citation-names/{first}/person", new { personId = existingPerson }), "personId"));
         Assert.Equal(existingPerson, Names(await CitationAsync(citationId))[0].GetProperty("person").GetProperty("personId").GetGuid());
-        JsonElement entries = (await PersonAsync(existingPerson)).GetProperty("entries");
+        JsonElement entries = (await PersonAsync(existingPerson)).GetProperty("namedIn");
         JsonElement entry = Assert.Single(entries.EnumerateArray());
         Assert.Equal(citationId, entry.GetProperty("citationId").GetGuid());
         Assert.Equal("Antonio Molinsa y Cruz", entry.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
 
         // Linking to a new person made in the same batch.
-        Guid made = await OkIdAsync(await SendAsync(HttpMethod.Put, $"/api/entry-names/{second}/person", new { person = new { nameAsWritten = "Vicente Pantillana" } }), "personId");
+        Guid made = await OkIdAsync(await SendAsync(HttpMethod.Put, $"/api/citation-names/{second}/person", new { person = new { nameAsWritten = "Vicente Pantillana" } }), "personId");
         JsonElement search = await WebTestClient.GetOkAsync(web, "/api/search?q=pantillana", ct);
         Assert.Contains(made, search.GetProperty("results").EnumerateArray().Select(h => h.GetProperty("id").GetGuid()));
 
         // A name that has a person is not linked again.
         Guid other = await OkIdAsync(await SendAsync(HttpMethod.Post, "/api/persons", new { nameAsWritten = "Josefa Cruz" }));
-        HttpResponseMessage again = await SendAsync(HttpMethod.Put, $"/api/entry-names/{first}/person", new { personId = other });
+        HttpResponseMessage again = await SendAsync(HttpMethod.Put, $"/api/citation-names/{first}/person", new { personId = other });
         Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
         Assert.Equal("already_linked", (await BodyAsync(again)).GetProperty("code").GetString());
 
         // Both or neither of person and new person is refused.
-        HttpResponseMessage both = await SendAsync(HttpMethod.Put, $"/api/entry-names/{third}/person", new { personId = other, person = new { nameAsWritten = "X" } });
+        HttpResponseMessage both = await SendAsync(HttpMethod.Put, $"/api/citation-names/{third}/person", new { personId = other, person = new { nameAsWritten = "X" } });
         Assert.Equal(HttpStatusCode.BadRequest, both.StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(HttpMethod.Put, $"/api/entry-names/{third}/person", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(HttpMethod.Put, $"/api/citation-names/{third}/person", new { })).StatusCode);
 
         // Unlinking leaves the name with no person and takes the entry off the person's page.
-        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/entry-names/{first}/person", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/citation-names/{first}/person", null)).StatusCode);
         Assert.Equal(JsonValueKind.Null, Names(await CitationAsync(citationId))[0].GetProperty("person").ValueKind);
-        Assert.Empty((await PersonAsync(existingPerson)).GetProperty("entries").EnumerateArray());
+        Assert.Empty((await PersonAsync(existingPerson)).GetProperty("namedIn").EnumerateArray());
 
         // Removing a name, then adding one, takes the next position and not the freed one.
-        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/entry-names/{second}", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/citation-names/{second}", null)).StatusCode);
         Assert.Equal(2, Names(await CitationAsync(citationId)).Length);
         Guid fourth = await OkIdAsync(await SendAsync(HttpMethod.Post, $"/api/citations/{citationId}/names", new { nameAsWritten = "Maria", personId = other }));
         JsonElement added = Names(await CitationAsync(citationId)).Single(n => n.GetProperty("id").GetGuid() == fourth);
@@ -91,6 +108,6 @@ public class RestEntryNameTests(PostgresFixture postgres)
         Assert.Equal(other, added.GetProperty("person").GetProperty("personId").GetGuid());
 
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Post, $"/api/citations/{Guid.NewGuid()}/names", new { nameAsWritten = "Nobody" })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Delete, $"/api/entry-names/{Guid.NewGuid()}", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Delete, $"/api/citation-names/{Guid.NewGuid()}", null)).StatusCode);
     }
 }

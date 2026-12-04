@@ -6,7 +6,7 @@ import { RecordIds } from './record-ids';
 const copiedForMs = 2000;
 
 /** The record types a page can reference, named as the server names them. */
-export type RecordType = 'person' | 'person_name' | 'fact' | 'relationship' | 'citation' | 'entry_name';
+export type RecordType = 'person' | 'person_name' | 'fact' | 'relationship' | 'citation' | 'citation_name';
 
 /** A record's type and ID in one copyable line, to paste into the modelling-error log. Drawn only while record IDs are shown. */
 @Component({

@@ -124,9 +124,11 @@ public class McpGetPersonTests(PostgresFixture postgres)
         Assert.Equal("Luis", relationship.GetProperty("otherPerson").GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Equal("hija de", Assert.Single(relationship.GetProperty("citations").EnumerateArray()).GetProperty("untrusted").GetProperty("quote").GetString());
 
-        JsonElement entry = Assert.Single(anaView.GetProperty("entries").EnumerateArray());
-        Assert.Equal(bundle.GetProperty("names")[0].GetProperty("id").GetGuid(), entry.GetProperty("entryNameId").GetGuid());
+        JsonElement entry = Assert.Single(anaView.GetProperty("namedIn").EnumerateArray());
+        Assert.Equal(bundle.GetProperty("names")[0].GetProperty("id").GetGuid(), entry.GetProperty("citationNameId").GetGuid());
         Assert.Equal("Ana", entry.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+
+        Assert.False(anaView.TryGetProperty("entries", out _));
 
         AssertRecordTextOnlyUnderUntrusted(anaView, false);
 
@@ -139,7 +141,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
         JsonElement rosaView = await GetPersonAsync(readClient, rosa, ct);
         Assert.Empty(rosaView.GetProperty("facts").EnumerateArray());
         Assert.Empty(rosaView.GetProperty("relationships").EnumerateArray());
-        Assert.Equal("madrina", Assert.Single(rosaView.GetProperty("entries").EnumerateArray()).GetProperty("untrusted").GetProperty("description").GetString());
+        Assert.Equal("madrina", Assert.Single(rosaView.GetProperty("namedIn").EnumerateArray()).GetProperty("untrusted").GetProperty("description").GetString());
 
         await AssertNotFoundAsync(readClient, Guid.NewGuid(), ct);
         Assert.Equal(ana, (await GetPersonAsync(otherClient, ana, ct)).GetProperty("id").GetGuid());
@@ -261,7 +263,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
         Assert.Equal("hija de", relationshipCite.GetProperty("untrusted").GetProperty("quote").GetString());
         Assert.False(relationship.GetProperty("unsourced").GetBoolean());
 
-        JsonElement[] entries = view.GetProperty("entries").EnumerateArray().ToArray();
+        JsonElement[] entries = view.GetProperty("namedIn").EnumerateArray().ToArray();
         Assert.Equal(
             [("Ana", "niña", "Register A"), ("Anna", "soltera", "Register B")],
             entries.Select(e => (e.GetProperty("untrusted").GetProperty("nameAsWritten").GetString(), e.GetProperty("untrusted").GetProperty("description").GetString(), e.GetProperty("untrusted").GetProperty("sourceTitle").GetString())).ToArray());

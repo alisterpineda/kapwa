@@ -1,6 +1,6 @@
 namespace Kapwa.Core.Reads;
 
-public sealed record PersonView(Guid Id, string Sex, string LivingStatus, int Version, IReadOnlyList<NameView> Names, IReadOnlyList<FactView> Facts, IReadOnlyList<RelationshipView> Relationships, IReadOnlyList<ExternalIdView> ExternalIds, IReadOnlyList<NamedInEntryView> Entries);
+public sealed record PersonView(Guid Id, string Sex, string LivingStatus, int Version, IReadOnlyList<NameView> Names, IReadOnlyList<FactView> Facts, IReadOnlyList<RelationshipView> Relationships, IReadOnlyList<ExternalIdView> ExternalIds, IReadOnlyList<NamedInCitationView> NamedIn);
 
 public sealed record ExternalIdView(string System, UntrustedExternalId Untrusted);
 
@@ -36,6 +36,6 @@ public sealed record CitationLinkView(Guid CitationLinkId, Guid CitationId, Guid
 
 public sealed record UntrustedCitationLinkText(string? Quote, string? Note, string? SourceTitle);
 
-public sealed record NamedInEntryView(Guid EntryNameId, Guid CitationId, Guid SourceId, UntrustedEntryName Untrusted);
+public sealed record NamedInCitationView(Guid CitationNameId, Guid CitationId, Guid SourceId, UntrustedCitationName Untrusted);
 
-public sealed record UntrustedEntryName(string? NameAsWritten, string? Description, string? SourceTitle);
+public sealed record UntrustedCitationName(string? NameAsWritten, string? Description, string? SourceTitle);

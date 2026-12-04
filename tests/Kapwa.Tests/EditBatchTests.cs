@@ -152,8 +152,8 @@ public class EditBatchTests(PostgresFixture postgres)
                     new CreateSourceOperation("s", "Register"),
                     new CreateCitationOperation("c", new RecordRef(null, "s"), null, null, null, "1", "2", "3", null, null),
                     new CreatePersonOperation("p", "male", "unknown"),
-                    new CreateEntryNameOperation("e", new RecordRef(null, "c"), 0, "Ana Reyes", null),
-                    new LinkEntryNameOperation(null, new RecordRef(null, "e"), new RecordRef(null, "p")),
+                    new CreateCitationNameOperation("e", new RecordRef(null, "c"), 0, "Ana Reyes", null),
+                    new LinkCitationNameOperation(null, new RecordRef(null, "e"), new RecordRef(null, "p")),
                 ]),
             ct);
         Guid entryNameId = created.Results[3].RecordId;
@@ -161,13 +161,13 @@ public class EditBatchTests(PostgresFixture postgres)
 
         BatchResult unlinked = await executor.ExecuteAsync(
             actor,
-            new BatchRequest([new UnlinkEntryNameOperation(null, new RecordRef(entryNameId, null))]),
+            new BatchRequest([new UnlinkCitationNameOperation(null, new RecordRef(entryNameId, null))]),
             ct);
         Assert.Equal(3, unlinked.Results[0].Version);
 
         await using (KapwaDbContext read = database.CreateDbContext())
         {
-            EntryName entryName = await read.EntryNames.SingleAsync(ct);
+            CitationName entryName = await read.CitationNames.SingleAsync(ct);
             Assert.Null(entryName.PersonId);
             Assert.Equal("Ana Reyes", entryName.NameAsWritten);
             AuditEntry audit = await read.AuditEntries.SingleAsync(a => a.BatchId == unlinked.BatchId, ct);
@@ -178,7 +178,7 @@ public class EditBatchTests(PostgresFixture postgres)
         await BatchAssert.RejectedAsync(
             executor,
             actor,
-            [new UnlinkEntryNameOperation(null, new RecordRef(entryNameId, null))],
+            [new UnlinkCitationNameOperation(null, new RecordRef(entryNameId, null))],
             "not_linked",
             ct);
     }

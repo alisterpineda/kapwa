@@ -290,7 +290,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             operations.Add(new CreateExternalIdOperation(null, BatchExecutor.CitationRecordType, citationReference, externalId.System, externalId.Value));
         }
 
-        Dictionary<string, RecordRef?> people = await AddNameOperationsAsync(bundle.Names, citationReference, operations, new Dictionary<int, EntryName>(), edits, ct);
+        Dictionary<string, RecordRef?> people = await AddNameOperationsAsync(bundle.Names, citationReference, operations, new Dictionary<int, CitationName>(), edits, ct);
         await AddFactAndRelationshipOperationsAsync(bundle, citationReference, people, operations, new Dictionary<int, CitationLink>(), new Dictionary<int, CitationLink>(), edits, ct);
         return operations;
     }
@@ -335,7 +335,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             operations.Add(new CreateExternalIdOperation(null, BatchExecutor.CitationRecordType, citationReference, externalId.System, externalId.Value));
         }
 
-        (Dictionary<int, EntryName> nameRows, Dictionary<int, CitationLink> factLinks, Dictionary<int, CitationLink> relationshipLinks) = await StoredEntryRowsAsync(found.Id, withDeleted: true, ct);
+        (Dictionary<int, CitationName> nameRows, Dictionary<int, CitationLink> factLinks, Dictionary<int, CitationLink> relationshipLinks) = await StoredEntryRowsAsync(found.Id, withDeleted: true, ct);
         await LoadEntryEditsAsync(edits, nameRows, factLinks, relationshipLinks, ct);
         Dictionary<string, RecordRef?> people = await AddNameOperationsAsync(bundle.Names, citationReference, operations, nameRows, edits, ct);
         await AddFactAndRelationshipOperationsAsync(bundle, citationReference, people, operations, factLinks, relationshipLinks, edits, ct);
@@ -416,18 +416,18 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     // when it has no person yet and the bundle gives one.
     // Returns the person each name's ref stands for, null for a name linked to nobody.
     private async Task<Dictionary<string, RecordRef?>> AddNameOperationsAsync(
-        IReadOnlyList<NewEntryName> names, RecordRef citation, List<BatchOperation> operations, IReadOnlyDictionary<int, EntryName> stored, HandEdits edits, CancellationToken ct)
+        IReadOnlyList<NewEntryName> names, RecordRef citation, List<BatchOperation> operations, IReadOnlyDictionary<int, CitationName> stored, HandEdits edits, CancellationToken ct)
     {
         Dictionary<string, RecordRef?> namePeople = [];
         Dictionary<(string System, string Value), RecordRef> peopleByExternalId = [];
         for (int index = 0; index < names.Count; index++)
         {
             NewEntryName name = names[index];
-            stored.TryGetValue(index, out EntryName? row);
+            stored.TryGetValue(index, out CitationName? row);
             if (row is not null
                 && (row.DeletedAt is not null
-                    || edits.Edited(BatchExecutor.EntryNameRecordType, row.Id)
-                    || edits.Made(BatchExecutor.EntryNameRecordType, row.Id)))
+                    || edits.Edited(BatchExecutor.CitationNameRecordType, row.Id)
+                    || edits.Made(BatchExecutor.CitationNameRecordType, row.Id)))
             {
                 namePeople[name.Ref] = LeaveNameAlone(name, row, edits);
                 continue;
@@ -467,19 +467,19 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 
             if (row is null)
             {
-                operations.Add(new CreateEntryNameOperation(null, citation, index, name.NameAsWritten, name.Description, person));
+                operations.Add(new CreateCitationNameOperation(null, citation, index, name.NameAsWritten, name.Description, person));
             }
             else
             {
                 RecordRef rowReference = new(row.Id, null);
                 if (row.NameAsWritten != name.NameAsWritten || row.Description != name.Description)
                 {
-                    operations.Add(new UpdateEntryNameOperation(null, rowReference, name.NameAsWritten, name.Description));
+                    operations.Add(new UpdateCitationNameOperation(null, rowReference, name.NameAsWritten, name.Description));
                 }
 
                 if (row.PersonId is null && person is { } toLink)
                 {
-                    operations.Add(new LinkEntryNameOperation(null, rowReference, toLink));
+                    operations.Add(new LinkCitationNameOperation(null, rowReference, toLink));
                 }
             }
 
@@ -492,12 +492,12 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     // A name deleted, edited or made in the browser gets no update and no link, and the bundle's person for it is ignored: no person is looked up,
     // made or given an external ID. A name made in the browser, or deleted, stands for nobody; an edited one for the person it holds, if any.
     // Returns the person the name's ref stands for.
-    private static RecordRef? LeaveNameAlone(NewEntryName name, EntryName row, HandEdits edits)
+    private static RecordRef? LeaveNameAlone(NewEntryName name, CitationName row, HandEdits edits)
     {
         bool deleted = row.DeletedAt is not null;
-        bool made = !deleted && edits.Made(BatchExecutor.EntryNameRecordType, row.Id);
+        bool made = !deleted && edits.Made(BatchExecutor.CitationNameRecordType, row.Id);
         RecordRef? held = !deleted && !made && row.PersonId is { } personId ? new RecordRef(personId, null) : null;
-        SkippedRow skipped = new(BatchExecutor.EntryNameRecordType, row.Id, deleted ? HandEdits.DeletedByHand : HandEdits.EditedByHand);
+        SkippedRow skipped = new(BatchExecutor.CitationNameRecordType, row.Id, deleted ? HandEdits.DeletedByHand : HandEdits.EditedByHand);
         if (held is null)
         {
             edits.NamesForNobody[name.Ref] = skipped;
@@ -988,7 +988,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 
     // The position of the next name added to an entry: one above the highest any name of it has, deleted names included.
     internal static async Task<int> NextNamePositionAsync(KapwaDbContext db, Guid citationId, CancellationToken ct) =>
-        (await db.EntryNames.IgnoreQueryFilters().Where(e => e.CitationId == citationId).Select(e => (int?)e.Position).MaxAsync(ct)) + 1 ?? 0;
+        (await db.CitationNames.IgnoreQueryFilters().Where(e => e.CitationId == citationId).Select(e => (int?)e.Position).MaxAsync(ct)) + 1 ?? 0;
 
     // One above the highest position any link of the group has on the entry, deleted links included; fact links and relationship links are numbered apart.
     internal static async Task<int> NextLinkPositionAsync(KapwaDbContext db, Guid citationId, bool fact, CancellationToken ct)
@@ -1028,7 +1028,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         Guid sourceId = await db.Citations.AsNoTracking().Where(c => c.Id == citationId).Select(c => (Guid?)c.SourceId).FirstOrDefaultAsync(ct)
             ?? throw ReplayedCitationGone();
         IReadOnlyList<NewEntryName> names = bundle.Names;
-        (Dictionary<int, EntryName> nameRows, Dictionary<int, CitationLink> factLinks, Dictionary<int, CitationLink> relationshipLinks) = await StoredEntryRowsAsync(citationId, withDeleted: false, ct);
+        (Dictionary<int, CitationName> nameRows, Dictionary<int, CitationLink> factLinks, Dictionary<int, CitationLink> relationshipLinks) = await StoredEntryRowsAsync(citationId, withDeleted: false, ct);
         await LoadEntryEditsAsync(edits, nameRows, factLinks, relationshipLinks, ct);
         return new SourceBundleResult(
             batchId,
@@ -1036,7 +1036,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             citationId,
             created,
             names.Select((n, index) => (Name: n, Index: index))
-                .Where(item => nameRows.TryGetValue(item.Index, out EntryName? row) && !edits.Made(BatchExecutor.EntryNameRecordType, row.Id))
+                .Where(item => nameRows.TryGetValue(item.Index, out CitationName? row) && !edits.Made(BatchExecutor.CitationNameRecordType, row.Id))
                 .Select(item => new EntryNameId(item.Name.Ref, nameRows[item.Index].Id, nameRows[item.Index].PersonId))
                 .ToList(),
             Enumerable.Range(0, bundle.Facts?.Count ?? 0)
@@ -1053,13 +1053,13 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     // The audit history of an entry's stored names and citation links, and of the facts and relationships the links point at.
     private static async Task LoadEntryEditsAsync(
         HandEdits edits,
-        Dictionary<int, EntryName> nameRows,
+        Dictionary<int, CitationName> nameRows,
         Dictionary<int, CitationLink> factLinks,
         Dictionary<int, CitationLink> relationshipLinks,
         CancellationToken ct)
     {
         List<CitationLink> links = [.. factLinks.Values, .. relationshipLinks.Values];
-        await edits.LoadAsync(BatchExecutor.EntryNameRecordType, nameRows.Values.Select(n => n.Id), ct);
+        await edits.LoadAsync(BatchExecutor.CitationNameRecordType, nameRows.Values.Select(n => n.Id), ct);
         await edits.LoadAsync(BatchExecutor.CitationLinkRecordType, links.Select(l => l.Id), ct);
         await edits.LoadAsync(BatchExecutor.FactRecordType, factLinks.Values.Select(l => l.FactId!.Value), ct);
         await edits.LoadAsync(BatchExecutor.RelationshipRecordType, relationshipLinks.Values.Select(l => l.RelationshipId!.Value), ct);
@@ -1067,12 +1067,12 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 
     // An entry's stored names by position, and its citation links by position: those to a fact and those to a relationship are numbered separately.
     // With deleted rows read too, a live row wins a position over a deleted one.
-    private async Task<(Dictionary<int, EntryName> Names, Dictionary<int, CitationLink> FactLinks, Dictionary<int, CitationLink> RelationshipLinks)> StoredEntryRowsAsync(
+    private async Task<(Dictionary<int, CitationName> Names, Dictionary<int, CitationLink> FactLinks, Dictionary<int, CitationLink> RelationshipLinks)> StoredEntryRowsAsync(
         Guid citationId, bool withDeleted, CancellationToken ct)
     {
-        IQueryable<EntryName> nameSet = withDeleted ? db.EntryNames.IgnoreQueryFilters([QueryFilterNames.SoftDelete]) : db.EntryNames;
+        IQueryable<CitationName> nameSet = withDeleted ? db.CitationNames.IgnoreQueryFilters([QueryFilterNames.SoftDelete]) : db.CitationNames;
         IQueryable<CitationLink> linkSet = withDeleted ? db.CitationLinks.IgnoreQueryFilters([QueryFilterNames.SoftDelete]) : db.CitationLinks;
-        List<EntryName> names = await nameSet.AsNoTracking().Where(n => n.CitationId == citationId).OrderBy(n => n.DeletedAt != null).ThenBy(n => n.Id).ToListAsync(ct);
+        List<CitationName> names = await nameSet.AsNoTracking().Where(n => n.CitationId == citationId).OrderBy(n => n.DeletedAt != null).ThenBy(n => n.Id).ToListAsync(ct);
         List<CitationLink> links = await linkSet.AsNoTracking().Where(l => l.CitationId == citationId).OrderBy(l => l.DeletedAt != null).ThenBy(l => l.Id).ToListAsync(ct);
         return (
             ByPosition(names, n => n.Position),

@@ -70,7 +70,7 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
                 AddCitations(relationship.GetProperty("citations"), citationsSeen);
             }
 
-            AddCitations(person.GetProperty("entries"), citationsSeen);
+            AddCitations(person.GetProperty("namedIn"), citationsSeen);
         }
 
         Assert.Equivalent(new[] { baptism.CitationId, marriage.CitationId }, citationsSeen.ToArray());
@@ -161,7 +161,7 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
             }
 
             JsonElement priest = await PersonAsync(marriage.Persons["officiant"]);
-            JsonElement[] entries = priest.GetProperty("entries").EnumerateArray().ToArray();
+            JsonElement[] entries = priest.GetProperty("namedIn").EnumerateArray().ToArray();
             Assert.Equal(
                 new[] { baptism.CitationId, marriage.CitationId }.Order(),
                 entries.Select(e => e.GetProperty("citationId").GetGuid()).Order());

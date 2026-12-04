@@ -53,7 +53,7 @@ public class McpToolsTests(PostgresFixture postgres)
 
         IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
 
-        Assert.Equal(["add_source_bundle", "attach_media", "create_conclusion", "find_or_create_person", "get_media", "get_person", "link_entry_names", "search", "who_am_i"], tools.Select(t => t.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["add_source_bundle", "attach_media", "create_conclusion", "find_or_create_person", "get_media", "get_person", "link_citation_names", "search", "who_am_i"], tools.Select(t => t.Name).Order(StringComparer.Ordinal));
 
         foreach (McpClientTool tool in tools)
         {

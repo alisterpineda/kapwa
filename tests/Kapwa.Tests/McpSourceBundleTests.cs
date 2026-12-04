@@ -85,7 +85,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         JsonElement person = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{personId}}}"}""", ct);
 
         Assert.Equal(personId, person.GetProperty("id").GetGuid());
-        Assert.Equal(citationId, Assert.Single(person.GetProperty("entries").EnumerateArray()).GetProperty("citationId").GetGuid());
+        Assert.Equal(citationId, Assert.Single(person.GetProperty("namedIn").EnumerateArray()).GetProperty("citationId").GetGuid());
     }
 
     [Fact]
@@ -121,7 +121,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Assert.Equal(source.Id, citation.SourceId);
         Assert.Equal("baptism", (await db.Set<Fact>().SingleAsync(f => f.Id == factId, ct)).Type);
         Assert.Equal("parent_child", (await db.Set<Relationship>().SingleAsync(r => r.Id == relationshipId, ct)).Kind);
-        EntryName godparent = await db.Set<EntryName>().SingleAsync(n => n.Description == "madrina", ct);
+        CitationName godparent = await db.Set<CitationName>().SingleAsync(n => n.Description == "madrina", ct);
         Assert.Equal(gpId, godparent.Id);
         Assert.Null(godparent.PersonId);
         Assert.Equal(2, await db.Set<CitationLink>().CountAsync(l => l.CitationId == citationId, ct));

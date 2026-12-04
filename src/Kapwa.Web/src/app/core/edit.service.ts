@@ -85,19 +85,19 @@ export class EditService {
   }
 
   updateEntryName(entryNameId: string, name: EntryNameDetails): Observable<void> {
-    return this.http.put<void>(`/api/entry-names/${entryNameId}`, name);
+    return this.http.put<void>(`/api/citation-names/${entryNameId}`, name);
   }
 
   deleteEntryName(entryNameId: string): Observable<void> {
-    return this.http.delete<void>(`/api/entry-names/${entryNameId}`);
+    return this.http.delete<void>(`/api/citation-names/${entryNameId}`);
   }
 
   linkEntryName(entryNameId: string, person: PersonChoiceRequest): Observable<{ personId: string }> {
-    return this.http.put<{ personId: string }>(`/api/entry-names/${entryNameId}/person`, person);
+    return this.http.put<{ personId: string }>(`/api/citation-names/${entryNameId}/person`, person);
   }
 
   unlinkEntryName(entryNameId: string): Observable<void> {
-    return this.http.delete<void>(`/api/entry-names/${entryNameId}/person`);
+    return this.http.delete<void>(`/api/citation-names/${entryNameId}/person`);
   }
 
   updatePerson(personId: string, details: { sex: string; livingStatus: string }): Observable<void> {

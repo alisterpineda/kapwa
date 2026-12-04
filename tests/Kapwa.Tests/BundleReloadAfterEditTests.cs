@@ -140,7 +140,7 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
         Guid witness = entry.NameId("witness1");
         Guid marriage = entry.FactId(0);
         Guid marriageLink = entry.FactLinkId(0);
-        await entry.SendOkAsync(HttpMethod.Delete, $"/api/entry-names/{witness}");
+        await entry.SendOkAsync(HttpMethod.Delete, $"/api/citation-names/{witness}");
         await entry.SendOkAsync(HttpMethod.Delete, $"/api/facts/{marriage}");
         long[] before = await entry.Db.CountRecordRowsAsync(ct, withAudit: true);
 
@@ -158,7 +158,7 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
         }
 
         Assert.Equal(
-            new[] { ("citation_link", marriageLink, "deleted_by_hand"), ("entry_name", witness, "deleted_by_hand") }.Order(),
+            new[] { ("citation_link", marriageLink, "deleted_by_hand"), ("citation_name", witness, "deleted_by_hand") }.Order(),
             Skipped(again));
     }
 
@@ -168,7 +168,7 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using Arranged entry = await Arranged.LoadMarriageAsync(postgres, ct);
         Guid agustin = entry.NameId("groomFather");
-        await entry.SendOkAsync(HttpMethod.Delete, $"/api/entry-names/{agustin}/person");
+        await entry.SendOkAsync(HttpMethod.Delete, $"/api/citation-names/{agustin}/person");
         long[] before = await entry.Db.CountRecordRowsAsync(ct, withAudit: true);
 
         JsonElement again = await entry.ReloadAsync(entry.Request());
@@ -176,7 +176,7 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
         Assert.Equal(before, await entry.Db.CountRecordRowsAsync(ct, withAudit: true));
         JsonElement name = (await entry.CitationAsync()).GetProperty("names").EnumerateArray().Single(n => n.GetProperty("id").GetGuid() == agustin);
         Assert.Equal(JsonValueKind.Null, name.GetProperty("person").ValueKind);
-        Assert.Contains(("entry_name", agustin, "edited_by_hand"), Skipped(again));
+        Assert.Contains(("citation_name", agustin, "edited_by_hand"), Skipped(again));
     }
 
     [Fact]
@@ -297,7 +297,7 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
         Assert.Equal("Hand Made", name.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Equal(9, name.GetProperty("position").GetInt32());
         Assert.Equal(facts, await entry.Db.CountAsync("""SELECT count(*) FROM "Facts" """, ct));
-        Assert.Equal([("entry_name", handMade, "edited_by_hand")], Skipped(again));
+        Assert.Equal([("citation_name", handMade, "edited_by_hand")], Skipped(again));
         JsonElement[] names = again.GetProperty("names").EnumerateArray().ToArray();
         Assert.Equal(9, names.Length);
         Assert.DoesNotContain(names, n => n.GetProperty("id").GetGuid() == handMade);
@@ -314,8 +314,8 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
         Guid bride = entry.Entry.Persons["bride"];
         await McpTestClient.CallOkAsync(
             entry.Client,
-            "link_entry_names",
-            new JsonObject { ["links"] = new JsonArray(new JsonObject { ["entryNameId"] = handMade, ["personId"] = bride }) }.ToJsonString(),
+            "link_citation_names",
+            new JsonObject { ["links"] = new JsonArray(new JsonObject { ["citationNameId"] = handMade, ["personId"] = bride }) }.ToJsonString(),
             ct);
         long facts = await entry.Db.CountAsync("""SELECT count(*) FROM "Facts" """, ct);
 
@@ -332,7 +332,7 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
         JsonElement name = (await entry.CitationAsync()).GetProperty("names").EnumerateArray().Single(n => n.GetProperty("id").GetGuid() == handMade);
         Assert.Equal("Hand Made", name.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Equal(facts, await entry.Db.CountAsync("""SELECT count(*) FROM "Facts" """, ct));
-        Assert.Equal([("entry_name", handMade, "edited_by_hand")], Skipped(again));
+        Assert.Equal([("citation_name", handMade, "edited_by_hand")], Skipped(again));
         Assert.DoesNotContain(again.GetProperty("names").EnumerateArray(), n => n.GetProperty("id").GetGuid() == handMade);
     }
 
@@ -342,9 +342,9 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using Arranged entry = await Arranged.LoadMarriageAsync(postgres, ct);
         Guid groom = entry.NameId("groom");
-        await entry.SendOkAsync(HttpMethod.Delete, $"/api/entry-names/{groom}/person");
+        await entry.SendOkAsync(HttpMethod.Delete, $"/api/citation-names/{groom}/person");
         HttpResponseMessage linked = await entry.SendAsync(
-            HttpMethod.Put, $"/api/entry-names/{groom}/person", new { person = new { nameAsWritten = "Antonio Otro" } });
+            HttpMethod.Put, $"/api/citation-names/{groom}/person", new { person = new { nameAsWritten = "Antonio Otro" } });
         Assert.Equal(HttpStatusCode.OK, linked.StatusCode);
         Guid other = (await linked.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("personId").GetGuid();
         long[] before = await entry.Db.CountRecordRowsAsync(ct, withAudit: true);
@@ -352,7 +352,7 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
         JsonElement again = await entry.ReloadAsync(entry.Request());
 
         Assert.Equal(before, await entry.Db.CountRecordRowsAsync(ct, withAudit: true));
-        Assert.Equal([("entry_name", groom, "edited_by_hand")], Skipped(again));
+        Assert.Equal([("citation_name", groom, "edited_by_hand")], Skipped(again));
         JsonElement name = (await entry.CitationAsync()).GetProperty("names").EnumerateArray().Single(n => n.GetProperty("id").GetGuid() == groom);
         Assert.Equal(other, name.GetProperty("person").GetProperty("personId").GetGuid());
         Assert.Empty((await entry.GetAsync($"/api/persons/{other}")).GetProperty("facts").EnumerateArray());

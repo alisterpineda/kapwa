@@ -19,7 +19,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
     public DbSet<Citation> Citations => Set<Citation>();
 
-    public DbSet<EntryName> EntryNames => Set<EntryName>();
+    public DbSet<CitationName> CitationNames => Set<CitationName>();
 
     public DbSet<CitationLink> CitationLinks => Set<CitationLink>();
 
@@ -105,7 +105,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
                 .HasFilter("\"DeletedAt\" IS NULL");
         });
 
-        ConfigureTreeRecord<EntryName>(modelBuilder, entryName =>
+        ConfigureTreeRecord<CitationName>(modelBuilder, entryName =>
         {
             entryName.Property(n => n.NameAsWritten).HasMaxLength(TextLimits.Short);
             entryName.Property(n => n.Description).HasMaxLength(TextLimits.Long);

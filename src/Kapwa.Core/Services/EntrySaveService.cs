@@ -82,7 +82,7 @@ public class EntrySaveService(BatchExecutor executor, ConclusionService conclusi
 
         foreach (Guid nameId in removals.NameIds)
         {
-            operations.Add(new DeleteRecordOperation(null, BatchExecutor.EntryNameRecordType, new RecordRef(nameId, null)));
+            operations.Add(new DeleteRecordOperation(null, BatchExecutor.CitationNameRecordType, new RecordRef(nameId, null)));
         }
 
         foreach (Guid factId in removals.Facts)
@@ -172,7 +172,7 @@ public class EntrySaveService(BatchExecutor executor, ConclusionService conclusi
     // The live names and citation links of the entry, and the live facts those links cite.
     private async Task<StoredEntry> LoadStoredAsync(Guid citationId, CancellationToken ct)
     {
-        Dictionary<Guid, EntryName> names = await db.EntryNames.AsNoTracking().Where(e => e.CitationId == citationId).ToDictionaryAsync(e => e.Id, ct);
+        Dictionary<Guid, CitationName> names = await db.CitationNames.AsNoTracking().Where(e => e.CitationId == citationId).ToDictionaryAsync(e => e.Id, ct);
         Dictionary<Guid, CitationLink> links = await db.CitationLinks.AsNoTracking().Where(l => l.CitationId == citationId).ToDictionaryAsync(l => l.Id, ct);
         List<Guid> factIds = [.. links.Values.Where(l => l.FactId is not null).Select(l => l.FactId!.Value).Distinct()];
         Dictionary<Guid, Fact> facts = await db.Facts.AsNoTracking().Where(f => factIds.Contains(f.Id)).ToDictionaryAsync(f => f.Id, ct);
@@ -465,15 +465,15 @@ public class EntrySaveService(BatchExecutor executor, ConclusionService conclusi
 
             if (name.Id is not { } id)
             {
-                operations.Add(new CreateEntryNameOperation(null, citation, position++, name.NameAsWritten, name.Description, namePeople[name.Ref]));
+                operations.Add(new CreateCitationNameOperation(null, citation, position++, name.NameAsWritten, name.Description, namePeople[name.Ref]));
                 continue;
             }
 
-            EntryName row = stored!.Names[id];
+            CitationName row = stored!.Names[id];
             RecordRef entryName = new(id, null);
             if (row.NameAsWritten != name.NameAsWritten || row.Description != name.Description)
             {
-                operations.Add(new UpdateEntryNameOperation(null, entryName, name.NameAsWritten, name.Description));
+                operations.Add(new UpdateCitationNameOperation(null, entryName, name.NameAsWritten, name.Description));
             }
 
             if (name.Person is null && name.PersonId == row.PersonId)
@@ -483,12 +483,12 @@ public class EntrySaveService(BatchExecutor executor, ConclusionService conclusi
 
             if (row.PersonId is not null)
             {
-                operations.Add(new UnlinkEntryNameOperation(null, entryName));
+                operations.Add(new UnlinkCitationNameOperation(null, entryName));
             }
 
             if (namePeople[name.Ref] is { } person)
             {
-                operations.Add(new LinkEntryNameOperation(null, entryName, person));
+                operations.Add(new LinkCitationNameOperation(null, entryName, person));
             }
         }
     }
@@ -576,7 +576,7 @@ public class EntrySaveService(BatchExecutor executor, ConclusionService conclusi
     private static string PersonRef(int index) => $"person:{index}";
 
     // The live rows of an entry a save can name.
-    private sealed record StoredEntry(Dictionary<Guid, EntryName> Names, Dictionary<Guid, CitationLink> Links, Dictionary<Guid, Fact> Facts);
+    private sealed record StoredEntry(Dictionary<Guid, CitationName> Names, Dictionary<Guid, CitationLink> Links, Dictionary<Guid, Fact> Facts);
 
     // What a save removes: names, facts and relationships taken out of the tree, and citation links removed on their own.
     private sealed record Removals(IReadOnlyList<Guid> NameIds, HashSet<Guid> Facts, HashSet<Guid> Relationships, IReadOnlyList<Guid> LinkIds);

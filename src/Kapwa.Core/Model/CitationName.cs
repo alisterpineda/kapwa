@@ -1,6 +1,6 @@
 namespace Kapwa.Core.Model;
 
-public class EntryName : TreeRecord
+public class CitationName : TreeRecord
 {
     public Guid CitationId { get; set; }
 

@@ -149,11 +149,11 @@
       <section hlmCard class="mb-4">
         <header hlmCardHeader><h2 hlmCardTitle>Named in</h2></header>
         <div hlmCardContent>
-        @if (person.entries.length === 0) {
+        @if (person.namedIn.length === 0) {
           <ng-container *ngTemplateOutlet="noneYet" />
         } @else {
           <ul class="named-in divide-y divide-border">
-            @for (entry of person.entries; track entry.entryNameId) {
+            @for (entry of person.namedIn; track entry.citationNameId) {
               <li class="py-1.5">
                 <a class="hover:underline" [routerLink]="['/citations', entry.citationId]">{{ entry.untrusted.nameAsWritten ?? 'name not transcribed' }}</a>
                 @if (entry.untrusted.description) {

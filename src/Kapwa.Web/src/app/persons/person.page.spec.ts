@@ -75,15 +75,15 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
       },
     ],
     externalIds: [{ system: 'familysearch', untrusted: { value: 'ABCD-123' } }],
-    entries: [
+    namedIn: [
       {
-        entryNameId: 'en1',
+        citationNameId: 'en1',
         citationId: 'cit1',
         sourceId: 'src-cit1',
         untrusted: { nameAsWritten: 'Juan Krus', description: 'padrino', sourceTitle: 'Libro cit1' },
       },
       {
-        entryNameId: 'en2',
+        citationNameId: 'en2',
         citationId: 'cit3',
         sourceId: 'src-cit3',
         untrusted: { nameAsWritten: 'Juan Cruz Sr', description: null, sourceTitle: 'Libro cit3' },
@@ -270,17 +270,17 @@ describe('PersonPage', () => {
 
   it('gives an entry whose name was not transcribed a link that can be read', async () => {
     const entry = {
-      entryNameId: 'en9',
+      citationNameId: 'en9',
       citationId: 'cit9',
       sourceId: 'src-cit9',
       untrusted: { nameAsWritten: null, description: 'padrino', sourceTitle: 'Libro cit9' },
     };
-    const el = await open(person({ entries: [entry] }));
+    const el = await open(person({ namedIn: [entry] }));
     expect(el.querySelector('.named-in a')!.textContent).toBe('name not transcribed');
   });
 
   it('says none yet when no entry names the person', async () => {
-    const el = await open(person({ entries: [] }));
+    const el = await open(person({ namedIn: [] }));
     expect(el.querySelector('.named-in')).toBeNull();
     expect(el.textContent).toContain('none yet');
   });
@@ -321,7 +321,7 @@ describe('PersonPage', () => {
   });
 
   it('says none yet in each section that has nothing to show', async () => {
-    const el = await open(person({ facts: [], relationships: [], externalIds: [], entries: [] }));
+    const el = await open(person({ facts: [], relationships: [], externalIds: [], namedIn: [] }));
     const cards = Array.from(el.querySelectorAll('[hlmCard]'));
     const said = Object.fromEntries(
       cards.map((card) => [card.querySelector('[hlmCardTitle]')!.textContent!.trim(), card.textContent!.includes('none yet')]),

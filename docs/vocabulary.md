@@ -152,10 +152,12 @@ These are working words, not stored terms. The documents use each in one sense o
 
 | Word | Meaning |
 |---|---|
+| Repository | An archive, church, library or website that holds sources. |
+| Holding | One source held at one repository, with a note saying what is held there. A source lists each repository that holds it through a holding. |
 | Citation | One item in a source, such as a baptism or a marriage in a register, with where it is found. It lists the names it writes and is what a fact or relationship cites. |
 | Citation name | One name a citation writes: the spelling, a description in the citation's own words, and an optional link to a person. |
 | Citation link | The tie from a fact or relationship to a citation it rests on, with the quoted words and an optional note. |
-| Bundle | What is sent for one citation in a single `add_source_bundle` call: the source, the citation with its names, and the facts and relationships it states. |
+| Bundle | What is sent for one citation in a single `add_source_bundle` call: the source with its holdings, the citation with its names, and the facts and relationships it states. |
 | Batch | One write the server applies in a single transaction, all or nothing. Its rows share a batch ID in the audit table. It is the only unit the server records, shows or reverts. |
 | The tree | Everything an instance holds: its people, places, sources and citations. An instance holds one tree. It is a plain word, not a record: it has no ID and no name. |
 | To load a citation | To make the calls that put one citation into the tree. This is a verb only: there is no "a load". Loading one citation usually takes several batches: one for each person or place created first, then one for the bundle. Nothing stored ties those batches together. |

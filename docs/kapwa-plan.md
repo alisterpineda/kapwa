@@ -1,6 +1,6 @@
 # Kapwa: plan and phases
 
-A self-hosted genealogy web app built around evidence. Agreed 2026-11-30 as revision 4, after three rounds of independent review. Revision 5, 2026-12-01, adds Phases 2b and 2c after the first browse of the two test entries, and Phase 2d from code review. Revision 6, 2026-12-02, removes the claim layer after the Phase 2b ideation: facts and relationships cite record entries directly, and each entry lists the people it names. Revision 7, 2026-12-02, stops treating the loading of research as a phase: it is done alongside development, every schema change ships as a migration, and the old Phase 3 keeps only its tools for loading and undoing. Those now follow editing, as Phase 4a, with editing moved up to Phase 3. Export moves to Phase 5, and backup and restore to the later list. Merge and batch revert are built in the browser from the start, with no command-line version first. Revision 8, 2026-12-02, makes an instance hold one tree: the tree leaves the schema, the tools and the routes, several trees per instance and copy-to-split move to the Later list, and Phase 2e does the work. Revision 9, 2026-12-04, drops the working word entry: the record is a citation everywhere, a name written in one is a citation name, and saving a citation whole takes over `/api/citations`. The words citation, bundle, batch, load and loader are fixed in `docs/vocabulary.md`.
+A self-hosted genealogy web app built around evidence. Agreed 2026-11-30 as revision 4, after three rounds of independent review. Revision 5, 2026-12-01, adds Phases 2b and 2c after the first browse of the two test entries, and Phase 2d from code review. Revision 6, 2026-12-02, removes the claim layer after the Phase 2b ideation: facts and relationships cite record entries directly, and each entry lists the people it names. Revision 7, 2026-12-02, stops treating the loading of research as a phase: it is done alongside development, every schema change ships as a migration, and the old Phase 3 keeps only its tools for loading and undoing. Those now follow editing, as Phase 4a, with editing moved up to Phase 3. Export moves to Phase 5, and backup and restore to the later list. Merge and batch revert are built in the browser from the start, with no command-line version first. Revision 8, 2026-12-02, makes an instance hold one tree: the tree leaves the schema, the tools and the routes, several trees per instance and copy-to-split move to the Later list, and Phase 2e does the work. Revision 9, 2026-12-04, drops the working word entry: the record is a citation everywhere, a name written in one is a citation name, and saving a citation whole takes over `/api/citations`. The words citation, bundle, batch, load and loader are fixed in `docs/vocabulary.md`. Revision 10, 2026-12-04, lets a source list every repository that holds it, each through a holding: the link from a source to the source it was derived from is gone, repositories have a list and pages of their own, and a source can be created on its own, before any citation.
 
 ## Summary
 
@@ -18,6 +18,7 @@ These were considered and decided. They are not open questions.
 - **No claim layer:** decided in revision 6, after browsing the two test citations. A record's statements are not stored a second time as claims to be promoted. Dropped with it: record-persons, match confidence and reasoning, support links, the promote operation, the informant text and information quality. For one researcher the layer added little, and what only it could do concerned people outside the tree, which the citation's list of names covers (decision 5).
 - **Deliberate cuts from the schema:** time-bounded place names and parents, the civil versus church hierarchy split, calendar and dual-year parsing, source templates, evidence type (direct, indirect, negative), a record of searches that found nothing, status on couple relationships, single-field revert, per-user competing conclusions.
 - **One tree per instance:** decided in revision 8. The tree is not a record and has no ID or name, and a second tree is a second instance. Several trees per instance with copy-to-split are on the Later list, still with no proposals or merge-back.
+- **Holdings, not derived sources:** decided in revision 10. A source lists the repositories that hold it, and no source is marked as derived from another. One register seen through a copy is one source, and the citation's film, image number, URL and access date already say which copy was read. A second way to say "copy of" would have been used inconsistently.
 - **The spec is expected to be wrong in places.** The first real records decide, not further review. Every schema change ships as a migration that carries the loaded data forward, so a change never costs a reload. Revision 8 is the one exception: it regenerated the first migration because nothing was loaded.
 
 ## Decisions
@@ -26,8 +27,8 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 
 ### Sources and citations
 
-1. **Repository:** where a source is held.
-2. **Source:** a register, collection or publication. May be marked as derived from another source (register, microfilm, digital image, index). It has one free-text notes box and is not tied to a kind of record.
+1. **Repository:** where a source is held: an archive, church, library or website. It has a name and one free-text notes box, and is unique by name. It can be renamed, and deleted when no source lists it.
+2. **Source:** a register, collection or publication. It lists the repositories that hold it, each through a holding with one free-text note; a transcription or abstract is its own source and says so in its notes. It has one free-text notes box and is not tied to a kind of record.
 3. **Citation:** one item within a source, for example folio 23v, entry number 112. Locator fields: book, folio with recto or verso, entry number, film, image number, URL, access date. Images attach to the citation. It has one free-text notes box, for what the citation says that no fact holds: fees, margin names, banns, index spellings, birth order.
 4. **Citation natural key:** required. Either the FamilySearch record identifier, or source plus film, image and entry number. Loading the same citation twice updates it instead of duplicating it.
 5. **Citation names:** each citation lists the people it names. A name has the spelling as written, a free-text description in the record's words ("padrino", "Cura Párroco de Maribojoc"), and an optional link to a tree person. The people of a citation can be in the tree but need not be. This replaces the record-person.
@@ -35,6 +36,10 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 7. Removed in revision 6. It was claim participants.
 8. Removed in revision 6. It was the vocabulary shared between claims and conclusions. There is one list of fact types and one of roles.
 9. Removed in revision 6. It was the informant and information quality, which are no longer stored.
+
+<!-- Ends the list, so the next number is shown as written. -->
+
+59. **Holdings and repository pages:** a holding is one source held at one repository, with a note saying what is held there (the original register, a film, a digital copy). A source has any number of holdings, and lists a repository once. A source can be created without a citation, to set up a register with its notes and holdings first. A bundle gives a source's holdings by repository name: a name reuses the repository with exactly that name or creates one, and loading again adds a holding the source lacks and updates a note that differs, but never removes one. In the browser a holding can be removed from its source. Repositories have a list and, each, a page showing the sources that list it, where the repository is renamed and, when no source lists it, deleted. A repository cannot take the name of another.
 
 ### What you believe
 
@@ -70,7 +75,7 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 26. **Query filters:** one named query filter, for soft delete, which may be bypassed where a read needs deleted rows. A test fails if any record table lacks it.
 27. **External IDs:** one table (record type, record ID, system, value), unique on system and value among non-deleted rows.
 28. Removed in revision 6. It was source templates with validated fields. A source and a citation each have one free-text notes box instead (decisions 2 and 3).
-29. **Soft delete everywhere.** An admin-only purge, run from the command line, hard-deletes a record and its media and blanks its audit values. The browser reaches soft delete for a person, a person's name, a fact, a relationship, a citation link and a citation name.
+29. **Soft delete everywhere.** An admin-only purge, run from the command line, hard-deletes a record and its media and blanks its audit values. The browser reaches soft delete for a person, a person's name, a fact, a relationship, a citation link, a citation name, a holding and a repository no source lists.
 30. **Row versions:** every record has a version number that increments on each write.
 31. **Users:** the user table exists from Phase 0 using the key type ASP.NET Core Identity will use, so audit rows need no remapping when sign-in arrives.
 
@@ -91,7 +96,7 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 38. **Writes:** agents write directly with the authorising user's permissions. Every write is audited with the client's identity.
 39. **Scopes:** a client connected over OAuth acts with the authorising user's full permissions: V1.0 has no OAuth scopes and stores no grants. Consent and revocation happen in the identity provider. The provider checks who may connect only when a client first authorises, so taking that access away does not end a connection that already exists: cutting someone off means deactivating their account in the provider. What an agent may do without asking is set in the client. Per-client limits are looked at again with sharing in V1.1. Every user who can sign in has full access until then.
 40. **Not available over MCP:** purge, merge, membership, copy, export.
-41. **Tools:** task-shaped, over the one service layer the REST API also uses. Who am I; add or update a source bundle (source, citation, its names, and the facts and relationships it states, each cited); get a person with their evidence; create a conclusion; link a citation's names to persons (an unlinked name is linked, a name already linked to that person is skipped, and one linked to someone else is refused); search; find-or-create by external ID; walk ancestors or descendants; general batch write.
+41. **Tools:** task-shaped, over the one service layer the REST API also uses. Who am I; add or update a source bundle (the source with its holdings, the citation, its names, and the facts and relationships it states, each cited); get a person with their evidence; create a conclusion; link a citation's names to persons (an unlinked name is linked, a name already linked to that person is skipped, and one linked to someone else is refused); search; find-or-create by external ID; walk ancestors or descendants; general batch write.
 42. **Untrusted text:** free text taken from records is returned in clearly marked fields, since it can contain instructions aimed at the agent.
 43. **Read path:** every read goes through one projection function. It is a pass-through in V1.0 and becomes the redaction layer in V1.1.
 44. **Loading a citation again:** a source bundle upserts against the citation's natural key, matching names, facts and relationships by position in the bundle. Profile data matches on FamilySearch IDs. Loading again updates the rows its citation created, and in a row it only cites it fills what is blank and changes nothing else. Loading again skips every row whose latest change was made in the browser, does not bring back a row removed there, and lists what it skipped.
@@ -337,6 +342,7 @@ Not ordered.
 - DNA evidence
 - Federation
 - Several trees per instance, and copy-to-split between them
+- Merging repositories
 - Local accounts, with first-admin bootstrap and lockout, for an instance with no identity provider
 - Backup script covering database and media, with a tested restore. Until then, backing up is the operator's own business
 

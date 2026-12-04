@@ -35,6 +35,28 @@ describe('SourcesPage', () => {
   const sourceLinks = () =>
     Array.from(root.querySelectorAll('a')).filter((a) => a.getAttribute('href') === '/sources/s1');
 
+  it('lists the sources added last before any search', async () => {
+    (await pendingRequest(http, '/api/sources?limit=50')).flush({ kind: 'source', truncated: true, results: [hit('x1', 'Maribojoc baptisms')] });
+    harness.detectChanges();
+    expect(root.textContent).toContain('Added last');
+    const link = root.querySelector('.sources tbody a');
+    expect(link?.textContent?.trim()).toBe('Maribojoc baptisms');
+    expect(link?.getAttribute('href')).toBe('/sources/x1');
+    expect(root.textContent).toContain('There are more sources than shown. Search to find the others.');
+  });
+
+  it('says when the tree has no sources', async () => {
+    (await pendingRequest(http, '/api/sources?limit=50')).flush({ kind: 'source', truncated: false, results: [] });
+    harness.detectChanges();
+    expect(root.textContent).toContain('No sources yet.');
+  });
+
+  it('says when the sources added last could not be loaded', async () => {
+    (await pendingRequest(http, '/api/sources?limit=50')).flush(null, { status: 500, statusText: 'Server Error' });
+    harness.detectChanges();
+    expect(root.textContent).toContain('Could not load the sources. Try again.');
+  });
+
   it('lists the sources a search finds', async () => {
     typeInto('#sources-search', 'marib');
     findButton(root, 'Search')!.click();

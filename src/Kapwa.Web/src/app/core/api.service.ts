@@ -46,4 +46,14 @@ export class ApiService {
   recentPersons(limit: number): Observable<SearchResult> {
     return this.http.get<SearchResult>(`/api/persons`, { params: { limit } });
   }
+
+  /** The places added last. */
+  recentPlaces(limit: number): Observable<SearchResult> {
+    return this.http.get<SearchResult>(`/api/places`, { params: { limit } });
+  }
+
+  /** The sources added last. */
+  recentSources(limit: number): Observable<SearchResult> {
+    return this.http.get<SearchResult>(`/api/sources`, { params: { limit } });
+  }
 }

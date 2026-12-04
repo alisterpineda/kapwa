@@ -43,8 +43,12 @@ describe('EntriesPage', () => {
     await answerRecent({ truncated: true, results: [entry('c1', 'Maribojoc baptisms', ['Juan Alagon', 'Aleja Ramasola'])] });
     expect(titles()).toEqual(['Maribojoc baptisms']);
     expect(root.querySelector('.entries a')?.getAttribute('href')).toBe('/citations/c1');
-    expect(root.querySelector('.entries .locator')?.textContent).toBe('folio 88 (recto) · entry 45');
-    expect(root.querySelector('.entries .names')?.textContent).toBe('Juan Alagon, Aleja Ramasola');
+    expect(Array.from(root.querySelectorAll('.entries th')).map((th) => th.textContent!.trim())).toEqual(['Source', 'Where', 'Names']);
+    expect(Array.from(root.querySelectorAll('.entries tbody td')).map((td) => td.textContent!.trim())).toEqual([
+      'Maribojoc baptisms',
+      'folio 88 (recto) · entry 45',
+      'Juan Alagon, Aleja Ramasola',
+    ]);
     expect(root.textContent).toContain('There are more entries than shown. Search to find the others.');
     const add = Array.from(root.querySelectorAll('a')).find((a) => a.textContent?.trim() === 'New entry');
     expect(add?.getAttribute('href')).toBe('/citations/new');

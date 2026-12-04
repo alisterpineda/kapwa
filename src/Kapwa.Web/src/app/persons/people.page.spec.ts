@@ -42,6 +42,12 @@ describe('PeoplePage', () => {
   it('lists the persons added last, and leads to a new one', async () => {
     await answerRecent({ kind: 'person', truncated: true, results: [hit('p1', 'Juan Alagon'), hit('p2', null)] });
     expect(names()).toEqual(['Juan Alagon', 'Unnamed person']);
+    expect(Array.from(root.querySelectorAll('.people th')).map((th) => th.textContent!.trim())).toEqual(['Name', 'Sex', 'Living']);
+    expect(Array.from(root.querySelectorAll('.people tbody tr:first-child td')).map((td) => td.textContent!.trim())).toEqual([
+      'Juan Alagon',
+      'Male',
+      'Living status unknown',
+    ]);
     expect(root.querySelector('.people a')?.getAttribute('href')).toBe('/persons/p1');
     expect(root.textContent).toContain('There are more people than shown. Search to find the others.');
     const add = Array.from(root.querySelectorAll('a')).find((a) => a.textContent?.trim() === 'New person');

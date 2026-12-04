@@ -4,15 +4,12 @@ import { SignedOutPage } from './core/signed-out.page';
 import { sessionGuard } from './core/session.guard';
 import { SearchPage } from './search/search.page';
 import { PedigreePage } from './pedigree/pedigree.page';
-import { EntriesPage } from './citations/entries.page';
 import { NewPersonPage } from './persons/new-person.page';
-import { PeoplePage } from './persons/people.page';
 import { PersonPage } from './persons/person.page';
 import { PlacePage } from './places/place.page';
-import { PlacesPage } from './places/places.page';
 import { SourcePage } from './sources/source.page';
-import { SourcesPage } from './sources/sources.page';
 
+// The entry screen and the list pages, which carry the table, load when first opened.
 const entryPage = () => import('./entry/entry.page').then((m) => m.EntryPage);
 
 export const routes: Routes = [
@@ -20,7 +17,7 @@ export const routes: Routes = [
   { path: '', pathMatch: 'full', component: SearchPage, canActivate: [sessionGuard] },
   {
     path: 'persons',
-    component: PeoplePage,
+    loadComponent: () => import('./persons/people.page').then((m) => m.PeoplePage),
     canActivate: [sessionGuard],
     data: { trail: { page: 'People' } satisfies Trail },
   },
@@ -44,7 +41,7 @@ export const routes: Routes = [
   },
   {
     path: 'citations',
-    component: EntriesPage,
+    loadComponent: () => import('./citations/entries.page').then((m) => m.EntriesPage),
     canActivate: [sessionGuard],
     data: { trail: { page: 'Entries' } satisfies Trail },
   },
@@ -62,7 +59,7 @@ export const routes: Routes = [
   },
   {
     path: 'places',
-    component: PlacesPage,
+    loadComponent: () => import('./places/places.page').then((m) => m.PlacesPage),
     canActivate: [sessionGuard],
     data: { trail: { page: 'Places' } satisfies Trail },
   },
@@ -74,7 +71,7 @@ export const routes: Routes = [
   },
   {
     path: 'sources',
-    component: SourcesPage,
+    loadComponent: () => import('./sources/sources.page').then((m) => m.SourcesPage),
     canActivate: [sessionGuard],
     data: { trail: { page: 'Sources' } satisfies Trail },
   },

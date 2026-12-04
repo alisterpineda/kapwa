@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-// The lists the browser starts from: the entries and the persons of the tree, newest first.
+// The lists the browser starts from: the entries, persons, places and sources of the tree, newest first.
 public class BrowseService(KapwaDbContext db, IReadProjection projection)
 {
     // The names shown with each entry, in the order the entry writes them.
@@ -99,20 +99,45 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
                 namesByCitation[citation.Id].Take(NamesPerEntry).ToList()));
 
     // The persons added last, each with their preferred name.
-    public async Task<SearchResult> RecentPersonsAsync(Actor actor, int limit, CancellationToken ct)
-    {
-        ListRules.CheckLimit(limit);
-        var rows = await (
+    public Task<SearchResult> RecentPersonsAsync(Actor actor, int limit, CancellationToken ct) =>
+        RecentAsync(
+            actor,
+            "person",
             from p in db.Persons.AsNoTracking()
             let first = db.PersonNames.Where(n => n.PersonId == p.Id).OrderBy(n => n.Order).ThenBy(n => n.Id).FirstOrDefault()
             orderby p.CreatedAt descending, p.Id descending
-            select new { p.Id, p.Sex, p.LivingStatus, NameAsWritten = first == null ? null : first.NameAsWritten })
-            .Take(limit + 1)
-            .ToListAsync(ct);
-        List<SearchHit> hits = rows
-            .Take(limit)
-            .Select(r => new SearchHit(r.Id, r.Sex, r.LivingStatus, null, new UntrustedSearchHit(r.NameAsWritten)))
-            .ToList();
-        return projection.Project(actor, new SearchResult("person", hits, rows.Count > limit));
+            select new SearchHit(p.Id, p.Sex, p.LivingStatus, null, new UntrustedSearchHit(first == null ? null : first.NameAsWritten, null, null)),
+            limit,
+            ct);
+
+    // The places added last.
+    public Task<SearchResult> RecentPlacesAsync(Actor actor, int limit, CancellationToken ct) =>
+        RecentAsync(
+            actor,
+            "place",
+            from p in db.Places.AsNoTracking()
+            orderby p.CreatedAt descending, p.Id descending
+            select new SearchHit(p.Id, null, null, p.ParentPlaceId, new UntrustedSearchHit(p.Name, null, null)),
+            limit,
+            ct);
+
+    // The sources added last.
+    public Task<SearchResult> RecentSourcesAsync(Actor actor, int limit, CancellationToken ct) =>
+        RecentAsync(
+            actor,
+            "source",
+            from s in db.Sources.AsNoTracking()
+            orderby s.CreatedAt descending, s.Id descending
+            select new SearchHit(s.Id, null, null, null, new UntrustedSearchHit(s.Title, null, null)),
+            limit,
+            ct);
+
+    // The first rows of a list that is already newest first, and whether it holds more than the limit.
+    private async Task<SearchResult> RecentAsync(Actor actor, string kind, IQueryable<SearchHit> newestFirst, int limit, CancellationToken ct)
+    {
+        ListRules.CheckLimit(limit);
+        // A UUIDv7 sorts by when it was made, which breaks ties between records created in the same instant.
+        List<SearchHit> hits = await newestFirst.Take(limit + 1).ToListAsync(ct);
+        return projection.Project(actor, new SearchResult(kind, hits.Take(limit).ToList(), hits.Count > limit));
     }
 }

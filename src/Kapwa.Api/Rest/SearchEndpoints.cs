@@ -16,41 +16,36 @@ public static class SearchEndpoints
         app.MapGet("/api/search", SearchAsync).RequireWebSession();
         app.MapGet("/api/citations", EntriesAsync).RequireWebSession();
         app.MapGet("/api/persons", RecentPersonsAsync).RequireWebSession();
+        app.MapGet("/api/places", RecentPlacesAsync).RequireWebSession();
+        app.MapGet("/api/sources", RecentSourcesAsync).RequireWebSession();
         return app;
     }
 
     // The newest entries, or with q the newest entries whose source title or one of whose names contains it.
-    private static async Task<IResult> EntriesAsync(ClaimsPrincipal user, BrowseService browse, string? q, int? limit, CancellationToken ct)
-    {
-        try
-        {
-            return Results.Ok(await browse.EntriesAsync(ActorClaims.ToWebActor(user), q, limit ?? DefaultLimit, ct));
-        }
-        catch (BatchRejectedException rejected)
-        {
-            return RestResults.Rejected(rejected);
-        }
-    }
+    private static Task<IResult> EntriesAsync(ClaimsPrincipal user, BrowseService browse, string? q, int? limit, CancellationToken ct) =>
+        ReadAsync(() => browse.EntriesAsync(ActorClaims.ToWebActor(user), q, limit ?? DefaultLimit, ct));
 
     // The persons added last.
-    private static async Task<IResult> RecentPersonsAsync(ClaimsPrincipal user, BrowseService browse, int? limit, CancellationToken ct)
-    {
-        try
-        {
-            return Results.Ok(await browse.RecentPersonsAsync(ActorClaims.ToWebActor(user), limit ?? DefaultLimit, ct));
-        }
-        catch (BatchRejectedException rejected)
-        {
-            return RestResults.Rejected(rejected);
-        }
-    }
+    private static Task<IResult> RecentPersonsAsync(ClaimsPrincipal user, BrowseService browse, int? limit, CancellationToken ct) =>
+        ReadAsync(() => browse.RecentPersonsAsync(ActorClaims.ToWebActor(user), limit ?? DefaultLimit, ct));
 
-    private static async Task<IResult> SearchAsync(ClaimsPrincipal user, SearchService search, string? q, string? kind, int? limit, CancellationToken ct)
+    // The places added last.
+    private static Task<IResult> RecentPlacesAsync(ClaimsPrincipal user, BrowseService browse, int? limit, CancellationToken ct) =>
+        ReadAsync(() => browse.RecentPlacesAsync(ActorClaims.ToWebActor(user), limit ?? DefaultLimit, ct));
+
+    // The sources added last.
+    private static Task<IResult> RecentSourcesAsync(ClaimsPrincipal user, BrowseService browse, int? limit, CancellationToken ct) =>
+        ReadAsync(() => browse.RecentSourcesAsync(ActorClaims.ToWebActor(user), limit ?? DefaultLimit, ct));
+
+    private static Task<IResult> SearchAsync(ClaimsPrincipal user, SearchService search, string? q, string? kind, int? limit, CancellationToken ct) =>
+        ReadAsync(() => search.SearchAsync(ActorClaims.ToWebActor(user), kind ?? "person", q ?? "", limit ?? DefaultLimit, ct));
+
+    // Runs a list read and answers what it found, or 400 when the query or the limit is refused.
+    private static async Task<IResult> ReadAsync<T>(Func<Task<T>> read)
     {
         try
         {
-            SearchResult result = await search.SearchAsync(ActorClaims.ToWebActor(user), kind ?? "person", q ?? "", limit ?? DefaultLimit, ct);
-            return Results.Ok(result);
+            return Results.Ok(await read());
         }
         catch (BatchRejectedException rejected)
         {

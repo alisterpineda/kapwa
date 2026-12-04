@@ -36,6 +36,28 @@ describe('PlacesPage', () => {
     untrusted: { nameAsWritten: name, writtenAs: null, writtenInSourceTitle: null },
   });
 
+  it('lists the places added last before any search', async () => {
+    (await pendingRequest(http, '/api/places?limit=50')).flush({ kind: 'place', truncated: true, results: [hit('x1', 'Jandig')] });
+    harness.detectChanges();
+    expect(root.textContent).toContain('Added last');
+    const link = root.querySelector('.places tbody a');
+    expect(link?.textContent?.trim()).toBe('Jandig');
+    expect(link?.getAttribute('href')).toBe('/places/x1');
+    expect(root.textContent).toContain('There are more places than shown. Search to find the others.');
+  });
+
+  it('says when the tree has no places', async () => {
+    (await pendingRequest(http, '/api/places?limit=50')).flush({ kind: 'place', truncated: false, results: [] });
+    harness.detectChanges();
+    expect(root.textContent).toContain('No places yet.');
+  });
+
+  it('says when the places added last could not be loaded', async () => {
+    (await pendingRequest(http, '/api/places?limit=50')).flush(null, { status: 500, statusText: 'Server Error' });
+    harness.detectChanges();
+    expect(root.textContent).toContain('Could not load the places. Try again.');
+  });
+
   it('lists the places a search finds', async () => {
     typeInto('#places-search', 'jan');
     findButton(root, 'Search')!.click();

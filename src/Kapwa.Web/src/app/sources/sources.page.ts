@@ -1,51 +1,29 @@
 import { Component, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmInput } from '@spartan-ng/helm/input';
-import { HlmLabel } from '@spartan-ng/helm/label';
 import { ApiService } from '../core/api.service';
-import { PickerSearch } from '../edit/picker-search';
+import { ListColumn, recordLink } from '../core/data-table';
+import { SearchHit, SearchResult } from '../core/models';
+import { RecentOrSearch } from '../core/recent-or-search';
+import { RecordList } from '../core/record-list';
 
-/** Searches sources by title. */
+/** How many sources the page lists before a search. */
+export const sourcesListed = 50;
+
+/** Lists the sources added last, and searches sources by title. */
 @Component({
-  imports: [RouterLink, HlmButton, HlmInput, HlmLabel],
+  imports: [RecordList],
   template: `
     <header class="mb-4 flex items-center justify-between gap-2">
       <h1 class="text-2xl font-semibold">Sources</h1>
     </header>
-    <div class="grid gap-2">
-      <label hlmLabel for="sources-search">Search sources by title</label>
-      <div class="flex gap-2">
-        <input #box hlmInput id="sources-search" class="min-w-0 flex-1" type="search" (keydown.enter)="search($event, box.value)" />
-        <button hlmBtn type="button" variant="outline" (click)="search(null, box.value)">Search</button>
-      </div>
-    </div>
-    @if (failed()) {
-      <p class="text-destructive mt-4 text-sm" role="alert">The search failed. Try again.</p>
-    } @else if (hits(); as found) {
-      @if (found.length === 0) {
-        <p class="text-muted-foreground mt-4">No sources match.</p>
-      } @else {
-        <ul class="sources mt-4 divide-y divide-border">
-          @for (hit of found; track hit.id) {
-            <li class="py-1.5"><a class="hover:underline" [routerLink]="['/sources', hit.id]">{{ hit.untrusted.nameAsWritten }}</a></li>
-          }
-        </ul>
-        @if (truncated()) {
-          <p class="text-muted-foreground mt-2 text-sm">More matches than shown. Narrow the search.</p>
-        }
-      }
-    }
+    <app-record-list noun="sources" searchLabel="Search sources by title" [list]="list" [columns]="columns" [rowId]="rowId" />
   `,
 })
 export class SourcesPage {
-  private readonly found = new PickerSearch(inject(ApiService), 'source');
+  private readonly api = inject(ApiService);
 
-  protected readonly hits = this.found.hits;
-  protected readonly truncated = this.found.truncated;
-  protected readonly failed = this.found.failed;
-
-  protected search(event: Event | null, text: string): void {
-    this.found.run(event, text);
-  }
+  protected readonly list = new RecentOrSearch<SearchResult>((q) => (q === null ? this.api.recentSources(sourcesListed) : this.api.search(q, 'source')));
+  protected readonly columns: ListColumn<SearchHit>[] = [
+    { id: 'title', header: 'Title', cell: ({ row }) => recordLink(['/sources', row.original.id], row.original.untrusted.nameAsWritten ?? '') },
+  ];
+  protected readonly rowId = (hit: SearchHit) => hit.id;
 }

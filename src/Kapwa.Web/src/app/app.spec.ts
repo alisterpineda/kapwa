@@ -154,6 +154,7 @@ describe('App', () => {
       ['Citations', '/citations'],
       ['Places', '/places'],
       ['Sources', '/sources'],
+      ['Repositories', '/repositories'],
     ]);
   });
 
@@ -163,6 +164,15 @@ describe('App', () => {
     const current = Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a[aria-current="page"]'));
     expect(current.map((a) => a.textContent?.trim())).toEqual(['Sources']);
     expect(current[0].getAttribute('data-active')).toBe('true');
+  });
+
+  it('marks Repositories in the sidebar on the Repositories page', async () => {
+    const fixture = TestBed.createComponent(App);
+    const root = await openTree('/repositories', fixture);
+    const items = Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a'));
+    expect(items[4].textContent?.trim()).toBe('Repositories');
+    expect(items[4].getAttribute('aria-current')).toBe('page');
+    expect(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a[aria-current="page"]').length).toBe(1);
   });
 
   it('offers nothing that adds a record, in the sidebar or the header', async () => {

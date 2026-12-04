@@ -1,0 +1,132 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from '../app.routes';
+import { RepositoryPageView } from '../core/models';
+import { PageNames } from '../core/page-names';
+import { dialogDrawn, findButton, noContent, typeInto } from '../testing/dialog';
+import { pendingRequest } from '../testing/http';
+
+const url = '/api/repositories/r1';
+
+function repository(overrides: Partial<RepositoryPageView> = {}): RepositoryPageView {
+  return {
+    id: 'r1',
+    version: 1,
+    untrusted: { name: 'Archivo de Bohol', notes: 'Closed on Sundays' },
+    sources: [
+      { sourceId: 's9', holdingId: 'h1', untrusted: { title: 'Maribojoc baptisms', note: 'Shelf 4' } },
+      { sourceId: 's2', holdingId: 'h2', untrusted: { title: 'Loay burials', note: null } },
+    ],
+    ...overrides,
+  };
+}
+
+describe('RepositoryPage', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
+  });
+
+  async function open(body: RepositoryPageView | null): Promise<HTMLElement> {
+    const created = RouterTestingHarness.create('/repositories/r1');
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    const harness = await created;
+    const request = await pendingRequest(http, url);
+    if (body) {
+      request.flush(body);
+    } else {
+      request.flush({ code: 'repository_not_found', message: 'no' }, { status: 404, statusText: 'Not Found' });
+    }
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    return harness.routeNativeElement as HTMLElement;
+  }
+
+  it('shows a repository with its notes and its sources in the order given', async () => {
+    const el = await open(repository());
+    expect(el.querySelector('h1')!.textContent).toContain('Archivo de Bohol');
+    expect(el.querySelector('.notes')!.textContent).toContain('Closed on Sundays');
+    const items = Array.from(el.querySelectorAll('.sources li'));
+    expect(items.map((li) => li.querySelector('a')!.getAttribute('href'))).toEqual(['/sources/s9', '/sources/s2']);
+    expect(items.map((li) => li.querySelector('a')!.textContent!.trim())).toEqual(['Maribojoc baptisms', 'Loay burials']);
+    expect(items[0].querySelector('.note')!.textContent).toContain('Shelf 4');
+    expect(items[1].querySelector('.note')).toBeNull();
+  });
+
+  it('says when no source is held there and leaves out missing notes', async () => {
+    const el = await open(repository({ untrusted: { name: 'Archivo de Bohol', notes: null }, sources: [] }));
+    expect(el.textContent).toContain('No sources are held here.');
+    expect(el.querySelector('.notes')).toBeNull();
+  });
+
+  it('says when the repository does not exist', async () => {
+    const el = await open(null);
+    expect(el.textContent).toContain('No such repository.');
+  });
+
+  it('names the repository in the trail', async () => {
+    await open(repository());
+    TestBed.tick();
+    expect(TestBed.inject(PageNames).of('r1')).toBe('Archivo de Bohol');
+  });
+
+  it('edits the name and notes and shows them once saved', async () => {
+    const el = await open(repository());
+    findButton(el, 'Edit')!.click();
+    await dialogDrawn('app-repository-dialog');
+    expect(document.body.querySelector<HTMLInputElement>('#repository-name')!.value).toBe('Archivo de Bohol');
+    expect(document.body.querySelector<HTMLTextAreaElement>('#repository-notes')!.value).toBe('Closed on Sundays');
+    typeInto('#repository-name', 'Bohol Archive');
+    document.body.querySelector<HTMLButtonElement>('app-repository-dialog button[type="submit"]')!.click();
+    const put = http.expectOne(url);
+    expect(put.request.method).toBe('PUT');
+    expect(put.request.body).toEqual({ name: 'Bohol Archive', notes: 'Closed on Sundays' });
+    put.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(repository({ untrusted: { name: 'Bohol Archive', notes: 'Closed on Sundays' } }));
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(el.querySelector('h1')!.textContent).toContain('Bohol Archive');
+    });
+  });
+
+  it('shows the server refusal in the dialog', async () => {
+    const el = await open(repository());
+    findButton(el, 'Edit')!.click();
+    await dialogDrawn('app-repository-dialog');
+    document.body.querySelector<HTMLButtonElement>('app-repository-dialog button[type="submit"]')!.click();
+    http.expectOne(url).flush({ code: 'repository_exists', message: 'A repository with that name already exists.' }, { status: 409, statusText: 'Conflict' });
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(document.body.querySelector('app-repository-dialog [role="alert"]')!.textContent).toContain('A repository with that name already exists.');
+    });
+  });
+
+  it('deletes a repository no source lists and opens the list', async () => {
+    const el = await open(repository({ sources: [] }));
+    findButton(el, 'Delete')!.click();
+    await dialogDrawn('app-delete-repository-dialog');
+    findButton(document.body.querySelector<HTMLElement>('app-delete-repository-dialog')!, 'Delete')!.click();
+    const request = http.expectOne(url);
+    expect(request.request.method).toBe('DELETE');
+    request.flush(null, noContent);
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/repositories'));
+    (await pendingRequest(http, '/api/repositories?limit=50')).flush({ results: [] });
+  });
+
+  it('offers no Delete while a source lists the repository', async () => {
+    const el = await open(repository());
+    expect(findButton(el, 'Delete')).toBeUndefined();
+  });
+});

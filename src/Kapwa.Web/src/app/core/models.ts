@@ -385,6 +385,26 @@ export interface PlaceDetails {
   parentPlaceId: string | null;
 }
 
+/** A source held at a repository, and the note on that holding. */
+export interface RepositorySourceView {
+  sourceId: string;
+  holdingId: string;
+  untrusted: { title: string; note: string | null };
+}
+
+export interface RepositoryPageView {
+  id: string;
+  version: number;
+  untrusted: { name: string; notes: string | null };
+  sources: RepositorySourceView[];
+}
+
+/** What a repository is created with, or replaced by: its name and its notes. */
+export interface RepositoryDetails {
+  name: string;
+  notes: string | null;
+}
+
 /** One person a new fact is about, and the part they play in it. A box left blank is left out. */
 export interface NewFactParticipant {
   personId: string;

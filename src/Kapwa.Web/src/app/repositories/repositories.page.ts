@@ -1,0 +1,41 @@
+import { Component, inject } from '@angular/core';
+import { Router } from '@angular/router';
+import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmDialogService } from '@spartan-ng/helm/dialog';
+import { ApiService } from '../core/api.service';
+import { ListColumn, recordLink } from '../core/data-table';
+import { SearchHit, SearchResult } from '../core/models';
+import { RecentOrSearch } from '../core/recent-or-search';
+import { RecordList } from '../core/record-list';
+import { openEditDialog } from '../edit/open-dialog';
+import { RepositoryDialog } from './repository-dialog';
+
+/** How many repositories the page lists before a search. */
+export const repositoriesListed = 50;
+
+/** Lists the repositories added last, searches repositories by name, and creates one. */
+@Component({
+  imports: [HlmButton, RecordList],
+  template: `
+    <header class="mb-4 flex items-center justify-between gap-2">
+      <h1 class="text-2xl font-semibold">Repositories</h1>
+      <button hlmBtn type="button" (click)="create()">New repository</button>
+    </header>
+    <app-record-list noun="repositories" searchLabel="Search repositories by name" [list]="list" [columns]="columns" [rowId]="rowId" />
+  `,
+})
+export class RepositoriesPage {
+  private readonly api = inject(ApiService);
+  private readonly dialogs = inject(HlmDialogService);
+  private readonly router = inject(Router);
+
+  protected readonly list = new RecentOrSearch<SearchResult>((q) => (q === null ? this.api.recentRepositories(repositoriesListed) : this.api.search(q, 'repository')));
+  protected readonly columns: ListColumn<SearchHit>[] = [
+    { id: 'name', header: 'Name', cell: ({ row }) => recordLink(['/repositories', row.original.id], row.original.untrusted.nameAsWritten ?? '') },
+  ];
+  protected readonly rowId = (hit: SearchHit) => hit.id;
+
+  protected create(): void {
+    openEditDialog<string>(this.dialogs, RepositoryDialog, {}, (id) => void this.router.navigate(['/repositories', id]));
+  }
+}

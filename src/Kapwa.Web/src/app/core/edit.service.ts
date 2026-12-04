@@ -12,6 +12,7 @@ import {
   NewRelative,
   PersonChoiceRequest,
   PlaceDetails,
+  RepositoryDetails,
   SavedCitation,
   SourceSave,
   UnsupportedChoice,
@@ -38,6 +39,18 @@ export class EditService {
 
   updatePlace(placeId: string, place: PlaceDetails): Observable<void> {
     return this.http.put<void>(`/api/places/${placeId}`, place);
+  }
+
+  createRepository(repository: RepositoryDetails): Observable<{ id: string }> {
+    return this.http.post<{ id: string }>('/api/repositories', repository);
+  }
+
+  updateRepository(repositoryId: string, repository: RepositoryDetails): Observable<void> {
+    return this.http.put<void>(`/api/repositories/${repositoryId}`, repository);
+  }
+
+  deleteRepository(repositoryId: string): Observable<void> {
+    return this.http.delete<void>(`/api/repositories/${repositoryId}`);
   }
 
   /** Saves a new citation whole: its source, locators, names, facts and relationships, in one request. */

@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideHash, lucideLogOut, lucideMapPin, lucideSunMoon, lucideTreeDeciduous, lucideUsers } from '@ng-icons/lucide';
+import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideHash, lucideLandmark, lucideLogOut, lucideMapPin, lucideSunMoon, lucideTreeDeciduous, lucideUsers } from '@ng-icons/lucide';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
@@ -42,7 +42,7 @@ interface Crumb {
     HlmSkeletonImports,
     SearchBox,
   ],
-  providers: [provideIcons({ lucideBook, lucideChevronsUpDown, lucideFileText, lucideHash, lucideLogOut, lucideMapPin, lucideSunMoon, lucideTreeDeciduous, lucideUsers })],
+  providers: [provideIcons({ lucideBook, lucideChevronsUpDown, lucideFileText, lucideHash, lucideLandmark, lucideLogOut, lucideMapPin, lucideSunMoon, lucideTreeDeciduous, lucideUsers })],
   selector: 'app-root',
   templateUrl: './app.html',
 })
@@ -62,6 +62,7 @@ export class App {
     { path: '/citations', label: 'Citations', icon: 'lucideFileText' },
     { path: '/places', label: 'Places', icon: 'lucideMapPin' },
     { path: '/sources', label: 'Sources', icon: 'lucideBook' },
+    { path: '/repositories', label: 'Repositories', icon: 'lucideLandmark' },
   ];
 
   protected readonly signOutFailed = signal(false);

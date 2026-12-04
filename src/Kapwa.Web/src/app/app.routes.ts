@@ -7,6 +7,7 @@ import { PedigreePage } from './pedigree/pedigree.page';
 import { NewPersonPage } from './persons/new-person.page';
 import { PersonPage } from './persons/person.page';
 import { PlacePage } from './places/place.page';
+import { RepositoryPage } from './repositories/repository.page';
 import { SourcePage } from './sources/source.page';
 
 // The citation screen and the list pages, which carry the table, load when first opened.
@@ -80,5 +81,17 @@ export const routes: Routes = [
     component: SourcePage,
     canActivate: [sessionGuard],
     data: { trail: { record: { param: 'sourceId', path: 'sources' } } satisfies Trail },
+  },
+  {
+    path: 'repositories',
+    loadComponent: () => import('./repositories/repositories.page').then((m) => m.RepositoriesPage),
+    canActivate: [sessionGuard],
+    data: { trail: { page: 'Repositories' } satisfies Trail },
+  },
+  {
+    path: 'repositories/:repositoryId',
+    component: RepositoryPage,
+    canActivate: [sessionGuard],
+    data: { trail: { record: { param: 'repositoryId', path: 'repositories' } } satisfies Trail },
   },
 ];

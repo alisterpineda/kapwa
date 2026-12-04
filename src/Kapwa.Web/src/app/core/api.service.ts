@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { CitationView, CitationListResult, PedigreeView, PersonView, PlacePageView, SearchResult, SourcePageView } from './models';
+import { CitationView, CitationListResult, PedigreeView, PersonView, PlacePageView, RepositoryPageView, SearchResult, SourcePageView } from './models';
 
 /** The address an image is loaded from; the browser fetches it itself, with the session cookie. */
 export function mediaUrl(mediaId: string): string {
@@ -28,11 +28,15 @@ export class ApiService {
     return this.http.get<SourcePageView>(`/api/sources/${sourceId}`);
   }
 
+  repository(repositoryId: string): Observable<RepositoryPageView> {
+    return this.http.get<RepositoryPageView>(`/api/repositories/${repositoryId}`);
+  }
+
   place(placeId: string): Observable<PlacePageView> {
     return this.http.get<PlacePageView>(`/api/places/${placeId}`);
   }
 
-  /** Searches persons unless `kind` says `place` or `source`; the kind is sent only when it is given. */
+  /** Searches persons unless `kind` says `place`, `source` or `repository`; the kind is sent only when it is given. */
   search(q: string, kind?: string): Observable<SearchResult> {
     return this.http.get<SearchResult>(`/api/search`, { params: kind ? { q, kind } : { q } });
   }
@@ -50,6 +54,11 @@ export class ApiService {
   /** The places added last. */
   recentPlaces(limit: number): Observable<SearchResult> {
     return this.http.get<SearchResult>(`/api/places`, { params: { limit } });
+  }
+
+  /** The repositories added last. */
+  recentRepositories(limit: number): Observable<SearchResult> {
+    return this.http.get<SearchResult>(`/api/repositories`, { params: { limit } });
   }
 
   /** The sources added last. */

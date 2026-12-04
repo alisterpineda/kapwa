@@ -24,12 +24,12 @@ public class RestPersonDeleteTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        LoadedEntry entry = await TestEntries.LoadMarriageAsync(client, ct);
+        LoadedCitation citation = await TestCitations.LoadMarriageAsync(client, ct);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
-        Guid antonio = entry.Persons["groom"];
-        Guid aleja = entry.Persons["bride"];
-        Guid agustin = entry.Persons["groomFather"];
+        Guid antonio = citation.Persons["groom"];
+        Guid aleja = citation.Persons["bride"];
+        Guid agustin = citation.Persons["groomFather"];
 
         JsonElement alejaBefore = await WebTestClient.GetOkAsync(web, $"/api/persons/{aleja}", ct);
         JsonElement agustinBefore = await WebTestClient.GetOkAsync(web, $"/api/persons/{agustin}", ct);
@@ -58,15 +58,15 @@ public class RestPersonDeleteTests(PostgresFixture postgres)
         Assert.Equal(alejaRelationships - 1, Relationships(alejaAfter));
         Assert.Equal(agustinRelationships - 1, Relationships(await WebTestClient.GetOkAsync(web, $"/api/persons/{agustin}", ct)));
 
-        JsonElement citation = await WebTestClient.GetOkAsync(web, $"/api/citations/{entry.CitationId}", ct);
-        JsonElement groomName = citation.GetProperty("names").EnumerateArray()
+        JsonElement read = await WebTestClient.GetOkAsync(web, $"/api/citations/{citation.CitationId}", ct);
+        JsonElement groomName = read.GetProperty("names").EnumerateArray()
             .Single(n => n.GetProperty("untrusted").GetProperty("nameAsWritten").GetString() == "Antonio Alagon");
         Assert.True(!groomName.TryGetProperty("person", out JsonElement linked) || linked.ValueKind == JsonValueKind.Null);
         Assert.DoesNotContain(
-            citation.GetProperty("cites").EnumerateArray().Where(c => !c.GetProperty("targetDeleted").GetBoolean()),
+            read.GetProperty("cites").EnumerateArray().Where(c => !c.GetProperty("targetDeleted").GetBoolean()),
             c => c.GetProperty("persons").EnumerateArray().Any(p => p.GetProperty("personId").GetGuid() == antonio));
         Assert.Contains(
-            citation.GetProperty("cites").EnumerateArray(),
+            read.GetProperty("cites").EnumerateArray(),
             c => c.GetProperty("persons").EnumerateArray().Any(p => p.GetProperty("personId").GetGuid() == aleja));
 
         JsonElement again = await McpTestClient.CallOkAsync(

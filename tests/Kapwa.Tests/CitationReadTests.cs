@@ -34,12 +34,12 @@ public class CitationReadTests(PostgresFixture postgres)
             new NewCitation(Film: "F", ImageNumber: "1", EntryNumber: "9"),
             Names:
             [
-                new NewEntryName("ana", "Ana", "niña", Person: new NewEntryPerson("Ana")),
-                new NewEntryName("pedro", "Pedro", "padrino"),
-                new NewEntryName("rosa", "Rosa", Person: new NewEntryPerson("Rosa")),
+                new NewCitationName("ana", "Ana", "niña", Person: new NewCitationPerson("Ana")),
+                new NewCitationName("pedro", "Pedro", "padrino"),
+                new NewCitationName("rosa", "Rosa", Person: new NewCitationPerson("Rosa")),
             ],
-            Facts: [new NewEntryFact("baptism", [new NewEntryFactParticipant("ana", "child")], Quote: "bautizó")],
-            Relationships: [new NewEntryRelationship("parent_child", "rosa", "ana", Quote: "hija de")]);
+            Facts: [new NewCitationFact("baptism", [new NewCitationFactParticipant("ana", "child")], Quote: "bautizó")],
+            Relationships: [new NewCitationRelationship("parent_child", "rosa", "ana", Quote: "hija de")]);
 
         SourceBundleResult result = await scope.ServiceProvider.GetRequiredService<EvidenceService>().AddSourceBundleAsync(actor, bundle, null, ct);
         CitationService citations = scope.ServiceProvider.GetRequiredService<CitationService>();
@@ -102,15 +102,15 @@ public class CitationReadTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task An_entry_read_carries_each_cited_fact_and_relationship_in_full_and_how_many_entries_cite_it()
+    public async Task A_citation_read_carries_each_cited_fact_and_relationship_in_full_and_how_many_citations_cite_it()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
         (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        LoadedEntry baptism = await TestEntries.LoadBaptismAsync(client, ct);
-        LoadedEntry marriage = await TestEntries.LoadMarriageAsync(client, ct);
+        LoadedCitation baptism = await TestCitations.LoadBaptismAsync(client, ct);
+        LoadedCitation marriage = await TestCitations.LoadMarriageAsync(client, ct);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
 
         JsonElement baptismRead = await WebTestClient.GetOkAsync(web, $"/api/citations/{baptism.CitationId}", ct);

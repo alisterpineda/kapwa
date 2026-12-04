@@ -9,7 +9,7 @@ export interface PersonView {
   facts: FactView[];
   relationships: RelationshipView[];
   externalIds: ExternalIdView[];
-  namedIn: NamedInEntryView[];
+  namedIn: NamedInCitationView[];
 }
 
 export interface ExternalIdView {
@@ -74,7 +74,7 @@ export interface CitationLinkView {
   untrusted: { quote: string | null; note: string | null; sourceTitle: string | null };
 }
 
-export interface NamedInEntryView {
+export interface NamedInCitationView {
   citationNameId: string;
   citationId: string;
   sourceId: string;
@@ -116,11 +116,11 @@ export interface CitationView {
   };
   media: MediaView[];
   externalIds: ExternalIdView[];
-  names: EntryNameView[];
+  names: CitationNameView[];
   cites: CitedConclusionView[];
 }
 
-export interface EntryNameView {
+export interface CitationNameView {
   id: string;
   position: number;
   untrusted: { nameAsWritten: string | null; description: string | null };
@@ -183,12 +183,12 @@ export interface SearchHit {
 }
 
 /** The entries of the tree, newest first, or those a search found. */
-export interface EntryListResult {
-  results: EntryListItem[];
+export interface CitationListResult {
+  results: CitationListItem[];
   truncated: boolean;
 }
 
-export interface EntryListItem {
+export interface CitationListItem {
   citationId: string;
   sourceId: string;
   folioSide: string | null;
@@ -211,7 +211,7 @@ export interface SourcePageView {
   version: number;
   derivedFromSourceId: string | null;
   untrusted: { title: string; repositoryName: string | null; notes: string | null };
-  entries: EntryListItem[];
+  citations: CitationListItem[];
 }
 
 export interface PedigreeSlotView {
@@ -270,11 +270,8 @@ export interface NewCitationFields {
   externalId?: { system: string; value: string };
 }
 
-/** What an existing entry's locator fields are replaced with. A field left out is cleared. */
-export type CitationEdit = Omit<NewCitationFields, 'externalId'>;
-
 /** An entry name's spelling and description. */
-export interface EntryNameDetails {
+export interface CitationNameDetails {
   nameAsWritten: string;
   description: string | null;
 }
@@ -288,28 +285,21 @@ export interface SourceDetails {
 /** A person an entry name is linked to: one already in the tree, or a new one. */
 export type PersonChoiceRequest = { personId: string } | { person: NewPerson };
 
-/** A citation to create, under an existing source or a new one. */
-export interface NewCitationRequest {
-  sourceId?: string;
-  source?: NewSource;
-  citation: NewCitationFields;
-}
-
 /** An entry as the browser saves it whole: its source and locators, its names, and the facts and relationships it states. */
-export interface EntrySaveRequest {
+export interface CitationSaveRequest {
   sourceId?: string;
   source?: NewSource;
   citation: NewCitationFields;
-  names?: EntrySaveName[];
-  facts?: EntrySaveFact[];
-  relationships?: EntrySaveRelationship[];
-  remove?: EntrySaveRemovals;
+  names?: CitationSaveName[];
+  facts?: CitationSaveFact[];
+  relationships?: CitationSaveRelationship[];
+  remove?: CitationSaveRemovals;
 }
 
 /** What becomes of the facts and relationships an entry alone supports when its citations of them go: kept uncited, or removed too. */
 export type UnsupportedChoice = 'keep' | 'remove';
 
-export interface EntrySaveName {
+export interface CitationSaveName {
   ref: string;
   id?: string;
   nameAsWritten?: string | null;
@@ -318,15 +308,15 @@ export interface EntrySaveName {
   person?: NewPerson;
 }
 
-export interface EntrySaveParticipant {
+export interface CitationSaveParticipant {
   name: string;
   role: string;
 }
 
-export interface EntrySaveFact {
+export interface CitationSaveFact {
   citationLinkId?: string;
   type?: string;
-  participants?: EntrySaveParticipant[];
+  participants?: CitationSaveParticipant[];
   factId?: string;
   value?: string;
   dateAsWritten?: string;
@@ -336,7 +326,7 @@ export interface EntrySaveFact {
   quote?: string;
 }
 
-export interface EntrySaveRelationship {
+export interface CitationSaveRelationship {
   citationLinkId?: string;
   kind?: string;
   from?: string;
@@ -345,13 +335,13 @@ export interface EntrySaveRelationship {
   quote?: string;
 }
 
-export interface EntrySaveRemovals {
+export interface CitationSaveRemovals {
   nameIds?: string[];
   citationLinkIds?: string[];
   citationLinkIdsWithConclusion?: string[];
 }
 
-export interface SavedEntry {
+export interface SavedCitation {
   citationId: string;
   sourceId: string;
 }

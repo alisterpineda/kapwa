@@ -120,15 +120,15 @@ public partial class BatchExecutor
 
             case UnlinkCitationNameOperation unlink:
                 {
-                    CitationName entryName = await LoadAsync<CitationName>(unlink.CitationName, state, ct);
-                    if (entryName.PersonId is null)
+                    CitationName citationName = await LoadAsync<CitationName>(unlink.CitationName, state, ct);
+                    if (citationName.PersonId is null)
                     {
                         throw new BatchRejectedException("not_linked", "The entry name is not linked to a person.");
                     }
 
-                    object before = CitationNameValues(entryName);
-                    entryName.PersonId = null;
-                    return Updated(CitationNameRecordType, entryName, before, CitationNameValues(entryName), AuditOperationType.Unlink);
+                    object before = CitationNameValues(citationName);
+                    citationName.PersonId = null;
+                    return Updated(CitationNameRecordType, citationName, before, CitationNameValues(citationName), AuditOperationType.Unlink);
                 }
 
             default:

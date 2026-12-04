@@ -56,7 +56,7 @@ public class RestSearchTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        await TestEntries.LoadMarriageAsync(client, ct);
+        await TestCitations.LoadMarriageAsync(client, ct);
         Guid person = await McpTestClient.CreatePersonAsync(client, "Maribojoc Santos", ct);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
 

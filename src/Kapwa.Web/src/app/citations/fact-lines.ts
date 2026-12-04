@@ -21,8 +21,8 @@ import {
   linkedPersonId,
   namedPeople,
   nextKey,
-} from './entry-form';
-import { EntryPersons } from './entry-persons';
+} from './citation-form';
+import { CitationPersons } from './citation-persons';
 import { RemovalAnswer, RemovalPrompt } from './removal-prompt';
 import { RemovedMarker } from './removed-marker';
 import { describe } from './fact-words';
@@ -325,7 +325,7 @@ export class FactLines {
   /** The user removing a stored line, answering what to do with what only this entry supports, or bringing a line back. */
   readonly removal = output<RemovalChange>();
 
-  private readonly persons = inject(EntryPersons);
+  private readonly persons = inject(CitationPersons);
 
   protected readonly label = label;
   protected readonly describe = describe;

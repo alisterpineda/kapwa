@@ -124,9 +124,9 @@ public class McpGetPersonTests(PostgresFixture postgres)
         Assert.Equal("Luis", relationship.GetProperty("otherPerson").GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Equal("hija de", Assert.Single(relationship.GetProperty("citations").EnumerateArray()).GetProperty("untrusted").GetProperty("quote").GetString());
 
-        JsonElement entry = Assert.Single(anaView.GetProperty("namedIn").EnumerateArray());
-        Assert.Equal(bundle.GetProperty("names")[0].GetProperty("id").GetGuid(), entry.GetProperty("citationNameId").GetGuid());
-        Assert.Equal("Ana", entry.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        JsonElement namedIn = Assert.Single(anaView.GetProperty("namedIn").EnumerateArray());
+        Assert.Equal(bundle.GetProperty("names")[0].GetProperty("id").GetGuid(), namedIn.GetProperty("citationNameId").GetGuid());
+        Assert.Equal("Ana", namedIn.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
 
         Assert.False(anaView.TryGetProperty("entries", out _));
 
@@ -148,7 +148,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Get_person_marks_a_conclusion_that_no_entry_cites_as_unsourced()
+    public async Task Get_person_marks_a_conclusion_that_no_citation_cites_as_unsourced()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -197,7 +197,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Get_person_returns_each_fact_and_relationship_with_the_entries_it_cites_and_lists_the_entries_that_name_the_person()
+    public async Task Get_person_returns_each_fact_and_relationship_with_the_citations_it_cites_and_lists_the_citations_that_name_the_person()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -263,11 +263,11 @@ public class McpGetPersonTests(PostgresFixture postgres)
         Assert.Equal("hija de", relationshipCite.GetProperty("untrusted").GetProperty("quote").GetString());
         Assert.False(relationship.GetProperty("unsourced").GetBoolean());
 
-        JsonElement[] entries = view.GetProperty("namedIn").EnumerateArray().ToArray();
+        JsonElement[] citations = view.GetProperty("namedIn").EnumerateArray().ToArray();
         Assert.Equal(
             [("Ana", "niña", "Register A"), ("Anna", "soltera", "Register B")],
-            entries.Select(e => (e.GetProperty("untrusted").GetProperty("nameAsWritten").GetString(), e.GetProperty("untrusted").GetProperty("description").GetString(), e.GetProperty("untrusted").GetProperty("sourceTitle").GetString())).ToArray());
-        Assert.Equal(first.GetProperty("citationId").GetGuid(), entries[0].GetProperty("citationId").GetGuid());
+            citations.Select(e => (e.GetProperty("untrusted").GetProperty("nameAsWritten").GetString(), e.GetProperty("untrusted").GetProperty("description").GetString(), e.GetProperty("untrusted").GetProperty("sourceTitle").GetString())).ToArray());
+        Assert.Equal(first.GetProperty("citationId").GetGuid(), citations[0].GetProperty("citationId").GetGuid());
         AssertRecordTextOnlyUnderUntrusted(view, false);
     }
 }

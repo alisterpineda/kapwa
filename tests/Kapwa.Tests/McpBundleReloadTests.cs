@@ -233,12 +233,12 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
-        Bundle entry = new(ExternalId: "1:1:TEST-A", Film: "F", ImageNumber: "7", EntryNumber: "12");
-        await McpTestClient.CallOkAsync(client, "add_source_bundle", entry.Json(), ct);
+        Bundle citation = new(ExternalId: "1:1:TEST-A", Film: "F", ImageNumber: "7", EntryNumber: "12");
+        await McpTestClient.CallOkAsync(client, "add_source_bundle", citation.Json(), ct);
 
         long[] counts = await CountsAsync(testDb, ct);
         await McpTestClient.AssertRefusedAsync(
-            client, "add_source_bundle", (entry with { ExternalId = "1:1:TEST-B", FirstFactValue = "other" }).Json(), "citation_exists", ct);
+            client, "add_source_bundle", (citation with { ExternalId = "1:1:TEST-B", FirstFactValue = "other" }).Json(), "citation_exists", ct);
         Assert.Equal(counts, await CountsAsync(testDb, ct));
         Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Facts" WHERE "Value" = 'first' """, ct));
     }
@@ -253,7 +253,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
-        // Two sources with one title, as a tree loaded before sources were matched by title can hold, each with its own entry.
+        // Two sources with one title, as a tree loaded before sources were matched by title can hold, each with its own citation.
         Bundle earlier = new(ExternalId: null, Film: "F", ImageNumber: "7", EntryNumber: "12");
         Bundle later = new(SourceTitle: "Register Later", ExternalId: "1:1:TEST-L", Film: "F", ImageNumber: "8", EntryNumber: "13");
         await McpTestClient.CallOkAsync(client, "add_source_bundle", earlier.Json(), ct);
@@ -280,7 +280,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
     private sealed record Existing(Guid OtherSource, Guid Person, Guid OtherPlace);
 
     // What a re-load does when one value of the bundle differs, keyed by the record and property that holds the value.
-    // A property with no entry here must be listed in NotCompared with the reason.
+    // A property with no citation here must be listed in NotCompared with the reason.
     private static readonly Dictionary<string, Action<JsonObject, Existing>> Changes = new()
     {
         ["NewSource.Notes"] = (b, _) => b["source"]!["notes"] = "Parish: B",
@@ -295,50 +295,50 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         ["NewCitation.Url"] = (b, _) => b["citation"]!["url"] = "https://example.org/2",
         ["NewCitation.AccessDate"] = (b, _) => b["citation"]!["accessDate"] = "2026-12-02",
         ["NewCitation.Notes"] = (b, _) => b["citation"]!["notes"] = "Fee: 2",
-        ["NewEntryName.NameAsWritten"] = (b, _) => b["names"]![0]!["nameAsWritten"] = "Anna",
-        ["NewEntryName.Description"] = (b, _) => b["names"]![0]!["description"] = "otra",
-        ["NewEntryName.PersonId"] = (b, existing) => b["names"]![2]!["personId"] = existing.Person.ToString(),
-        ["NewEntryName.Person"] = (b, _) => b["names"]![3]!["person"] = new JsonObject { ["nameAsWritten"] = "Maria" },
-        ["NewEntryFact.Value"] = (b, _) => b["facts"]![0]!["value"] = "2",
-        ["NewEntryFact.DateAsWritten"] = (b, _) => b["facts"]![0]!["dateAsWritten"] = "en 1918",
-        ["NewEntryFact.Date"] = (b, _) => b["facts"]![0]!["date"] = "1918",
-        ["NewEntryFact.PlaceAsWritten"] = (b, _) => b["facts"]![0]!["placeAsWritten"] = "otra iglesia",
-        ["NewEntryFact.PlaceId"] = (b, existing) => b["facts"]![0]!["placeId"] = existing.OtherPlace.ToString(),
-        ["NewEntryFact.Quote"] = (b, _) => b["facts"]![0]!["quote"] = "bautizo",
-        ["NewEntryFact.Note"] = (b, _) => b["facts"]![0]!["note"] = "otra nota",
-        ["NewEntryRelationship.RelationshipType"] = (b, _) => b["relationships"]![0]!["relationshipType"] = "adopted",
-        ["NewEntryRelationship.Status"] = (b, _) => b["relationships"]![0]!["status"] = "challenged",
-        ["NewEntryRelationship.Quote"] = (b, _) => b["relationships"]![0]!["quote"] = "hijo de",
-        ["NewEntryRelationship.Note"] = (b, _) => b["relationships"]![0]!["note"] = "otra nota",
+        ["NewCitationName.NameAsWritten"] = (b, _) => b["names"]![0]!["nameAsWritten"] = "Anna",
+        ["NewCitationName.Description"] = (b, _) => b["names"]![0]!["description"] = "otra",
+        ["NewCitationName.PersonId"] = (b, existing) => b["names"]![2]!["personId"] = existing.Person.ToString(),
+        ["NewCitationName.Person"] = (b, _) => b["names"]![3]!["person"] = new JsonObject { ["nameAsWritten"] = "Maria" },
+        ["NewCitationFact.Value"] = (b, _) => b["facts"]![0]!["value"] = "2",
+        ["NewCitationFact.DateAsWritten"] = (b, _) => b["facts"]![0]!["dateAsWritten"] = "en 1918",
+        ["NewCitationFact.Date"] = (b, _) => b["facts"]![0]!["date"] = "1918",
+        ["NewCitationFact.PlaceAsWritten"] = (b, _) => b["facts"]![0]!["placeAsWritten"] = "otra iglesia",
+        ["NewCitationFact.PlaceId"] = (b, existing) => b["facts"]![0]!["placeId"] = existing.OtherPlace.ToString(),
+        ["NewCitationFact.Quote"] = (b, _) => b["facts"]![0]!["quote"] = "bautizo",
+        ["NewCitationFact.Note"] = (b, _) => b["facts"]![0]!["note"] = "otra nota",
+        ["NewCitationRelationship.RelationshipType"] = (b, _) => b["relationships"]![0]!["relationshipType"] = "adopted",
+        ["NewCitationRelationship.Status"] = (b, _) => b["relationships"]![0]!["status"] = "challenged",
+        ["NewCitationRelationship.Quote"] = (b, _) => b["relationships"]![0]!["quote"] = "hijo de",
+        ["NewCitationRelationship.Note"] = (b, _) => b["relationships"]![0]!["note"] = "otra nota",
     };
 
     private static readonly Dictionary<string, string> NotCompared = new()
     {
         ["NewSource.Title"] = "finds the source, so another title is another source",
         ["NewCitation.ExternalId"] = "finds the citation, so another value is another citation",
-        ["NewEntryName.Ref"] = "names a name within the bundle and is not stored",
-        ["NewEntryPerson.NameAsWritten"] = "makes the person of a name that is not linked yet; a linked name keeps its person",
-        ["NewEntryPerson.Sex"] = "makes the person of a name that is not linked yet; a linked name keeps its person",
-        ["NewEntryPerson.LivingStatus"] = "makes the person of a name that is not linked yet; a linked name keeps its person",
-        ["NewEntryPerson.NameParts"] = "makes the person of a name that is not linked yet; a linked name keeps its person",
-        ["NewEntryPerson.ExternalId"] = "finds or makes the person of a name that is not linked yet; a linked name keeps its person",
-        ["NewEntryFact.Type"] = "a different type is not the stored fact, so the load is refused and writes nothing",
-        ["NewEntryFact.Participants"] = "compared through the properties of each participant",
-        ["NewEntryFact.Order"] = "set when the fact is created; a re-load ignores a change to it",
-        ["NewEntryFact.Ref"] = "names a fact within the bundle and is not stored",
-        ["NewEntryFact.FactId"] = "a factId other than the stored one is not the stored fact, so the load is refused and writes nothing",
-        ["NewEntryFact.SameAs"] = "points at an earlier item of the bundle; one that is not the stored fact is refused and writes nothing",
-        ["NewEntryFactParticipant.Name"] = "other people are not the stored fact, so the load is refused and writes nothing",
-        ["NewEntryFactParticipant.Role"] = "set when the participant is created; a re-load ignores a change to it",
-        ["NewEntryFactParticipant.RoleAsWritten"] = "set when the participant is created; a re-load ignores a change to it",
-        ["NewEntryRelationship.Kind"] = "a different kind is not the stored relationship, so the load is refused and writes nothing",
-        ["NewEntryRelationship.From"] = "other people are not the stored relationship, so the load is refused and writes nothing",
-        ["NewEntryRelationship.To"] = "other people are not the stored relationship, so the load is refused and writes nothing",
-        ["NewEntryRelationship.Order"] = "set when the relationship is created; a re-load ignores a change to it",
+        ["NewCitationName.Ref"] = "names a name within the bundle and is not stored",
+        ["NewCitationPerson.NameAsWritten"] = "makes the person of a name that is not linked yet; a linked name keeps its person",
+        ["NewCitationPerson.Sex"] = "makes the person of a name that is not linked yet; a linked name keeps its person",
+        ["NewCitationPerson.LivingStatus"] = "makes the person of a name that is not linked yet; a linked name keeps its person",
+        ["NewCitationPerson.NameParts"] = "makes the person of a name that is not linked yet; a linked name keeps its person",
+        ["NewCitationPerson.ExternalId"] = "finds or makes the person of a name that is not linked yet; a linked name keeps its person",
+        ["NewCitationFact.Type"] = "a different type is not the stored fact, so the load is refused and writes nothing",
+        ["NewCitationFact.Participants"] = "compared through the properties of each participant",
+        ["NewCitationFact.Order"] = "set when the fact is created; a re-load ignores a change to it",
+        ["NewCitationFact.Ref"] = "names a fact within the bundle and is not stored",
+        ["NewCitationFact.FactId"] = "a factId other than the stored one is not the stored fact, so the load is refused and writes nothing",
+        ["NewCitationFact.SameAs"] = "points at an earlier item of the bundle; one that is not the stored fact is refused and writes nothing",
+        ["NewCitationFactParticipant.Name"] = "other people are not the stored fact, so the load is refused and writes nothing",
+        ["NewCitationFactParticipant.Role"] = "set when the participant is created; a re-load ignores a change to it",
+        ["NewCitationFactParticipant.RoleAsWritten"] = "set when the participant is created; a re-load ignores a change to it",
+        ["NewCitationRelationship.Kind"] = "a different kind is not the stored relationship, so the load is refused and writes nothing",
+        ["NewCitationRelationship.From"] = "other people are not the stored relationship, so the load is refused and writes nothing",
+        ["NewCitationRelationship.To"] = "other people are not the stored relationship, so the load is refused and writes nothing",
+        ["NewCitationRelationship.Order"] = "set when the relationship is created; a re-load ignores a change to it",
     };
 
     // Linking a name cannot be undone, so loading the original again writes nothing after these.
-    private static readonly string[] LinksAName = ["NewEntryName.PersonId", "NewEntryName.Person"];
+    private static readonly string[] LinksAName = ["NewCitationName.PersonId", "NewCitationName.Person"];
 
     [Fact]
     public async Task Changing_any_one_value_of_a_loaded_bundle_makes_the_next_load_write()
@@ -352,8 +352,8 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         // A value the bundle can carry and this test does not change would let a re-load that ignores it pass unseen.
         Type[] records =
         [
-            typeof(NewSource), typeof(NewCitation), typeof(NewEntryName), typeof(NewEntryPerson), typeof(NewEntryFact),
-            typeof(NewEntryFactParticipant), typeof(NewEntryRelationship),
+            typeof(NewSource), typeof(NewCitation), typeof(NewCitationName), typeof(NewCitationPerson), typeof(NewCitationFact),
+            typeof(NewCitationFactParticipant), typeof(NewCitationRelationship),
         ];
         IEnumerable<string> carried = records.SelectMany(r => r.GetProperties().Select(p => $"{r.Name}.{p.Name}"));
         Assert.Equal(carried.Order(StringComparer.Ordinal), Changes.Keys.Concat(NotCompared.Keys).Order(StringComparer.Ordinal));
@@ -399,9 +399,9 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         }
     }
 
-    // An entry of the new shape: three names (a new person, a person found by FamilySearch ID, nobody), a baptism fact, a fact that
+    // A citation of the new shape: three names (a new person, a person found by FamilySearch ID, nobody), a baptism fact, a fact that
     // points at an existing birth, and a parent-child relationship.
-    private static string EntryJson(Guid birth, Action<JsonObject>? edit = null)
+    private static string CitationJson(Guid birth, Action<JsonObject>? edit = null)
     {
         JsonObject root = JsonNode.Parse($$$$"""
             {
@@ -435,7 +435,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Loading_an_entry_again_writes_nothing()
+    public async Task Loading_a_citation_again_writes_nothing()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -445,11 +445,11 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid birth = await CreateBirthAsync(client, ct);
 
-        JsonElement first = await McpTestClient.CallOkAsync(client, "add_source_bundle", EntryJson(birth), ct);
+        JsonElement first = await McpTestClient.CallOkAsync(client, "add_source_bundle", CitationJson(birth), ct);
         Assert.NotNull(BatchIdOf(first));
         long[] counts = await testDb.CountRecordRowsAsync(ct, withAudit: true);
 
-        JsonElement second = await McpTestClient.CallOkAsync(client, "add_source_bundle", EntryJson(birth), ct);
+        JsonElement second = await McpTestClient.CallOkAsync(client, "add_source_bundle", CitationJson(birth), ct);
 
         Assert.Null(BatchIdOf(second));
         Assert.False(second.GetProperty("created").GetBoolean());
@@ -461,7 +461,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_changed_entry_updates_only_the_rows_that_changed()
+    public async Task A_changed_citation_updates_only_the_rows_that_changed()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -470,12 +470,12 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid birth = await CreateBirthAsync(client, ct);
-        await McpTestClient.CallOkAsync(client, "add_source_bundle", EntryJson(birth), ct);
+        await McpTestClient.CallOkAsync(client, "add_source_bundle", CitationJson(birth), ct);
 
         JsonElement result = await McpTestClient.CallOkAsync(
             client,
             "add_source_bundle",
-            EntryJson(birth, root =>
+            CitationJson(birth, root =>
             {
                 root["names"]![1]!["description"] = "padrino de pila";
                 root["facts"]![0]!["date"] = "1918";
@@ -509,14 +509,14 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid birth = await CreateBirthAsync(client, ct);
-        await McpTestClient.CallOkAsync(client, "add_source_bundle", EntryJson(birth), ct);
+        await McpTestClient.CallOkAsync(client, "add_source_bundle", CitationJson(birth), ct);
         long[] counts = await testDb.CountRecordRowsAsync(ct, withAudit: true);
         long version = await testDb.CountAsync("""SELECT "Version"::bigint FROM "Facts" WHERE "Type" = 'birth' """, ct);
 
         JsonElement result = await McpTestClient.CallOkAsync(
             client,
             "add_source_bundle",
-            EntryJson(birth, root =>
+            CitationJson(birth, root =>
             {
                 root["facts"]![1]!["date"] = "1889";
                 root["facts"]![1]!["placeAsWritten"] = "Elsewhere";
@@ -539,14 +539,14 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid birth = await CreateBirthAsync(client, ct);
-        JsonElement first = await McpTestClient.CallOkAsync(client, "add_source_bundle", EntryJson(birth), ct);
+        JsonElement first = await McpTestClient.CallOkAsync(client, "add_source_bundle", CitationJson(birth), ct);
         Guid pedro = await McpTestClient.CreatePersonAsync(client, "Pedro", ct);
         Guid luis = first.GetProperty("names")[1].GetProperty("personId").GetGuid();
 
         JsonElement result = await McpTestClient.CallOkAsync(
             client,
             "add_source_bundle",
-            EntryJson(birth, root =>
+            CitationJson(birth, root =>
             {
                 root["names"]![2]!["personId"] = pedro.ToString();
 
@@ -578,32 +578,32 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid birth = await CreateBirthAsync(client, ct);
-        await McpTestClient.CallOkAsync(client, "add_source_bundle", EntryJson(birth), ct);
+        await McpTestClient.CallOkAsync(client, "add_source_bundle", CitationJson(birth), ct);
         long[] counts = await testDb.CountRecordRowsAsync(ct, withAudit: true);
 
         await McpTestClient.AssertRefusedAsync(
             client,
             "add_source_bundle",
-            EntryJson(birth, root => root["facts"]!.AsArray().Insert(
+            CitationJson(birth, root => root["facts"]!.AsArray().Insert(
                 0, JsonNode.Parse("""{"type": "residence", "participants": [{"name": "ana", "role": "subject"}]}"""))),
             "fact_mismatch",
             ct);
         await McpTestClient.AssertRefusedAsync(
             client,
             "add_source_bundle",
-            EntryJson(birth, root => root["facts"]![0]!["participants"]![0]!["name"] = "luis"),
+            CitationJson(birth, root => root["facts"]![0]!["participants"]![0]!["name"] = "luis"),
             "fact_mismatch",
             ct);
         await McpTestClient.AssertRefusedAsync(
             client,
             "add_source_bundle",
-            EntryJson(birth, root => root["facts"]![1]!["factId"] = Guid.NewGuid().ToString()),
+            CitationJson(birth, root => root["facts"]![1]!["factId"] = Guid.NewGuid().ToString()),
             "fact_mismatch",
             ct);
         await McpTestClient.AssertRefusedAsync(
             client,
             "add_source_bundle",
-            EntryJson(birth, root =>
+            CitationJson(birth, root =>
             {
                 root["relationships"]![0]!["from"] = "ana";
                 root["relationships"]![0]!["to"] = "luis";

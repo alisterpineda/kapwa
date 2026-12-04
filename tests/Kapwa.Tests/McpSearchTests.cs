@@ -99,7 +99,7 @@ public class McpSearchTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Search_finds_a_person_by_a_spelling_on_a_linked_entry_name_and_says_which()
+    public async Task Search_finds_a_person_by_a_spelling_on_a_linked_citation_name_and_says_which()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();

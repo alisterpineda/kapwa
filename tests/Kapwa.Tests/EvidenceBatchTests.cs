@@ -32,7 +32,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Entry_names_are_written_updated_and_linked_as_versioned_audited_rows()
+    public async Task Citation_names_are_written_updated_and_linked_as_versioned_audited_rows()
     {
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -116,7 +116,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task An_entry_name_keeps_search_text_that_follows_its_spelling()
+    public async Task A_citation_name_keeps_search_text_that_follows_its_spelling()
     {
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -139,10 +139,10 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         Guid written = created.Results[2].RecordId;
         Guid unwritten = created.Results[3].RecordId;
 
-        async Task<(string?, string)> ReadAsync(Guid entryName)
+        async Task<(string?, string)> ReadAsync(Guid citationName)
         {
             await using KapwaDbContext read = database.CreateDbContext();
-            CitationName row = await read.CitationNames.SingleAsync(n => n.Id == entryName, ct);
+            CitationName row = await read.CitationNames.SingleAsync(n => n.Id == citationName, ct);
             return (row.NameAsWritten, row.SearchText);
         }
 
@@ -157,7 +157,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task An_entry_name_is_stored_when_its_search_text_is_longer_than_the_name()
+    public async Task A_citation_name_is_stored_when_its_search_text_is_longer_than_the_name()
     {
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -228,8 +228,8 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             Assert.Contains("461", audit[1].After);
         }
 
-        BatchOperation Citation(string entry, string? film = "F", string? image = "113", RecordRef? source = null) =>
-            new CreateCitationOperation(null, source ?? new RecordRef(sourceId, null), null, null, null, entry, film, image, null, null);
+        BatchOperation Citation(string citation, string? film = "F", string? image = "113", RecordRef? source = null) =>
+            new CreateCitationOperation(null, source ?? new RecordRef(sourceId, null), null, null, null, citation, film, image, null, null);
 
         await BatchAssert.RejectedAsync(executor, actor, [Citation("461")], "citation_exists", ct);
 

@@ -136,7 +136,7 @@ public class EditBatchTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task An_unlinked_entry_name_keeps_its_text_and_is_audited_as_unlink()
+    public async Task An_unlinked_citation_name_keeps_its_text_and_is_audited_as_unlink()
     {
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -156,20 +156,20 @@ public class EditBatchTests(PostgresFixture postgres)
                     new LinkCitationNameOperation(null, new RecordRef(null, "e"), new RecordRef(null, "p")),
                 ]),
             ct);
-        Guid entryNameId = created.Results[3].RecordId;
+        Guid citationNameId = created.Results[3].RecordId;
         Guid personId = created.Results[2].RecordId;
 
         BatchResult unlinked = await executor.ExecuteAsync(
             actor,
-            new BatchRequest([new UnlinkCitationNameOperation(null, new RecordRef(entryNameId, null))]),
+            new BatchRequest([new UnlinkCitationNameOperation(null, new RecordRef(citationNameId, null))]),
             ct);
         Assert.Equal(3, unlinked.Results[0].Version);
 
         await using (KapwaDbContext read = database.CreateDbContext())
         {
-            CitationName entryName = await read.CitationNames.SingleAsync(ct);
-            Assert.Null(entryName.PersonId);
-            Assert.Equal("Ana Reyes", entryName.NameAsWritten);
+            CitationName citationName = await read.CitationNames.SingleAsync(ct);
+            Assert.Null(citationName.PersonId);
+            Assert.Equal("Ana Reyes", citationName.NameAsWritten);
             AuditEntry audit = await read.AuditEntries.SingleAsync(a => a.BatchId == unlinked.BatchId, ct);
             Assert.Equal(AuditOperationType.Unlink, audit.OperationType);
             Assert.Contains(personId.ToString(), audit.Before);
@@ -178,7 +178,7 @@ public class EditBatchTests(PostgresFixture postgres)
         await BatchAssert.RejectedAsync(
             executor,
             actor,
-            [new UnlinkCitationNameOperation(null, new RecordRef(entryNameId, null))],
+            [new UnlinkCitationNameOperation(null, new RecordRef(citationNameId, null))],
             "not_linked",
             ct);
     }

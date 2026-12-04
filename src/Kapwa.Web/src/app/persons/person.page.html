@@ -153,13 +153,13 @@
           <ng-container *ngTemplateOutlet="noneYet" />
         } @else {
           <ul class="named-in divide-y divide-border">
-            @for (entry of person.namedIn; track entry.citationNameId) {
+            @for (citation of person.namedIn; track citation.citationNameId) {
               <li class="py-1.5">
-                <a class="hover:underline" [routerLink]="['/citations', entry.citationId]">{{ entry.untrusted.nameAsWritten ?? 'name not transcribed' }}</a>
-                @if (entry.untrusted.description) {
-                  <span>, {{ entry.untrusted.description }}</span>
+                <a class="hover:underline" [routerLink]="['/citations', citation.citationId]">{{ citation.untrusted.nameAsWritten ?? 'name not transcribed' }}</a>
+                @if (citation.untrusted.description) {
+                  <span>, {{ citation.untrusted.description }}</span>
                 }
-                in {{ entry.untrusted.sourceTitle }}
+                in {{ citation.untrusted.sourceTitle }}
               </li>
             }
           </ul>

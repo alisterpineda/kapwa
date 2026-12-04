@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Kapwa.Tests;
 
-public class McpEntryNameLinkTests(PostgresFixture postgres)
+public class McpCitationNameLinkTests(PostgresFixture postgres)
 {
     private static string BundleJson() =>
         $$$"""
@@ -24,7 +24,7 @@ public class McpEntryNameLinkTests(PostgresFixture postgres)
         $$$"""{"links": [{"citationNameId": "{{{citationNameId}}}", "personId": "{{{personId}}}"}]{{{(key is null ? "" : $", \"idempotencyKey\": \"{key}\"")}}}}""";
 
     [Fact]
-    public async Task Linking_an_entry_name_sets_its_person_once_and_refuses_another_person()
+    public async Task Linking_a_citation_name_sets_its_person_once_and_refuses_another_person()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();

@@ -133,7 +133,7 @@ describe('App', () => {
       version: 1,
       derivedFromSourceId: null,
       untrusted: { title: 'Maribojoc baptisms', repositoryName: null, notes: null },
-      entries: [],
+      citations: [],
     });
     await fixture.whenStable();
     fixture.detectChanges();

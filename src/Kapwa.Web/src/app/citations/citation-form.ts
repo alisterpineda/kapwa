@@ -2,11 +2,11 @@ import { readableDate } from '../core/dates';
 import {
   CitationView,
   CitedConclusionView,
-  EntrySaveFact,
-  EntrySaveName,
-  EntrySaveRelationship,
-  EntrySaveRemovals,
-  EntrySaveRequest,
+  CitationSaveFact,
+  CitationSaveName,
+  CitationSaveRelationship,
+  CitationSaveRemovals,
+  CitationSaveRequest,
   NewCitationFields,
   NewSource,
   UnsupportedChoice,
@@ -254,7 +254,7 @@ export function couplePeople(line: CoupleLine, rows: NameRow[]): [number, number
  * The form with its name rows replaced. A fact line that cites a fact a person already has goes back to stating a new
  * fact when its name row no longer stands for that person, since the cited fact is the earlier person's.
  */
-export function withNames(form: EntryForm, names: NameRow[]): EntryForm {
+export function withNames(form: CitationForm, names: NameRow[]): CitationForm {
   const facts = form.facts.map((line) => {
     if (line.existingFactId === null) {
       return line;
@@ -335,7 +335,7 @@ export function storedCoupleLines(relationships: readonly StoredRelationship[]):
 }
 
 /** Everything the entry screen holds, as one plain object that is replaced on each change. */
-export interface EntryForm {
+export interface CitationForm {
   source: SourceChoice;
   locator: LocatorForm;
   names: NameRow[];
@@ -346,7 +346,7 @@ export interface EntryForm {
   storedRelationships: StoredRelationship[];
 }
 
-export function emptyForm(): EntryForm {
+export function emptyForm(): CitationForm {
   return {
     source: { mode: 'none', id: null, title: '', repositoryName: '', notes: '' },
     locator: {
@@ -379,7 +379,7 @@ export function nextEntryNumber(entryNumber: string): string {
  * The form for the entry after one just saved: the same source (chosen by the ID the save returned, so a source the
  * save made is now an existing one), book, film, folio, side and image number, the next entry number, and nothing else.
  */
-export function nextEntryForm(saved: EntryForm, sourceId: string): EntryForm {
+export function nextCitationForm(saved: CitationForm, sourceId: string): CitationForm {
   const blank = emptyForm();
   const { book, folio, folioSide, film, imageNumber, entryNumber } = saved.locator;
   return {
@@ -404,7 +404,7 @@ export const samePersonTwiceMessage = 'A person cannot be on one line twice.';
 export const nameInUseMessage = 'A fact or relationship below still uses this name.';
 export const noLocatorMessage = 'Give a FamilySearch record ID, or all of film, image number and entry number.';
 
-export function problems(form: EntryForm): Problems {
+export function problems(form: CitationForm): Problems {
   const found: Problems = {};
   if (form.source.mode === 'none' || (form.source.mode === 'new' && textOrNull(form.source.title) === null)) {
     found['source'] = noSourceMessage;
@@ -470,7 +470,7 @@ export function problems(form: EntryForm): Problems {
 }
 
 /** The keys of the name rows the lines written in this form are about. */
-function newLinesName(form: EntryForm): Set<number> {
+function newLinesName(form: CitationForm): Set<number> {
   const keys = new Set<number>();
   for (const line of form.facts.filter((l) => !isStored(l))) {
     peopleOf(line, form.names).forEach((key) => keys.add(key));
@@ -519,12 +519,12 @@ function withQuote<T extends { quote?: string }>(item: T, text: string): T {
   return item;
 }
 
-function saveNames(rows: NameRow[], refs: Map<number, string>): EntrySaveName[] {
+function saveNames(rows: NameRow[], refs: Map<number, string>): CitationSaveName[] {
   return rows
     .filter((row) => refs.has(row.key))
     .map((row) => {
       const text = row.nameAsWritten.trim();
-      const name: EntrySaveName = { ref: refs.get(row.key) ?? '', nameAsWritten: text === '' ? null : text };
+      const name: CitationSaveName = { ref: refs.get(row.key) ?? '', nameAsWritten: text === '' ? null : text };
       if (row.id !== null) {
         name.id = row.id;
       }
@@ -542,8 +542,8 @@ function saveNames(rows: NameRow[], refs: Map<number, string>): EntrySaveName[] 
 }
 
 /** What a request says of a stored fact line: all five fact fields, so the ones the user cleared are cleared. */
-function saveStoredFact(line: FactLine): EntrySaveFact {
-  const fact: EntrySaveFact = { citationLinkId: line.citationLinkId ?? '' };
+function saveStoredFact(line: FactLine): CitationSaveFact {
+  const fact: CitationSaveFact = { citationLinkId: line.citationLinkId ?? '' };
   for (const key of ['value', 'dateAsWritten', 'date', 'placeAsWritten'] as const) {
     const text = textOrNull(line[key]);
     if (text !== null) {
@@ -556,8 +556,8 @@ function saveStoredFact(line: FactLine): EntrySaveFact {
   return withQuote(fact, line.quote);
 }
 
-function saveFacts(form: EntryForm, refs: Map<number, string>, loaded: EntryForm | null): EntrySaveFact[] {
-  const facts: EntrySaveFact[] = [];
+function saveFacts(form: CitationForm, refs: Map<number, string>, loaded: CitationForm | null): CitationSaveFact[] {
+  const facts: CitationSaveFact[] = [];
   for (const line of form.facts) {
     if (line.deleted !== null || line.removal !== null) {
       continue;
@@ -572,10 +572,10 @@ function saveFacts(form: EntryForm, refs: Map<number, string>, loaded: EntryForm
     const groups = factPeople(line.type) === 'pair' ? [peopleOf(line, form.names)] : peopleOf(line, form.names).map((key) => [key]);
     for (const group of groups) {
       if (line.existingFactId !== null && group.length === 1) {
-        facts.push(withQuote<EntrySaveFact>({ factId: line.existingFactId }, line.quote));
+        facts.push(withQuote<CitationSaveFact>({ factId: line.existingFactId }, line.quote));
         continue;
       }
-      const fact: EntrySaveFact = {
+      const fact: CitationSaveFact = {
         type: line.type,
         participants: group.map((key) => ({ name: refs.get(key) ?? '', role })),
       };
@@ -599,18 +599,18 @@ function saveFacts(form: EntryForm, refs: Map<number, string>, loaded: EntryForm
   return facts;
 }
 
-function saveRelationships(form: EntryForm, refs: Map<number, string>, loaded: EntryForm | null): EntrySaveRelationship[] {
-  const relationships: EntrySaveRelationship[] = [];
+function saveRelationships(form: CitationForm, refs: Map<number, string>, loaded: CitationForm | null): CitationSaveRelationship[] {
+  const relationships: CitationSaveRelationship[] = [];
   for (const stored of form.storedRelationships) {
     const before = loaded?.storedRelationships.find((r) => r.citationLinkId === stored.citationLinkId);
     if (stored.removal === null && before !== undefined && before.quote !== stored.quote) {
-      relationships.push(withQuote<EntrySaveRelationship>({ citationLinkId: stored.citationLinkId }, stored.quote));
+      relationships.push(withQuote<CitationSaveRelationship>({ citationLinkId: stored.citationLinkId }, stored.quote));
     }
   }
   for (const line of form.families) {
     const child = familyChild(line, form.names);
     for (const parent of familyParents(line, form.names)) {
-      const relationship: EntrySaveRelationship = {
+      const relationship: CitationSaveRelationship = {
         kind: 'parent_child',
         from: refs.get(parent) ?? '',
         to: refs.get(child) ?? '',
@@ -621,7 +621,7 @@ function saveRelationships(form: EntryForm, refs: Map<number, string>, loaded: E
   }
   for (const line of form.couples) {
     const [first, second] = couplePeople(line, form.names);
-    const relationship: EntrySaveRelationship = { kind: 'couple', from: refs.get(first) ?? '', to: refs.get(second) ?? '' };
+    const relationship: CitationSaveRelationship = { kind: 'couple', from: refs.get(first) ?? '', to: refs.get(second) ?? '' };
     relationships.push(withQuote(relationship, line.quote));
   }
   return relationships;
@@ -667,7 +667,7 @@ interface StoredCite {
 }
 
 /** Every citation link the form holds: stored lines, and lines written here that cite a fact already in the tree. */
-function storedCites(form: EntryForm): StoredCite[] {
+function storedCites(form: CitationForm): StoredCite[] {
   const cites: StoredCite[] = [];
   for (const line of form.facts) {
     if (line.citationLinkId !== null && line.targetId !== null) {
@@ -683,7 +683,7 @@ function storedCites(form: EntryForm): StoredCite[] {
 }
 
 /** Whether this entry's only citation of what the link cites is the one the user is removing, so the fact or relationship loses all its evidence. */
-function onlyEvidence(form: EntryForm, linkId: string): boolean {
+function onlyEvidence(form: CitationForm, linkId: string): boolean {
   const cites = storedCites(form);
   const cite = cites.find((c) => c.linkId === linkId);
   return (
@@ -701,7 +701,7 @@ export interface RemovalChange {
 }
 
 /** The form after the change to its stored lines. */
-export function withRemoval(form: EntryForm, change: RemovalChange): EntryForm {
+export function withRemoval(form: CitationForm, change: RemovalChange): CitationForm {
   let next = form;
   for (const linkId of change.linkIds) {
     const removal = (current: Removal): Removal => {
@@ -724,7 +724,7 @@ export function withRemoval(form: EntryForm, change: RemovalChange): EntryForm {
 }
 
 /** What the request removes, or null for nothing: the names removed, and the citations of the lines removed. */
-function removalsOf(form: EntryForm): EntrySaveRemovals | null {
+function removalsOf(form: CitationForm): CitationSaveRemovals | null {
   const removed = storedCites(form).filter((c) => c.removal !== null);
   const citationLinkIds: string[] = [];
   const citationLinkIdsWithConclusion: string[] = [];
@@ -741,7 +741,7 @@ function removalsOf(form: EntryForm): EntrySaveRemovals | null {
     }
   }
   const nameIds = form.names.filter((row) => row.removed && row.id !== null).map((row) => row.id ?? '');
-  const found: EntrySaveRemovals = {
+  const found: CitationSaveRemovals = {
     ...(nameIds.length > 0 ? { nameIds } : {}),
     ...(citationLinkIds.length > 0 ? { citationLinkIds } : {}),
     ...(citationLinkIdsWithConclusion.length > 0 ? { citationLinkIdsWithConclusion } : {}),
@@ -753,10 +753,10 @@ function removalsOf(form: EntryForm): EntrySaveRemovals | null {
  * The request that saves the entry: a new one when `loaded` is null, else the changes to the stored entry that `loaded`
  * is the form of. Call it only when `problems` finds none.
  */
-export function toSaveRequest(form: EntryForm, loaded: EntryForm | null = null): EntrySaveRequest {
+export function toSaveRequest(form: CitationForm, loaded: CitationForm | null = null): CitationSaveRequest {
   const source = form.source;
   const refs = nameRefs(form.names);
-  const request: EntrySaveRequest = {
+  const request: CitationSaveRequest = {
     citation: citationFields(form.locator, loaded !== null),
     names: saveNames(form.names, refs),
     facts: saveFacts(form, refs, loaded),
@@ -819,7 +819,7 @@ function storedRelationship(cite: CitedConclusionView): StoredRelationship {
  * The form with the type, status and count of each stored relationship taken from a fresh read, and nothing else: what
  * was typed, the quotes and the removals stay as they were.
  */
-export function withStoredRelationshipsFrom(form: EntryForm, view: CitationView): EntryForm {
+export function withStoredRelationshipsFrom(form: CitationForm, view: CitationView): CitationForm {
   const fresh = new Map(view.cites.filter((c) => c.relationship).map((c) => [c.citationLinkId, c]));
   return {
     ...form,
@@ -833,7 +833,7 @@ export function withStoredRelationshipsFrom(form: EntryForm, view: CitationView)
 }
 
 /** The form that shows a stored entry as it was read. */
-export function formFromCitation(view: CitationView): EntryForm {
+export function formFromCitation(view: CitationView): CitationForm {
   const blank = emptyForm();
   const recordId = view.externalIds.find((id) => id.system === externalIdSystem)?.untrusted.value ?? '';
   const names: NameRow[] = [...view.names]
@@ -891,7 +891,7 @@ export interface DeletionCounts {
   onlyHere: number;
 }
 
-export function deletionCounts(stored: EntryForm): DeletionCounts {
+export function deletionCounts(stored: CitationForm): DeletionCounts {
   // A cite of something deleted has a count of 0, so it is not among these.
   const only = new Set(storedCites(stored).filter((cite) => cite.count === 1).map((cite) => `${cite.kind}:${cite.targetId}`));
   return {

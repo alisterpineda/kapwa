@@ -60,7 +60,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_fresh_instance_takes_an_entry_with_no_call_before_it()
+    public async Task A_fresh_instance_takes_a_citation_with_no_call_before_it()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -198,7 +198,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
             """;
 
     [Fact]
-    public async Task A_bundle_lists_the_names_of_an_entry_and_links_or_creates_their_people()
+    public async Task A_bundle_lists_the_names_of_a_citation_and_links_or_creates_their_people()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -248,7 +248,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Assert.Equal(counts, await testDb.CountRecordRowsAsync(ct, withAudit: true));
     }
 
-    private static string EntryBundle(string entryNumber, string names, string? facts = null, string? relationships = null) =>
+    private static string CitationBundle(string entryNumber, string names, string? facts = null, string? relationships = null) =>
         $$$"""
             {
               "source": {"title": "Register C"},
@@ -265,7 +265,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_bundle_states_facts_and_relationships_that_each_cite_the_entry()
+    public async Task A_bundle_states_facts_and_relationships_that_each_cite_the_citation()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -276,7 +276,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         JsonElement result = await McpTestClient.CallOkAsync(
             client,
             "add_source_bundle",
-            EntryBundle(
+            CitationBundle(
                 "1",
                 """[{"ref": "ana", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}, {"ref": "rosa", "nameAsWritten": "Rosa", "person": {"nameAsWritten": "Rosa"}}]""",
                 """[{"type": "baptism", "dateAsWritten": "1 de mayo", "participants": [{"name": "ana", "role": "child"}], "quote": "bautizó"}]""",
@@ -330,7 +330,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         JsonElement result = await McpTestClient.CallOkAsync(
             client,
             "add_source_bundle",
-            EntryBundle(
+            CitationBundle(
                 "1",
                 $$$"""[{"ref": "ana", "personId": "{{{ana}}}"}]""",
                 $$$"""
@@ -359,7 +359,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Two_entries_that_state_one_relationship_cite_one_row()
+    public async Task Two_citations_that_state_one_relationship_cite_one_row()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -371,11 +371,11 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         string names = $$$"""[{"ref": "ana", "personId": "{{{ana}}}"}, {"ref": "rosa", "personId": "{{{rosa}}}"}]""";
 
         JsonElement first = await McpTestClient.CallOkAsync(
-            client, "add_source_bundle", EntryBundle("1", names, relationships: """[{"kind": "parent_child", "from": "rosa", "to": "ana"}]"""), ct);
+            client, "add_source_bundle", CitationBundle("1", names, relationships: """[{"kind": "parent_child", "from": "rosa", "to": "ana"}]"""), ct);
         JsonElement second = await McpTestClient.CallOkAsync(
             client,
             "add_source_bundle",
-            EntryBundle("2", names, relationships: """[{"kind": "parent_child", "from": "rosa", "to": "ana"}, {"kind": "parent_child", "from": "ana", "to": "rosa"}]"""),
+            CitationBundle("2", names, relationships: """[{"kind": "parent_child", "from": "rosa", "to": "ana"}, {"kind": "parent_child", "from": "ana", "to": "rosa"}]"""),
             ct);
 
         Guid shared = first.GetProperty("relationships")[0].GetProperty("relationshipId").GetGuid();
@@ -412,9 +412,9 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         string names = $$$"""[{"ref": "ana", "personId": "{{{ana}}}"}, {"ref": "ana2", "personId": "{{{ana}}}"}, {"ref": "luis", "personId": "{{{luis}}}"}, {"ref": "nobody"}]""";
         long[] before = await testDb.CountRecordRowsAsync(ct, withAudit: true);
 
-        async Task RefusedAsync(string facts, string code, string entry)
+        async Task RefusedAsync(string facts, string code, string entryNumber)
         {
-            await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", EntryBundle(entry, names, facts), code, ct);
+            await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", CitationBundle(entryNumber, names, facts), code, ct);
             Assert.Equal(before, await testDb.CountRecordRowsAsync(ct, withAudit: true));
         }
 
@@ -440,7 +440,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         JsonElement marriage = await McpTestClient.CallOkAsync(
             client,
             "add_source_bundle",
-            EntryBundle("19", names, """[{"type": "marriage", "participants": [{"name": "ana", "role": "spouse"}, {"name": "luis", "role": "spouse"}]}]"""),
+            CitationBundle("19", names, """[{"type": "marriage", "participants": [{"name": "ana", "role": "spouse"}, {"name": "luis", "role": "spouse"}]}]"""),
             ct);
         Guid factId = marriage.GetProperty("facts")[0].GetProperty("factId").GetGuid();
         await InTreeAsync(factory, async db =>

@@ -112,7 +112,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         }
 
         HashSet<string> refs = new(StringComparer.Ordinal);
-        foreach (NewEntryName name in bundle.Names)
+        foreach (NewCitationName name in bundle.Names)
         {
             CheckRefText(name.Ref, "name");
             AddRef(refs, name.Ref, "name");
@@ -133,7 +133,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     }
 
     // The shape of each fact item, before anything is looked up: which of the two forms it is, and that every ref it uses points somewhere.
-    private static void ValidateFacts(IReadOnlyList<NewEntryFact>? facts, HashSet<string> nameRefs)
+    private static void ValidateFacts(IReadOnlyList<NewCitationFact>? facts, HashSet<string> nameRefs)
     {
         if (facts is null)
         {
@@ -148,7 +148,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         HashSet<string> factRefs = new(StringComparer.Ordinal);
         for (int index = 0; index < facts.Count; index++)
         {
-            NewEntryFact fact = facts[index];
+            NewCitationFact fact = facts[index];
             if (fact.Ref is not null)
             {
                 CheckRefText(fact.Ref, "fact");
@@ -199,11 +199,11 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         }
     }
 
-    private static void ValidateNewFact(NewEntryFact fact, int index, HashSet<string> nameRefs)
+    private static void ValidateNewFact(NewCitationFact fact, int index, HashSet<string> nameRefs)
     {
         BatchExecutor.CheckMember(fact.Type ?? string.Empty, Vocabulary.FactTypes, "unknown_type", "The fact type");
         ParticipantRules.RequireList(fact.Participants, $"Fact {index}");
-        foreach (NewEntryFactParticipant participant in fact.Participants!)
+        foreach (NewCitationFactParticipant participant in fact.Participants!)
         {
             if (participant.Name is null || !nameRefs.Contains(participant.Name))
             {
@@ -216,7 +216,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         ParticipantRules.RequireParticipants(fact.Participants, p => p.Role, p => p.Name, fact.Type!, $"Fact {index}");
     }
 
-    private static void ValidateRelationships(IReadOnlyList<NewEntryRelationship>? relationships, HashSet<string> nameRefs)
+    private static void ValidateRelationships(IReadOnlyList<NewCitationRelationship>? relationships, HashSet<string> nameRefs)
     {
         if (relationships is null)
         {
@@ -228,7 +228,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             throw new BatchRejectedException("invalid_bundle", "A relationship must not be null.");
         }
 
-        foreach (NewEntryRelationship relationship in relationships)
+        foreach (NewCitationRelationship relationship in relationships)
         {
             BatchExecutor.CheckMember(relationship.Kind ?? string.Empty, Vocabulary.RelationshipKinds, "invalid_value", "The relationship kind");
             foreach (string? name in new[] { relationship.From, relationship.To })
@@ -335,8 +335,8 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             operations.Add(new CreateExternalIdOperation(null, BatchExecutor.CitationRecordType, citationReference, externalId.System, externalId.Value));
         }
 
-        (Dictionary<int, CitationName> nameRows, Dictionary<int, CitationLink> factLinks, Dictionary<int, CitationLink> relationshipLinks) = await StoredEntryRowsAsync(found.Id, withDeleted: true, ct);
-        await LoadEntryEditsAsync(edits, nameRows, factLinks, relationshipLinks, ct);
+        (Dictionary<int, CitationName> nameRows, Dictionary<int, CitationLink> factLinks, Dictionary<int, CitationLink> relationshipLinks) = await StoredCitationRowsAsync(found.Id, withDeleted: true, ct);
+        await LoadCitationEditsAsync(edits, nameRows, factLinks, relationshipLinks, ct);
         Dictionary<string, RecordRef?> people = await AddNameOperationsAsync(bundle.Names, citationReference, operations, nameRows, edits, ct);
         await AddFactAndRelationshipOperationsAsync(bundle, citationReference, people, operations, factLinks, relationshipLinks, edits, ct);
         return operations;
@@ -416,13 +416,13 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     // when it has no person yet and the bundle gives one.
     // Returns the person each name's ref stands for, null for a name linked to nobody.
     private async Task<Dictionary<string, RecordRef?>> AddNameOperationsAsync(
-        IReadOnlyList<NewEntryName> names, RecordRef citation, List<BatchOperation> operations, IReadOnlyDictionary<int, CitationName> stored, HandEdits edits, CancellationToken ct)
+        IReadOnlyList<NewCitationName> names, RecordRef citation, List<BatchOperation> operations, IReadOnlyDictionary<int, CitationName> stored, HandEdits edits, CancellationToken ct)
     {
         Dictionary<string, RecordRef?> namePeople = [];
         Dictionary<(string System, string Value), RecordRef> peopleByExternalId = [];
         for (int index = 0; index < names.Count; index++)
         {
-            NewEntryName name = names[index];
+            NewCitationName name = names[index];
             stored.TryGetValue(index, out CitationName? row);
             if (row is not null
                 && (row.DeletedAt is not null
@@ -492,7 +492,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     // A name deleted, edited or made in the browser gets no update and no link, and the bundle's person for it is ignored: no person is looked up,
     // made or given an external ID. A name made in the browser, or deleted, stands for nobody; an edited one for the person it holds, if any.
     // Returns the person the name's ref stands for.
-    private static RecordRef? LeaveNameAlone(NewEntryName name, CitationName row, HandEdits edits)
+    private static RecordRef? LeaveNameAlone(NewCitationName name, CitationName row, HandEdits edits)
     {
         bool deleted = row.DeletedAt is not null;
         bool made = !deleted && edits.Made(BatchExecutor.CitationNameRecordType, row.Id);
@@ -537,7 +537,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 
         public FactDetails Details { get; private set; } = details;
 
-        public List<NewEntryFactParticipant> Participants { get; init; } = [];
+        public List<NewCitationFactParticipant> Participants { get; init; } = [];
 
         public List<RecordRef> People { get; init; } = [];
 
@@ -560,7 +560,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     // What a fact says besides its type and its people.
     private sealed record FactDetails(string? Value, string? DateAsWritten, string? Date, string? PlaceAsWritten, Guid? PlaceId)
     {
-        public static FactDetails Of(NewEntryFact item) => new(item.Value, item.DateAsWritten, item.Date, item.PlaceAsWritten, item.PlaceId);
+        public static FactDetails Of(NewCitationFact item) => new(item.Value, item.DateAsWritten, item.Date, item.PlaceAsWritten, item.PlaceId);
 
         public static FactDetails Of(Fact fact) => new(fact.Value, fact.DateAsWritten, fact.Date, fact.PlaceAsWritten, fact.PlaceId);
 
@@ -599,7 +599,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             namePeople[name] ?? throw new BatchRejectedException("participant_not_linked", $"The name {name} is not linked to a person.");
 
         Dictionary<string, SkippedRow> skippedRefs = new(StringComparer.Ordinal);
-        void SkipFact(int index, NewEntryFact item, SkippedRow reason)
+        void SkipFact(int index, NewCitationFact item, SkippedRow reason)
         {
             edits.Skip(reason);
             edits.SkippedFacts.Add(index);
@@ -613,11 +613,11 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         Dictionary<RecordRef, FactPlan> plansByTarget = [];
         Dictionary<string, FactPlan> plansByRef = new(StringComparer.Ordinal);
         Dictionary<(RecordRef Person, string Type), int> highestOrder = [];
-        List<(int Position, FactPlan Plan, NewEntryFact Item, bool Created, CitationLink? Link)> factItems = [];
-        IReadOnlyList<NewEntryFact> facts = bundle.Facts ?? [];
+        List<(int Position, FactPlan Plan, NewCitationFact Item, bool Created, CitationLink? Link)> factItems = [];
+        IReadOnlyList<NewCitationFact> facts = bundle.Facts ?? [];
         for (int index = 0; index < facts.Count; index++)
         {
-            NewEntryFact item = facts[index];
+            NewCitationFact item = facts[index];
             FactPlan plan;
             bool created = item.Type is not null;
             factLinks.TryGetValue(index, out CitationLink? factLink);
@@ -700,12 +700,12 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             }
         }
 
-        List<(int Position, RecordRef Target, NewEntryRelationship Item, bool Created, CitationLink? Link)> relationshipItems = [];
+        List<(int Position, RecordRef Target, NewCitationRelationship Item, bool Created, CitationLink? Link)> relationshipItems = [];
         List<(string Kind, RecordRef From, RecordRef To, RecordRef Target)> relationships = [];
-        IReadOnlyList<NewEntryRelationship> bundleRelationships = bundle.Relationships ?? [];
+        IReadOnlyList<NewCitationRelationship> bundleRelationships = bundle.Relationships ?? [];
         for (int index = 0; index < bundleRelationships.Count; index++)
         {
-            NewEntryRelationship item = bundleRelationships[index];
+            NewCitationRelationship item = bundleRelationships[index];
             relationshipLinks.TryGetValue(index, out CitationLink? relationshipLink);
             SkippedRow? skipped = LinkReason(relationshipLink) ?? NameReason([item.From, item.To]);
             if (skipped is not null)
@@ -803,12 +803,12 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             }
         }
 
-        foreach ((int position, FactPlan plan, NewEntryFact item, bool created, CitationLink? link) in factItems)
+        foreach ((int position, FactPlan plan, NewCitationFact item, bool created, CitationLink? link) in factItems)
         {
             AddLink(position, plan.Target, null, item.Quote, item.Note, created, link);
         }
 
-        foreach ((int position, RecordRef target, NewEntryRelationship item, bool created, CitationLink? link) in relationshipItems)
+        foreach ((int position, RecordRef target, NewCitationRelationship item, bool created, CitationLink? link) in relationshipItems)
         {
             AddLink(position, null, target, item.Quote, item.Note, created, link);
         }
@@ -836,7 +836,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     }
 
     // A pointing item fills what the fact leaves blank, a date or a place with its as-written text together, and changes nothing else.
-    private static void FillBlanks(FactPlan plan, NewEntryFact item)
+    private static void FillBlanks(FactPlan plan, NewCitationFact item)
     {
         FactDetails stored = plan.Details;
         bool fillValue = string.IsNullOrEmpty(stored.Value) && !string.IsNullOrEmpty(item.Value);
@@ -853,9 +853,9 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     }
 
     // The fact a bundle created updates in the fields the item gives that differ.
-    private static void ApplyGiven(FactPlan plan, NewEntryFact item, bool createdByEntry)
+    private static void ApplyGiven(FactPlan plan, NewCitationFact item, bool createdByCitation)
     {
-        if (!createdByEntry)
+        if (!createdByCitation)
         {
             FillBlanks(plan, item);
             return;
@@ -875,7 +875,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     // Null when the people differ and one of the item's names was linked to its person in the browser: the item is then skipped, not refused.
     private async Task<FactPlan?> StoredFactPlanAsync(
         CitationLink link,
-        NewEntryFact item,
+        NewCitationFact item,
         int index,
         Func<string, RecordRef> personOf,
         bool aboutAnEditedName,
@@ -924,7 +924,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     // a couple in either order.
     // Null when the people differ and one of the item's names was linked to its person in the browser: the item is then skipped, not refused.
     private async Task<Relationship?> CheckStoredRelationshipAsync(
-        CitationLink link, NewEntryRelationship item, RecordRef from, RecordRef to, bool aboutAnEditedName, CancellationToken ct)
+        CitationLink link, NewCitationRelationship item, RecordRef from, RecordRef to, bool aboutAnEditedName, CancellationToken ct)
     {
         Guid relationshipId = link.RelationshipId!.Value;
         Relationship relationship = await db.Relationships.AsNoTracking().FirstOrDefaultAsync(r => r.Id == relationshipId, ct)
@@ -1027,9 +1027,9 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     {
         Guid sourceId = await db.Citations.AsNoTracking().Where(c => c.Id == citationId).Select(c => (Guid?)c.SourceId).FirstOrDefaultAsync(ct)
             ?? throw ReplayedCitationGone();
-        IReadOnlyList<NewEntryName> names = bundle.Names;
-        (Dictionary<int, CitationName> nameRows, Dictionary<int, CitationLink> factLinks, Dictionary<int, CitationLink> relationshipLinks) = await StoredEntryRowsAsync(citationId, withDeleted: false, ct);
-        await LoadEntryEditsAsync(edits, nameRows, factLinks, relationshipLinks, ct);
+        IReadOnlyList<NewCitationName> names = bundle.Names;
+        (Dictionary<int, CitationName> nameRows, Dictionary<int, CitationLink> factLinks, Dictionary<int, CitationLink> relationshipLinks) = await StoredCitationRowsAsync(citationId, withDeleted: false, ct);
+        await LoadCitationEditsAsync(edits, nameRows, factLinks, relationshipLinks, ct);
         return new SourceBundleResult(
             batchId,
             sourceId,
@@ -1037,21 +1037,21 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             created,
             names.Select((n, index) => (Name: n, Index: index))
                 .Where(item => nameRows.TryGetValue(item.Index, out CitationName? row) && !edits.Made(BatchExecutor.CitationNameRecordType, row.Id))
-                .Select(item => new EntryNameId(item.Name.Ref, nameRows[item.Index].Id, nameRows[item.Index].PersonId))
+                .Select(item => new CitationNameId(item.Name.Ref, nameRows[item.Index].Id, nameRows[item.Index].PersonId))
                 .ToList(),
             Enumerable.Range(0, bundle.Facts?.Count ?? 0)
                 .Where(i => factLinks.TryGetValue(i, out CitationLink? link) && !edits.SkippedFacts.Contains(i) && !edits.Made(BatchExecutor.CitationLinkRecordType, link.Id))
-                .Select(i => new EntryFactId(factLinks[i].FactId!.Value, factLinks[i].Id, factLinks[i].CreatedTarget))
+                .Select(i => new CitationFactId(factLinks[i].FactId!.Value, factLinks[i].Id, factLinks[i].CreatedTarget))
                 .ToList(),
             Enumerable.Range(0, bundle.Relationships?.Count ?? 0)
                 .Where(i => relationshipLinks.TryGetValue(i, out CitationLink? link) && !edits.SkippedRelationships.Contains(i) && !edits.Made(BatchExecutor.CitationLinkRecordType, link.Id))
-                .Select(i => new EntryRelationshipId(relationshipLinks[i].RelationshipId!.Value, relationshipLinks[i].Id, relationshipLinks[i].CreatedTarget))
+                .Select(i => new CitationRelationshipId(relationshipLinks[i].RelationshipId!.Value, relationshipLinks[i].Id, relationshipLinks[i].CreatedTarget))
                 .ToList(),
             edits.Skipped);
     }
 
     // The audit history of an entry's stored names and citation links, and of the facts and relationships the links point at.
-    private static async Task LoadEntryEditsAsync(
+    private static async Task LoadCitationEditsAsync(
         HandEdits edits,
         Dictionary<int, CitationName> nameRows,
         Dictionary<int, CitationLink> factLinks,
@@ -1067,7 +1067,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 
     // An entry's stored names by position, and its citation links by position: those to a fact and those to a relationship are numbered separately.
     // With deleted rows read too, a live row wins a position over a deleted one.
-    private async Task<(Dictionary<int, CitationName> Names, Dictionary<int, CitationLink> FactLinks, Dictionary<int, CitationLink> RelationshipLinks)> StoredEntryRowsAsync(
+    private async Task<(Dictionary<int, CitationName> Names, Dictionary<int, CitationLink> FactLinks, Dictionary<int, CitationLink> RelationshipLinks)> StoredCitationRowsAsync(
         Guid citationId, bool withDeleted, CancellationToken ct)
     {
         IQueryable<CitationName> nameSet = withDeleted ? db.CitationNames.IgnoreQueryFilters([QueryFilterNames.SoftDelete]) : db.CitationNames;

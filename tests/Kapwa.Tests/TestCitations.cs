@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Kapwa.Tests;
 
-public sealed record LoadedEntry(
+public sealed record LoadedCitation(
     JsonElement Bundle,
     Guid CitationId,
     IReadOnlyDictionary<string, Guid> Names,
@@ -15,7 +15,7 @@ public sealed record LoadedEntry(
     Guid? BundleBatchId,
     JsonObject? Request = null);
 
-public static class TestEntries
+public static class TestCitations
 {
     private static readonly (string Ref, string ExternalId, string Name, string Given, string Surname)[] Familysearch =
     [
@@ -35,25 +35,25 @@ public static class TestEntries
     public static async Task<JsonObject> ReadBaptismFixtureAsync(CancellationToken ct) =>
         JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "maribojoc-1917-entry-461.json"), ct))!.AsObject();
 
-    // The baptism entry as add_source_bundle takes it: its places made and its priest linked when he is in the tree.
+    // The baptism citation as add_source_bundle takes it: its places made and its priest linked when he is in the tree.
     public static async Task<JsonObject> PrepareBaptismAsync(McpClient client, CancellationToken ct)
     {
-        JsonObject entry = await ReadBaptismFixtureAsync(ct);
+        JsonObject citation = await ReadBaptismFixtureAsync(ct);
         Dictionary<string, Guid> places = await EnsurePlacesAsync(client, ct);
-        ReplacePlaces(entry, places);
-        await LinkPriestAsync(client, entry, ct);
-        return entry;
+        ReplacePlaces(citation, places);
+        await LinkPriestAsync(client, citation, ct);
+        return citation;
     }
 
-    public static async Task<LoadedEntry> LoadBaptismAsync(McpClient client, CancellationToken ct)
+    public static async Task<LoadedCitation> LoadBaptismAsync(McpClient client, CancellationToken ct)
     {
-        JsonObject entry = await PrepareBaptismAsync(client, ct);
-        JsonElement bundle = await McpTestClient.CallOkAsync(client, "add_source_bundle", entry.ToJsonString(), ct);
-        return Loaded(bundle, entry);
+        JsonObject citation = await PrepareBaptismAsync(client, ct);
+        JsonElement bundle = await McpTestClient.CallOkAsync(client, "add_source_bundle", citation.ToJsonString(), ct);
+        return Loaded(bundle, citation);
     }
 
-    // The priest signs both entries and has no FamilySearch ID, so an agent searches for him by name and passes his ID when exactly one person is found.
-    private static async Task LinkPriestAsync(McpClient client, JsonObject entry, CancellationToken ct)
+    // The priest signs both citations and has no FamilySearch ID, so an agent searches for him by name and passes his ID when exactly one person is found.
+    private static async Task LinkPriestAsync(McpClient client, JsonObject citation, CancellationToken ct)
     {
         const string priest = "Geronimo Sofranco";
         JsonElement found = await McpTestClient.CallOkAsync(
@@ -65,7 +65,7 @@ public static class TestEntries
             return;
         }
 
-        foreach (JsonNode? name in entry["names"]!.AsArray())
+        foreach (JsonNode? name in citation["names"]!.AsArray())
         {
             JsonObject item = name!.AsObject();
             if (item["nameAsWritten"]!.GetValue<string>() == priest)
@@ -76,9 +76,9 @@ public static class TestEntries
         }
     }
 
-    private static void ReplacePlaces(JsonObject entry, Dictionary<string, Guid> places)
+    private static void ReplacePlaces(JsonObject citation, Dictionary<string, Guid> places)
     {
-        foreach (JsonNode? fact in entry["facts"]!.AsArray())
+        foreach (JsonNode? fact in citation["facts"]!.AsArray())
         {
             if (fact!.AsObject().Remove("$place", out JsonNode? place))
             {
@@ -87,14 +87,14 @@ public static class TestEntries
         }
     }
 
-    private static LoadedEntry Loaded(JsonElement bundle, JsonObject request)
+    private static LoadedCitation Loaded(JsonElement bundle, JsonObject request)
     {
         Dictionary<string, Guid> names = Items(bundle.GetProperty("names"))
             .ToDictionary(n => n.GetProperty("ref").GetString()!, n => n.GetProperty("id").GetGuid());
         Dictionary<string, Guid> persons = Items(bundle.GetProperty("names"))
             .Where(n => n.TryGetProperty("personId", out JsonElement p) && p.ValueKind == JsonValueKind.String)
             .ToDictionary(n => n.GetProperty("ref").GetString()!, n => n.GetProperty("personId").GetGuid());
-        return new LoadedEntry(bundle, bundle.GetProperty("citationId").GetGuid(), names, persons, BatchId(bundle), request);
+        return new LoadedCitation(bundle, bundle.GetProperty("citationId").GetGuid(), names, persons, BatchId(bundle), request);
     }
 
     // Finds or creates the chain Philippines, Bohol, Maribojoc, Jandig and returns each place's ID by name.
@@ -119,13 +119,13 @@ public static class TestEntries
         return places;
     }
 
-    // The marriage entry as the fixture file holds it.
+    // The marriage citation as the fixture file holds it.
     public static async Task<JsonObject> ReadMarriageFixtureAsync(CancellationToken ct) =>
         JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "maribojoc-1914-marriage-85.json"), ct))!.AsObject();
 
-    public static async Task<LoadedEntry> LoadMarriageAsync(McpClient client, CancellationToken ct)
+    public static async Task<LoadedCitation> LoadMarriageAsync(McpClient client, CancellationToken ct)
     {
-        JsonObject entry = await ReadMarriageFixtureAsync(ct);
+        JsonObject citation = await ReadMarriageFixtureAsync(ct);
 
         (_, string externalId, string name, string given, string surname) = Familysearch.Single(f => f.Ref == "groom");
         JsonElement found = await McpTestClient.CallOkAsync(
@@ -153,9 +153,9 @@ public static class TestEntries
                 """,
                 ct)).GetProperty("id").GetGuid();
 
-        ReplacePlaces(entry, await EnsurePlacesAsync(client, ct));
-        await LinkPriestAsync(client, entry, ct);
-        foreach (JsonNode? fact in entry["facts"]!.AsArray())
+        ReplacePlaces(citation, await EnsurePlacesAsync(client, ct));
+        await LinkPriestAsync(client, citation, ct);
+        foreach (JsonNode? fact in citation["facts"]!.AsArray())
         {
             if (fact!.AsObject().Remove("$fact", out JsonNode? pointed))
             {
@@ -164,6 +164,6 @@ public static class TestEntries
             }
         }
 
-        return Loaded(await McpTestClient.CallOkAsync(client, "add_source_bundle", entry.ToJsonString(), ct), entry);
+        return Loaded(await McpTestClient.CallOkAsync(client, "add_source_bundle", citation.ToJsonString(), ct), citation);
     }
 }

@@ -4,7 +4,7 @@ import { PersonView } from '../core/models';
 
 /** The people of the tree the entry screen has looked at: each is fetched once and every asker gets the same answer. */
 @Injectable()
-export class EntryPersons {
+export class CitationPersons {
   private readonly api = inject(ApiService);
   private readonly reads = new Map<string, ReturnType<typeof signal<PersonView | null>>>();
 

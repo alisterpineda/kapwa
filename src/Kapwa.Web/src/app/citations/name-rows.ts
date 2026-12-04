@@ -10,7 +10,7 @@ import { label } from '../core/labels';
 import { SearchHit } from '../core/models';
 import { sexes } from '../core/vocabulary';
 import { PickerSearch } from '../edit/picker-search';
-import { NameMatch, NameRow, Problems, nameKey, withTrailingEmptyName } from './entry-form';
+import { NameMatch, NameRow, Problems, nameKey, withTrailingEmptyName } from './citation-form';
 import { RemovedMarker } from './removed-marker';
 import { Typeahead } from './typeahead';
 
@@ -232,8 +232,8 @@ export class NameRows implements OnDestroy {
 
   /** The row's own search, made when the user first edits its name. */
   private searchFor(key: number): PickerSearch {
-    let entry = this.searches.get(key);
-    if (!entry) {
+    let cached = this.searches.get(key);
+    if (!cached) {
       const search = new PickerSearch(this.api, 'person');
       const watch = effect(
         () => {
@@ -242,17 +242,17 @@ export class NameRows implements OnDestroy {
         },
         { injector: this.injector },
       );
-      entry = { search, watch };
-      this.searches.set(key, entry);
+      cached = { search, watch };
+      this.searches.set(key, cached);
     }
-    return entry.search;
+    return cached.search;
   }
 
   private dropSearch(key: number): void {
-    const entry = this.searches.get(key);
-    if (entry) {
-      entry.search.cancel();
-      entry.watch.destroy();
+    const cached = this.searches.get(key);
+    if (cached) {
+      cached.search.cancel();
+      cached.watch.destroy();
       this.searches = new Map([...this.searches].filter(([other]) => other !== key));
     }
   }

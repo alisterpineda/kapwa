@@ -13,15 +13,15 @@ namespace Kapwa.Tests;
 public class RestBrowseListTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task The_entry_list_is_newest_first_and_a_query_matches_the_source_title_or_a_name()
+    public async Task The_citation_list_is_newest_first_and_a_query_matches_the_source_title_or_a_name()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
         (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        LoadedEntry baptism = await TestEntries.LoadBaptismAsync(client, ct);
-        LoadedEntry marriage = await TestEntries.LoadMarriageAsync(client, ct);
+        LoadedCitation baptism = await TestCitations.LoadBaptismAsync(client, ct);
+        LoadedCitation marriage = await TestCitations.LoadMarriageAsync(client, ct);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
 
         JsonElement all = await WebTestClient.GetOkAsync(web, "/api/citations", ct);
@@ -34,7 +34,7 @@ public class RestBrowseListTests(PostgresFixture postgres)
         Assert.Equal(4, names.Length);
         Assert.Contains("Antonio Alagon", names);
 
-        // Eleuterio is named in the baptism entry only, and only the marriage's source has "marriage" in its title.
+        // Eleuterio is named in the baptism citation only, and only the marriage's source has "marriage" in its title.
         Assert.Equal([baptism.CitationId], CitationIds(await WebTestClient.GetOkAsync(web, "/api/citations?q=ELEUTERIO", ct)));
         Assert.Equal([marriage.CitationId], CitationIds(await WebTestClient.GetOkAsync(web, "/api/citations?q=marriage%20records", ct)));
         Assert.Empty(CitationIds(await WebTestClient.GetOkAsync(web, "/api/citations?q=nobody%20by%20this%20name", ct)));
@@ -116,12 +116,12 @@ public class RestBrowseListTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        LoadedEntry baptism = await TestEntries.LoadBaptismAsync(client, ct);
-        LoadedEntry marriage = await TestEntries.LoadMarriageAsync(client, ct);
+        LoadedCitation baptism = await TestCitations.LoadBaptismAsync(client, ct);
+        LoadedCitation marriage = await TestCitations.LoadMarriageAsync(client, ct);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
 
-        async Task<Guid> SourceOfAsync(LoadedEntry entry) =>
-            (await WebTestClient.GetOkAsync(web, $"/api/citations/{entry.CitationId}", ct)).GetProperty("source").GetProperty("id").GetGuid();
+        async Task<Guid> SourceOfAsync(LoadedCitation citation) =>
+            (await WebTestClient.GetOkAsync(web, $"/api/citations/{citation.CitationId}", ct)).GetProperty("source").GetProperty("id").GetGuid();
         Guid baptisms = await SourceOfAsync(baptism);
         Guid marriages = await SourceOfAsync(marriage);
 

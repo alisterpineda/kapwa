@@ -5,7 +5,7 @@ import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Subject } from 'rxjs';
 import { SourceDialog } from '../citations/source-dialog';
 import { ApiService } from '../core/api.service';
-import { entryLocator } from '../core/locator';
+import { citationLocator } from '../core/locator';
 import { LoadFailed } from '../core/load-failed';
 import { SourcePageView } from '../core/models';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
@@ -34,16 +34,16 @@ import { openEditDialog } from '../edit/open-dialog';
             }
             <p><button hlmBtn type="button" variant="outline" size="sm" (click)="edit(source)">Edit</button></p>
           </header>
-          <p class="mb-2">{{ source.entries.length === 1 ? '1 entry' : source.entries.length + ' entries' }}</p>
-          @if (source.entries.length === 0) {
+          <p class="mb-2">{{ source.citations.length === 1 ? '1 entry' : source.citations.length + ' entries' }}</p>
+          @if (source.citations.length === 0) {
             <p class="text-muted-foreground">No entries.</p>
           } @else {
             <ul class="entries divide-y divide-border">
-              @for (entry of source.entries; track entry.citationId) {
+              @for (citation of source.citations; track citation.citationId) {
                 <li class="py-1.5">
-                  <a class="font-medium hover:underline" [routerLink]="['/citations', entry.citationId]">{{ entryLocator(entry) || 'No locator' }}</a>
-                  @if (entry.untrusted.names.length > 0) {
-                    <div class="names text-sm">{{ entry.untrusted.names.join(', ') }}</div>
+                  <a class="font-medium hover:underline" [routerLink]="['/citations', citation.citationId]">{{ citationLocator(citation) || 'No locator' }}</a>
+                  @if (citation.untrusted.names.length > 0) {
+                    <div class="names text-sm">{{ citation.untrusted.names.join(', ') }}</div>
                   }
                 </li>
               }
@@ -62,7 +62,7 @@ export class SourcePage {
 
   protected readonly state = loadByRoute((params) => this.api.source(params.get('sourceId') ?? ''), this.saved);
   protected readonly ready = readyValue(this.state);
-  protected readonly entryLocator = entryLocator;
+  protected readonly citationLocator = citationLocator;
 
   constructor() {
     namePageWhenLoaded(this.state, 'sourceId', (source) => source.untrusted.title);

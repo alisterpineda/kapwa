@@ -269,13 +269,13 @@ describe('PersonPage', () => {
   });
 
   it('gives an entry whose name was not transcribed a link that can be read', async () => {
-    const entry = {
+    const citation = {
       citationNameId: 'en9',
       citationId: 'cit9',
       sourceId: 'src-cit9',
       untrusted: { nameAsWritten: null, description: 'padrino', sourceTitle: 'Libro cit9' },
     };
-    const el = await open(person({ namedIn: [entry] }));
+    const el = await open(person({ namedIn: [citation] }));
     expect(el.querySelector('.named-in a')!.textContent).toBe('name not transcribed');
   });
 

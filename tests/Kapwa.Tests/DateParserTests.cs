@@ -13,14 +13,14 @@ public class DateParserTests
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string json = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "date-strings.json"), ct);
-        JsonElement entries = JsonDocument.Parse(json).RootElement;
+        JsonElement rows = JsonDocument.Parse(json).RootElement;
 
-        Assert.Equal(30, entries.GetArrayLength());
-        foreach (JsonElement entry in entries.EnumerateArray())
+        Assert.Equal(30, rows.GetArrayLength());
+        foreach (JsonElement row in rows.EnumerateArray())
         {
-            string text = entry.GetProperty("text").GetString()!;
-            string? sortDate = entry.GetProperty("sortDate").GetString();
-            string? qualifier = entry.GetProperty("qualifier").GetString();
+            string text = row.GetProperty("text").GetString()!;
+            string? sortDate = row.GetProperty("sortDate").GetString();
+            string? qualifier = row.GetProperty("qualifier").GetString();
 
             bool parsed = DateParser.TryParse(text, out ParsedDate date);
 

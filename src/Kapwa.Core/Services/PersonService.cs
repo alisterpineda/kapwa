@@ -117,12 +117,12 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
             .Select(e => new ExternalIdView(e.System, new UntrustedExternalId(e.Value)))
             .ToListAsync(ct);
 
-        List<CitationName> entryNames = await db.CitationNames.AsNoTracking()
+        List<CitationName> citationNames = await db.CitationNames.AsNoTracking()
             .Where(n => n.PersonId == personId)
             .ToListAsync(ct);
         Dictionary<Guid, (Citation Citation, Source Source)> naming = await ReadQueries.CitationsWithSourcesAsync(
-            db, entryNames.Select(n => n.CitationId).Distinct().ToArray(), ct);
-        List<NamedInCitationView> namedIn = entryNames
+            db, citationNames.Select(n => n.CitationId).Distinct().ToArray(), ct);
+        List<NamedInCitationView> namedIn = citationNames
             .Where(n => naming.ContainsKey(n.CitationId))
             .Select(n => (Name: n, naming[n.CitationId].Citation, naming[n.CitationId].Source))
             .OrderBy(x => x.Source.Title, StringComparer.Ordinal)

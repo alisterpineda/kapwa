@@ -1,4 +1,4 @@
-import { EntryListItem } from './models';
+import { CitationListItem } from './models';
 
 /** Where an entry is in its source. */
 export interface Locator {
@@ -24,8 +24,8 @@ export function locatorParts(locator: Locator): { label: string; value: string }
 }
 
 /** Where an entry is in its source, on one line: "folio 88 (recto) · entry 45 · image 212". */
-export function entryLocator(entry: EntryListItem): string {
-  return locatorParts({ ...entry.untrusted, folioSide: entry.folioSide })
+export function citationLocator(citation: CitationListItem): string {
+  return locatorParts({ ...citation.untrusted, folioSide: citation.folioSide })
     .map((part) => `${part.label.toLowerCase()} ${part.value}`)
     .join(' · ');
 }

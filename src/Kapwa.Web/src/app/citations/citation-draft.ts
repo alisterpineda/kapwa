@@ -1,31 +1,51 @@
 import { readPreference, removePreference, writePreference } from '../core/preferences';
-import { EntryForm, emptyCouple, emptyFact, emptyFamily, emptyForm, emptyMatch, emptyName, emptyStoredRelationship } from './entry-form';
+import { CitationForm, emptyCouple, emptyFact, emptyFamily, emptyForm, emptyMatch, emptyName, emptyStoredRelationship } from './citation-form';
 
 /** What was typed on the screen and left unsaved, with when it was kept. */
-export interface EntryDraft {
-  form: EntryForm;
+export interface CitationDraft {
+  form: CitationForm;
   /** Milliseconds since the epoch. */
   savedAt: number;
 }
 
 /** The place a draft is kept: one for a new entry, and one for each stored entry. */
 export function draftKey(citationId: string | null): string {
-  return `kapwa.entryDraft.${citationId ?? 'new'}`;
+  return `${keyPrefix}${citationId ?? 'new'}`;
 }
 
-export function saveDraft(key: string, form: EntryForm): void {
-  const draft: EntryDraft = { form, savedAt: Date.now() };
+const keyPrefix = 'kapwa.citationDraft.';
+
+/** Where drafts were kept before; one found there is moved to its place under the prefix of today. */
+const oldKeyPrefix = 'kapwa.entryDraft.';
+
+/** What is kept under the key, after moving there what an older screen kept for it when the key holds nothing. */
+function keptText(key: string): string | null {
+  const text = readPreference(key);
+  if (text !== null || !key.startsWith(keyPrefix)) {
+    return text;
+  }
+  const oldKey = oldKeyPrefix + key.slice(keyPrefix.length);
+  const old = readPreference(oldKey);
+  if (old !== null) {
+    writePreference(key, old);
+    removePreference(oldKey);
+  }
+  return old;
+}
+
+export function saveDraft(key: string, form: CitationForm): void {
+  const draft: CitationDraft = { form, savedAt: Date.now() };
   writePreference(key, JSON.stringify(draft));
 }
 
 /** The draft kept under the key, or null when there is none or what is kept cannot be read. */
-export function readDraft(key: string): EntryDraft | null {
-  const text = readPreference(key);
+export function readDraft(key: string): CitationDraft | null {
+  const text = keptText(key);
   if (text === null) {
     return null;
   }
   try {
-    const draft = JSON.parse(text) as Partial<EntryDraft> | null;
+    const draft = JSON.parse(text) as Partial<CitationDraft> | null;
     if (draft && typeof draft.savedAt === 'number' && hasFormShape(draft.form)) {
       return { form: draft.form, savedAt: draft.savedAt };
     }
@@ -39,7 +59,7 @@ export function readDraft(key: string): EntryDraft | null {
  * Whether what was kept has every part of the form as the form has it now, and every row and line of those parts has
  * every field, so a draft from an older screen is not opened.
  */
-function hasFormShape(kept: unknown): kept is EntryForm {
+function hasFormShape(kept: unknown): kept is CitationForm {
   if (typeof kept !== 'object' || kept === null) {
     return false;
   }

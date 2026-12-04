@@ -24,14 +24,14 @@ public class McpSourceModelTests(PostgresFixture postgres)
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
-        Task<CallToolResult> LoadAsync(string sourceJson, string entry) =>
+        Task<CallToolResult> LoadAsync(string sourceJson, string entryNumber) =>
             McpTestClient.CallJsonAsync(
                 client,
                 "add_source_bundle",
                 $$$"""
                 {
                   "source": {{{sourceJson}}},
-                  "citation": {"film": "F", "imageNumber": "1", "entryNumber": "{{{entry}}}"},
+                  "citation": {"film": "F", "imageNumber": "1", "entryNumber": "{{{entryNumber}}}"},
                   "names": [{"ref": "kid", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}],
                   "facts": [{"type": "baptism", "participants": [{"name": "kid", "role": "child"}]}]
                 }

@@ -14,7 +14,7 @@ public static class SearchEndpoints
     public static IEndpointRouteBuilder MapSearch(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/search", SearchAsync).RequireWebSession();
-        app.MapGet("/api/citations", EntriesAsync).RequireWebSession();
+        app.MapGet("/api/citations", CitationsAsync).RequireWebSession();
         app.MapGet("/api/persons", RecentPersonsAsync).RequireWebSession();
         app.MapGet("/api/places", RecentPlacesAsync).RequireWebSession();
         app.MapGet("/api/sources", RecentSourcesAsync).RequireWebSession();
@@ -22,8 +22,8 @@ public static class SearchEndpoints
     }
 
     // The newest entries, or with q the newest entries whose source title or one of whose names contains it.
-    private static Task<IResult> EntriesAsync(ClaimsPrincipal user, BrowseService browse, string? q, int? limit, CancellationToken ct) =>
-        ReadAsync(() => browse.EntriesAsync(ActorClaims.ToWebActor(user), q, limit ?? DefaultLimit, ct));
+    private static Task<IResult> CitationsAsync(ClaimsPrincipal user, BrowseService browse, string? q, int? limit, CancellationToken ct) =>
+        ReadAsync(() => browse.CitationsAsync(ActorClaims.ToWebActor(user), q, limit ?? DefaultLimit, ct));
 
     // The persons added last.
     private static Task<IResult> RecentPersonsAsync(ClaimsPrincipal user, BrowseService browse, int? limit, CancellationToken ct) =>

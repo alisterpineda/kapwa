@@ -6,15 +6,15 @@ import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { EditService } from '../core/edit.service';
 import { UnsupportedChoice } from '../core/models';
 import { SaveState } from '../edit/save-state';
-import { DeletionCounts } from './entry-form';
+import { DeletionCounts } from './citation-form';
 
-export interface DeleteEntryContext extends DeletionCounts {
+export interface DeleteCitationContext extends DeletionCounts {
   citationId: string;
 }
 
 /** Asks whether to delete a stored entry, and what to do with what only it supports. Closes with `true` once it is deleted. */
 @Component({
-  selector: 'app-delete-entry-dialog',
+  selector: 'app-delete-citation-dialog',
   imports: [HlmAlert, HlmButton, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
@@ -47,10 +47,10 @@ export interface DeleteEntryContext extends DeletionCounts {
     </hlm-dialog-footer>
   `,
 })
-export class DeleteEntryDialog {
+export class DeleteCitationDialog {
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
-  protected readonly context = injectBrnDialogContext<DeleteEntryContext>();
+  protected readonly context = injectBrnDialogContext<DeleteCitationContext>();
 
   protected readonly conclusions = signal<UnsupportedChoice>('keep');
   private readonly write = new SaveState();
@@ -58,6 +58,6 @@ export class DeleteEntryDialog {
   protected readonly message = this.write.message;
 
   protected remove(): void {
-    this.write.run(this.edits.deleteEntry(this.context.citationId, this.conclusions()), () => this.ref.close(true));
+    this.write.run(this.edits.deleteCitation(this.context.citationId, this.conclusions()), () => this.ref.close(true));
   }
 }

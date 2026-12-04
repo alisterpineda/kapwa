@@ -14,7 +14,7 @@ namespace Kapwa.Tests;
 public class RestCitationTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task The_citation_endpoint_returns_the_marriage_entry_with_every_name_and_what_cites_it()
+    public async Task The_citation_endpoint_returns_the_marriage_citation_with_every_name_and_what_cites_it()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -22,13 +22,13 @@ public class RestCitationTests(PostgresFixture postgres)
         (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         (_, User stranger, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        LoadedEntry entry = await TestEntries.LoadMarriageAsync(client, ct);
+        LoadedCitation citation = await TestCitations.LoadMarriageAsync(client, ct);
 
-        JsonObject fixture = await TestEntries.ReadMarriageFixtureAsync(ct);
+        JsonObject fixture = await TestCitations.ReadMarriageFixtureAsync(ct);
         JsonArray fixtureNames = fixture["names"]!.AsArray();
 
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
-        HttpResponseMessage response = await web.GetAsync($"/api/citations/{entry.CitationId}", ct);
+        HttpResponseMessage response = await web.GetAsync($"/api/citations/{citation.CitationId}", ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         JsonElement body = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
 
@@ -41,7 +41,7 @@ public class RestCitationTests(PostgresFixture postgres)
         for (int i = 0; i < names.Length; i++)
         {
             string key = fixtureNames[i]!["ref"]!.GetValue<string>();
-            if (entry.Persons.TryGetValue(key, out Guid personId))
+            if (citation.Persons.TryGetValue(key, out Guid personId))
             {
                 Assert.Equal(personId, names[i].GetProperty("person").GetProperty("personId").GetGuid());
             }
@@ -54,17 +54,17 @@ public class RestCitationTests(PostgresFixture postgres)
 
         JsonElement marriage = cites.First(c => c.GetProperty("conclusionType").GetString() == "marriage");
         Guid[] spouses = marriage.GetProperty("persons").EnumerateArray().Select(p => p.GetProperty("personId").GetGuid()).ToArray();
-        Assert.Equivalent(new[] { entry.Persons["groom"], entry.Persons["bride"] }, spouses);
+        Assert.Equivalent(new[] { citation.Persons["groom"], citation.Persons["bride"] }, spouses);
 
         HttpResponseMessage missing = await web.GetAsync($"/api/citations/{Guid.NewGuid()}", ct);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
         Assert.Equal("citation_not_found", (await missing.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
 
         using HttpClient other = await WebTestClient.SignedInAsync(factory, stranger.Id);
-        JsonElement fromOther = await WebTestClient.GetOkAsync(other, $"/api/citations/{entry.CitationId}", ct);
-        Assert.Equal(entry.CitationId, fromOther.GetProperty("id").GetGuid());
+        JsonElement fromOther = await WebTestClient.GetOkAsync(other, $"/api/citations/{citation.CitationId}", ct);
+        Assert.Equal(citation.CitationId, fromOther.GetProperty("id").GetGuid());
 
         using HttpClient anonymous = WebTestClient.Anonymous(factory);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"/api/citations/{entry.CitationId}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"/api/citations/{citation.CitationId}", ct)).StatusCode);
     }
 }

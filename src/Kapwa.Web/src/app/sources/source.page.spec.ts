@@ -4,14 +4,14 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { SourcePage } from './source.page';
-import { EntryListItem, SourcePageView } from '../core/models';
+import { CitationListItem, SourcePageView } from '../core/models';
 import { PageNames } from '../core/page-names';
 import { dialogDrawn, findButton, noContent, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 
 const url = '/api/sources/s1';
 
-function entry(id: string, locator: Partial<EntryListItem['untrusted']>, names: string[] = []): EntryListItem {
+function citation(id: string, locator: Partial<CitationListItem['untrusted']>, names: string[] = []): CitationListItem {
   return {
     citationId: id,
     sourceId: 's1',
@@ -27,10 +27,10 @@ function source(overrides: Partial<SourcePageView> = {}): SourcePageView {
     version: 1,
     derivedFromSourceId: null,
     untrusted: { title: 'Maribojoc baptisms', repositoryName: 'Diocese of Tagbilaran', notes: 'Bound volume' },
-    entries: [
-      entry('c9', { folio: '10', entryNumber: '12' }, ['Ana Reyes', 'Jose Reyes']),
-      entry('c2', {}),
-      entry('c5', { folio: '9', entryNumber: '3' }),
+    citations: [
+      citation('c9', { folio: '10', entryNumber: '12' }, ['Ana Reyes', 'Jose Reyes']),
+      citation('c2', {}),
+      citation('c5', { folio: '9', entryNumber: '3' }),
     ],
     ...overrides,
   };
@@ -76,7 +76,7 @@ describe('SourcePage', () => {
   });
 
   it('leaves out the repository and notes a source does not have, and says when it has no entries', async () => {
-    const el = await open(source({ untrusted: { title: 'Maribojoc baptisms', repositoryName: null, notes: null }, entries: [] }));
+    const el = await open(source({ untrusted: { title: 'Maribojoc baptisms', repositoryName: null, notes: null }, citations: [] }));
     expect(el.querySelector('.repository')).toBeNull();
     expect(el.querySelector('.notes')).toBeNull();
     expect(el.textContent).toContain('No entries.');

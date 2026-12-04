@@ -11,43 +11,43 @@ using Xunit;
 
 namespace Kapwa.Tests;
 
-public class RestBrowseEntriesTests(PostgresFixture postgres)
+public class RestBrowseCitationsTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task Both_entries_can_be_browsed_from_search_to_every_person_citation_and_image()
+    public async Task Both_citations_can_be_browsed_from_search_to_every_person_citation_and_image()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
         (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        LoadedEntry baptism = await TestEntries.LoadBaptismAsync(client, ct);
-        LoadedEntry marriage = await TestEntries.LoadMarriageAsync(client, ct);
+        LoadedCitation baptism = await TestCitations.LoadBaptismAsync(client, ct);
+        LoadedCitation marriage = await TestCitations.LoadMarriageAsync(client, ct);
 
-        JsonObject baptismFixture = await TestEntries.ReadBaptismFixtureAsync(ct);
-        JsonObject marriageFixture = await TestEntries.ReadMarriageFixtureAsync(ct);
+        JsonObject baptismFixture = await TestCitations.ReadBaptismFixtureAsync(ct);
+        JsonObject marriageFixture = await TestCitations.ReadMarriageFixtureAsync(ct);
         Dictionary<Guid, string> names = [];
-        foreach ((LoadedEntry entry, JsonObject fixture) in new[] { (baptism, baptismFixture), (marriage, marriageFixture) })
+        foreach ((LoadedCitation citation, JsonObject fixture) in new[] { (baptism, baptismFixture), (marriage, marriageFixture) })
         {
-            foreach (JsonNode? entryName in fixture["names"]!.AsArray())
+            foreach (JsonNode? citationName in fixture["names"]!.AsArray())
             {
-                if (entry.Persons.TryGetValue(entryName!["ref"]!.GetValue<string>(), out Guid linkedPerson))
+                if (citation.Persons.TryGetValue(citationName!["ref"]!.GetValue<string>(), out Guid linkedPerson))
                 {
-                    names[linkedPerson] = entryName["nameAsWritten"]!.GetValue<string>();
+                    names[linkedPerson] = citationName["nameAsWritten"]!.GetValue<string>();
                 }
             }
         }
 
         Dictionary<Guid, byte[]> images = [];
-        foreach ((LoadedEntry entry, int padding) in new[] { (baptism, 16), (marriage, 17) })
+        foreach ((LoadedCitation citation, int padding) in new[] { (baptism, 16), (marriage, 17) })
         {
             byte[] png = TestMedia.Png(padding);
             await McpTestClient.CallOkAsync(
                 client,
                 "attach_media",
-                JsonSerializer.Serialize(new { citationId = entry.CitationId, data = Convert.ToBase64String(png) }),
+                JsonSerializer.Serialize(new { citationId = citation.CitationId, data = Convert.ToBase64String(png) }),
                 ct);
-            images[entry.CitationId] = png;
+            images[citation.CitationId] = png;
         }
 
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
@@ -117,7 +117,7 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Both_entries_share_their_people_so_a_parent_is_one_relationship_citing_both_and_the_priest_has_both_entries()
+    public async Task Both_citations_share_their_people_so_a_parent_is_one_relationship_citing_both_and_the_priest_has_both_citations()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         foreach (bool baptismFirst in new[] { true, false })
@@ -126,17 +126,17 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
             await using KapwaApiFactory factory = new(connectionString);
             (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
             await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-            LoadedEntry baptism;
-            LoadedEntry marriage;
+            LoadedCitation baptism;
+            LoadedCitation marriage;
             if (baptismFirst)
             {
-                baptism = await TestEntries.LoadBaptismAsync(client, ct);
-                marriage = await TestEntries.LoadMarriageAsync(client, ct);
+                baptism = await TestCitations.LoadBaptismAsync(client, ct);
+                marriage = await TestCitations.LoadMarriageAsync(client, ct);
             }
             else
             {
-                marriage = await TestEntries.LoadMarriageAsync(client, ct);
-                baptism = await TestEntries.LoadBaptismAsync(client, ct);
+                marriage = await TestCitations.LoadMarriageAsync(client, ct);
+                baptism = await TestCitations.LoadBaptismAsync(client, ct);
             }
 
             Guid[] distinct = baptism.Persons.Values.Concat(marriage.Persons.Values).Distinct().ToArray();
@@ -161,13 +161,13 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
             }
 
             JsonElement priest = await PersonAsync(marriage.Persons["officiant"]);
-            JsonElement[] entries = priest.GetProperty("namedIn").EnumerateArray().ToArray();
+            JsonElement[] citations = priest.GetProperty("namedIn").EnumerateArray().ToArray();
             Assert.Equal(
                 new[] { baptism.CitationId, marriage.CitationId }.Order(),
-                entries.Select(e => e.GetProperty("citationId").GetGuid()).Order());
+                citations.Select(e => e.GetProperty("citationId").GetGuid()).Order());
             Assert.Equivalent(
                 new[] { "Cura Párroco de Maribojoc", "Cura Párroco de este pueblo de Maribojoc" },
-                entries.Select(e => e.GetProperty("untrusted").GetProperty("description").GetString()!).ToArray());
+                citations.Select(e => e.GetProperty("untrusted").GetProperty("description").GetString()!).ToArray());
 
             JsonElement[] occupations = priest.GetProperty("facts").EnumerateArray()
                 .Where(f => f.GetProperty("type").GetString() == "occupation").ToArray();
@@ -183,15 +183,15 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_search_for_a_record_spelling_finds_the_person_the_entry_names()
+    public async Task A_search_for_a_record_spelling_finds_the_person_the_citation_names()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
         (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        await TestEntries.LoadBaptismAsync(client, ct);
-        LoadedEntry marriage = await TestEntries.LoadMarriageAsync(client, ct);
+        await TestCitations.LoadBaptismAsync(client, ct);
+        LoadedCitation marriage = await TestCitations.LoadMarriageAsync(client, ct);
 
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
         JsonElement found = await WebTestClient.GetOkAsync(web, $"/api/search?q=molinsa", ct);
@@ -209,8 +209,8 @@ public class RestBrowseEntriesTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        await TestEntries.LoadBaptismAsync(client, ct);
-        LoadedEntry marriage = await TestEntries.LoadMarriageAsync(client, ct);
+        await TestCitations.LoadBaptismAsync(client, ct);
+        LoadedCitation marriage = await TestCitations.LoadMarriageAsync(client, ct);
 
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
         Guid groom = marriage.Persons["groom"];

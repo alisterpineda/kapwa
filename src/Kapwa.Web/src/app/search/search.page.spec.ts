@@ -4,7 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { SearchPage } from './search.page';
-import { EntryListItem, EntryListResult, SearchResult } from '../core/models';
+import { CitationListItem, CitationListResult, SearchResult } from '../core/models';
 import { SearchResubmit } from './search-box';
 import { vi } from 'vitest';
 import { pendingRequest } from '../testing/http';
@@ -29,13 +29,13 @@ function result(overrides: Partial<SearchResult> = {}): SearchResult {
   return { kind: 'person', results: [], truncated: false, ...overrides };
 }
 
-function entry(
+function citation(
   citationId: string,
   sourceTitle: string,
   names: string[] = [],
-  overrides: Partial<EntryListItem['untrusted']> = {},
+  overrides: Partial<CitationListItem['untrusted']> = {},
   folioSide: string | null = null,
-): EntryListItem {
+): CitationListItem {
   return {
     citationId,
     sourceId: 's1',
@@ -45,7 +45,7 @@ function entry(
   };
 }
 
-function entries(results: EntryListItem[] = [], truncated = false): EntryListResult {
+function citations(results: CitationListItem[] = [], truncated = false): CitationListResult {
   return { results, truncated };
 }
 
@@ -64,7 +64,7 @@ describe('SearchPage', () => {
   });
 
   /** Answers the entries half of a search, or of the start page when there is no text. A request a failed search dropped is left alone. */
-  async function answerEntries(q: string | null, body: EntryListResult = entries()): Promise<void> {
+  async function answerCitations(q: string | null, body: CitationListResult = citations()): Promise<void> {
     const url = q === null ? '/api/citations?limit=10' : `/api/citations?q=${q}&limit=20`;
     await vi.waitFor(() => {
       const open = http.match(url).filter((request) => !request.cancelled);
@@ -84,7 +84,7 @@ describe('SearchPage', () => {
     (await pendingRequest(http, '/api/search?q=alag')).flush(
       result({ results: [hit('p1', 'Juan Alagon'), hit('p2', 'Maria Alagón', 'female')] }),
     );
-    await answerEntries('alag');
+    await answerCitations('alag');
     const page = await settle(harness);
 
     expect(page.querySelector('h1')?.classList.contains('text-2xl')).toBe(true);
@@ -101,7 +101,7 @@ describe('SearchPage', () => {
   it('says when nothing matches and when there are more matches', async () => {
     const harness = await RouterTestingHarness.create('/?q=zzz');
     (await pendingRequest(http, '/api/search?q=zzz')).flush(result());
-    await answerEntries('zzz');
+    await answerCitations('zzz');
     const none = (await settle(harness)).textContent;
     expect(none).toContain('No persons match.');
     expect(none).toContain('No entries match.');
@@ -110,7 +110,7 @@ describe('SearchPage', () => {
     (await pendingRequest(http, '/api/search?q=a')).flush(
       result({ results: [hit('p1', 'Ana')], truncated: true }),
     );
-    await answerEntries('a');
+    await answerCitations('a');
     expect((await settle(harness)).textContent).toContain('More matches than shown. Narrow the search.');
   });
 
@@ -131,7 +131,7 @@ describe('SearchPage', () => {
 
     TestBed.inject(SearchResubmit).next();
     (await pendingRequest(http, '/api/search?q=jose')).flush(result({ results: [hit('p1', 'José')] }));
-    await answerEntries('jose');
+    await answerCitations('jose');
 
     expect((await settle(harness)).querySelector('ul a')?.textContent).toContain('José');
   });
@@ -146,7 +146,7 @@ describe('SearchPage', () => {
         ],
       }),
     );
-    await answerEntries('molinsa');
+    await answerCitations('molinsa');
     const page = await settle(harness);
 
     const written = page.querySelectorAll('.written-as');
@@ -176,12 +176,12 @@ describe('SearchPage', () => {
   it('lists the entries a search finds, each with where it is in its source and the names it writes', async () => {
     const harness = await RouterTestingHarness.create('/?q=alag');
     (await pendingRequest(http, '/api/search?q=alag')).flush(result());
-    await answerEntries(
+    await answerCitations(
       'alag',
-      entries(
+      citations(
         [
-          entry('c1', 'Libro de bautismos', ['Eleuterio Alagon', 'Agustin Alagon'], { entryNumber: '461', folio: '84', imageNumber: '113' }, 'recto'),
-          entry('c2', 'Libro de casamientos'),
+          citation('c1', 'Libro de bautismos', ['Eleuterio Alagon', 'Agustin Alagon'], { entryNumber: '461', folio: '84', imageNumber: '113' }, 'recto'),
+          citation('c2', 'Libro de casamientos'),
         ],
         true,
       ),
@@ -202,7 +202,7 @@ describe('SearchPage', () => {
   it('lists the entries and persons added last when there is no search', async () => {
     const harness = await RouterTestingHarness.create('/');
     (await pendingRequest(http, '/api/persons?limit=10')).flush(result({ results: [hit('p1', 'Juan Alagon')], truncated: true }));
-    await answerEntries(null, entries([entry('c1', 'Libro de bautismos', ['Juan Alagon'])], true));
+    await answerCitations(null, citations([citation('c1', 'Libro de bautismos', ['Juan Alagon'])], true));
     const page = await settle(harness);
     http.expectNone((request) => request.url.includes('/search'));
 
@@ -220,7 +220,7 @@ describe('SearchPage', () => {
   it('says how to start when the tree is empty', async () => {
     const harness = await RouterTestingHarness.create('/');
     (await pendingRequest(http, '/api/persons?limit=10')).flush(result());
-    await answerEntries(null);
+    await answerCitations(null);
     const page = await settle(harness);
 
     const start = page.querySelector('.start-here')!;

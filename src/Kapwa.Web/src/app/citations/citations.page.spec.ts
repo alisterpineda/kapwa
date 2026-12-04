@@ -7,7 +7,7 @@ import { routes } from '../app.routes';
 import { findButton, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 
-describe('EntriesPage', () => {
+describe('CitationsPage', () => {
   let http: HttpTestingController;
   let root: HTMLElement;
   let harness: RouterTestingHarness;
@@ -24,7 +24,7 @@ describe('EntriesPage', () => {
     root = harness.routeNativeElement as HTMLElement;
   });
 
-  const entry = (citationId: string, sourceTitle: string, names: string[] = []) => ({
+  const citation = (citationId: string, sourceTitle: string, names: string[] = []) => ({
     citationId,
     sourceId: 's1',
     folioSide: 'recto',
@@ -40,7 +40,7 @@ describe('EntriesPage', () => {
   }
 
   it('lists the entries added last, and leads to a new one', async () => {
-    await answerRecent({ truncated: true, results: [entry('c1', 'Maribojoc baptisms', ['Juan Alagon', 'Aleja Ramasola'])] });
+    await answerRecent({ truncated: true, results: [citation('c1', 'Maribojoc baptisms', ['Juan Alagon', 'Aleja Ramasola'])] });
     expect(titles()).toEqual(['Maribojoc baptisms']);
     expect(root.querySelector('.entries a')?.getAttribute('href')).toBe('/citations/c1');
     expect(Array.from(root.querySelectorAll('.entries th')).map((th) => th.textContent!.trim())).toEqual(['Source', 'Where', 'Names']);
@@ -60,10 +60,10 @@ describe('EntriesPage', () => {
   });
 
   it('lists the entries a search finds, and the ones added last again when the text is cleared', async () => {
-    await answerRecent({ truncated: false, results: [entry('c1', 'Maribojoc baptisms')] });
+    await answerRecent({ truncated: false, results: [citation('c1', 'Maribojoc baptisms')] });
     typeInto('#entries-search', ' loon ');
     findButton(root, 'Search')!.click();
-    (await pendingRequest(http, '/api/citations?q=loon&limit=50')).flush({ truncated: true, results: [entry('c2', 'Loon marriages')] });
+    (await pendingRequest(http, '/api/citations?q=loon&limit=50')).flush({ truncated: true, results: [citation('c2', 'Loon marriages')] });
     harness.detectChanges();
     expect(titles()).toEqual(['Loon marriages']);
     expect(root.textContent).toContain('More entries than shown. Narrow the search.');
@@ -71,12 +71,12 @@ describe('EntriesPage', () => {
 
     typeInto('#entries-search', '');
     findButton(root, 'Search')!.click();
-    await answerRecent({ truncated: false, results: [entry('c1', 'Maribojoc baptisms')] });
+    await answerRecent({ truncated: false, results: [citation('c1', 'Maribojoc baptisms')] });
     expect(titles()).toEqual(['Maribojoc baptisms']);
   });
 
   it('says when no entry matches', async () => {
-    await answerRecent({ truncated: false, results: [entry('c1', 'Maribojoc baptisms')] });
+    await answerRecent({ truncated: false, results: [citation('c1', 'Maribojoc baptisms')] });
     typeInto('#entries-search', 'zzz');
     findButton(root, 'Search')!.click();
     (await pendingRequest(http, '/api/citations?q=zzz&limit=50')).flush({ truncated: false, results: [] });
@@ -85,7 +85,7 @@ describe('EntriesPage', () => {
   });
 
   it('shows no earlier list when a search fails', async () => {
-    await answerRecent({ truncated: false, results: [entry('c1', 'Maribojoc baptisms')] });
+    await answerRecent({ truncated: false, results: [citation('c1', 'Maribojoc baptisms')] });
     typeInto('#entries-search', 'loon');
     findButton(root, 'Search')!.click();
     (await pendingRequest(http, '/api/citations?q=loon&limit=50')).flush(null, { status: 500, statusText: 'Server Error' });

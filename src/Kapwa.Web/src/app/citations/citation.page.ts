@@ -19,7 +19,7 @@ import { folioSides } from '../core/vocabulary';
 import { openEditDialog } from '../edit/open-dialog';
 import {
   CoupleLine,
-  EntryForm,
+  CitationForm,
   FactLine,
   FamilyLine,
   LocatorForm,
@@ -30,16 +30,16 @@ import {
   deletionCounts,
   emptyForm,
   formFromCitation,
-  nextEntryForm,
+  nextCitationForm,
   problems,
   toSaveRequest,
   withNames,
   withRemoval,
   withStoredRelationshipsFrom,
-} from './entry-form';
-import { EntryDraft, clearDraft, draftKey, readDraft, saveDraft } from './entry-draft';
-import { DeleteEntryDialog } from './delete-entry-dialog';
-import { EntryPersons } from './entry-persons';
+} from './citation-form';
+import { CitationDraft, clearDraft, draftKey, readDraft, saveDraft } from './citation-draft';
+import { DeleteCitationDialog } from './delete-citation-dialog';
+import { CitationPersons } from './citation-persons';
 import { FactLines } from './fact-lines';
 import { FamilyLines } from './family-lines';
 import { ImagePanel } from './image-panel';
@@ -49,23 +49,23 @@ import { Typeahead } from './typeahead';
 /** The screen that enters a register entry, or changes a stored one: the image on the left, one form on the right. */
 @Component({
   imports: [DatePipe, LoadFailed, RouterLink, FactLines, FamilyLines, ImagePanel, NameRows, Typeahead, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports],
-  providers: [EntryPersons],
-  templateUrl: './entry.page.html',
+  providers: [CitationPersons],
+  templateUrl: './citation.page.html',
 })
-export class EntryPage {
+export class CitationPage {
   private readonly edits = inject(EditService);
   private readonly router = inject(Router);
-  private readonly persons = inject(EntryPersons);
+  private readonly persons = inject(CitationPersons);
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly dialogs = inject(HlmDialogService);
 
   /** The ID of the stored entry the address names, or null at `/citations/new`. */
-  protected readonly entryId = toSignal(this.route.paramMap.pipe(map((params) => params.get('citationId'))), {
+  protected readonly citationId = toSignal(this.route.paramMap.pipe(map((params) => params.get('citationId'))), {
     initialValue: this.route.snapshot.paramMap.get('citationId'),
   });
   /** Whether the entry the address names was saved before. */
-  protected readonly existing = computed(() => this.entryId() !== null);
+  protected readonly existing = computed(() => this.citationId() !== null);
   /** Whether the entry saved without its image was sent here to add it again. */
   protected readonly imageFailed = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('imageFailed') === '1')), {
     initialValue: false,
@@ -81,9 +81,9 @@ export class EntryPage {
   protected readonly sides = folioSides;
 
   private readonly blank = emptyForm();
-  protected readonly form = signal<EntryForm>(this.blank);
+  protected readonly form = signal<CitationForm>(this.blank);
   /** The form as the stored entry was read, which what is typed is compared with. */
-  protected readonly loaded = signal<EntryForm>(this.blank);
+  protected readonly loaded = signal<CitationForm>(this.blank);
   protected readonly media = signal<MediaView[]>([]);
   protected readonly uploading = signal(false);
   protected readonly uploadMessage = signal<string | null>(null);
@@ -91,13 +91,13 @@ export class EntryPage {
   protected readonly changed = computed(() => JSON.stringify(this.form()) !== JSON.stringify(this.loaded()));
   /** The entry's locator in words, which is its heading, or the source's title when it has none. */
   protected readonly heading = computed(() => {
-    const { entryNumber, folio } = this.loaded().locator;
-    const entry = entryNumber.trim();
+    const { entryNumber: number, folio } = this.loaded().locator;
+    const entryNumber = number.trim();
     const page = folio.trim();
-    if (entry && page) {
-      return `Entry ${entry}, folio ${page}`;
+    if (entryNumber && page) {
+      return `Entry ${entryNumber}, folio ${page}`;
     }
-    return entry ? `Entry ${entry}` : page ? `Folio ${page}` : this.loaded().source.title;
+    return entryNumber ? `Entry ${entryNumber}` : page ? `Folio ${page}` : this.loaded().source.title;
   });
   protected readonly moreDetails = signal(false);
   private readonly attempted = signal(false);
@@ -105,10 +105,10 @@ export class EntryPage {
   private readonly imagePanel = viewChild.required(ImagePanel);
 
   /** The draft kept for this entry from an earlier visit, shown until it is restored or discarded. */
-  protected readonly offered = signal<EntryDraft | null>(null);
+  protected readonly offered = signal<CitationDraft | null>(null);
   private draftTimer: ReturnType<typeof setTimeout> | undefined;
   /** What the timer will keep, which leaving the screen keeps at once. */
-  private waiting: { key: string; form: EntryForm } | null = null;
+  private waiting: { key: string; form: CitationForm } | null = null;
 
   /** Counts forms started in place, so the name rows, which keep their own searches, begin again with each. */
   protected readonly round = signal(0);
@@ -130,7 +130,7 @@ export class EntryPage {
       untracked(() => {
         if (current.status === 'ready' && current.value !== null) {
           this.openStored(current.value);
-        } else if (current.status === 'ready' && this.draftCheckedFor !== draftKey(this.entryId())) {
+        } else if (current.status === 'ready' && this.draftCheckedFor !== draftKey(this.citationId())) {
           this.offerDraft();
         }
         if (current.status !== 'loading' && this.reading) {
@@ -146,7 +146,7 @@ export class EntryPage {
     const form = this.form();
     const ready = this.state().status === 'ready';
     untracked(() => {
-      const key = draftKey(this.entryId());
+      const key = draftKey(this.citationId());
       if (!ready || this.waiting?.key !== key) {
         // The address moved on to another entry: what was waiting belongs to the one before, and is kept now.
         this.keepWaiting();
@@ -190,14 +190,14 @@ export class EntryPage {
 
   /** Looks for a draft kept for the entry the address names. */
   private offerDraft(): void {
-    this.draftCheckedFor = draftKey(this.entryId());
+    this.draftCheckedFor = draftKey(this.citationId());
     this.offered.set(readDraft(this.draftCheckedFor));
   }
 
   /** Forgets the draft of the entry the address names, and any still waiting to be kept. */
   protected forgetDraft(): void {
     this.stopWaiting();
-    clearDraft(draftKey(this.entryId()));
+    clearDraft(draftKey(this.citationId()));
     this.offered.set(null);
   }
 
@@ -245,7 +245,7 @@ export class EntryPage {
 
   /** Holds a new entry's image until it is saved; a stored entry's goes up at once. */
   protected imageChosen(file: File): void {
-    const id = this.entryId();
+    const id = this.citationId();
     if (id === null) {
       this.file = file;
       return;
@@ -276,14 +276,14 @@ export class EntryPage {
 
   /** Reads the stored entry again without replacing the form, for the part of it that something other than a save changed. */
   private readAgain(take: (view: CitationView) => void): void {
-    const id = this.entryId();
+    const id = this.citationId();
     if (id !== null) {
       this.api.citation(id).subscribe(take);
     }
   }
 
   /** Reads the stored entry again and takes one part of it into both the form and the copy it is compared with. */
-  private takeFromStored(take: (form: EntryForm, view: CitationView) => EntryForm): void {
+  private takeFromStored(take: (form: CitationForm, view: CitationView) => CitationForm): void {
     this.readAgain((view) => {
       this.form.update((form) => take(form, view));
       this.loaded.update((form) => take(form, view));
@@ -298,11 +298,11 @@ export class EntryPage {
     });
   }
 
-  protected deleteEntry(): void {
-    const id = this.entryId();
+  protected deleteCitation(): void {
+    const id = this.citationId();
     if (id !== null) {
       const context = { citationId: id, ...deletionCounts(this.loaded()) };
-      openEditDialog(this.dialogs, DeleteEntryDialog, context, () => {
+      openEditDialog(this.dialogs, DeleteCitationDialog, context, () => {
         this.forgetDraft();
         void this.router.navigateByUrl('/');
       });
@@ -377,7 +377,7 @@ export class EntryPage {
     if (Object.keys(problems(form)).length > 0) {
       return;
     }
-    const id = this.entryId();
+    const id = this.citationId();
     if (id !== null) {
       this.saveChanges(id, form);
       return;
@@ -387,7 +387,7 @@ export class EntryPage {
     this.imageNotSaved.set(null);
     this.saving.set(true);
     this.edits
-      .saveNewEntry(toSaveRequest(form))
+      .saveNewCitation(toSaveRequest(form))
       .pipe(
         switchMap(({ citationId, sourceId }) =>
           file
@@ -412,11 +412,11 @@ export class EntryPage {
       });
   }
 
-  private saveChanges(id: string, form: EntryForm): void {
+  private saveChanges(id: string, form: CitationForm): void {
     this.message.set(null);
     this.saving.set(true);
     this.edits
-      .saveEntry(id, toSaveRequest(form, this.loaded()))
+      .saveCitation(id, toSaveRequest(form, this.loaded()))
       .subscribe({
         // The form still differs from the loaded copy until the entry is read again, so the save stays closed until then.
         next: () => {
@@ -432,14 +432,14 @@ export class EntryPage {
   }
 
   /** Replaces the form with the one for the next entry in the same register, and goes back to its top. */
-  private startNext(saved: EntryForm, sourceId: string, citationId: string, imageFailed: boolean): void {
+  private startNext(saved: CitationForm, sourceId: string, citationId: string, imageFailed: boolean): void {
     // The save may have given the people it named new facts and relationships.
     this.persons.forget();
     this.file = null;
     this.imagePanel().clear();
     this.attempted.set(false);
     this.round.update((n) => n + 1);
-    const next = nextEntryForm(saved, sourceId);
+    const next = nextCitationForm(saved, sourceId);
     this.form.set(next);
     // The prefilled form is where the next entry starts, so it alone is not a change.
     this.loaded.set(next);

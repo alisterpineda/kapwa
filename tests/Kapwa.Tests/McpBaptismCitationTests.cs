@@ -8,12 +8,12 @@ using Xunit;
 
 namespace Kapwa.Tests;
 
-public class McpBaptismEntryTests(PostgresFixture postgres)
+public class McpBaptismCitationTests(PostgresFixture postgres)
 {
     private static JsonElement[] Items(JsonElement array) => array.EnumerateArray().ToArray();
 
     [Fact]
-    public async Task Loading_the_baptism_entry_gives_the_child_a_baptism_fact_of_his_own_and_puts_the_godfather_on_the_entry_s_list()
+    public async Task Loading_the_baptism_citation_gives_the_child_a_baptism_fact_of_his_own_and_puts_the_godfather_on_the_citation_s_list()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -22,7 +22,7 @@ public class McpBaptismEntryTests(PostgresFixture postgres)
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         TestDb testDb = new(connectionString);
 
-        LoadedEntry loaded = await TestEntries.LoadBaptismAsync(client, ct);
+        LoadedCitation loaded = await TestCitations.LoadBaptismAsync(client, ct);
         Assert.NotNull(loaded.BundleBatchId);
         IReadOnlyDictionary<string, Guid> persons = loaded.Persons;
 
@@ -72,7 +72,7 @@ public class McpBaptismEntryTests(PostgresFixture postgres)
         Assert.Contains("Diocese: Cebú", citation.GetProperty("source").GetProperty("untrusted").GetProperty("notes").GetString());
 
         long[] before = await testDb.CountRecordRowsAsync(ct, withAudit: true);
-        LoadedEntry again = await TestEntries.LoadBaptismAsync(client, ct);
+        LoadedCitation again = await TestCitations.LoadBaptismAsync(client, ct);
         Assert.Null(again.BundleBatchId);
         Assert.Equal(before, await testDb.CountRecordRowsAsync(ct, withAudit: true));
     }

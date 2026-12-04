@@ -28,8 +28,8 @@ import {
   nextKey,
   storedCoupleLines,
   storedFamilyLines,
-} from './entry-form';
-import { EntryPersons } from './entry-persons';
+} from './citation-form';
+import { CitationPersons } from './citation-persons';
 import { RemovalAnswer, RemovalPrompt } from './removal-prompt';
 import { RemovedMarker } from './removed-marker';
 
@@ -263,7 +263,7 @@ export class FamilyLines {
   readonly familiesChanged = output<FamilyLine[]>();
   readonly couplesChanged = output<CoupleLine[]>();
 
-  private readonly persons = inject(EntryPersons);
+  private readonly persons = inject(CitationPersons);
   private readonly dialogs = inject(HlmDialogService);
 
   protected readonly storedFamilies = computed<StoredFamilyLine[]>(() => storedFamilyLines(this.stored()));

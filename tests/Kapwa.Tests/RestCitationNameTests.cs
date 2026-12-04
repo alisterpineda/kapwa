@@ -9,10 +9,10 @@ using Xunit;
 
 namespace Kapwa.Tests;
 
-public class RestEntryNameTests(PostgresFixture postgres)
+public class RestCitationNameTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task An_entrys_names_are_added_edited_linked_unlinked_and_removed()
+    public async Task A_citations_names_are_added_edited_linked_unlinked_and_removed()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -34,7 +34,7 @@ public class RestEntryNameTests(PostgresFixture postgres)
         {
             source = new { title = "Loon. Baptisms 1900–1905" },
             citation = new { entryNumber = "3", film = "007", imageNumber = "12" },
-        }));
+        }), "citationId");
         Guid existingPerson = await OkIdAsync(await SendAsync(HttpMethod.Post, "/api/persons", new { nameAsWritten = "Antonio Molinsa" }));
 
         Guid first = await OkIdAsync(await SendAsync(HttpMethod.Post, $"/api/citations/{citationId}/names", new { nameAsWritten = "Antonio" }));
@@ -73,10 +73,10 @@ public class RestEntryNameTests(PostgresFixture postgres)
         // Linking to an existing person.
         Assert.Equal(existingPerson, await OkIdAsync(await SendAsync(HttpMethod.Put, $"/api/citation-names/{first}/person", new { personId = existingPerson }), "personId"));
         Assert.Equal(existingPerson, Names(await CitationAsync(citationId))[0].GetProperty("person").GetProperty("personId").GetGuid());
-        JsonElement entries = (await PersonAsync(existingPerson)).GetProperty("namedIn");
-        JsonElement entry = Assert.Single(entries.EnumerateArray());
-        Assert.Equal(citationId, entry.GetProperty("citationId").GetGuid());
-        Assert.Equal("Antonio Molinsa y Cruz", entry.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        JsonElement citations = (await PersonAsync(existingPerson)).GetProperty("namedIn");
+        JsonElement citation = Assert.Single(citations.EnumerateArray());
+        Assert.Equal(citationId, citation.GetProperty("citationId").GetGuid());
+        Assert.Equal("Antonio Molinsa y Cruz", citation.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
 
         // Linking to a new person made in the same batch.
         Guid made = await OkIdAsync(await SendAsync(HttpMethod.Put, $"/api/citation-names/{second}/person", new { person = new { nameAsWritten = "Vicente Pantillana" } }), "personId");
@@ -94,7 +94,7 @@ public class RestEntryNameTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.BadRequest, both.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(HttpMethod.Put, $"/api/citation-names/{third}/person", new { })).StatusCode);
 
-        // Unlinking leaves the name with no person and takes the entry off the person's page.
+        // Unlinking leaves the name with no person and takes the citation off the person's page.
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/citation-names/{first}/person", null)).StatusCode);
         Assert.Equal(JsonValueKind.Null, Names(await CitationAsync(citationId))[0].GetProperty("person").ValueKind);
         Assert.Empty((await PersonAsync(existingPerson)).GetProperty("namedIn").EnumerateArray());

@@ -16,36 +16,100 @@ public static partial class RemovedModelTests
     public static void Nothing_of_the_claim_layer_templates_or_principal_flag_is_left_in_the_source()
     {
         string root = RepositoryRoot.Find();
+        List<string> found = OffendingLines(
+            root,
+            [.. ServerFiles(root), .. WebFiles(root)],
+            line => Words().IsMatch(line) || Substrings.Any(s => line.Contains(s, StringComparison.OrdinalIgnoreCase)),
+            line => line.Contains("System.Security.Claims", StringComparison.Ordinal));
+
+        Assert.True(found.Count == 0, string.Join(Environment.NewLine, found));
+    }
+
+    private static readonly string[] OldNames =
+    [
+        "EntryName", "entryName", "entry_name", "entry-name", "EntrySave", "SavedEntry", "EntryEdit", "EntryList",
+        "NewEntry", "InEntry", "EntryFact", "EntryRelationship", "EntryRow", "PerEntry", "StoredEntry", "EntryEdits",
+        "ByEntry", "EntryPerson", "EntryEndpoints", "MapEntries", "EntriesAsync", "CitingEntries", "/api/entries",
+        "link_entry_names",
+    ];
+
+    [Fact]
+    public static void No_server_source_file_names_a_citation_an_entry()
+    {
+        string root = RepositoryRoot.Find();
+        string migrations = Path.Combine(root, "src", "Kapwa.Core", "Migrations") + Path.DirectorySeparatorChar;
+        string[] files = [.. ServerFiles(root).Where(f => !f.StartsWith(migrations, StringComparison.Ordinal))];
+
+        List<string> found =
+        [
+            .. files.Where(f => HasAny(Path.GetFileName(f), OldNames)).Select(f => $"{Path.GetRelativePath(root, f)}: the file name"),
+            .. OffendingLines(root, files, line => HasAny(line, OldNames)),
+        ];
+
+        Assert.True(found.Count == 0, string.Join(Environment.NewLine, found));
+    }
+
+    private static readonly string[] OldWebNames =
+    [
+        "EntryPage", "EntriesPage", "entryPage", "EntryForm", "EntryDraft", "EntryPersons", "DeleteEntry", "deleteEntry",
+        "delete-entry", "saveEntry", "entryLocator", "entryId", "appEntry", "/entry/", "entry-list", "entry-form",
+        "entry-persons", "entries.page", "\"entry-", "#entry-", "api.entries",
+    ];
+
+    [Fact]
+    public static void No_web_source_file_names_a_citation_an_entry()
+    {
+        string root = RepositoryRoot.Find();
+        string[] files = [.. WebFiles(root)];
+        string[] names = [.. OldNames, .. OldWebNames];
+
+        List<string> found =
+        [
+            .. files.Select(f => Path.GetRelativePath(root, f)).Where(f => HasAny(f, names)).Select(f => $"{f}: the file path"),
+            .. OffendingLines(root, files, line => HasAny(line, names), line => line.Contains("kapwa.entryDraft.", StringComparison.Ordinal)),
+        ];
+
+        Assert.True(found.Count == 0, string.Join(Environment.NewLine, found));
+    }
+
+    private static bool HasAny(string text, string[] names) => names.Any(s => text.Contains(s, StringComparison.Ordinal));
+
+    // The server's own source: the core, the MCP tools and the REST routes, without what a build leaves behind.
+    private static IEnumerable<string> ServerFiles(string root)
+    {
+        string sep = Path.DirectorySeparatorChar.ToString();
         IEnumerable<string> files =
         [
             .. Directory.EnumerateFiles(Path.Combine(root, "src", "Kapwa.Core"), "*.cs", SearchOption.AllDirectories),
             .. Directory.EnumerateFiles(Path.Combine(root, "src", "Kapwa.Api", "Mcp"), "*.cs", SearchOption.AllDirectories),
             .. Directory.EnumerateFiles(Path.Combine(root, "src", "Kapwa.Api", "Rest"), "*.cs", SearchOption.AllDirectories),
-            .. Directory.EnumerateFiles(Path.Combine(root, "src", "Kapwa.Web", "src", "app"), "*.ts", SearchOption.AllDirectories),
-            .. Directory.EnumerateFiles(Path.Combine(root, "src", "Kapwa.Web", "src", "app"), "*.html", SearchOption.AllDirectories),
         ];
+        return files.Where(f => !f.Contains($"{sep}obj{sep}") && !f.Contains($"{sep}bin{sep}"));
+    }
 
+    private static IEnumerable<string> WebFiles(string root)
+    {
+        string app = Path.Combine(root, "src", "Kapwa.Web", "src", "app");
+        return [.. Directory.EnumerateFiles(app, "*.ts", SearchOption.AllDirectories), .. Directory.EnumerateFiles(app, "*.html", SearchOption.AllDirectories)];
+    }
+
+    // Each line of the files that offends and is not skipped, as "path:line: text".
+    private static List<string> OffendingLines(string root, IEnumerable<string> files, Func<string, bool> offends, Func<string, bool>? skip = null)
+    {
         List<string> found = [];
-        foreach (string file in files.Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
-            && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")))
+        foreach (string file in files)
         {
             string[] lines = File.ReadAllLines(file);
             for (int i = 0; i < lines.Length; i++)
             {
-                string line = lines[i];
-                if (line.Contains("System.Security.Claims", StringComparison.Ordinal))
+                if (skip?.Invoke(lines[i]) != true && offends(lines[i]))
                 {
-                    continue;
-                }
-
-                if (Words().IsMatch(line) || Substrings.Any(s => line.Contains(s, StringComparison.OrdinalIgnoreCase)))
-                {
-                    found.Add($"{Path.GetRelativePath(root, file)}:{i + 1}: {line.Trim()}");
+                    found.Add($"{Path.GetRelativePath(root, file)}:{i + 1}: {lines[i].Trim()}");
                 }
             }
         }
 
-        Assert.True(found.Count == 0, string.Join(Environment.NewLine, found));
+        return found;
     }
 
     [GeneratedRegex(

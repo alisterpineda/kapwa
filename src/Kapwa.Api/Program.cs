@@ -121,7 +121,6 @@ app.MapAuth();
 app.MapPersons();
 app.MapConclusions();
 app.MapCitations();
-app.MapEntries();
 app.MapPlaces();
 app.MapSearch();
 app.MapMedia();
@@ -130,10 +129,17 @@ app.MapMcp("/mcp").RequireAuthorization(p => p
     .AddAuthenticationSchemes(TokenAuthenticationHandler.SchemeName)
     .RequireAuthenticatedUser());
 
-// A miss under /api is a client error, not a page of the app. GET and HEAD only: a catch-all for
-// every method would answer body-less POSTs meant for endpoints such as /api/setup. PUT and DELETE
-// are included so a route that has been removed answers 404 and not 405.
+// A miss under /api is a client error, not a page of the app. POST is left out here: a catch-all
+// for every method would answer body-less POSTs meant for endpoints such as /api/setup. PUT and
+// DELETE are included so a route that has been removed answers 404 and not 405.
 app.MapMethods("/api/{**rest}", [HttpMethods.Get, HttpMethods.Head, HttpMethods.Put, HttpMethods.Delete], () => RestResults.NotFound("not_found", "No such endpoint."))
+    .AllowAnonymous()
+    .ExcludeFromDescription();
+
+// A POST carrying JSON to a path with no endpoint is a miss too. The route accepts JSON alone, so a
+// POST without it that is meant for a real endpoint is still answered by that endpoint's own refusal.
+app.MapPost("/api/{**rest}", () => RestResults.NotFound("not_found", "No such endpoint."))
+    .Accepts<object>("application/json")
     .AllowAnonymous()
     .ExcludeFromDescription();
 

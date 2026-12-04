@@ -133,14 +133,14 @@ public partial class BatchExecutor
             case UpdateCitationOperation citation:
                 ValidateCitation(citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.HasExternalId, citation.Notes);
                 break;
-            case CreateCitationNameOperation entryName:
-                CheckText(entryName.NameAsWritten, TextLimits.Short);
-                CheckText(entryName.Description, TextLimits.Long);
-                CheckNotNegative(entryName.Position, "The position");
+            case CreateCitationNameOperation citationName:
+                CheckText(citationName.NameAsWritten, TextLimits.Short);
+                CheckText(citationName.Description, TextLimits.Long);
+                CheckNotNegative(citationName.Position, "The position");
                 break;
-            case UpdateCitationNameOperation entryName:
-                CheckText(entryName.NameAsWritten, TextLimits.Short);
-                CheckText(entryName.Description, TextLimits.Long);
+            case UpdateCitationNameOperation citationName:
+                CheckText(citationName.NameAsWritten, TextLimits.Short);
+                CheckText(citationName.Description, TextLimits.Long);
                 break;
         }
     }
@@ -233,8 +233,8 @@ public partial class BatchExecutor
     private static object MediaValues(MediaItem media) =>
         new { citationId = media.CitationId, contentType = media.ContentType, byteSize = media.ByteSize, sha256 = media.Sha256 };
 
-    private static object CitationNameValues(CitationName entryName) =>
-        new { citationId = entryName.CitationId, position = entryName.Position, nameAsWritten = entryName.NameAsWritten, description = entryName.Description, personId = entryName.PersonId };
+    private static object CitationNameValues(CitationName citationName) =>
+        new { citationId = citationName.CitationId, position = citationName.Position, nameAsWritten = citationName.NameAsWritten, description = citationName.Description, personId = citationName.PersonId };
 
     private async Task<Applied> ApplyEvidenceAsync(BatchOperation operation, BatchState state, CancellationToken ct)
     {
@@ -323,7 +323,7 @@ public partial class BatchExecutor
                 {
                     Guid citationId = await ResolveAsync<Citation>(create.Citation, state, ct);
                     Guid? personId = create.Person is { } person ? await ResolveAsync<Person>(person, state, ct) : null;
-                    CitationName entryName = new()
+                    CitationName citationName = new()
                     {
                         CreatedAt = now,
                         CitationId = citationId,
@@ -331,32 +331,32 @@ public partial class BatchExecutor
                         Description = create.Description,
                         PersonId = personId,
                     };
-                    SetCitationNameSpelling(entryName, create.NameAsWritten);
-                    db.CitationNames.Add(entryName);
-                    return Created(CitationNameRecordType, entryName.Id, CitationNameValues(entryName));
+                    SetCitationNameSpelling(citationName, create.NameAsWritten);
+                    db.CitationNames.Add(citationName);
+                    return Created(CitationNameRecordType, citationName.Id, CitationNameValues(citationName));
                 }
 
             case UpdateCitationNameOperation update:
                 {
-                    CitationName entryName = await LoadAsync<CitationName>(update.CitationName, state, ct);
-                    object before = CitationNameValues(entryName);
-                    SetCitationNameSpelling(entryName, update.NameAsWritten);
-                    entryName.Description = update.Description;
-                    return Updated(CitationNameRecordType, entryName, before, CitationNameValues(entryName));
+                    CitationName citationName = await LoadAsync<CitationName>(update.CitationName, state, ct);
+                    object before = CitationNameValues(citationName);
+                    SetCitationNameSpelling(citationName, update.NameAsWritten);
+                    citationName.Description = update.Description;
+                    return Updated(CitationNameRecordType, citationName, before, CitationNameValues(citationName));
                 }
 
             case LinkCitationNameOperation link:
                 {
-                    CitationName entryName = await LoadAsync<CitationName>(link.CitationName, state, ct);
+                    CitationName citationName = await LoadAsync<CitationName>(link.CitationName, state, ct);
                     Guid personId = await ResolveAsync<Person>(link.Person, state, ct);
-                    if (entryName.PersonId is not null)
+                    if (citationName.PersonId is not null)
                     {
                         throw CitationNameAlreadyLinked();
                     }
 
-                    object before = CitationNameValues(entryName);
-                    entryName.PersonId = personId;
-                    return Updated(CitationNameRecordType, entryName, before, CitationNameValues(entryName), AuditOperationType.Link);
+                    object before = CitationNameValues(citationName);
+                    citationName.PersonId = personId;
+                    return Updated(CitationNameRecordType, citationName, before, CitationNameValues(citationName), AuditOperationType.Link);
                 }
 
             default:
@@ -364,10 +364,10 @@ public partial class BatchExecutor
         }
     }
 
-    private static void SetCitationNameSpelling(CitationName entryName, string? nameAsWritten)
+    private static void SetCitationNameSpelling(CitationName citationName, string? nameAsWritten)
     {
-        entryName.NameAsWritten = nameAsWritten;
-        entryName.SearchText = TextNormalizer.Normalize(nameAsWritten ?? "");
+        citationName.NameAsWritten = nameAsWritten;
+        citationName.SearchText = TextNormalizer.Normalize(nameAsWritten ?? "");
     }
 
     private async Task SetSourceAsync(Source source, string title, RecordRef? repository, RecordRef? derivedFrom, string? notes, BatchState state, CancellationToken ct)

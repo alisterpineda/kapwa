@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { CitationView, EntryListResult, PedigreeView, PersonView, PlacePageView, SearchResult, SourcePageView } from './models';
+import { CitationView, CitationListResult, PedigreeView, PersonView, PlacePageView, SearchResult, SourcePageView } from './models';
 
 /** The address an image is loaded from; the browser fetches it itself, with the session cookie. */
 export function mediaUrl(mediaId: string): string {
@@ -38,8 +38,8 @@ export class ApiService {
   }
 
   /** The newest entries, or with `q` the newest entries whose source title or one of whose names contains it. */
-  entries(q: string | null, limit: number): Observable<EntryListResult> {
-    return this.http.get<EntryListResult>(`/api/citations`, { params: q === null ? { limit } : { q, limit } });
+  citations(q: string | null, limit: number): Observable<CitationListResult> {
+    return this.http.get<CitationListResult>(`/api/citations`, { params: q === null ? { limit } : { q, limit } });
   }
 
   /** The persons added last. */

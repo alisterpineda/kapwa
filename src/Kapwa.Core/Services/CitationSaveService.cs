@@ -8,59 +8,59 @@ using Microsoft.EntityFrameworkCore;
 namespace Kapwa.Core.Services;
 
 // Saves a whole entry from the browser as one batch: nothing is written unless every part of it is accepted.
-public class EntrySaveService(BatchExecutor executor, ConclusionService conclusions, KapwaDbContext db)
+public class CitationSaveService(BatchExecutor executor, ConclusionService conclusions, KapwaDbContext db)
 {
-    public async Task<SavedEntry> CreateAsync(Actor actor, EntrySave entry, CancellationToken ct)
+    public async Task<SavedCitation> CreateAsync(Actor actor, CitationSave save, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
-        if (entry is null)
+        if (save is null)
         {
             throw new BatchRejectedException("invalid_value", "The entry is required.");
         }
 
-        if (entry.Remove is not null)
+        if (save.Remove is not null)
         {
             throw new BatchRejectedException("invalid_value", "A new entry has nothing to remove.");
         }
 
-        (IReadOnlyList<EntrySaveName> names, IReadOnlyList<EntrySaveFact> facts, IReadOnlyList<EntrySaveRelationship> relationships) = ItemsOf(entry);
+        (IReadOnlyList<CitationSaveName> names, IReadOnlyList<CitationSaveFact> facts, IReadOnlyList<CitationSaveRelationship> relationships) = ItemsOf(save);
         Dictionary<string, RecordRef?> namePeople = CheckNames(names, null);
         CheckFacts(facts, namePeople, null);
         CheckRelationships(relationships, namePeople, null);
 
         List<BatchOperation> operations = [];
-        RecordRef citationReference = await EntryEditService.AddCitationOperationsAsync(db, entry.SourceId, entry.Source, entry.Citation, operations, ct);
+        RecordRef citationReference = await CitationEditService.AddCitationOperationsAsync(db, save.SourceId, save.Source, save.Citation, operations, ct);
         AddNameOperations(names, citationReference, namePeople, null, 0, operations);
         await AddFactOperationsAsync(facts, citationReference, namePeople, 0, operations, ct);
         await AddRelationshipOperationsAsync(relationships, citationReference, namePeople, 0, [], operations, ct);
 
         BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
-        (Guid citationId, Guid sourceId) = await EntryEditService.CreatedCitationAsync(db, batch, ct);
-        return new SavedEntry(citationId, sourceId);
+        (Guid citationId, Guid sourceId) = await CitationEditService.CreatedCitationAsync(db, batch, ct);
+        return new SavedCitation(citationId, sourceId);
     }
 
     // Saves the changes to an existing entry as one batch. A stored name or line the request does not mention is left as it is;
     // a row goes only when the request lists it under Remove.
-    public async Task UpdateAsync(Actor actor, Guid citationId, EntrySave entry, CancellationToken ct)
+    public async Task UpdateAsync(Actor actor, Guid citationId, CitationSave save, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
-        if (entry is null || entry.Citation is null || entry.SourceId is not null || entry.Source is not null)
+        if (save is null || save.Citation is null || save.SourceId is not null || save.Source is not null)
         {
             throw new BatchRejectedException("invalid_value", "An existing entry keeps its source; give the citation, not a source.");
         }
 
         Citation citation = await db.Citations.AsNoTracking().FirstOrDefaultAsync(c => c.Id == citationId, ct)
             ?? throw new BatchRejectedException("record_not_found", "The entry does not exist.");
-        (IReadOnlyList<EntrySaveName> names, IReadOnlyList<EntrySaveFact> facts, IReadOnlyList<EntrySaveRelationship> relationships) = ItemsOf(entry);
-        StoredEntry stored = await LoadStoredAsync(citationId, ct);
+        (IReadOnlyList<CitationSaveName> names, IReadOnlyList<CitationSaveFact> facts, IReadOnlyList<CitationSaveRelationship> relationships) = ItemsOf(save);
+        StoredCitation stored = await LoadStoredAsync(citationId, ct);
         Dictionary<string, RecordRef?> namePeople = CheckNames(names, stored);
         CheckFacts(facts, namePeople, stored);
         CheckRelationships(relationships, namePeople, stored);
-        Removals removals = await CheckRemovalsAsync(citationId, entry.Remove, names, facts, relationships, stored, ct);
+        Removals removals = await CheckRemovalsAsync(citationId, save.Remove, names, facts, relationships, stored, ct);
 
         List<BatchOperation> operations = [];
         RecordRef citationReference = new(citationId, null);
-        NewCitation locators = entry.Citation;
+        NewCitation locators = save.Citation;
         if (citation.Book != locators.Book || citation.Folio != locators.Folio || citation.FolioSide != locators.FolioSide
             || citation.EntryNumber != locators.EntryNumber || citation.Film != locators.Film || citation.ImageNumber != locators.ImageNumber
             || citation.Url != locators.Url || citation.AccessDate != locators.AccessDate || citation.Notes != locators.Notes)
@@ -156,11 +156,11 @@ public class EntrySaveService(BatchExecutor executor, ConclusionService conclusi
         }
     }
 
-    private static (IReadOnlyList<EntrySaveName> Names, IReadOnlyList<EntrySaveFact> Facts, IReadOnlyList<EntrySaveRelationship> Relationships) ItemsOf(EntrySave entry)
+    private static (IReadOnlyList<CitationSaveName> Names, IReadOnlyList<CitationSaveFact> Facts, IReadOnlyList<CitationSaveRelationship> Relationships) ItemsOf(CitationSave save)
     {
-        IReadOnlyList<EntrySaveName> names = entry.Names ?? [];
-        IReadOnlyList<EntrySaveFact> facts = entry.Facts ?? [];
-        IReadOnlyList<EntrySaveRelationship> relationships = entry.Relationships ?? [];
+        IReadOnlyList<CitationSaveName> names = save.Names ?? [];
+        IReadOnlyList<CitationSaveFact> facts = save.Facts ?? [];
+        IReadOnlyList<CitationSaveRelationship> relationships = save.Relationships ?? [];
         if (names.Contains(null!) || facts.Contains(null!) || relationships.Contains(null!))
         {
             throw new BatchRejectedException("invalid_value", "A name, fact or relationship must not be null.");
@@ -170,13 +170,13 @@ public class EntrySaveService(BatchExecutor executor, ConclusionService conclusi
     }
 
     // The live names and citation links of the entry, and the live facts those links cite.
-    private async Task<StoredEntry> LoadStoredAsync(Guid citationId, CancellationToken ct)
+    private async Task<StoredCitation> LoadStoredAsync(Guid citationId, CancellationToken ct)
     {
         Dictionary<Guid, CitationName> names = await db.CitationNames.AsNoTracking().Where(e => e.CitationId == citationId).ToDictionaryAsync(e => e.Id, ct);
         Dictionary<Guid, CitationLink> links = await db.CitationLinks.AsNoTracking().Where(l => l.CitationId == citationId).ToDictionaryAsync(l => l.Id, ct);
         List<Guid> factIds = [.. links.Values.Where(l => l.FactId is not null).Select(l => l.FactId!.Value).Distinct()];
         Dictionary<Guid, Fact> facts = await db.Facts.AsNoTracking().Where(f => factIds.Contains(f.Id)).ToDictionaryAsync(f => f.Id, ct);
-        return new StoredEntry(names, links, facts);
+        return new StoredCitation(names, links, facts);
     }
 
     // Checks what the request removes against the entry's live rows, and works out what goes: the names, the facts and relationships
@@ -184,11 +184,11 @@ public class EntrySaveService(BatchExecutor executor, ConclusionService conclusi
     // every live citation of it and the request lists every line of this entry that cites it.
     private async Task<Removals> CheckRemovalsAsync(
         Guid citationId,
-        EntrySaveRemovals? remove,
-        IReadOnlyList<EntrySaveName> names,
-        IReadOnlyList<EntrySaveFact> facts,
-        IReadOnlyList<EntrySaveRelationship> relationships,
-        StoredEntry stored,
+        CitationSaveRemovals? remove,
+        IReadOnlyList<CitationSaveName> names,
+        IReadOnlyList<CitationSaveFact> facts,
+        IReadOnlyList<CitationSaveRelationship> relationships,
+        StoredCitation stored,
         CancellationToken ct)
     {
         IReadOnlyList<Guid> nameIds = remove?.NameIds ?? [];
@@ -267,9 +267,9 @@ public class EntrySaveService(BatchExecutor executor, ConclusionService conclusi
 
     // A changed quote on a stored line, and a changed value, date or place on the fact a stored fact line cites.
     private static void AddStoredLineOperations(
-        IReadOnlyList<EntrySaveFact> facts, IReadOnlyList<EntrySaveRelationship> relationships, StoredEntry stored, List<BatchOperation> operations)
+        IReadOnlyList<CitationSaveFact> facts, IReadOnlyList<CitationSaveRelationship> relationships, StoredCitation stored, List<BatchOperation> operations)
     {
-        foreach (EntrySaveFact item in facts.Where(f => f.CitationLinkId is not null))
+        foreach (CitationSaveFact item in facts.Where(f => f.CitationLinkId is not null))
         {
             CitationLink link = stored.Links[item.CitationLinkId!.Value];
             if (link.Quote != item.Quote)
@@ -287,7 +287,7 @@ public class EntrySaveService(BatchExecutor executor, ConclusionService conclusi
             }
         }
 
-        foreach (EntrySaveRelationship item in relationships.Where(r => r.CitationLinkId is not null))
+        foreach (CitationSaveRelationship item in relationships.Where(r => r.CitationLinkId is not null))
         {
             CitationLink link = stored.Links[item.CitationLinkId!.Value];
             if (link.Quote != item.Quote)
@@ -298,13 +298,13 @@ public class EntrySaveService(BatchExecutor executor, ConclusionService conclusi
     }
 
     // Checks each name's shape and returns the person each ref stands for: a stored one by ID, a new one by the ref of its operations, null for a name only.
-    private static Dictionary<string, RecordRef?> CheckNames(IReadOnlyList<EntrySaveName> names, StoredEntry? stored)
+    private static Dictionary<string, RecordRef?> CheckNames(IReadOnlyList<CitationSaveName> names, StoredCitation? stored)
     {
         Dictionary<string, RecordRef?> people = new(StringComparer.Ordinal);
         HashSet<Guid> seen = [];
         for (int index = 0; index < names.Count; index++)
         {
-            EntrySaveName name = names[index];
+            CitationSaveName name = names[index];
             if (string.IsNullOrWhiteSpace(name.Ref))
             {
                 throw new BatchRejectedException("duplicate_ref", "A name ref must not be blank.");
@@ -352,12 +352,12 @@ public class EntrySaveService(BatchExecutor executor, ConclusionService conclusi
         return people;
     }
 
-    private static void CheckFacts(IReadOnlyList<EntrySaveFact> facts, Dictionary<string, RecordRef?> namePeople, StoredEntry? stored)
+    private static void CheckFacts(IReadOnlyList<CitationSaveFact> facts, Dictionary<string, RecordRef?> namePeople, StoredCitation? stored)
     {
         HashSet<Guid> seen = [];
         for (int index = 0; index < facts.Count; index++)
         {
-            EntrySaveFact fact = facts[index];
+            CitationSaveFact fact = facts[index];
             if (fact.CitationLinkId is { } linkId)
             {
                 if (stored is null)
@@ -396,7 +396,7 @@ public class EntrySaveService(BatchExecutor executor, ConclusionService conclusi
 
             BatchExecutor.CheckMember(fact.Type, Vocabulary.FactTypes, "unknown_type", "The fact type");
             ParticipantRules.RequireList(fact.Participants, $"Fact {index}");
-            foreach (EntrySaveParticipant participant in fact.Participants!)
+            foreach (CitationSaveParticipant participant in fact.Participants!)
             {
                 PersonOf(participant.Name, namePeople);
                 BatchExecutor.CheckMember(participant.Role ?? string.Empty, Vocabulary.Roles, "unknown_role", "The role");
@@ -406,10 +406,10 @@ public class EntrySaveService(BatchExecutor executor, ConclusionService conclusi
         }
     }
 
-    private static void CheckRelationships(IReadOnlyList<EntrySaveRelationship> relationships, Dictionary<string, RecordRef?> namePeople, StoredEntry? stored)
+    private static void CheckRelationships(IReadOnlyList<CitationSaveRelationship> relationships, Dictionary<string, RecordRef?> namePeople, StoredCitation? stored)
     {
         HashSet<Guid> seen = [];
-        foreach (EntrySaveRelationship relationship in relationships)
+        foreach (CitationSaveRelationship relationship in relationships)
         {
             if (relationship.CitationLinkId is { } linkId)
             {
@@ -452,12 +452,12 @@ public class EntrySaveService(BatchExecutor executor, ConclusionService conclusi
 
     // A stored name is updated when its text differs and its person becomes what the request gives; a new name goes after the highest position.
     private void AddNameOperations(
-        IReadOnlyList<EntrySaveName> names, RecordRef citation, Dictionary<string, RecordRef?> namePeople, StoredEntry? stored, int firstPosition, List<BatchOperation> operations)
+        IReadOnlyList<CitationSaveName> names, RecordRef citation, Dictionary<string, RecordRef?> namePeople, StoredCitation? stored, int firstPosition, List<BatchOperation> operations)
     {
         int position = firstPosition;
         for (int index = 0; index < names.Count; index++)
         {
-            EntrySaveName name = names[index];
+            CitationSaveName name = names[index];
             if (name.Person is { } newPerson)
             {
                 operations.AddRange(conclusions.PersonOperations(newPerson, PersonRef(index), $"person-name:{index}"));
@@ -470,10 +470,10 @@ public class EntrySaveService(BatchExecutor executor, ConclusionService conclusi
             }
 
             CitationName row = stored!.Names[id];
-            RecordRef entryName = new(id, null);
+            RecordRef citationName = new(id, null);
             if (row.NameAsWritten != name.NameAsWritten || row.Description != name.Description)
             {
-                operations.Add(new UpdateCitationNameOperation(null, entryName, name.NameAsWritten, name.Description));
+                operations.Add(new UpdateCitationNameOperation(null, citationName, name.NameAsWritten, name.Description));
             }
 
             if (name.Person is null && name.PersonId == row.PersonId)
@@ -483,24 +483,24 @@ public class EntrySaveService(BatchExecutor executor, ConclusionService conclusi
 
             if (row.PersonId is not null)
             {
-                operations.Add(new UnlinkCitationNameOperation(null, entryName));
+                operations.Add(new UnlinkCitationNameOperation(null, citationName));
             }
 
             if (namePeople[name.Ref] is { } person)
             {
-                operations.Add(new LinkCitationNameOperation(null, entryName, person));
+                operations.Add(new LinkCitationNameOperation(null, citationName, person));
             }
         }
     }
 
     private async Task AddFactOperationsAsync(
-        IReadOnlyList<EntrySaveFact> facts, RecordRef citation, Dictionary<string, RecordRef?> namePeople, int firstPosition, List<BatchOperation> operations, CancellationToken ct)
+        IReadOnlyList<CitationSaveFact> facts, RecordRef citation, Dictionary<string, RecordRef?> namePeople, int firstPosition, List<BatchOperation> operations, CancellationToken ct)
     {
         Dictionary<(RecordRef Person, string Type), int> highestOrder = [];
         int position = firstPosition;
         for (int index = 0; index < facts.Count; index++)
         {
-            EntrySaveFact fact = facts[index];
+            CitationSaveFact fact = facts[index];
             if (fact.CitationLinkId is not null)
             {
                 continue;
@@ -532,13 +532,13 @@ public class EntrySaveService(BatchExecutor executor, ConclusionService conclusi
     }
 
     private async Task AddRelationshipOperationsAsync(
-        IReadOnlyList<EntrySaveRelationship> relationships, RecordRef citation, Dictionary<string, RecordRef?> namePeople, int firstPosition, HashSet<Guid> removedRelationships, List<BatchOperation> operations, CancellationToken ct)
+        IReadOnlyList<CitationSaveRelationship> relationships, RecordRef citation, Dictionary<string, RecordRef?> namePeople, int firstPosition, HashSet<Guid> removedRelationships, List<BatchOperation> operations, CancellationToken ct)
     {
         List<(string Kind, RecordRef From, RecordRef To, RecordRef Target)> made = [];
         int position = firstPosition;
         for (int index = 0; index < relationships.Count; index++)
         {
-            EntrySaveRelationship item = relationships[index];
+            CitationSaveRelationship item = relationships[index];
             if (item.CitationLinkId is not null)
             {
                 continue;
@@ -576,7 +576,7 @@ public class EntrySaveService(BatchExecutor executor, ConclusionService conclusi
     private static string PersonRef(int index) => $"person:{index}";
 
     // The live rows of an entry a save can name.
-    private sealed record StoredEntry(Dictionary<Guid, CitationName> Names, Dictionary<Guid, CitationLink> Links, Dictionary<Guid, Fact> Facts);
+    private sealed record StoredCitation(Dictionary<Guid, CitationName> Names, Dictionary<Guid, CitationLink> Links, Dictionary<Guid, Fact> Facts);
 
     // What a save removes: names, facts and relationships taken out of the tree, and citation links removed on their own.
     private sealed record Removals(IReadOnlyList<Guid> NameIds, HashSet<Guid> Facts, HashSet<Guid> Relationships, IReadOnlyList<Guid> LinkIds);

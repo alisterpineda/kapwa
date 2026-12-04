@@ -34,26 +34,26 @@ public class SearchService(KapwaDbContext db, IReadProjection projection)
     private async Task<List<SearchHit>> FindPersonsAsync(string normalized, int take, CancellationToken ct)
     {
         IQueryable<Guid> matchedByName = db.PersonNames.Where(n => n.SearchText.Contains(normalized)).Select(n => n.PersonId);
-        var matchingEntryNames =
+        var matchingCitationNames =
             from en in db.CitationNames
             join c in db.Citations on en.CitationId equals c.Id
             join s in db.Sources on c.SourceId equals s.Id
             where en.PersonId != null && en.SearchText.Contains(normalized)
             select new { PersonId = en.PersonId!.Value, en.NameAsWritten, SourceTitle = s.Title, CitationId = c.Id, en.Position };
-        IQueryable<Guid> matchedByEntryName = matchingEntryNames.Select(m => m.PersonId);
+        IQueryable<Guid> matchedByCitationName = matchingCitationNames.Select(m => m.PersonId);
         var rows = await (
-            from p in db.Persons.AsNoTracking().Where(p => matchedByName.Contains(p.Id) || matchedByEntryName.Contains(p.Id))
+            from p in db.Persons.AsNoTracking().Where(p => matchedByName.Contains(p.Id) || matchedByCitationName.Contains(p.Id))
             let first = db.PersonNames.Where(n => n.PersonId == p.Id).OrderBy(n => n.Order).ThenBy(n => n.Id).First()
             orderby first.SortKey, p.Id
             select new { p.Id, p.Sex, p.LivingStatus, first.NameAsWritten, ByName = matchedByName.Contains(p.Id) })
             .Take(take)
             .ToListAsync(ct);
 
-        Guid[] viaEntryNameOnly = rows.Where(r => !r.ByName).Select(r => r.Id).ToArray();
+        Guid[] viaCitationNameOnly = rows.Where(r => !r.ByName).Select(r => r.Id).ToArray();
         Dictionary<Guid, (string? WrittenAs, string SourceTitle)> written = [];
-        if (viaEntryNameOnly.Length > 0)
+        if (viaCitationNameOnly.Length > 0)
         {
-            var candidates = await matchingEntryNames.Where(m => viaEntryNameOnly.Contains(m.PersonId)).ToListAsync(ct);
+            var candidates = await matchingCitationNames.Where(m => viaCitationNameOnly.Contains(m.PersonId)).ToListAsync(ct);
             written = candidates
                 .GroupBy(c => c.PersonId)
                 .ToDictionary(

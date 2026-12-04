@@ -99,12 +99,12 @@
 
         <div class="grid gap-4 sm:grid-cols-2">
           <div class="grid gap-2">
-            <label hlmLabel for="entry-folio">Folio</label>
-            <input hlmInput id="entry-folio" type="text" [value]="form().locator.folio" (input)="setLocator('folio', $event)" />
+            <label hlmLabel for="citation-folio">Folio</label>
+            <input hlmInput id="citation-folio" type="text" [value]="form().locator.folio" (input)="setLocator('folio', $event)" />
           </div>
           <div class="grid gap-2">
-            <label hlmLabel for="entry-side">Side</label>
-            <hlm-native-select selectId="entry-side" [value]="form().locator.folioSide" (valueChange)="setLocatorValue('folioSide', $event)">
+            <label hlmLabel for="citation-side">Side</label>
+            <hlm-native-select selectId="citation-side" [value]="form().locator.folioSide" (valueChange)="setLocatorValue('folioSide', $event)">
               <option hlmNativeSelectOption value=""></option>
               @for (side of sides; track side) {
                 <option hlmNativeSelectOption [value]="side">{{ label(side) }}</option>
@@ -112,16 +112,16 @@
             </hlm-native-select>
           </div>
           <div class="grid gap-2">
-            <label hlmLabel for="entry-entry-number">Entry number</label>
-            <input hlmInput id="entry-entry-number" type="text" [value]="form().locator.entryNumber" (input)="setLocator('entryNumber', $event)" />
+            <label hlmLabel for="citation-entry-number">Entry number</label>
+            <input hlmInput id="citation-entry-number" type="text" [value]="form().locator.entryNumber" (input)="setLocator('entryNumber', $event)" />
           </div>
           <div class="grid gap-2">
-            <label hlmLabel for="entry-film">Film</label>
-            <input hlmInput id="entry-film" type="text" [value]="form().locator.film" (input)="setLocator('film', $event)" />
+            <label hlmLabel for="citation-film">Film</label>
+            <input hlmInput id="citation-film" type="text" [value]="form().locator.film" (input)="setLocator('film', $event)" />
           </div>
           <div class="grid gap-2">
-            <label hlmLabel for="entry-image-number">Image number</label>
-            <input hlmInput id="entry-image-number" type="text" [value]="form().locator.imageNumber" (input)="setLocator('imageNumber', $event)" />
+            <label hlmLabel for="citation-image-number">Image number</label>
+            <input hlmInput id="citation-image-number" type="text" [value]="form().locator.imageNumber" (input)="setLocator('imageNumber', $event)" />
           </div>
         </div>
         @if (shownProblems()['locator']; as text) {
@@ -136,16 +136,16 @@
         @if (moreDetails()) {
           <div class="grid gap-4 sm:grid-cols-2">
             <div class="grid gap-2">
-              <label hlmLabel for="entry-book">Book</label>
-              <input hlmInput id="entry-book" type="text" [value]="form().locator.book" (input)="setLocator('book', $event)" />
+              <label hlmLabel for="citation-book">Book</label>
+              <input hlmInput id="citation-book" type="text" [value]="form().locator.book" (input)="setLocator('book', $event)" />
             </div>
             <div class="grid gap-2">
-              <label hlmLabel for="entry-url">Link</label>
-              <input hlmInput id="entry-url" type="text" [value]="form().locator.url" (input)="setLocator('url', $event)" />
+              <label hlmLabel for="citation-url">Link</label>
+              <input hlmInput id="citation-url" type="text" [value]="form().locator.url" (input)="setLocator('url', $event)" />
             </div>
             <div class="grid gap-2">
-              <label hlmLabel for="entry-access-date">Access date</label>
-              <input hlmInput id="entry-access-date" type="date" [value]="form().locator.accessDate" (input)="setLocator('accessDate', $event)" />
+              <label hlmLabel for="citation-access-date">Access date</label>
+              <input hlmInput id="citation-access-date" type="date" [value]="form().locator.accessDate" (input)="setLocator('accessDate', $event)" />
             </div>
             @if (existing()) {
               @if (form().locator.recordId) {
@@ -156,23 +156,23 @@
               }
             } @else {
               <div class="grid gap-2">
-                <label hlmLabel for="entry-record-id">FamilySearch record ID</label>
-                <input hlmInput id="entry-record-id" type="text" [value]="form().locator.recordId" (input)="setLocator('recordId', $event)" />
+                <label hlmLabel for="citation-record-id">FamilySearch record ID</label>
+                <input hlmInput id="citation-record-id" type="text" [value]="form().locator.recordId" (input)="setLocator('recordId', $event)" />
               </div>
             }
           </div>
           <div class="grid gap-2">
-            <label hlmLabel for="entry-notes">Notes</label>
-            <textarea hlmInput id="entry-notes" rows="3" [value]="form().locator.notes" (input)="setLocator('notes', $event)"></textarea>
+            <label hlmLabel for="citation-notes">Notes</label>
+            <textarea hlmInput id="citation-notes" rows="3" [value]="form().locator.notes" (input)="setLocator('notes', $event)"></textarea>
           </div>
           @if (form().source.mode === 'new') {
             <div class="grid gap-2">
-              <label hlmLabel for="entry-repository">Repository</label>
-              <input hlmInput id="entry-repository" type="text" [value]="form().source.repositoryName" (input)="setSourceText('repositoryName', $event)" />
+              <label hlmLabel for="citation-repository">Repository</label>
+              <input hlmInput id="citation-repository" type="text" [value]="form().source.repositoryName" (input)="setSourceText('repositoryName', $event)" />
             </div>
             <div class="grid gap-2">
-              <label hlmLabel for="entry-source-notes">Source notes</label>
-              <textarea hlmInput id="entry-source-notes" rows="3" [value]="form().source.notes" (input)="setSourceText('notes', $event)"></textarea>
+              <label hlmLabel for="citation-source-notes">Source notes</label>
+              <textarea hlmInput id="citation-source-notes" rows="3" [value]="form().source.notes" (input)="setSourceText('notes', $event)"></textarea>
             </div>
           }
         }
@@ -217,7 +217,7 @@
 
       <div class="flex flex-wrap items-center justify-end gap-3">
         @if (existing()) {
-          <button hlmBtn variant="outline" type="button" (click)="deleteEntry()">Delete entry</button>
+          <button hlmBtn variant="outline" type="button" (click)="deleteCitation()">Delete entry</button>
           <button hlmBtn type="submit" [disabled]="!changed() || saving()">Save changes</button>
         } @else {
           <button hlmBtn variant="outline" type="button" [disabled]="saving()" (click)="save($event, true)">Save and start the next entry</button>

@@ -10,7 +10,7 @@ import { PlacePage } from './places/place.page';
 import { SourcePage } from './sources/source.page';
 
 // The entry screen and the list pages, which carry the table, load when first opened.
-const entryPage = () => import('./entry/entry.page').then((m) => m.EntryPage);
+const citationPage = () => import('./citations/citation.page').then((m) => m.CitationPage);
 
 export const routes: Routes = [
   { path: 'signed-out', component: SignedOutPage },
@@ -41,19 +41,19 @@ export const routes: Routes = [
   },
   {
     path: 'citations',
-    loadComponent: () => import('./citations/entries.page').then((m) => m.EntriesPage),
+    loadComponent: () => import('./citations/citations.page').then((m) => m.CitationsPage),
     canActivate: [sessionGuard],
     data: { trail: { page: 'Entries' } satisfies Trail },
   },
   {
     path: 'citations/new',
-    loadComponent: entryPage,
+    loadComponent: citationPage,
     canActivate: [sessionGuard],
     data: { trail: { page: 'New entry' } satisfies Trail },
   },
   {
     path: 'citations/:citationId',
-    loadComponent: entryPage,
+    loadComponent: citationPage,
     canActivate: [sessionGuard],
     data: { trail: { record: { param: 'citationId', path: 'citations' } } satisfies Trail },
   },

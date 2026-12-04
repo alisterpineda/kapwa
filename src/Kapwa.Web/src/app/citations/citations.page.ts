@@ -3,13 +3,13 @@ import { RouterLink } from '@angular/router';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { ApiService } from '../core/api.service';
 import { ListColumn, recordLink } from '../core/data-table';
-import { entryLocator } from '../core/locator';
-import { EntryListItem, EntryListResult } from '../core/models';
+import { citationLocator } from '../core/locator';
+import { CitationListItem, CitationListResult } from '../core/models';
 import { RecentOrSearch } from '../core/recent-or-search';
 import { RecordList } from '../core/record-list';
 
 /** How many entries the page lists, before a search and after one. */
-export const entriesListed = 50;
+export const citationsListed = 50;
 
 /** Lists the entries added last, searches entries by source title or name, and leads to the page that creates one. */
 @Component({
@@ -29,14 +29,14 @@ export const entriesListed = 50;
     />
   `,
 })
-export class EntriesPage {
+export class CitationsPage {
   private readonly api = inject(ApiService);
 
-  protected readonly list = new RecentOrSearch<EntryListResult>((q) => this.api.entries(q, entriesListed));
-  protected readonly columns: ListColumn<EntryListItem>[] = [
+  protected readonly list = new RecentOrSearch<CitationListResult>((q) => this.api.citations(q, citationsListed));
+  protected readonly columns: ListColumn<CitationListItem>[] = [
     { id: 'source', header: 'Source', cell: ({ row }) => recordLink(['/citations', row.original.citationId], row.original.untrusted.sourceTitle) },
-    { id: 'locator', header: 'Where', cell: ({ row }) => entryLocator(row.original) },
+    { id: 'locator', header: 'Where', cell: ({ row }) => citationLocator(row.original) },
     { id: 'names', header: 'Names', cell: ({ row }) => row.original.untrusted.names.join(', ') },
   ];
-  protected readonly rowId = (entry: EntryListItem) => entry.citationId;
+  protected readonly rowId = (citation: CitationListItem) => citation.citationId;
 }

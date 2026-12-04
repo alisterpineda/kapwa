@@ -2,11 +2,9 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
-  CitationEdit,
-  EntryNameDetails,
-  EntrySaveRequest,
+  CitationNameDetails,
+  CitationSaveRequest,
   FactEdit,
-  NewCitationRequest,
   NewCitedFact,
   NewCitedRelationship,
   NewPerson,
@@ -14,7 +12,7 @@ import {
   NewRelative,
   PersonChoiceRequest,
   PlaceDetails,
-  SavedEntry,
+  SavedCitation,
   SourceDetails,
   UnsupportedChoice,
 } from './models';
@@ -42,23 +40,19 @@ export class EditService {
     return this.http.put<void>(`/api/places/${placeId}`, place);
   }
 
-  createCitation(entry: NewCitationRequest): Observable<{ id: string; sourceId: string }> {
-    return this.http.post<{ id: string; sourceId: string }>('/api/citations', entry);
-  }
-
   /** Saves a new entry whole: its source, locators, names, facts and relationships, in one request. */
-  saveNewEntry(entry: EntrySaveRequest): Observable<SavedEntry> {
-    return this.http.post<SavedEntry>('/api/entries', entry);
+  saveNewCitation(save: CitationSaveRequest): Observable<SavedCitation> {
+    return this.http.post<SavedCitation>('/api/citations', save);
   }
 
-  /** Saves the changes to a stored entry whole, in one request. */
-  saveEntry(citationId: string, entry: EntrySaveRequest): Observable<void> {
-    return this.http.put<void>(`/api/entries/${citationId}`, entry);
+  /** Saves the changes to a stored citation whole, in one request. */
+  saveCitation(citationId: string, save: CitationSaveRequest): Observable<void> {
+    return this.http.put<void>(`/api/citations/${citationId}`, save);
   }
 
   /** Deletes a stored entry whole; its facts and relationships it alone supports stay uncited or go too. */
-  deleteEntry(citationId: string, conclusions: UnsupportedChoice): Observable<void> {
-    return this.http.delete<void>(`/api/entries/${citationId}`, { params: { conclusions } });
+  deleteCitation(citationId: string, conclusions: UnsupportedChoice): Observable<void> {
+    return this.http.delete<void>(`/api/citations/${citationId}`, { params: { conclusions } });
   }
 
   /** Sends the image itself as the request body, with its own type, and the caption in the query string. */
@@ -69,35 +63,31 @@ export class EditService {
     });
   }
 
-  updateCitation(citationId: string, fields: CitationEdit): Observable<void> {
-    return this.http.put<void>(`/api/citations/${citationId}`, fields);
-  }
-
   updateSource(sourceId: string, source: SourceDetails): Observable<void> {
     return this.http.put<void>(`/api/sources/${sourceId}`, source);
   }
 
-  addEntryName(
+  addCitationName(
     citationId: string,
-    name: EntryNameDetails & Partial<PersonChoiceRequest>,
+    name: CitationNameDetails & Partial<PersonChoiceRequest>,
   ): Observable<{ id: string; personId: string | null }> {
     return this.http.post<{ id: string; personId: string | null }>(`/api/citations/${citationId}/names`, name);
   }
 
-  updateEntryName(entryNameId: string, name: EntryNameDetails): Observable<void> {
-    return this.http.put<void>(`/api/citation-names/${entryNameId}`, name);
+  updateCitationName(citationNameId: string, name: CitationNameDetails): Observable<void> {
+    return this.http.put<void>(`/api/citation-names/${citationNameId}`, name);
   }
 
-  deleteEntryName(entryNameId: string): Observable<void> {
-    return this.http.delete<void>(`/api/citation-names/${entryNameId}`);
+  deleteCitationName(citationNameId: string): Observable<void> {
+    return this.http.delete<void>(`/api/citation-names/${citationNameId}`);
   }
 
-  linkEntryName(entryNameId: string, person: PersonChoiceRequest): Observable<{ personId: string }> {
-    return this.http.put<{ personId: string }>(`/api/citation-names/${entryNameId}/person`, person);
+  linkCitationName(citationNameId: string, person: PersonChoiceRequest): Observable<{ personId: string }> {
+    return this.http.put<{ personId: string }>(`/api/citation-names/${citationNameId}/person`, person);
   }
 
-  unlinkEntryName(entryNameId: string): Observable<void> {
-    return this.http.delete<void>(`/api/citation-names/${entryNameId}/person`);
+  unlinkCitationName(citationNameId: string): Observable<void> {
+    return this.http.delete<void>(`/api/citation-names/${citationNameId}/person`);
   }
 
   updatePerson(personId: string, details: { sex: string; livingStatus: string }): Observable<void> {

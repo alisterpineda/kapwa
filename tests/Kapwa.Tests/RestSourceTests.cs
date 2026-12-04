@@ -13,16 +13,16 @@ public class RestSourceTests(PostgresFixture postgres)
     private static object Locator(string externalId, string? book = null, string? folio = null, string? folioSide = null, string? entryNumber = null, string? film = null, string? imageNumber = null) =>
         new { book, folio, folioSide, entryNumber, film, imageNumber, externalId = new { system = "familysearch", value = externalId } };
 
-    private static async Task<(Guid Id, Guid SourceId)> CreateEntryAsync(HttpClient web, object source, object citation, CancellationToken ct)
+    private static async Task<(Guid Id, Guid SourceId)> SaveCitationAsync(HttpClient web, object source, object citation, CancellationToken ct)
     {
         HttpResponseMessage created = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", source is Guid sourceId ? new { sourceId, citation } : new { source, citation }, ct);
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
         JsonElement body = await created.Content.ReadFromJsonAsync<JsonElement>(ct);
-        return (body.GetProperty("id").GetGuid(), body.GetProperty("sourceId").GetGuid());
+        return (body.GetProperty("citationId").GetGuid(), body.GetProperty("sourceId").GetGuid());
     }
 
     [Fact]
-    public async Task A_source_reads_with_its_title_repository_notes_and_only_its_own_entries()
+    public async Task A_source_reads_with_its_title_repository_notes_and_only_its_own_citations()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -30,13 +30,13 @@ public class RestSourceTests(PostgresFixture postgres)
         (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
-        (Guid firstId, Guid sourceA) = await CreateEntryAsync(
+        (Guid firstId, Guid sourceA) = await SaveCitationAsync(
             web,
             new { title = "Maribojoc. Baptisms 1900", repositoryName = "Diocese of Tagbilaran", notes = "Bound volume" },
             Locator("a-1", book: "1", folio: "9", folioSide: "verso", entryNumber: "2", film: "007", imageNumber: "12"),
             ct);
-        (Guid secondId, _) = await CreateEntryAsync(web, sourceA, Locator("a-2"), ct);
-        (Guid otherId, Guid sourceB) = await CreateEntryAsync(web, new { title = "Loon. Burials 1901" }, Locator("b-1"), ct);
+        (Guid secondId, _) = await SaveCitationAsync(web, sourceA, Locator("a-2"), ct);
+        (Guid otherId, Guid sourceB) = await SaveCitationAsync(web, new { title = "Loon. Burials 1901" }, Locator("b-1"), ct);
         Assert.NotEqual(sourceA, sourceB);
 
         foreach (string name in new[] { "Antonio", "Vicente", "Josefa", "Maria", "Pedro" })
@@ -52,13 +52,14 @@ public class RestSourceTests(PostgresFixture postgres)
         Assert.Equal("Diocese of Tagbilaran", untrusted.GetProperty("repositoryName").GetString());
         Assert.Equal("Bound volume", untrusted.GetProperty("notes").GetString());
 
-        JsonElement[] entries = page.GetProperty("entries").EnumerateArray().ToArray();
+        Assert.False(page.TryGetProperty("entries", out _));
+        JsonElement[] citations = page.GetProperty("citations").EnumerateArray().ToArray();
         Assert.Equal(
             new[] { firstId, secondId }.Order().ToArray(),
-            entries.Select(e => e.GetProperty("citationId").GetGuid()).Order().ToArray());
-        Assert.DoesNotContain(otherId, entries.Select(e => e.GetProperty("citationId").GetGuid()));
+            citations.Select(e => e.GetProperty("citationId").GetGuid()).Order().ToArray());
+        Assert.DoesNotContain(otherId, citations.Select(e => e.GetProperty("citationId").GetGuid()));
 
-        JsonElement first = entries.Single(e => e.GetProperty("citationId").GetGuid() == firstId);
+        JsonElement first = citations.Single(e => e.GetProperty("citationId").GetGuid() == firstId);
         Assert.Equal("verso", first.GetProperty("folioSide").GetString());
         JsonElement text = first.GetProperty("untrusted");
         Assert.Equal("1", text.GetProperty("book").GetString());
@@ -74,7 +75,7 @@ public class RestSourceTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_sources_entries_read_in_register_order_however_they_were_added()
+    public async Task A_sources_citations_read_in_register_order_however_they_were_added()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -83,7 +84,7 @@ public class RestSourceTests(PostgresFixture postgres)
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
         // The register order, as the values to send; a shuffled order of adding follows below.
-        (string Key, string? Book, string? Folio, string? Side, string? Entry)[] register =
+        (string Key, string? Book, string? Folio, string? Side, string? EntryNumber)[] register =
         [
             ("e01", "1", "9", "verso", "2"),
             ("e02", "1", "10", "recto", "3"),
@@ -108,9 +109,9 @@ public class RestSourceTests(PostgresFixture postgres)
         Dictionary<string, Guid> ids = [];
         foreach (int index in addedOrder)
         {
-            var (key, book, folio, side, entry) = register[index];
-            object locator = Locator(key, book, folio, side, entry);
-            (Guid id, Guid source) = await CreateEntryAsync(web, sourceId is { } existing ? existing : new { title = "Register" }, locator, ct);
+            var (key, book, folio, side, entryNumber) = register[index];
+            object locator = Locator(key, book, folio, side, entryNumber);
+            (Guid id, Guid source) = await SaveCitationAsync(web, sourceId is { } existing ? existing : new { title = "Register" }, locator, ct);
             sourceId ??= source;
             ids[key] = id;
         }
@@ -118,11 +119,11 @@ public class RestSourceTests(PostgresFixture postgres)
         JsonElement page = await WebTestClient.GetOkAsync(web, $"/api/sources/{sourceId}", ct);
         Assert.Equal(
             register.Select(r => ids[r.Key]).ToArray(),
-            page.GetProperty("entries").EnumerateArray().Select(e => e.GetProperty("citationId").GetGuid()).ToArray());
+            page.GetProperty("citations").EnumerateArray().Select(e => e.GetProperty("citationId").GetGuid()).ToArray());
     }
 
     [Fact]
-    public async Task A_source_with_more_than_fifty_entries_reads_them_all()
+    public async Task A_source_with_more_than_fifty_citations_reads_them_all()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -133,13 +134,39 @@ public class RestSourceTests(PostgresFixture postgres)
         Guid? sourceId = null;
         for (int number = 51; number >= 1; number--)
         {
-            (_, Guid source) = await CreateEntryAsync(web, sourceId is { } existing ? existing : new { title = "Long register" }, Locator($"n-{number}", entryNumber: number.ToString()), ct);
+            (_, Guid source) = await SaveCitationAsync(web, sourceId is { } existing ? existing : new { title = "Long register" }, Locator($"n-{number}", entryNumber: number.ToString()), ct);
             sourceId ??= source;
         }
 
         JsonElement page = await WebTestClient.GetOkAsync(web, $"/api/sources/{sourceId}", ct);
         Assert.Equal(
             Enumerable.Range(1, 51).Select(n => n.ToString()).ToArray(),
-            page.GetProperty("entries").EnumerateArray().Select(e => e.GetProperty("untrusted").GetProperty("entryNumber").GetString()!).ToArray());
+            page.GetProperty("citations").EnumerateArray().Select(e => e.GetProperty("untrusted").GetProperty("entryNumber").GetString()!).ToArray());
+    }
+
+    [Fact]
+    public async Task A_source_is_retitled_on_every_citation_under_it_and_keeps_its_repository()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        (Guid firstId, Guid sourceId) = await SaveCitationAsync(web, new { title = "Loon. Baptisms 1900", repositoryName = "FamilySearch" }, Locator("a-1", entryNumber: "1"), ct);
+        (Guid secondId, _) = await SaveCitationAsync(web, sourceId, Locator("a-2", entryNumber: "2"), ct);
+
+        HttpResponseMessage retitled = await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/sources/{sourceId}", new { title = "Loon. Baptisms", notes = "Bound volume." }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, retitled.StatusCode);
+        foreach (Guid id in new[] { firstId, secondId })
+        {
+            JsonElement source = (await WebTestClient.GetOkAsync(web, $"/api/citations/{id}", ct)).GetProperty("source").GetProperty("untrusted");
+            Assert.Equal("Loon. Baptisms", source.GetProperty("title").GetString());
+            Assert.Equal("Bound volume.", source.GetProperty("notes").GetString());
+            Assert.Equal("FamilySearch", source.GetProperty("repositoryName").GetString());
+        }
+
+        HttpResponseMessage missing = await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/sources/{Guid.NewGuid()}", new { title = "Nothing" }, ct);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
 }

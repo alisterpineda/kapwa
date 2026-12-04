@@ -24,8 +24,8 @@ public class RestPersonTests(PostgresFixture postgres)
         (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         (_, User stranger, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        LoadedEntry entry = await TestEntries.LoadBaptismAsync(client, ct);
-        Guid childId = entry.Persons["child"];
+        LoadedCitation citation = await TestCitations.LoadBaptismAsync(client, ct);
+        Guid childId = citation.Persons["child"];
 
         JsonElement viaMcp = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{childId}}}"}""", ct);
 
@@ -44,7 +44,7 @@ public class RestPersonTests(PostgresFixture postgres)
 
         JsonElement baptism = Assert.Single(body.GetProperty("facts").EnumerateArray(), f => f.GetProperty("type").GetString() == "baptism");
         Assert.False(baptism.GetProperty("unsourced").GetBoolean());
-        Assert.Contains(baptism.GetProperty("citations").EnumerateArray(), c => c.GetProperty("citationId").GetGuid() == entry.CitationId);
+        Assert.Contains(baptism.GetProperty("citations").EnumerateArray(), c => c.GetProperty("citationId").GetGuid() == citation.CitationId);
 
         HttpResponseMessage missing = await web.GetAsync($"/api/persons/{Guid.NewGuid()}", ct);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);

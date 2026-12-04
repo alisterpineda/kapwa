@@ -13,22 +13,22 @@ namespace Kapwa.Tests;
 public class RestConclusionEditTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task A_fact_a_relationship_and_a_citation_link_are_edited_and_removed_and_the_rest_of_the_entry_stands()
+    public async Task A_fact_a_relationship_and_a_citation_link_are_edited_and_removed_and_the_rest_of_the_citation_stands()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
         (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        LoadedEntry entry = await TestEntries.LoadMarriageAsync(client, ct);
+        LoadedCitation citation = await TestCitations.LoadMarriageAsync(client, ct);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
-        Guid groom = entry.Persons["groom"];
-        Guid bride = entry.Persons["bride"];
-        Guid groomFather = entry.Persons["groomFather"];
+        Guid groom = citation.Persons["groom"];
+        Guid bride = citation.Persons["bride"];
+        Guid groomFather = citation.Persons["groomFather"];
 
         Task<JsonElement> PersonAsync(Guid id) => WebTestClient.GetOkAsync(web, $"/api/persons/{id}", ct);
-        Task<JsonElement> CitationAsync() => WebTestClient.GetOkAsync(web, $"/api/citations/{entry.CitationId}", ct);
+        Task<JsonElement> CitationAsync() => WebTestClient.GetOkAsync(web, $"/api/citations/{citation.CitationId}", ct);
         static JsonElement FactOfType(JsonElement person, string type) =>
             person.GetProperty("facts").EnumerateArray().Single(f => f.GetProperty("type").GetString() == type);
         Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, object? body = null) => WebTestClient.SendJsonAsync(web, method, url, body, ct);
@@ -96,9 +96,9 @@ public class RestConclusionEditTests(PostgresFixture postgres)
             Assert.DoesNotContain((await PersonAsync(spouse)).GetProperty("facts").EnumerateArray(), f => f.GetProperty("type").GetString() == "marriage");
         }
 
-        JsonElement citation = await CitationAsync();
+        JsonElement read = await CitationAsync();
         Assert.DoesNotContain(
-            citation.GetProperty("cites").EnumerateArray().Where(c => !c.GetProperty("targetDeleted").GetBoolean()),
+            read.GetProperty("cites").EnumerateArray().Where(c => !c.GetProperty("targetDeleted").GetBoolean()),
             c => c.GetProperty("targetId").GetGuid() == marriageId);
         JsonElement couple = (await PersonAsync(groom)).GetProperty("relationships").EnumerateArray()
             .Single(r => r.GetProperty("kind").GetString() == "couple");

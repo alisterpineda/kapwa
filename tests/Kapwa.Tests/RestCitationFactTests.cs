@@ -10,10 +10,10 @@ using Xunit;
 
 namespace Kapwa.Tests;
 
-public class RestEntryFactTests(PostgresFixture postgres)
+public class RestCitationFactTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task An_entry_entered_by_hand_states_facts_and_relationships_and_reuses_what_the_tree_holds()
+    public async Task A_citation_entered_by_hand_states_facts_and_relationships_and_reuses_what_the_tree_holds()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -47,15 +47,15 @@ public class RestEntryFactTests(PostgresFixture postgres)
         {
             source = new { title = "Loon. Baptisms 1917" },
             citation = new { entryNumber = "3", film = "007", imageNumber = "12" },
-        }));
+        }), "citationId");
 
         Guid child = await McpTestClient.CreatePersonAsync(client, "Vicente Pantillana", ct);
         Guid father = await McpTestClient.CreatePersonAsync(client, "Antonio Pantillana", ct);
         Guid mother = await McpTestClient.CreatePersonAsync(client, "Josefa Cruz", ct);
         foreach ((string name, Guid person) in new[] { ("Vicente", child), ("Antonio", father), ("Josefa", mother) })
         {
-            Guid entryName = await OkIdAsync(await SendAsync(HttpMethod.Post, $"/api/citations/{citationId}/names", new { nameAsWritten = name }));
-            Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Put, $"/api/citation-names/{entryName}/person", new { personId = person })).StatusCode);
+            Guid citationName = await OkIdAsync(await SendAsync(HttpMethod.Post, $"/api/citations/{citationId}/names", new { nameAsWritten = name }));
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Put, $"/api/citation-names/{citationName}/person", new { personId = person })).StatusCode);
         }
 
         // The father already holds an unsourced birth and an unsourced parent relationship to the child.

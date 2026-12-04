@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class EntryEditService(BatchExecutor executor, ConclusionService conclusions, KapwaDbContext db)
+public class CitationEditService(BatchExecutor executor, ConclusionService conclusions, KapwaDbContext db)
 {
     private const string RepositoryRef = "repository";
     private const string SourceRef = "source";
@@ -19,22 +19,6 @@ public class EntryEditService(BatchExecutor executor, ConclusionService conclusi
     private const string FactRef = "fact";
     private const string RelationshipRef = "relationship";
     private const string LinkRef = "citationLink";
-
-    public async Task<CreatedCitation> CreateCitationAsync(Actor actor, NewHandCitation entry, CancellationToken ct)
-    {
-        BatchExecutor.RequireWrite(actor);
-        if (entry is null)
-        {
-            throw new BatchRejectedException("invalid_value", "Give either an existing source or a new source, with the citation, not both and not neither.");
-        }
-
-        List<BatchOperation> operations = [];
-        await AddCitationOperationsAsync(db, entry.SourceId, entry.Source, entry.Citation, operations, ct);
-
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
-        (Guid citationId, Guid sourceId) = await CreatedCitationAsync(db, batch, ct);
-        return new CreatedCitation(citationId, sourceId);
-    }
 
     // Adds the operations that make an entry's citation under the ref CitationRef, with its record ID when it has one: under the
     // existing source, or under a new one, whose repository is the stored one of that name or a new one.
@@ -91,20 +75,6 @@ public class EntryEditService(BatchExecutor executor, ConclusionService conclusi
         Guid citationId = batch.Results.First(r => r.Ref == CitationRef).RecordId;
         Guid sourceId = await db.Citations.AsNoTracking().Where(c => c.Id == citationId).Select(c => c.SourceId).SingleAsync(ct);
         return (citationId, sourceId);
-    }
-
-    public async Task UpdateCitationAsync(Actor actor, Guid citationId, NewCitation citation, CancellationToken ct)
-    {
-        BatchExecutor.RequireWrite(actor);
-        if (citation is null)
-        {
-            throw new BatchRejectedException("invalid_value", "The citation is required.");
-        }
-
-        bool hasExternalId = await db.ExternalIds.AnyAsync(e => e.RecordType == BatchExecutor.CitationRecordType && e.RecordId == citationId, ct);
-        await executor.ExecuteAsync(actor, new BatchRequest([new UpdateCitationOperation(
-            null, new RecordRef(citationId, null), citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber,
-            citation.Film, citation.ImageNumber, citation.Url, citation.AccessDate, hasExternalId, citation.Notes)], null), ct);
     }
 
     public async Task UpdateSourceAsync(Actor actor, Guid sourceId, string title, string? notes, CancellationToken ct)
@@ -281,8 +251,6 @@ public class EntryEditService(BatchExecutor executor, ConclusionService conclusi
     private static Guid? PersonIdOf(BatchResult batch, PersonChoice? choice) =>
         choice is null ? null : choice.PersonId ?? batch.Results.First(r => r.Ref == PersonRef).RecordId;
 }
-
-public sealed record CreatedCitation(Guid Id, Guid SourceId);
 
 public sealed record AddedCitationName(Guid Id, Guid? PersonId);
 

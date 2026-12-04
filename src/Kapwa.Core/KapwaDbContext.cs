@@ -105,13 +105,13 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
                 .HasFilter("\"DeletedAt\" IS NULL");
         });
 
-        ConfigureTreeRecord<CitationName>(modelBuilder, entryName =>
+        ConfigureTreeRecord<CitationName>(modelBuilder, citationName =>
         {
-            entryName.Property(n => n.NameAsWritten).HasMaxLength(TextLimits.Short);
-            entryName.Property(n => n.Description).HasMaxLength(TextLimits.Long);
-            entryName.HasOne<Citation>().WithMany().HasForeignKey(n => n.CitationId).OnDelete(DeleteBehavior.Restrict);
-            entryName.HasOne<Person>().WithMany().HasForeignKey(n => n.PersonId).OnDelete(DeleteBehavior.Restrict);
-            entryName.HasIndex(n => n.PersonId);
+            citationName.Property(n => n.NameAsWritten).HasMaxLength(TextLimits.Short);
+            citationName.Property(n => n.Description).HasMaxLength(TextLimits.Long);
+            citationName.HasOne<Citation>().WithMany().HasForeignKey(n => n.CitationId).OnDelete(DeleteBehavior.Restrict);
+            citationName.HasOne<Person>().WithMany().HasForeignKey(n => n.PersonId).OnDelete(DeleteBehavior.Restrict);
+            citationName.HasIndex(n => n.PersonId);
         });
 
         ConfigureTreeRecord<CitationLink>(modelBuilder, link =>

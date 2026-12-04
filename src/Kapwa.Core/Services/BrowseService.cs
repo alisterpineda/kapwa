@@ -9,27 +9,27 @@ namespace Kapwa.Core.Services;
 public class BrowseService(KapwaDbContext db, IReadProjection projection)
 {
     // The names shown with each entry, in the order the entry writes them.
-    public const int NamesPerEntry = 4;
+    public const int NamesPerCitation = 4;
 
     // The newest entries, or with a query the newest entries whose source title or one of whose names contains it.
-    public async Task<EntryListResult> EntriesAsync(Actor actor, string? query, int limit, CancellationToken ct)
+    public async Task<CitationListResult> CitationsAsync(Actor actor, string? query, int limit, CancellationToken ct)
     {
         ListRules.CheckLimit(limit);
         string? normalized = query is null ? null : ListRules.NormalizeQuery(query);
 
-        var entries =
+        var citations =
             from c in db.Citations.AsNoTracking()
             join s in db.Sources on c.SourceId equals s.Id
             select new { Citation = c, SourceTitle = s.Title, SourceSearchText = s.SearchText };
         if (normalized is not null)
         {
-            entries = entries.Where(e =>
+            citations = citations.Where(e =>
                 e.SourceSearchText.Contains(normalized)
                 || db.CitationNames.Any(n => n.CitationId == e.Citation.Id && n.SearchText.Contains(normalized)));
         }
 
         // A UUIDv7 sorts by when it was made, which breaks ties between entries created in the same instant.
-        var rows = await entries
+        var rows = await citations
             .OrderByDescending(e => e.Citation.CreatedAt)
             .ThenByDescending(e => e.Citation.Id)
             .Take(limit + 1)
@@ -41,8 +41,8 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
         ILookup<Guid, string> namesByCitation = await NamesByCitationAsync(
             db.CitationNames.Where(n => citationIds.Contains(n.CitationId)), ct);
 
-        List<EntryListItem> items = rows.Select(r => EntryRow(r.Citation, r.SourceTitle, namesByCitation)).ToList();
-        return projection.Project(actor, new EntryListResult(items, truncated));
+        List<CitationListItem> items = rows.Select(r => CitationRow(r.Citation, r.SourceTitle, namesByCitation)).ToList();
+        return projection.Project(actor, new CitationListResult(items, truncated));
     }
 
     // One source with every entry entered under it, in register order.
@@ -65,16 +65,16 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
         ILookup<Guid, string> namesByCitation = await NamesByCitationAsync(
             db.CitationNames.Where(n => db.Citations.Any(c => c.Id == n.CitationId && c.SourceId == sourceId)), ct);
 
-        List<EntryListItem> entries = citations.Select(c => EntryRow(c, source.Title, namesByCitation)).ToList();
+        List<CitationListItem> items = citations.Select(c => CitationRow(c, source.Title, namesByCitation)).ToList();
         return projection.Project(
             actor,
-            new SourcePageView(source.Id, source.Version, source.DerivedFromSourceId, new UntrustedSourceText(source.Title, repositoryName, source.Notes), entries));
+            new SourcePageView(source.Id, source.Version, source.DerivedFromSourceId, new UntrustedSourceText(source.Title, repositoryName, source.Notes), items));
     }
 
     // The names the given entry names write, by entry, in the order each entry writes them.
-    private static async Task<ILookup<Guid, string>> NamesByCitationAsync(IQueryable<CitationName> entryNames, CancellationToken ct)
+    private static async Task<ILookup<Guid, string>> NamesByCitationAsync(IQueryable<CitationName> citationNames, CancellationToken ct)
     {
-        var names = await entryNames.AsNoTracking()
+        var names = await citationNames.AsNoTracking()
             .Where(n => n.NameAsWritten != null)
             .OrderBy(n => n.Position)
             .ThenBy(n => n.Id)
@@ -83,20 +83,20 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
         return names.ToLookup(n => n.CitationId, n => n.NameAsWritten!);
     }
 
-    private static EntryListItem EntryRow(Citation citation, string sourceTitle, ILookup<Guid, string> namesByCitation) =>
+    private static CitationListItem CitationRow(Citation citation, string sourceTitle, ILookup<Guid, string> namesByCitation) =>
         new(
             citation.Id,
             citation.SourceId,
             citation.FolioSide,
             citation.CreatedAt,
-            new UntrustedEntryListText(
+            new UntrustedCitationListText(
                 sourceTitle,
                 citation.Book,
                 citation.Folio,
                 citation.EntryNumber,
                 citation.Film,
                 citation.ImageNumber,
-                namesByCitation[citation.Id].Take(NamesPerEntry).ToList()));
+                namesByCitation[citation.Id].Take(NamesPerCitation).ToList()));
 
     // The persons added last, each with their preferred name.
     public Task<SearchResult> RecentPersonsAsync(Actor actor, int limit, CancellationToken ct) =>

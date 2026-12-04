@@ -8,8 +8,8 @@ import { HlmCardImports } from '@spartan-ng/helm/card';
 import { ApiService } from '../core/api.service';
 import { loadOn } from '../core/route-load';
 import { serverMessage } from '../core/server-message';
-import { EntryListResult, SearchResult } from '../core/models';
-import { EntryListItem } from '../citations/entry-list-item';
+import { CitationListResult, SearchResult } from '../core/models';
+import { CitationListItem } from '../citations/citation-list-item';
 import { PersonListItem } from '../persons/person-list-item';
 import { SearchResubmit } from './search-box';
 
@@ -21,14 +21,14 @@ type SearchState =
   | { status: 'loading' }
   | { status: 'failed'; message: string }
   /** `query` is the text searched for, or null on the start page, which lists what was added last. */
-  | { status: 'ready'; query: string | null; persons: SearchResult; entries: EntryListResult };
+  | { status: 'ready'; query: string | null; persons: SearchResult; citations: CitationListResult };
 
 /**
  * The start page. With no search it lists the entries and persons added last, so there is always a way back to them.
  * With a search it lists the persons whose name matches and the entries whose source title or names match.
  */
 @Component({
-  imports: [RouterLink, HlmAlert, HlmButton, HlmCardImports, EntryListItem, PersonListItem],
+  imports: [RouterLink, HlmAlert, HlmButton, HlmCardImports, CitationListItem, PersonListItem],
   template: `
     @let current = state();
     @switch (current.status) {
@@ -45,7 +45,7 @@ type SearchState =
             Kapwa
           }
         </h1>
-        @if (!searching && current.persons.results.length === 0 && current.entries.results.length === 0) {
+        @if (!searching && current.persons.results.length === 0 && current.citations.results.length === 0) {
           <section hlmCard class="start-here">
             <header hlmCardHeader>
               <h2 hlmCardTitle>Nothing here yet</h2>
@@ -91,16 +91,16 @@ type SearchState =
                 }
               </header>
               <div hlmCardContent>
-                @if (current.entries.results.length === 0) {
+                @if (current.citations.results.length === 0) {
                   <p class="text-muted-foreground">{{ searching ? 'No entries match.' : 'No entries yet.' }}</p>
                 } @else {
                   <ul class="divide-y divide-border">
-                    @for (entry of current.entries.results; track entry.citationId) {
-                      <li [appEntryListItem]="entry"></li>
+                    @for (citation of current.citations.results; track citation.citationId) {
+                      <li [appCitationListItem]="citation"></li>
                     }
                   </ul>
                 }
-                @if (searching && current.entries.truncated) {
+                @if (searching && current.citations.truncated) {
                   <p class="text-muted-foreground mt-2 text-sm">More entries than shown. Narrow the search.</p>
                 }
               </div>
@@ -125,7 +125,7 @@ export class SearchPage {
       const query = params.get('q');
       return forkJoin({
         persons: query === null ? this.api.recentPersons(recentCount) : this.api.search(query),
-        entries: this.api.entries(query, query === null ? recentCount : searchCount),
+        citations: this.api.citations(query, query === null ? recentCount : searchCount),
       }).pipe(map((found): SearchState => ({ status: 'ready', query, ...found })));
     },
     (error) => {

@@ -1,5 +1,5 @@
 {
-  "source": {"title": "Maribojoc Church. Religious Marriage Records 1902–1916", "repositoryName": "FamilySearch", "notes": "Parish: Maribojoc. Province: Bohol. Item: 5."},
+  "source": {"title": "Maribojoc Church. Religious Marriage Records 1902–1916", "holdings": [{ "repositoryName": "FamilySearch" }], "notes": "Parish: Maribojoc. Province: Bohol. Item: 5."},
   "citation": {"folio": "153", "entryNumber": "85", "film": "007768840", "imageNumber": "263", "url": "https://www.familysearch.org/ark:/61903/3:1:3Q9M-CSMZ-T9K3-C", "accessDate": "2026-12-01", "externalId": {"system": "familysearch", "value": "1:1:X71N-VMRP"}, "notes": "Margin names: Antonio Alagon con Aleja Ramasola. Fees: P 3.50 to the cura, M. Esp. P 0.25, P 0.40 to the iglesia. Banns: precedidas las tres amonestaciones y demas diligencias que previene el Santo Concilio de Trento y leyes civiles. Indexed as: Antonio Alagon; Aleja Ramasola; Agustin Alagon; Tomasa Molinson; Fulgencio Ramasola; Fermina Fanoga."},
   "names": [
     {"ref": "groom", "nameAsWritten": "Antonio Alagon", "description": "soltero", "person": {"nameAsWritten": "Antonio Alagon", "nameParts": [{"type": "given", "value": "Antonio"}, {"type": "paternal_surname", "value": "Alagon"}], "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}}},

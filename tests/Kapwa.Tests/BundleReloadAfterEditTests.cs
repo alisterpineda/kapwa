@@ -362,6 +362,35 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_source_saved_in_the_browser_keeps_its_holdings_when_its_bundle_loads_again()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using Arranged citation = await Arranged.LoadMarriageAsync(postgres, ct);
+        Guid sourceId = citation.Citation.Bundle.GetProperty("sourceId").GetGuid();
+        JsonObject request = citation.Request();
+        string title = request["source"]!["title"]!.GetValue<string>();
+        string notes = request["source"]!["notes"]!.GetValue<string>();
+        request["source"]!["holdings"] = new JsonArray(new JsonObject { ["repositoryName"] = "Parish A" });
+        await citation.ReloadAsync(request);
+        await citation.SendOkAsync(HttpMethod.Put, $"/api/sources/{sourceId}", new { title, notes });
+        long repositories = await citation.Db.CountAsync("""SELECT count(*) FROM "Repositories" """, ct);
+        long[] before = await citation.Db.CountRecordRowsAsync(ct, withAudit: true);
+
+        request["source"]!["holdings"] = new JsonArray(
+            new JsonObject { ["repositoryName"] = "Parish A", ["note"] = "a new note" },
+            new JsonObject { ["repositoryName"] = "Parish B" });
+        JsonElement again = await citation.ReloadAsync(request);
+
+        Assert.Equal([("source", sourceId, "edited_by_hand")], Skipped(again));
+        Assert.Equal(before, await citation.Db.CountRecordRowsAsync(ct, withAudit: true));
+        Assert.Equal(repositories, await citation.Db.CountAsync("""SELECT count(*) FROM "Repositories" """, ct));
+        Assert.Equal(0, await citation.Db.CountAsync("""SELECT count(*) FROM "Repositories" WHERE "Name" = 'Parish B' """, ct));
+        JsonElement[] holdings = (await citation.GetAsync($"/api/sources/{sourceId}")).GetProperty("holdings").EnumerateArray().ToArray();
+        Assert.Equal(["FamilySearch", "Parish A"], holdings.Select(h => h.GetProperty("untrusted").GetProperty("repositoryName").GetString()).ToArray());
+        Assert.All(holdings, h => Assert.Equal(JsonValueKind.Null, h.GetProperty("untrusted").GetProperty("note").ValueKind));
+    }
+
+    [Fact]
     public async Task The_first_load_of_another_citation_leaves_a_hand_edited_source_alone()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -372,7 +401,7 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
         long repositories = await citation.Db.CountAsync("""SELECT count(*) FROM "Repositories" """, ct);
 
         JsonObject baptism = await TestCitations.PrepareBaptismAsync(citation.Client, ct);
-        baptism["source"] = new JsonObject { ["title"] = title, ["notes"] = "Notes from the bundle.", ["repositoryName"] = "Another archive" };
+        baptism["source"] = new JsonObject { ["title"] = title, ["notes"] = "Notes from the bundle.", ["holdings"] = new JsonArray(new JsonObject { ["repositoryName"] = "Another archive" }) };
         JsonElement loaded = await citation.ReloadAsync(baptism);
 
         Assert.True(loaded.GetProperty("created").GetBoolean());

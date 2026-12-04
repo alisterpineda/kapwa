@@ -18,7 +18,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
 {
     private static object NewCitation(Guid father, string entryNumber, string date = "1917-10-14") => new
     {
-        source = new { title = "Loon. Baptisms 1917", repositoryName = "FamilySearch", notes = "Bound volume." },
+        source = new { title = "Loon. Baptisms 1917", holdings = new[] { new { repositoryName = "FamilySearch" } }, notes = "Bound volume." },
         citation = new { film = "007", imageNumber = "12", entryNumber, folio = "84" },
         names = new object[]
         {
@@ -75,7 +75,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         JsonElement read = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
         Assert.Null(read.GetProperty("untrusted").GetProperty("notes").GetString());
         Assert.Equal(sourceId, read.GetProperty("source").GetProperty("id").GetGuid());
-        Assert.Equal("FamilySearch", read.GetProperty("source").GetProperty("untrusted").GetProperty("repositoryName").GetString());
+        Assert.Equal("FamilySearch", read.GetProperty("source").GetProperty("holdings")[0].GetProperty("untrusted").GetProperty("repositoryName").GetString());
         Assert.Equal("Bound volume.", read.GetProperty("source").GetProperty("untrusted").GetProperty("notes").GetString());
         Assert.Equal("84", read.GetProperty("untrusted").GetProperty("folio").GetString());
 
@@ -442,6 +442,49 @@ public class RestCitationSaveTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_new_source_saved_with_a_citation_gets_its_holdings_and_reuses_a_repository_by_name()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Task<HttpResponseMessage> SaveAsync(object holdings, string entryNumber) => WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", new
+        {
+            source = new { title = $"Register {entryNumber}", holdings },
+            citation = new { entryNumber, film = "007", imageNumber = "1" },
+        }, ct);
+        async Task<JsonElement> HoldingsAsync(HttpResponseMessage saved)
+        {
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+            Guid sourceId = (await saved.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("sourceId").GetGuid();
+            return (await WebTestClient.GetOkAsync(web, $"/api/sources/{sourceId}", ct)).GetProperty("holdings");
+        }
+
+        JsonElement first = await HoldingsAsync(await SaveAsync(
+            new object[] { new { repositoryName = "FamilySearch", note = "film 007768837" }, new { repositoryName = "Maribojoc parish" } }, "1"));
+        Assert.Equal(2, first.GetArrayLength());
+        Assert.Equal("FamilySearch", first[0].GetProperty("untrusted").GetProperty("repositoryName").GetString());
+        Assert.Equal("film 007768837", first[0].GetProperty("untrusted").GetProperty("note").GetString());
+        Assert.Equal("Maribojoc parish", first[1].GetProperty("untrusted").GetProperty("repositoryName").GetString());
+        Assert.Equal(JsonValueKind.Null, first[1].GetProperty("untrusted").GetProperty("note").ValueKind);
+
+        JsonElement second = await HoldingsAsync(await SaveAsync(new object[] { new { repositoryName = "FamilySearch" } }, "2"));
+        Assert.Equal(first[0].GetProperty("repositoryId").GetGuid(), second[0].GetProperty("repositoryId").GetGuid());
+        Assert.Equal(2, await CountAsync(factory, db => db.Repositories, ct));
+
+        int sources = await CountAsync(factory, db => db.Sources, ct);
+        HttpResponseMessage twice = await SaveAsync(new object[] { new { repositoryName = "FamilySearch" }, new { repositoryName = "FamilySearch" } }, "3");
+        Assert.Equal(HttpStatusCode.BadRequest, twice.StatusCode);
+        Assert.Equal("invalid_value", (await twice.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        HttpResponseMessage blank = await SaveAsync(new object[] { new { repositoryName = " " } }, "4");
+        Assert.Equal(HttpStatusCode.BadRequest, blank.StatusCode);
+        Assert.Equal("invalid_text", (await blank.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        Assert.Equal(sources, await CountAsync(factory, db => db.Sources, ct));
+    }
+
+    [Fact]
     public async Task A_citation_saved_whole_goes_under_a_new_or_an_existing_source_and_is_refused_without_its_key()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -457,7 +500,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         // A new source under a new repository, with every locator field and notes.
         HttpResponseMessage created = await SendAsync(HttpMethod.Post, "/api/citations", new
         {
-            source = new { title = "Loon. Baptisms 1900–1905", repositoryName = "FamilySearch" },
+            source = new { title = "Loon. Baptisms 1900–1905", holdings = new[] { new { repositoryName = "FamilySearch" } } },
             citation = new { folio = "4", folioSide = "verso", entryNumber = "3", film = "007", imageNumber = "12", notes = "Seen at the archive." },
         });
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
@@ -470,7 +513,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         Assert.Equal("4", read.GetProperty("untrusted").GetProperty("folio").GetString());
         Assert.Equal("Seen at the archive.", read.GetProperty("untrusted").GetProperty("notes").GetString());
         Assert.Equal(sourceId, read.GetProperty("source").GetProperty("id").GetGuid());
-        Assert.Equal("FamilySearch", read.GetProperty("source").GetProperty("untrusted").GetProperty("repositoryName").GetString());
+        Assert.Equal("FamilySearch", read.GetProperty("source").GetProperty("holdings")[0].GetProperty("untrusted").GetProperty("repositoryName").GetString());
 
         // An existing source takes a second citation.
         HttpResponseMessage second = await SendAsync(HttpMethod.Post, "/api/citations", new
@@ -484,7 +527,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         // A second new source finds the repository it names.
         HttpResponseMessage marriages = await SendAsync(HttpMethod.Post, "/api/citations", new
         {
-            source = new { title = "Loon. Marriages 1900–1905", repositoryName = "FamilySearch" },
+            source = new { title = "Loon. Marriages 1900–1905", holdings = new[] { new { repositoryName = "FamilySearch" } } },
             citation = new { entryNumber = "1", film = "008", imageNumber = "2" },
         });
         Assert.Equal(HttpStatusCode.OK, marriages.StatusCode);

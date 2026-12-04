@@ -10,7 +10,6 @@ namespace Kapwa.Core.Services;
 
 public class CitationEditService(BatchExecutor executor, ConclusionService conclusions, KapwaDbContext db)
 {
-    private const string RepositoryRef = "repository";
     private const string SourceRef = "source";
     private const string CitationRef = "citation";
     private const string CitationNameRef = "citationName";
@@ -21,7 +20,7 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
     private const string LinkRef = "citationLink";
 
     // Adds the operations that make the citation under the ref CitationRef, with its record ID when it has one: under the
-    // existing source, or under a new one, whose repository is the stored one of that name or a new one.
+    // existing source, or under a new one, which lists the holdings it is given.
     internal static async Task<RecordRef> AddCitationOperationsAsync(
         KapwaDbContext db, Guid? sourceId, NewSource? newSource, NewCitation citation, List<BatchOperation> operations, CancellationToken ct)
     {
@@ -33,23 +32,9 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
         RecordRef source;
         if (newSource is not null)
         {
-            RecordRef? repository = null;
-            if (newSource.RepositoryName is { } repositoryName)
-            {
-                BatchExecutor.CheckText(repositoryName, TextLimits.Short);
-                if (await EvidenceService.FindRepositoryIdAsync(db, repositoryName, ct) is { } existingId)
-                {
-                    repository = new RecordRef(existingId, null);
-                }
-                else
-                {
-                    operations.Add(new CreateRepositoryOperation(RepositoryRef, repositoryName));
-                    repository = new RecordRef(null, RepositoryRef);
-                }
-            }
-
-            operations.Add(new CreateSourceOperation(SourceRef, newSource.Title, repository, null, newSource.Notes));
+            operations.Add(new CreateSourceOperation(SourceRef, newSource.Title, newSource.Notes));
             source = new RecordRef(null, SourceRef);
+            await HoldingOperations.AddAsync(db, source, newSource.Holdings, false, operations, ct);
         }
         else
         {
@@ -80,14 +65,15 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
     public async Task UpdateSourceAsync(Actor actor, Guid sourceId, string title, string? notes, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
-        Source stored = await db.Sources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sourceId, ct)
-            ?? throw new BatchRejectedException("record_not_found", "The source does not exist.");
+        if (!await db.Sources.AsNoTracking().AnyAsync(s => s.Id == sourceId, ct))
+        {
+            throw new BatchRejectedException("record_not_found", "The source does not exist.");
+        }
+
         await executor.ExecuteAsync(actor, new BatchRequest([new UpdateSourceOperation(
             null,
             new RecordRef(sourceId, null),
             title,
-            stored.RepositoryId is { } repositoryId ? new RecordRef(repositoryId, null) : null,
-            stored.DerivedFromSourceId is { } derivedFromId ? new RecordRef(derivedFromId, null) : null,
             notes)], null), ct);
     }
 

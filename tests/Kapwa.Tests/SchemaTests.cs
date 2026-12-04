@@ -454,6 +454,78 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Sources_have_no_repository_or_derived_from_column_and_holdings_join_them_to_repositories()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        TestDb testDb = new(database.ConnectionString);
+
+        async Task<List<string>> ColumnsAsync(string table) => await testDb.QueryStringsAsync(
+            $"SELECT column_name FROM information_schema.columns WHERE table_name = '{table}'", ct);
+
+        List<string> sources = await ColumnsAsync("Sources");
+        Assert.DoesNotContain("RepositoryId", sources);
+        Assert.DoesNotContain("DerivedFromSourceId", sources);
+        List<string> holdings = await ColumnsAsync("Holdings");
+        Assert.Contains("SourceId", holdings);
+        Assert.Contains("RepositoryId", holdings);
+        Assert.Contains("Note", holdings);
+        Assert.Contains("Notes", await ColumnsAsync("Repositories"));
+    }
+
+    [Fact]
+    public async Task A_source_s_repository_becomes_a_holding_when_the_database_is_migrated()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        Guid firstRepository = Guid.CreateVersion7();
+        Guid secondRepository = Guid.CreateVersion7();
+        Guid underFirst = Guid.CreateVersion7();
+        Guid underSecond = Guid.CreateVersion7();
+        Guid underNone = Guid.CreateVersion7();
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20261204163509_RenameEntryNamesToCitationNames", ct);
+        }
+
+        await testDb.ExecuteAsync(
+            """
+            INSERT INTO "Repositories" ("Id", "Name", "SearchText", "CreatedAt") VALUES
+                (@firstRepository, 'FamilySearch', 'familysearch', now()),
+                (@secondRepository, 'Parish', 'parish', now());
+            INSERT INTO "Sources" ("Id", "Title", "SearchText", "RepositoryId", "CreatedAt") VALUES
+                (@underFirst, 'Baptisms', 'baptisms', @firstRepository, now()),
+                (@underSecond, 'Burials', 'burials', @secondRepository, now()),
+                (@underNone, 'Marriages', 'marriages', NULL, now());
+            """,
+            ct,
+            ("firstRepository", firstRepository),
+            ("secondRepository", secondRepository),
+            ("underFirst", underFirst),
+            ("underSecond", underSecond),
+            ("underNone", underNone));
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+        }
+
+        Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "Holdings" WHERE "DeletedAt" IS NULL""", ct));
+        Assert.Equal(
+            2,
+            await testDb.CountAsync(
+                """SELECT count(*) FROM "Holdings" WHERE "Note" IS NULL AND "Version" = 1 AND (("SourceId" = @a AND "RepositoryId" = @b) OR ("SourceId" = @c AND "RepositoryId" = @d))""",
+                ct,
+                ("a", underFirst),
+                ("b", firstRepository),
+                ("c", underSecond),
+                ("d", secondRepository)));
+        Assert.Equal(0, await testDb.CountAsync("""SELECT count(*) FROM "Holdings" WHERE "SourceId" = @id""", ct, ("id", underNone)));
+    }
+
+    [Fact]
     public async Task Name_rows_audit_rows_and_stored_results_survive_the_rename_to_citation_names()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -551,6 +623,7 @@ public class SchemaTests(PostgresFixture postgres)
                 "ExternalIds",
                 "FactParticipants",
                 "Facts",
+                "Holdings",
                 "IdempotencyRecords",
                 "Media",
                 "NameParts",

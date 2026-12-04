@@ -54,10 +54,6 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
             return null;
         }
 
-        string? repositoryName = source.RepositoryId is { } repositoryId
-            ? await db.Repositories.AsNoTracking().Where(r => r.Id == repositoryId).Select(r => r.Name).FirstOrDefaultAsync(ct)
-            : null;
-
         List<Citation> citations = await db.Citations.AsNoTracking().Where(c => c.SourceId == sourceId).ToListAsync(ct);
         citations.Sort(RegisterOrder.Compare);
 
@@ -68,7 +64,7 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
         List<CitationListItem> items = citations.Select(c => CitationRow(c, source.Title, namesByCitation)).ToList();
         return projection.Project(
             actor,
-            new SourcePageView(source.Id, source.Version, source.DerivedFromSourceId, new UntrustedSourceText(source.Title, repositoryName, source.Notes), items));
+            new SourcePageView(source.Id, source.Version, new UntrustedSourceText(source.Title, source.Notes), await ReadQueries.HoldingsOfAsync(db, source.Id, ct), items));
     }
 
     // The names the given citation names write, by citation, in the order each citation writes them.

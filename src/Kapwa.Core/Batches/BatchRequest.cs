@@ -6,6 +6,9 @@ public sealed record BatchRequest(IReadOnlyList<BatchOperation> Operations, stri
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(CreateRepositoryOperation), "repository.create")]
+[JsonDerivedType(typeof(UpdateRepositoryOperation), "repository.update")]
+[JsonDerivedType(typeof(CreateHoldingOperation), "holding.create")]
+[JsonDerivedType(typeof(UpdateHoldingOperation), "holding.update")]
 [JsonDerivedType(typeof(CreateSourceOperation), "source.create")]
 [JsonDerivedType(typeof(CreateCitationOperation), "citation.create")]
 [JsonDerivedType(typeof(UpdateSourceOperation), "source.update")]
@@ -37,12 +40,24 @@ public abstract record BatchOperation(string? Ref)
     internal virtual IReadOnlyList<RecordRef> References => [];
 }
 
-public sealed record CreateRepositoryOperation(string? Ref, string Name) : BatchOperation(Ref);
+public sealed record CreateRepositoryOperation(string? Ref, string Name, string? Notes = null) : BatchOperation(Ref);
 
-public sealed record CreateSourceOperation(string? Ref, string Title, RecordRef? Repository = null, RecordRef? DerivedFrom = null, string? Notes = null) : BatchOperation(Ref)
+public sealed record UpdateRepositoryOperation(string? Ref, RecordRef Repository, string Name, string? Notes = null) : BatchOperation(Ref)
 {
-    internal override IReadOnlyList<RecordRef> References => [.. Repository is { } repository ? [repository] : Array.Empty<RecordRef>(), .. DerivedFrom is { } derivedFrom ? [derivedFrom] : Array.Empty<RecordRef>()];
+    internal override IReadOnlyList<RecordRef> References => [Repository];
 }
+
+public sealed record CreateHoldingOperation(string? Ref, RecordRef Source, RecordRef Repository, string? Note = null) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [Source, Repository];
+}
+
+public sealed record UpdateHoldingOperation(string? Ref, RecordRef Holding, string? Note) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [Holding];
+}
+
+public sealed record CreateSourceOperation(string? Ref, string Title, string? Notes = null) : BatchOperation(Ref);
 
 public sealed record CreateCitationOperation(string? Ref, RecordRef Source, string? Book, string? Folio, string? FolioSide, string? EntryNumber, string? Film, string? ImageNumber, string? Url, DateOnly? AccessDate, bool HasExternalId = false, string? Notes = null) : BatchOperation(Ref)
 {
@@ -84,9 +99,9 @@ public sealed record UpdateRelationshipOperation(string? Ref, RecordRef Relation
     internal override IReadOnlyList<RecordRef> References => [Relationship];
 }
 
-public sealed record UpdateSourceOperation(string? Ref, RecordRef Source, string Title, RecordRef? Repository = null, RecordRef? DerivedFrom = null, string? Notes = null) : BatchOperation(Ref)
+public sealed record UpdateSourceOperation(string? Ref, RecordRef Source, string Title, string? Notes = null) : BatchOperation(Ref)
 {
-    internal override IReadOnlyList<RecordRef> References => [Source, .. Repository is { } repository ? [repository] : Array.Empty<RecordRef>(), .. DerivedFrom is { } derivedFrom ? [derivedFrom] : Array.Empty<RecordRef>()];
+    internal override IReadOnlyList<RecordRef> References => [Source];
 }
 
 public sealed record UpdateCitationOperation(string? Ref, RecordRef Citation, string? Book, string? Folio, string? FolioSide, string? EntryNumber, string? Film, string? ImageNumber, string? Url, DateOnly? AccessDate, bool HasExternalId = false, string? Notes = null) : BatchOperation(Ref)

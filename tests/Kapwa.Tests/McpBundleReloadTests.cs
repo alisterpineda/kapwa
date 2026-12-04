@@ -284,8 +284,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
     private static readonly Dictionary<string, Action<JsonObject, Existing>> Changes = new()
     {
         ["NewSource.Notes"] = (b, _) => b["source"]!["notes"] = "Parish: B",
-        ["NewSource.RepositoryName"] = (b, _) => b["source"]!["repositoryName"] = "Another archive",
-        ["NewSource.DerivedFromSourceId"] = (b, existing) => b["source"]!["derivedFromSourceId"] = existing.OtherSource.ToString(),
+        ["NewSource.Holdings"] = (b, _) => b["source"]!["holdings"]![0]!["note"] = "film",
         ["NewCitation.Book"] = (b, _) => b["citation"]!["book"] = "2",
         ["NewCitation.Folio"] = (b, _) => b["citation"]!["folio"] = "2",
         ["NewCitation.FolioSide"] = (b, _) => b["citation"]!["folioSide"] = "verso",
@@ -366,7 +365,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
 
         string original = $$$"""
             {
-              "source": {"title": "Register R", "repositoryName": "Diocesan archive"},
+              "source": {"title": "Register R", "holdings": [{"repositoryName": "Diocesan archive", "note": "original"}]},
               "citation": {"book": "1", "folio": "1", "folioSide": "recto", "entryNumber": "1", "film": "F", "imageNumber": "1",
                 "url": "https://example.org/1", "accessDate": "2026-12-01",
                 "externalId": {"system": "familysearch", "value": "1:1:TEST-1"}},
@@ -624,7 +623,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
         JsonObject call = JsonNode.Parse(new Bundle(Key: "repository-key").Json())!.AsObject();
-        call["source"]!["repositoryName"] = "Diocesan archive";
+        call["source"]!["holdings"] = new JsonArray(new JsonObject { ["repositoryName"] = "Diocesan archive" });
         string json = call.ToJsonString();
 
         JsonElement first = await McpTestClient.CallOkAsync(client, "add_source_bundle", json, ct);

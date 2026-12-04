@@ -17,6 +17,18 @@ internal static class ReadQueries
         return names.GroupBy(n => n.PersonId).ToDictionary(g => g.Key, g => (string?)g.First().NameAsWritten);
     }
 
+    // A source's live holdings with the name of the repository each is at, oldest first.
+    public static async Task<IReadOnlyList<HoldingView>> HoldingsOfAsync(KapwaDbContext db, Guid sourceId, CancellationToken ct)
+    {
+        var rows = await db.Holdings.AsNoTracking()
+            .Where(h => h.SourceId == sourceId)
+            .Join(db.Repositories.AsNoTracking(), h => h.RepositoryId, r => r.Id, (h, r) => new { h.Id, h.CreatedAt, h.RepositoryId, r.Name, h.Note })
+            .OrderBy(x => x.CreatedAt)
+            .ThenBy(x => x.Id)
+            .ToListAsync(ct);
+        return rows.Select(x => new HoldingView(x.Id, x.RepositoryId, new UntrustedHoldingText(x.Name, x.Note))).ToList();
+    }
+
     // Each readable person's sex; a person who is not readable has no item.
     public static async Task<Dictionary<Guid, string>> SexesAsync(KapwaDbContext db, Guid[] personIds, CancellationToken ct) =>
         await db.Persons.AsNoTracking()

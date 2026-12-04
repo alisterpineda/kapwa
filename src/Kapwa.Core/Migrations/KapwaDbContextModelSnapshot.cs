@@ -433,6 +433,43 @@ namespace Kapwa.Core.Migrations
                     b.ToTable("FactParticipants");
                 });
 
+            modelBuilder.Entity("Kapwa.Core.Model.Holding", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("RepositoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RepositoryId");
+
+                    b.HasIndex("SourceId", "RepositoryId")
+                        .IsUnique()
+                        .HasFilter("\"DeletedAt\" IS NULL");
+
+                    b.ToTable("Holdings");
+                });
+
             modelBuilder.Entity("Kapwa.Core.Model.IdempotencyRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -730,6 +767,9 @@ namespace Kapwa.Core.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
+
                     b.Property<string>("SearchText")
                         .IsRequired()
                         .HasColumnType("text");
@@ -760,14 +800,8 @@ namespace Kapwa.Core.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid?>("DerivedFromSourceId")
-                        .HasColumnType("uuid");
-
                     b.Property<string>("Notes")
                         .HasColumnType("text");
-
-                    b.Property<Guid?>("RepositoryId")
-                        .HasColumnType("uuid");
 
                     b.Property<string>("SearchText")
                         .IsRequired()
@@ -785,10 +819,6 @@ namespace Kapwa.Core.Migrations
                         .HasDefaultValue(1);
 
                     b.HasKey("Id");
-
-                    b.HasIndex("DerivedFromSourceId");
-
-                    b.HasIndex("RepositoryId");
 
                     b.ToTable("Sources");
                 });
@@ -1020,6 +1050,21 @@ namespace Kapwa.Core.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Kapwa.Core.Model.Holding", b =>
+                {
+                    b.HasOne("Kapwa.Core.Model.Repository", null)
+                        .WithMany()
+                        .HasForeignKey("RepositoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Kapwa.Core.Model.Source", null)
+                        .WithMany()
+                        .HasForeignKey("SourceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Kapwa.Core.Model.MediaItem", b =>
                 {
                     b.HasOne("Kapwa.Core.Model.Citation", null)
@@ -1068,19 +1113,6 @@ namespace Kapwa.Core.Migrations
                         .HasForeignKey("ToPersonId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-                });
-
-            modelBuilder.Entity("Kapwa.Core.Model.Source", b =>
-                {
-                    b.HasOne("Kapwa.Core.Model.Source", null)
-                        .WithMany()
-                        .HasForeignKey("DerivedFromSourceId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("Kapwa.Core.Model.Repository", null)
-                        .WithMany()
-                        .HasForeignKey("RepositoryId")
-                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>

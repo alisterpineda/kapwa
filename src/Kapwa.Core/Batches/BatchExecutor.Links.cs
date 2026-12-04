@@ -53,6 +53,8 @@ public partial class BatchExecutor
         [ExternalIdRecordType] = (e, r, s, ct) => e.DeleteAsync<ExternalId>(r, s, ExternalIdRecordType, ExternalIdValues, null, ct),
         [CitationRecordType] = (e, r, s, ct) => e.DeleteAsync<Citation>(r, s, CitationRecordType, CitationValues, e.CitationInUseAsync, ct),
         [MediaRecordType] = (e, r, s, ct) => e.DeleteAsync<MediaItem>(r, s, MediaRecordType, MediaValues, null, ct),
+        [HoldingRecordType] = (e, r, s, ct) => e.DeleteAsync<Holding>(r, s, HoldingRecordType, HoldingValues, null, ct),
+        [RepositoryRecordType] = (e, r, s, ct) => e.DeleteAsync<Repository>(r, s, RepositoryRecordType, RepositoryValues, e.RepositoryInUseAsync, ct),
     };
 
     private static readonly string[] DeletableRecordTypes = [.. Deleters.Keys];
@@ -208,6 +210,9 @@ public partial class BatchExecutor
         return false;
     }
 
+    private Task<bool> RepositoryInUseAsync(Repository repository) =>
+        db.Holdings.AnyAsync(h => h.RepositoryId == repository.Id);
+
     private async Task<bool> FactInUseAsync(Fact fact) =>
         await db.FactParticipants.AnyAsync(p => p.FactId == fact.Id)
         || await db.CitationLinks.AnyAsync(l => l.FactId == fact.Id);
@@ -227,6 +232,9 @@ public partial class BatchExecutor
 
     private static BatchRejectedException RepositoryExists() =>
         new("repository_exists", "The tree already has a repository with this name.");
+
+    private static BatchRejectedException HoldingExists() =>
+        new("holding_exists", "The source already lists this repository.");
 
     private static BatchRejectedException MediaExists() =>
         new("media_exists", "The citation already holds this image.");

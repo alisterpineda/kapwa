@@ -35,6 +35,8 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
     public DbSet<Repository> Repositories => Set<Repository>();
 
+    public DbSet<Holding> Holdings => Set<Holding>();
+
     public DbSet<Place> Places => Set<Place>();
 
     public DbSet<NamePart> NameParts => Set<NamePart>();
@@ -85,8 +87,6 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         ConfigureTreeRecord<Source>(modelBuilder, source =>
         {
             source.Property(s => s.Title).HasMaxLength(TextLimits.Short);
-            source.HasOne<Repository>().WithMany().HasForeignKey(s => s.RepositoryId).OnDelete(DeleteBehavior.Restrict);
-            source.HasOne<Source>().WithMany().HasForeignKey(s => s.DerivedFromSourceId).OnDelete(DeleteBehavior.Restrict);
         });
 
         ConfigureTreeRecord<Citation>(modelBuilder, citation =>
@@ -173,6 +173,16 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             repository.HasIndex(r => r.Name)
                 .IsUnique()
                 .HasFilter("\"DeletedAt\" IS NULL");
+        });
+
+        ConfigureTreeRecord<Holding>(modelBuilder, holding =>
+        {
+            holding.HasOne<Source>().WithMany().HasForeignKey(h => h.SourceId).OnDelete(DeleteBehavior.Restrict);
+            holding.HasOne<Repository>().WithMany().HasForeignKey(h => h.RepositoryId).OnDelete(DeleteBehavior.Restrict);
+            holding.HasIndex(h => new { h.SourceId, h.RepositoryId })
+                .IsUnique()
+                .HasFilter("\"DeletedAt\" IS NULL");
+            holding.HasIndex(h => h.RepositoryId);
         });
 
         ConfigureTreeRecord<Place>(modelBuilder, place =>

@@ -22,10 +22,6 @@ public class CitationService(KapwaDbContext db, IReadProjection projection)
             return null;
         }
 
-        string? repositoryName = source.RepositoryId is { } repositoryId
-            ? await db.Repositories.AsNoTracking().Where(r => r.Id == repositoryId).Select(r => r.Name).FirstOrDefaultAsync(ct)
-            : null;
-
         List<MediaView> media = (await db.Media.AsNoTracking()
             .Where(m => m.CitationId == citationId)
             .OrderBy(m => m.Id)
@@ -119,7 +115,7 @@ public class CitationService(KapwaDbContext db, IReadProjection projection)
         return projection.Project(actor, new CitationView(
             citation.Id,
             citation.Version,
-            new SourceSummaryView(source.Id, source.DerivedFromSourceId, new UntrustedSourceText(source.Title, repositoryName, source.Notes)),
+            new SourceSummaryView(source.Id, new UntrustedSourceText(source.Title, source.Notes), await ReadQueries.HoldingsOfAsync(db, source.Id, ct)),
             citation.FolioSide,
             citation.AccessDate,
             new UntrustedCitationText(citation.Book, citation.Folio, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.Notes),

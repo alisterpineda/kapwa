@@ -81,13 +81,22 @@ public class LostRaceTests(PostgresFixture postgres)
             "Repositories",
             new CreateRepositoryOperation(null, "Diocesan archive"),
             "repository_exists");
+        BatchResult repositoryMade = await executor.ExecuteAsync(
+            actor, new BatchRequest([new CreateRepositoryOperation(null, "Parish archive")]), ct);
+        Guid parish = repositoryMade.Results[0].RecordId;
+        await LosesAsync(
+            new Holding { SourceId = sourceId, RepositoryId = parish },
+            "Holdings",
+            new CreateHoldingOperation(null, Id(sourceId), Id(parish)),
+            "holding_exists");
 
         await using KapwaDbContext read = database.CreateDbContext();
         Assert.Equal(2, await read.Citations.CountAsync(ct));
         Assert.Equal(1, await read.ExternalIds.CountAsync(ct));
-        Assert.Equal(1, await read.Repositories.CountAsync(ct));
-        // The refused writes left no audit rows: only the setup batch is recorded.
-        Assert.Equal(0, await read.AuditEntries.CountAsync(a => a.BatchId != made.BatchId, ct));
+        Assert.Equal(2, await read.Repositories.CountAsync(ct));
+        Assert.Equal(1, await read.Holdings.CountAsync(ct));
+        // The refused writes left no audit rows: only the setup batches are recorded.
+        Assert.Equal(0, await read.AuditEntries.CountAsync(a => a.BatchId != made.BatchId && a.BatchId != repositoryMade.BatchId, ct));
     }
 
     [Fact]

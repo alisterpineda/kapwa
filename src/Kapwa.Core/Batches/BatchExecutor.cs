@@ -36,6 +36,13 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
                 await RecordLocks.LockPlaceMovesAsync(db, ct);
             }
 
+            // A holding is written after a check that its pair is free, and a repository is deleted after a check that no holding names it,
+            // so batches that do either run one at a time, and each sees the holdings the one before it left.
+            if (request.Operations.Any(o => o is CreateHoldingOperation or DeleteRecordOperation { RecordType: RepositoryRecordType }))
+            {
+                await RecordLocks.LockHoldingsAsync(db, ct);
+            }
+
             BatchState state = new();
             List<OperationResult> results = new(request.Operations.Count);
             for (int sequence = 0; sequence < request.Operations.Count; sequence++)
@@ -155,6 +162,7 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
             "IX_ExternalIds_System_Value" => ExternalIdExists(),
             "IX_Media_CitationId_Sha256" => MediaExists(),
             "IX_Repositories_Name" => RepositoryExists(),
+            "IX_Holdings_SourceId_RepositoryId" => HoldingExists(),
             _ => null,
         };
 

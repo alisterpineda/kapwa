@@ -59,6 +59,100 @@ public class McpSourceBundleTests(PostgresFixture postgres)
             """;
     }
 
+    // The property names of the object schema that has a title, wherever the schema nests it.
+    private static IEnumerable<string> SourceProperties(JsonElement schema)
+    {
+        if (schema.ValueKind == JsonValueKind.Object)
+        {
+            if (schema.TryGetProperty("properties", out JsonElement properties) && properties.TryGetProperty("title", out _))
+            {
+                return properties.EnumerateObject().Select(p => p.Name);
+            }
+
+            foreach (JsonProperty child in schema.EnumerateObject())
+            {
+                IEnumerable<string> found = SourceProperties(child.Value);
+                if (found.Any())
+                {
+                    return found;
+                }
+            }
+        }
+        else if (schema.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement child in schema.EnumerateArray())
+            {
+                IEnumerable<string> found = SourceProperties(child);
+                if (found.Any())
+                {
+                    return found;
+                }
+            }
+        }
+
+        return [];
+    }
+
+    [Fact]
+    public async Task A_bundle_gives_a_new_source_its_holdings_and_a_second_load_adds_and_updates_but_never_removes()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        McpClientTool tool = Assert.Single(await client.ListToolsAsync(cancellationToken: ct), t => t.Name == "add_source_bundle");
+        JsonElement sourceSchema = tool.ProtocolTool.InputSchema.GetProperty("properties").GetProperty("source");
+        string schemaText = sourceSchema.GetRawText();
+        Assert.Contains("holdings", schemaText, StringComparison.Ordinal);
+        Assert.DoesNotContain("derivedFromSourceId", schemaText, StringComparison.Ordinal);
+        Assert.Equal(["holdings", "notes", "title"], SourceProperties(sourceSchema).Order(StringComparer.Ordinal).ToArray());
+
+        Task<CallToolResult> LoadAsync(string holdings) =>
+            McpTestClient.CallJsonAsync(
+                client,
+                "add_source_bundle",
+                $$$"""
+                {
+                  "source": {"title": "Register H", "holdings": {{{holdings}}}},
+                  "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
+                  "names": [{"ref": "a", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}]
+                }
+                """,
+                ct);
+
+        async Task<(string Repository, string? Note)[]> HoldingsAsync()
+        {
+            using IServiceScope scope = factory.Services.CreateScope();
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            return (await db.Holdings.AsNoTracking().OrderBy(h => h.CreatedAt).ThenBy(h => h.Id)
+                    .Join(db.Repositories, h => h.RepositoryId, r => r.Id, (h, r) => new { r.Name, h.Note }).ToListAsync(ct))
+                .Select(h => (h.Name, h.Note)).ToArray();
+        }
+
+        const string original = """[{"repositoryName": "A", "note": "original"}, {"repositoryName": "B"}]""";
+        Assert.NotEqual(true, (await LoadAsync(original)).IsError);
+        Assert.Equal([("A", "original"), ("B", null)], await HoldingsAsync());
+        Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "Repositories" """, ct));
+
+        long[] before = await testDb.CountRecordRowsAsync(ct, withAudit: true);
+        Assert.NotEqual(true, (await LoadAsync(original)).IsError);
+        Assert.Equal(before, await testDb.CountRecordRowsAsync(ct, withAudit: true));
+
+        Assert.NotEqual(true, (await LoadAsync("""[{"repositoryName": "A", "note": "film 1"}, {"repositoryName": "C"}]""")).IsError);
+        Assert.Equal([("A", "film 1"), ("B", null), ("C", null)], await HoldingsAsync());
+
+        CallToolResult blank = await LoadAsync("""[{"repositoryName": "  "}]""");
+        Assert.True(blank.IsError);
+        Assert.StartsWith("invalid_text", McpTestClient.Text(blank));
+        CallToolResult twice = await LoadAsync("""[{"repositoryName": "A"}, {"repositoryName": "A", "note": "x"}]""");
+        Assert.True(twice.IsError);
+        Assert.StartsWith("invalid_value", McpTestClient.Text(twice));
+        Assert.Equal(3, await testDb.CountAsync("""SELECT count(*) FROM "Holdings" """, ct));
+    }
+
     [Fact]
     public async Task A_fresh_instance_takes_a_citation_with_no_call_before_it()
     {

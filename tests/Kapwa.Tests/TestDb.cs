@@ -8,7 +8,7 @@ public sealed class TestDb(string connectionString)
     [
         "Sources", "Citations", "CitationNames", "CitationLinks", "Persons",
         "PersonNames", "Facts", "FactParticipants", "Relationships",
-        "Repositories", "Places", "NameParts", "ExternalIds", "Media",
+        "Repositories", "Places", "NameParts", "ExternalIds", "Media", "Holdings",
     ];
 
     // One count per record table, in a fixed order, with the audit rows last when asked for.

@@ -14,7 +14,8 @@ public partial class BatchExecutor
     internal const string CitationRecordType = "citation";
     internal const string CitationNameRecordType = "citation_name";
     internal const string CitationLinkRecordType = "citation_link";
-    private const string RepositoryRecordType = "repository";
+    internal const string RepositoryRecordType = "repository";
+    internal const string HoldingRecordType = "holding";
     private const string PlaceRecordType = "place";
     internal const string NamePartRecordType = "name_part";
     internal const string ExternalIdRecordType = "external_id";
@@ -33,6 +34,7 @@ public partial class BatchExecutor
         [typeof(FactParticipant)] = FactParticipantRecordType,
         [typeof(Relationship)] = RelationshipRecordType,
         [typeof(Repository)] = RepositoryRecordType,
+        [typeof(Holding)] = HoldingRecordType,
         [typeof(Place)] = PlaceRecordType,
         [typeof(NamePart)] = NamePartRecordType,
         [typeof(ExternalId)] = ExternalIdRecordType,
@@ -118,8 +120,16 @@ public partial class BatchExecutor
 
                 break;
             case CreateRepositoryOperation repository:
-                CheckRequiredText(repository.Name, TextLimits.Short, "A repository needs a name.");
-
+                ValidateRepository(repository.Name, repository.Notes);
+                break;
+            case UpdateRepositoryOperation repository:
+                ValidateRepository(repository.Name, repository.Notes);
+                break;
+            case CreateHoldingOperation holding:
+                CheckText(holding.Note, TextLimits.Notes);
+                break;
+            case UpdateHoldingOperation holding:
+                CheckText(holding.Note, TextLimits.Notes);
                 break;
             case CreateSourceOperation source:
                 ValidateSource(source.Title, source.Notes);
@@ -143,6 +153,12 @@ public partial class BatchExecutor
                 CheckText(citationName.Description, TextLimits.Long);
                 break;
         }
+    }
+
+    private static void ValidateRepository(string name, string? notes)
+    {
+        CheckText(notes, TextLimits.Notes);
+        CheckRequiredText(name, TextLimits.Short, "A repository needs a name.");
     }
 
     private static void ValidateSource(string title, string? notes)
@@ -213,7 +229,13 @@ public partial class BatchExecutor
     }
 
     private static object SourceValues(Source source) =>
-        new { title = source.Title, notes = source.Notes, repositoryId = source.RepositoryId, derivedFromSourceId = source.DerivedFromSourceId };
+        new { title = source.Title, notes = source.Notes };
+
+    private static object RepositoryValues(Repository repository) =>
+        new { name = repository.Name, notes = repository.Notes };
+
+    private static object HoldingValues(Holding holding) =>
+        new { sourceId = holding.SourceId, repositoryId = holding.RepositoryId, note = holding.Note };
 
     private static object CitationValues(Citation citation) =>
         new
@@ -269,15 +291,52 @@ public partial class BatchExecutor
                         throw RepositoryExists();
                     }
 
-                    Repository repository = new() { CreatedAt = now, Name = create.Name, SearchText = TextNormalizer.Normalize(create.Name) };
+                    Repository repository = new() { CreatedAt = now, Name = create.Name, Notes = create.Notes, SearchText = TextNormalizer.Normalize(create.Name) };
                     db.Repositories.Add(repository);
-                    return Created(RepositoryRecordType, repository.Id, new { name = repository.Name });
+                    return Created(RepositoryRecordType, repository.Id, RepositoryValues(repository));
+                }
+
+            case UpdateRepositoryOperation update:
+                {
+                    Repository repository = await LoadAsync<Repository>(update.Repository, state, ct);
+                    if (await db.Repositories.AnyAsync(r => r.Name == update.Name && r.Id != repository.Id, ct))
+                    {
+                        throw RepositoryExists();
+                    }
+
+                    object before = RepositoryValues(repository);
+                    repository.Name = update.Name;
+                    repository.Notes = update.Notes;
+                    repository.SearchText = TextNormalizer.Normalize(update.Name);
+                    return Updated(RepositoryRecordType, repository, before, RepositoryValues(repository));
+                }
+
+            case CreateHoldingOperation create:
+                {
+                    Guid sourceId = await ResolveAsync<Source>(create.Source, state, ct);
+                    Guid repositoryId = await ResolveAsync<Repository>(create.Repository, state, ct);
+                    if (await db.Holdings.AnyAsync(h => h.SourceId == sourceId && h.RepositoryId == repositoryId, ct))
+                    {
+                        throw HoldingExists();
+                    }
+
+                    Holding holding = new() { CreatedAt = now, SourceId = sourceId, RepositoryId = repositoryId, Note = create.Note };
+                    db.Holdings.Add(holding);
+                    return Created(HoldingRecordType, holding.Id, HoldingValues(holding));
+                }
+
+            case UpdateHoldingOperation update:
+                {
+                    Holding holding = await LoadAsync<Holding>(update.Holding, state, ct);
+                    object before = HoldingValues(holding);
+                    holding.Note = update.Note;
+                    return Updated(HoldingRecordType, holding, before, HoldingValues(holding));
                 }
 
             case CreateSourceOperation create:
                 {
                     Source source = new() { CreatedAt = now, Title = create.Title };
-                    await SetSourceAsync(source, create.Title, create.Repository, create.DerivedFrom, create.Notes, state, ct);
+                    SetSource(source, create.Title, create.Notes);
                     db.Sources.Add(source);
                     return Created(SourceRecordType, source.Id, SourceValues(source));
                 }
@@ -286,7 +345,7 @@ public partial class BatchExecutor
                 {
                     Source source = await LoadAsync<Source>(update.Source, state, ct);
                     object before = SourceValues(source);
-                    await SetSourceAsync(source, update.Title, update.Repository, update.DerivedFrom, update.Notes, state, ct);
+                    SetSource(source, update.Title, update.Notes);
                     return Updated(SourceRecordType, source, before, SourceValues(source));
                 }
 
@@ -370,10 +429,8 @@ public partial class BatchExecutor
         citationName.SearchText = TextNormalizer.Normalize(nameAsWritten ?? "");
     }
 
-    private async Task SetSourceAsync(Source source, string title, RecordRef? repository, RecordRef? derivedFrom, string? notes, BatchState state, CancellationToken ct)
+    private static void SetSource(Source source, string title, string? notes)
     {
-        source.RepositoryId = repository is { } repositoryReference ? await ResolveAsync<Repository>(repositoryReference, state, ct) : null;
-        source.DerivedFromSourceId = derivedFrom is { } derivedFromReference ? await ResolveAsync<Source>(derivedFromReference, state, ct) : null;
         source.Title = title;
         source.Notes = notes;
         source.SearchText = TextNormalizer.Normalize(title);

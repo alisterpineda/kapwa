@@ -16,7 +16,7 @@ namespace Kapwa.Tests;
 public class McpSourceModelTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task A_source_names_its_repository_and_parent_and_facts_come_back_in_their_order()
+    public async Task Sources_share_a_repository_through_holdings_and_facts_come_back_in_their_order()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -38,10 +38,9 @@ public class McpSourceModelTests(PostgresFixture postgres)
                 """,
                 ct);
 
-        CallToolResult first = await LoadAsync("""{"title": "Register A", "repositoryName": "FamilySearch"}""", "1");
+        CallToolResult first = await LoadAsync("""{"title": "Register A", "holdings": [{"repositoryName": "FamilySearch"}]}""", "1");
         Assert.NotEqual(true, first.IsError);
-        Guid firstSource = first.StructuredContent!.Value.GetProperty("sourceId").GetGuid();
-        CallToolResult second = await LoadAsync($$$"""{"title": "Register B", "repositoryName": "FamilySearch", "derivedFromSourceId": "{{{firstSource}}}"}""", "2");
+        CallToolResult second = await LoadAsync("""{"title": "Register B", "holdings": [{"repositoryName": "FamilySearch"}]}""", "2");
         Assert.NotEqual(true, second.IsError);
         Guid secondSource = second.StructuredContent!.Value.GetProperty("sourceId").GetGuid();
 
@@ -50,21 +49,15 @@ public class McpSourceModelTests(PostgresFixture postgres)
             KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
             Repository repository = await db.Repositories.SingleAsync(ct);
             Assert.Equal("FamilySearch", repository.Name);
-            Source one = await db.Sources.SingleAsync(s => s.Id == firstSource, ct);
             Source two = await db.Sources.SingleAsync(s => s.Id == secondSource, ct);
-            Assert.Equal(repository.Id, one.RepositoryId);
-            Assert.Equal(repository.Id, two.RepositoryId);
-            Assert.Null(one.DerivedFromSourceId);
-            Assert.Equal(firstSource, two.DerivedFromSourceId);
+            Assert.Equal(2, await db.Holdings.CountAsync(h => h.RepositoryId == repository.Id, ct));
+            Assert.Equal(1, await db.Holdings.CountAsync(h => h.SourceId == secondSource && h.RepositoryId == repository.Id, ct));
             Assert.Equal("register b", two.SearchText);
         }
 
         TestDb testDb = new(connectionString);
         long sources = await testDb.CountAsync("""SELECT count(*) FROM "Sources" """, ct);
-        CallToolResult unknownParent = await LoadAsync($$$"""{"title": "Register C", "derivedFromSourceId": "{{{Guid.NewGuid()}}}"}""", "3");
-        Assert.True(unknownParent.IsError);
-        Assert.StartsWith("record_not_found", McpTestClient.Text(unknownParent));
-        CallToolResult badRepository = await LoadAsync("""{"title": "Register D", "repositoryName": "Bad\u0000Name"}""", "4");
+        CallToolResult badRepository = await LoadAsync("""{"title": "Register D", "holdings": [{"repositoryName": "Bad\u0000Name"}]}""", "4");
         Assert.True(badRepository.IsError);
         Assert.StartsWith("invalid_text", McpTestClient.Text(badRepository));
         Assert.Equal(sources, await testDb.CountAsync("""SELECT count(*) FROM "Sources" """, ct));

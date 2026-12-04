@@ -16,7 +16,6 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 {
     private const string SourceRef = "source";
     private const string CitationRef = "citation";
-    private const string RepositoryRef = "repository";
 
     public async Task<SourceBundleResult> AddSourceBundleAsync(Actor actor, SourceBundle bundle, string? idempotencyKey, CancellationToken ct)
     {
@@ -49,6 +48,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         if (bundle.Source is { } newSource)
         {
             BatchExecutor.CheckRequiredText(newSource.Title, TextLimits.Short, "A source needs a title.");
+            HoldingOperations.Check(newSource.Holdings);
         }
 
         string fingerprint = JsonSerializer.Serialize(new { bundle });
@@ -350,8 +350,9 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             .Select(r => (Guid?)r.Id)
             .FirstOrDefaultAsync(ct);
 
-    // The source of a bundle: a new one is created, and a live one with the title the bundle gives is updated when its values differ.
-    // A source edited in the browser is left as it is, and no repository is made for it. Returns the reference the citation uses.
+    // The source of a bundle: a new one is created with its holdings, and a live one with the title the bundle gives is updated when its
+    // notes differ and given the holdings it lacks, or has a note changed. No holding is removed. A source edited in the browser is left
+    // as it is with its holdings, and no repository is made for it. Returns the reference the citation uses.
     private async Task<RecordRef> AddSourceOperationsAsync(SourceBundle bundle, Source? existingSource, List<BatchOperation> operations, HandEdits edits, CancellationToken ct)
     {
         if (bundle.Source is not { } source)
@@ -359,54 +360,36 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             return new RecordRef(bundle.SourceId, null);
         }
 
-        bool handEdited = false;
-        if (existingSource is not null)
-        {
-            await edits.LoadAsync(BatchExecutor.SourceRecordType, [existingSource.Id], ct);
-            handEdited = edits.Edited(BatchExecutor.SourceRecordType, existingSource.Id);
-        }
-
-        RecordRef? repository = null;
-        if (source.RepositoryName is { } repositoryName)
-        {
-            BatchExecutor.CheckText(repositoryName, TextLimits.Short);
-            Guid? existingId = await FindRepositoryIdAsync(db, repositoryName, ct);
-            if (existingId is { } found)
-            {
-                repository = new RecordRef(found, null);
-            }
-            else
-            {
-                if (!handEdited)
-                {
-                    operations.Add(new CreateRepositoryOperation(RepositoryRef, repositoryName));
-                }
-
-                repository = new RecordRef(null, RepositoryRef);
-            }
-        }
-
-        RecordRef? derivedFrom = source.DerivedFromSourceId is { } derivedFromId ? new RecordRef(derivedFromId, null) : null;
         if (existingSource is null)
         {
-            operations.Add(new CreateSourceOperation(SourceRef, source.Title, repository, derivedFrom, source.Notes));
-            return new RecordRef(null, SourceRef);
+            operations.Add(new CreateSourceOperation(SourceRef, source.Title, source.Notes));
+            RecordRef created = new(null, SourceRef);
+            await HoldingOperations.AddAsync(db, created, source.Holdings, removeMissing: false, operations, ct);
+            return created;
         }
 
-        if (existingSource.Notes != source.Notes
-            || existingSource.RepositoryId != repository?.Id || (repository is { } named && named.Id is null)
-            || existingSource.DerivedFromSourceId != derivedFrom?.Id)
+        RecordRef existing = new(existingSource.Id, null);
+        List<BatchOperation> holdingOperations = [];
+        await HoldingOperations.AddAsync(db, existing, source.Holdings, removeMissing: false, holdingOperations, ct);
+        bool notesDiffer = existingSource.Notes != source.Notes;
+        if (notesDiffer || holdingOperations.Count > 0)
         {
-            if (handEdited)
+            await edits.LoadAsync(BatchExecutor.SourceRecordType, [existingSource.Id], ct);
+            if (edits.Edited(BatchExecutor.SourceRecordType, existingSource.Id))
             {
                 edits.Skip(new SkippedRow(BatchExecutor.SourceRecordType, existingSource.Id, HandEdits.EditedByHand));
-                return new RecordRef(existingSource.Id, null);
+                return existing;
             }
 
-            operations.Add(new UpdateSourceOperation(null, new RecordRef(existingSource.Id, null), source.Title, repository, derivedFrom, source.Notes));
+            if (notesDiffer)
+            {
+                operations.Add(new UpdateSourceOperation(null, existing, source.Title, source.Notes));
+            }
+
+            operations.AddRange(holdingOperations);
         }
 
-        return new RecordRef(existingSource.Id, null);
+        return existing;
     }
 
     // One citation name per item, at its position. A name's person is the one its personId gives, else the one that already

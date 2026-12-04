@@ -30,7 +30,7 @@ public class CitationReadTests(PostgresFixture postgres)
         Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
         SourceBundle bundle = new(
             null,
-            new NewSource($"Libro-{id}", RepositoryName: $"Archivo-{id}"),
+            new NewSource($"Libro-{id}", Holdings: [new NewHolding($"Archivo-{id}")]),
             new NewCitation(Film: "F", ImageNumber: "1", EntryNumber: "9"),
             Names:
             [
@@ -46,7 +46,7 @@ public class CitationReadTests(PostgresFixture postgres)
         CitationView view = (await citations.GetAsync(actor, result.CitationId, ct))!;
 
         Assert.Equal($"Libro-{id}", view.Source.Untrusted.Title);
-        Assert.Equal($"Archivo-{id}", view.Source.Untrusted.RepositoryName);
+        Assert.Equal([$"Archivo-{id}"], view.Source.Holdings.Select(h => h.Untrusted.RepositoryName).ToArray());
         Assert.Equal("9", view.Untrusted.EntryNumber);
         Assert.Equal(["Ana", "Pedro", "Rosa"], view.Names.Select(n => n.Untrusted.NameAsWritten).ToArray());
         Assert.Equal([0, 1, 2], view.Names.Select(n => n.Position).ToArray());
@@ -152,5 +152,64 @@ public class CitationReadTests(PostgresFixture postgres)
             .ToArray();
         Assert.Equal(2, birthCites.Length);
         Assert.All(birthCites, c => Assert.Equal(1, c.GetProperty("citedByCount").GetInt32()));
+    }
+
+    [Fact]
+    public async Task A_source_and_a_citation_s_source_list_the_holdings_oldest_first()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        string id = Guid.NewGuid().ToString("N");
+        await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync($"owner-{id}", ct);
+        Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        SourceBundleResult result = await scope.ServiceProvider.GetRequiredService<EvidenceService>().AddSourceBundleAsync(
+            actor,
+            new SourceBundle(null, new NewSource($"Libro-{id}"), new NewCitation(Film: "F", ImageNumber: "1", EntryNumber: "9"), [new NewCitationName("ana", "Ana")]),
+            null,
+            ct);
+        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
+        static RecordRef Ref(string name) => new(null, name);
+        static RecordRef Id(Guid value) => new(value, null);
+
+        BatchResult attached = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                [
+                    new CreateRepositoryOperation("zeta", $"Zeta-{id}"),
+                    new CreateHoldingOperation("hz", Id(result.SourceId), Ref("zeta"), "original register"),
+                ]),
+            ct);
+        BatchResult second = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                [
+                    new CreateRepositoryOperation("alpha", $"Alpha-{id}"),
+                    new CreateHoldingOperation("ha", Id(result.SourceId), Ref("alpha")),
+                ]),
+            ct);
+        await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                [
+                    new CreateSourceOperation("other", $"Otro-{id}"),
+                    new CreateRepositoryOperation("third", $"Third-{id}"),
+                    new CreateHoldingOperation("ht", Ref("other"), Ref("third")),
+                ]),
+            ct);
+
+        CitationView citation = (await scope.ServiceProvider.GetRequiredService<CitationService>().GetAsync(actor, result.CitationId, ct))!;
+        SourcePageView page = (await scope.ServiceProvider.GetRequiredService<BrowseService>().SourceAsync(actor, result.SourceId, ct))!;
+
+        foreach (IReadOnlyList<HoldingView> holdings in new[] { citation.Source.Holdings, page.Holdings })
+        {
+            Assert.Equal(
+                [
+                    (attached.Results[1].RecordId, attached.Results[0].RecordId, $"Zeta-{id}", "original register"),
+                    (second.Results[1].RecordId, second.Results[0].RecordId, $"Alpha-{id}", null),
+                ],
+                holdings.Select(h => (h.Id, h.RepositoryId, h.Untrusted.RepositoryName, h.Untrusted.Note)).ToArray());
+        }
     }
 }

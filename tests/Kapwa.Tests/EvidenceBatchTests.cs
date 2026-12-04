@@ -338,4 +338,174 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         await using KapwaDbContext after = database.CreateDbContext();
         Assert.Equal(1, (await after.Citations.SingleAsync(c => c.Id == secondCitationId, ct)).Version);
     }
+
+    [Fact]
+    public async Task A_holding_joins_a_source_to_a_repository_once_and_its_note_can_change()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
+        string id = Guid.NewGuid().ToString("N");
+        Actor actor = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        static RecordRef Ref(string name) => new(null, name);
+        static RecordRef Id(Guid value) => new(value, null);
+
+        BatchResult first = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                [
+                    new CreateSourceOperation("s", $"Register {id}"),
+                    new CreateRepositoryOperation("r1", "FamilySearch"),
+                    new CreateRepositoryOperation("r2", "Parish archive"),
+                    new CreateHoldingOperation("h", Ref("s"), Ref("r1"), "film 007768837"),
+                ]),
+            ct);
+        Guid sourceId = first.Results[0].RecordId;
+        Guid firstRepository = first.Results[1].RecordId;
+        Guid secondRepository = first.Results[2].RecordId;
+        Guid holdingId = first.Results[3].RecordId;
+        Assert.Equal("holding", first.Results[3].RecordType);
+
+        await using (KapwaDbContext read = database.CreateDbContext())
+        {
+            Holding holding = await read.Holdings.SingleAsync(ct);
+            Assert.Equal((holdingId, sourceId, firstRepository, "film 007768837", 1), (holding.Id, holding.SourceId, holding.RepositoryId, holding.Note, holding.Version));
+            AuditEntry audit = await read.AuditEntries.SingleAsync(a => a.BatchId == first.BatchId && a.RecordType == "holding", ct);
+            Assert.Equal(AuditOperationType.Create, audit.OperationType);
+            Assert.Equal(holdingId, audit.RecordId);
+            Assert.Contains("film 007768837", audit.After);
+        }
+
+        BatchResult updated = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest([new UpdateHoldingOperation(null, Id(holdingId), "digital copy")]),
+            ct);
+        Assert.Equal(2, Assert.Single(updated.Results).Version);
+        await using (KapwaDbContext read = database.CreateDbContext())
+        {
+            Assert.Equal("digital copy", (await read.Holdings.SingleAsync(ct)).Note);
+            AuditEntry audit = await read.AuditEntries.SingleAsync(a => a.BatchId == updated.BatchId, ct);
+            Assert.Equal(AuditOperationType.Update, audit.OperationType);
+            Assert.Contains("film 007768837", audit.Before);
+            Assert.Contains("digital copy", audit.After);
+        }
+
+        await BatchAssert.RejectedAsync(executor, actor, [new CreateHoldingOperation(null, Id(sourceId), Id(firstRepository))], "holding_exists", ct);
+        await BatchAssert.RejectedAsync(executor, actor, [new CreateHoldingOperation(null, Id(sourceId), Id(secondRepository), new string('x', TextLimits.Notes + 1))], "invalid_text", ct);
+        await BatchAssert.RejectedAsync(executor, actor, [new UpdateHoldingOperation(null, Id(holdingId), "bad\0note")], "invalid_text", ct);
+
+        BatchResult other = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest([new CreateHoldingOperation(null, Id(sourceId), Id(secondRepository))]),
+            ct);
+        Assert.Equal("holding", Assert.Single(other.Results).RecordType);
+        await using KapwaDbContext after = database.CreateDbContext();
+        Assert.Equal(2, await after.Holdings.CountAsync(ct));
+    }
+
+    [Fact]
+    public async Task A_repository_is_renamed_but_not_onto_the_name_of_another()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
+        string id = Guid.NewGuid().ToString("N");
+        Actor actor = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        static RecordRef Id(Guid value) => new(value, null);
+
+        BatchResult made = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                [
+                    new CreateRepositoryOperation(null, "Diocesan archive", "Bohol"),
+                    new CreateRepositoryOperation(null, "FamilySearch"),
+                ]),
+            ct);
+        Guid diocese = made.Results[0].RecordId;
+
+        await using (KapwaDbContext read = database.CreateDbContext())
+        {
+            Assert.Equal("Bohol", (await read.Repositories.SingleAsync(r => r.Id == diocese, ct)).Notes);
+        }
+
+        BatchResult renamed = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest([new UpdateRepositoryOperation(null, Id(diocese), "Archdiocesan Archive", "Tagbilaran")]),
+            ct);
+        Assert.Equal(2, Assert.Single(renamed.Results).Version);
+        await using (KapwaDbContext read = database.CreateDbContext())
+        {
+            Repository repository = await read.Repositories.SingleAsync(r => r.Id == diocese, ct);
+            Assert.Equal(("Archdiocesan Archive", "Tagbilaran", "archdiocesan archive"), (repository.Name, repository.Notes, repository.SearchText));
+            AuditEntry audit = await read.AuditEntries.SingleAsync(a => a.BatchId == renamed.BatchId, ct);
+            Assert.Contains("Diocesan archive", audit.Before);
+            Assert.Contains("Archdiocesan Archive", audit.After);
+        }
+
+        await BatchAssert.RejectedAsync(executor, actor, [new UpdateRepositoryOperation(null, Id(diocese), "FamilySearch")], "repository_exists", ct);
+        await BatchAssert.RejectedAsync(executor, actor, [new UpdateRepositoryOperation(null, Id(diocese), " ")], "invalid_text", ct);
+
+        BatchResult same = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest([new UpdateRepositoryOperation(null, Id(diocese), "Archdiocesan Archive", null)]),
+            ct);
+        Assert.Equal(3, Assert.Single(same.Results).Version);
+    }
+
+    [Fact]
+    public async Task A_repository_is_deleted_only_once_no_source_lists_it()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
+        string id = Guid.NewGuid().ToString("N");
+        Actor actor = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        static RecordRef Id(Guid value) => new(value, null);
+
+        BatchResult made = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                [
+                    new CreateSourceOperation("s", $"Register {id}"),
+                    new CreateRepositoryOperation("r", "Parish archive"),
+                    new CreateHoldingOperation(null, new RecordRef(null, "s"), new RecordRef(null, "r")),
+                ]),
+            ct);
+        Guid repositoryId = made.Results[1].RecordId;
+        Guid holdingId = made.Results[2].RecordId;
+
+        await BatchAssert.RejectedAsync(executor, actor, [new DeleteRecordOperation(null, "repository", Id(repositoryId))], "record_in_use", ct);
+
+        BatchResult removed = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest([new DeleteRecordOperation(null, "holding", Id(holdingId))]),
+            ct);
+        Assert.Equal("holding", Assert.Single(removed.Results).RecordType);
+
+        BatchResult deleted = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest([new DeleteRecordOperation(null, "repository", Id(repositoryId))]),
+            ct);
+        Assert.Equal("repository", Assert.Single(deleted.Results).RecordType);
+
+        await using (KapwaDbContext read = database.CreateDbContext())
+        {
+            Assert.Equal(0, await read.Repositories.CountAsync(ct));
+            Assert.Equal(0, await read.Holdings.CountAsync(ct));
+            AuditEntry audit = await read.AuditEntries.SingleAsync(a => a.BatchId == deleted.BatchId, ct);
+            Assert.Equal(AuditOperationType.Delete, audit.OperationType);
+        }
+
+        BatchResult again = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest([new CreateRepositoryOperation(null, "Parish archive")]),
+            ct);
+        Assert.NotEqual(repositoryId, again.Results[0].RecordId);
+    }
 }

@@ -1,0 +1,92 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from '../app.routes';
+import { findButton, typeInto } from '../testing/dialog';
+import { pendingRequest } from '../testing/http';
+
+describe('EntriesPage', () => {
+  let http: HttpTestingController;
+  let root: HTMLElement;
+  let harness: RouterTestingHarness;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
+    }).compileComponents();
+    http = TestBed.inject(HttpTestingController);
+    harness = await RouterTestingHarness.create();
+    const navigation = harness.navigateByUrl('/citations');
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await navigation;
+    root = harness.routeNativeElement as HTMLElement;
+  });
+
+  const entry = (citationId: string, sourceTitle: string, names: string[] = []) => ({
+    citationId,
+    sourceId: 's1',
+    folioSide: 'recto',
+    createdAt: '2026-12-01T00:00:00Z',
+    untrusted: { sourceTitle, book: null, folio: '88', entryNumber: '45', film: null, imageNumber: null, names },
+  });
+
+  const titles = () => Array.from(root.querySelectorAll('.entries a')).map((a) => a.textContent!.trim());
+
+  async function answerRecent(body: object): Promise<void> {
+    (await pendingRequest(http, '/api/citations?limit=50')).flush(body);
+    harness.detectChanges();
+  }
+
+  it('lists the entries added last, and leads to a new one', async () => {
+    await answerRecent({ truncated: true, results: [entry('c1', 'Maribojoc baptisms', ['Juan Alagon', 'Aleja Ramasola'])] });
+    expect(titles()).toEqual(['Maribojoc baptisms']);
+    expect(root.querySelector('.entries a')?.getAttribute('href')).toBe('/citations/c1');
+    expect(root.querySelector('.entries .locator')?.textContent).toBe('folio 88 (recto) · entry 45');
+    expect(root.querySelector('.entries .names')?.textContent).toBe('Juan Alagon, Aleja Ramasola');
+    expect(root.textContent).toContain('There are more entries than shown. Search to find the others.');
+    const add = Array.from(root.querySelectorAll('a')).find((a) => a.textContent?.trim() === 'New entry');
+    expect(add?.getAttribute('href')).toBe('/citations/new');
+  });
+
+  it('says when the tree has no entries', async () => {
+    await answerRecent({ truncated: false, results: [] });
+    expect(root.textContent).toContain('No entries yet.');
+  });
+
+  it('lists the entries a search finds, and the ones added last again when the text is cleared', async () => {
+    await answerRecent({ truncated: false, results: [entry('c1', 'Maribojoc baptisms')] });
+    typeInto('#entries-search', ' loon ');
+    findButton(root, 'Search')!.click();
+    (await pendingRequest(http, '/api/citations?q=loon&limit=50')).flush({ truncated: true, results: [entry('c2', 'Loon marriages')] });
+    harness.detectChanges();
+    expect(titles()).toEqual(['Loon marriages']);
+    expect(root.textContent).toContain('More entries than shown. Narrow the search.');
+    expect(root.textContent).not.toContain('Added last');
+
+    typeInto('#entries-search', '');
+    findButton(root, 'Search')!.click();
+    await answerRecent({ truncated: false, results: [entry('c1', 'Maribojoc baptisms')] });
+    expect(titles()).toEqual(['Maribojoc baptisms']);
+  });
+
+  it('says when no entry matches', async () => {
+    await answerRecent({ truncated: false, results: [entry('c1', 'Maribojoc baptisms')] });
+    typeInto('#entries-search', 'zzz');
+    findButton(root, 'Search')!.click();
+    (await pendingRequest(http, '/api/citations?q=zzz&limit=50')).flush({ truncated: false, results: [] });
+    harness.detectChanges();
+    expect(root.textContent).toContain('No entries match.');
+  });
+
+  it('shows no earlier list when a search fails', async () => {
+    await answerRecent({ truncated: false, results: [entry('c1', 'Maribojoc baptisms')] });
+    typeInto('#entries-search', 'loon');
+    findButton(root, 'Search')!.click();
+    (await pendingRequest(http, '/api/citations?q=loon&limit=50')).flush(null, { status: 500, statusText: 'Server Error' });
+    harness.detectChanges();
+    expect(root.textContent).toContain('The search failed. Try again.');
+    expect(titles()).toEqual([]);
+  });
+});

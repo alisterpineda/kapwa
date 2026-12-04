@@ -4,7 +4,9 @@ import { SignedOutPage } from './core/signed-out.page';
 import { sessionGuard } from './core/session.guard';
 import { SearchPage } from './search/search.page';
 import { PedigreePage } from './pedigree/pedigree.page';
+import { EntriesPage } from './citations/entries.page';
 import { NewPersonPage } from './persons/new-person.page';
+import { PeoplePage } from './persons/people.page';
 import { PersonPage } from './persons/person.page';
 import { PlacePage } from './places/place.page';
 import { PlacesPage } from './places/places.page';
@@ -16,6 +18,12 @@ const entryPage = () => import('./entry/entry.page').then((m) => m.EntryPage);
 export const routes: Routes = [
   { path: 'signed-out', component: SignedOutPage },
   { path: '', pathMatch: 'full', component: SearchPage, canActivate: [sessionGuard] },
+  {
+    path: 'persons',
+    component: PeoplePage,
+    canActivate: [sessionGuard],
+    data: { trail: { page: 'People' } satisfies Trail },
+  },
   {
     path: 'persons/new',
     component: NewPersonPage,
@@ -33,6 +41,12 @@ export const routes: Routes = [
     component: PedigreePage,
     canActivate: [sessionGuard],
     data: { trail: { record: { param: 'personId', path: 'persons' }, view: 'Pedigree' } satisfies Trail },
+  },
+  {
+    path: 'citations',
+    component: EntriesPage,
+    canActivate: [sessionGuard],
+    data: { trail: { page: 'Entries' } satisfies Trail },
   },
   {
     path: 'citations/new',

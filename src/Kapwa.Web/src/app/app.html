@@ -20,30 +20,23 @@
         <div hlmSidebarGroup>
           <div hlmSidebarGroupContent>
             <ul hlmSidebarMenu>
-              <li hlmSidebarMenuItem>
-                <a hlmSidebarMenuButton routerLink="/citations/new" closeMobileSidebarOnClick>
-                  <ng-icon name="lucideFilePlus" />
-                  <span>New entry</span>
-                </a>
-              </li>
-              <li hlmSidebarMenuItem>
-                <a hlmSidebarMenuButton routerLink="/persons/new" closeMobileSidebarOnClick>
-                  <ng-icon name="lucideUserPlus" />
-                  <span>New person</span>
-                </a>
-              </li>
-              <li hlmSidebarMenuItem>
-                <a hlmSidebarMenuButton routerLink="/places" closeMobileSidebarOnClick>
-                  <ng-icon name="lucideMapPin" />
-                  <span>Places</span>
-                </a>
-              </li>
-              <li hlmSidebarMenuItem>
-                <a hlmSidebarMenuButton routerLink="/sources" closeMobileSidebarOnClick>
-                  <ng-icon name="lucideBook" />
-                  <span>Sources</span>
-                </a>
-              </li>
+              @for (kind of kinds; track kind.path) {
+                <li hlmSidebarMenuItem>
+                  <a
+                    hlmSidebarMenuButton
+                    [routerLink]="kind.path"
+                    routerLinkActive
+                    #link="routerLinkActive"
+                    [isActive]="link.isActive"
+                    ariaCurrentWhenActive="page"
+                    [tooltip]="kind.label"
+                    closeMobileSidebarOnClick
+                  >
+                    <ng-icon [name]="kind.icon" />
+                    <span>{{ kind.label }}</span>
+                  </a>
+                </li>
+              }
             </ul>
           </div>
         </div>

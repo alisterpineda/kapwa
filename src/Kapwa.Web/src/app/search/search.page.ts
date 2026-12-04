@@ -8,9 +8,9 @@ import { HlmCardImports } from '@spartan-ng/helm/card';
 import { ApiService } from '../core/api.service';
 import { loadOn } from '../core/route-load';
 import { serverMessage } from '../core/server-message';
-import { EntryListItem, EntryListResult, SearchResult } from '../core/models';
-import { sexLabel, unnamedPersonName } from '../core/labels';
-import { entryLocator } from '../core/locator';
+import { EntryListResult, SearchResult } from '../core/models';
+import { EntryListItem } from '../citations/entry-list-item';
+import { PersonListItem } from '../persons/person-list-item';
 import { SearchResubmit } from './search-box';
 
 /** How many entries and persons the start page lists, and how many of each a search shows. */
@@ -28,7 +28,7 @@ type SearchState =
  * With a search it lists the persons whose name matches and the entries whose source title or names match.
  */
 @Component({
-  imports: [RouterLink, HlmAlert, HlmButton, HlmCardImports],
+  imports: [RouterLink, HlmAlert, HlmButton, HlmCardImports, EntryListItem, PersonListItem],
   template: `
     @let current = state();
     @switch (current.status) {
@@ -73,13 +73,7 @@ type SearchState =
                 } @else {
                   <ul class="divide-y divide-border">
                     @for (hit of current.persons.results; track hit.id) {
-                      <li class="py-1.5">
-                        <a class="font-medium hover:underline" [routerLink]="['/persons', hit.id]">{{ hit.untrusted.nameAsWritten ?? unnamedPersonName }}</a>
-                        @if (hit.untrusted.writtenAs) {
-                          <span class="written-as">, written <i>"{{ hit.untrusted.writtenAs }}"</i> in {{ hit.untrusted.writtenInSourceTitle }}</span>
-                        }
-                        {{ ' ' }}<span class="text-muted-foreground">{{ sexLabel(hit.sex) }}</span>
-                      </li>
+                      <li [appPersonListItem]="hit"></li>
                     }
                   </ul>
                 }
@@ -102,15 +96,7 @@ type SearchState =
                 } @else {
                   <ul class="divide-y divide-border">
                     @for (entry of current.entries.results; track entry.citationId) {
-                      <li class="py-1.5">
-                        <a class="font-medium hover:underline" [routerLink]="['/citations', entry.citationId]">{{ entry.untrusted.sourceTitle }}</a>
-                        @if (entryLocator(entry); as where) {
-                          <div class="locator text-muted-foreground text-sm">{{ where }}</div>
-                        }
-                        @if (entry.untrusted.names.length > 0) {
-                          <div class="names text-sm">{{ entry.untrusted.names.join(', ') }}</div>
-                        }
-                      </li>
+                      <li [appEntryListItem]="entry"></li>
                     }
                   </ul>
                 }
@@ -126,9 +112,6 @@ type SearchState =
   `,
 })
 export class SearchPage {
-  protected readonly sexLabel = sexLabel;
-  protected readonly unnamedPersonName = unnamedPersonName;
-  protected readonly entryLocator = entryLocator;
   private readonly api = inject(ApiService);
   private readonly resubmit = inject(SearchResubmit);
   private readonly route = inject(ActivatedRoute);

@@ -142,22 +142,35 @@ describe('App', () => {
     expect(trail.querySelector('[hlmBreadcrumbPage]')?.textContent?.trim()).toBe('Maribojoc baptisms');
   });
 
-  it('offers a new person in the sidebar', async () => {
+  /** The sidebar's items, each with where it leads, in order. */
+  const sidebarItems = (root: HTMLElement) =>
+    Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a')).map((a) => [a.textContent?.trim(), a.getAttribute('href')]);
+
+  it('lists the kinds of record in the sidebar, and nothing that adds one', async () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/', fixture);
-    const link = Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a')).find(
-      (a) => a.textContent?.trim() === 'New person',
-    );
-    expect(link?.getAttribute('href')).toBe('/persons/new');
+    expect(sidebarItems(root)).toEqual([
+      ['People', '/persons'],
+      ['Entries', '/citations'],
+      ['Places', '/places'],
+      ['Sources', '/sources'],
+    ]);
   });
 
-  it('offers the sources in the sidebar', async () => {
+  it('marks the sidebar item of the kind of record the page shows', async () => {
     const fixture = TestBed.createComponent(App);
-    const root = await openTree('/', fixture);
-    const link = Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a')).find(
-      (a) => a.textContent?.trim() === 'Sources',
-    );
-    expect(link?.getAttribute('href')).toBe('/sources');
+    const root = await openTree('/sources', fixture);
+    const current = Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a[aria-current="page"]'));
+    expect(current.map((a) => a.textContent?.trim())).toEqual(['Sources']);
+    expect(current[0].getAttribute('data-active')).toBe('true');
+  });
+
+  it('offers nothing that adds a record, in the sidebar or the header', async () => {
+    const fixture = TestBed.createComponent(App);
+    const root = await openTree('/sources', fixture);
+    const frame = [root.querySelector('hlm-sidebar')!, root.querySelector('header')!];
+    expect(frame.flatMap((part) => Array.from(part.querySelectorAll('a[href$="/new"]')))).toEqual([]);
+    expect(root.querySelector('header')!.textContent).not.toContain('New');
   });
 
   it('says when signing out failed, outside the sidebar', async () => {

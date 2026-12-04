@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { NavigationEnd, Params, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideBook, lucideChevronsUpDown, lucideFilePlus, lucideHash, lucideLogOut, lucideMapPin, lucideSunMoon, lucideTreeDeciduous, lucideUserPlus } from '@ng-icons/lucide';
+import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideHash, lucideLogOut, lucideMapPin, lucideSunMoon, lucideTreeDeciduous, lucideUsers } from '@ng-icons/lucide';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
@@ -24,14 +24,17 @@ interface Crumb {
 }
 
 /**
- * The frame around every page: for whoever is signed in, a sidebar that collapses to its icons, with the app's name
- * and, in its footer, the user's menu, which chooses the theme and signs out; and beside it the page under a header
- * that says where the page is and searches. With nobody signed in there is no sidebar and the header holds the app's name alone.
+ * The frame around every page: for whoever is signed in, a sidebar that collapses to its icons, with the app's name,
+ * one item for each kind of record, which leads to the list of them, and, in its footer, the user's menu, which chooses
+ * the theme and signs out; and beside it the page under a header that says where the page is and searches. Nothing in
+ * the frame adds a record: each list page has the button for its own kind. With nobody signed in there is no sidebar and
+ * the header holds the app's name alone.
  */
 @Component({
   imports: [
     RouterOutlet,
     RouterLink,
+    RouterLinkActive,
     NgIcon,
     HlmBreadcrumbImports,
     HlmDropdownMenuImports,
@@ -39,7 +42,7 @@ interface Crumb {
     HlmSkeletonImports,
     SearchBox,
   ],
-  providers: [provideIcons({ lucideBook, lucideChevronsUpDown, lucideFilePlus, lucideHash, lucideLogOut, lucideMapPin, lucideSunMoon, lucideTreeDeciduous, lucideUserPlus })],
+  providers: [provideIcons({ lucideBook, lucideChevronsUpDown, lucideFileText, lucideHash, lucideLogOut, lucideMapPin, lucideSunMoon, lucideTreeDeciduous, lucideUsers })],
   selector: 'app-root',
   templateUrl: './app.html',
 })
@@ -52,6 +55,14 @@ export class App {
 
   /** The route of the page that is open: its parameters, and what it adds to the header's trail. */
   private readonly page = signal<{ params: Params; trail: Trail | null }>({ params: {}, trail: null });
+
+  /** The sidebar's items: each kind of record, with the page that lists it. */
+  protected readonly kinds = [
+    { path: '/persons', label: 'People', icon: 'lucideUsers' },
+    { path: '/citations', label: 'Entries', icon: 'lucideFileText' },
+    { path: '/places', label: 'Places', icon: 'lucideMapPin' },
+    { path: '/sources', label: 'Sources', icon: 'lucideBook' },
+  ];
 
   protected readonly signOutFailed = signal(false);
 

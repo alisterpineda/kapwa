@@ -13,7 +13,7 @@ import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { label } from '../core/labels';
 import { LoadFailed } from '../core/load-failed';
-import { CitationView, MediaView, SearchHit } from '../core/models';
+import { CitationView, HoldingView, MediaView, SearchHit } from '../core/models';
 import { loadByRoute, namePageWhenLoaded, scrollToFragmentWhenReady } from '../core/route-load';
 import { folioSides } from '../core/vocabulary';
 import { openEditDialog } from '../edit/open-dialog';
@@ -85,6 +85,8 @@ export class CitationPage {
   /** The form as the stored citation was read, which what is typed is compared with. */
   protected readonly loaded = signal<CitationForm>(this.blank);
   protected readonly media = signal<MediaView[]>([]);
+  /** The stored citation's source holdings, kept outside the form so the source dialog can send them all back. */
+  private readonly sourceHoldings = signal<HoldingView[]>([]);
   protected readonly uploading = signal(false);
   protected readonly uploadMessage = signal<string | null>(null);
   /** Whether something on a stored citation differs from what was loaded. */
@@ -221,6 +223,7 @@ export class CitationPage {
     this.form.set(form);
     this.loaded.set(form);
     this.media.set(view.media);
+    this.sourceHoldings.set(view.source.holdings);
   }
 
   /** Puts back what was loaded. */
@@ -271,7 +274,8 @@ export class CitationPage {
 
   protected editSource(): void {
     const source = this.loaded().source;
-    openEditDialog(this.dialogs, SourceDialog, { sourceId: source.id, title: source.title, notes: source.notes }, () => this.sourceEdited());
+    const holdings = this.sourceHoldings().map((h) => ({ repositoryName: h.untrusted.repositoryName, note: h.untrusted.note ?? '' }));
+    openEditDialog<string>(this.dialogs, SourceDialog, { sourceId: source.id, title: source.title, notes: source.notes, holdings }, () => this.sourceEdited());
   }
 
   /** Reads the stored citation again without replacing the form, for the part of it that something other than a save changed. */
@@ -290,11 +294,14 @@ export class CitationPage {
     });
   }
 
-  /** Takes the source's new title and notes, and only those. */
+  /** Takes the source's new title, notes and holdings, and only those. */
   private sourceEdited(): void {
-    this.takeFromStored((form, view) => {
+    this.readAgain((view) => {
       const { title, notes } = view.source.untrusted;
-      return { ...form, source: { ...form.source, title, notes: notes ?? '' } };
+      const take = (form: CitationForm): CitationForm => ({ ...form, source: { ...form.source, title, notes: notes ?? '' } });
+      this.form.update(take);
+      this.loaded.update(take);
+      this.sourceHoldings.set(view.source.holdings);
     });
   }
 
@@ -363,8 +370,20 @@ export class CitationPage {
     this.form.update((form) => ({ ...form, locator: { ...form.locator, [key]: value ?? '' } }));
   }
 
-  protected setSourceText(key: 'repositoryName' | 'notes', event: Event): void {
+  protected setSourceText(key: 'holdingNote' | 'notes', event: Event): void {
     this.setSource({ [key]: (event.target as HTMLInputElement | HTMLTextAreaElement).value });
+  }
+
+  protected typedRepository(repositoryName: string): void {
+    this.setSource({ repositoryName, repositoryChosen: false });
+  }
+
+  protected pickedRepository(hit: SearchHit): void {
+    this.setSource({ repositoryName: hit.untrusted.nameAsWritten ?? '', repositoryChosen: true });
+  }
+
+  protected newRepository(repositoryName: string): void {
+    this.setSource({ repositoryName, repositoryChosen: true });
   }
 
   protected save(event: Event, startNext = false): void {

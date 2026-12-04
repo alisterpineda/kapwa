@@ -7,7 +7,7 @@ import { SourcePage } from './source.page';
 import { CitationListItem, SourcePageView } from '../core/models';
 import { PageNames } from '../core/page-names';
 import { dialogDrawn, findButton, noContent, typeInto } from '../testing/dialog';
-import { pendingRequest } from '../testing/http';
+import { answerRepositorySearch, pendingRequest } from '../testing/http';
 
 const url = '/api/sources/s1';
 
@@ -25,8 +25,8 @@ function source(overrides: Partial<SourcePageView> = {}): SourcePageView {
   return {
     id: 's1',
     version: 1,
-    derivedFromSourceId: null,
-    untrusted: { title: 'Maribojoc baptisms', repositoryName: 'Diocese of Tagbilaran', notes: 'Bound volume' },
+    untrusted: { title: 'Maribojoc baptisms', notes: 'Bound volume' },
+    holdings: [{ id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Diocese of Tagbilaran', note: 'Shelf 4' } }],
     citations: [
       citation('c9', { folio: '10', entryNumber: '12' }, ['Ana Reyes', 'Jose Reyes']),
       citation('c2', {}),
@@ -63,10 +63,9 @@ describe('SourcePage', () => {
     return harness.routeNativeElement as HTMLElement;
   }
 
-  it('shows a source with its repository, notes and citations in the order given', async () => {
+  it('shows a source with its notes and citations in the order given', async () => {
     const el = await open(source());
     expect(el.querySelector('h1')!.textContent).toContain('Maribojoc baptisms');
-    expect(el.querySelector('.repository')!.textContent).toContain('Diocese of Tagbilaran');
     expect(el.querySelector('.notes')!.textContent).toContain('Bound volume');
     expect(el.textContent).toContain('3 citations');
     const links = Array.from(el.querySelectorAll('.citations a'));
@@ -75,11 +74,36 @@ describe('SourcePage', () => {
     expect(el.querySelector('.citations li .names')!.textContent!.trim()).toBe('Ana Reyes, Jose Reyes');
   });
 
-  it('leaves out the repository and notes a source does not have, and says when it has no citations', async () => {
-    const el = await open(source({ untrusted: { title: 'Maribojoc baptisms', repositoryName: null, notes: null }, citations: [] }));
-    expect(el.querySelector('.repository')).toBeNull();
+  it('leaves out the notes a source does not have, and says when it has no citations', async () => {
+    const el = await open(source({ untrusted: { title: 'Maribojoc baptisms', notes: null }, holdings: [], citations: [] }));
+    expect(el.querySelector('.holdings')).toBeNull();
     expect(el.querySelector('.notes')).toBeNull();
     expect(el.textContent).toContain('No citations.');
+  });
+
+  it('lists the holdings under Held at, each linking to its repository', async () => {
+    const el = await open(
+      source({
+        holdings: [
+          { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'FamilySearch', note: 'film 1' } },
+          { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Parish archive', note: null } },
+        ],
+      }),
+    );
+    const section = el.querySelector('.holdings')!;
+    expect(section.querySelector('h2')!.textContent!.trim()).toBe('Held at');
+    const links = Array.from(section.querySelectorAll('a'));
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/repositories/r1', '/repositories/r2']);
+    expect(links.map((a) => a.textContent!.trim())).toEqual(['FamilySearch', 'Parish archive']);
+    const items = section.querySelectorAll('li');
+    expect(items[0].querySelector('.note')!.textContent!.trim()).toBe('film 1');
+    expect(items[1].querySelector('.note')).toBeNull();
+  });
+
+  it('shows no Held at heading for a source with no holdings', async () => {
+    const el = await open(source({ holdings: [] }));
+    expect(el.querySelector('.holdings')).toBeNull();
+    expect(el.textContent).not.toContain('Held at');
   });
 
   it('says when the source does not exist', async () => {
@@ -102,12 +126,99 @@ describe('SourcePage', () => {
     document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
     const put = http.expectOne(url);
     expect(put.request.method).toBe('PUT');
-    expect(put.request.body).toEqual({ title: 'Maribojoc burials', notes: 'Bound volume' });
+    expect(put.request.body).toEqual({
+      title: 'Maribojoc burials',
+      notes: 'Bound volume',
+      holdings: [{ repositoryName: 'Diocese of Tagbilaran', note: 'Shelf 4' }],
+    });
     put.flush(null, noContent);
-    (await pendingRequest(http, url)).flush(source({ untrusted: { title: 'Maribojoc burials', repositoryName: null, notes: 'Bound volume' } }));
+    (await pendingRequest(http, url)).flush(source({ untrusted: { title: 'Maribojoc burials', notes: 'Bound volume' } }));
     await vi.waitFor(() => {
       TestBed.tick();
       expect(el.querySelector('h1')!.textContent).toContain('Maribojoc burials');
     });
+  });
+
+  function dialogBoxes(): HTMLInputElement[] {
+    return Array.from(document.body.querySelectorAll<HTMLInputElement>('app-source-dialog input[role="combobox"]'));
+  }
+
+  function typeIntoBox(box: HTMLInputElement, text: string): void {
+    box.value = text;
+    box.dispatchEvent(new Event('input'));
+    TestBed.tick();
+  }
+
+  function option(index: number): HTMLElement {
+    return document.body.querySelectorAll<HTMLElement>('app-source-dialog [role="option"]')[index];
+  }
+
+  it('edits the holdings: changes a note, removes one, adds a stored repository and a new one', async () => {
+    const el = await open(
+      source({
+        holdings: [
+          { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: 'original' } },
+          { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Old film', note: null } },
+        ],
+      }),
+    );
+    findButton(el, 'Edit')!.click();
+    await dialogDrawn('app-source-dialog');
+    const dialog = document.body.querySelector('app-source-dialog')!;
+    expect(dialogBoxes().map((b) => b.value)).toEqual(['Parish', 'Old film']);
+
+    typeInto('app-holding-rows input[id^="holding-note-"]', 'original, seen 2026');
+    TestBed.tick();
+    Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).filter((b) => b.textContent?.trim() === 'Remove')[1].click();
+    TestBed.tick();
+    expect(dialogBoxes().map((b) => b.value)).toEqual(['Parish']);
+    expect(document.body.querySelector<HTMLInputElement>('app-holding-rows input[id^="holding-note-"]')!.value).toBe('original, seen 2026');
+
+    findButton(dialog, 'Add repository')!.click();
+    TestBed.tick();
+    typeIntoBox(dialogBoxes()[1], 'Family');
+    await answerRepositorySearch(http, 'Family', ['FamilySearch']);
+    TestBed.tick();
+    option(0).click();
+    TestBed.tick();
+
+    findButton(dialog, 'Add repository')!.click();
+    TestBed.tick();
+    typeIntoBox(dialogBoxes()[2], 'Diocese');
+    await answerRepositorySearch(http, 'Diocese', []);
+    TestBed.tick();
+    const options = document.body.querySelectorAll<HTMLElement>('app-source-dialog [role="option"]');
+    options[options.length - 1].click();
+    TestBed.tick();
+
+    document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
+    const put = http.expectOne(url);
+    expect(put.request.method).toBe('PUT');
+    expect(put.request.body).toEqual({
+      title: 'Maribojoc baptisms',
+      notes: 'Bound volume',
+      holdings: [
+        { repositoryName: 'Parish', note: 'original, seen 2026' },
+        { repositoryName: 'FamilySearch', note: null },
+        { repositoryName: 'Diocese', note: null },
+      ],
+    });
+    put.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(source());
+  });
+
+  it('a holding typed but not chosen is not saved', async () => {
+    const el = await open(source());
+    findButton(el, 'Edit')!.click();
+    await dialogDrawn('app-source-dialog');
+    const dialog = document.body.querySelector('app-source-dialog')!;
+    findButton(dialog, 'Add repository')!.click();
+    TestBed.tick();
+    typeIntoBox(dialogBoxes()[1], 'Parish archive');
+    http.match((r) => r.url === '/api/search');
+    document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
+    TestBed.tick();
+    http.expectNone(url);
+    expect(dialog.textContent).toContain('Choose a repository or add a new one.');
   });
 });

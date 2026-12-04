@@ -131,8 +131,8 @@ describe('App', () => {
     (await pendingRequest(http, '/api/sources/s1')).flush({
       id: 's1',
       version: 1,
-      derivedFromSourceId: null,
-      untrusted: { title: 'Maribojoc baptisms', repositoryName: null, notes: null },
+      holdings: [],
+      untrusted: { title: 'Maribojoc baptisms', notes: null },
       citations: [],
     });
     await fixture.whenStable();

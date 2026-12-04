@@ -15,7 +15,7 @@ export class PickerSearch {
 
   constructor(
     private readonly api: ApiService,
-    private readonly kind: 'person' | 'place' | 'source',
+    private readonly kind: 'person' | 'place' | 'source' | 'repository',
   ) {}
 
   /** Searches for the text, unless it is blank. The event, when there is one, is the Enter that must not submit the form around the picker. */

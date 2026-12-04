@@ -46,12 +46,26 @@ export function readDraft(key: string): CitationDraft | null {
   }
   try {
     const draft = JSON.parse(text) as Partial<CitationDraft> | null;
+    withHolding(draft?.form);
     if (draft && typeof draft.savedAt === 'number' && hasFormShape(draft.form)) {
       return { form: draft.form, savedAt: draft.savedAt };
     }
     return null;
   } catch {
     return null;
+  }
+}
+
+/** A draft kept before a new source had a holding gets its repository name as the repository chosen, so saving it reuses or makes that repository as before. */
+function withHolding(form: unknown): void {
+  const source = typeof form === 'object' && form !== null ? (form as Record<string, unknown>)['source'] : null;
+  if (typeof source !== 'object' || source === null) {
+    return;
+  }
+  const kept = source as Record<string, unknown>;
+  if (!('repositoryChosen' in kept) && !('holdingNote' in kept)) {
+    kept['repositoryChosen'] = typeof kept['repositoryName'] === 'string' && kept['repositoryName'].trim() !== '';
+    kept['holdingNote'] = '';
   }
 }
 

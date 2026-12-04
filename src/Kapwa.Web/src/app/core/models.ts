@@ -162,10 +162,17 @@ export interface MediaView {
   untrusted: { caption: string | null };
 }
 
+/** A source's hold at one repository: the repository it is kept at, and a note on it. */
+export interface HoldingView {
+  id: string;
+  repositoryId: string;
+  untrusted: { repositoryName: string; note: string | null };
+}
+
 export interface SourceSummaryView {
   id: string;
-  derivedFromSourceId: string | null;
-  untrusted: { title: string; repositoryName: string | null; notes: string | null };
+  holdings: HoldingView[];
+  untrusted: { title: string; notes: string | null };
 }
 
 export interface SearchResult {
@@ -209,8 +216,8 @@ export interface CitationListItem {
 export interface SourcePageView {
   id: string;
   version: number;
-  derivedFromSourceId: string | null;
-  untrusted: { title: string; repositoryName: string | null; notes: string | null };
+  untrusted: { title: string; notes: string | null };
+  holdings: HoldingView[];
   citations: CitationListItem[];
 }
 
@@ -249,11 +256,17 @@ export interface NewRelative {
   status?: string;
 }
 
+/** A repository a source is held at, given by name: the live repository of that name is used, or one is made. */
+export interface NewHolding {
+  repositoryName: string;
+  note?: string | null;
+}
+
 /** A source made along with its first citation. A field left blank is left out. */
 export interface NewSource {
   title: string;
-  repositoryName?: string;
   notes?: string;
+  holdings?: NewHolding[];
 }
 
 /** The locator fields of a citation. A field left blank is left out. */
@@ -276,10 +289,11 @@ export interface CitationNameDetails {
   description: string | null;
 }
 
-/** The parts of a source that are edited by hand. */
-export interface SourceDetails {
+/** A source as the browser saves it whole: its title, its notes and every holding it keeps. */
+export interface SourceSave {
   title: string;
   notes: string | null;
+  holdings: NewHolding[];
 }
 
 /** A person a citation name is linked to: one already in the tree, or a new one. */

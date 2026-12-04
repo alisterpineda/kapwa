@@ -167,8 +167,23 @@
           </div>
           @if (form().source.mode === 'new') {
             <div class="grid gap-2">
-              <label hlmLabel for="citation-repository">Repository</label>
-              <input hlmInput id="citation-repository" type="text" [value]="form().source.repositoryName" (input)="setSourceText('repositoryName', $event)" />
+              <app-typeahead
+                kind="repository"
+                label="Repository"
+                placeholder="Search repositories by name"
+                extra="New repository"
+                [text]="form().source.repositoryName"
+                (typed)="typedRepository($event)"
+                (picked)="pickedRepository($event)"
+                (extraPicked)="newRepository($event)"
+              />
+              @if (shownProblems()['repository']; as text) {
+                <p class="text-destructive text-sm" role="alert">{{ text }}</p>
+              }
+            </div>
+            <div class="grid gap-2">
+              <label hlmLabel for="citation-holding-note">Repository note</label>
+              <input hlmInput id="citation-holding-note" type="text" [value]="form().source.holdingNote" (input)="setSourceText('holdingNote', $event)" />
             </div>
             <div class="grid gap-2">
               <label hlmLabel for="citation-source-notes">Source notes</label>

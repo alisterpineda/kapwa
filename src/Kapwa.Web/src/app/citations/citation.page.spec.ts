@@ -7,7 +7,7 @@ import { routes } from '../app.routes';
 import { emptyForm, emptyName } from './citation-form';
 import { CitationView } from '../core/models';
 import { dialogDrawn, findButton, noContent } from '../testing/dialog';
-import { pendingRequest } from '../testing/http';
+import { answerRepositorySearch, pendingRequest } from '../testing/http';
 
 let http: HttpTestingController;
 let root: HTMLElement;
@@ -102,25 +102,81 @@ describe('CitationPage', () => {
     await opened('c9');
   });
 
-  it('a new source sends its title, repository and notes', async () => {
-    type('input[role="combobox"]', 'Libro de bautismos');
+  async function chooseNewSource(title: string): Promise<void> {
+    type('input[role="combobox"]', title);
     root.querySelector<HTMLElement>('[role="option"]')!.click();
     harness.detectChanges();
     press('More details');
-    type('#citation-repository', 'Diocese of Tagbilaran');
+  }
+
+  function repositoryBox(): HTMLInputElement {
+    return root.querySelectorAll<HTMLInputElement>('input[role="combobox"]')[1];
+  }
+
+  function typeRepository(text: string): void {
+    const box = repositoryBox();
+    box.value = text;
+    box.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+  }
+
+  it('a new source sends its title and notes', async () => {
+    await chooseNewSource('Libro de bautismos');
     type('#citation-source-notes', 'Damaged cover');
+    typeLocators();
+    press('Save citation');
+    const post = http.expectOne('/api/citations');
+    expect(post.request.body.source).toEqual({ title: 'Libro de bautismos', notes: 'Damaged cover' });
+    expect('sourceId' in post.request.body).toBe(false);
+    post.flush({ citationId: 'c9', sourceId: 's2' });
+    http.expectNone('/api/citations/c9/media');
+    await opened('c9');
+  });
+
+  it('a new source sends the repository picked and its note as one holding', async () => {
+    await chooseNewSource('Libro de bautismos');
+    typeRepository('Family');
+    await answerRepositorySearch(http, 'Family', ['FamilySearch']);
+    harness.detectChanges();
+    root.querySelectorAll<HTMLElement>('[role="option"]')[0].click();
+    harness.detectChanges();
+    type('#citation-holding-note', 'film 1');
     typeLocators();
     press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.body.source).toEqual({
       title: 'Libro de bautismos',
-      repositoryName: 'Diocese of Tagbilaran',
-      notes: 'Damaged cover',
+      holdings: [{ repositoryName: 'FamilySearch', note: 'film 1' }],
     });
-    expect('sourceId' in post.request.body).toBe(false);
     post.flush({ citationId: 'c9', sourceId: 's2' });
-    http.expectNone('/api/citations/c9/media');
     await opened('c9');
+  });
+
+  it('a new source sends a new repository by the name typed', async () => {
+    await chooseNewSource('Libro de bautismos');
+    typeRepository('Parish archive');
+    await answerRepositorySearch(http, 'Parish archive', []);
+    harness.detectChanges();
+    const options = root.querySelectorAll<HTMLElement>('[role="option"]');
+    expect(options[options.length - 1].textContent).toContain('New repository');
+    options[options.length - 1].click();
+    harness.detectChanges();
+    typeLocators();
+    press('Save citation');
+    const post = http.expectOne('/api/citations');
+    expect(post.request.body.source).toEqual({ title: 'Libro de bautismos', holdings: [{ repositoryName: 'Parish archive' }] });
+    post.flush({ citationId: 'c9', sourceId: 's2' });
+    await opened('c9');
+  });
+
+  it('a new source with a repository typed but not chosen says to choose one', async () => {
+    await chooseNewSource('Libro de bautismos');
+    typeRepository('Parish archive');
+    typeLocators();
+    press('Save citation');
+    http.match((r) => r.url === '/api/search');
+    http.expectNone('/api/citations');
+    expect(root.textContent).toContain('Choose a repository or add a new one.');
   });
 
   it('shows a dropped image before saving and refuses a text file', () => {
@@ -142,7 +198,7 @@ describe('CitationPage', () => {
     for (const id of ['#citation-book', '#citation-url', '#citation-access-date', '#citation-record-id', '#citation-notes']) {
       expect(root.querySelector(id)).not.toBeNull();
     }
-    expect(root.querySelector('#citation-repository')).toBeNull();
+    expect(root.querySelector('#citation-holding-note')).toBeNull();
   });
 
   it('does not save without a source or a way to find the citation', () => {
@@ -872,7 +928,7 @@ describe('CitationPage on an existing citation', () => {
     return {
       id: 'c1',
       version: 1,
-      source: { id: 's1', derivedFromSourceId: null, untrusted: { title: 'Libro de bautismos', repositoryName: null, notes: null } },
+      source: { id: 's1', holdings: [], untrusted: { title: 'Libro de bautismos', notes: null } },
       folioSide: null,
       accessDate: null,
       untrusted: { book: null, folio: '84', entryNumber: '461', film: '007768837', imageNumber: '113', url: null, notes: null },
@@ -951,6 +1007,40 @@ describe('CitationPage on an existing citation', () => {
   }
 
   const saveChanges = () => findButton(root, 'Save changes')!;
+
+  it('editing the source from a citation keeps its holdings', async () => {
+    const base = stored();
+    const parish = { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: 'original' } };
+    await open('', { ...base, source: { ...base.source, holdings: [parish] } });
+    findButton(root, 'Edit source')!.click();
+    await dialogDrawn('app-source-dialog');
+    const title = document.body.querySelector<HTMLInputElement>('#source-title')!;
+    title.value = 'Libro de bautismos 1917';
+    title.dispatchEvent(new Event('input'));
+    document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
+    const first = http.expectOne('/api/sources/s1');
+    expect(first.request.method).toBe('PUT');
+    expect(first.request.body.holdings).toEqual([{ repositoryName: 'Parish', note: 'original' }]);
+    first.flush(null, noContent);
+    const filmSearch = { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null } };
+    (await pendingRequest(http, '/api/citations/c1')).flush({
+      ...base,
+      source: { ...base.source, holdings: [parish, filmSearch], untrusted: { title: 'Libro de bautismos 1917', notes: null } },
+    });
+    await settle();
+
+    findButton(root, 'Edit source')!.click();
+    await vi.waitFor(() => expect(document.body.querySelectorAll('app-source-dialog').length).toBe(1));
+    await dialogDrawn('app-source-dialog');
+    document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
+    const second = http.expectOne('/api/sources/s1');
+    expect(second.request.body.holdings).toEqual([
+      { repositoryName: 'Parish', note: 'original' },
+      { repositoryName: 'FamilySearch', note: null },
+    ]);
+    second.flush(null, noContent);
+    await pendingRequest(http, '/api/citations/c1');
+  });
 
   it("links the source title under the heading to the source's page", async () => {
     await open();
@@ -1326,7 +1416,7 @@ describe('CitationPage draft', () => {
     return {
       id,
       version: 1,
-      source: { id: 's1', derivedFromSourceId: null, untrusted: { title: 'Libro de bautismos', repositoryName: null, notes: null } },
+      source: { id: 's1', holdings: [], untrusted: { title: 'Libro de bautismos', notes: null } },
       folioSide: null,
       accessDate: null,
       untrusted: { book: null, folio: '84', entryNumber: '461', film: '007768837', imageNumber: '113', url: null, notes: null },
@@ -1433,6 +1523,27 @@ describe('CitationPage draft', () => {
     expect(noticeShown()).toBe(true);
     press('Restore');
     expect(root.querySelector<HTMLInputElement>('#name-0')!.value).toBe('Typed on a');
+  });
+
+  it('a draft kept with a repository name opens with it chosen', async () => {
+    await go('/');
+    http.match(() => true);
+    const { repositoryChosen: _chosen, holdingNote: _note, ...source } = {
+      ...emptyForm().source,
+      mode: 'new' as const,
+      title: 'Libro de bautismos',
+      repositoryName: 'Old archive',
+    };
+    window.localStorage.setItem('kapwa.citationDraft.new', JSON.stringify({ savedAt: 1, form: { ...emptyForm(), source } }));
+    await go('/citations/new');
+    expect(noticeShown()).toBe(true);
+    press('Restore');
+    type('#citation-film', '1234');
+    type('#citation-image-number', '57');
+    type('#citation-entry-number', '112');
+    press('Save citation');
+    const post = http.expectOne('/api/citations');
+    expect(post.request.body.source).toEqual({ title: 'Libro de bautismos', holdings: [{ repositoryName: 'Old archive' }] });
   });
 
   it('does not offer a draft kept by a screen whose form had other parts', async () => {

@@ -9,3 +9,21 @@ export async function pendingRequest(http: HttpTestingController, url: string): 
   });
   return request;
 }
+
+/** Waits for the search for repositories named like `q` and answers it with one hit per name. The caller draws the result. */
+export async function answerRepositorySearch(http: HttpTestingController, q: string, names: string[]): Promise<void> {
+  const request = await vi.waitFor(() =>
+    http.expectOne((r) => r.url === '/api/search' && r.params.get('q') === q && r.params.get('kind') === 'repository'),
+  );
+  request.flush({
+    kind: 'repository',
+    truncated: false,
+    results: names.map((name, i) => ({
+      id: `r${i}`,
+      sex: null,
+      livingStatus: null,
+      parentPlaceId: null,
+      untrusted: { nameAsWritten: name, writtenAs: null, writtenInSourceTitle: null },
+    })),
+  });
+}

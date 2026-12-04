@@ -1,11 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
-import { findButton, typeInto } from '../testing/dialog';
-import { pendingRequest } from '../testing/http';
+import { dialogDrawn, findButton, typeInto } from '../testing/dialog';
+import { answerRepositorySearch, pendingRequest } from '../testing/http';
 
 describe('SourcesPage', () => {
   let http: HttpTestingController;
@@ -22,6 +22,10 @@ describe('SourcesPage', () => {
     await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
     await navigation;
     root = harness.routeNativeElement as HTMLElement;
+  });
+
+  afterEach(() => {
+    document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
   });
 
   const hit = (id: string, title: string) => ({
@@ -106,5 +110,48 @@ describe('SourcesPage', () => {
     harness.detectChanges();
     expect(sourceLinks().map((a) => a.textContent!.trim())).toEqual(['Maribojoc baptisms']);
     expect(root.textContent).toContain('More matches than shown. Narrow the search.');
+  });
+
+  it('creates a source with a holding and opens its page', async () => {
+    findButton(root, 'New source')!.click();
+    await dialogDrawn('app-source-dialog');
+    const dialog = document.body.querySelector('app-source-dialog')!;
+    expect(dialog.querySelector('h2')!.textContent!.trim()).toBe('New source');
+    expect(document.body.querySelector<HTMLInputElement>('#source-title')!.value).toBe('');
+    expect(dialog.querySelectorAll('input[role="combobox"]').length).toBe(0);
+    typeInto('#source-title', 'Maribojoc baptisms');
+    typeInto('#source-notes', 'Bound volume');
+    findButton(dialog, 'Add repository')!.click();
+    TestBed.tick();
+    const box = dialog.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    box.value = 'Parish archive';
+    box.dispatchEvent(new Event('input'));
+    TestBed.tick();
+    await answerRepositorySearch(http, 'Parish archive', []);
+    TestBed.tick();
+    const options = dialog.querySelectorAll<HTMLElement>('[role="option"]');
+    options[options.length - 1].click();
+    TestBed.tick();
+    dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    const post = http.expectOne('/api/sources');
+    expect(post.request.method).toBe('POST');
+    expect(post.request.body).toEqual({
+      title: 'Maribojoc baptisms',
+      notes: 'Bound volume',
+      holdings: [{ repositoryName: 'Parish archive', note: null }],
+    });
+    post.flush({ id: 's9' });
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/sources/s9'));
+    await vi.waitFor(() => http.expectOne('/api/sources/s9'));
+  });
+
+  it('a new source needs a title', async () => {
+    findButton(root, 'New source')!.click();
+    await dialogDrawn('app-source-dialog');
+    document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
+    http.expectNone('/api/sources');
+    TestBed.tick();
+    expect(document.body.querySelector('app-source-dialog')!.textContent).toContain('Enter a title.');
   });
 });

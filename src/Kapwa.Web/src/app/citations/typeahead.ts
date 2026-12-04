@@ -71,7 +71,7 @@ let nextId = 0;
   `,
 })
 export class Typeahead implements OnDestroy {
-  readonly kind = input.required<'person' | 'place' | 'source'>();
+  readonly kind = input.required<'person' | 'place' | 'source' | 'repository'>();
   readonly label = input.required<string>();
   readonly placeholder = input('');
   /** The text the box starts with. */

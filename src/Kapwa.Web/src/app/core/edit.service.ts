@@ -13,7 +13,7 @@ import {
   PersonChoiceRequest,
   PlaceDetails,
   SavedCitation,
-  SourceDetails,
+  SourceSave,
   UnsupportedChoice,
 } from './models';
 import { serverMessage } from './server-message';
@@ -63,7 +63,11 @@ export class EditService {
     });
   }
 
-  updateSource(sourceId: string, source: SourceDetails): Observable<void> {
+  createSource(source: SourceSave): Observable<{ id: string }> {
+    return this.http.post<{ id: string }>('/api/sources', source);
+  }
+
+  updateSource(sourceId: string, source: SourceSave): Observable<void> {
     return this.http.put<void>(`/api/sources/${sourceId}`, source);
   }
 

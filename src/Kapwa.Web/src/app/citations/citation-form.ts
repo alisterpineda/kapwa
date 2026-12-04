@@ -24,7 +24,12 @@ export interface SourceChoice {
   id: string | null;
   /** What the source box holds: the title of the chosen or new source, or the text searched for. */
   title: string;
+  /** The name in the repository box of a new source. */
   repositoryName: string;
+  /** Whether that name was picked from the stored repositories or offered as a new one, not only typed. */
+  repositoryChosen: boolean;
+  /** The note on the new source's holding. */
+  holdingNote: string;
   notes: string;
 }
 
@@ -348,7 +353,7 @@ export interface CitationForm {
 
 export function emptyForm(): CitationForm {
   return {
-    source: { mode: 'none', id: null, title: '', repositoryName: '', notes: '' },
+    source: { mode: 'none', id: null, title: '', repositoryName: '', repositoryChosen: false, holdingNote: '', notes: '' },
     locator: {
       book: '',
       folio: '',
@@ -393,6 +398,7 @@ export function nextCitationForm(saved: CitationForm, sourceId: string): Citatio
 export type Problems = Record<string, string>;
 
 export const noSourceMessage = 'Choose a source or add a new one.';
+export const noRepositoryMessage = 'Choose a repository or add a new one.';
 export const nameNeededMessage = 'Type the name, or clear this row.';
 export const nameUnansweredMessage = 'Answer whether this is the same person.';
 export const noWhoMessage = 'Choose who this fact is about.';
@@ -408,6 +414,9 @@ export function problems(form: CitationForm): Problems {
   const found: Problems = {};
   if (form.source.mode === 'none' || (form.source.mode === 'new' && textOrNull(form.source.title) === null)) {
     found['source'] = noSourceMessage;
+  }
+  if (form.source.mode === 'new' && textOrNull(form.source.repositoryName) !== null && !form.source.repositoryChosen) {
+    found['repository'] = noRepositoryMessage;
   }
   const l = form.locator;
   const hasRecordId = textOrNull(l.recordId) !== null;
@@ -628,9 +637,14 @@ function saveRelationships(form: CitationForm, refs: Map<number, string>, loaded
 }
 
 function newSource(source: SourceChoice): NewSource {
-  const repositoryName = textOrNull(source.repositoryName);
+  const repositoryName = source.repositoryChosen ? textOrNull(source.repositoryName) : null;
+  const note = textOrNull(source.holdingNote);
   const notes = textOrNull(source.notes);
-  return { title: source.title.trim(), ...(repositoryName ? { repositoryName } : {}), ...(notes ? { notes } : {}) };
+  return {
+    title: source.title.trim(),
+    ...(notes ? { notes } : {}),
+    ...(repositoryName ? { holdings: [{ repositoryName, ...(note ? { note } : {}) }] } : {}),
+  };
 }
 
 function citationFields(locator: LocatorForm, stored: boolean): NewCitationFields {
@@ -862,7 +876,9 @@ export function formFromCitation(view: CitationView): CitationForm {
       mode: 'existing',
       id: view.source.id,
       title: view.source.untrusted.title,
-      repositoryName: view.source.untrusted.repositoryName ?? '',
+      repositoryName: '',
+      repositoryChosen: false,
+      holdingNote: '',
       notes: view.source.untrusted.notes ?? '',
     },
     locator: {

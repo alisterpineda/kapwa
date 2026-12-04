@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, afterNextRender, inject, viewChild } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
@@ -7,26 +7,34 @@ import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { EditService } from '../core/edit.service';
-import { SourceDetails } from '../core/models';
 import { SaveState, textOrNull } from '../edit/save-state';
+import { HoldingRows } from '../sources/holding-rows';
 
-export interface SourceContext extends SourceDetails {
-  sourceId: string;
+export interface SourceContext {
+  /** Absent for a source that does not exist yet. */
+  sourceId?: string;
+  title: string;
+  notes: string | null;
+  holdings: { repositoryName: string; note: string }[];
 }
 
-/** Edits a source's title and notes. Closes with `true` once the server has saved them. */
+/** Edits a source's title, notes and holdings, or makes a new one. Closes with the source's ID once the server has saved it. */
 @Component({
   selector: 'app-source-dialog',
-  imports: [ReactiveFormsModule, HlmAlert, HlmButton, HlmInput, HlmLabel, HlmDialogImports],
+  imports: [ReactiveFormsModule, HoldingRows, HlmAlert, HlmButton, HlmInput, HlmLabel, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
-      <h2 hlmDialogTitle>Edit source</h2>
+      <h2 hlmDialogTitle>{{ context.sourceId === undefined ? 'New source' : 'Edit source' }}</h2>
     </hlm-dialog-header>
     <form class="grid gap-6" novalidate [formGroup]="form" (submit)="save($event)">
       <div class="grid gap-2">
         <label hlmLabel for="source-title">Title</label>
         <input hlmInput id="source-title" type="text" formControlName="title" />
+      </div>
+      <div class="grid gap-2">
+        <span hlmLabel>Held at</span>
+        <app-holding-rows />
       </div>
       <div class="grid gap-2">
         <label hlmLabel for="source-notes">Notes</label>
@@ -44,8 +52,9 @@ export interface SourceContext extends SourceDetails {
 })
 export class SourceDialog {
   private readonly edits = inject(EditService);
-  protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
-  private readonly context = injectBrnDialogContext<SourceContext>();
+  protected readonly ref = inject<BrnDialogRef<string>>(BrnDialogRef);
+  protected readonly context = injectBrnDialogContext<SourceContext>();
+  private readonly rows = viewChild.required(HoldingRows);
 
   protected readonly form = new FormGroup({
     title: new FormControl(this.context.title, { nonNullable: true }),
@@ -56,6 +65,10 @@ export class SourceDialog {
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
 
+  constructor() {
+    afterNextRender(() => this.rows().set(this.context.holdings));
+  }
+
   protected save(event: Event): void {
     event.preventDefault();
     const { title, notes } = this.form.getRawValue();
@@ -64,6 +77,17 @@ export class SourceDialog {
       this.message.set('Enter a title.');
       return;
     }
-    this.write.run(this.edits.updateSource(this.context.sourceId, { title: text, notes: textOrNull(notes) }), () => this.ref.close(true));
+    const problem = this.rows().problem();
+    if (problem !== null) {
+      this.message.set(problem);
+      return;
+    }
+    const source = { title: text, notes: textOrNull(notes), holdings: this.rows().value() };
+    const id = this.context.sourceId;
+    if (id === undefined) {
+      this.write.run(this.edits.createSource(source), ({ id: created }) => this.ref.close(created));
+    } else {
+      this.write.run(this.edits.updateSource(id, source), () => this.ref.close(id));
+    }
   }
 }

@@ -26,14 +26,26 @@ import { openEditDialog } from '../edit/open-dialog';
         @if (ready(); as source) {
           <header class="mb-4 space-y-1">
             <h1 class="text-2xl font-semibold">{{ source.untrusted.title }}</h1>
-            @if (source.untrusted.repositoryName; as repository) {
-              <p class="repository text-muted-foreground">{{ repository }}</p>
-            }
             @if (source.untrusted.notes; as notes) {
               <p class="notes whitespace-pre-line">{{ notes }}</p>
             }
             <p><button hlmBtn type="button" variant="outline" size="sm" (click)="edit(source)">Edit</button></p>
           </header>
+          @if (source.holdings.length > 0) {
+            <section class="holdings mb-4">
+              <h2 class="font-semibold">Held at</h2>
+              <ul>
+                @for (holding of source.holdings; track holding.id) {
+                  <li>
+                    <a class="hover:underline" [routerLink]="['/repositories', holding.repositoryId]">{{ holding.untrusted.repositoryName }}</a>
+                    @if (holding.untrusted.note; as note) {
+                      <span class="note ml-2 text-muted-foreground">{{ note }}</span>
+                    }
+                  </li>
+                }
+              </ul>
+            </section>
+          }
           <p class="mb-2">{{ source.citations.length === 1 ? '1 citation' : source.citations.length + ' citations' }}</p>
           @if (source.citations.length === 0) {
             <p class="text-muted-foreground">No citations.</p>
@@ -69,10 +81,15 @@ export class SourcePage {
   }
 
   protected edit(source: SourcePageView): void {
-    openEditDialog(
+    openEditDialog<string>(
       this.dialogs,
       SourceDialog,
-      { sourceId: source.id, title: source.untrusted.title, notes: source.untrusted.notes },
+      {
+        sourceId: source.id,
+        title: source.untrusted.title,
+        notes: source.untrusted.notes,
+        holdings: source.holdings.map((h) => ({ repositoryName: h.untrusted.repositoryName, note: h.untrusted.note ?? '' })),
+      },
       () => this.saved.next(),
     );
   }

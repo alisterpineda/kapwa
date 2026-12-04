@@ -22,7 +22,7 @@ export interface CitationLinkContext {
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
-      <h2 hlmDialogTitle>Edit citation</h2>
+      <h2 hlmDialogTitle>Edit citation link</h2>
     </hlm-dialog-header>
     <form class="grid gap-6" novalidate [formGroup]="form" (submit)="save($event)">
       <div class="grid gap-2">

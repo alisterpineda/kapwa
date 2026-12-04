@@ -89,4 +89,30 @@ public class McpToolsTests(PostgresFixture postgres)
             Assert.True(properties.TryGetProperty(property, out _), property);
         }
     }
+
+    [Fact]
+    public async Task No_tool_description_or_schema_says_entry_but_for_the_entry_number()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
+
+        List<string> found = [];
+        foreach (McpClientTool tool in tools)
+        {
+            string text = (tool.Description + " " + tool.ProtocolTool.InputSchema.GetRawText())
+                .Replace("entryNumber", "", StringComparison.OrdinalIgnoreCase)
+                .Replace("entry number", "", StringComparison.OrdinalIgnoreCase);
+            if (System.Text.RegularExpressions.Regex.IsMatch(text, "entr(y|ies)", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            {
+                found.Add(tool.Name);
+            }
+        }
+
+        Assert.True(found.Count == 0, string.Join(", ", found));
+    }
 }

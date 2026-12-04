@@ -2,10 +2,10 @@ import { Component, input, output } from '@angular/core';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { UnsupportedChoice } from '../core/models';
 
-/** What the user chose to do with the facts or relationships that only this entry supports, or that the line stays after all. */
+/** What the user chose to do with the facts or relationships that only this citation supports, or that the line stays after all. */
 export type RemovalAnswer = UnsupportedChoice | 'cancel';
 
-/** The question a removed line asks when this entry is the only evidence for what it cites. */
+/** The question a removed line asks when this citation is the only evidence for what it cites. */
 @Component({
   selector: 'app-removal-prompt',
   imports: [HlmButton],
@@ -21,7 +21,7 @@ export type RemovalAnswer = UnsupportedChoice | 'cancel';
   `,
 })
 export class RemovalPrompt {
-  /** The sentence that says what this entry is the only evidence for. */
+  /** The sentence that says what this citation is the only evidence for. */
   readonly text = input.required<string>();
   readonly answered = output<RemovalAnswer>();
 }

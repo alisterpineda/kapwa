@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-// What a load of an entry has found out about rows changed in the browser, and the rows it left alone because of it.
+// What a load of a citation has found out about rows changed in the browser, and the rows it left alone because of it.
 // A row is edited by hand when its latest audit row came from the web client, and made by hand when its first did.
 internal sealed class HandEdits(KapwaDbContext db)
 {

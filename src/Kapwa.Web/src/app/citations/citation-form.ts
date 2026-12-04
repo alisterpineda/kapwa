@@ -17,7 +17,7 @@ import { textOrNull } from '../edit/save-state';
 
 const externalIdSystem = 'familysearch';
 
-/** Which source the entry is under: none yet, one found in the tree, or a new one described on the form. */
+/** Which source the citation is under: none yet, one found in the tree, or a new one described on the form. */
 export interface SourceChoice {
   mode: 'none' | 'existing' | 'new';
   /** The ID of the chosen source, when `mode` is `existing`. */
@@ -56,7 +56,7 @@ export function emptyMatch(): NameMatch {
   return { count: 0, personId: null, personName: '' };
 }
 
-/** A name written in the entry, as typed. */
+/** A name written in the citation, as typed. */
 export interface NameRow {
   /** Tells the row apart from the others while rows come and go. */
   key: number;
@@ -75,7 +75,7 @@ export interface NameRow {
   match: NameMatch | null;
   /** The name for which the user answered that it is not the person found. */
   declined: string | null;
-  /** Whether the user removed a stored row, which goes when the entry is saved. */
+  /** Whether the user removed a stored row, which goes when the citation is saved. */
   removed: boolean;
 }
 
@@ -103,11 +103,11 @@ export function withTrailingEmptyName(rows: NameRow[]): NameRow[] {
 
 /**
  * What the user did to a stored line: nothing, removed it and is being asked what becomes of the fact or relationships
- * only this entry supports, or removed it and chose to keep those uncited or to remove them too.
+ * only this citation supports, or removed it and chose to keep those uncited or to remove them too.
  */
 export type Removal = null | 'asking' | UnsupportedChoice;
 
-/** A fact the entry states, as typed. */
+/** A fact the citation states, as typed. */
 export interface FactLine {
   /** Tells the line apart from the others while lines come and go. */
   key: number;
@@ -132,7 +132,7 @@ export interface FactLine {
   personNames: string[];
   /** The ID of the fact the stored line cites, or null for a line written in this form. */
   targetId: string | null;
-  /** How many entries cite the fact the stored line cites, this one included. */
+  /** How many citations cite the fact the stored line cites, this one included. */
   citedByCount: number;
   /** Whether the user removed a stored line, and what becomes of the fact it cites. */
   removal: Removal;
@@ -161,7 +161,7 @@ export function emptyFact(key: number, type: string): FactLine {
   };
 }
 
-/** Whether the line is one the entry stores, as opposed to one written in this form. */
+/** Whether the line is one the citation stores, as opposed to one written in this form. */
 export function isStored(line: FactLine): boolean {
   return line.citationLinkId !== null;
 }
@@ -203,7 +203,7 @@ function peopleOf(line: FactLine, rows: NameRow[]): number[] {
   return line.people.filter((key) => open.has(key));
 }
 
-/** A line naming a child and the parents the entry states. */
+/** A line naming a child and the parents the citation states. */
 export interface FamilyLine {
   /** Tells the line apart from the others while lines come and go. */
   key: number;
@@ -271,7 +271,7 @@ export interface StoredPerson {
   name: string;
 }
 
-/** A relationship the stored entry cites, one per citation link. */
+/** A relationship the stored citation states, one per citation link. */
 export interface StoredRelationship {
   citationLinkId: string;
   relationshipId: string;
@@ -284,7 +284,7 @@ export interface StoredRelationship {
   relationshipType: string;
   status: string | null;
   quote: string;
-  /** How many entries cite the relationship, this one included. */
+  /** How many citations cite the relationship, this one included. */
   citedByCount: number;
   removal: Removal;
 }
@@ -334,7 +334,7 @@ export function storedCoupleLines(relationships: readonly StoredRelationship[]):
   return relationships.filter((r) => r.kind === 'couple');
 }
 
-/** Everything the entry screen holds, as one plain object that is replaced on each change. */
+/** Everything the citation screen holds, as one plain object that is replaced on each change. */
 export interface CitationForm {
   source: SourceChoice;
   locator: LocatorForm;
@@ -342,7 +342,7 @@ export interface CitationForm {
   facts: FactLine[];
   families: FamilyLine[];
   couples: CoupleLine[];
-  /** The relationships the stored entry cites. */
+  /** The relationships the stored citation states. */
   storedRelationships: StoredRelationship[];
 }
 
@@ -376,7 +376,7 @@ export function nextEntryNumber(entryNumber: string): string {
 }
 
 /**
- * The form for the entry after one just saved: the same source (chosen by the ID the save returned, so a source the
+ * The form for the citation after one just saved: the same source (chosen by the ID the save returned, so a source the
  * save made is now an existing one), book, film, folio, side and image number, the next entry number, and nothing else.
  */
 export function nextCitationForm(saved: CitationForm, sourceId: string): CitationForm {
@@ -682,7 +682,7 @@ function storedCites(form: CitationForm): StoredCite[] {
   return cites;
 }
 
-/** Whether this entry's only citation of what the link cites is the one the user is removing, so the fact or relationship loses all its evidence. */
+/** Whether this citation's only citation of what the link cites is the one the user is removing, so the fact or relationship loses all its evidence. */
 function onlyEvidence(form: CitationForm, linkId: string): boolean {
   const cites = storedCites(form);
   const cite = cites.find((c) => c.linkId === linkId);
@@ -731,7 +731,7 @@ function removalsOf(form: CitationForm): CitationSaveRemovals | null {
   const taken = new Set<string>();
   for (const cite of removed) {
     const target = `${cite.kind}:${cite.targetId}`;
-    // The fact or relationship goes too only when every line of this entry that cites it is removed.
+    // The fact or relationship goes too only when every line of this citation that cites it is removed.
     const goes = cite.removal === 'remove' && storedCites(form).filter((c) => c.kind === cite.kind && c.targetId === cite.targetId).every((c) => c.removal !== null);
     if (goes && !taken.has(target)) {
       taken.add(target);
@@ -750,7 +750,7 @@ function removalsOf(form: CitationForm): CitationSaveRemovals | null {
 }
 
 /**
- * The request that saves the entry: a new one when `loaded` is null, else the changes to the stored entry that `loaded`
+ * The request that saves the citation: a new one when `loaded` is null, else the changes to the stored citation that `loaded`
  * is the form of. Call it only when `problems` finds none.
  */
 export function toSaveRequest(form: CitationForm, loaded: CitationForm | null = null): CitationSaveRequest {
@@ -832,7 +832,7 @@ export function withStoredRelationshipsFrom(form: CitationForm, view: CitationVi
   };
 }
 
-/** The form that shows a stored entry as it was read. */
+/** The form that shows a stored citation as it was read. */
 export function formFromCitation(view: CitationView): CitationForm {
   const blank = emptyForm();
   const recordId = view.externalIds.find((id) => id.system === externalIdSystem)?.untrusted.value ?? '';
@@ -883,11 +883,11 @@ export function formFromCitation(view: CitationView): CitationForm {
   };
 }
 
-/** What deleting a stored entry takes with it, counted from the entry as it was stored. */
+/** What deleting a stored citation takes with it, counted from the citation as it was stored. */
 export interface DeletionCounts {
   names: number;
-  citations: number;
-  /** The facts and relationships no other entry cites, each counted once however many times this entry cites it. */
+  citationLinks: number;
+  /** The facts and relationships no other citation states, each counted once however many times this citation states it. */
   onlyHere: number;
 }
 
@@ -896,7 +896,7 @@ export function deletionCounts(stored: CitationForm): DeletionCounts {
   const only = new Set(storedCites(stored).filter((cite) => cite.count === 1).map((cite) => `${cite.kind}:${cite.targetId}`));
   return {
     names: stored.names.filter((row) => row.id !== null).length,
-    citations: stored.facts.filter(isStored).length + stored.storedRelationships.length,
+    citationLinks: stored.facts.filter(isStored).length + stored.storedRelationships.length,
     onlyHere: only.size,
   };
 }

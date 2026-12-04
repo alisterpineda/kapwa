@@ -9,7 +9,7 @@ import { PersonPage } from './persons/person.page';
 import { PlacePage } from './places/place.page';
 import { SourcePage } from './sources/source.page';
 
-// The entry screen and the list pages, which carry the table, load when first opened.
+// The citation screen and the list pages, which carry the table, load when first opened.
 const citationPage = () => import('./citations/citation.page').then((m) => m.CitationPage);
 
 export const routes: Routes = [
@@ -43,13 +43,13 @@ export const routes: Routes = [
     path: 'citations',
     loadComponent: () => import('./citations/citations.page').then((m) => m.CitationsPage),
     canActivate: [sessionGuard],
-    data: { trail: { page: 'Entries' } satisfies Trail },
+    data: { trail: { page: 'Citations' } satisfies Trail },
   },
   {
     path: 'citations/new',
     loadComponent: citationPage,
     canActivate: [sessionGuard],
-    data: { trail: { page: 'New entry' } satisfies Trail },
+    data: { trail: { page: 'New citation' } satisfies Trail },
   },
   {
     path: 'citations/:citationId',

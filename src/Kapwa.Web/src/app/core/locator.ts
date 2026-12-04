@@ -1,6 +1,6 @@
 import { CitationListItem } from './models';
 
-/** Where an entry is in its source. */
+/** Where a citation is in its source. */
 export interface Locator {
   book: string | null;
   folio: string | null;
@@ -23,7 +23,7 @@ export function locatorParts(locator: Locator): { label: string; value: string }
   return rows.filter((row): row is [string, string] => !!row[1]).map(([label, value]) => ({ label, value }));
 }
 
-/** Where an entry is in its source, on one line: "folio 88 (recto) · entry 45 · image 212". */
+/** Where a citation is in its source, on one line: "folio 88 (recto) · entry 45 · image 212". */
 export function citationLocator(citation: CitationListItem): string {
   return locatorParts({ ...citation.untrusted, folioSide: citation.folioSide })
     .map((part) => `${part.label.toLowerCase()} ${part.value}`)

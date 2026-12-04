@@ -2,7 +2,7 @@ using Kapwa.Core.Model;
 
 namespace Kapwa.Core.Services;
 
-// The order a register holds its entries in: by book, folio, folio side and entry number, then oldest first.
+// The order a register holds its citations in: by book, folio, folio side and entry number, then oldest first.
 public static class RegisterOrder
 {
     public static int Compare(Citation a, Citation b)

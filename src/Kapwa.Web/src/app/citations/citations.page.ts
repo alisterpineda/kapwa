@@ -8,21 +8,21 @@ import { CitationListItem, CitationListResult } from '../core/models';
 import { RecentOrSearch } from '../core/recent-or-search';
 import { RecordList } from '../core/record-list';
 
-/** How many entries the page lists, before a search and after one. */
+/** How many citations the page lists, before a search and after one. */
 export const citationsListed = 50;
 
-/** Lists the entries added last, searches entries by source title or name, and leads to the page that creates one. */
+/** Lists the citations added last, searches citations by source title or name, and leads to the page that creates one. */
 @Component({
   imports: [RouterLink, HlmButton, RecordList],
   template: `
     <header class="mb-4 flex items-center justify-between gap-2">
-      <h1 class="text-2xl font-semibold">Entries</h1>
-      <a hlmBtn routerLink="/citations/new">New entry</a>
+      <h1 class="text-2xl font-semibold">Citations</h1>
+      <a hlmBtn routerLink="/citations/new">New citation</a>
     </header>
     <app-record-list
-      noun="entries"
-      moreFound="entries"
-      searchLabel="Search entries by source title or name"
+      noun="citations"
+      moreFound="citations"
+      searchLabel="Search citations by source title or name"
       [list]="list"
       [columns]="columns"
       [rowId]="rowId"

@@ -415,7 +415,7 @@ public partial class BatchExecutor
     }
 
     private static BatchRejectedException CitationNameAlreadyLinked() =>
-        new("already_linked", "The entry name is already linked to a person.");
+        new("already_linked", "The citation name is already linked to a person.");
 
     private static BatchRejectedException CitationExists() =>
         new("citation_exists", "The source already has a citation with this film, image number and entry number.");

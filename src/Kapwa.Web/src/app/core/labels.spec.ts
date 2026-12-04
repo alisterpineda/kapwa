@@ -22,7 +22,7 @@ describe('labels', () => {
     expect(kinWord('spouse', 'female')).toBe('Wife');
   });
 
-  it('words each relationship type for the entry screen', () => {
+  it('words each relationship type for the citation screen', () => {
     expect(['birth', 'adopted', 'foster', 'step', 'guardian', 'unknown'].map(relationshipTypeLabel)).toEqual([
       'By birth',
       'Adopted',

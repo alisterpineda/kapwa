@@ -8,7 +8,7 @@ export interface CitationDraft {
   savedAt: number;
 }
 
-/** The place a draft is kept: one for a new entry, and one for each stored entry. */
+/** The place a draft is kept: one for a new citation, and one for each stored citation. */
 export function draftKey(citationId: string | null): string {
   return `${keyPrefix}${citationId ?? 'new'}`;
 }

@@ -43,11 +43,20 @@ public static partial class RemovedModelTests
         List<string> found =
         [
             .. files.Where(f => HasAny(Path.GetFileName(f), OldNames)).Select(f => $"{Path.GetRelativePath(root, f)}: the file name"),
-            .. OffendingLines(root, files, line => HasAny(line, OldNames)),
+            .. OffendingLines(root, files, line => HasAny(line, OldNames) || (EntryWord().IsMatch(line) && !IsAllowedServerEntry(line))),
         ];
 
         Assert.True(found.Count == 0, string.Join(Environment.NewLine, found));
     }
+
+    // What may still say entry in the server source: the entry number, the audit entries and Entity Framework's own names.
+    private static readonly string[] AllowedServerEntry =
+    [
+        "entrynumber", "entry number", "auditentr", "audit entr", "changetracker.entries", "removeemptyentries",
+    ];
+
+    private static bool IsAllowedServerEntry(string line) =>
+        AllowedServerEntry.Any(s => line.Contains(s, StringComparison.OrdinalIgnoreCase));
 
     private static readonly string[] OldWebNames =
     [
@@ -66,11 +75,27 @@ public static partial class RemovedModelTests
         List<string> found =
         [
             .. files.Select(f => Path.GetRelativePath(root, f)).Where(f => HasAny(f, names)).Select(f => $"{f}: the file path"),
-            .. OffendingLines(root, files, line => HasAny(line, names), line => line.Contains("kapwa.entryDraft.", StringComparison.Ordinal)),
+            .. OffendingLines(root, files, line => HasAny(line, names) || (EntryWord().IsMatch(line) && !IsAllowedWebEntry(line)), line => line.Contains("kapwa.entryDraft.", StringComparison.Ordinal)),
         ];
 
         Assert.True(found.Count == 0, string.Join(Environment.NewLine, found));
     }
+
+    // What may still say entry in the web source: the entry number (its label, its JSON name and the locator text), the
+    // JavaScript object helpers, and the key an old browser draft was kept under.
+    private static readonly string[] AllowedWebEntry =
+    [
+        "entrynumber", "entry number", "entry-number", "'entry'", "object.entries", "fromentries", "kapwa.entrydraft.",
+    ];
+
+    private static bool IsAllowedWebEntry(string line) =>
+        AllowedWebEntry.Any(s => line.Contains(s, StringComparison.OrdinalIgnoreCase)) || EntryBeforeDigit().IsMatch(line);
+
+    [GeneratedRegex(@"entr(y|ies)", RegexOptions.IgnoreCase)]
+    private static partial Regex EntryWord();
+
+    [GeneratedRegex(@"entr(y|ies) \d", RegexOptions.IgnoreCase)]
+    private static partial Regex EntryBeforeDigit();
 
     private static bool HasAny(string text, string[] names) => names.Any(s => text.Contains(s, StringComparison.Ordinal));
 

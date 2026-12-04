@@ -177,7 +177,7 @@ describe('PersonPage', () => {
   const hrefs = (el: Element) =>
     Array.from(el.querySelectorAll('a')).map((a) => a.getAttribute('href'));
 
-  it('shows each fact and relationship with the entries it cites and their quoted words', async () => {
+  it('shows each fact and relationship with the citations it cites and their quoted words', async () => {
     const el = await open(person());
     const fact = el.querySelector('#fact-f1')!;
     expect(hrefs(fact)).toContain('/citations/cit1#link-l1');
@@ -257,7 +257,7 @@ describe('PersonPage', () => {
     expect(el.textContent).toContain('person_name n1');
   });
 
-  it('lists the entries that name the person', async () => {
+  it('lists the citations that name the person', async () => {
     const el = await open(person());
     const named = el.querySelector('.named-in')!;
     expect(named.textContent).toContain('Juan Krus');
@@ -268,7 +268,7 @@ describe('PersonPage', () => {
     expect(hrefs(named)).toEqual(['/citations/cit1', '/citations/cit3']);
   });
 
-  it('gives an entry whose name was not transcribed a link that can be read', async () => {
+  it('gives a citation whose name was not transcribed a link that can be read', async () => {
     const citation = {
       citationNameId: 'en9',
       citationId: 'cit9',
@@ -279,7 +279,7 @@ describe('PersonPage', () => {
     expect(el.querySelector('.named-in a')!.textContent).toBe('name not transcribed');
   });
 
-  it('says none yet when no entry names the person', async () => {
+  it('says none yet when no citation names the person', async () => {
     const el = await open(person({ namedIn: [] }));
     expect(el.querySelector('.named-in')).toBeNull();
     expect(el.textContent).toContain('none yet');
@@ -465,7 +465,7 @@ describe('PersonPage', () => {
     expect(text(folded)).not.toContain('1920');
   });
 
-  it('folds a repeated state into one line with a date per entry', async () => {
+  it('folds a repeated state into one line with a date per citation', async () => {
     showRecordIds();
     const facts = [
       fact('f5', 'occupation', 'state', {
@@ -513,7 +513,7 @@ describe('PersonPage', () => {
     expect(text(fiscal)).toContain('Occupation: Fiscal, as of 1914');
   });
 
-  it('links the date of a state that stands alone to its entry and never folds an undated state', async () => {
+  it('links the date of a state that stands alone to its citation and never folds an undated state', async () => {
     const facts = [
       fact('a1', 'residence', 'state', {
         placeAsWritten: 'Maribojoc',
@@ -776,10 +776,13 @@ describe('PersonPage', () => {
       expect(http.expectOne('/api/facts/f1').request.body.value).toBe('widowed');
     });
 
-    it('removes one citation from a fact that has two', async () => {
+    it('removes one citation link from a fact that has two', async () => {
       const el = await open(person());
-      menuItem(el.querySelector('[data-link="l2"]')!, 'Remove citation')!.click();
+      menuItem(el.querySelector('[data-link="l2"]')!, 'Remove citation link')!.click();
       await settle(el);
+      const prompt = document.body.querySelector('app-confirm-dialog')!.textContent ?? '';
+      expect(prompt).toContain('Remove citation link');
+      expect(prompt).toContain('The citation stays.');
       http.expectNone('/api/citation-links/l2');
       buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Remove').click();
       const del = await pendingRequest(http, '/api/citation-links/l2');
@@ -792,6 +795,7 @@ describe('PersonPage', () => {
       const el = await open(person());
       menuItem(el.querySelector('[data-link="l1"]')!, 'Edit quote')!.click();
       await settle(el);
+      expect(document.body.querySelector('app-citation-link-dialog')!.textContent).toContain('Edit citation link');
       expect(document.body.querySelector<HTMLInputElement>('#citation-link-quote')!.value).toBe('bautizado ayer');
       type('#citation-link-note', '');
       saveIn('app-citation-link-dialog').click();

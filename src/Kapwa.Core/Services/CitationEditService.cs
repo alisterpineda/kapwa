@@ -20,7 +20,7 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
     private const string RelationshipRef = "relationship";
     private const string LinkRef = "citationLink";
 
-    // Adds the operations that make an entry's citation under the ref CitationRef, with its record ID when it has one: under the
+    // Adds the operations that make the citation under the ref CitationRef, with its record ID when it has one: under the
     // existing source, or under a new one, whose repository is the stored one of that name or a new one.
     internal static async Task<RecordRef> AddCitationOperationsAsync(
         KapwaDbContext db, Guid? sourceId, NewSource? newSource, NewCitation citation, List<BatchOperation> operations, CancellationToken ct)
@@ -69,7 +69,7 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
         return reference;
     }
 
-    // The entry and the source a batch holding the operations of AddCitationOperationsAsync made or used.
+    // The citation and the source a batch holding the operations of AddCitationOperationsAsync made or used.
     internal static async Task<(Guid CitationId, Guid SourceId)> CreatedCitationAsync(KapwaDbContext db, BatchResult batch, CancellationToken ct)
     {
         Guid citationId = batch.Results.First(r => r.Ref == CitationRef).RecordId;
@@ -212,7 +212,7 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
     {
         if (!await db.Citations.AnyAsync(c => c.Id == citationId, ct))
         {
-            throw new BatchRejectedException("record_not_found", "The entry does not exist.");
+            throw new BatchRejectedException("record_not_found", "The citation does not exist.");
         }
     }
 

@@ -7,7 +7,7 @@ namespace Kapwa.Core.Reads;
 // What more than one read service needs to build its views the same way.
 internal static class ReadQueries
 {
-    // Each person's first name as written, by the names' order; a person with no name has no entry.
+    // Each person's first name as written, by the names' order; a person with no name has no item.
     public static async Task<Dictionary<Guid, string?>> FirstNamesAsync(KapwaDbContext db, Guid[] personIds, CancellationToken ct)
     {
         List<PersonName> names = await db.PersonNames.AsNoTracking()
@@ -17,7 +17,7 @@ internal static class ReadQueries
         return names.GroupBy(n => n.PersonId).ToDictionary(g => g.Key, g => (string?)g.First().NameAsWritten);
     }
 
-    // Each readable person's sex; a person who is not readable has no entry.
+    // Each readable person's sex; a person who is not readable has no item.
     public static async Task<Dictionary<Guid, string>> SexesAsync(KapwaDbContext db, Guid[] personIds, CancellationToken ct) =>
         await db.Persons.AsNoTracking()
             .Where(p => personIds.Contains(p.Id))

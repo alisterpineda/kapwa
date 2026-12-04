@@ -6,7 +6,7 @@ import { MediaView } from '../core/models';
 const accepted = ['image/jpeg', 'image/png', 'image/webp'];
 
 /**
- * The image side of the entry screen: a drop area with a file picker while no image is held, and a preview of the
+ * The image side of the citation screen: a drop area with a file picker while no image is held, and a preview of the
  * held image after. An image can be chosen, dropped on the panel or pasted from the clipboard. It sends nothing; the
  * page around it uploads what `chosen` reports.
  */
@@ -45,9 +45,9 @@ const accepted = ['image/jpeg', 'image/png', 'image/webp'];
   `,
 })
 export class ImagePanel implements OnDestroy {
-  /** The images a stored entry already has. */
+  /** The images a stored citation already has. */
   readonly media = input<MediaView[]>([]);
-  /** Whether a chosen image is held and previewed, as on a new entry; else it is only reported, as the page sends it at once. */
+  /** Whether a chosen image is held and previewed, as on a new citation; else it is only reported, as the page sends it at once. */
   readonly holds = input(true);
   /** Whether the page is sending an image, so no other is taken meanwhile. */
   readonly busy = input(false);

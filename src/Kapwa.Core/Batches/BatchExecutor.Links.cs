@@ -39,7 +39,7 @@ public partial class BatchExecutor
 
     private delegate Task<Applied> Deleter(BatchExecutor executor, RecordRef record, BatchState state, CancellationToken ct);
 
-    // How each record type that can be deleted is deleted. A type with no entry here cannot be.
+    // How each record type that can be deleted is deleted. A type with no item here cannot be.
     private static readonly Dictionary<string, Deleter> Deleters = new()
     {
         [PersonRecordType] = (e, r, s, ct) => e.DeleteAsync<Person>(r, s, PersonRecordType, PersonValues, e.PersonInUseAsync, ct),
@@ -123,7 +123,7 @@ public partial class BatchExecutor
                     CitationName citationName = await LoadAsync<CitationName>(unlink.CitationName, state, ct);
                     if (citationName.PersonId is null)
                     {
-                        throw new BatchRejectedException("not_linked", "The entry name is not linked to a person.");
+                        throw new BatchRejectedException("not_linked", "The citation name is not linked to a person.");
                     }
 
                     object before = CitationNameValues(citationName);
@@ -186,7 +186,7 @@ public partial class BatchExecutor
     private Task<bool> RelationshipInUseAsync(Relationship relationship) =>
         db.CitationLinks.AnyAsync(l => l.RelationshipId == relationship.Id);
 
-    // The live rows that hang off a citation, by record type. A citation is in use while any is left, so deleting an entry deletes each of them first.
+    // The live rows that hang off a citation, by record type. A citation is in use while any is left, so deleting a citation deletes each of them first.
     internal static readonly IReadOnlyList<(string RecordType, Func<KapwaDbContext, Guid, IQueryable<Guid>> Ids)> CitationDependents =
     [
         (CitationLinkRecordType, (db, citationId) => db.CitationLinks.Where(l => l.CitationId == citationId).Select(l => l.Id)),

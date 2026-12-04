@@ -100,7 +100,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         return await ResultAsync(bundle, ran?.BatchId, citationId, created, edits, ct);
     }
 
-    // The refusal of a retried load whose citation is gone: the stored batch names none, or its entry was deleted since.
+    // The refusal of a retried load whose citation is gone: the stored batch names none, or its citation was deleted since.
     private static BatchRejectedException ReplayedCitationGone() =>
         new("record_not_found", "The citation of the replayed batch no longer exists.");
 
@@ -309,7 +309,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         bool hasExternalId = externalIds.Count > 0;
         if (citation.ExternalId is { } given && externalIds.Any(e => e.System == given.System && e.Value != given.Value))
         {
-            // The citation was matched on its source and locators, but it is known under another external ID: the bundle is a different entry.
+            // The citation was matched on its source and locators, but it is known under another external ID: the bundle is a different citation.
             throw new BatchRejectedException("citation_exists", "The citation with this film, image number and entry number already has a different external ID.");
         }
 
@@ -409,7 +409,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         return new RecordRef(existingSource.Id, null);
     }
 
-    // One entry name per item, at its position. A name's person is the one its personId gives, else the one that already
+    // One citation name per item, at its position. A name's person is the one its personId gives, else the one that already
     // carries the external ID its person gives, else a new person made in the same batch; two names that give the same
     // external ID share one person.
     // A name already stored at its position keeps the person it is linked to, is updated when its text differs, and is linked
@@ -591,7 +591,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         SkippedRow? NameReason(IEnumerable<string?> names) =>
             names.Select(n => n is not null && edits.NamesForNobody.TryGetValue(n, out SkippedRow? row) ? row : null).FirstOrDefault(row => row is not null);
 
-        // The first of the names that was edited in the browser and still holds a person, who may no longer be the one the entry's stored rows are about.
+        // The first of the names that was edited in the browser and still holds a person, who may no longer be the one the citation's stored rows are about.
         SkippedRow? EditedNameReason(IEnumerable<string?> names) =>
             names.Select(n => n is not null && edits.NamesKeptAsEdited.TryGetValue(n, out SkippedRow? row) ? row : null).FirstOrDefault(row => row is not null);
 
@@ -914,7 +914,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         {
             throw new BatchRejectedException(
                 "fact_mismatch",
-                $"Fact {index} is not the fact this entry stored at that position. A bundle loaded again keeps its facts in the same order; add new ones at the end.");
+                $"Fact {index} is not the fact this citation stored at that position. A bundle loaded again keeps its facts in the same order; add new ones at the end.");
         }
 
         return await ExistingFactPlanAsync(factId, plans, plansByTarget, edits, ct);
@@ -939,7 +939,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         {
             throw new BatchRejectedException(
                 "relationship_mismatch",
-                "A relationship is not the one this entry stored at that position. A bundle loaded again keeps its relationships in the same order; add new ones at the end.");
+                "A relationship is not the one this citation stored at that position. A bundle loaded again keeps its relationships in the same order; add new ones at the end.");
         }
 
         return relationship;
@@ -986,11 +986,11 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             || (kind == Vocabulary.Couple && equal.Equals(from, otherTo) && equal.Equals(to, otherFrom));
     }
 
-    // The position of the next name added to an entry: one above the highest any name of it has, deleted names included.
+    // The position of the next name added to a citation: one above the highest any name of it has, deleted names included.
     internal static async Task<int> NextNamePositionAsync(KapwaDbContext db, Guid citationId, CancellationToken ct) =>
         (await db.CitationNames.IgnoreQueryFilters().Where(e => e.CitationId == citationId).Select(e => (int?)e.Position).MaxAsync(ct)) + 1 ?? 0;
 
-    // One above the highest position any link of the group has on the entry, deleted links included; fact links and relationship links are numbered apart.
+    // One above the highest position any link of the group has on the citation, deleted links included; fact links and relationship links are numbered apart.
     internal static async Task<int> NextLinkPositionAsync(KapwaDbContext db, Guid citationId, bool fact, CancellationToken ct)
     {
         IQueryable<CitationLink> links = db.CitationLinks.IgnoreQueryFilters().Where(l => l.CitationId == citationId);
@@ -1050,7 +1050,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             edits.Skipped);
     }
 
-    // The audit history of an entry's stored names and citation links, and of the facts and relationships the links point at.
+    // The audit history of a citation's stored names and citation links, and of the facts and relationships the links point at.
     private static async Task LoadCitationEditsAsync(
         HandEdits edits,
         Dictionary<int, CitationName> nameRows,
@@ -1065,7 +1065,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         await edits.LoadAsync(BatchExecutor.RelationshipRecordType, relationshipLinks.Values.Select(l => l.RelationshipId!.Value), ct);
     }
 
-    // An entry's stored names by position, and its citation links by position: those to a fact and those to a relationship are numbered separately.
+    // A citation's stored names by position, and its citation links by position: those to a fact and those to a relationship are numbered separately.
     // With deleted rows read too, a live row wins a position over a deleted one.
     private async Task<(Dictionary<int, CitationName> Names, Dictionary<int, CitationLink> FactLinks, Dictionary<int, CitationLink> RelationshipLinks)> StoredCitationRowsAsync(
         Guid citationId, bool withDeleted, CancellationToken ct)

@@ -63,23 +63,23 @@ describe('SourcePage', () => {
     return harness.routeNativeElement as HTMLElement;
   }
 
-  it('shows a source with its repository, notes and entries in the order given', async () => {
+  it('shows a source with its repository, notes and citations in the order given', async () => {
     const el = await open(source());
     expect(el.querySelector('h1')!.textContent).toContain('Maribojoc baptisms');
     expect(el.querySelector('.repository')!.textContent).toContain('Diocese of Tagbilaran');
     expect(el.querySelector('.notes')!.textContent).toContain('Bound volume');
-    expect(el.textContent).toContain('3 entries');
-    const links = Array.from(el.querySelectorAll('.entries a'));
+    expect(el.textContent).toContain('3 citations');
+    const links = Array.from(el.querySelectorAll('.citations a'));
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['/citations/c9', '/citations/c2', '/citations/c5']);
     expect(links.map((a) => a.textContent!.trim())).toEqual(['folio 10 · entry 12', 'No locator', 'folio 9 · entry 3']);
-    expect(el.querySelector('.entries li .names')!.textContent!.trim()).toBe('Ana Reyes, Jose Reyes');
+    expect(el.querySelector('.citations li .names')!.textContent!.trim()).toBe('Ana Reyes, Jose Reyes');
   });
 
-  it('leaves out the repository and notes a source does not have, and says when it has no entries', async () => {
+  it('leaves out the repository and notes a source does not have, and says when it has no citations', async () => {
     const el = await open(source({ untrusted: { title: 'Maribojoc baptisms', repositoryName: null, notes: null }, citations: [] }));
     expect(el.querySelector('.repository')).toBeNull();
     expect(el.querySelector('.notes')).toBeNull();
-    expect(el.textContent).toContain('No entries.');
+    expect(el.textContent).toContain('No citations.');
   });
 
   it('says when the source does not exist', async () => {

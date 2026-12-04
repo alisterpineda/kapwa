@@ -1,10 +1,10 @@
 # Kapwa: plan and phases
 
-A self-hosted genealogy web app built around evidence. Agreed 2026-11-30 as revision 4, after three rounds of independent review. Revision 5, 2026-12-01, adds Phases 2b and 2c after the first browse of the two test entries, and Phase 2d from code review. Revision 6, 2026-12-02, removes the claim layer after the Phase 2b ideation: facts and relationships cite record entries directly, and each entry lists the people it names. Revision 7, 2026-12-02, stops treating the loading of research as a phase: it is done alongside development, every schema change ships as a migration, and the old Phase 3 keeps only its tools for loading and undoing. Those now follow editing, as Phase 4a, with editing moved up to Phase 3. Export moves to Phase 5, and backup and restore to the later list. Merge and batch revert are built in the browser from the start, with no command-line version first. Revision 8, 2026-12-02, makes an instance hold one tree: the tree leaves the schema, the tools and the routes, several trees per instance and copy-to-split move to the Later list, and Phase 2e does the work. The words entry, bundle, batch, load and loader are fixed in `docs/vocabulary.md`.
+A self-hosted genealogy web app built around evidence. Agreed 2026-11-30 as revision 4, after three rounds of independent review. Revision 5, 2026-12-01, adds Phases 2b and 2c after the first browse of the two test entries, and Phase 2d from code review. Revision 6, 2026-12-02, removes the claim layer after the Phase 2b ideation: facts and relationships cite record entries directly, and each entry lists the people it names. Revision 7, 2026-12-02, stops treating the loading of research as a phase: it is done alongside development, every schema change ships as a migration, and the old Phase 3 keeps only its tools for loading and undoing. Those now follow editing, as Phase 4a, with editing moved up to Phase 3. Export moves to Phase 5, and backup and restore to the later list. Merge and batch revert are built in the browser from the start, with no command-line version first. Revision 8, 2026-12-02, makes an instance hold one tree: the tree leaves the schema, the tools and the routes, several trees per instance and copy-to-split move to the Later list, and Phase 2e does the work. Revision 9, 2026-12-04, drops the working word entry: the record is a citation everywhere, a name written in one is a citation name, and saving a citation whole takes over `/api/citations`. The words citation, bundle, batch, load and loader are fixed in `docs/vocabulary.md`.
 
 ## Summary
 
-Kapwa is a research tool first, built so others could adopt it later. Its core idea is that everything you believe about a person cites the record entry it rests on, with the record's own words, and that each entry keeps its own list of the people it names, whether or not they are in the tree. AI tools connect over MCP and can write directly. An instance holds one tree, and sharing it arrives in V1.1.
+Kapwa is a research tool first, built so others could adopt it later. Its core idea is that everything you believe about a person cites the citation it rests on, with the record's own words, and that each citation keeps its own list of the people it names, whether or not they are in the tree. AI tools connect over MCP and can write directly. An instance holds one tree, and sharing it arrives in V1.1.
 
 V1.0 is built for one user and has no roles, so anyone who can sign in reads and writes everything. Sharing with roles arrives in V1.1.
 
@@ -15,7 +15,7 @@ These were considered and decided. They are not open questions.
 - **Getting data in:** an agent driving a browser reads FamilySearch profiles and original record images and writes into Kapwa over MCP. This workflow is already in use and is the import path for V1.0. No GEDCOM import. Loading is not a phase: the owner loads research alongside development, from Phase 2b on.
 - **Living persons in V1.0:** agents and exports see living persons' data unredacted. V1.0 has no roles, so every user who can sign in sees living persons' data unredacted. Redaction ships in V1.1.
 - **Simple keys:** one UUID per record, not composite keys.
-- **No claim layer:** decided in revision 6, after browsing the two test entries. A record's statements are not stored a second time as claims to be promoted. Dropped with it: record-persons, match confidence and reasoning, support links, the promote operation, the informant text and information quality. For one researcher the layer added little, and what only it could do concerned people outside the tree, which the entry's list of names covers (decision 5).
+- **No claim layer:** decided in revision 6, after browsing the two test citations. A record's statements are not stored a second time as claims to be promoted. Dropped with it: record-persons, match confidence and reasoning, support links, the promote operation, the informant text and information quality. For one researcher the layer added little, and what only it could do concerned people outside the tree, which the citation's list of names covers (decision 5).
 - **Deliberate cuts from the schema:** time-bounded place names and parents, the civil versus church hierarchy split, calendar and dual-year parsing, source templates, evidence type (direct, indirect, negative), a record of searches that found nothing, status on couple relationships, single-field revert, per-user competing conclusions.
 - **One tree per instance:** decided in revision 8. The tree is not a record and has no ID or name, and a second tree is a second instance. Several trees per instance with copy-to-split are on the Later list, still with no proposals or merge-back.
 - **The spec is expected to be wrong in places.** The first real records decide, not further review. Every schema change ships as a migration that carries the loaded data forward, so a change never costs a reload. Revision 8 is the one exception: it regenerated the first migration because nothing was loaded.
@@ -24,13 +24,13 @@ These were considered and decided. They are not open questions.
 
 Decision numbers are kept from revision 5, so a removed decision leaves its number behind and new ones start at 55.
 
-### Sources and entries
+### Sources and citations
 
 1. **Repository:** where a source is held.
 2. **Source:** a register, collection or publication. May be marked as derived from another source (register, microfilm, digital image, index). It has one free-text notes box and is not tied to a kind of record.
-3. **Citation:** one record entry within a source, for example folio 23v, entry 112. Locator fields: book, folio with recto or verso, entry number, film, image number, URL, access date. Images attach to the citation. It has one free-text notes box, for what the entry says that no fact holds: fees, margin names, banns, index spellings, birth order.
-4. **Citation natural key:** required. Either the FamilySearch record identifier, or source plus film, image and entry. Loading the same entry twice updates it instead of duplicating it.
-5. **Entry names:** each citation lists the people it names. A name has the spelling as written, a free-text description in the record's words ("padrino", "Cura Párroco de Maribojoc"), and an optional link to a tree person. The people of an entry can be in the tree but need not be. This replaces the record-person.
+3. **Citation:** one item within a source, for example folio 23v, entry number 112. Locator fields: book, folio with recto or verso, entry number, film, image number, URL, access date. Images attach to the citation. It has one free-text notes box, for what the citation says that no fact holds: fees, margin names, banns, index spellings, birth order.
+4. **Citation natural key:** required. Either the FamilySearch record identifier, or source plus film, image and entry number. Loading the same citation twice updates it instead of duplicating it.
+5. **Citation names:** each citation lists the people it names. A name has the spelling as written, a free-text description in the record's words ("padrino", "Cura Párroco de Maribojoc"), and an optional link to a tree person. The people of a citation can be in the tree but need not be. This replaces the record-person.
 6. Removed in revision 6. It was the claim.
 7. Removed in revision 6. It was claim participants.
 8. Removed in revision 6. It was the vocabulary shared between claims and conclusions. There is one list of fact types and one of roles.
@@ -39,30 +39,30 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 ### What you believe
 
 10. **Person:** sex allows unknown and other. Living status is stored as living, deceased or unknown, and not enforced until V1.1.
-11. **Fact:** a type, optional date, optional place, optional value, and participants. Covers births, baptisms, marriages, deaths and burials as well as occupation, marital status, title, residence and classification. Legitimacy is a fact on the child, and a state. Each type is marked as an event, which happens on a date, or a state, which an entry observes on a date. Marital status takes one of single, married, widowed, separated or divorced. Occupation is free text. A stated cause of death is the death fact's value. A type names the question (marital status), never one answer to it (widowed). Age is not a type (decision 55).
-12. **Fact participants:** only the persons the fact is about, each with a role and the role as written: one person, or two for a marriage. There is no principal flag, since everyone on a fact is a principal. Godparents, witnesses, officiants and the person who wrote the entry are on the entry's list of names (decision 5), not on the fact, and no role is added for the person who wrote or reported an entry.
+11. **Fact:** a type, optional date, optional place, optional value, and participants. Covers births, baptisms, marriages, deaths and burials as well as occupation, marital status, title, residence and classification. Legitimacy is a fact on the child, and a state. Each type is marked as an event, which happens on a date, or a state, which a citation observes on a date. Marital status takes one of single, married, widowed, separated or divorced. Occupation is free text. A stated cause of death is the death fact's value. A type names the question (marital status), never one answer to it (widowed). Age is not a type (decision 55).
+12. **Fact participants:** only the persons the fact is about, each with a role and the role as written: one person, or two for a marriage. There is no principal flag, since everyone on a fact is a principal. Godparents, witnesses, officiants and the person who wrote the citation are on the citation's list of names (decision 5), not on the fact, and no role is added for the person who wrote or reported a citation.
 13. **Relationship:** parent-child (birth, adopted, foster, step, guardian, unknown) with a status of proven, challenged or disproven; and couple, typed. Families are derived on export.
 14. **Place:** a name and one parent. Facts also keep the place as written.
 15. **Names:** the name as written, plus typed and ordered parts (given, surname prefix, paternal surname, maternal surname, and others) and a sort key. Type and position are independent.
 16. **Dates:** original text, a sort date, and a qualifier (exact, about, before, after, between). A calendar field defaults to Gregorian. No other parsers.
 17. **Order:** names, facts of the same type and relationships carry an order. First means preferred.
 
-### Citing entries
+### Citing sources
 
-18. **Linking a name:** an entry name's link to a tree person (decision 5) is either set or not. It has no confidence, reasoning or status, and no kept history beyond the audit table. A person's page lists the entries that name them, with each entry's spelling and description.
-19. **Citation link:** ties a fact or relationship to an entry it rests on, with the quoted words, where the entry has words for it, and an optional note. It has no stance: a record that disagrees is a second fact citing it, ordered after the preferred one (decision 17). A record that names a different parent or spouse is likewise a second relationship citing it, and the status of decision 13 says which one you hold. A name does not cite an entry, since the linked entry name already shows which entry spells a person which way.
-20. Removed in revision 6. It was the consistency rule between claims and conclusions. When a name's link turns out wrong, the facts and relationships that cite that entry are fixed by hand.
+18. **Linking a name:** a citation name's link to a tree person (decision 5) is either set or not. It has no confidence, reasoning or status, and no kept history beyond the audit table. A person's page lists the citations that name them, with each citation's spelling and description.
+19. **Citation link:** ties a fact or relationship to a citation it rests on, with the quoted words, where the citation has words for it, and an optional note. It has no stance: a record that disagrees is a second fact citing it, ordered after the preferred one (decision 17). A record that names a different parent or spouse is likewise a second relationship citing it, and the status of decision 13 says which one you hold. A name does not cite a citation, since the linked citation name already shows which citation spells a person which way.
+20. Removed in revision 6. It was the consistency rule between claims and conclusions. When a name's link turns out wrong, the facts and relationships that cite that citation are fixed by hand.
 21. Removed in revision 6. It was the promote operation.
 22. **Unsourced conclusions are allowed.** A fact or relationship with no citation link is shown as unsourced.
 23. **FamilySearch profile data** is loaded as unsourced conclusions carrying their FamilySearch IDs. Historical records attached to a profile become citations with their names, and the facts they state cite them.
 24. Removed in revision 6. It was the origin flag for rows made by simple mode, which is no longer a separate mode.
 
-### Loading an entry
+### Loading a citation
 
-55. **A stated age backs a birth year.** An age is never stored as a fact or a value. Whoever loads the entry subtracts it from the entry's year and writes or reuses a birth fact dated "about" that year, citing the entry with the age as the quoted words. The app computes nothing. When the person already has a birth fact whose date does not disagree with that year, the citation is added to it and its date is left alone.
-56. **The date of a state.** A marital status, occupation, residence or legitimacy fact is dated by the loader with the entry's date, unless the entry gives its own. The date means "stated on", not "began on". The same value stated on a different date is a new fact.
-57. **An agent's default for an entry's people.** Every name goes on the entry's list. The people the facts and relationships are about are linked, and created if missing. Others are linked only when a clear match is already in the tree. When the agent cannot tell whether a name is someone already in the tree, it leaves the name unlinked, writes no facts or relationships for that person, and says so in the entry's notes. By hand, anyone can be linked or added.
-58. **One conclusion, many entries.** When an entry states something the tree already holds, loading it adds a citation link to the existing row and creates nothing: a relationship between the same two people, or an event fact (birth, baptism, marriage, death, burial) whose date and place do not disagree. Two entries that name Agustin as Antonio's father give one relationship citing both. The loader points at the fact to reuse, which fills what that fact leaves blank and changes nothing else. The server reuses a relationship of the same kind between the same two people on its own. One entry can cite the same fact twice, with different quoted words. States follow decision 56.
+55. **A stated age backs a birth year.** An age is never stored as a fact or a value. Whoever loads the citation subtracts it from the citation's year and writes or reuses a birth fact dated "about" that year, citing the citation with the age as the quoted words. The app computes nothing. When the person already has a birth fact whose date does not disagree with that year, the citation link is added to it and its date is left alone.
+56. **The date of a state.** A marital status, occupation, residence or legitimacy fact is dated by the loader with the citation's date, unless the citation gives its own. The date means "stated on", not "began on". The same value stated on a different date is a new fact.
+57. **An agent's default for a citation's people.** Every name goes on the citation's list. The people the facts and relationships are about are linked, and created if missing. Others are linked only when a clear match is already in the tree. When the agent cannot tell whether a name is someone already in the tree, it leaves the name unlinked, writes no facts or relationships for that person, and says so in the citation's notes. By hand, anyone can be linked or added.
+58. **One conclusion, many citations.** When a citation states something the tree already holds, loading it adds a citation link to the existing row and creates nothing: a relationship between the same two people, or an event fact (birth, baptism, marriage, death, burial) whose date and place do not disagree. Two citations that name Agustin as Antonio's father give one relationship citing both. The loader points at the fact to reuse, which fills what that fact leaves blank and changes nothing else. The server reuses a relationship of the same kind between the same two people on its own. A fact can cite the same citation twice, with different quoted words. States follow decision 56.
 
 ### Storage rules
 
@@ -70,7 +70,7 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 26. **Query filters:** one named query filter, for soft delete, which may be bypassed where a read needs deleted rows. A test fails if any record table lacks it.
 27. **External IDs:** one table (record type, record ID, system, value), unique on system and value among non-deleted rows.
 28. Removed in revision 6. It was source templates with validated fields. A source and a citation each have one free-text notes box instead (decisions 2 and 3).
-29. **Soft delete everywhere.** An admin-only purge, run from the command line, hard-deletes a record and its media and blanks its audit values. The browser reaches soft delete for a person, a person's name, a fact, a relationship, a citation link and an entry name.
+29. **Soft delete everywhere.** An admin-only purge, run from the command line, hard-deletes a record and its media and blanks its audit values. The browser reaches soft delete for a person, a person's name, a fact, a relationship, a citation link and a citation name.
 30. **Row versions:** every record has a version number that increments on each write.
 31. **Users:** the user table exists from Phase 0 using the key type ASP.NET Core Identity will use, so audit rows need no remapping when sign-in arrives.
 
@@ -80,7 +80,7 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 33. **Idempotency:** keys are scoped to user and client. The key, a request hash and the full response are stored in the same transaction as the write. A replay returns the stored response. The same key with a different payload is rejected.
 34. **Audit table:** append-only. Each row has actor, client, timestamp, operation type (create, update, delete, link, unlink, merge, revert), batch ID, the row's version after the change, and before and after values.
 35. **Undo:** revert a whole batch, as a new compensating batch. Refused if any affected row's current version differs from the version that batch left it at, or if any live row outside the batch refers to a row the batch created.
-36. **Merge:** an ordinary audited batch. It moves names, entry-name links, participants, relationships and external IDs to the surviving person, and soft-deletes the absorbed person with a pointer to the survivor.
+36. **Merge:** an ordinary audited batch. It moves names, citation-name links, participants, relationships and external IDs to the surviving person, and soft-deletes the absorbed person with a pointer to the survivor.
    - Person-level fields: the survivor's values win.
    - Duplicate relationships and couple facts are collapsed, with their citation links moved to the kept row.
    - Two persons with a relationship to each other cannot be merged.
@@ -91,10 +91,10 @@ Decision numbers are kept from revision 5, so a removed decision leaves its numb
 38. **Writes:** agents write directly with the authorising user's permissions. Every write is audited with the client's identity.
 39. **Scopes:** a client connected over OAuth acts with the authorising user's full permissions: V1.0 has no OAuth scopes and stores no grants. Consent and revocation happen in the identity provider. The provider checks who may connect only when a client first authorises, so taking that access away does not end a connection that already exists: cutting someone off means deactivating their account in the provider. What an agent may do without asking is set in the client. Per-client limits are looked at again with sharing in V1.1. Every user who can sign in has full access until then.
 40. **Not available over MCP:** purge, merge, membership, copy, export.
-41. **Tools:** task-shaped, over the one service layer the REST API also uses. Who am I; add or update a source bundle (source, citation, its names, and the facts and relationships it states, each cited); get a person with their evidence; create a conclusion; link an entry's names to persons (an unlinked name is linked, a name already linked to that person is skipped, and one linked to someone else is refused); search; find-or-create by external ID; walk ancestors or descendants; general batch write.
+41. **Tools:** task-shaped, over the one service layer the REST API also uses. Who am I; add or update a source bundle (source, citation, its names, and the facts and relationships it states, each cited); get a person with their evidence; create a conclusion; link a citation's names to persons (an unlinked name is linked, a name already linked to that person is skipped, and one linked to someone else is refused); search; find-or-create by external ID; walk ancestors or descendants; general batch write.
 42. **Untrusted text:** free text taken from records is returned in clearly marked fields, since it can contain instructions aimed at the agent.
 43. **Read path:** every read goes through one projection function. It is a pass-through in V1.0 and becomes the redaction layer in V1.1.
-44. **Loading an entry again:** a source bundle upserts against the citation's natural key, matching names, facts and relationships by position in the bundle. Profile data matches on FamilySearch IDs. Loading again updates the rows its entry created, and in a row it only cites it fills what is blank and changes nothing else. Loading again skips every row whose latest change was made in the browser, does not bring back a row removed there, and lists what it skipped.
+44. **Loading a citation again:** a source bundle upserts against the citation's natural key, matching names, facts and relationships by position in the bundle. Profile data matches on FamilySearch IDs. Loading again updates the rows its citation created, and in a row it only cites it fills what is blank and changes nothing else. Loading again skips every row whose latest change was made in the browser, does not bring back a row removed there, and lists what it skipped.
 
 ### Tokens and sign-in
 
@@ -132,16 +132,16 @@ Phases 0 to 2 are described as they were built, in the terms of revision 5: reco
 
 Done when: an integration test calls create-tree over MCP with a token and asserts the tree and its audit row, the same call without a token is refused, and replaying the call with the same idempotency key returns the original response without a second tree.
 
-### Phase 1a: One baptism entry (3 to 4 weeks)
+### Phase 1a: One baptism citation (3 to 4 weeks)
 
-- Only the tables one baptism entry touches, across both layers and both link tables.
+- Only the tables one baptism citation touches, across both layers and both link tables.
 - Template fields stored as unvalidated JSON for now.
 - Tools: add a source bundle, link record-persons, create a conclusion, promote a claim, get a person.
-- Write down the claim and fact type vocabulary this entry needs.
+- Write down the claim and fact type vocabulary this citation needs.
 
-Done when: one real baptism entry with godparents is loaded through MCP, and an integration test asserts that getting the child returns a baptism fact with godparents as participants, parent-child relationships backed by claims, and audit rows sharing batch IDs.
+Done when: one real baptism citation with godparents is loaded through MCP, and an integration test asserts that getting the child returns a baptism fact with godparents as participants, parent-child relationships backed by claims, and audit rows sharing batch IDs.
 
-### Phase 1b: A harder entry, and the rest of the model (3 to 5 weeks)
+### Phase 1b: A harder citation, and the rest of the model (3 to 5 weeks)
 
 - Remaining tables: places, full name parts, templates with validation, external IDs.
 - Date parsing, tested against 30 date strings from your own records.
@@ -149,7 +149,7 @@ Done when: one real baptism entry with godparents is loaded through MCP, and an 
 - Media upload and download.
 - One-evening test: connect a hosted MCP client to Authentik and note what works. Covered by Homestead, where a hosted client has connected through Authentik since November 2026; it settled the OAuth route for Phase 5 (decision 48).
 
-Done when: one marriage entry with both sets of parents, two witnesses and residence statements is loaded, the test asserts a single marriage fact with all participants and one unsourced conclusion shown as unsourced, and loading the same entry a second time creates no new rows.
+Done when: one marriage citation with both sets of parents, two witnesses and residence statements is loaded, the test asserts a single marriage fact with all participants and one unsourced conclusion shown as unsourced, and loading the same citation a second time creates no new rows.
 
 ### Phase 2: Read-only UI (5 to 7 weeks)
 
@@ -157,37 +157,37 @@ Done when: one marriage entry with both sets of parents, two witnesses and resid
 - Search, person page, citation page with image viewer, pedigree chart (ancestors only, four generations, click to re-root).
 - All read-only.
 
-Done when: signed in through SSO, you can browse both test entries, follow a person to their evidence and back, and have written down every modelling error you spot.
+Done when: signed in through SSO, you can browse both test citations, follow a person to their evidence and back, and have written down every modelling error you spot.
 
 ### Phase 2b: Model cleanup (not yet estimated)
 
-Added on 2026-12-01, after the first browse of the two test entries. It comes before any more research is loaded, so that no entry is loaded under the old rules.
+Added on 2026-12-01, after the first browse of the two test citations. It comes before any more research is loaded, so that no citation is loaded under the old rules.
 
 Built on 2026-12-02.
 
 Its ideation went further than the questions it began with: it removed the claim layer. Its answers are written into this document as the "No claim layer" position, decisions 2, 3, 5, 11, 12, 18, 19, 22, 23, 36, 41, 44 and 55 to 58, and the removal of decisions 6 to 9, 20, 21, 24 and 28.
 
 - Remove claims, claim participants, record-persons, identity links, support links and the promote operation, with the vocabulary lists only they use: claim types, information quality, link confidence and status, support stances and target types. Reset the migrations to one that creates the new schema, so no old table is left in them.
-- Add the entry's list of names (decisions 5 and 18) and citation links on facts and relationships (decision 19).
+- Add the citation's list of names (decisions 5 and 18) and citation links on facts and relationships (decision 19).
 - A fact holds only the people it is about (decision 12). Remove the roles godparent, officiant and witness, and the principal flag.
 - Remove source templates and their validated fields. A source and a citation each get one free-text notes box (decisions 2 and 3).
 - Add the fact types marital status, with its fixed values, occupation, death and burial. Mark every fact type as an event or a state (decision 11).
-- Give the source bundle tool its new shape (decision 41), with the agent's default for an entry's people (decision 57) in its description. Remove the promote tool. Sending a bundle twice still creates no new rows (decision 44).
-- Update the person and citation pages, in their plain form. A person's page shows each fact and relationship with the entries it cites and their quoted words, and lists the entries that name the person. A citation's page shows its names with their links, its notes, and the facts and relationships that cite it.
-- Load the two test entries again under the new rules:
-  - The ages in the marriage entry become citations on the groom's and the bride's birth facts (decision 55).
-  - "soltero" and "soltera" become marital status facts, and the residences are dated with the entry's date (decision 56).
-  - "natural y vecino" (native and resident) becomes a residence fact and a citation on the person's birth fact, which gains the place. The groom's one birth fact is then cited twice by the marriage entry: once quoting his age, once quoting "natural" (decision 58).
-  - The four parent-to-child relationships that both entries state each cite both entries (decision 58).
-  - The parents' residence in the baptism entry becomes a residence fact on each parent.
-  - Godparents, witnesses and officiants are names on the entry's list, with their offices ("Fiscal", "Sacristán mayor de esta Parroquia") and where they are from in the description.
-  - Geronimo Sofranco, who signed both entries, is added as a person on purpose and linked in both, with an occupation fact of "Cura Párroco" from each entry, dated 1914 and 1917. Decision 57 would not add him by default.
-  - Details of the entry itself (fees, margin names, the struck-through printed number, index spellings, banns, birth order) go to the citation's notes, and details of the register (parish, province, diocese, item) to the source's notes.
+- Give the source bundle tool its new shape (decision 41), with the agent's default for a citation's people (decision 57) in its description. Remove the promote tool. Sending a bundle twice still creates no new rows (decision 44).
+- Update the person and citation pages, in their plain form. A person's page shows each fact and relationship with the citations it cites and their quoted words, and lists the citations that name the person. A citation's page shows its names with their links, its notes, and the facts and relationships that cite it.
+- Load the two test citations again under the new rules:
+  - The ages in the marriage citation become citation links on the groom's and the bride's birth facts (decision 55).
+  - "soltero" and "soltera" become marital status facts, and the residences are dated with the citation's date (decision 56).
+  - "natural y vecino" (native and resident) becomes a residence fact and a citation link on the person's birth fact, which gains the place. The groom's one birth fact is then cited twice by the marriage citation: once quoting his age, once quoting "natural" (decision 58).
+  - The four parent-to-child relationships that both citations state each cite both citations (decision 58).
+  - The parents' residence in the baptism citation becomes a residence fact on each parent.
+  - Godparents, witnesses and officiants are names on the citation's list, with their offices ("Fiscal", "Sacristán mayor de esta Parroquia") and where they are from in the description.
+  - Geronimo Sofranco, who signed both citations, is added as a person on purpose and linked in both, with an occupation fact of "Cura Párroco" from each citation, dated 1914 and 1917. Decision 57 would not add him by default.
+  - Details of the citation itself (fees, margin names, the struck-through printed number, index spellings, banns, birth order) go to the citation's notes, and details of the register (parish, province, diocese, item) to the source's notes.
 - In `docs/vocabulary.md`, remove the lists that go and reword the prose that speaks of claims and promoting, add the new fact types with their event or state marking and the marital status values, rewrite both worked examples, and add the loading rules: "natural y vecino", a stated age (decision 55), the date of a state (decision 56) the agent's default (decision 57) and reusing a conclusion (decision 58).
-- In `docs/modelling-errors.md`, mark its one entry, that a support link cannot target a name, as withdrawn: decision 19 no longer lets a name cite an entry. Log each error this phase fixes and mark it fixed, and update its introduction, which says the entries feed the review after Phase 1b.
+- In `docs/modelling-errors.md`, mark its one item, that a support link cannot target a name, as withdrawn: decision 19 no longer lets a name cite a citation. Log each error this phase fixes and mark it fixed, and update its introduction, which says the items feed the review after Phase 1b.
 - Update the README: its statement of the core idea, its vocabulary wording and its description of the MCP tools.
 
-Done when: nothing the first, third and fourth items above remove is left in the code, the migrations, the database or the MCP tools; the two test entries are loaded again, and loading either a second time creates no new rows; each entry's page shows its names with their links, and its register and entry details in the two notes boxes; the groom's birth year cites the marriage entry, quoting his age, and is no longer shown as unsourced; the groom and the bride each have a marital status fact of single, dated 17 November 1914, citing the marriage entry; the groom's residence from the marriage entry shows with that date; Eleuterio's baptism fact holds only Eleuterio, and his godfather shows on the entry's list; the relationship from Agustin to Antonio is one row citing both entries; the baptism entry appears on the page of the priest who signed it, with an occupation fact from each entry; a test writes and reads a death fact with a cause as its value, and a burial fact, since neither test entry states one; and `docs/vocabulary.md`, `docs/modelling-errors.md`, the README and the decisions in this document match what was built.
+Done when: nothing the first, third and fourth items above remove is left in the code, the migrations, the database or the MCP tools; the two test citations are loaded again, and loading either a second time creates no new rows; each citation's page shows its names with their links, and its register and citation details in the two notes boxes; the groom's birth year cites the marriage citation, quoting his age, and is no longer shown as unsourced; the groom and the bride each have a marital status fact of single, dated 17 November 1914, citing the marriage citation; the groom's residence from the marriage citation shows with that date; Eleuterio's baptism fact holds only Eleuterio, and his godfather shows on the citation's list; the relationship from Agustin to Antonio is one row citing both citations; the baptism citation appears on the page of the priest who signed it, with an occupation fact from each citation; a test writes and reads a death fact with a cause as its value, and a burial fact, since neither test citation states one; and `docs/vocabulary.md`, `docs/modelling-errors.md`, the README and the decisions in this document match what was built.
 
 ### Phase 2c: Styled UI (not yet estimated)
 
@@ -199,8 +199,8 @@ Built on 2026-12-02.
 
 - Style every screen with SpartanNG, a component library for Angular: the sidebar and header, tree list, search, person page, citation page, image viewer, pedigree chart and signed-out page. This adds SpartanNG to the stack of decision 52.
 - Every signed-in page sits in one frame: a sidebar that collapses to its icons, with the user's trees and, in its footer, the user's menu, which chooses the theme and signs out; and a header with a trail to the page that is open and the search for the open tree. The theme is auto, light or dark: auto follows the operating system, and the choice is kept in the browser.
-- Word a state as "as of" its date, and fold repeats of one value into a single line, each date linked to its entry: "Cura Párroco: 1914, 1917". This uses the event or state marking of decision 11.
-- Search also finds a person by a spelling on a linked entry name, such as "Molinsa" for Tomasa Molina. This changes the search the MCP `search` tool shares, so the README's description of it is updated too.
+- Word a state as "as of" its date, and fold repeats of one value into a single line, each date linked to its citation: "Cura Párroco: 1914, 1917". This uses the event or state marking of decision 11.
+- Search also finds a person by a spelling on a linked citation name, such as "Molinsa" for Tomasa Molina. This changes the search the MCP `search` tool shares, so the README's description of it is updated too.
 - Say relationships plainly. "child: Agustin Alagon" on Antonio's page reads as if Agustin were the child.
 - Show labels in plain words, not stored terms such as `parent_child` and `paternal_surname`. The copyable record reference keeps its stored term, since it is pasted into the error log.
 - A search in a tree that does not exist, or that the user cannot open, says "No such tree.", as the person and citation pages do for their own records. Today it says "The search failed. Try again.", and trying again cannot work.
@@ -231,7 +231,7 @@ Done when: a test signs in on a fresh database, finds a key stored in the databa
 Added on 2026-12-02, in revision 8. Development should not go on with several trees in mind, and they are judged easy to bring back when sharing needs them, so the tree comes out of the design now, before Phase 3.
 
 - The tree leaves the schema: the table, the tree ID columns, the tree-scope filter and its test, and the binding of a batch to a tree all go. The change ships as a regenerated first migration that replaces the two existing ones, because nothing is loaded. A database created before it must be dropped and recreated.
-- `create_tree` and every `treeId` go from the MCP tools, so a fresh instance takes an entry with no call before it.
+- `create_tree` and every `treeId` go from the MCP tools, so a fresh instance takes a citation with no call before it.
 - REST and web routes go flat, with the search page at `/`. The tree list page and the sidebar's list go, and the trail starts with "Kapwa".
 - Anyone who can sign in reads and writes everything the instance holds. The identity provider decides who gets in.
 
@@ -243,13 +243,13 @@ Built on 2026-12-02.
 
 ### Phase 3: Editing evidence and people (5 to 7 weeks)
 
-Phase 4a until revision 7. It moved ahead of the loading tools because errors are found by browsing, and until these screens exist the only way to correct one is to have the agent load the entry again.
+Phase 4a until revision 7. It moved ahead of the loading tools because errors are found by browsing, and until these screens exist the only way to correct one is to have the agent load the citation again.
 
-- Entry editing: enter a citation, list its names, link them, and write the facts and relationships it states, each cited.
+- Citation editing: enter a citation, list its names, link them, and write the facts and relationships it states, each cited.
 - Person editing, including adding parents, spouses and children.
 - Place editing.
 
-Done when: you can enter a new record entry by hand from an image, list and link its names, write its facts, and add, edit and soft-delete a person.
+Done when: you can enter a new citation by hand from an image, list and link its names, write its facts, and add, edit and soft-delete a person.
 
 Built on 2026-12-03.
 
@@ -267,19 +267,19 @@ Starts with ideation, on at least the questions listed below. Decisions 35 and 3
 
 Questions for the ideation:
 
-- Should loading one entry be undoable as one thing? It takes several batches (a person or place created first, then the bundle), and nothing stored ties them together, so reverting the bundle's batch leaves those people and places behind.
+- Should loading one citation be undoable as one thing? It takes several batches (a person or place created first, then the bundle), and nothing stored ties them together, so reverting the bundle's batch leaves those people and places behind.
 - A batch cannot be reverted once a later one changes its rows or points at what it created (decision 35), so in practice batches are reverted newest first. Is that enough, and what does a refusal tell the user about what is in the way?
 - Does reverting a create soft-delete the row or remove it?
-- After a revert, what does loading the entry again do: bring the reverted rows back, or write new ones? A replay with the same idempotency key writes nothing, since the stored response is returned (decision 33).
+- After a revert, what does loading the citation again do: bring the reverted rows back, or write new ones? A replay with the same idempotency key writes nothing, since the stored response is returned (decision 33).
 - Does a revert remove media the batch attached?
 - Can a revert itself be reverted?
-- Where is a revert started from: the batches page above, the page of the entry, or both?
+- Where is a revert started from: the batches page above, the page of the citation, or both?
 
 Done when: reverting a deliberately bad batch from the batches page leaves live rows equal to the prior state, ignoring version and audit columns; and a merge made from a person's page has been reverted there.
 
 ### Phase 4b: Quick add and history (4 to 6 weeks)
 
-- From a person's page, add a fact and cite an entry, an existing one or a new one, in one step. This was simple mode, which is no longer a separate mode: citing an entry is how every fact is sourced.
+- From a person's page, add a fact and cite a citation, an existing one or a new one, in one step. This was simple mode, which is no longer a separate mode: citing a citation is how every fact is sourced.
 - Family view.
 - Audit history per record, each change leading to its batch on the batches page of Phase 4a.
 
@@ -342,12 +342,12 @@ Not ordered.
 
 ## When to review again
 
-- After Phase 1b: a review of the real schema and code against the two loaded entries.
+- After Phase 1b: a review of the real schema and code against the two loaded citations.
 - In Phase 4a: a check of the batch, revert and merge implementation, since loaded research depends on them.
 - Before the instance is reachable from the internet in Phase 5: a security review of the running system.
 
 ## Open items
 
-- **Fact type vocabulary:** settled in Phase 1a and 1b against real entries, and again by the Phase 2b ideation (decisions 11, 12 and 55). It stays open to new fact types as loading meets them: birth order, religion, citizenship, literacy and relation to head of household were left in notes for now.
+- **Fact type vocabulary:** settled in Phase 1a and 1b against real citations, and again by the Phase 2b ideation (decisions 11, 12 and 55). It stays open to new fact types as loading meets them: birth order, religion, citizenship, literacy and relation to head of household were left in notes for now.
 - **Federation design** is undecided.
-- **GEDCOM 7 mapping notes** from review (family splitting when parent types differ, entry names exported as source text, place as written in a note) are to be written up in Phase 6.
+- **GEDCOM 7 mapping notes** from review (family splitting when parent types differ, citation names exported as source text, place as written in a note) are to be written up in Phase 6.

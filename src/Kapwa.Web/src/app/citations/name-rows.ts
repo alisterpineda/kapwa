@@ -23,7 +23,7 @@ interface RowSearch {
 }
 
 /**
- * The names the entry writes, one row each. A row is a name only until the user links it to a person, finds one, or
+ * The names the citation writes, one row each. A row is a name only until the user links it to a person, finds one, or
  * adds it to the tree as a new person. The last row is always empty. Typing a name searches the tree for people
  * written the same way and asks whether the row is that person.
  */
@@ -215,7 +215,7 @@ export class NameRows implements OnDestroy {
     this.update(row, { link: 'person', personId: hit.id, personName: hit.untrusted.nameAsWritten ?? row.nameAsWritten, match: null });
   }
 
-  /** Drops a row written in this form; a stored row is marked, and goes when the entry is saved. */
+  /** Drops a row written in this form; a stored row is marked, and goes when the citation is saved. */
   protected remove(row: NameRow): void {
     this.dropSearch(row.key);
     this.stopFinding(row);

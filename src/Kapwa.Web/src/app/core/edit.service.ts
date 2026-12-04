@@ -40,7 +40,7 @@ export class EditService {
     return this.http.put<void>(`/api/places/${placeId}`, place);
   }
 
-  /** Saves a new entry whole: its source, locators, names, facts and relationships, in one request. */
+  /** Saves a new citation whole: its source, locators, names, facts and relationships, in one request. */
   saveNewCitation(save: CitationSaveRequest): Observable<SavedCitation> {
     return this.http.post<SavedCitation>('/api/citations', save);
   }
@@ -50,7 +50,7 @@ export class EditService {
     return this.http.put<void>(`/api/citations/${citationId}`, save);
   }
 
-  /** Deletes a stored entry whole; its facts and relationships it alone supports stay uncited or go too. */
+  /** Deletes a stored citation whole; its facts and relationships it alone supports stay uncited or go too. */
   deleteCitation(citationId: string, conclusions: UnsupportedChoice): Observable<void> {
     return this.http.delete<void>(`/api/citations/${citationId}`, { params: { conclusions } });
   }

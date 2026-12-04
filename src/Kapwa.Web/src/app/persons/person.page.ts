@@ -117,7 +117,7 @@ export class PersonPage {
     this.confirm(
       {
         title: 'Delete person',
-        text: 'This deletes the person with their names, their external IDs, the facts and relationships they are on and those rows\' citation links. Names in entries that point at them are unlinked and stay in their entries.',
+        text: 'This deletes the person with their names, their external IDs, the facts and relationships they are on and those rows\' citation links. Names in citations that point at them are unlinked and stay in their citations.',
         confirmLabel: 'Delete person',
       },
       () => this.edits.deletePerson(person.id),

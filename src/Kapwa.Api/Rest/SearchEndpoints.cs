@@ -21,7 +21,7 @@ public static class SearchEndpoints
         return app;
     }
 
-    // The newest entries, or with q the newest entries whose source title or one of whose names contains it.
+    // The newest citations, or with q the newest citations whose source title or one of whose names contains it.
     private static Task<IResult> CitationsAsync(ClaimsPrincipal user, BrowseService browse, string? q, int? limit, CancellationToken ct) =>
         ReadAsync(() => browse.CitationsAsync(ActorClaims.ToWebActor(user), q, limit ?? DefaultLimit, ct));
 

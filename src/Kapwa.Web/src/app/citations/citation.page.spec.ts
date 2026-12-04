@@ -45,7 +45,7 @@ describe('CitationPage', () => {
     root = harness.routeNativeElement as HTMLElement;
   });
 
-  it('shows no link to a source on a new entry', () => {
+  it('shows no link to a source on a new citation', () => {
     expect(root.querySelector('[data-source-link]')).toBeNull();
   });
 
@@ -83,12 +83,12 @@ describe('CitationPage', () => {
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe(`/citations/${id}${search}`));
   }
 
-  it('saves a new entry in one request, then its image, then opens it', async () => {
+  it('saves a new citation in one request, then its image, then opens it', async () => {
     await chooseFoundSource();
     typeLocators();
     const file = new File([new Uint8Array([1, 2, 3])], 'page.png', { type: 'image/png' });
     drop(file);
-    press('Save entry');
+    press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.method).toBe('POST');
     expect(post.request.body.sourceId).toBe('s1');
@@ -110,7 +110,7 @@ describe('CitationPage', () => {
     type('#citation-repository', 'Diocese of Tagbilaran');
     type('#citation-source-notes', 'Damaged cover');
     typeLocators();
-    press('Save entry');
+    press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.body.source).toEqual({
       title: 'Libro de bautismos',
@@ -145,8 +145,8 @@ describe('CitationPage', () => {
     expect(root.querySelector('#citation-repository')).toBeNull();
   });
 
-  it('does not save without a source or a way to find the entry', () => {
-    press('Save entry');
+  it('does not save without a source or a way to find the citation', () => {
+    press('Save citation');
     http.expectNone(() => true);
     expect(root.textContent).toContain('Choose a source or add a new one.');
     expect(root.textContent).toContain('Give a FamilySearch record ID, or all of film, image number and entry number.');
@@ -155,22 +155,22 @@ describe('CitationPage', () => {
   it('a save the server refuses shows why and keeps what was typed', async () => {
     await chooseFoundSource();
     typeLocators();
-    press('Save entry');
+    press('Save citation');
     http
       .expectOne('/api/citations')
-      .flush({ code: 'citation_exists', message: 'This entry is already in the tree.' }, { status: 400, statusText: 'Bad Request' });
+      .flush({ code: 'citation_exists', message: 'This citation is already in the tree.' }, { status: 400, statusText: 'Bad Request' });
     await harness.fixture.whenStable();
     harness.detectChanges();
-    expect(root.textContent).toContain('This entry is already in the tree.');
+    expect(root.textContent).toContain('This citation is already in the tree.');
     expect(root.querySelector<HTMLInputElement>('#citation-film')!.value).toBe('1234');
-    expect(findButton(root, 'Save entry')!.disabled).toBe(false);
+    expect(findButton(root, 'Save citation')!.disabled).toBe(false);
   });
 
   it('ignores a second press while a save runs', async () => {
     await chooseFoundSource();
     typeLocators();
-    press('Save entry');
-    press('Save entry');
+    press('Save citation');
+    press('Save citation');
     const post = http.expectOne('/api/citations');
     post.flush({ citationId: 'c9', sourceId: 's1' });
     await opened('c9');
@@ -229,7 +229,7 @@ describe('CitationPage', () => {
     await typeName(2, 'Vicente Pantillana', [], 'padrino');
     expect(root.querySelectorAll('[data-name-row]').length).toBe(4);
 
-    press('Save entry');
+    press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.body.names).toEqual([
       { ref: 'n0', nameAsWritten: 'Eleuterio Alagon', person: { nameAsWritten: 'Eleuterio Alagon', sex: 'male' } },
@@ -244,13 +244,13 @@ describe('CitationPage', () => {
     await chooseFoundSource();
     typeLocators();
     await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
-    press('Save entry');
+    press('Save citation');
     http.expectNone('/api/citations');
     expect(nameRow(0).textContent).toContain('Answer whether this is the same person.');
 
     pressIn(nameRow(0), 'No');
     expect(nameRow(0).textContent).not.toContain('Same person?');
-    press('Save entry');
+    press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.body.names).toEqual([{ ref: 'n0', nameAsWritten: 'Antonio Alagon' }]);
     post.flush({ citationId: 'c9', sourceId: 's1' });
@@ -268,7 +268,7 @@ describe('CitationPage', () => {
     described.value = 'padrino';
     described.dispatchEvent(new Event('input'));
     harness.detectChanges();
-    press('Save entry');
+    press('Save citation');
     http.expectNone('/api/citations');
     expect(nameRow(1).textContent).toContain('Type the name, or clear this row.');
   });
@@ -301,7 +301,7 @@ describe('CitationPage', () => {
     harness.detectChanges();
     expect(nameRow(0).textContent).toContain('Change');
 
-    press('Save entry');
+    press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.body.names).toEqual([{ ref: 'n0', nameAsWritten: 'Pbro. D. Silvestre Martinez', personId: 'p7' }]);
     post.flush({ citationId: 'c9', sourceId: 's1' });
@@ -389,7 +389,7 @@ describe('CitationPage', () => {
     choose(selects[1], '1');
     typeLabelled(factLine(1), 'Date, as you read it', '1914-02-03');
 
-    press('Save entry');
+    press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.body.facts).toEqual([
       { type: 'residence', participants: [{ name: 'n0', role: 'subject' }], placeAsWritten: 'barrio de Jandig' },
@@ -413,14 +413,14 @@ describe('CitationPage', () => {
     await newPerson(0, 'Eleuterio Alagon');
     press('Birth');
     press('Marriage');
-    press('Save entry');
+    press('Save citation');
     http.expectNone('/api/citations');
     expect(factLine(0).textContent).toContain('Choose who this fact is about.');
     expect(factLine(1).textContent).toContain('A marriage needs two different people.');
     const selects = factLine(1).querySelectorAll<HTMLSelectElement>('[data-who] select');
     choose(selects[0], '0');
     choose(selects[1], '0');
-    press('Save entry');
+    press('Save citation');
     http.expectNone('/api/citations');
     expect(factLine(1).textContent).toContain('A marriage needs two different people.');
   });
@@ -436,7 +436,7 @@ describe('CitationPage', () => {
 
     typeLabelled(factLine(0), 'Date, as you read it', '31 Feb 1900');
     expect(factLine(0).textContent).toContain('Use a date like 1917-10-14, 1917-10, 1917, 14 Oct 1917 or abt 1917.');
-    press('Save entry');
+    press('Save citation');
     http.expectNone('/api/citations');
 
     press('Occupation');
@@ -551,7 +551,7 @@ describe('CitationPage', () => {
     pressIn(nameRow(0), 'Change');
     pressIn(nameRow(0), 'Add to tree');
     expect(boxLabels(factLine(0))).toContain('Date, as you read it');
-    press('Save entry');
+    press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.body.facts).toEqual([{ type: 'birth', participants: [{ name: 'n0', role: 'child' }] }]);
     post.flush({ citationId: 'c9', sourceId: 's1' });
@@ -592,7 +592,7 @@ describe('CitationPage', () => {
     factLine(0).querySelectorAll<HTMLInputElement>('input[type="radio"]')[1].click();
     harness.detectChanges();
     typeLabelled(factLine(0), 'Quote', 'nació en 1891');
-    press('Save entry');
+    press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.body.facts).toEqual([{ factId: 'f1', quote: 'nació en 1891' }]);
     post.flush({ citationId: 'c9', sourceId: 's1' });
@@ -652,7 +652,7 @@ describe('CitationPage', () => {
     expect(coupleLine(0).textContent).toContain('New');
     expect(root.textContent).toContain('3 names · 0 facts · 3 relationships');
 
-    press('Save entry');
+    press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.body.relationships).toEqual([
       { kind: 'parent_child', from: 'n1', to: 'n0', relationshipType: 'step', quote: 'hijo legítimo' },
@@ -713,7 +713,7 @@ describe('CitationPage', () => {
 
     press('Parents of …');
     press('Married couple');
-    press('Save entry');
+    press('Save citation');
     http.expectNone('/api/citations');
     expect(familyLine(0).textContent).toContain('Choose the child and at least one parent.');
     expect(coupleLine(0).textContent).toContain('Choose both people.');
@@ -723,19 +723,19 @@ describe('CitationPage', () => {
     const spouses = coupleLine(0).querySelectorAll<HTMLSelectElement>('[data-spouse] select');
     choose(spouses[0], '1');
     choose(spouses[1], '1');
-    press('Save entry');
+    press('Save citation');
     http.expectNone('/api/citations');
     expect(familyLine(0).textContent).toContain('A person cannot be on one line twice.');
     expect(coupleLine(0).textContent).toContain('A person cannot be on one line twice.');
 
     choose(familyLine(0).querySelectorAll<HTMLSelectElement>('[data-parent] select')[0], '1');
     choose(coupleLine(0).querySelectorAll<HTMLSelectElement>('[data-spouse] select')[1], '0');
-    press('Save entry');
+    press('Save citation');
     http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
     await opened('c9');
   });
 
-  describe('starting the next entry', () => {
+  describe('starting the next citation', () => {
     beforeEach(() => vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined));
 
     async function fillRegister(entryNumber: string): Promise<void> {
@@ -756,7 +756,7 @@ describe('CitationPage', () => {
 
     it('keeps the register and moves the number on', async () => {
       await fillRegister('461');
-      press('Save and start the next entry');
+      press('Save and start the next citation');
       const post = http.expectOne('/api/citations');
       expect(post.request.body.names.length).toBe(1);
       post.flush({ citationId: 'c9', sourceId: 's1' });
@@ -773,7 +773,7 @@ describe('CitationPage', () => {
       expect(nameRow(0).querySelector<HTMLInputElement>('[data-name-box]')!.value).toBe('');
 
       type('#citation-entry-number', '463');
-      press('Save and start the next entry');
+      press('Save and start the next citation');
       const next = http.expectOne('/api/citations');
       expect(next.request.body.sourceId).toBe('s1');
       expect(next.request.body.citation.entryNumber).toBe('463');
@@ -782,7 +782,7 @@ describe('CitationPage', () => {
       await settle();
     });
 
-    it('reads a person again for the next entry, since the save may have changed them', async () => {
+    it('reads a person again for the next citation, since the save may have changed them', async () => {
       const person = { id: 'p1', sex: 'male', livingStatus: 'unknown', version: 1, names: [], relationships: [], externalIds: [], namedIn: [], facts: [] };
       await chooseFoundSource();
       typeLocators();
@@ -791,7 +791,7 @@ describe('CitationPage', () => {
       press('Birth');
       tick(factLine(0), 'Antonio Alagon');
       http.expectOne('/api/persons/p1').flush(person);
-      press('Save and start the next entry');
+      press('Save and start the next citation');
       http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
       await settle();
 
@@ -804,7 +804,7 @@ describe('CitationPage', () => {
 
     it('leaves the entry number empty when it was not all digits', async () => {
       await fillRegister('461-A');
-      press('Save and start the next entry');
+      press('Save and start the next citation');
       http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
       await settle();
       expect(root.querySelector<HTMLInputElement>('#citation-entry-number')!.value).toBe('');
@@ -813,7 +813,7 @@ describe('CitationPage', () => {
 
     it('keeps the width of a number written with leading zeros', async () => {
       await fillRegister('0099');
-      press('Save and start the next entry');
+      press('Save and start the next citation');
       http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
       await settle();
       expect(root.querySelector<HTMLInputElement>('#citation-entry-number')!.value).toBe('0100');
@@ -824,13 +824,13 @@ describe('CitationPage', () => {
       root.querySelector<HTMLElement>('[role="option"]')!.click();
       harness.detectChanges();
       typeLocators();
-      press('Save and start the next entry');
+      press('Save and start the next citation');
       http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's2' });
       await settle();
       expect(root.querySelector<HTMLInputElement>('input[role="combobox"]')!.value).toBe('Libro de bautismos');
       expect(root.textContent).not.toContain('is made when you save');
       type('#citation-entry-number', '113');
-      press('Save and start the next entry');
+      press('Save and start the next citation');
       const body = http.expectOne('/api/citations').request.body;
       expect(body.sourceId).toBe('s2');
       expect('source' in body).toBe(false);
@@ -839,7 +839,7 @@ describe('CitationPage', () => {
     it('moves on and says so when the image did not save', async () => {
       await fillRegister('461');
       drop(new File([new Uint8Array([1])], 'page.png', { type: 'image/png' }));
-      press('Save and start the next entry');
+      press('Save and start the next citation');
       http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
       http.expectOne('/api/citations/c9/media').flush({ message: 'no' }, { status: 500, statusText: 'Server Error' });
       await settle();
@@ -851,14 +851,14 @@ describe('CitationPage', () => {
       expect(root.querySelector('img')).toBeNull();
     });
 
-    it('does not send the image of the last entry with the next one', async () => {
+    it('does not send the image of the last citation with the next one', async () => {
       await fillRegister('461');
       drop(new File([new Uint8Array([1])], 'page.png', { type: 'image/png' }));
-      press('Save and start the next entry');
+      press('Save and start the next citation');
       http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
       http.expectOne('/api/citations/c9/media').flush({ id: 'm1', created: true });
       await settle();
-      press('Save and start the next entry');
+      press('Save and start the next citation');
       http.expectOne('/api/citations').flush({ citationId: 'c10', sourceId: 's1' });
       http.expectNone('/api/citations/c10/media');
       await settle();
@@ -866,7 +866,7 @@ describe('CitationPage', () => {
   });
 });
 
-describe('CitationPage on an existing entry', () => {
+describe('CitationPage on an existing citation', () => {
   function stored(overrides: Partial<CitationView> = {}): CitationView {
     const alagon = { personId: 'p1', sex: 'male', untrusted: { nameAsWritten: 'Eleuterio Alagon' } };
     return {
@@ -998,7 +998,7 @@ describe('CitationPage on an existing entry', () => {
     expect(body.names[0].personId).toBe('p1');
     put.flush(null, noContent);
     const reload = await pendingRequest(http, '/api/citations/c1');
-    // Until the entry is read again the form still differs from what was loaded, and a second press must not save it twice.
+    // Until the citation is read again the form still differs from what was loaded, and a second press must not save it twice.
     harness.detectChanges();
     expect(saveChanges().disabled).toBe(true);
     root.querySelector('form')!.dispatchEvent(new Event('submit'));
@@ -1037,9 +1037,9 @@ describe('CitationPage on an existing entry', () => {
     http.expectNone(() => true);
   });
 
-  it('uploads an image added to a saved entry at once and keeps unsaved edits', async () => {
+  it('uploads an image added to a saved citation at once and keeps unsaved edits', async () => {
     await open('?imageFailed=1');
-    const sentence = 'The entry was saved, but its image was not. Add it again in the image panel.';
+    const sentence = 'The citation was saved, but its image was not. Add it again in the image panel.';
     expect(root.textContent).toContain(sentence);
     type('#name-1', 'Someone else');
     const file = new File([new Uint8Array([1, 2, 3])], 'page.png', { type: 'image/png' });
@@ -1081,7 +1081,7 @@ describe('CitationPage on an existing entry', () => {
 
   const person = (id: string, name: string) => ({ personId: id, sex: null, untrusted: { nameAsWritten: name } });
 
-  /** The entry's baptism, then father to child, mother to child and grandfather to father, as the read gives them. */
+  /** The citation's baptism, then father to child, mother to child and grandfather to father, as the read gives them. */
   function related(types: string[] = ['birth', 'birth', 'adopted'], counts: number[] = [1, 1, 2]): CitationView {
     const child = person('p1', 'Eleuterio Alagon');
     const father = person('p2', 'Antonio Alagon');
@@ -1142,8 +1142,8 @@ describe('CitationPage on an existing entry', () => {
       for (const name of ['Eleuterio Alagon', 'Antonio Alagon', 'Tomasa Pantillana']) {
         expect(lines[0].textContent).toContain(name);
       }
-      expect(compact(lines[0])).toContain('By birth · proven · cited by this entry only');
-      expect(compact(lines[1])).toContain('Adopted · proven · cited by 2 entries');
+      expect(compact(lines[0])).toContain('By birth · proven · cited by this citation only');
+      expect(compact(lines[1])).toContain('Adopted · proven · cited by 2 citations');
       expect(lines[0].querySelector('select')).toBeNull();
       expect(lines[1].querySelector('select')).toBeNull();
       expect(root.querySelector('#link-l4')).not.toBeNull();
@@ -1166,7 +1166,7 @@ describe('CitationPage on an existing entry', () => {
       await open('', related());
       type('#name-1', 'Someone else');
       await editRelationship(familyLines()[1], 'step', related(['birth', 'birth', 'step']), 'r3');
-      expect(compact(familyLines()[1])).toContain('Step · proven · cited by 2 entries');
+      expect(compact(familyLines()[1])).toContain('Step · proven · cited by 2 citations');
       expect(root.querySelector<HTMLInputElement>('#name-1')!.value).toBe('Someone else');
       expect(saveChanges().disabled).toBe(false);
 
@@ -1179,7 +1179,7 @@ describe('CitationPage on an existing entry', () => {
     });
   });
 
-  describe('deleting the entry', () => {
+  describe('deleting the citation', () => {
     afterEach(() => {
       document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
     });
@@ -1192,14 +1192,14 @@ describe('CitationPage on an existing entry', () => {
     const deleteRequest = (conclusions: string) =>
       http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'DELETE' && r.params.get('conclusions') === conclusions);
 
-    it('deleting an entry asks what to do with what only it supports', async () => {
+    it('deleting a citation asks what to do with what only it supports', async () => {
       await open('', related());
       type('#citation-folio', '90');
-      press('Delete entry');
+      press('Delete citation');
       await dialogDrawn('app-delete-citation-dialog');
       const text = (dialog().textContent ?? '').replace(/\s+/g, ' ');
-      expect(text).toContain('Its 2 names and 4 citations go with it.');
-      expect(text).toContain('3 facts and relationships are cited by this entry only.');
+      expect(text).toContain('Its 2 names and 4 citation links go with it.');
+      expect(text).toContain('3 facts and relationships are cited by this citation only.');
       const [keep, remove] = Array.from(dialog().querySelectorAll<HTMLInputElement>('input[type="radio"]'));
       expect(keep.checked).toBe(true);
       expect(remove.checked).toBe(false);
@@ -1212,13 +1212,13 @@ describe('CitationPage on an existing entry', () => {
       await startPageOpened();
     });
 
-    it('shows no choice when other entries cite everything, and keeps it', async () => {
+    it('shows no choice when other citations cite everything, and keeps it', async () => {
       const shared = related(['birth', 'birth', 'adopted'], [2, 2, 2]);
       await open('', { ...shared, cites: shared.cites.map((cite) => ({ ...cite, citedByCount: 2 })) });
-      press('Delete entry');
+      press('Delete citation');
       await dialogDrawn('app-delete-citation-dialog');
       expect(dialog().querySelector('input[type="radio"]')).toBeNull();
-      expect(dialog().textContent).not.toContain('cited by this entry only');
+      expect(dialog().textContent).not.toContain('cited by this citation only');
       findButton(dialog(), 'Delete')!.click();
       deleteRequest('keep').flush(null, noContent);
       await startPageOpened();
@@ -1226,7 +1226,7 @@ describe('CitationPage on an existing entry', () => {
 
     it('shows the refusal and stays', async () => {
       await open();
-      press('Delete entry');
+      press('Delete citation');
       await dialogDrawn('app-delete-citation-dialog');
       findButton(dialog(), 'Delete')!.click();
       deleteRequest('keep').flush({ message: 'No.' }, { status: 409, statusText: 'Conflict' });
@@ -1266,18 +1266,18 @@ describe('CitationPage on an existing entry', () => {
       expect(body.names.map((n: { id: string }) => n.id)).toEqual(['n1']);
     });
 
-    it('asks what to do with what only this entry supports, and keeps or removes as chosen', async () => {
+    it('asks what to do with what only this citation supports, and keeps or removes as chosen', async () => {
       await open('', related());
       const first = familyLines()[0];
       press('Remove', first);
-      expect(first.textContent).toContain('This entry is the only evidence for these 2 relationships.');
+      expect(first.textContent).toContain('This citation is the only evidence for these 2 relationships.');
       press('Remove them too', first);
       expect(first.textContent).not.toContain('only evidence');
       expect(marked(first)).toBe(true);
 
       const baptism = root.querySelector<HTMLElement>('#link-l1')!;
       press('Remove', baptism);
-      expect(baptism.textContent).toContain('This entry is the only evidence for this fact.');
+      expect(baptism.textContent).toContain('This citation is the only evidence for this fact.');
       press('Keep them, uncited', baptism);
       expect(marked(baptism)).toBe(true);
 
@@ -1295,7 +1295,7 @@ describe('CitationPage on an existing entry', () => {
       expect(saveChanges().disabled).toBe(true);
     });
 
-    it('does not offer a fact another line of the entry still cites', async () => {
+    it('does not offer a fact another line of the citation still cites', async () => {
       const body = stored();
       const twice = { ...body.cites[0], citationLinkId: 'l9', position: 5 };
       await open('', { ...body, cites: [...body.cites, twice] });
@@ -1387,7 +1387,7 @@ describe('CitationPage draft', () => {
     expect(noticeShown()).toBe(false);
   });
 
-  it('a draft belongs to its entry', async () => {
+  it('a draft belongs to its citation', async () => {
     await go('/citations/a', stored('a'));
     type('#name-0', 'Typed on a');
     await afterDebounce();
@@ -1423,7 +1423,7 @@ describe('CitationPage draft', () => {
     expect(nameBox().value).toBe('Vicente Pantillana');
   });
 
-  it('keeps what was typed just before moving to another entry', async () => {
+  it('keeps what was typed just before moving to another citation', async () => {
     await go('/citations/a', stored('a'));
     type('#name-0', 'Typed on a');
     await go('/citations/b', stored('b'));
@@ -1506,7 +1506,7 @@ describe('CitationPage draft', () => {
     type('#citation-film', '1234');
     type('#citation-image-number', '57');
     type('#citation-entry-number', '112');
-    press('Save entry');
+    press('Save citation');
     http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
     await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/citations/c9'));

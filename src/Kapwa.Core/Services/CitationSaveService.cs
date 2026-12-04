@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-// Saves a whole entry from the browser as one batch: nothing is written unless every part of it is accepted.
+// Saves a whole citation from the browser as one batch: nothing is written unless every part of it is accepted.
 public class CitationSaveService(BatchExecutor executor, ConclusionService conclusions, KapwaDbContext db)
 {
     public async Task<SavedCitation> CreateAsync(Actor actor, CitationSave save, CancellationToken ct)
@@ -15,12 +15,12 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
         BatchExecutor.RequireWrite(actor);
         if (save is null)
         {
-            throw new BatchRejectedException("invalid_value", "The entry is required.");
+            throw new BatchRejectedException("invalid_value", "The citation is required.");
         }
 
         if (save.Remove is not null)
         {
-            throw new BatchRejectedException("invalid_value", "A new entry has nothing to remove.");
+            throw new BatchRejectedException("invalid_value", "A new citation has nothing to remove.");
         }
 
         (IReadOnlyList<CitationSaveName> names, IReadOnlyList<CitationSaveFact> facts, IReadOnlyList<CitationSaveRelationship> relationships) = ItemsOf(save);
@@ -39,18 +39,18 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
         return new SavedCitation(citationId, sourceId);
     }
 
-    // Saves the changes to an existing entry as one batch. A stored name or line the request does not mention is left as it is;
+    // Saves the changes to an existing citation as one batch. A stored name or line the request does not mention is left as it is;
     // a row goes only when the request lists it under Remove.
     public async Task UpdateAsync(Actor actor, Guid citationId, CitationSave save, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
         if (save is null || save.Citation is null || save.SourceId is not null || save.Source is not null)
         {
-            throw new BatchRejectedException("invalid_value", "An existing entry keeps its source; give the citation, not a source.");
+            throw new BatchRejectedException("invalid_value", "An existing citation keeps its source; give its locators, not a source.");
         }
 
         Citation citation = await db.Citations.AsNoTracking().FirstOrDefaultAsync(c => c.Id == citationId, ct)
-            ?? throw new BatchRejectedException("record_not_found", "The entry does not exist.");
+            ?? throw new BatchRejectedException("record_not_found", "The citation does not exist.");
         (IReadOnlyList<CitationSaveName> names, IReadOnlyList<CitationSaveFact> facts, IReadOnlyList<CitationSaveRelationship> relationships) = ItemsOf(save);
         StoredCitation stored = await LoadStoredAsync(citationId, ct);
         Dictionary<string, RecordRef?> namePeople = CheckNames(names, stored);
@@ -106,14 +106,14 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
         }
     }
 
-    // Deletes an entry with its names, citation links, images and record IDs in one batch; its source and the people it names stay.
-    // The facts and relationships it cited stay uncited, or go too when only this entry cited them and removeConclusions is set.
+    // Deletes a citation with its names, citation links, images and record IDs in one batch; its source and the people it names stay.
+    // The facts and relationships it cited stay uncited, or go too when only this citation cited them and removeConclusions is set.
     public async Task DeleteAsync(Actor actor, Guid citationId, bool removeConclusions, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
         if (!await db.Citations.AnyAsync(c => c.Id == citationId, ct))
         {
-            throw new BatchRejectedException("record_not_found", "The entry does not exist.");
+            throw new BatchRejectedException("record_not_found", "The citation does not exist.");
         }
 
         List<CitationLink> links = await db.CitationLinks.AsNoTracking().Where(l => l.CitationId == citationId).ToListAsync(ct);
@@ -169,7 +169,7 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
         return (names, facts, relationships);
     }
 
-    // The live names and citation links of the entry, and the live facts those links cite.
+    // The live names and citation links of the citation, and the live facts those links cite.
     private async Task<StoredCitation> LoadStoredAsync(Guid citationId, CancellationToken ct)
     {
         Dictionary<Guid, CitationName> names = await db.CitationNames.AsNoTracking().Where(e => e.CitationId == citationId).ToDictionaryAsync(e => e.Id, ct);
@@ -179,9 +179,9 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
         return new StoredCitation(names, links, facts);
     }
 
-    // Checks what the request removes against the entry's live rows, and works out what goes: the names, the facts and relationships
-    // taken out of the tree with their citations, and the other citation links. A fact or relationship goes only when this entry holds
-    // every live citation of it and the request lists every line of this entry that cites it.
+    // Checks what the request removes against the citation's live rows, and works out what goes: the names, the facts and relationships
+    // taken out of the tree with their citations, and the other citation links. A fact or relationship goes only when this citation holds
+    // every live citation of it and the request lists every line of this citation that cites it.
     private async Task<Removals> CheckRemovalsAsync(
         Guid citationId,
         CitationSaveRemovals? remove,
@@ -198,7 +198,7 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
         {
             if (!stored.Names.ContainsKey(nameId))
             {
-                throw new BatchRejectedException("record_not_found", "A name to remove is not a name of this entry.");
+                throw new BatchRejectedException("record_not_found", "A name to remove is not a name of this citation.");
             }
         }
 
@@ -206,7 +206,7 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
         {
             if (!stored.Links.ContainsKey(linkId))
             {
-                throw new BatchRejectedException("record_not_found", "A line to remove is not a line of this entry.");
+                throw new BatchRejectedException("record_not_found", "A line to remove is not a line of this citation.");
             }
         }
 
@@ -252,16 +252,16 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
     {
         if (await CitedElsewhereAsync(targetLinks, citationId, ct))
         {
-            throw new BatchRejectedException("cited_elsewhere", "Another entry also cites this, so it stays in the tree.");
+            throw new BatchRejectedException("cited_elsewhere", "Another citation also cites this, so it stays in the tree.");
         }
 
         if (await targetLinks.AnyAsync(l => !removedLinkIds.Contains(l.Id), ct))
         {
-            throw new BatchRejectedException("invalid_value", "Another line of this entry still cites this.");
+            throw new BatchRejectedException("invalid_value", "Another line of this citation still cites this.");
         }
     }
 
-    // Whether an entry other than this one holds a live citation of the fact or relationship the links cite: such a one stays in the tree.
+    // Whether a citation other than this one holds a live citation of the fact or relationship the links cite: such a one stays in the tree.
     private static Task<bool> CitedElsewhereAsync(IQueryable<CitationLink> targetLinks, Guid citationId, CancellationToken ct) =>
         targetLinks.AnyAsync(l => l.CitationId != citationId, ct);
 
@@ -320,12 +320,12 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
             {
                 if (stored is null)
                 {
-                    throw new BatchRejectedException("invalid_value", "A new entry has no stored names.");
+                    throw new BatchRejectedException("invalid_value", "A new citation has no stored names.");
                 }
 
                 if (!stored.Names.ContainsKey(storedId))
                 {
-                    throw new BatchRejectedException("record_not_found", $"The name {name.Ref} is not a name of this entry.");
+                    throw new BatchRejectedException("record_not_found", $"The name {name.Ref} is not a name of this citation.");
                 }
 
                 if (!seen.Add(storedId))
@@ -362,12 +362,12 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
             {
                 if (stored is null)
                 {
-                    throw new BatchRejectedException("invalid_value", "A new entry has no stored facts.");
+                    throw new BatchRejectedException("invalid_value", "A new citation has no stored facts.");
                 }
 
                 if (!stored.Links.TryGetValue(linkId, out CitationLink? link) || link.FactId is null)
                 {
-                    throw new BatchRejectedException("record_not_found", $"Fact {index} is not a fact line of this entry.");
+                    throw new BatchRejectedException("record_not_found", $"Fact {index} is not a fact line of this citation.");
                 }
 
                 if (!seen.Add(linkId))
@@ -415,12 +415,12 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
             {
                 if (stored is null)
                 {
-                    throw new BatchRejectedException("invalid_value", "A new entry has no stored relationships.");
+                    throw new BatchRejectedException("invalid_value", "A new citation has no stored relationships.");
                 }
 
                 if (!stored.Links.TryGetValue(linkId, out CitationLink? link) || link.RelationshipId is null)
                 {
-                    throw new BatchRejectedException("record_not_found", "A relationship line is not a relationship line of this entry.");
+                    throw new BatchRejectedException("record_not_found", "A relationship line is not a relationship line of this citation.");
                 }
 
                 if (!seen.Add(linkId))
@@ -444,7 +444,7 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
     {
         if (name is null || !namePeople.TryGetValue(name, out RecordRef? person))
         {
-            throw new BatchRejectedException("unknown_ref", $"The name {name} is not a name of this entry.");
+            throw new BatchRejectedException("unknown_ref", $"The name {name} is not a name of this citation.");
         }
 
         return person ?? throw new BatchRejectedException("participant_not_linked", $"The name {name} is not linked to a person.");
@@ -575,7 +575,7 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
 
     private static string PersonRef(int index) => $"person:{index}";
 
-    // The live rows of an entry a save can name.
+    // The live rows of a citation a save can name.
     private sealed record StoredCitation(Dictionary<Guid, CitationName> Names, Dictionary<Guid, CitationLink> Links, Dictionary<Guid, Fact> Facts);
 
     // What a save removes: names, facts and relationships taken out of the tree, and citation links removed on their own.

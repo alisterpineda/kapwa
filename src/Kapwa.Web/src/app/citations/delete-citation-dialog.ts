@@ -12,23 +12,23 @@ export interface DeleteCitationContext extends DeletionCounts {
   citationId: string;
 }
 
-/** Asks whether to delete a stored entry, and what to do with what only it supports. Closes with `true` once it is deleted. */
+/** Asks whether to delete a stored citation, and what to do with what only it supports. Closes with `true` once it is deleted. */
 @Component({
   selector: 'app-delete-citation-dialog',
   imports: [HlmAlert, HlmButton, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
-      <h2 hlmDialogTitle>Delete this entry?</h2>
+      <h2 hlmDialogTitle>Delete this citation?</h2>
       <p hlmDialogDescription>
-        Its {{ context.names }} {{ context.names === 1 ? 'name' : 'names' }} and {{ context.citations }}
-        {{ context.citations === 1 ? 'citation goes' : 'citations go' }} with it. The people it names stay in the tree.
+        Its {{ context.names }} {{ context.names === 1 ? 'name' : 'names' }} and {{ context.citationLinks }}
+        {{ context.citationLinks === 1 ? 'citation link goes' : 'citation links go' }} with it. The people it names stay in the tree.
       </p>
     </hlm-dialog-header>
     @if (context.onlyHere > 0) {
       <fieldset class="grid gap-2">
         <legend class="mb-1 text-sm">
-          {{ context.onlyHere }} {{ context.onlyHere === 1 ? 'fact or relationship is' : 'facts and relationships are' }} cited by this entry only.
+          {{ context.onlyHere }} {{ context.onlyHere === 1 ? 'fact or relationship is' : 'facts and relationships are' }} cited by this citation only.
         </legend>
         <label class="flex items-center gap-2 text-sm">
           <input type="radio" name="delete-conclusions" [checked]="conclusions() === 'keep'" (change)="conclusions.set('keep')" />Keep them, uncited

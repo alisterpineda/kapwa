@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { citationLocator } from '../core/locator';
 import { CitationListItem as Citation } from '../core/models';
 
-/** One entry in a list: its source's title, which leads to the entry, where it is in the source, and the first names it writes. */
+/** One citation in a list: its source's title, which leads to the citation, where it is in the source, and the first names it writes. */
 @Component({
   selector: 'li[appCitationListItem]',
   imports: [RouterLink],

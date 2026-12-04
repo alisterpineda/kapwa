@@ -5,13 +5,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-// The lists the browser starts from: the entries, persons, places and sources of the tree, newest first.
+// The lists the browser starts from: the citations, persons, places and sources of the tree, newest first.
 public class BrowseService(KapwaDbContext db, IReadProjection projection)
 {
-    // The names shown with each entry, in the order the entry writes them.
+    // The names shown with each citation, in the order the citation writes them.
     public const int NamesPerCitation = 4;
 
-    // The newest entries, or with a query the newest entries whose source title or one of whose names contains it.
+    // The newest citations, or with a query the newest citations whose source title or one of whose names contains it.
     public async Task<CitationListResult> CitationsAsync(Actor actor, string? query, int limit, CancellationToken ct)
     {
         ListRules.CheckLimit(limit);
@@ -28,7 +28,7 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
                 || db.CitationNames.Any(n => n.CitationId == e.Citation.Id && n.SearchText.Contains(normalized)));
         }
 
-        // A UUIDv7 sorts by when it was made, which breaks ties between entries created in the same instant.
+        // A UUIDv7 sorts by when it was made, which breaks ties between citations created in the same instant.
         var rows = await citations
             .OrderByDescending(e => e.Citation.CreatedAt)
             .ThenByDescending(e => e.Citation.Id)
@@ -45,7 +45,7 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
         return projection.Project(actor, new CitationListResult(items, truncated));
     }
 
-    // One source with every entry entered under it, in register order.
+    // One source with every citation entered under it, in register order.
     public async Task<SourcePageView?> SourceAsync(Actor actor, Guid sourceId, CancellationToken ct)
     {
         Source? source = await db.Sources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sourceId, ct);
@@ -61,7 +61,7 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
         List<Citation> citations = await db.Citations.AsNoTracking().Where(c => c.SourceId == sourceId).ToListAsync(ct);
         citations.Sort(RegisterOrder.Compare);
 
-        // Filtered by the source, not by a list of entry IDs, since a source's entries have no cap.
+        // Filtered by the source, not by a list of citation IDs, since a source's citations have no cap.
         ILookup<Guid, string> namesByCitation = await NamesByCitationAsync(
             db.CitationNames.Where(n => db.Citations.Any(c => c.Id == n.CitationId && c.SourceId == sourceId)), ct);
 
@@ -71,7 +71,7 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
             new SourcePageView(source.Id, source.Version, source.DerivedFromSourceId, new UntrustedSourceText(source.Title, repositoryName, source.Notes), items));
     }
 
-    // The names the given entry names write, by entry, in the order each entry writes them.
+    // The names the given citation names write, by citation, in the order each citation writes them.
     private static async Task<ILookup<Guid, string>> NamesByCitationAsync(IQueryable<CitationName> citationNames, CancellationToken ct)
     {
         var names = await citationNames.AsNoTracking()

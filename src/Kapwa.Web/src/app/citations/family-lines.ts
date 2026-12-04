@@ -33,7 +33,7 @@ import { CitationPersons } from './citation-persons';
 import { RemovalAnswer, RemovalPrompt } from './removal-prompt';
 import { RemovedMarker } from './removed-marker';
 
-/** The family and couple lines the entry states, one line each. */
+/** The family and couple lines the citation states, one line each. */
 @Component({
   selector: 'app-family-lines',
   imports: [RemovalPrompt, RemovedMarker, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports],
@@ -170,7 +170,7 @@ import { RemovedMarker } from './removed-marker';
             </hlm-native-select>
           </div>
           @if (stored !== null) {
-            <p class="text-muted-foreground text-sm">Already in the tree. This entry is added as evidence; nothing is duplicated.</p>
+            <p class="text-muted-foreground text-sm">Already in the tree. This citation is added as evidence; nothing is duplicated.</p>
           } @else {
             <p class="text-muted-foreground text-sm">New</p>
           }
@@ -222,7 +222,7 @@ import { RemovedMarker } from './removed-marker';
           @let storedCouple = storedCoupleType(line);
           @if (storedCouple !== null) {
             <p class="text-muted-foreground text-sm">
-              Already in the tree as {{ typeLabel(storedCouple).toLowerCase() }}. This entry is added as evidence; nothing is duplicated.
+              Already in the tree as {{ typeLabel(storedCouple).toLowerCase() }}. This citation is added as evidence; nothing is duplicated.
             </p>
           } @else {
             <p class="text-muted-foreground text-sm">New</p>
@@ -252,13 +252,13 @@ export class FamilyLines {
   readonly names = input.required<NameRow[]>();
   /** The messages to show, keyed as `problems` keys them. */
   readonly shown = input<Problems>({});
-  /** The relationships the stored entry cites, shown as lines that have no type to choose. */
+  /** The relationships the stored citation states, shown as lines that have no type to choose. */
   readonly stored = input<StoredRelationship[]>([]);
   /** The stored relationships with a quote typed. */
   readonly storedChanged = output<StoredRelationship[]>();
-  /** The user removing stored lines, answering what to do with what only this entry supports, or bringing them back. */
+  /** The user removing stored lines, answering what to do with what only this citation supports, or bringing them back. */
   readonly removal = output<RemovalChange>();
-  /** A stored relationship's type or status was saved, so the entry's read has changed. */
+  /** A stored relationship's type or status was saved, so the citation's read has changed. */
   readonly relationshipEdited = output<void>();
   readonly familiesChanged = output<FamilyLine[]>();
   readonly couplesChanged = output<CoupleLine[]>();
@@ -278,15 +278,15 @@ export class FamilyLines {
     return relationships.every((r) => r.removal !== null);
   }
 
-  /** How many of the line's relationships wait for the answer to the question about what only this entry supports. */
+  /** How many of the line's relationships wait for the answer to the question about what only this citation supports. */
   protected asking(relationships: StoredRelationship[]): number {
     return relationships.filter((r) => r.removal === 'asking').length;
   }
 
   protected promptText(count: number): string {
     return count === 1
-      ? 'This entry is the only evidence for this relationship.'
-      : `This entry is the only evidence for these ${count} relationships.`;
+      ? 'This citation is the only evidence for this relationship.'
+      : `This citation is the only evidence for these ${count} relationships.`;
   }
 
   protected requestRemoval(relationships: StoredRelationship[], action: RemovalChange['action']): void {
@@ -311,7 +311,7 @@ export class FamilyLines {
       parts.push(statuses.map((status) => status.toLowerCase()).join(' / '));
     }
     const most = Math.max(...relationships.map((r) => r.citedByCount));
-    parts.push(most <= 1 ? 'cited by this entry only' : `cited by ${most} entries`);
+    parts.push(most <= 1 ? 'cited by this citation only' : `cited by ${most} citations`);
     return parts.join(' · ');
   }
 

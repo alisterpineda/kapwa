@@ -182,7 +182,7 @@ export interface SearchHit {
   untrusted: { nameAsWritten: string | null; writtenAs: string | null; writtenInSourceTitle: string | null };
 }
 
-/** The entries of the tree, newest first, or those a search found. */
+/** The citations of the tree, newest first, or those a search found. */
 export interface CitationListResult {
   results: CitationListItem[];
   truncated: boolean;
@@ -200,12 +200,12 @@ export interface CitationListItem {
     entryNumber: string | null;
     film: string | null;
     imageNumber: string | null;
-    /** The first few names the entry writes, in its order. */
+    /** The first few names the citation writes, in its order. */
     names: string[];
   };
 }
 
-/** One source: its text and every entry under it, in register order. */
+/** One source: its text and every citation under it, in register order. */
 export interface SourcePageView {
   id: string;
   version: number;
@@ -270,7 +270,7 @@ export interface NewCitationFields {
   externalId?: { system: string; value: string };
 }
 
-/** An entry name's spelling and description. */
+/** A citation name's spelling and description. */
 export interface CitationNameDetails {
   nameAsWritten: string;
   description: string | null;
@@ -282,10 +282,10 @@ export interface SourceDetails {
   notes: string | null;
 }
 
-/** A person an entry name is linked to: one already in the tree, or a new one. */
+/** A person a citation name is linked to: one already in the tree, or a new one. */
 export type PersonChoiceRequest = { personId: string } | { person: NewPerson };
 
-/** An entry as the browser saves it whole: its source and locators, its names, and the facts and relationships it states. */
+/** A citation as the browser saves it whole: its source and locators, its names, and the facts and relationships it states. */
 export interface CitationSaveRequest {
   sourceId?: string;
   source?: NewSource;
@@ -296,7 +296,7 @@ export interface CitationSaveRequest {
   remove?: CitationSaveRemovals;
 }
 
-/** What becomes of the facts and relationships an entry alone supports when its citations of them go: kept uncited, or removed too. */
+/** What becomes of the facts and relationships a citation alone supports when its citation links to them go: kept uncited, or removed too. */
 export type UnsupportedChoice = 'keep' | 'remove';
 
 export interface CitationSaveName {
@@ -389,7 +389,7 @@ export interface NewFact {
   placeId?: string;
 }
 
-/** A fact the entry cites: a new one, or the ID of one the tree already holds, never both. */
+/** A fact the citation states: a new one, or the ID of one the tree already holds, never both. */
 export interface NewCitedFact {
   fact?: NewFact;
   factId?: string;
@@ -397,7 +397,7 @@ export interface NewCitedFact {
   note?: string;
 }
 
-/** A relationship the entry cites. For a parent and child, `fromPersonId` is the parent. */
+/** A relationship the citation states. For a parent and child, `fromPersonId` is the parent. */
 export interface NewCitedRelationship {
   kind: string;
   fromPersonId: string;

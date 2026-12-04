@@ -33,7 +33,7 @@ public class LinkService(KapwaDbContext db, BatchExecutor executor)
         }
 
         // A link to the person the name is already linked to is skipped, whether the link stood before this call
-        // or is an earlier entry of it; a link to another person is refused.
+        // or is an earlier item of it; a link to another person is refused.
         List<Guid> ids = links.Select(l => l.CitationNameId).Distinct().ToList();
         Dictionary<Guid, Guid?> standing = await db.CitationNames
             .Where(n => ids.Contains(n.Id))
@@ -46,14 +46,14 @@ public class LinkService(KapwaDbContext db, BatchExecutor executor)
             {
                 if (earlier != link.PersonId)
                 {
-                    throw new BatchRejectedException("already_linked", "The call links one entry name to two different persons.");
+                    throw new BatchRejectedException("already_linked", "The call links one citation name to two different persons.");
                 }
             }
             else if (standing.TryGetValue(link.CitationNameId, out Guid? existing) && existing is not null)
             {
                 if (existing != link.PersonId)
                 {
-                    throw new BatchRejectedException("already_linked", "The entry name is already linked to another person.");
+                    throw new BatchRejectedException("already_linked", "The citation name is already linked to another person.");
                 }
             }
             else

@@ -11,7 +11,7 @@ import { SourcePageView } from '../core/models';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
 import { openEditDialog } from '../edit/open-dialog';
 
-/** One source and every entry under it, in the order the server gives them. */
+/** One source and every citation under it, in the order the server gives them. */
 @Component({
   imports: [LoadFailed, RouterLink, HlmButton],
   template: `
@@ -34,11 +34,11 @@ import { openEditDialog } from '../edit/open-dialog';
             }
             <p><button hlmBtn type="button" variant="outline" size="sm" (click)="edit(source)">Edit</button></p>
           </header>
-          <p class="mb-2">{{ source.citations.length === 1 ? '1 entry' : source.citations.length + ' entries' }}</p>
+          <p class="mb-2">{{ source.citations.length === 1 ? '1 citation' : source.citations.length + ' citations' }}</p>
           @if (source.citations.length === 0) {
-            <p class="text-muted-foreground">No entries.</p>
+            <p class="text-muted-foreground">No citations.</p>
           } @else {
-            <ul class="entries divide-y divide-border">
+            <ul class="citations divide-y divide-border">
               @for (citation of source.citations; track citation.citationId) {
                 <li class="py-1.5">
                   <a class="font-medium hover:underline" [routerLink]="['/citations', citation.citationId]">{{ citationLocator(citation) || 'No locator' }}</a>

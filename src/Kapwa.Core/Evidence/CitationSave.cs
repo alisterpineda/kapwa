@@ -2,7 +2,7 @@ using Kapwa.Core.Conclusions;
 
 namespace Kapwa.Core.Evidence;
 
-// An entry as the browser saves it whole: its source and locators, its names, and the facts and relationships it states.
+// A citation as the browser saves it whole: its source and locators, its names, and the facts and relationships it states.
 public sealed record CitationSave(
     Guid? SourceId,
     NewSource? Source,

@@ -10,7 +10,7 @@ import { CitationLinkDialog } from '../edit/citation-link-dialog';
 import { confirmThen, openEditDialog } from '../edit/open-dialog';
 
 /**
- * The entries a fact or relationship cites, each linking to its place on the citation page. When `editable`, each
+ * The citation links of a fact or relationship, each linking to its place on the citation page. When `editable`, each
  * link can be edited or removed, and `changed` fires once the server has saved the change.
  */
 @Component({
@@ -33,7 +33,7 @@ import { confirmThen, openEditDialog } from '../edit/open-dialog';
             }
             </div>
             @if (editable()) {
-              <app-row-menu label="Actions for this citation" [menu]="linkMenu" [data]="{ $implicit: c }" />
+              <app-row-menu label="Actions for this citation link" [menu]="linkMenu" [data]="{ $implicit: c }" />
             }
           </li>
         }
@@ -45,7 +45,7 @@ import { confirmThen, openEditDialog } from '../edit/open-dialog';
     <ng-template #linkMenu let-c>
       <hlm-dropdown-menu class="min-w-40">
         <button hlmDropdownMenuItem type="button" (triggered)="edit(c)">Edit quote</button>
-        <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="remove(c)">Remove citation</button>
+        <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="remove(c)">Remove citation link</button>
       </hlm-dropdown-menu>
     </ng-template>
   `,
@@ -75,8 +75,8 @@ export class CitationList {
     confirmThen(
       this.dialogs,
       {
-        title: 'Remove citation',
-        text: `Remove the citation of "${link.untrusted.sourceTitle ?? ''}" from this record? The entry stays.`,
+        title: 'Remove citation link',
+        text: `Remove the citation link to "${link.untrusted.sourceTitle ?? ''}" from this record? The citation stays.`,
         confirmLabel: 'Remove',
       },
       () => this.edits.deleteCitationLink(link.citationLinkId),

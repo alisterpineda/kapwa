@@ -30,7 +30,7 @@ public static class CitationEndpoints
         return app;
     }
 
-    // A new entry name, with the person it stands for when the body gives one.
+    // A new citation name, with the person it stands for when the body gives one.
     public sealed record NewName(string NameAsWritten, string? Description = null, Guid? PersonId = null, NewPerson? Person = null)
         : PersonChoice(PersonId, Person);
 

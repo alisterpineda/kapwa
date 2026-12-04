@@ -59,14 +59,14 @@ export class App {
   /** The sidebar's items: each kind of record, with the page that lists it. */
   protected readonly kinds = [
     { path: '/persons', label: 'People', icon: 'lucideUsers' },
-    { path: '/citations', label: 'Entries', icon: 'lucideFileText' },
+    { path: '/citations', label: 'Citations', icon: 'lucideFileText' },
     { path: '/places', label: 'Places', icon: 'lucideMapPin' },
     { path: '/sources', label: 'Sources', icon: 'lucideBook' },
   ];
 
   protected readonly signOutFailed = signal(false);
 
-  /** The header's trail: Kapwa, then the person or entry the page shows, then the view of it when the page is one. */
+  /** The header's trail: Kapwa, then the person or citation the page shows, then the view of it when the page is one. */
   protected readonly crumbs = computed<Crumb[]>(() => {
     const { params, trail } = this.page();
     const kapwa: Crumb = { label: 'Kapwa', link: '/' };

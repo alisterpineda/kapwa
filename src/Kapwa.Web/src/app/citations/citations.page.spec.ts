@@ -32,61 +32,61 @@ describe('CitationsPage', () => {
     untrusted: { sourceTitle, book: null, folio: '88', entryNumber: '45', film: null, imageNumber: null, names },
   });
 
-  const titles = () => Array.from(root.querySelectorAll('.entries a')).map((a) => a.textContent!.trim());
+  const titles = () => Array.from(root.querySelectorAll('.citations a')).map((a) => a.textContent!.trim());
 
   async function answerRecent(body: object): Promise<void> {
     (await pendingRequest(http, '/api/citations?limit=50')).flush(body);
     harness.detectChanges();
   }
 
-  it('lists the entries added last, and leads to a new one', async () => {
+  it('lists the citations added last, and leads to a new one', async () => {
     await answerRecent({ truncated: true, results: [citation('c1', 'Maribojoc baptisms', ['Juan Alagon', 'Aleja Ramasola'])] });
     expect(titles()).toEqual(['Maribojoc baptisms']);
-    expect(root.querySelector('.entries a')?.getAttribute('href')).toBe('/citations/c1');
-    expect(Array.from(root.querySelectorAll('.entries th')).map((th) => th.textContent!.trim())).toEqual(['Source', 'Where', 'Names']);
-    expect(Array.from(root.querySelectorAll('.entries tbody td')).map((td) => td.textContent!.trim())).toEqual([
+    expect(root.querySelector('.citations a')?.getAttribute('href')).toBe('/citations/c1');
+    expect(Array.from(root.querySelectorAll('.citations th')).map((th) => th.textContent!.trim())).toEqual(['Source', 'Where', 'Names']);
+    expect(Array.from(root.querySelectorAll('.citations tbody td')).map((td) => td.textContent!.trim())).toEqual([
       'Maribojoc baptisms',
       'folio 88 (recto) · entry 45',
       'Juan Alagon, Aleja Ramasola',
     ]);
-    expect(root.textContent).toContain('There are more entries than shown. Search to find the others.');
-    const add = Array.from(root.querySelectorAll('a')).find((a) => a.textContent?.trim() === 'New entry');
+    expect(root.textContent).toContain('There are more citations than shown. Search to find the others.');
+    const add = Array.from(root.querySelectorAll('a')).find((a) => a.textContent?.trim() === 'New citation');
     expect(add?.getAttribute('href')).toBe('/citations/new');
   });
 
-  it('says when the tree has no entries', async () => {
+  it('says when the tree has no citations', async () => {
     await answerRecent({ truncated: false, results: [] });
-    expect(root.textContent).toContain('No entries yet.');
+    expect(root.textContent).toContain('No citations yet.');
   });
 
-  it('lists the entries a search finds, and the ones added last again when the text is cleared', async () => {
+  it('lists the citations a search finds, and the ones added last again when the text is cleared', async () => {
     await answerRecent({ truncated: false, results: [citation('c1', 'Maribojoc baptisms')] });
-    typeInto('#entries-search', ' loon ');
+    typeInto('#citations-search', ' loon ');
     findButton(root, 'Search')!.click();
     (await pendingRequest(http, '/api/citations?q=loon&limit=50')).flush({ truncated: true, results: [citation('c2', 'Loon marriages')] });
     harness.detectChanges();
     expect(titles()).toEqual(['Loon marriages']);
-    expect(root.textContent).toContain('More entries than shown. Narrow the search.');
+    expect(root.textContent).toContain('More citations than shown. Narrow the search.');
     expect(root.textContent).not.toContain('Added last');
 
-    typeInto('#entries-search', '');
+    typeInto('#citations-search', '');
     findButton(root, 'Search')!.click();
     await answerRecent({ truncated: false, results: [citation('c1', 'Maribojoc baptisms')] });
     expect(titles()).toEqual(['Maribojoc baptisms']);
   });
 
-  it('says when no entry matches', async () => {
+  it('says when no citation matches', async () => {
     await answerRecent({ truncated: false, results: [citation('c1', 'Maribojoc baptisms')] });
-    typeInto('#entries-search', 'zzz');
+    typeInto('#citations-search', 'zzz');
     findButton(root, 'Search')!.click();
     (await pendingRequest(http, '/api/citations?q=zzz&limit=50')).flush({ truncated: false, results: [] });
     harness.detectChanges();
-    expect(root.textContent).toContain('No entries match.');
+    expect(root.textContent).toContain('No citations match.');
   });
 
   it('shows no earlier list when a search fails', async () => {
     await answerRecent({ truncated: false, results: [citation('c1', 'Maribojoc baptisms')] });
-    typeInto('#entries-search', 'loon');
+    typeInto('#citations-search', 'loon');
     findButton(root, 'Search')!.click();
     (await pendingRequest(http, '/api/citations?q=loon&limit=50')).flush(null, { status: 500, statusText: 'Server Error' });
     harness.detectChanges();

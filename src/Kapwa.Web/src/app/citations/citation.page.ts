@@ -46,7 +46,7 @@ import { ImagePanel } from './image-panel';
 import { NameRows } from './name-rows';
 import { Typeahead } from './typeahead';
 
-/** The screen that enters a register entry, or changes a stored one: the image on the left, one form on the right. */
+/** The screen that enters a register citation, or changes a stored one: the image on the left, one form on the right. */
 @Component({
   imports: [DatePipe, LoadFailed, RouterLink, FactLines, FamilyLines, ImagePanel, NameRows, Typeahead, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports],
   providers: [CitationPersons],
@@ -60,17 +60,17 @@ export class CitationPage {
   private readonly route = inject(ActivatedRoute);
   private readonly dialogs = inject(HlmDialogService);
 
-  /** The ID of the stored entry the address names, or null at `/citations/new`. */
+  /** The ID of the stored citation the address names, or null at `/citations/new`. */
   protected readonly citationId = toSignal(this.route.paramMap.pipe(map((params) => params.get('citationId'))), {
     initialValue: this.route.snapshot.paramMap.get('citationId'),
   });
-  /** Whether the entry the address names was saved before. */
+  /** Whether the citation the address names was saved before. */
   protected readonly existing = computed(() => this.citationId() !== null);
-  /** Whether the entry saved without its image was sent here to add it again. */
+  /** Whether the citation saved without its image was sent here to add it again. */
   protected readonly imageFailed = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('imageFailed') === '1')), {
     initialValue: false,
   });
-  /** Fires when a save has succeeded, so the stored entry is read again. */
+  /** Fires when a save has succeeded, so the stored citation is read again. */
   protected readonly saved = new Subject<void>();
   protected readonly state = loadByRoute((params) => {
     const id = params.get('citationId');
@@ -82,14 +82,14 @@ export class CitationPage {
 
   private readonly blank = emptyForm();
   protected readonly form = signal<CitationForm>(this.blank);
-  /** The form as the stored entry was read, which what is typed is compared with. */
+  /** The form as the stored citation was read, which what is typed is compared with. */
   protected readonly loaded = signal<CitationForm>(this.blank);
   protected readonly media = signal<MediaView[]>([]);
   protected readonly uploading = signal(false);
   protected readonly uploadMessage = signal<string | null>(null);
-  /** Whether something on a stored entry differs from what was loaded. */
+  /** Whether something on a stored citation differs from what was loaded. */
   protected readonly changed = computed(() => JSON.stringify(this.form()) !== JSON.stringify(this.loaded()));
-  /** The entry's locator in words, which is its heading, or the source's title when it has none. */
+  /** The citation's locator in words, which is its heading, or the source's title when it has none. */
   protected readonly heading = computed(() => {
     const { entryNumber: number, folio } = this.loaded().locator;
     const entryNumber = number.trim();
@@ -104,7 +104,7 @@ export class CitationPage {
   private file: File | null = null;
   private readonly imagePanel = viewChild.required(ImagePanel);
 
-  /** The draft kept for this entry from an earlier visit, shown until it is restored or discarded. */
+  /** The draft kept for this citation from an earlier visit, shown until it is restored or discarded. */
   protected readonly offered = signal<CitationDraft | null>(null);
   private draftTimer: ReturnType<typeof setTimeout> | undefined;
   /** What the timer will keep, which leaving the screen keeps at once. */
@@ -112,11 +112,11 @@ export class CitationPage {
 
   /** Counts forms started in place, so the name rows, which keep their own searches, begin again with each. */
   protected readonly round = signal(0);
-  /** The entry saved without its image, when the next entry was started anyway. */
+  /** The citation saved without its image, when the next citation was started anyway. */
   protected readonly imageNotSaved = signal<{ citationId: string; entryNumber: string } | null>(null);
 
   protected readonly saving = signal(false);
-  /** Whether a save of a stored entry went through and the entry is being read again, during which nothing more is saved. */
+  /** Whether a save of a stored citation went through and the citation is being read again, during which nothing more is saved. */
   private reading = false;
   protected readonly message = signal<string | null>(null);
 
@@ -124,7 +124,7 @@ export class CitationPage {
     inject(DestroyRef).onDestroy(() => this.keepWaiting());
     scrollToFragmentWhenReady(this.state);
     namePageWhenLoaded(this.state, 'citationId', (citation) => citation?.source.untrusted.title ?? '');
-    // A load of the stored entry, by a route change or after a save, replaces the form and the copy it is compared with.
+    // A load of the stored citation, by a route change or after a save, replaces the form and the copy it is compared with.
     effect(() => {
       const current = this.state();
       untracked(() => {
@@ -148,12 +148,12 @@ export class CitationPage {
     untracked(() => {
       const key = draftKey(this.citationId());
       if (!ready || this.waiting?.key !== key) {
-        // The address moved on to another entry: what was waiting belongs to the one before, and is kept now.
+        // The address moved on to another citation: what was waiting belongs to the one before, and is kept now.
         this.keepWaiting();
       } else {
         this.stopWaiting();
       }
-      // Until the entry the address names is opened, the form on the screen is still the one before's.
+      // Until the citation the address names is opened, the form on the screen is still the one before's.
       if (!ready || this.draftCheckedFor !== key) {
         return;
       }
@@ -173,7 +173,7 @@ export class CitationPage {
       }
     });
   });
-  /** The place whose draft was looked for, which is the entry the form on the screen belongs to. */
+  /** The place whose draft was looked for, which is the citation the form on the screen belongs to. */
   private draftCheckedFor: string | null = null;
 
   private stopWaiting(): void {
@@ -188,13 +188,13 @@ export class CitationPage {
     this.stopWaiting();
   }
 
-  /** Looks for a draft kept for the entry the address names. */
+  /** Looks for a draft kept for the citation the address names. */
   private offerDraft(): void {
     this.draftCheckedFor = draftKey(this.citationId());
     this.offered.set(readDraft(this.draftCheckedFor));
   }
 
-  /** Forgets the draft of the entry the address names, and any still waiting to be kept. */
+  /** Forgets the draft of the citation the address names, and any still waiting to be kept. */
   protected forgetDraft(): void {
     this.stopWaiting();
     clearDraft(draftKey(this.citationId()));
@@ -243,7 +243,7 @@ export class CitationPage {
     return { names: request.names?.length ?? 0, facts: request.facts?.length ?? 0, relationships: request.relationships?.length ?? 0 };
   });
 
-  /** Holds a new entry's image until it is saved; a stored entry's goes up at once. */
+  /** Holds a new citation's image until it is saved; a stored citation's goes up at once. */
   protected imageChosen(file: File): void {
     const id = this.citationId();
     if (id === null) {
@@ -256,7 +256,7 @@ export class CitationPage {
       next: () => {
         this.uploading.set(false);
         if (this.imageFailed()) {
-          // The entry has its image now, so the address stops saying it has none.
+          // The citation has its image now, so the address stops saying it has none.
           void this.router.navigate([], { relativeTo: this.route, queryParams: { imageFailed: null }, queryParamsHandling: 'merge', replaceUrl: true });
         }
         // Only the images are read again, so what is typed stays as it is.
@@ -274,7 +274,7 @@ export class CitationPage {
     openEditDialog(this.dialogs, SourceDialog, { sourceId: source.id, title: source.title, notes: source.notes }, () => this.sourceEdited());
   }
 
-  /** Reads the stored entry again without replacing the form, for the part of it that something other than a save changed. */
+  /** Reads the stored citation again without replacing the form, for the part of it that something other than a save changed. */
   private readAgain(take: (view: CitationView) => void): void {
     const id = this.citationId();
     if (id !== null) {
@@ -282,7 +282,7 @@ export class CitationPage {
     }
   }
 
-  /** Reads the stored entry again and takes one part of it into both the form and the copy it is compared with. */
+  /** Reads the stored citation again and takes one part of it into both the form and the copy it is compared with. */
   private takeFromStored(take: (form: CitationForm, view: CitationView) => CitationForm): void {
     this.readAgain((view) => {
       this.form.update((form) => take(form, view));
@@ -418,7 +418,7 @@ export class CitationPage {
     this.edits
       .saveCitation(id, toSaveRequest(form, this.loaded()))
       .subscribe({
-        // The form still differs from the loaded copy until the entry is read again, so the save stays closed until then.
+        // The form still differs from the loaded copy until the citation is read again, so the save stays closed until then.
         next: () => {
           this.forgetDraft();
           this.reading = true;
@@ -431,7 +431,7 @@ export class CitationPage {
       });
   }
 
-  /** Replaces the form with the one for the next entry in the same register, and goes back to its top. */
+  /** Replaces the form with the one for the next citation in the same register, and goes back to its top. */
   private startNext(saved: CitationForm, sourceId: string, citationId: string, imageFailed: boolean): void {
     // The save may have given the people it named new facts and relationships.
     this.persons.forget();
@@ -441,7 +441,7 @@ export class CitationPage {
     this.round.update((n) => n + 1);
     const next = nextCitationForm(saved, sourceId);
     this.form.set(next);
-    // The prefilled form is where the next entry starts, so it alone is not a change.
+    // The prefilled form is where the next citation starts, so it alone is not a change.
     this.loaded.set(next);
     this.imageNotSaved.set(imageFailed ? { citationId, entryNumber: saved.locator.entryNumber.trim() } : null);
     window.scrollTo(0, 0);

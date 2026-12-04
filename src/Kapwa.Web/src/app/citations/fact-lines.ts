@@ -34,7 +34,7 @@ function holds(line: FactLine, box: FactBox): boolean {
 }
 
 /**
- * The facts the entry states, one line each. A new line opens with the boxes its type uses and asks who it is about:
+ * The facts the citation states, one line each. A new line opens with the boxes its type uses and asks who it is about:
  * any of the names that are linked or new people, or for a marriage two different ones.
  */
 @Component({
@@ -100,7 +100,7 @@ function holds(line: FactLine, box: FactBox): boolean {
             }
           }
           @if (line.removal === 'asking') {
-            <app-removal-prompt text="This entry is the only evidence for this fact." (answered)="answer(line, $event)" />
+            <app-removal-prompt text="This citation is the only evidence for this fact." (answered)="answer(line, $event)" />
           }
 
           @if (stored(line)) {
@@ -322,7 +322,7 @@ export class FactLines {
   /** The fact lines as loaded, which a stored line is compared with to be marked changed. */
   readonly loaded = input<FactLine[]>([]);
   readonly changed = output<FactLine[]>();
-  /** The user removing a stored line, answering what to do with what only this entry supports, or bringing a line back. */
+  /** The user removing a stored line, answering what to do with what only this citation supports, or bringing a line back. */
   readonly removal = output<RemovalChange>();
 
   private readonly persons = inject(CitationPersons);

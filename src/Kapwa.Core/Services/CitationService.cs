@@ -129,7 +129,7 @@ public class CitationService(KapwaDbContext db, IReadProjection projection)
             cites));
     }
 
-    // How many entries hold a live citation of each fact or relationship the links cite; an entry that cites one twice counts once.
+    // How many citations hold a live citation of each fact or relationship the links cite; a citation that cites one twice counts once.
     private static Task<Dictionary<Guid, int>> CitingCitationsAsync(
         IQueryable<CitationLink> links, System.Linq.Expressions.Expression<Func<CitationLink, Guid>> target, CancellationToken ct) =>
         links.AsNoTracking()

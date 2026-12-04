@@ -63,7 +63,7 @@ describe('SearchPage', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  /** Answers the entries half of a search, or of the start page when there is no text. A request a failed search dropped is left alone. */
+  /** Answers the citations half of a search, or of the start page when there is no text. A request a failed search dropped is left alone. */
   async function answerCitations(q: string | null, body: CitationListResult = citations()): Promise<void> {
     const url = q === null ? '/api/citations?limit=10' : `/api/citations?q=${q}&limit=20`;
     await vi.waitFor(() => {
@@ -104,7 +104,7 @@ describe('SearchPage', () => {
     await answerCitations('zzz');
     const none = (await settle(harness)).textContent;
     expect(none).toContain('No persons match.');
-    expect(none).toContain('No entries match.');
+    expect(none).toContain('No citations match.');
 
     await harness.navigateByUrl('/?q=a');
     (await pendingRequest(http, '/api/search?q=a')).flush(
@@ -173,7 +173,7 @@ describe('SearchPage', () => {
     expect(text).toContain('The search failed. Try again.');
   });
 
-  it('lists the entries a search finds, each with where it is in its source and the names it writes', async () => {
+  it('lists the citations a search finds, each with where it is in its source and the names it writes', async () => {
     const harness = await RouterTestingHarness.create('/?q=alag');
     (await pendingRequest(http, '/api/search?q=alag')).flush(result());
     await answerCitations(
@@ -189,17 +189,17 @@ describe('SearchPage', () => {
     const page = await settle(harness);
 
     expect(page.querySelector('h1')?.textContent).toContain('Results for "alag"');
-    const rows = Array.from(page.querySelectorAll('.entries li'));
+    const rows = Array.from(page.querySelectorAll('.citations li'));
     expect(rows.map((row) => row.querySelector('a')?.getAttribute('href'))).toEqual(['/citations/c1', '/citations/c2']);
     expect(rows[0].querySelector('a')?.textContent).toContain('Libro de bautismos');
     expect(rows[0].querySelector('.locator')?.textContent).toBe('folio 84 (recto) · entry 461 · image 113');
     expect(rows[0].querySelector('.names')?.textContent).toBe('Eleuterio Alagon, Agustin Alagon');
     expect(rows[1].querySelector('.locator')).toBeNull();
     expect(rows[1].querySelector('.names')).toBeNull();
-    expect(page.querySelector('.entries')?.textContent).toContain('More entries than shown. Narrow the search.');
+    expect(page.querySelector('.citations')?.textContent).toContain('More citations than shown. Narrow the search.');
   });
 
-  it('lists the entries and persons added last when there is no search', async () => {
+  it('lists the citations and persons added last when there is no search', async () => {
     const harness = await RouterTestingHarness.create('/');
     (await pendingRequest(http, '/api/persons?limit=10')).flush(result({ results: [hit('p1', 'Juan Alagon')], truncated: true }));
     await answerCitations(null, citations([citation('c1', 'Libro de bautismos', ['Juan Alagon'])], true));
@@ -209,10 +209,10 @@ describe('SearchPage', () => {
     expect(page.querySelector('h1')?.textContent?.trim()).toBe('Kapwa');
     expect(page.querySelector('.persons [hlmCardTitle]')?.textContent).toBe('Recent persons');
     expect(page.querySelector('.persons a[href="/persons/p1"]')?.textContent).toContain('Juan Alagon');
-    expect(page.querySelector('.entries [hlmCardTitle]')?.textContent).toBe('Recent entries');
-    expect(page.querySelector('.entries a[href="/citations/c1"]')?.textContent).toContain('Libro de bautismos');
+    expect(page.querySelector('.citations [hlmCardTitle]')?.textContent).toBe('Recent citations');
+    expect(page.querySelector('.citations a[href="/citations/c1"]')?.textContent).toContain('Libro de bautismos');
     expect(page.querySelector('.persons a[href="/persons/new"]')).not.toBeNull();
-    expect(page.querySelector('.entries a[href="/citations/new"]')).not.toBeNull();
+    expect(page.querySelector('.citations a[href="/citations/new"]')).not.toBeNull();
     // More than fit is not something to narrow on the start page.
     expect(page.textContent).not.toContain('Narrow the search');
   });
@@ -225,6 +225,8 @@ describe('SearchPage', () => {
 
     const start = page.querySelector('.start-here')!;
     expect(start.textContent).toContain('Nothing here yet');
+    expect(start.textContent).toContain('Start with a citation, such as a baptism or a marriage in a register, and add the people it names.');
+    expect(start.textContent).toContain('New citation');
     expect(Array.from(start.querySelectorAll('a')).map((a) => a.getAttribute('href'))).toEqual(['/citations/new', '/persons/new']);
     expect(page.querySelector('.persons')).toBeNull();
   });

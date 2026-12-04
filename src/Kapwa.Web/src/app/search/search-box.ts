@@ -22,14 +22,14 @@ export class SearchResubmit {
   imports: [HlmButton, HlmInput],
   template: `
     <form class="flex gap-2" (submit)="submit($event, box.value)">
-      <label for="person-search" class="sr-only">Search persons and entries</label>
+      <label for="person-search" class="sr-only">Search persons and citations</label>
       <input
         #box
         hlmInput
         id="person-search"
         type="search"
         name="q"
-        placeholder="Search persons and entries"
+        placeholder="Search persons and citations"
         [value]="query()"
       />
       <button hlmBtn type="submit" variant="outline" size="sm">Search</button>

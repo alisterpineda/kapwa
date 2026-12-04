@@ -2,7 +2,7 @@ import { Injectable, Signal, inject, signal } from '@angular/core';
 import { ApiService } from '../core/api.service';
 import { PersonView } from '../core/models';
 
-/** The people of the tree the entry screen has looked at: each is fetched once and every asker gets the same answer. */
+/** The people of the tree the citation screen has looked at: each is fetched once and every asker gets the same answer. */
 @Injectable()
 export class CitationPersons {
   private readonly api = inject(ApiService);

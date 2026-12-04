@@ -13,7 +13,7 @@ import { CitationListItem } from '../citations/citation-list-item';
 import { PersonListItem } from '../persons/person-list-item';
 import { SearchResubmit } from './search-box';
 
-/** How many entries and persons the start page lists, and how many of each a search shows. */
+/** How many citations and persons the start page lists, and how many of each a search shows. */
 const recentCount = 10;
 const searchCount = 20;
 
@@ -24,8 +24,8 @@ type SearchState =
   | { status: 'ready'; query: string | null; persons: SearchResult; citations: CitationListResult };
 
 /**
- * The start page. With no search it lists the entries and persons added last, so there is always a way back to them.
- * With a search it lists the persons whose name matches and the entries whose source title or names match.
+ * The start page. With no search it lists the citations and persons added last, so there is always a way back to them.
+ * With a search it lists the persons whose name matches and the citations whose source title or names match.
  */
 @Component({
   imports: [RouterLink, HlmAlert, HlmButton, HlmCardImports, CitationListItem, PersonListItem],
@@ -50,11 +50,11 @@ type SearchState =
             <header hlmCardHeader>
               <h2 hlmCardTitle>Nothing here yet</h2>
               <p hlmCardDescription>
-                Start with a record entry, such as a baptism or a marriage, and add the people it names. Or add a person on their own.
+                Start with a citation, such as a baptism or a marriage in a register, and add the people it names. Or add a person on their own.
               </p>
             </header>
             <div hlmCardContent class="flex flex-wrap gap-2">
-              <a hlmBtn routerLink="/citations/new">New entry</a>
+              <a hlmBtn routerLink="/citations/new">New citation</a>
               <a hlmBtn variant="outline" routerLink="/persons/new">New person</a>
             </div>
           </section>
@@ -83,16 +83,16 @@ type SearchState =
               </div>
             </section>
 
-            <section hlmCard class="entries">
+            <section hlmCard class="citations">
               <header hlmCardHeader class="flex items-center justify-between gap-2">
-                <h2 hlmCardTitle>{{ searching ? 'Entries' : 'Recent entries' }}</h2>
+                <h2 hlmCardTitle>{{ searching ? 'Citations' : 'Recent citations' }}</h2>
                 @if (!searching) {
-                  <a hlmBtn variant="outline" size="sm" routerLink="/citations/new">New entry</a>
+                  <a hlmBtn variant="outline" size="sm" routerLink="/citations/new">New citation</a>
                 }
               </header>
               <div hlmCardContent>
                 @if (current.citations.results.length === 0) {
-                  <p class="text-muted-foreground">{{ searching ? 'No entries match.' : 'No entries yet.' }}</p>
+                  <p class="text-muted-foreground">{{ searching ? 'No citations match.' : 'No citations yet.' }}</p>
                 } @else {
                   <ul class="divide-y divide-border">
                     @for (citation of current.citations.results; track citation.citationId) {
@@ -101,7 +101,7 @@ type SearchState =
                   </ul>
                 }
                 @if (searching && current.citations.truncated) {
-                  <p class="text-muted-foreground mt-2 text-sm">More entries than shown. Narrow the search.</p>
+                  <p class="text-muted-foreground mt-2 text-sm">More citations than shown. Narrow the search.</p>
                 }
               </div>
             </section>

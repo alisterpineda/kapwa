@@ -1,6 +1,6 @@
 @switch (state().status) {
   @case ('missing') {
-    <p>No such entry.</p>
+    <p>No such citation.</p>
   }
   @case ('failed') {
     <app-load-failed />
@@ -26,7 +26,7 @@
       </div>
     } @else {
       <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h1 class="text-2xl font-semibold">New entry</h1>
+        <h1 class="text-2xl font-semibold">New citation</h1>
         <p class="text-muted-foreground text-sm" data-counts>
           {{ counts().names }} names · {{ counts().facts }} facts · {{ counts().relationships }} relationships
         </p>
@@ -38,7 +38,7 @@
       }
       @if (imageNotSaved(); as saved) {
         <span class="text-destructive text-sm" role="alert">
-          {{ saved.entryNumber ? 'Entry ' + saved.entryNumber : 'The entry' }} was saved, but its image was not.
+          {{ saved.entryNumber ? 'Entry ' + saved.entryNumber : 'The citation' }} was saved, but its image was not.
           <a class="underline" [routerLink]="['/citations', saved.citationId]">Open it</a>
         </span>
       }
@@ -47,7 +47,7 @@
         <button hlmBtn type="submit" [disabled]="!changed() || saving()">Save changes</button>
       } @else {
         <a hlmBtn variant="outline" routerLink="/" (click)="forgetDraft()">Cancel</a>
-        <button hlmBtn type="submit" [disabled]="saving()">Save entry</button>
+        <button hlmBtn type="submit" [disabled]="saving()">Save citation</button>
       }
     </div>
   </div>
@@ -60,7 +60,7 @@
   }
   @if (imageFailed()) {
     <p class="text-destructive mb-4 text-sm" role="alert" data-image-failed>
-      The entry was saved, but its image was not. Add it again in the image panel.
+      The citation was saved, but its image was not. Add it again in the image panel.
     </p>
   }
 
@@ -217,11 +217,11 @@
 
       <div class="flex flex-wrap items-center justify-end gap-3">
         @if (existing()) {
-          <button hlmBtn variant="outline" type="button" (click)="deleteCitation()">Delete entry</button>
+          <button hlmBtn variant="outline" type="button" (click)="deleteCitation()">Delete citation</button>
           <button hlmBtn type="submit" [disabled]="!changed() || saving()">Save changes</button>
         } @else {
-          <button hlmBtn variant="outline" type="button" [disabled]="saving()" (click)="save($event, true)">Save and start the next entry</button>
-          <button hlmBtn type="submit" [disabled]="saving()">Save entry</button>
+          <button hlmBtn variant="outline" type="button" [disabled]="saving()" (click)="save($event, true)">Save and start the next citation</button>
+          <button hlmBtn type="submit" [disabled]="saving()">Save citation</button>
         }
       </div>
     </div>

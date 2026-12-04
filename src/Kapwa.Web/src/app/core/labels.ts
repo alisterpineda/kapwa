@@ -32,7 +32,7 @@ const words: Record<string, string> = {
   familysearch: 'FamilySearch',
 };
 
-// A stored term in plain words; a term with no entry shows its underscores as spaces and a capital.
+// A stored term in plain words; a term with no item here shows its underscores as spaces and a capital.
 export function label(term: string | null | undefined): string {
   if (term === null || term === undefined) {
     return '';
@@ -95,7 +95,7 @@ const relationshipTypeWords: Record<string, string> = {
   unknown: 'Unknown',
 };
 
-/** A relationship type as the entry screen words it; `label` keeps its lower-case words for running text. */
+/** A relationship type as the citation screen words it; `label` keeps its lower-case words for running text. */
 export function relationshipTypeLabel(type: string): string {
   return relationshipTypeWords[type] ?? label(type);
 }

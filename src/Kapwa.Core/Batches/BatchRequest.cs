@@ -19,6 +19,7 @@ public sealed record BatchRequest(IReadOnlyList<BatchOperation> Operations, stri
 [JsonDerivedType(typeof(CreateCitationLinkOperation), "citation_link.create")]
 [JsonDerivedType(typeof(UpdateCitationLinkOperation), "citation_link.update")]
 [JsonDerivedType(typeof(UpdateFactOperation), "fact.update")]
+[JsonDerivedType(typeof(UpdateFactOrderOperation), "fact.order")]
 [JsonDerivedType(typeof(UpdateRelationshipOperation), "relationship.update")]
 [JsonDerivedType(typeof(CreatePersonOperation), "person.create")]
 [JsonDerivedType(typeof(UpdatePersonOperation), "person.update")]
@@ -67,6 +68,11 @@ public sealed record CreateCitationOperation(string? Ref, RecordRef Source, stri
 public sealed record CreateCitationNameOperation(string? Ref, RecordRef Citation, int Position, string? NameAsWritten, string? Description, RecordRef? Person = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Citation, .. Person is { } person ? [person] : Array.Empty<RecordRef>()];
+}
+
+public sealed record UpdateFactOrderOperation(string? Ref, RecordRef Fact, int Order) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [Fact];
 }
 
 public sealed record UpdateCitationNameOperation(string? Ref, RecordRef CitationName, string? NameAsWritten, string? Description) : BatchOperation(Ref)

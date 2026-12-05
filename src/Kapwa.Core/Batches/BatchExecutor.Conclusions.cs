@@ -65,6 +65,9 @@ public partial class BatchExecutor
                 CheckDate(fact.Date);
                 CheckText(fact.Notes, TextLimits.Notes);
                 break;
+            case UpdateFactOrderOperation fact:
+                CheckNotNegative(fact.Order, "The order");
+                break;
             case CreateFactParticipantOperation participant:
                 CheckMember(participant.Role, Vocabulary.Roles, "unknown_role", "The role");
                 CheckText(participant.RoleAsWritten, TextLimits.Short);
@@ -244,6 +247,14 @@ public partial class BatchExecutor
                     fact.PlaceId = placeId;
                     fact.Notes = update.Notes;
                     SetDate(fact, update.Date);
+                    return Updated(FactRecordType, fact, before, FactValues(fact));
+                }
+
+            case UpdateFactOrderOperation update:
+                {
+                    Fact fact = await LoadAsync<Fact>(update.Fact, state, ct);
+                    object before = FactValues(fact);
+                    fact.Order = update.Order;
                     return Updated(FactRecordType, fact, before, FactValues(fact));
                 }
 

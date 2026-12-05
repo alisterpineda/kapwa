@@ -1,4 +1,5 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -20,7 +21,7 @@ const linksShown = 3;
  */
 @Component({
   selector: 'app-life-list',
-  imports: [RouterLink, HlmBadge, HlmButton, RecordRef, RecordChip],
+  imports: [NgTemplateOutlet, RouterLink, HlmBadge, HlmButton, RecordRef, RecordChip],
   template: `
     <section class="life">
       <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -63,49 +64,14 @@ const linksShown = 3;
             </div>
             @if (row.kind === 'own') {
                 <div class="min-w-0">
-                  <div class="flex items-start gap-2">
-                    <div class="life-line min-w-0 flex-1">
-                      @for (piece of lineOf(row.fact); track $index) {@if (piece.placeId) {<a class="hover:underline" [routerLink]="['/places', piece.placeId]">{{ piece.text }}</a>} @else {{{ piece.text }}}}@if (row.fact.kind === 'event') {
-                        @for (other of otherParticipants(row.fact, person().id); track other.personId; let first = $first) {
-                          {{ first ? ' with ' : ' and ' }}<a [routerLink]="['/persons', other.personId]">{{ other.untrusted.nameAsWritten ?? other.personId }}</a>
-                        }
-                        @if (ownRole(row.fact, person().id); as role) {
-                          {{ ' ' }}<i class="written-role">"{{ role }}"</i>
-                        }
-                      } @else if (row.asOf.length > 0) {, as of @for (date of row.asOf; track $index; let last = $last) {@if (date.link; as link) {<a [routerLink]="['/citations', link.citationId]" [fragment]="'link-' + link.citationLinkId">{{ date.text }}</a>} @else {{{ date.text }}}{{ last ? '' : ', ' }}}}
-                      @if (row.fact.unsourced) {
-                        {{ ' ' }}<span hlmBadge variant="outline">No citation</span>
-                      }
-                      <app-record-ref class="block" recordType="fact" [recordId]="row.fact.id" />
+                  <ng-container *ngTemplateOutlet="factBody; context: { $implicit: row, alternative: false }" />
+                  @for (alt of row.alternatives; track alt.fact.id) {
+                    <div class="alternative mt-2 border-l-2 border-border pl-3">
+                      <p class="text-sm text-muted-foreground">Also recorded · not preferred</p>
+                      <article [id]="rowId(alt)">
+                        <ng-container *ngTemplateOutlet="factBody; context: { $implicit: alt, alternative: true }" />
+                      </article>
                     </div>
-                    <button hlmBtn type="button" variant="ghost" size="sm" class="row-action" [attr.aria-label]="editLabel(row)" (click)="edit.emit(row.fact)">Edit</button>
-                  </div>
-                  @if (row.fact.citations.length > 0) {
-                    <ul class="citations mt-1 space-y-1 text-sm">
-                      @for (c of shownLinks(row.fact); track c.citationLinkId) {
-                        <li [attr.data-link]="c.citationLinkId">
-                          @if (c.untrusted.quote) {
-                            <q class="quote">{{ c.untrusted.quote }}</q>{{ ' ' }}
-                          }
-                          <app-record-chip
-                            [citationId]="c.citationId"
-                            [linkId]="c.citationLinkId"
-                            [recordDate]="c.recordDate"
-                            [locator]="c.locator"
-                            [sourceTitle]="c.untrusted.sourceTitle"
-                          />
-                          @if (c.untrusted.note) {
-                            {{ ' ' }}<span class="text-muted-foreground">{{ c.untrusted.note }}</span>
-                          }
-                        </li>
-                      }
-                    </ul>
-                    @if (hiddenCount(row.fact); as hidden) {
-                      <button type="button" class="more mt-1 text-sm text-muted-foreground hover:underline" (click)="expand(row.fact.id)">+{{ hidden }} more</button>
-                    }
-                  }
-                  @if (row.fact.untrusted.notes) {
-                    <p class="notes whitespace-pre-line text-muted-foreground">{{ row.fact.untrusted.notes }}</p>
                   }
                 </div>
             } @else {
@@ -125,6 +91,55 @@ const linksShown = 3;
         <p class="gap mt-2 rounded border border-dashed border-border px-3 py-2 text-sm text-muted-foreground">No death or burial recorded</p>
       }
     </section>
+    <ng-template #factBody let-row let-alternative="alternative">
+      <div class="flex items-start gap-2">
+        <div class="life-line min-w-0 flex-1">
+          @for (piece of lineOf(row.fact); track $index) {@if (piece.placeId) {<a class="hover:underline" [routerLink]="['/places', piece.placeId]">{{ piece.text }}</a>} @else {{{ piece.text }}}}@if (row.fact.kind === 'event') {
+            @for (other of otherParticipants(row.fact, person().id); track other.personId; let first = $first) {
+              {{ first ? ' with ' : ' and ' }}<a [routerLink]="['/persons', other.personId]">{{ other.untrusted.nameAsWritten ?? other.personId }}</a>
+            }
+            @if (ownRole(row.fact, person().id); as role) {
+              {{ ' ' }}<i class="written-role">"{{ role }}"</i>
+            }
+          } @else if (row.asOf.length > 0) {, as of @for (date of row.asOf; track $index; let last = $last) {@if (date.link; as link) {<a [routerLink]="['/citations', link.citationId]" [fragment]="'link-' + link.citationLinkId">{{ date.text }}</a>} @else {{{ date.text }}}{{ last ? '' : ', ' }}}}
+          @if (row.fact.unsourced) {
+            {{ ' ' }}<span hlmBadge variant="outline">No citation</span>
+          }
+          <app-record-ref class="block" recordType="fact" [recordId]="row.fact.id" />
+        </div>
+        @if (alternative) {
+          <button hlmBtn type="button" variant="outline" size="sm" (click)="makePreferred.emit(row.fact)">Make preferred</button>
+        }
+        <button hlmBtn type="button" variant="ghost" size="sm" class="row-action" [attr.aria-label]="editLabel(row)" (click)="edit.emit(row.fact)">Edit</button>
+      </div>
+      @if (row.fact.citations.length > 0) {
+        <ul class="citations mt-1 space-y-1 text-sm">
+          @for (c of shownLinks(row.fact); track c.citationLinkId) {
+            <li [attr.data-link]="c.citationLinkId">
+              @if (c.untrusted.quote) {
+                <q class="quote">{{ c.untrusted.quote }}</q>{{ ' ' }}
+              }
+              <app-record-chip
+                [citationId]="c.citationId"
+                [linkId]="c.citationLinkId"
+                [recordDate]="c.recordDate"
+                [locator]="c.locator"
+                [sourceTitle]="c.untrusted.sourceTitle"
+              />
+              @if (c.untrusted.note) {
+                {{ ' ' }}<span class="text-muted-foreground">{{ c.untrusted.note }}</span>
+              }
+            </li>
+          }
+        </ul>
+        @if (hiddenCount(row.fact); as hidden) {
+          <button type="button" class="more mt-1 text-sm text-muted-foreground hover:underline" (click)="expand(row.fact.id)">+{{ hidden }} more</button>
+        }
+      }
+      @if (row.fact.untrusted.notes) {
+        <p class="notes whitespace-pre-line text-muted-foreground">{{ row.fact.untrusted.notes }}</p>
+      }
+    </ng-template>
   `,
 })
 export class LifeList {
@@ -132,6 +147,8 @@ export class LifeList {
 
   readonly person = input.required<PersonView>();
   readonly edit = output<FactView>();
+  /** A fact recorded as an alternative asks to be the person's preferred one of its type. */
+  readonly makePreferred = output<FactView>();
 
   /** The facts whose links are all shown, not only the first three. */
   private readonly expanded = signal<ReadonlySet<string>>(new Set());
@@ -153,7 +170,7 @@ export class LifeList {
     return `Edit ${label(row.fact.type)}, ${year ?? row.fact.untrusted.value ?? 'undated'}`;
   }
 
-  protected rowId(row: LifeRow): string {
+  protected rowId(row: LifeRow | OwnLifeRow): string {
     return row.kind === 'own' ? `fact-${row.fact.id}` : `family-${row.event.factId}`;
   }
 

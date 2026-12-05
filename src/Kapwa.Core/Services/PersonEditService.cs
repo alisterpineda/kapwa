@@ -1,6 +1,7 @@
 using Kapwa.Core.Batches;
 using Kapwa.Core.Conclusions;
 using Kapwa.Core.Model;
+using Kapwa.Core.Reads;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -232,25 +233,62 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
             throw new BatchRejectedException("record_not_found", "The person does not exist.");
         }
 
-        List<PersonName> names = await db.PersonNames.Where(n => n.PersonId == personId).ToListAsync(ct);
-        if (nameIds.Count != names.Count || nameIds.Distinct().Count() != nameIds.Count || !names.All(n => nameIds.Contains(n.Id)))
+        Dictionary<Guid, PersonName> names = await db.PersonNames.Where(n => n.PersonId == personId).ToDictionaryAsync(n => n.Id, ct);
+        List<(Guid Id, int Order)> moved = MovedPositions(nameIds, names.Values.Select(n => (n.Id, n.Order)).ToList())
+            ?? throw new BatchRejectedException("invalid_value", "The order must list each of the person's names exactly once.");
+
+        await ExecuteIfAnyAsync(
+            actor,
+            moved.Select(m => new UpdatePersonNameOperation(null, new RecordRef(m.Id, null), names[m.Id].NameAsWritten, m.Order, names[m.Id].SortKey)),
+            ct);
+    }
+
+    public async Task OrderFactsAsync(Actor actor, Guid personId, IReadOnlyList<Guid> factIds, CancellationToken ct)
+    {
+        BatchExecutor.RequireWrite(actor);
+        if (factIds is null || factIds.Count == 0)
         {
-            throw new BatchRejectedException("invalid_value", "The order must list each of the person's names exactly once.");
+            throw new BatchRejectedException("invalid_value", "The order must list the person's facts of one type.");
         }
 
-        List<BatchOperation> operations = [];
-        for (int index = 0; index < nameIds.Count; index++)
+        if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
         {
-            PersonName name = names.First(n => n.Id == nameIds[index]);
-            if (name.Order != index)
-            {
-                operations.Add(new UpdatePersonNameOperation(null, new RecordRef(name.Id, null), name.NameAsWritten, index, name.SortKey));
-            }
+            throw new BatchRejectedException("record_not_found", "The person does not exist.");
         }
 
-        if (operations.Count > 0)
+        List<Fact> facts = await ReadQueries.OwnFactParticipants(db, [personId])
+            .Join(db.Facts.AsNoTracking(), p => p.FactId, f => f.Id, (p, f) => f)
+            .Distinct()
+            .ToListAsync(ct);
+        string? type = facts.FirstOrDefault(f => f.Id == factIds[0])?.Type;
+        List<(Guid Id, int Order)> moved = MovedPositions(factIds, facts.Where(f => f.Type == type).Select(f => (f.Id, f.Order)).ToList())
+            ?? throw new BatchRejectedException("invalid_value", "The order must list each of the person's facts of one type exactly once.");
+
+        await ExecuteIfAnyAsync(actor, moved.Select(m => new UpdateFactOrderOperation(null, new RecordRef(m.Id, null), m.Order)), ct);
+    }
+
+    // The items whose position in a requested order differs from their order now, each with its new position; null unless
+    // the requested order lists each item exactly once and nothing else.
+    private static List<(Guid Id, int Order)>? MovedPositions(IReadOnlyList<Guid> requested, IReadOnlyList<(Guid Id, int Order)> items)
+    {
+        if (requested.Count != items.Count || requested.Distinct().Count() != requested.Count || !items.All(i => requested.Contains(i.Id)))
         {
-            await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+            return null;
+        }
+
+        return requested
+            .Select((id, index) => (Id: id, Order: index))
+            .Where(m => items.First(i => i.Id == m.Id).Order != m.Order)
+            .ToList();
+    }
+
+    // Runs the operations as one batch, and nothing when there are none.
+    private async Task ExecuteIfAnyAsync(Actor actor, IEnumerable<BatchOperation> operations, CancellationToken ct)
+    {
+        List<BatchOperation> list = operations.ToList();
+        if (list.Count > 0)
+        {
+            await executor.ExecuteAsync(actor, new BatchRequest(list, null), ct);
         }
     }
 

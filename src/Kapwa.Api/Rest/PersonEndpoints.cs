@@ -19,6 +19,7 @@ public static class PersonEndpoints
         app.MapPut("/api/person-names/{nameId:guid}", UpdateNameAsync).RequireWebWrite();
         app.MapDelete("/api/person-names/{nameId:guid}", DeleteNameAsync).RequireWebWrite();
         app.MapPut("/api/persons/{personId:guid}/name-order", OrderNamesAsync).RequireWebWrite();
+        app.MapPut("/api/persons/{personId:guid}/fact-order", OrderFactsAsync).RequireWebWrite();
         app.MapPost("/api/persons/{personId:guid}/relatives", AddRelativeAsync).RequireWebWrite();
         app.MapDelete("/api/persons/{personId:guid}", DeleteAsync).RequireWebWrite();
         return app;
@@ -35,6 +36,8 @@ public static class PersonEndpoints
     public sealed record PersonDetails(string Sex, string LivingStatus);
 
     public sealed record NameOrder(IReadOnlyList<Guid> NameIds);
+
+    public sealed record FactOrder(IReadOnlyList<Guid> FactIds);
 
     private static Task<IResult> UpdateAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, PersonDetails details, CancellationToken ct) =>
         RestResults.WriteAsync(async () =>
@@ -79,6 +82,13 @@ public static class PersonEndpoints
         RestResults.WriteAsync(async () =>
         {
             await edits.OrderNamesAsync(ActorClaims.ToWebActor(user), personId, order.NameIds, ct);
+            return Results.NoContent();
+        });
+
+    private static Task<IResult> OrderFactsAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, FactOrder order, CancellationToken ct) =>
+        RestResults.WriteAsync(async () =>
+        {
+            await edits.OrderFactsAsync(ActorClaims.ToWebActor(user), personId, order.FactIds, ct);
             return Results.NoContent();
         });
 

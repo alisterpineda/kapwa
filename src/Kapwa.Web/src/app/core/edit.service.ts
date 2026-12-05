@@ -127,6 +127,10 @@ export class EditService {
     return this.http.put<void>(`/api/persons/${personId}/name-order`, { nameIds });
   }
 
+  orderPersonFacts(personId: string, factIds: string[]): Observable<void> {
+    return this.http.put<void>(`/api/persons/${personId}/fact-order`, { factIds });
+  }
+
   deletePerson(personId: string): Observable<void> {
     return this.http.delete<void>(`/api/persons/${personId}`);
   }

@@ -8,6 +8,8 @@ using Kapwa.Core.Model;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
+using ModelContextProtocol.Client;
+
 using Xunit;
 
 namespace Kapwa.Tests;
@@ -66,6 +68,73 @@ public class RestPersonWriteTests(PostgresFixture postgres)
         {
             Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<KapwaDbContext>().Persons.CountAsync(ct));
         }
+    }
+
+    [Fact]
+    public async Task A_persons_facts_of_one_type_are_reordered_and_any_other_list_is_refused()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        async Task<HttpResponseMessage> OrderAsync(Guid personId, params Guid[] factIds) =>
+            await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/persons/{personId}/fact-order", new { factIds }, ct);
+        async Task<long> AuditCountAsync()
+        {
+            using IServiceScope scope = factory.Services.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<KapwaDbContext>().AuditEntries.LongCountAsync(ct);
+        }
+
+        async Task<Guid> AddFactAsync(string type, string dateAsWritten, Guid personId, string role, int order)
+        {
+            JsonElement made = await McpTestClient.CallOkAsync(client, "create_conclusion", $$$"""
+                {"kind": "fact", "fact": {"type": "{{{type}}}", "dateAsWritten": "{{{dateAsWritten}}}", "order": {{{order}}}, "participants": [{"personId": "{{{personId}}}", "role": "{{{role}}}"}]}}
+                """, ct);
+            return made.GetProperty("id").GetGuid();
+        }
+
+        Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana Reyes", ct);
+        Guid child = await McpTestClient.CreatePersonAsync(client, "Vicente Reyes", ct);
+        Guid first = await AddFactAsync("birth", "abt 1891", ana, "child", 0);
+        Guid second = await AddFactAsync("birth", "abt 1889", ana, "child", 1);
+        Guid baptism = await AddFactAsync("baptism", "1891", ana, "child", 0);
+
+        // Ana is a parent in her child's birth: it is the child's fact, not hers, even where she is also on it in another role.
+        Guid childBirth = await AddFactAsync("birth", "1920", child, "child", 0);
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            db.FactParticipants.Add(new FactParticipant { FactId = childBirth, PersonId = ana, Role = Vocabulary.Parent });
+            db.FactParticipants.Add(new FactParticipant { FactId = childBirth, PersonId = ana, Role = Vocabulary.Child });
+            await db.SaveChangesAsync(ct);
+        }
+
+        async Task<(Guid Id, int Order)[]> BirthsAsync(Guid personId) =>
+            (await WebTestClient.GetOkAsync(web, $"/api/persons/{personId}", ct)).GetProperty("facts").EnumerateArray()
+                .Where(f => f.GetProperty("type").GetString() == "birth")
+                .Select(f => (f.GetProperty("id").GetGuid(), f.GetProperty("order").GetInt32()))
+                .ToArray();
+
+        Assert.Equal(HttpStatusCode.NoContent, (await OrderAsync(ana, second, first)).StatusCode);
+        (Guid Id, int Order)[] births = await BirthsAsync(ana);
+        Assert.Equal([(second, 0), (first, 1)], births.Where(b => b.Id != childBirth));
+        Assert.Equal([(childBirth, 0)], await BirthsAsync(child));
+
+        long audits = await AuditCountAsync();
+        Assert.Equal(HttpStatusCode.NoContent, (await OrderAsync(ana, second, first)).StatusCode);
+        Assert.Equal(audits, await AuditCountAsync());
+
+        foreach (Guid[] refused in new Guid[][] { [second], [second, first, baptism], [second, second], [second, first, childBirth], [] })
+        {
+            HttpResponseMessage response = await OrderAsync(ana, refused);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal("invalid_value", (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await OrderAsync(Guid.NewGuid(), second, first)).StatusCode);
     }
 
     [Fact]

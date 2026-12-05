@@ -86,7 +86,7 @@ A signed-in user edits from the browser, on the same pages that show the tree. A
 
 The browser reads and writes over REST, with the session cookie. The reads are `GET /api/persons/{id}`, `/api/persons/{id}/pedigree`, `/api/citations/{id}`, `/api/places/{id}`, `/api/sources/{id}`, `/api/repositories/{id}`, `/api/media/{id}` and `/api/search`, and the lists of what was added last are `GET /api/persons`, `/api/citations`, `/api/places`, `/api/sources` and `/api/repositories`. The writes are:
 
-- Persons: `POST /api/persons`, `PUT` and `DELETE /api/persons/{id}`, `POST /api/persons/{id}/names`, `PUT /api/persons/{id}/name-order`, `POST /api/persons/{id}/relatives`, and `PUT` and `DELETE /api/person-names/{id}`.
+- Persons: `POST /api/persons`, `PUT` and `DELETE /api/persons/{id}`, `POST /api/persons/{id}/names`, `PUT /api/persons/{id}/name-order`, `PUT /api/persons/{id}/fact-order`, `POST /api/persons/{id}/relatives`, and `PUT` and `DELETE /api/person-names/{id}`.
 - Places: `POST /api/places` and `PUT /api/places/{id}`.
 - Facts, relationships and citation links: `PUT` and `DELETE` on `/api/facts/{id}`, `/api/relationships/{id}` and `/api/citation-links/{id}`.
 - Citations: `POST /api/citations`, `PUT` and `DELETE /api/citations/{id}`, each saving or deleting a citation whole in one batch; `POST /api/citations/{id}/names`, `/facts`, `/relationships` and `/media`.

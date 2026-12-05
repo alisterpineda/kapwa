@@ -15,6 +15,51 @@ export function preferredFact(person: PersonView, type: string): FactView | unde
   return person.facts.find((f) => f.type === type && isOwnFact(person, f));
 }
 
+/** The types whose later facts are alternatives to the first. */
+const alternativeTypes = ['birth', 'baptism', 'death', 'burial'];
+
+/** A fact that is not an alternative, with the later facts recorded for the same thing. */
+export interface FactWithAlternatives {
+  fact: FactView;
+  alternatives: FactView[];
+}
+
+/** What a marriage is of: its other participants, as a set. */
+function marriageKey(person: PersonView, fact: FactView): string {
+  return [...new Set(fact.participants.filter((p) => p.personId !== person.id).map((p) => p.personId))].sort().join(',');
+}
+
+/**
+ * The person's facts in the server's order, each that is not an alternative with its alternatives: every later own
+ * birth, baptism, death or burial under the first of its type, and a marriage under the first earlier own marriage
+ * with the same other participants (a marriage with no other participant never nests). Every other fact, and any fact
+ * that is not the person's own, stands alone.
+ */
+export function withAlternatives(person: PersonView): FactWithAlternatives[] {
+  const result: FactWithAlternatives[] = [];
+  const firsts = new Map<string, FactWithAlternatives>();
+  for (const fact of person.facts) {
+    const key = !isOwnFact(person, fact)
+      ? null
+      : alternativeTypes.includes(fact.type)
+        ? fact.type
+        : fact.type === 'marriage' && marriageKey(person, fact) !== ''
+          ? `marriage:${marriageKey(person, fact)}`
+          : null;
+    const first = key === null ? undefined : firsts.get(key);
+    if (first) {
+      first.alternatives.push(fact);
+      continue;
+    }
+    const grouped = { fact, alternatives: [] };
+    result.push(grouped);
+    if (key !== null) {
+      firsts.set(key, grouped);
+    }
+  }
+  return result;
+}
+
 /** The types that fill the parent slots, in the order they are taken. */
 const parentTypes = ['birth', 'adopted', 'unknown'];
 
@@ -99,7 +144,8 @@ export function identityParts(person: PersonView): string[] {
   if (parents.length > 0) {
     parts.push(`${kinWord('child', person.sex).toLowerCase()} of ${parents.map(relatedName).join(' and ')}`);
   }
-  for (const marriage of person.facts.filter((f) => f.type === 'marriage' && isOwnFact(person, f))) {
+  const marriages = withAlternatives(person).filter((e) => e.fact.type === 'marriage' && isOwnFact(person, e.fact));
+  for (const { fact: marriage } of marriages) {
     const spouses = marriage.participants.filter((p) => p.personId !== person.id).map(relatedName);
     const year = marriage.date ? `, ${yearOf(marriage.date)}` : '';
     parts.push(`married${spouses.length > 0 ? ` ${spouses.join(' and ')}` : ''}${year}`);
@@ -350,6 +396,8 @@ export interface OwnLifeRow extends LifeRowDate {
   fact: FactView;
   /** A state's "as of" dates; empty for an event. */
   asOf: AsOf[];
+  /** The facts recorded for the same thing after this one, each drawn inside the row. */
+  alternatives: OwnLifeRow[];
 }
 
 /** A close relative's birth or death, shown in the person's Life. */
@@ -361,7 +409,13 @@ export interface FamilyLifeRow extends LifeRowDate {
 /** One row of Life. */
 export type LifeRow = OwnLifeRow | FamilyLifeRow;
 
-function lifeRow(person: PersonView, fact: FactView, birth: FactView | undefined): OwnLifeRow {
+function lifeRow(person: PersonView, grouped: FactWithAlternatives, birth: FactView | undefined): OwnLifeRow {
+  const row = factRow(person, grouped.fact, birth);
+  row.alternatives = grouped.alternatives.map((alternative) => ({ ...factRow(person, alternative, birth), age: null }));
+  return row;
+}
+
+function factRow(person: PersonView, fact: FactView, birth: FactView | undefined): OwnLifeRow {
   const asOf = fact.kind === 'state' ? asOfDates(fact) : [];
   const date = fact.kind === 'state' ? (asOf[0]?.date ?? null) : (fact.date ?? null);
   const last = asOf.length > 1 ? asOf[asOf.length - 1].date : null;
@@ -369,6 +423,7 @@ function lifeRow(person: PersonView, fact: FactView, birth: FactView | undefined
     kind: 'own',
     fact,
     asOf,
+    alternatives: [],
     date,
     year: date ? yearText(date) : null,
     yearTo: date && last && yearOf(last) !== yearOf(date) ? `to ${yearOf(last)}` : null,
@@ -397,13 +452,13 @@ export function familyEventsOf(person: PersonView): FamilyEventView[] {
 }
 
 /**
- * The rows of Life: every fact of the person, and their close family events when asked for, in one list by date,
- * undated last; on the same date events and family events come before states, events keep the server's order and
- * states go by type label.
+ * The rows of Life: every fact of the person that is not an alternative, and their close family events when asked for,
+ * in one list by date, undated last; on the same date events and family events come before states, events keep the
+ * server's order and states go by type label.
  */
 export function lifeRows(person: PersonView, showFamily: boolean): LifeRow[] {
   const birth = preferredFact(person, 'birth');
-  const rows: LifeRow[] = person.facts.map((fact) => lifeRow(person, fact, birth));
+  const rows: LifeRow[] = withAlternatives(person).map((grouped) => lifeRow(person, grouped, birth));
   if (showFamily) {
     rows.push(...familyEventsOf(person).map((event) => familyRow(person, event)));
   }

@@ -374,6 +374,51 @@ describe('PersonPage', () => {
     expect(age('m2')).toBe('age ~25');
   });
 
+  it('nests a disagreeing birth and a second record of one marriage under the preferred facts and makes one preferred', async () => {
+    const marriage = (id: string, spouseId: string, spouse: string, normalized: string, sortDate: string) =>
+      fact(id, 'marriage', 'event', {
+        date: dated(normalized, sortDate),
+        participants: [participant('p1', 'spouse', 'Juan Cruz'), participant(spouseId, 'spouse', spouse)],
+      });
+    const facts = [
+      fact('b1', 'birth', 'event', {
+        order: 0,
+        date: { normalized: 'abt 1891', sortDate: '1891-01-01', qualifier: 'about', calendar: 'gregorian' },
+      }),
+      fact('b2', 'birth', 'event', {
+        order: 1,
+        date: { normalized: 'abt 1889', sortDate: '1889-01-01', qualifier: 'about', calendar: 'gregorian' },
+      }),
+      marriage('m1', 'a1', 'Aleja', '1914-11-17', '1914-11-17'),
+      marriage('m2', 'a1', 'Aleja', '1914-11-18', '1914-11-18'),
+      marriage('m3', 'r1', 'Rosa', '1925', '1925-01-01'),
+      fact('s1', 'residence', 'state', { placeAsWritten: 'Maribojoc' }),
+      fact('s2', 'residence', 'state', { placeAsWritten: 'Cebu' }),
+    ];
+    const el = await open(person({ facts }));
+
+    const rows = Array.from(el.querySelectorAll('section.life > div > article.life-row')).map((r) => r.id);
+    expect(rows).toEqual(['fact-b1', 'fact-m1', 'fact-m3', 'fact-s1', 'fact-s2']);
+    expect(el.querySelector('#fact-b1 .alternative #fact-b2')).not.toBeNull();
+    expect(el.querySelector('#fact-m1 .alternative #fact-m2')).not.toBeNull();
+    expect(textOf(el.querySelector('#fact-b1 .alternative')!)).toContain('Also recorded · not preferred');
+    expect(el.querySelector('#fact-b1 .alternative app-record-ref')).not.toBeNull();
+    expect(el.querySelector('#fact-m1 .alternative')!.textContent).toContain('Aleja');
+    expect(el.querySelector('#fact-m3 .alternative')).toBeNull();
+    expect(el.querySelector('#fact-m2 .life-year')).toBeNull();
+    expect(textOf(el.querySelector('app-person-header .life-line')!)).toMatch(/^About 1891/);
+    expect(textOf(el.querySelector('#fact-m1 .life-year .age')!)).toBe('age ~23');
+    const married = el.querySelector('app-person-header')!.textContent!;
+    expect(married.match(/married/g)?.length).toBe(2);
+
+    findButton(el.querySelector('#fact-b2')!, 'Make preferred')!.click();
+    const put = http.expectOne('/api/persons/p1/fact-order');
+    expect(put.request.method).toBe('PUT');
+    expect(put.request.body).toEqual({ factIds: ['b2', 'b1'] });
+    put.flush(null, { status: 204, statusText: 'No Content' });
+    await pendingRequest(http, url);
+  });
+
   it('shows each quote before its record chip, three until more are asked for', async () => {
     const quoted = (n: number): CitationLinkView => ({
       ...link(`q${n}`, `c${n}`, { quote: n === 1 ? 'hijo de' : `words ${n}`, sourceTitle: `Libro ${n}` }),

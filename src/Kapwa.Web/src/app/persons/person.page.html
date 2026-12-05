@@ -22,7 +22,7 @@
       }
 
       <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
-        <app-life-list [person]="person" (edit)="editFact($event)" />
+        <app-life-list [person]="person" (edit)="editFact($event)" (makePreferred)="makeFactPreferred(person, $event)" />
         <div class="rail min-w-0">
         <section hlmCard class="family mb-4">
           <header hlmCardHeader class="flex flex-wrap items-center justify-between gap-2">

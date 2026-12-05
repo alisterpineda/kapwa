@@ -43,11 +43,16 @@ internal static class ReadQueries
     // The date a citation's record was made: the citation's own normalised date, else its source's, else none.
     public static DateView? RecordDate(Citation citation, Source source) => ViewDate(citation) ?? ViewDate(source);
 
-    // Each person's preferred birth and death: the first fact of the type by order, then ID, that the person takes part in other than as a parent.
+    // The participant rows that make facts these persons' own: a fact is a person's own unless the person is on it as a parent.
+    public static IQueryable<FactParticipant> OwnFactParticipants(KapwaDbContext db, Guid[] personIds) =>
+        db.FactParticipants.AsNoTracking()
+            .Where(p => personIds.Contains(p.PersonId)
+                && !db.FactParticipants.Any(q => q.FactId == p.FactId && q.PersonId == p.PersonId && q.Role == Vocabulary.Parent));
+
+    // Each person's preferred birth and death: the first fact of the type by order, then ID, that is the person's own.
     public static async Task<Dictionary<Guid, (Fact? Birth, Fact? Death)>> PreferredLifeFactsAsync(KapwaDbContext db, Guid[] personIds, CancellationToken ct)
     {
-        var rows = await db.FactParticipants.AsNoTracking()
-            .Where(p => personIds.Contains(p.PersonId) && p.Role != Vocabulary.Parent)
+        var rows = await OwnFactParticipants(db, personIds)
             .Join(
                 db.Facts.AsNoTracking().Where(f => f.Type == Vocabulary.Birth || f.Type == Vocabulary.Death),
                 p => p.FactId,

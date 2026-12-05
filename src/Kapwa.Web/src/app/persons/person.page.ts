@@ -26,7 +26,7 @@ import { PersonDetailsDialog } from './person-details-dialog';
 import { PersonHeader } from './person-header';
 import { CitationList } from './citation-list';
 import { LifeList } from './life-list';
-import { compareSortText, otherParticipants } from './person-lines';
+import { compareSortText, isOwnFact, otherParticipants } from './person-lines';
 import { PersonNameDialog } from './person-name-dialog';
 import { RelativeDialog } from './relative-dialog';
 
@@ -80,8 +80,19 @@ export class PersonPage {
   /** Puts a name first by sending the full order of the person's names with it at the front. */
   protected makePreferred(person: PersonView, name: NameView): void {
     const ids = [name.id, ...person.names.filter((n) => n.id !== name.id).map((n) => n.id)];
+    this.sendOrder(this.edits.orderPersonNames(person.id, ids));
+  }
+
+  /** Puts a fact first among the person's own facts of its type, the others after it in their current order. */
+  protected makeFactPreferred(person: PersonView, fact: Fact): void {
+    const others = person.facts.filter((f) => f.type === fact.type && f.id !== fact.id && isOwnFact(person, f));
+    this.sendOrder(this.edits.orderPersonFacts(person.id, [fact.id, ...others.map((f) => f.id)]));
+  }
+
+  /** Sends a new order, reloading the page when it is taken and showing the server's message when it is refused. */
+  private sendOrder(request: Observable<void>): void {
     this.actionMessage.set(null);
-    this.edits.orderPersonNames(person.id, ids).subscribe({
+    request.subscribe({
       next: () => this.saved.next(),
       error: (error: unknown) => this.actionMessage.set(writeMessage(error)),
     });

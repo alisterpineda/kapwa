@@ -1,5 +1,5 @@
-import { formatDate, hasDay } from '../core/dates';
-import { CitationLinkView, CitationLocatorView, DateView, FactView, FamilyEventView, PersonView, RelatedPersonView } from '../core/models';
+import { formatDate, hasDay, sameText } from '../core/dates';
+import { CitationLinkView, CitationLocatorView, DateView, FactView, FamilyEventView, LifeDatesView, PersonView, RelatedPersonView, RelationshipView } from '../core/models';
 import { kinWord, label, livingInPlaceOfDeath, unnamedPersonName } from '../core/labels';
 
 /**
@@ -8,6 +8,11 @@ import { kinWord, label, livingInPlaceOfDeath, unnamedPersonName } from '../core
  */
 export function isOwnFact(person: PersonView, fact: FactView): boolean {
   return !fact.participants.some((p) => p.personId === person.id && p.role === 'parent');
+}
+
+/** Whether a fact is one of the person's own marriages. */
+export function isOwnMarriage(person: PersonView, fact: FactView): boolean {
+  return fact.type === 'marriage' && isOwnFact(person, fact);
 }
 
 /** The person's preferred fact of a type: the first of that type in the server's order that is their own. */
@@ -144,7 +149,7 @@ export function identityParts(person: PersonView): string[] {
   if (parents.length > 0) {
     parts.push(`${kinWord('child', person.sex).toLowerCase()} of ${parents.map(relatedName).join(' and ')}`);
   }
-  const marriages = withAlternatives(person).filter((e) => e.fact.type === 'marriage' && isOwnFact(person, e.fact));
+  const marriages = withAlternatives(person).filter((e) => isOwnMarriage(person, e.fact));
   for (const { fact: marriage } of marriages) {
     const spouses = marriage.participants.filter((p) => p.personId !== person.id).map(relatedName);
     const year = marriage.date ? `, ${yearOf(marriage.date)}` : '';
@@ -471,4 +476,144 @@ export function lifeRows(person: PersonView, showFamily: boolean): LifeRow[] {
         ? label(a.fact.type).localeCompare(label(b.fact.type))
         : 0),
   );
+}
+
+/** A year as the rail writes it, on one line: the qualifier word before the year, as in "about 1893". */
+function yearInLine(date: DateView): string {
+  const { word, year } = yearText(date);
+  return word ? `${word} ${year}` : year;
+}
+
+/**
+ * A relative's life years in a row of the family rail: "b. about 1893" for a birth alone, "d. 1930" for a death alone,
+ * "1891 – 1930" for both, each with its qualifier word. Null when neither date is known.
+ */
+export function lifeYears(life: LifeDatesView | null | undefined): string | null {
+  if (life?.birth && life.death) {
+    return `${yearInLine(life.birth)} – ${yearInLine(life.death)}`;
+  }
+  if (life?.birth) {
+    return `b. ${yearInLine(life.birth)}`;
+  }
+  return life?.death ? `d. ${yearInLine(life.death)}` : null;
+}
+
+/** The number of distinct citations a list of citation links cites. */
+export function distinctRecords(links: CitationLinkView[]): number {
+  return new Set(links.map((l) => l.citationId)).size;
+}
+
+/** One of the person's marriages that is not an alternative, with the other participant it is drawn for. */
+export interface SpouseRow {
+  marriage: FactView;
+  spouse: FactView['participants'][number];
+}
+
+/**
+ * The person's spouses: one row per other participant of each own marriage that is not an alternative, by the
+ * marriage's date with the undated last, so a second record of the same marriage gives no second row.
+ */
+export function spouses(person: PersonView): SpouseRow[] {
+  return withAlternatives(person)
+    .map((e) => e.fact)
+    .filter((fact) => isOwnMarriage(person, fact))
+    .sort((a, b) => compareSortText(a.date?.sortDate, b.date?.sortDate))
+    .flatMap((marriage) => otherParticipants(marriage, person.id).map((spouse) => ({ marriage, spouse })));
+}
+
+/** Children with the same other parents; the heading is "with" their names, the unrecorded line, or none. */
+export interface ChildGroup {
+  heading: 'with' | 'unrecorded' | 'none';
+  coParents: RelatedPersonView[];
+  /** True when the heading is "with" and the person shares no marriage fact with any of the co-parents. */
+  noMarriage: boolean;
+  rows: RelationshipView[];
+}
+
+/**
+ * The person's children's ties in groups by who else is a parent of the child, in the order each group's first row
+ * comes. Rows with no other parent come last; when no row has one, all the rows are one group with no heading.
+ */
+export function childGroups(person: PersonView, rows: RelationshipView[]): ChildGroup[] {
+  const groups = new Map<string, ChildGroup>();
+  for (const row of rows) {
+    const coParents = [...row.coParents].sort((a, b) => a.personId.localeCompare(b.personId));
+    const key = coParents.map((p) => p.personId).join(',');
+    const group = groups.get(key) ?? { heading: 'none', coParents, noMarriage: false, rows: [] };
+    group.rows.push(row);
+    groups.set(key, group);
+  }
+  const all = [...groups.values()];
+  const recorded = all.filter((g) => g.coParents.length > 0);
+  const unrecorded = all.filter((g) => g.coParents.length === 0);
+  if (recorded.length === 0) {
+    return unrecorded;
+  }
+  const married = new Set(
+    person.facts
+      .filter((f) => isOwnMarriage(person, f))
+      .flatMap((f) => otherParticipants(f, person.id).map((p) => p.personId)),
+  );
+  return [
+    ...recorded.map((g): ChildGroup => ({ ...g, heading: 'with', noMarriage: !g.coParents.some((p) => married.has(p.personId)) })),
+    ...unrecorded.map((g): ChildGroup => ({ ...g, heading: 'unrecorded' })),
+  ];
+}
+
+/** A sibling as the rail words them: who they share parents with when not all, the ties' types and any challenge. */
+export interface SiblingRow {
+  sibling: RelatedPersonView;
+  /** The shared parents' names joined by " and "; null when the sibling shares all the person's parents. */
+  through: string | null;
+  /** The distinct types of the sibling's ties that are not birth, in words. */
+  types: string[];
+  challenged: boolean;
+}
+
+/** Whether the person has a parent, by a tie as child that is not disproven. */
+export function hasParent(person: PersonView): boolean {
+  return person.relationships.some((r) => r.role === 'child' && r.status !== 'disproven');
+}
+
+/** The person's siblings in the server's order, each worded for the rail. */
+export function siblingRows(person: PersonView): SiblingRow[] {
+  const parents = new Set(person.relationships.filter((r) => r.role === 'child' && r.status !== 'disproven').map((r) => r.otherPerson.personId));
+  return (person.siblings ?? []).map(({ person: sibling, through }) => {
+    const shared = new Map(through.map((t) => [t.parent.personId, t.parent]));
+    const all = [...parents].every((id) => shared.has(id));
+    return {
+      sibling,
+      through: all ? null : [...shared.values()].map(relatedName).join(' and '),
+      types: [...new Set(through.map((t) => t.relationshipType).filter((t) => t !== 'birth'))].map(label),
+      challenged: through.some((t) => t.status === 'challenged'),
+    };
+  });
+}
+
+/** How the records write the person's name: the spellings that match none of their names, or the names they match. */
+export interface WrittenAs {
+  /** The distinct spellings of the citations naming the person that are none of their names, first seen first. */
+  others: string[];
+  /** The person's names that the citations write, in the names' order; used only when there are no others. */
+  matched: string[];
+}
+
+/**
+ * How the citations that name the person write the name, compared as the server compares text; null when none of
+ * them has the name written.
+ */
+export function writtenAs(person: PersonView): WrittenAs | null {
+  const spellings = person.namedIn.map((c) => c.untrusted.nameAsWritten).filter((n): n is string => !!n && n.trim() !== '');
+  if (spellings.length === 0) {
+    return null;
+  }
+  const names = person.names.map((n) => n.untrusted.nameAsWritten).filter((n): n is string => !!n);
+  const others: string[] = [];
+  for (const spelling of spellings) {
+    if (!names.some((n) => sameText(n, spelling)) && !others.some((o) => sameText(o, spelling))) {
+      others.push(spelling);
+    }
+  }
+  const matched = names.filter((n) => spellings.some((s) => sameText(n, s)));
+  return { others, matched };
 }

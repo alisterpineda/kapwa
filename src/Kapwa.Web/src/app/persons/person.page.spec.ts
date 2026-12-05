@@ -4,7 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PersonPage } from './person.page';
-import { CitationLinkView, PersonView } from '../core/models';
+import { CitationLinkView, LifeDatesView, PersonView, RelatedPersonView } from '../core/models';
 import { dialogDrawn, findButton, menuItem, noContent, openRowMenu, showRecordIds, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 
@@ -189,6 +189,21 @@ describe('PersonPage', () => {
   /** The Edit button of a conclusion's row. */
   const rowAction = (row: ParentNode) => row.querySelector<HTMLButtonElement>('button.row-action')!;
 
+  /** Opens a relationship's evidence, which the row's toggle holds closed. */
+  function openEvidence(row: Element): void {
+    row.querySelector<HTMLButtonElement>('button.evidence-toggle')!.click();
+    TestBed.tick();
+  }
+
+  /** Opens the Add relative menu and chooses the item with this text. */
+  function addRelative(el: Element, text: string): void {
+    document.body.querySelectorAll('.cdk-overlay-container [data-slot="dropdown-menu"]').forEach((menu) => menu.remove());
+    el.querySelector<HTMLButtonElement>('button.add-relative')!.click();
+    Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[hlmDropdownMenuItem]'))
+      .find((item) => item.textContent?.trim() === text)!
+      .click();
+  }
+
   const hrefs = (el: Element) =>
     Array.from(el.querySelectorAll('a')).map((a) => a.getAttribute('href'));
 
@@ -327,6 +342,7 @@ describe('PersonPage', () => {
     ]);
     expect(fact.textContent).toContain('page 2');
     expect(fact.textContent).not.toContain('unsourced');
+    openEvidence(el.querySelector('#relationship-r1')!);
     expect(hrefs(el.querySelector('#relationship-r1')!)).toContain('/citations/cit2#link-l3');
 
     const unsourced = el.querySelector('#fact-f2')!;
@@ -623,12 +639,66 @@ describe('PersonPage', () => {
     expect(text).not.toContain('male,');
     expect(text).not.toContain('familysearch');
     expect(text).toContain('Male · Living status unknown');
-    expect(text).toContain('Given name: Juan');
-    expect(text).toContain('Paternal surname: Cruz');
+    expect(text).toContain('Given name');
+    expect(text).toContain('Juan');
+    expect(text).toContain('Paternal surname');
+    expect(text).toContain('Cruz');
     expect(text).toContain('FamilySearch ABCD-123');
     expect(text).toContain('Preferred');
     expect(el.querySelector('app-record-ref')!.textContent).toContain('person ');
     expect(el.textContent).toContain('person_name n1');
+  });
+
+  it('shows each name by its parts and the spellings the records write', async () => {
+    const named = (id: string, name: string) => ({
+      citationNameId: id,
+      citationId: `cit-${id}`,
+      sourceId: `src-${id}`,
+      untrusted: { nameAsWritten: name, description: null, sourceTitle: `Libro ${id}` },
+    });
+    const el = await open(
+      person({
+        names: [
+          {
+            id: 'n1',
+            order: 0,
+            untrusted: { nameAsWritten: 'Tomasa Molina' },
+            sortKey: 'molina tomasa',
+            parts: [
+              { type: 'given', untrusted: { value: 'Tomasa' } },
+              { type: 'paternal_surname', untrusted: { value: 'Molina' } },
+            ],
+          },
+        ],
+        namedIn: [named('en1', 'Tomasa Molinsa'), named('en2', 'TOMASA MOLINSA'), named('en3', 'Tomasa Molina')],
+      }),
+    );
+    const card = el.querySelector('section.names')!;
+    const parts = Array.from(card.querySelectorAll('.name-part')).map((part) => ({
+      value: textOf(part.querySelector('.part-value')!),
+      label: textOf(part.querySelector('.part-label')!),
+    }));
+    expect(parts).toEqual([
+      { value: 'Tomasa', label: 'Given name' },
+      { value: 'Molina', label: 'Paternal surname' },
+    ]);
+    expect(textOf(card)).toContain('Preferred');
+    const written = textOf(card.querySelector('p.written-as')!);
+    expect(written).toContain('Written as');
+    expect(written.match(/Tomasa Molinsa/gi)).toHaveLength(1);
+    expect(written).not.toContain('Tomasa Molina ');
+    expect(written).not.toMatch(/Tomasa Molina$/);
+  });
+
+  it('says how the records write the name when every spelling is one of the names', async () => {
+    const el = await open(
+      person({
+        namedIn: [
+          { citationNameId: 'en1', citationId: 'cit1', sourceId: 'src-cit1', untrusted: { nameAsWritten: 'JUAN CRUZ', description: null, sourceTitle: 'Libro cit1' } },
+        ],
+      }),
+    );
+    expect(textOf(el.querySelector('p.written-as')!)).toBe('Written as in the records: Juan Cruz');
   });
 
   it('lists the citations that name the person', async () => {
@@ -704,6 +774,95 @@ describe('PersonPage', () => {
     expect(el.querySelector('.life-row')).toBeNull();
   });
 
+  it("shows the family with life years, siblings, children by other parent and each tie's evidence on request", async () => {
+    const life = (birth?: string, death?: string): LifeDatesView => ({
+      birth: birth ? dated(birth, `${birth}-01-01`)! : null,
+      death: death ? dated(death, `${death}-01-01`)! : null,
+    });
+    const related = (id: string, name: string, sex: string, l?: LifeDatesView): RelatedPersonView => ({
+      personId: id,
+      sex,
+      untrusted: { nameAsWritten: name },
+      life: l ?? null,
+    });
+    const agustin = related('p2', 'Agustin Alagon', 'male', life('1870', '1930'));
+    const tomasa = related('p3', 'Tomasa Molina', 'female');
+    const aleja = related('p4', 'Aleja Ramasola', 'female', life('1892'));
+    const rosa = related('p6', 'Rosa Cruz', 'female');
+    const tie = (id: string, role: string, other: RelatedPersonView, overrides = {}) => ({
+      ...relationship(id, role, { id: other.personId, name: other.untrusted.nameAsWritten ?? '', sex: other.sex }, overrides),
+      otherPerson: other,
+    });
+    const el = await open(
+      person({
+        facts: [
+          fact('m1', 'marriage', 'event', {
+            date: dated('1914-11-17', '1914-11-17'),
+            participants: [participant('p1', 'spouse', 'Juan Cruz', 'male'), { ...participant('p4', 'spouse', 'Aleja Ramasola', 'female'), life: life('1892') }],
+          }),
+        ],
+        relationships: [
+          tie('r1', 'child', agustin, {
+            citations: [link('l1', 'cit1', { quote: 'hijo de' }), link('l2', 'cit1'), link('l3', 'cit2')],
+          }),
+          tie('r2', 'child', tomasa),
+          tie('r3', 'child', rosa, { status: 'disproven' }),
+          tie('r4', 'parent', related('c1', 'Ana Cruz', 'female', life('1915')), { coParents: [aleja] }),
+          tie('r5', 'parent', related('c2', 'Ben Cruz', 'male', life(undefined, '1930')), { coParents: [rosa] }),
+        ],
+        siblings: [
+          {
+            person: related('s1', 'Ben Alagon', 'male', life('1895', '1960')),
+            through: [
+              { parent: agustin, relationshipType: 'birth', status: 'proven' },
+              { parent: tomasa, relationshipType: 'birth', status: 'proven' },
+            ],
+          },
+          { person: related('s2', 'Carla Alagon', 'female'), through: [{ parent: agustin, relationshipType: 'step', status: 'proven' }] },
+        ],
+      }),
+    );
+    const rail = el.querySelector('app-family-rail')!;
+    const father = rail.querySelector('#relationship-r1')!;
+    expect(textOf(father)).toContain('Father: Agustin Alagon');
+    expect(textOf(father)).toContain('1870 – 1930');
+    expect(textOf(father)).toContain('2 records');
+    expect(father.querySelector('.quote')).toBeNull();
+    expect(father.querySelector('button.row-action')!.getAttribute('aria-label')).toBe('Edit relationship with Agustin Alagon');
+
+    const rosaRow = rail.querySelector('#relationship-r3')!;
+    expect(textOf(rosaRow.querySelector('s')!)).toBe('Rosa Cruz');
+    expect(textOf(rosaRow)).toContain('disproven');
+
+    const siblings = Array.from(rail.querySelectorAll('section')).find((g) => g.querySelector('h3')?.textContent?.trim() === 'Siblings')!;
+    const rows = Array.from(siblings.querySelectorAll('article')).map(textOf);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain('Brother: Ben Alagon');
+    expect(rows[0]).toContain('1895 – 1960');
+    expect(rows[0]).not.toContain('through');
+    expect(rows[1]).toContain('Sister: Carla Alagon');
+    expect(rows[1]).toContain('through Agustin Alagon');
+    expect(rows[1]).toContain('(step)');
+
+    const spouse = Array.from(rail.querySelectorAll('section')).find((g) => g.querySelector('h3')?.textContent?.trim() === 'Spouses')!;
+    expect(textOf(spouse)).toContain('Wife: Aleja Ramasola · m. 17 November 1914');
+    expect(textOf(spouse)).toContain('b. 1892');
+    expect(spouse.querySelector('button.row-action')).toBeNull();
+
+    const withLines = Array.from(rail.querySelectorAll('p.with')).map(textOf);
+    expect(withLines).toEqual(['With Aleja Ramasola', 'With Rosa Cruz · no marriage recorded']);
+    expect(textOf(rail.querySelector('#relationship-r4')!)).toContain('b. 1915');
+    expect(textOf(rail.querySelector('#relationship-r5')!)).toContain('d. 1930');
+
+    const toggle = father.querySelector<HTMLButtonElement>('button.evidence-toggle')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    toggle.click();
+    TestBed.tick();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(Array.from(father.querySelectorAll('.quote')).map(textOf)).toEqual(['hijo de']);
+    expect(father.querySelectorAll('app-record-chip').length).toBe(3);
+  });
+
   it('says who is the father, the mother, the wife and the child', async () => {
     const el = await open(
       person({
@@ -748,7 +907,7 @@ describe('PersonPage', () => {
       }),
     );
     const spouses = Array.from(el.querySelectorAll('section.family section')).find((g) => g.querySelector('h3')?.textContent?.trim() === 'Spouses')!;
-    const lines = Array.from(spouses.querySelectorAll('div')).map((d) => (d.textContent ?? '').replace(/\s+/g, ' ').trim());
+    const lines = Array.from(spouses.querySelectorAll('article')).map(textOf);
     expect(lines).toEqual(['Wife: Aleja Ramasola', 'Spouse: Pat Cruz']);
     expect(hrefs(spouses)).toEqual(['/persons/p7', '/persons/p8']);
     expect(el.querySelector('section.family')!.textContent).not.toContain('none yet');
@@ -774,9 +933,9 @@ describe('PersonPage', () => {
     );
     const children = el.querySelector('section.family section')!;
     const parts = Array.from(children.querySelectorAll('p.with, article')).map((e) => text(e).split(':')[0].trim());
-    expect(parts).toEqual(['With Aleja Ramasola', 'Son', 'Son', 'With Maria Lopez', 'Son', 'Other parent not recorded', 'Son']);
+    expect(parts).toEqual(['With Aleja Ramasola · no marriage recorded', 'Son', 'Son', 'With Maria Lopez · no marriage recorded', 'Son', 'Other parent not recorded', 'Son']);
     expect(Array.from(children.querySelectorAll('p.with, article')).map((e) => (e.tagName === 'ARTICLE' ? e.id : text(e)))).toEqual([
-      'With Aleja Ramasola', 'relationship-r1', 'relationship-r2', 'With Maria Lopez', 'relationship-r4', 'Other parent not recorded', 'relationship-r3',
+      'With Aleja Ramasola · no marriage recorded', 'relationship-r1', 'relationship-r2', 'With Maria Lopez · no marriage recorded', 'relationship-r4', 'Other parent not recorded', 'relationship-r3',
     ]);
   });
 
@@ -1079,7 +1238,7 @@ describe('PersonPage', () => {
 
     it('adds an existing person as a parent', async () => {
       const el = await open(person());
-      buttonIn(el, 'Add parent').click();
+      addRelative(el, 'Add parent');
       await settle(el);
       type('#person-picker-search', 'luis');
       document.body.querySelector('app-relative-dialog')!.querySelector<HTMLButtonElement>('#person-picker-search + button')!.click();
@@ -1108,7 +1267,7 @@ describe('PersonPage', () => {
 
     it('leaves the type and status out when a spouse is added', async () => {
       const el = await open(person());
-      buttonIn(el, 'Add spouse').click();
+      addRelative(el, 'Add spouse');
       await settle(el);
       Array.from(document.body.querySelectorAll<HTMLButtonElement>('app-relative-dialog button'))
         .find((b) => b.textContent?.trim() === 'New person')!
@@ -1123,12 +1282,17 @@ describe('PersonPage', () => {
       });
     });
 
-    it('shows no Add buttons inside the Parents, Spouses and Children groups', async () => {
+    it('offers Add parent, Add spouse and Add child in the Add relative menu and nowhere in the groups', async () => {
       const el = await open(person());
       const family = el.querySelector('.family')!;
-      expect(family.querySelector('header')!.textContent).toContain('Add parent');
-      expect(family.querySelector('header')!.textContent).toContain('Add spouse');
-      expect(family.querySelector('header')!.textContent).toContain('Add child');
+      expect(family.querySelector('header')!.textContent).toContain('Add relative');
+      document.body.querySelectorAll('.cdk-overlay-container [data-slot="dropdown-menu"]').forEach((menu) => menu.remove());
+      family.querySelector<HTMLButtonElement>('button.add-relative')!.click();
+      expect(Array.from(document.body.querySelectorAll('button[hlmDropdownMenuItem]')).map(textOf)).toEqual([
+        'Add parent',
+        'Add spouse',
+        'Add child',
+      ]);
       expect(family.querySelector('section')!.textContent).not.toContain('Add');
     });
 
@@ -1406,6 +1570,7 @@ describe('PersonPage', () => {
       expect(factNotes.length).toBe(1);
       expect(factNotes[0].textContent).toContain('seen twice');
       expect(el.querySelector('#fact-f2 p.notes')).toBeNull();
+      openEvidence(el.querySelector('#relationship-r1')!);
       const relationshipNotes = el.querySelectorAll('#relationship-r1 p.notes');
       expect(relationshipNotes.length).toBe(1);
       expect(relationshipNotes[0].textContent).toContain('named in will');

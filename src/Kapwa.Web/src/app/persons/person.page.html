@@ -24,44 +24,9 @@
       <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <app-life-list [person]="person" (edit)="editFact($event)" (makePreferred)="makeFactPreferred(person, $event)" />
         <div class="rail min-w-0">
-        <section hlmCard class="family mb-4">
-          <header hlmCardHeader class="flex flex-wrap items-center justify-between gap-2">
-            <h2 hlmCardTitle class="text-xl">Family</h2>
-            <span class="inline-flex gap-1">
-              <button hlmBtn type="button" variant="outline" size="sm" (click)="addRelative(person, 'parent')">Add parent</button>
-              <button hlmBtn type="button" variant="outline" size="sm" (click)="addRelative(person, 'spouse')">Add spouse</button>
-              <button hlmBtn type="button" variant="outline" size="sm" (click)="addRelative(person, 'child')">Add child</button>
-            </span>
-          </header>
-          <div hlmCardContent>
-          @let groups = familyGroups(person);
-          @let spouseList = spouses(person);
-          @let parents = groupFor(groups, 'parent');
-          @let children = groupFor(groups, 'child');
-          @if (parents) {
-            <ng-container *ngTemplateOutlet="familyGroup; context: { $implicit: parents }" />
-          }
-          @if (spouseList.length > 0) {
-            <section class="mb-2">
-              <h3 class="text-sm font-medium text-muted-foreground">Spouses</h3>
-              @for (spouse of spouseList; track spouse.personId) {
-                <div class="border-t border-border py-1.5">
-                  {{ kinWord('spouse', spouse.sex) }}:
-                  <a [routerLink]="['/persons', spouse.personId]">{{ spouse.untrusted.nameAsWritten ?? spouse.personId }}</a>
-                </div>
-              }
-            </section>
-          }
-          @if (children) {
-            <ng-container *ngTemplateOutlet="familyGroup; context: { $implicit: children }" />
-          }
-          @if (!parents && !children && spouseList.length === 0) {
-            <ng-container *ngTemplateOutlet="noneYet" />
-          }
-          </div>
-        </section>
+        <app-family-rail [person]="person" (edit)="editRelationship($event)" (add)="addRelative(person, $event)" />
 
-        <section hlmCard class="mb-4">
+        <section hlmCard class="names mb-4">
           <header hlmCardHeader class="flex items-center justify-between gap-2">
             <h2 hlmCardTitle class="text-xl">Names</h2>
             <button hlmBtn type="button" variant="outline" size="sm" (click)="addName(person)">Add name</button>
@@ -71,14 +36,21 @@
             @for (name of person.names; track name.id; let first = $first) {
               <li class="flex items-start gap-2 py-1.5">
                 <div class="min-w-0 flex-1">
-                {{ name.untrusted.nameAsWritten }}
-                @if (first) {
-                  <span hlmBadge variant="secondary">Preferred</span>
-                }
+                <p>
+                  {{ name.untrusted.nameAsWritten }}
+                  @if (first) {
+                    <span hlmBadge variant="secondary">Preferred</span>
+                  }
+                </p>
                 @if (name.parts.length > 0) {
-                  <span class="text-muted-foreground">
-                    (@for (part of name.parts; track $index; let last = $last) {{{ label(part.type) }}: {{ part.untrusted.value }}{{ last ? '' : ', ' }}})
-                  </span>
+                  <div class="name-parts mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                    @for (part of name.parts; track $index) {
+                      <span class="name-part inline-flex flex-col">
+                        <span class="part-value">{{ part.untrusted.value }}</span>
+                        <span class="part-label text-xs text-muted-foreground">{{ label(part.type) }}</span>
+                      </span>
+                    }
+                  </div>
                 }
                 <app-record-ref class="block" recordType="person_name" [recordId]="name.id" />
                 </div>
@@ -86,6 +58,15 @@
               </li>
             }
           </ul>
+          @if (writtenAs(person); as written) {
+            <p class="written-as mt-2 text-sm text-muted-foreground">
+              @if (written.others.length > 0) {
+                Written as @for (spelling of written.others; track $index; let last = $last) {<span class="text-foreground">{{ spelling }}</span>{{ last ? '' : ', ' }}}
+              } @else {
+                Written as in the records: {{ written.matched.join(', ') }}
+              }
+            </p>
+          }
           </div>
         </section>
 
@@ -114,48 +95,6 @@
     }
   }
 }
-
-<ng-template #familyGroup let-group>
-  <section class="mb-2">
-    <h3 class="text-sm font-medium text-muted-foreground">{{ group.heading }}</h3>
-    @for (line of familyLines(group); track $index) {
-      @if (line.heading === 'with') {
-        <p class="with border-t border-border pt-1.5 text-sm font-medium">
-          @for (coParent of line.coParents; track coParent.personId; let first = $first) {
-            {{ first ? 'With ' : ' and ' }}<a [routerLink]="['/persons', coParent.personId]">{{ coParent.untrusted.nameAsWritten ?? coParent.personId }}</a>
-          }
-        </p>
-      } @else if (line.heading === 'unrecorded') {
-        <p class="with border-t border-border pt-1.5 text-sm font-medium">Other parent not recorded</p>
-      }
-      @for (rel of line.rows; track rel.id) {
-        <article class="relationship-row border-t border-border py-1.5" [id]="'relationship-' + rel.id">
-          <div class="flex items-start gap-2">
-          <div class="min-w-0 flex-1">
-            {{ kinWord(group.otherRole, rel.otherPerson.sex) }}:
-            <a [routerLink]="['/persons', rel.otherPerson.personId]">{{ rel.otherPerson.untrusted.nameAsWritten ?? rel.otherPerson.personId }}</a>
-            @if (relationshipType(rel); as type) {
-              {{ ' (' + type + ')' }}
-            }
-            @if (rel.status === 'challenged' || rel.status === 'disproven') {
-              {{ ' ' }}<span hlmBadge [variant]="rel.status === 'disproven' ? 'destructive' : 'outline'">{{ label(rel.status) }}</span>
-            }
-            @if (rel.unsourced) {
-              {{ ' ' }}<span hlmBadge variant="destructive">unsourced</span>
-            }
-            <app-record-ref class="block" recordType="relationship" [recordId]="rel.id" />
-          </div>
-          <button hlmBtn type="button" variant="ghost" size="sm" class="row-action" [attr.aria-label]="'Edit relationship with ' + (rel.otherPerson.untrusted.nameAsWritten ?? rel.otherPerson.personId)" (click)="editRelationship(rel)">Edit</button>
-          </div>
-          @if (rel.untrusted.notes) {
-            <p class="notes whitespace-pre-line text-muted-foreground">{{ rel.untrusted.notes }}</p>
-          }
-          <app-citation-list [citations]="rel.citations" />
-        </article>
-      }
-    }
-  </section>
-</ng-template>
 
 <ng-template #personMenu let-person>
   <hlm-dropdown-menu class="min-w-40">

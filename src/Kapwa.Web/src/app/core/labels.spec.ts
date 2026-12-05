@@ -20,6 +20,9 @@ describe('labels', () => {
     expect(kinWord('child', 'male')).toBe('Son');
     expect(kinWord('parent', 'female')).toBe('Mother');
     expect(kinWord('spouse', 'female')).toBe('Wife');
+    expect(kinWord('sibling', 'male')).toBe('Brother');
+    expect(kinWord('sibling', 'female')).toBe('Sister');
+    expect(kinWord('sibling', null)).toBe('Sibling');
   });
 
   it('words each relationship type for the citation screen', () => {

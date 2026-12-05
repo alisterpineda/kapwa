@@ -12,9 +12,9 @@ import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { RowMenu } from '../edit/row-menu';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
-import { NameView, NewRelative, PersonView, RelatedPersonView } from '../core/models';
+import { NameView, NewRelative, PersonView } from '../core/models';
 import { formatDate } from '../core/dates';
-import { kinWord, label, unnamedPersonName } from '../core/labels';
+import { label, unnamedPersonName } from '../core/labels';
 import { loadByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 import { LoadFailed } from '../core/load-failed';
 import { RecordRef } from '../core/record-ref';
@@ -24,14 +24,14 @@ import { FactDialog, factContext } from '../edit/fact-dialog';
 import { RelationshipDialog, relationshipContext } from '../edit/relationship-dialog';
 import { PersonDetailsDialog } from './person-details-dialog';
 import { PersonHeader } from './person-header';
-import { CitationList } from './citation-list';
+import { FamilyRail } from './family-rail';
 import { LifeList } from './life-list';
-import { compareSortText, isOwnFact, otherParticipants } from './person-lines';
+import { isOwnFact, writtenAs } from './person-lines';
 import { PersonNameDialog } from './person-name-dialog';
 import { RelativeDialog } from './relative-dialog';
 
 @Component({
-  imports: [NgTemplateOutlet, LoadFailed, RouterLink, RecordRef, CitationList, HlmAlert, HlmBadge, HlmButton, HlmCardImports, HlmDropdownMenuImports, RowMenu, PersonHeader, LifeList],
+  imports: [NgTemplateOutlet, LoadFailed, RouterLink, RecordRef, HlmAlert, HlmBadge, HlmButton, HlmCardImports, HlmDropdownMenuImports, RowMenu, PersonHeader, LifeList, FamilyRail],
   templateUrl: './person.page.html',
 })
 export class PersonPage {
@@ -48,8 +48,8 @@ export class PersonPage {
   protected readonly readyPerson = readyValue(this.state);
 
   protected readonly personName = personName;
-  protected readonly kinWord = kinWord;
   protected readonly label = label;
+  protected readonly writtenAs = writtenAs;
   protected readonly formatDate = formatDate;
 
   constructor() {
@@ -130,86 +130,9 @@ export class PersonPage {
     this.actionMessage.set(null);
     confirmThen(this.dialogs, context, action, done, (message) => this.actionMessage.set(message));
   }
-
-  /** Parent and child rows by the viewed person's own role; otherRole is the role the other person has. */
-  protected familyGroups(person: PersonView): FamilyGroup[] {
-    const groups: FamilyGroup[] = [
-      { heading: 'Parents', otherRole: 'parent', rows: person.relationships.filter((r) => r.role === 'child') },
-      { heading: 'Children', otherRole: 'child', rows: person.relationships.filter((r) => r.role === 'parent') },
-    ];
-    return groups.filter((g) => g.rows.length > 0);
-  }
-
-  protected groupFor(groups: FamilyGroup[], otherRole: FamilyGroup['otherRole']): FamilyGroup | undefined {
-    return groups.find((g) => g.otherRole === otherRole);
-  }
-
-  /** The lines of a group: the children by their other parents, the parents as one line. */
-  protected familyLines(group: FamilyGroup): ChildGroup[] {
-    return group.otherRole === 'child' ? this.childGroups(group.rows) : [{ heading: 'none', coParents: [], rows: group.rows }];
-  }
-
-  /** The other people of the person's marriage facts, each once, in the order of their first marriage fact. */
-  protected spouses(person: PersonView): Fact['participants'] {
-    const spouses: Fact['participants'] = [];
-    const marriages = person.facts
-      .filter((f) => f.type === 'marriage')
-      .sort((a, b) => compareSortText(a.date?.sortDate, b.date?.sortDate));
-    for (const fact of marriages) {
-      for (const other of otherParticipants(fact, person.id)) {
-        if (!spouses.some((s) => s.personId === other.personId)) {
-          spouses.push(other);
-        }
-      }
-    }
-    return spouses;
-  }
-
-  /**
-   * The rows in groups by who else is a parent of the child, in the order each group's first row comes.
-   * Rows with no other parent come last; when no row has one, all the rows are one group with no heading.
-   */
-  protected childGroups(rows: PersonView['relationships']): ChildGroup[] {
-    const groups = new Map<string, ChildGroup>();
-    for (const row of rows) {
-      const coParents = [...row.coParents].sort((a, b) => a.personId.localeCompare(b.personId));
-      const key = coParents.map((p) => p.personId).join(',');
-      const group = groups.get(key) ?? { heading: 'none', coParents, rows: [] };
-      group.rows.push(row);
-      groups.set(key, group);
-    }
-    const all = [...groups.values()];
-    const recorded = all.filter((g) => g.coParents.length > 0);
-    const unrecorded = all.filter((g) => g.coParents.length === 0);
-    if (recorded.length === 0) {
-      return unrecorded.map((g) => ({ ...g, heading: 'none' }));
-    }
-    return [
-      ...recorded.map((g): ChildGroup => ({ ...g, heading: 'with' })),
-      ...unrecorded.map((g): ChildGroup => ({ ...g, heading: 'unrecorded' })),
-    ];
-  }
-
-  /** The type in words for brackets, or null for the ordinary birth. */
-  protected relationshipType(rel: PersonView['relationships'][number]): string | null {
-    return rel.relationshipType === 'birth' ? null : label(rel.relationshipType);
-  }
 }
 
 type Fact = PersonView['facts'][number];
-
-interface FamilyGroup {
-  heading: string;
-  otherRole: 'parent' | 'child';
-  rows: PersonView['relationships'];
-}
-
-/** Children with the same other parents; the heading is "With" and their names, the unrecorded line, or none. */
-interface ChildGroup {
-  heading: 'with' | 'unrecorded' | 'none';
-  coParents: RelatedPersonView[];
-  rows: PersonView['relationships'];
-}
 
 /** What a person is called on their page and in the header's trail: their first name as written. */
 function personName(person: PersonView): string {

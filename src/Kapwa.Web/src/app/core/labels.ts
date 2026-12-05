@@ -82,7 +82,7 @@ export function livingInPlaceOfDeath(status: string | null | undefined): string 
 }
 
 // The word for the other person on a line, where role is the role that person has.
-export function kinWord(role: 'parent' | 'child' | 'spouse', sex: string | null | undefined): string {
+export function kinWord(role: 'parent' | 'child' | 'spouse' | 'sibling', sex: string | null | undefined): string {
   const gendered = sex === 'male' || sex === 'female';
   switch (role) {
     case 'parent':
@@ -91,6 +91,8 @@ export function kinWord(role: 'parent' | 'child' | 'spouse', sex: string | null 
       return gendered ? (sex === 'male' ? 'Husband' : 'Wife') : 'Spouse';
     case 'child':
       return gendered ? (sex === 'male' ? 'Son' : 'Daughter') : 'Child';
+    case 'sibling':
+      return gendered ? (sex === 'male' ? 'Brother' : 'Sister') : 'Sibling';
   }
 }
 

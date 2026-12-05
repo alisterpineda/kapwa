@@ -8,7 +8,7 @@ import { label } from '../core/labels';
 import { FamilyEvents } from '../core/family-events';
 import { RecordRef } from '../core/record-ref';
 import { CitationLinkView, FactView, PersonView } from '../core/models';
-import { RecordChip } from './record-chip';
+import { QuotedLinks } from './quoted-links';
 import { eventLine, familyEventKin, familyEventsOf, familyEventVerb, LifeRow, lifeRows, LinePiece, OwnLifeRow, otherParticipants, ownRole, preferredFact, relatedName, stateHead } from './person-lines';
 
 /** How many citation links of a conclusion show before "+N more" is pressed. */
@@ -21,7 +21,7 @@ const linksShown = 3;
  */
 @Component({
   selector: 'app-life-list',
-  imports: [NgTemplateOutlet, RouterLink, HlmBadge, HlmButton, RecordRef, RecordChip],
+  imports: [NgTemplateOutlet, RouterLink, HlmBadge, HlmButton, RecordRef, QuotedLinks],
   template: `
     <section class="life">
       <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -113,25 +113,7 @@ const linksShown = 3;
         <button hlmBtn type="button" variant="ghost" size="sm" class="row-action" [attr.aria-label]="editLabel(row)" (click)="edit.emit(row.fact)">Edit</button>
       </div>
       @if (row.fact.citations.length > 0) {
-        <ul class="citations mt-1 space-y-1 text-sm">
-          @for (c of shownLinks(row.fact); track c.citationLinkId) {
-            <li [attr.data-link]="c.citationLinkId">
-              @if (c.untrusted.quote) {
-                <q class="quote">{{ c.untrusted.quote }}</q>{{ ' ' }}
-              }
-              <app-record-chip
-                [citationId]="c.citationId"
-                [linkId]="c.citationLinkId"
-                [recordDate]="c.recordDate"
-                [locator]="c.locator"
-                [sourceTitle]="c.untrusted.sourceTitle"
-              />
-              @if (c.untrusted.note) {
-                {{ ' ' }}<span class="text-muted-foreground">{{ c.untrusted.note }}</span>
-              }
-            </li>
-          }
-        </ul>
+        <app-quoted-links class="mt-1 text-sm" [links]="shownLinks(row.fact)" />
         @if (hiddenCount(row.fact); as hidden) {
           <button type="button" class="more mt-1 text-sm text-muted-foreground hover:underline" (click)="expand(row.fact.id)">+{{ hidden }} more</button>
         }

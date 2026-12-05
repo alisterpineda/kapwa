@@ -87,6 +87,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         ConfigureTreeRecord<Source>(modelBuilder, source =>
         {
             source.Property(s => s.Title).HasMaxLength(TextLimits.Short);
+            ConfigureDated(source);
         });
 
         ConfigureTreeRecord<Citation>(modelBuilder, citation =>
@@ -98,6 +99,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             citation.Property(c => c.Film).HasMaxLength(TextLimits.Short);
             citation.Property(c => c.ImageNumber).HasMaxLength(TextLimits.Short);
             citation.Property(c => c.Url).HasMaxLength(TextLimits.Short);
+            ConfigureDated(citation);
             citation.HasOne<Source>().WithMany().HasForeignKey(c => c.SourceId).OnDelete(DeleteBehavior.Restrict);
             citation
                 .HasIndex(c => new { c.SourceId, c.Film, c.ImageNumber, c.EntryNumber })
@@ -142,11 +144,8 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         {
             fact.Property(f => f.Type).HasMaxLength(TextLimits.Short);
             fact.Property(f => f.Value).HasMaxLength(TextLimits.Long);
-            fact.Property(f => f.DateAsWritten).HasMaxLength(TextLimits.Short);
             fact.Property(f => f.PlaceAsWritten).HasMaxLength(TextLimits.Short);
-            fact.Property(f => f.Date).HasMaxLength(TextLimits.Short);
-            fact.Property(f => f.DateQualifier).HasMaxLength(TextLimits.Short);
-            fact.Property(f => f.Calendar).HasMaxLength(TextLimits.Short).HasDefaultValue(Vocabulary.Gregorian);
+            ConfigureDated(fact);
             fact.HasOne<Place>().WithMany().HasForeignKey(f => f.PlaceId).OnDelete(DeleteBehavior.Restrict);
         });
 
@@ -219,6 +218,16 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
                 .IsUnique()
                 .HasFilter("\"DeletedAt\" IS NULL");
         });
+    }
+
+    // The columns of a date, the same on every row that carries one.
+    private static void ConfigureDated<T>(EntityTypeBuilder<T> entity)
+        where T : class, IDated
+    {
+        entity.Property(e => e.DateAsWritten).HasMaxLength(TextLimits.Short);
+        entity.Property(e => e.Date).HasMaxLength(TextLimits.Short);
+        entity.Property(e => e.DateQualifier).HasMaxLength(TextLimits.Short);
+        entity.Property(e => e.Calendar).HasMaxLength(TextLimits.Short).HasDefaultValue(Vocabulary.Gregorian);
     }
 
     private void ConfigureTreeRecord<T>(ModelBuilder modelBuilder, Action<EntityTypeBuilder<T>>? configure = null)

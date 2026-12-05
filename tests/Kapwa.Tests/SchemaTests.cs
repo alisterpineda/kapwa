@@ -112,6 +112,34 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Citations_and_sources_each_have_the_columns_of_a_date()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        TestDb testDb = new(database.ConnectionString);
+
+        Assert.Equal(
+            10,
+            await testDb.CountAsync(
+                """
+                SELECT count(*) FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name IN ('Citations', 'Sources')
+                  AND column_name IN ('DateAsWritten', 'Date', 'SortDate', 'SortDateEnd', 'DateQualifier')
+                  AND is_nullable = 'YES'
+                """,
+                ct));
+        Assert.Equal(
+            2,
+            await testDb.CountAsync(
+                """
+                SELECT count(*) FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name IN ('Citations', 'Sources')
+                  AND column_name = 'Calendar' AND column_default LIKE '%gregorian%'
+                """,
+                ct));
+    }
+
+    [Fact]
     public async Task Evidence_rows_are_read_only_while_live()
     {
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
@@ -648,6 +676,114 @@ public class SchemaTests(PostgresFixture postgres)
         Assert.Equal(
             new List<string> { parentChild3 + "/0", parentChild4 + "/1" },
             await testDb.QueryStringsAsync($"""SELECT "RelationshipId"::text || '/' || "Position"::text FROM "CitationLinks" WHERE "CitationId" = '{citationW}' AND "RelationshipId" IS NOT NULL ORDER BY "Position" """, ct));
+    }
+
+    [Fact]
+    public async Task State_dates_move_to_their_citations_and_repeated_states_merge_when_the_database_is_migrated()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        Guid p = Guid.CreateVersion7();
+        Guid q = Guid.CreateVersion7();
+        Guid r = Guid.CreateVersion7();
+        Guid s = Guid.CreateVersion7();
+        Guid place = Guid.CreateVersion7();
+        Guid source = Guid.CreateVersion7();
+        Guid citationX = Guid.CreateVersion7();
+        Guid citationY = Guid.CreateVersion7();
+        Guid citationZ = Guid.CreateVersion7();
+        Guid occupationX = Guid.CreateVersion7();
+        Guid occupationY = Guid.CreateVersion7();
+        Guid maritalStatusX = Guid.CreateVersion7();
+        Guid baptismX = Guid.CreateVersion7();
+        Guid residenceYQ = Guid.CreateVersion7();
+        Guid residenceXS = Guid.CreateVersion7();
+        Guid residenceYS = Guid.CreateVersion7();
+        Guid residenceZQ = Guid.CreateVersion7();
+        Guid occupationZR = Guid.CreateVersion7();
+        Guid residenceZR = Guid.CreateVersion7();
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20261205163129_AddRecordDates", ct);
+        }
+
+        string Person(Guid id) => $"""INSERT INTO "Persons" ("Id", "Sex", "LivingStatus", "CreatedAt") VALUES ('{id}', 'unknown', 'unknown', now());""";
+        string Citation(Guid id) => $"""INSERT INTO "Citations" ("Id", "SourceId", "EntryNumber", "CreatedAt") VALUES ('{id}', '{source}', '1', now());""";
+        string Fact(Guid id, Guid person, string type, string? value, string date, int order, string? notes = null, bool withPlace = false) =>
+            $"""
+            INSERT INTO "Facts" ("Id", "Type", "Value", "Date", "SortDate", "DateQualifier", "Calendar", "PlaceId", "Notes", "Order", "CreatedAt")
+            VALUES ('{id}', '{type}', {(value is null ? "NULL" : $"'{value}'")}, '{date}', {(date.Length == 10 ? $"'{date}'" : "NULL")}, {(date.Length == 10 ? "'exact'" : "NULL")}, 'gregorian', {(withPlace ? $"'{place}'" : "NULL")}, {(notes is null ? "NULL" : $"'{notes}'")}, {order}, now());
+            INSERT INTO "FactParticipants" ("Id", "FactId", "PersonId", "Role", "CreatedAt") VALUES ('{Guid.CreateVersion7()}', '{id}', '{person}', 'subject', now());
+            """;
+        int position = 0;
+        string Link(Guid citation, Guid fact, bool created) =>
+            $"""INSERT INTO "CitationLinks" ("Id", "CitationId", "Position", "FactId", "CreatedTarget", "CreatedAt") VALUES ('{Guid.CreateVersion7()}', '{citation}', {position++}, '{fact}', {(created ? "true" : "false")}, now());""";
+
+        string sql = string.Join(
+            "\n",
+            new[]
+            {
+                Person(p), Person(q), Person(r), Person(s),
+                $"""INSERT INTO "Places" ("Id", "Name", "SearchText", "CreatedAt") VALUES ('{place}', 'Lucban', 'lucban', now());""",
+                $"""INSERT INTO "Sources" ("Id", "Title", "SearchText", "CreatedAt") VALUES ('{source}', 'Registers', 'registers', now());""",
+                Citation(citationX), Citation(citationY), Citation(citationZ),
+                Fact(occupationX, p, "occupation", "Cura", "1914-11-17", 0, "a"),
+                Fact(occupationY, p, "occupation", "Cura", "1917-10-14", 1, "b"),
+                Fact(maritalStatusX, q, "marital_status", "single", "1914-11-17", 0),
+                Fact(baptismX, p, "baptism", null, "1914-11-16", 0),
+                Fact(residenceYQ, q, "residence", null, "1917-10-14", 0, withPlace: true),
+                Fact(residenceXS, s, "residence", null, "1914-11-17", 0, withPlace: true),
+                Fact(residenceYS, s, "residence", null, "1917-10-14", 1, "c", withPlace: true),
+                Fact(residenceZQ, q, "residence", null, "1900", 1, withPlace: true),
+                Fact(occupationZR, r, "occupation", "x", "1901", 0),
+                Fact(residenceZR, r, "residence", null, "1899", 0),
+                Link(citationX, occupationX, true), Link(citationX, maritalStatusX, true), Link(citationX, baptismX, true), Link(citationX, residenceXS, true),
+                Link(citationY, occupationY, true), Link(citationY, residenceYQ, true), Link(citationY, residenceYS, true),
+                Link(citationZ, residenceZQ, true), Link(citationZ, occupationZR, true), Link(citationZ, residenceZR, false),
+            });
+        await testDb.ExecuteAsync(sql, ct);
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+        }
+
+        Task<List<string>> CitationDate(Guid id) => testDb.QueryStringsAsync(
+            $"""SELECT coalesce("Date", '-') || '/' || coalesce("SortDate"::text, '-') || '/' || coalesce("DateQualifier", '-') || '/' || "Calendar" || '/' || coalesce("DateAsWritten", '-') FROM "Citations" WHERE "Id" = '{id}'""", ct);
+        Task<List<string>> FactDate(Guid id) => testDb.QueryStringsAsync(
+            $"""SELECT coalesce("Date", '-') || '/' || coalesce("SortDate"::text, '-') || '/' || coalesce("DateQualifier", '-') FROM "Facts" WHERE "Id" = '{id}'""", ct);
+
+        Assert.Equal(["1914-11-17/1914-11-17/exact/gregorian/-"], await CitationDate(citationX));
+        Assert.Equal(["1917-10-14/1917-10-14/exact/gregorian/-"], await CitationDate(citationY));
+        Assert.Equal(["-/-/-/gregorian/-"], await CitationDate(citationZ));
+        Assert.Equal(["1900/-/-"], await FactDate(residenceZQ));
+        Assert.Equal(["1901/-/-"], await FactDate(occupationZR));
+        Assert.Equal(["1899/-/-"], await FactDate(residenceZR));
+        Assert.Equal(["1914-11-16/1914-11-16/exact"], await FactDate(baptismX));
+        Assert.Equal(["-/-/-"], await FactDate(maritalStatusX));
+
+        Assert.Equal(
+            [occupationX.ToString()],
+            await testDb.QueryStringsAsync($"""SELECT "Id"::text FROM "Facts" WHERE "Type" = 'occupation' AND "DeletedAt" IS NULL AND "Id" IN (SELECT "FactId" FROM "FactParticipants" WHERE "PersonId" = '{p}' AND "DeletedAt" IS NULL)""", ct));
+        Assert.Equal(["-/a\n\nb"], await testDb.QueryStringsAsync($"""SELECT coalesce("Date", '-') || '/' || "Notes" FROM "Facts" WHERE "Id" = '{occupationX}'""", ct));
+        Assert.Equal(
+            [$"{citationX}/true", $"{citationY}/false"],
+            await testDb.QueryStringsAsync($"""SELECT "CitationId"::text || '/' || "CreatedTarget"::text FROM "CitationLinks" WHERE "FactId" = '{occupationX}' AND "DeletedAt" IS NULL ORDER BY "CreatedTarget" DESC """, ct));
+        Assert.Equal(1, await testDb.CountAsync($"""SELECT count(*) FROM "Facts" WHERE "Id" = '{occupationY}' AND "DeletedAt" IS NOT NULL""", ct));
+        Assert.Equal(1, await testDb.CountAsync($"""SELECT count(*) FROM "FactParticipants" WHERE "FactId" = '{occupationY}' AND "DeletedAt" IS NOT NULL""", ct));
+        Assert.Equal(0, await testDb.CountAsync($"""SELECT count(*) FROM "CitationLinks" WHERE "FactId" = '{occupationY}'""", ct));
+
+        Assert.Equal(
+            [residenceXS.ToString()],
+            await testDb.QueryStringsAsync($"""SELECT "Id"::text FROM "Facts" WHERE "Type" = 'residence' AND "DeletedAt" IS NULL AND "Id" IN (SELECT "FactId" FROM "FactParticipants" WHERE "PersonId" = '{s}' AND "DeletedAt" IS NULL)""", ct));
+        Assert.Equal(["c"], await testDb.QueryStringsAsync($"""SELECT "Notes" FROM "Facts" WHERE "Id" = '{residenceXS}'""", ct));
+        Assert.Equal(2, await testDb.CountAsync($"""SELECT count(*) FROM "CitationLinks" WHERE "FactId" = '{residenceXS}' AND "DeletedAt" IS NULL""", ct));
+
+        Assert.Equal(["-/-/-"], await FactDate(residenceYQ));
+        Assert.Equal(1, await testDb.CountAsync($"""SELECT count(*) FROM "Facts" WHERE "Id" = '{residenceYQ}' AND "DeletedAt" IS NULL""", ct));
+        Assert.Equal(1, await testDb.CountAsync($"""SELECT count(*) FROM "Facts" WHERE "Id" = '{residenceZQ}' AND "DeletedAt" IS NULL""", ct));
     }
 
     [Fact]

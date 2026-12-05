@@ -32,7 +32,7 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
         RecordRef source;
         if (newSource is not null)
         {
-            operations.Add(new CreateSourceOperation(SourceRef, newSource.Title, newSource.Notes));
+            operations.Add(new CreateSourceOperation(SourceRef, newSource.Title, newSource.Notes, newSource.DateAsWritten, newSource.Date));
             source = new RecordRef(null, SourceRef);
             await HoldingOperations.AddAsync(db, source, newSource.Holdings, false, operations, ct);
         }
@@ -44,7 +44,7 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
         operations.Add(new CreateCitationOperation(
             CitationRef, source, citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber,
             citation.Film, citation.ImageNumber, citation.Url, citation.AccessDate,
-            citation.ExternalId is not null, citation.Notes));
+            citation.ExternalId is not null, citation.Notes, citation.DateAsWritten, citation.Date));
         RecordRef reference = new(null, CitationRef);
         if (citation.ExternalId is { } externalId)
         {

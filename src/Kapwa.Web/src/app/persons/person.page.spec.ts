@@ -517,86 +517,89 @@ describe('PersonPage', () => {
     const el = await open(person({ facts }));
     const text = (e: Element) => (e.textContent ?? '').replace(/\s+/g, ' ');
 
-    const other = el.querySelector('#fact-h2')!;
-    expect(other.closest('article')).toBe(other);
-    expect(text(other)).toContain('Residence: San Isidro, as of 1920');
-    const folded = el.querySelector('#fact-h1')!.closest('article')!;
-    expect(folded.querySelector('#fact-h3')).not.toBeNull();
-    expect(folded.contains(other)).toBe(false);
-    expect(text(folded)).toContain('1922');
-    expect(text(folded)).not.toContain('1920');
+    const articles = Array.from(el.querySelectorAll('.states article'));
+    expect(articles.map((a) => a.id)).toEqual(['fact-h1', 'fact-h2', 'fact-h3']);
+    expect(text(articles[0])).toContain('Residence: San Isidro, as of 1914');
+    expect(text(articles[1])).toContain('Residence: San Isidro, as of 1920');
+    expect(text(articles[2])).toContain('Residence: San Isidro, as of 1922');
   });
 
-  it('folds a repeated state into one line with a date per citation', async () => {
+  it('words an undated state as of the record dates of its citations, earliest first', async () => {
     showRecordIds();
+    const recorded = (id: string, citationId: string, normalized: string | null): CitationLinkView => ({
+      ...link(id, citationId),
+      recordDate: normalized ? dated(normalized, normalized) : null,
+    });
     const facts = [
-      fact('f5', 'occupation', 'state', {
-        value: 'cura parroco',
-        date: dated('1917', '1917-01-01'),
-        unsourced: false,
-        citations: [link('l8', 'cit2')],
-      }),
-      fact('f4', 'occupation', 'state', {
+      fact('o1', 'occupation', 'state', {
         value: 'Cura Párroco',
-        date: dated('1914', '1914-01-01'),
+        notes: 'in both records',
         unsourced: false,
-        citations: [link('l7', 'cit1')],
+        citations: [recorded('l1', 'cit1', '1917-10-14'), recorded('l2', 'cit2', '1914-11-17')],
       }),
-      fact('f6', 'occupation', 'state', { value: 'Fiscal', date: dated('1914', '1914-01-01') }),
-      fact('f7', 'occupation', 'state', { value: 'Cura Párroco', date: dated('1920', '1920-01-01') }),
+      fact('r1', 'residence', 'state', {
+        placeAsWritten: 'Jandig',
+        date: dated('1900', '1900-01-01'),
+        unsourced: false,
+        citations: [recorded('l3', 'cit3', '1917-10-14')],
+      }),
+      fact('b1', 'burial', 'state', { value: 'x', unsourced: false, citations: [recorded('l4', 'cit4', null)] }),
+      fact('u1', 'education', 'state', { value: 'y' }),
     ];
     const el = await open(person({ facts }));
     const text = (e: Element) => (e.textContent ?? '').replace(/\s+/g, ' ');
-    const rows = Array.from(el.querySelectorAll('.states article')).filter((a) =>
-      text(a).includes('Occupation: Cura Párroco, as of 1914, 1917, 1920'),
-    );
-    expect(rows.length).toBe(1);
-    const row = rows[0];
 
-    expect(text(el)).not.toContain('cura parroco');
-    const links = hrefs(row);
-    expect(links).toEqual(['/citations/cit1#link-l7', '/citations/cit2#link-l8']);
-    const last = row.querySelector('#fact-f7')!;
-    expect(last.querySelector('a')).toBeNull();
-    expect(text(last)).toContain('1920');
-    expect(text(last)).toContain('unsourced');
-    expect(row.querySelector('#fact-f4')).not.toBeNull();
-    expect(row.querySelector('#fact-f5')).not.toBeNull();
-    expect(row.querySelector('ul.citations')).toBeNull();
-    expect(text(row)).toContain('fact f4');
-    expect(text(row)).toContain('fact f5');
-    expect(text(row)).toContain('fact f7');
-    expect(text(row).indexOf('fact f4')).toBeLessThan(text(row).indexOf('fact f5'));
-    expect(text(row).indexOf('fact f5')).toBeLessThan(text(row).indexOf('fact f7'));
+    const occupation = el.querySelector('#fact-o1')!;
+    expect(text(occupation.querySelector('div')!)).toContain('Occupation: Cura Párroco, as of 17 November 1914, 14 October 1917');
+    const dates = Array.from(occupation.querySelectorAll('a')).filter((a) => /^\d/.test(a.textContent ?? ''));
+    expect(dates.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
+      ['17 November 1914', '/citations/cit2#link-l2'],
+      ['14 October 1917', '/citations/cit1#link-l1'],
+    ]);
+    expect(occupation.closest('article')).toBe(occupation);
+    expect(occupation.querySelectorAll('p.notes').length).toBe(1);
+    expect(occupation.querySelector('p.notes')!.textContent).toContain('in both records');
+    expect(text(occupation)).not.toContain('unsourced');
 
-    const fiscal = el.querySelector('#fact-f6')!;
-    expect(fiscal.closest('article')).toBe(fiscal);
-    expect(row.contains(fiscal)).toBe(false);
-    expect(text(fiscal)).toContain('Occupation: Fiscal, as of 1914');
+    const residence = el.querySelector('#fact-r1')!;
+    expect(text(residence.querySelector('div')!)).toContain('Residence: Jandig, as of 1900');
+    expect(text(residence.querySelector('div')!)).not.toContain('1917');
+
+    expect(text(el.querySelector('#fact-b1')!)).not.toContain('as of');
+    const unsourced = el.querySelector('#fact-u1')!;
+    expect(unsourced.querySelectorAll('[hlmBadge], span').length).toBeGreaterThan(0);
+    expect(text(unsourced)).toContain('unsourced');
+    expect(text(unsourced)).not.toContain('as of');
+
+    const order = Array.from(el.querySelectorAll('.states article')).map((a) => a.id);
+    expect(order).toEqual(['fact-b1', 'fact-u1', 'fact-o1', 'fact-r1']);
   });
 
-  it('links the date of a state that stands alone to its citation and never folds an undated state', async () => {
+  it('gives every state fact its own line', async () => {
+    const citation = (id: string, citationId: string) => link(id, citationId);
     const facts = [
-      fact('a1', 'residence', 'state', {
-        placeAsWritten: 'Maribojoc',
-        date: dated('1914', '1914-01-01'),
-        unsourced: false,
-        citations: [link('l1', 'cit1')],
-      }),
-      fact('a2', 'residence', 'state', { placeAsWritten: 'Maribojoc' }),
-      fact('a3', 'residence', 'state', { placeAsWritten: 'Maribojoc' }),
-      fact('a4', 'burial', 'state', { value: 'x', date: dated('1920', '1920-01-01') }),
+      fact('s1', 'residence', 'state', { placeAsWritten: 'Maribojoc', unsourced: false, citations: [citation('l1', 'cit1')] }),
+      fact('s2', 'residence', 'state', { placeAsWritten: 'Maribojoc', unsourced: false, citations: [citation('l2', 'cit2')] }),
     ];
     const el = await open(person({ facts }));
-    const alone = el.querySelector('#fact-a1')!;
-    expect(hrefs(alone)).toContain('/citations/cit1#link-l1');
-    expect(alone.textContent).toContain('as of 1914');
-    expect(el.querySelector('#fact-a2')!.textContent).not.toContain('as of');
-    expect(el.querySelector('#fact-a3')!.textContent).not.toContain('as of');
-    expect(el.querySelector('#fact-a4')!.textContent).toContain('unsourced');
-    expect(el.querySelector('#fact-a4')!.textContent?.match(/unsourced/g)?.length).toBe(1);
-    const order = Array.from(el.querySelectorAll('.states article')).map((a) => a.id);
-    expect(order).toEqual(['fact-a4', 'fact-a1', 'fact-a2', 'fact-a3']);
+    const articles = Array.from(el.querySelectorAll('.states article'));
+    expect(articles.map((a) => a.id)).toEqual(['fact-s1', 'fact-s2']);
+    expect(hrefs(articles[0].querySelector('app-citation-list')!)).toEqual(['/citations/cit1#link-l1']);
+    expect(hrefs(articles[1].querySelector('app-citation-list')!)).toEqual(['/citations/cit2#link-l2']);
+  });
+
+  it('dates a named-in line by its record date', async () => {
+    const named = (id: string, recordDate: ReturnType<typeof dated> | null) => ({
+      citationNameId: `en${id}`,
+      citationId: `cit${id}`,
+      sourceId: `src-cit${id}`,
+      recordDate,
+      untrusted: { nameAsWritten: 'Juan', description: null, sourceTitle: 'Maribojoc marriages' },
+    });
+    const el = await open(person({ namedIn: [named('1', dated('1914-11-17', '1914-11-17')), named('2', null)] }));
+    const lines = Array.from(el.querySelectorAll('.named-in li')).map((li) => (li.textContent ?? '').replace(/\s+/g, ' ').trim());
+    expect(lines[0].endsWith('in Maribojoc marriages, 17 November 1914')).toBe(true);
+    expect(lines[1].endsWith('in Maribojoc marriages')).toBe(true);
   });
 
   describe('editing', () => {
@@ -960,20 +963,6 @@ describe('PersonPage', () => {
       expect(del.request.method).toBe('DELETE');
       del.flush(null, noContent);
       (await pendingRequest(http, url)).flush(person());
-    });
-
-    it('edits the fact behind one date of a folded state', async () => {
-      const facts = [
-        fact('f4', 'occupation', 'state', { value: 'Cura', date: dated('1914', '1914-01-01') }),
-        fact('f5', 'occupation', 'state', { value: 'Cura', date: dated('1917', '1917-01-01') }),
-      ];
-      const el = await open(person({ facts }));
-      const items = openRowMenu(el.querySelector('.states article')!);
-      expect(items.map((item) => item.textContent?.trim())).toEqual(['Edit 1914', 'Remove 1914', 'Edit 1917', 'Remove 1917']);
-      items[2].click();
-      await settle(el);
-      saveIn('app-fact-dialog').click();
-      expect(http.expectOne('/api/facts/f5').request.method).toBe('PUT');
     });
 
     it("keeps the dialog open with the server's message when a fact edit is refused", async () => {

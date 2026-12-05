@@ -42,7 +42,8 @@ public class McpBaptismCitationTests(PostgresFixture postgres)
 
         JsonElement legitimacy = Assert.Single(facts, f => f.GetProperty("type").GetString() == "legitimacy");
         Assert.Equal("state", legitimacy.GetProperty("kind").GetString());
-        Assert.Equal("1917-10-14", legitimacy.GetProperty("date").GetProperty("sortDate").GetString());
+        Assert.False(legitimacy.TryGetProperty("date", out JsonElement legitimacyDate) && legitimacyDate.ValueKind != JsonValueKind.Null);
+        Assert.Equal("1917-10-14", Assert.Single(Items(legitimacy.GetProperty("citations"))).GetProperty("recordDate").GetProperty("sortDate").GetString());
 
         JsonElement[] relationships = Items(child.GetProperty("relationships"));
         Assert.Equal(2, relationships.Length);
@@ -56,7 +57,8 @@ public class McpBaptismCitationTests(PostgresFixture postgres)
         {
             JsonElement[] residences = Items((await PersonAsync(parent)).GetProperty("facts")).Where(f => f.GetProperty("type").GetString() == "residence").ToArray();
             JsonElement residence = Assert.Single(residences);
-            Assert.Equal("1917-10-14", residence.GetProperty("date").GetProperty("sortDate").GetString());
+            Assert.False(residence.TryGetProperty("date", out JsonElement residenceDate) && residenceDate.ValueKind != JsonValueKind.Null);
+            Assert.Equal("1917-10-14", Assert.Single(Items(residence.GetProperty("citations"))).GetProperty("recordDate").GetProperty("sortDate").GetString());
             Assert.Equal("Jandig", residence.GetProperty("place").GetProperty("untrusted").GetProperty("name").GetString());
             Assert.Equal(loaded.CitationId, Assert.Single(Items(residence.GetProperty("citations"))).GetProperty("citationId").GetGuid());
         }

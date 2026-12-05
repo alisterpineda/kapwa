@@ -579,4 +579,68 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             ct);
         Assert.NotEqual(repositoryId, again.Results[0].RecordId);
     }
+
+    [Fact]
+    public async Task A_citation_and_a_source_each_store_a_date_with_its_sort_date_and_refuse_one_outside_the_grammar()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
+        Actor actor = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
+
+        BatchResult created = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                [
+                    new CreateSourceOperation("s", "Register", null, null, "bet 1915-12-01 and 1918-10-31"),
+                    new CreateCitationOperation("c", new RecordRef(null, "s"), null, null, null, "1", "2", "3", null, null, false, null, "catorce de Octubre", "1917-10-14"),
+                ]),
+            ct);
+        Guid sourceId = created.Results[0].RecordId;
+        Guid citationId = created.Results[1].RecordId;
+
+        await using (KapwaDbContext read = database.CreateDbContext())
+        {
+            Source source = await read.Sources.SingleAsync(ct);
+            Assert.Equal(
+                ("bet 1915-12-01 and 1918-10-31", new DateOnly(1915, 12, 1), new DateOnly(1918, 10, 31), "between", Vocabulary.Gregorian),
+                (source.Date, source.SortDate, source.SortDateEnd, source.DateQualifier, source.Calendar));
+            Citation citation = await read.Citations.SingleAsync(ct);
+            Assert.Equal(("catorce de Octubre", "1917-10-14", new DateOnly(1917, 10, 14)), (citation.DateAsWritten, citation.Date, citation.SortDate));
+            List<AuditEntry> audit = await read.AuditEntries.Where(a => a.BatchId == created.BatchId).ToListAsync(ct);
+            Assert.Equal(2, audit.Count(a => a.After!.Contains("\"sortDate\"")));
+        }
+
+        await BatchAssert.RejectedAsync(
+            executor,
+            actor,
+            [new CreateSourceOperation("s", "Other", null, null, "31 Feb 1900")],
+            "invalid_date",
+            ct);
+        await BatchAssert.RejectedAsync(
+            executor,
+            actor,
+            [new CreateSourceOperation("s", "Other"), new CreateCitationOperation("c", new RecordRef(null, "s"), null, null, null, "1", "2", "3", null, null, false, null, null, "31 Feb 1900")],
+            "invalid_date",
+            ct);
+
+        await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                [
+                    new UpdateSourceOperation(null, new RecordRef(sourceId, null), "Register"),
+                    new UpdateCitationOperation(null, new RecordRef(citationId, null), null, null, null, "1", "2", "3", null, null),
+                ]),
+            ct);
+
+        await using (KapwaDbContext read = database.CreateDbContext())
+        {
+            Source source = await read.Sources.SingleAsync(ct);
+            Assert.Equal((null, null, null, null, null), (source.DateAsWritten, source.Date, source.SortDate, source.SortDateEnd, source.DateQualifier));
+            Citation citation = await read.Citations.SingleAsync(ct);
+            Assert.Equal((null, null, null, null, null), (citation.DateAsWritten, citation.Date, citation.SortDate, citation.SortDateEnd, citation.DateQualifier));
+        }
+    }
 }

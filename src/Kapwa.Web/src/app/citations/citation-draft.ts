@@ -47,6 +47,7 @@ export function readDraft(key: string): CitationDraft | null {
   try {
     const draft = JSON.parse(text) as Partial<CitationDraft> | null;
     withHolding(draft?.form);
+    withRecordDate(draft?.form);
     withRelationshipNotes(draft?.form);
     withoutCouples(draft?.form);
     if (draft && typeof draft.savedAt === 'number' && hasFormShape(draft.form)) {
@@ -71,6 +72,20 @@ function withHolding(form: unknown): void {
   }
   if (!('holdingUrl' in kept)) {
     kept['holdingUrl'] = '';
+  }
+}
+
+/** A draft kept before a citation had a record date gets blank record date boxes. */
+function withRecordDate(form: unknown): void {
+  const locator = typeof form === 'object' && form !== null ? (form as Record<string, unknown>)['locator'] : null;
+  if (typeof locator !== 'object' || locator === null) {
+    return;
+  }
+  const kept = locator as Record<string, unknown>;
+  for (const field of ['dateAsWritten', 'date']) {
+    if (!(field in kept)) {
+      kept[field] = '';
+    }
   }
 }
 

@@ -34,10 +34,10 @@ public sealed record UntrustedRelationshipText(string? Notes);
 
 public sealed record RelatedPersonView(Guid PersonId, string? Sex, UntrustedName Untrusted);
 
-public sealed record CitationLinkView(Guid CitationLinkId, Guid CitationId, Guid SourceId, UntrustedCitationLinkText Untrusted);
+public sealed record CitationLinkView(Guid CitationLinkId, Guid CitationId, Guid SourceId, UntrustedCitationLinkText Untrusted, DateView? RecordDate = null);
 
 public sealed record UntrustedCitationLinkText(string? Quote, string? Note, string? SourceTitle);
 
-public sealed record NamedInCitationView(Guid CitationNameId, Guid CitationId, Guid SourceId, UntrustedCitationName Untrusted);
+public sealed record NamedInCitationView(Guid CitationNameId, Guid CitationId, Guid SourceId, UntrustedCitationName Untrusted, DateView? RecordDate = null);
 
 public sealed record UntrustedCitationName(string? NameAsWritten, string? Description, string? SourceTitle);

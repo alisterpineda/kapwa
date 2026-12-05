@@ -4,6 +4,8 @@
     "notes": "Parish: Maribojoc. Province: Bohol. Diocese: Cebú. Held by: FamilySearch. Item: 5."
   },
   "citation": {
+    "dateAsWritten": "catorce de Octubre de mil novecientos diez y siete",
+    "date": "1917-10-14",
     "folio": "84",
     "entryNumber": "461",
     "film": "007768837",
@@ -29,10 +31,10 @@
   "facts": [
     {"type": "baptism", "participants": [{"name": "child", "role": "child", "roleAsWritten": "niño"}], "dateAsWritten": "catorce de Octubre de mil novecientos diez y siete", "date": "1917-10-14", "placeAsWritten": "esta Iglesia de mi cargo, Maribojoc, Provincia de Bohol, Diócesis de Cebú", "quote": "con mi licencia bautizó solemnemente"},
     {"type": "birth", "participants": [{"name": "child", "role": "child"}], "dateAsWritten": "nueve de Octubre de mil novecientos diez y siete", "date": "1917-10-09"},
-    {"type": "legitimacy", "participants": [{"name": "child", "role": "child"}], "value": "hijo legítimo y de legítimo matrimonio", "date": "1917-10-14", "quote": "hijo legítimo y de legítimo matrimonio"},
-    {"type": "residence", "participants": [{"name": "father", "role": "subject"}], "placeAsWritten": "barrio de Jandig, Municipio de Maribojoc, Provincia de Bohol", "$place": "Jandig", "date": "1917-10-14", "quote": "barrio de Jandig, Municipio de Maribojoc, Provincia de Bohol"},
-    {"type": "residence", "participants": [{"name": "mother", "role": "subject"}], "placeAsWritten": "barrio de Jandig, Municipio de Maribojoc, Provincia de Bohol", "$place": "Jandig", "date": "1917-10-14", "quote": "barrio de Jandig, Municipio de Maribojoc, Provincia de Bohol"},
-    {"type": "occupation", "participants": [{"name": "signer", "role": "subject"}], "value": "Cura Párroco", "date": "1917-10-14", "quote": "Cura Párroco de Maribojoc"}
+    {"type": "legitimacy", "participants": [{"name": "child", "role": "child"}], "value": "hijo legítimo y de legítimo matrimonio", "quote": "hijo legítimo y de legítimo matrimonio"},
+    {"type": "residence", "participants": [{"name": "father", "role": "subject"}], "placeAsWritten": "barrio de Jandig, Municipio de Maribojoc, Provincia de Bohol", "$place": "Jandig", "quote": "barrio de Jandig, Municipio de Maribojoc, Provincia de Bohol"},
+    {"type": "residence", "participants": [{"name": "mother", "role": "subject"}], "placeAsWritten": "barrio de Jandig, Municipio de Maribojoc, Provincia de Bohol", "$place": "Jandig", "quote": "barrio de Jandig, Municipio de Maribojoc, Provincia de Bohol"},
+    {"type": "occupation", "participants": [{"name": "signer", "role": "subject"}], "value": "Cura Párroco", "quote": "Cura Párroco de Maribojoc"}
   ],
   "relationships": [
     {"kind": "parent_child", "from": "father", "to": "child", "quote": "hijo legítimo"},

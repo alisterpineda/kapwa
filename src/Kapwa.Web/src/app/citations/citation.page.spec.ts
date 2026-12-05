@@ -523,6 +523,40 @@ describe('CitationPage', () => {
     expect(factLine(1).textContent).toContain('Use a date like');
   });
 
+  it('saves the record date with the citation and blocks one it cannot read', async () => {
+    await chooseFoundSource();
+    typeLocators();
+    type('#citation-date-as-written', 'catorce de Octubre');
+    type('#citation-date', '1917-10-14');
+    expect(root.textContent).toContain('Shown as 14 October 1917');
+    press('Save citation');
+    const post = http.expectOne('/api/citations');
+    expect(post.request.body.citation.dateAsWritten).toBe('catorce de Octubre');
+    expect(post.request.body.citation.date).toBe('1917-10-14');
+    post.flush({ citationId: 'c9', sourceId: 's1' });
+    await opened('c9');
+  });
+
+  it('sends no record date when both boxes are blank', async () => {
+    await chooseFoundSource();
+    typeLocators();
+    press('Save citation');
+    const post = http.expectOne('/api/citations');
+    expect('dateAsWritten' in post.request.body.citation).toBe(false);
+    expect('date' in post.request.body.citation).toBe(false);
+    post.flush({ citationId: 'c9', sourceId: 's1' });
+    await opened('c9');
+  });
+
+  it('does not save a record date it cannot read', async () => {
+    await chooseFoundSource();
+    typeLocators();
+    type('#citation-date', 'sometime');
+    press('Save citation');
+    http.expectNone('/api/citations');
+    expect(root.textContent).toContain('Use a date like 1917-10-14, 1917-10, 1917, 14 Oct 1917 or abt 1917.');
+  });
+
   it('a fact the person already has can be cited instead of written again', async () => {
     await chooseFoundSource();
     typeLocators();
@@ -948,10 +982,10 @@ describe('CitationPage on an existing citation', () => {
     return {
       id: 'c1',
       version: 1,
-      source: { id: 's1', holdings: [], untrusted: { title: 'Libro de bautismos', notes: null } },
+      source: { id: 's1', holdings: [], untrusted: { title: 'Libro de bautismos', notes: null, dateAsWritten: null } },
       folioSide: null,
       accessDate: null,
-      untrusted: { book: null, folio: '84', entryNumber: '461', film: '007768837', imageNumber: '113', url: null, notes: null },
+      untrusted: { book: null, folio: '84', entryNumber: '461', film: '007768837', imageNumber: '113', url: null, notes: null, dateAsWritten: null },
       media: [{ mediaId: 'm1', citationId: 'c1', contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { caption: null } }],
       externalIds: [],
       names: [
@@ -1045,7 +1079,7 @@ describe('CitationPage on an existing citation', () => {
     const filmSearch = { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null, url: null } };
     (await pendingRequest(http, '/api/citations/c1')).flush({
       ...base,
-      source: { ...base.source, holdings: [parish, filmSearch], untrusted: { title: 'Libro de bautismos 1917', notes: null } },
+      source: { ...base.source, holdings: [parish, filmSearch], untrusted: { title: 'Libro de bautismos 1917', notes: null, dateAsWritten: null } },
     });
     await settle();
 
@@ -1059,6 +1093,26 @@ describe('CitationPage on an existing citation', () => {
       { repositoryName: 'FamilySearch', note: null, url: null },
     ]);
     second.flush(null, noContent);
+    await pendingRequest(http, '/api/citations/c1');
+  });
+
+  it('editing the source from a citation sends its date back', async () => {
+    const base = stored();
+    const date = { normalized: '1903', sortDate: '1903-01-01', qualifier: 'exact', calendar: 'gregorian' };
+    const source = { ...base.source, date, untrusted: { ...base.source.untrusted, dateAsWritten: 'Censo' } };
+    await open('', { ...base, source });
+    findButton(root, 'Edit source')!.click();
+    await dialogDrawn('app-source-dialog');
+    expect(document.body.querySelector<HTMLInputElement>('#source-date')!.value).toBe('1903');
+    expect(document.body.querySelector<HTMLInputElement>('#source-date-as-written')!.value).toBe('Censo');
+    const title = document.body.querySelector<HTMLInputElement>('#source-title')!;
+    title.value = 'Libro de bautismos 1917';
+    title.dispatchEvent(new Event('input'));
+    document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
+    const put = http.expectOne('/api/sources/s1');
+    expect(put.request.body.date).toBe('1903');
+    expect(put.request.body.dateAsWritten).toBe('Censo');
+    put.flush(null, noContent);
     await pendingRequest(http, '/api/citations/c1');
   });
 
@@ -1167,6 +1221,20 @@ describe('CitationPage on an existing citation', () => {
     expect('facts' in second.request.body && second.request.body.facts.length).toBeFalsy();
     second.flush(null, noContent);
     (await pendingRequest(http, '/api/citations/c1')).flush(stored());
+  });
+
+  it("says the source's date under a stored citation that has none", async () => {
+    const dated = { ...stored().source, date: { normalized: '1903', sortDate: '1903-01-01', qualifier: 'exact', calendar: 'gregorian' } };
+    await open('', stored({ source: dated }));
+    expect(root.textContent).toContain('The source is dated 1903');
+
+    http.verify();
+    TestBed.resetTestingModule();
+    const own = { normalized: '1917-10-14', sortDate: '1917-10-14', qualifier: 'exact', calendar: 'gregorian' };
+    await open('', stored({ source: dated, date: own, untrusted: { ...stored().untrusted, dateAsWritten: 'catorce de Octubre' } }));
+    expect(root.textContent).not.toContain('The source is dated');
+    expect(root.querySelector<HTMLInputElement>('#citation-date')!.value).toBe('1917-10-14');
+    expect(root.querySelector<HTMLInputElement>('#citation-date-as-written')!.value).toBe('catorce de Octubre');
   });
 
   it('says why beside a closed line whose date cannot be read', async () => {
@@ -1518,10 +1586,10 @@ describe('CitationPage draft', () => {
     return {
       id,
       version: 1,
-      source: { id: 's1', holdings: [], untrusted: { title: 'Libro de bautismos', notes: null } },
+      source: { id: 's1', holdings: [], untrusted: { title: 'Libro de bautismos', notes: null, dateAsWritten: null } },
       folioSide: null,
       accessDate: null,
-      untrusted: { book: null, folio: '84', entryNumber: '461', film: '007768837', imageNumber: '113', url: null, notes: null },
+      untrusted: { book: null, folio: '84', entryNumber: '461', film: '007768837', imageNumber: '113', url: null, notes: null, dateAsWritten: null },
       media: [],
       externalIds: [],
       names: [{ id: `n-${id}`, position: 0, untrusted: { nameAsWritten: `Name of ${id}`, description: null }, person: null }],
@@ -1702,6 +1770,19 @@ describe('CitationPage draft', () => {
     expect(noticeShown()).toBe(true);
     press('Restore');
     expect(root.querySelector<HTMLInputElement>('#name-0')!.value).toBe('Kept');
+  });
+
+  it('offers a draft kept before the record date', async () => {
+    await go('/');
+    http.match(() => true);
+    const { dateAsWritten: _written, date: _date, ...locator } = emptyForm().locator;
+    const form = { ...emptyForm(), locator: { ...locator, film: '1234' }, names: [{ ...emptyName(0), nameAsWritten: 'Kept' }] };
+    window.localStorage.setItem('kapwa.citationDraft.new', JSON.stringify({ savedAt: 1, form }));
+    await go('/citations/new');
+    expect(noticeShown()).toBe(true);
+    press('Restore');
+    expect(root.querySelector<HTMLInputElement>('#citation-film')!.value).toBe('1234');
+    expect(root.querySelector<HTMLInputElement>('#citation-date')!.value).toBe('');
   });
 
   it('offers a draft kept with couple lines and drops them', async () => {

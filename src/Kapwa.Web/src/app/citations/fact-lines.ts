@@ -4,6 +4,7 @@ import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { readableDate } from '../core/dates';
+import { DatePreview } from './date-preview';
 import { label } from '../core/labels';
 import { FactView, SearchHit } from '../core/models';
 import { FactBox, factBoxes, factPeople, factTypes, maritalStatuses, valueLabel } from '../core/vocabulary';
@@ -12,7 +13,6 @@ import {
   NameRow,
   RemovalChange,
   Problems,
-  dateFormsMessage,
   emptyFact,
   factChanged,
   factDateKey,
@@ -39,7 +39,7 @@ function holds(line: FactLine, box: FactBox): boolean {
  */
 @Component({
   selector: 'app-fact-lines',
-  imports: [RemovalPrompt, RemovedMarker, Typeahead, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports],
+  imports: [DatePreview, RemovalPrompt, RemovedMarker, Typeahead, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports],
   template: `
     <div class="grid gap-4">
       <div class="flex flex-wrap items-center gap-2">
@@ -236,13 +236,7 @@ function holds(line: FactLine, box: FactBox): boolean {
                       [value]="line.date"
                       (input)="typeInto(line, 'date', $event)"
                     />
-                    @if (line.date.trim() !== '') {
-                      @if (readable(line.date.trim()); as words) {
-                        <p class="text-muted-foreground text-sm">Shown as {{ words }}</p>
-                      } @else {
-                        <p class="text-destructive text-sm" role="alert">{{ dateForms }}</p>
-                      }
-                    }
+                    <app-date-preview [date]="line.date" />
                   </div>
                 }
               </div>
@@ -332,10 +326,8 @@ export class FactLines {
   protected readonly valueLabel = valueLabel;
   protected readonly factKey = factKey;
   protected readonly factDateKey = factDateKey;
-  protected readonly dateForms = dateFormsMessage;
   protected readonly types = factTypes;
   protected readonly statuses = maritalStatuses;
-  protected readonly readable = readableDate;
   /** The stored lines the user has opened to edit, by key. */
   protected readonly open = signal<ReadonlySet<number>>(new Set());
 

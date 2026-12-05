@@ -71,6 +71,7 @@ export interface CitationLinkView {
   citationLinkId: string;
   citationId: string;
   sourceId: string;
+  recordDate?: DateView | null;
   untrusted: { quote: string | null; note: string | null; sourceTitle: string | null };
 }
 
@@ -78,6 +79,7 @@ export interface NamedInCitationView {
   citationNameId: string;
   citationId: string;
   sourceId: string;
+  recordDate?: DateView | null;
   untrusted: { nameAsWritten: string | null; description: string | null; sourceTitle: string | null };
 }
 
@@ -107,6 +109,8 @@ export interface CitationView {
   source: SourceSummaryView;
   folioSide: string | null;
   accessDate: string | null;
+  date?: DateView | null;
+  recordDate?: DateView | null;
   untrusted: {
     book: string | null;
     folio: string | null;
@@ -115,6 +119,7 @@ export interface CitationView {
     imageNumber: string | null;
     url: string | null;
     notes: string | null;
+    dateAsWritten: string | null;
   };
   media: MediaView[];
   externalIds: ExternalIdView[];
@@ -175,7 +180,8 @@ export interface HoldingView {
 export interface SourceSummaryView {
   id: string;
   holdings: HoldingView[];
-  untrusted: { title: string; notes: string | null };
+  date?: DateView | null;
+  untrusted: { title: string; notes: string | null; dateAsWritten: string | null };
 }
 
 export interface SearchResult {
@@ -219,7 +225,8 @@ export interface CitationListItem {
 export interface SourcePageView {
   id: string;
   version: number;
-  untrusted: { title: string; notes: string | null };
+  untrusted: { title: string; notes: string | null; dateAsWritten: string | null };
+  date?: DateView | null;
   holdings: HoldingView[];
   citations: CitationListItem[];
 }
@@ -281,6 +288,8 @@ export interface NewCitationFields {
   entryNumber?: string;
   film?: string;
   imageNumber?: string;
+  dateAsWritten?: string;
+  date?: string;
   url?: string;
   accessDate?: string;
   notes?: string;
@@ -297,6 +306,8 @@ export interface CitationNameDetails {
 export interface SourceSave {
   title: string;
   notes: string | null;
+  dateAsWritten?: string | null;
+  date?: string | null;
   holdings: NewHolding[];
 }
 

@@ -40,6 +40,9 @@ internal static class ReadQueries
             ? new DateView(date, sortDate, row.SortDateEnd, qualifier, row.Calendar)
             : null;
 
+    // The date a citation's record was made: the citation's own normalised date, else its source's, else none.
+    public static DateView? RecordDate(Citation citation, Source source) => ViewDate(citation) ?? ViewDate(source);
+
     // The relationships that give these children a parent and are not disproven, by order then ID.
     public static IQueryable<Relationship> ParentRelationships(KapwaDbContext db, Guid[] childIds) =>
         db.Relationships.AsNoTracking()

@@ -176,7 +176,8 @@ public class RestBrowseCitationsTests(PostgresFixture postgres)
             Assert.Equal(
                 [("1914-11-17", marriage.CitationId), ("1917-10-14", baptism.CitationId)],
                 occupations
-                    .Select(f => (f.GetProperty("date").GetProperty("sortDate").GetString()!, Assert.Single(f.GetProperty("citations").EnumerateArray()).GetProperty("citationId").GetGuid()))
+                    .Select(f => Assert.Single(f.GetProperty("citations").EnumerateArray()))
+                    .Select(c => (c.GetProperty("recordDate").GetProperty("sortDate").GetString()!, c.GetProperty("citationId").GetGuid()))
                     .Order()
                     .ToArray());
         }

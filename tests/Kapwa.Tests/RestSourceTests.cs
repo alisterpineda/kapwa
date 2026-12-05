@@ -236,6 +236,30 @@ public class RestSourceTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_source_s_date_is_saved_read_back_and_cleared_when_left_out()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Guid id = await WebTestClient.CreateAsync(web, "/api/sources", new { title = "Loon. Census" }, ct);
+
+        HttpResponseMessage saved = await WebTestClient.SendJsonAsync(
+            web, HttpMethod.Put, $"/api/sources/{id}", new { title = "Loon. Census", dateAsWritten = "Censo de 1903", date = "1903" }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        JsonElement page = await WebTestClient.GetOkAsync(web, $"/api/sources/{id}", ct);
+        Assert.Equal("1903", page.GetProperty("date").GetProperty("normalized").GetString());
+        Assert.Equal("Censo de 1903", page.GetProperty("untrusted").GetProperty("dateAsWritten").GetString());
+
+        saved = await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/sources/{id}", new { title = "Loon. Census" }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        page = await WebTestClient.GetOkAsync(web, $"/api/sources/{id}", ct);
+        Assert.Equal(JsonValueKind.Null, page.GetProperty("date").ValueKind);
+    }
+
+    [Fact]
     public async Task Saving_a_source_makes_its_holdings_match_the_list_and_leaves_them_alone_without_one()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

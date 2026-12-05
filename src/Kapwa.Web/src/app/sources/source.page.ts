@@ -3,8 +3,9 @@ import { RouterLink } from '@angular/router';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Subject } from 'rxjs';
-import { SourceDialog } from '../citations/source-dialog';
+import { SourceDialog, sourceDateOf } from '../citations/source-dialog';
 import { ApiService } from '../core/api.service';
+import { formatDate } from '../core/dates';
 import { citationLocator } from '../core/locator';
 import { LoadFailed } from '../core/load-failed';
 import { SourcePageView } from '../core/models';
@@ -30,6 +31,9 @@ import { holdingInputs } from './holding-rows';
             <h1 class="text-2xl font-semibold">{{ source.untrusted.title }}</h1>
             @if (source.untrusted.notes; as notes) {
               <p class="notes whitespace-pre-line">{{ notes }}</p>
+            }
+            @if (source.date; as dated) {
+              <p class="source-date">Dated {{ formatDate(dated.normalized) }}</p>
             }
             <p><button hlmBtn type="button" variant="outline" size="sm" (click)="edit(source)">Edit</button></p>
           </header>
@@ -80,6 +84,7 @@ export class SourcePage {
   protected readonly state = loadByRoute((params) => this.api.source(params.get('sourceId') ?? ''), this.saved);
   protected readonly ready = readyValue(this.state);
   protected readonly citationLocator = citationLocator;
+  protected readonly formatDate = formatDate;
 
   constructor() {
     namePageWhenLoaded(this.state, 'sourceId', (source) => source.untrusted.title);
@@ -93,6 +98,7 @@ export class SourcePage {
         sourceId: source.id,
         title: source.untrusted.title,
         notes: source.untrusted.notes,
+        ...sourceDateOf(source),
         holdings: holdingInputs(source.holdings),
       },
       () => this.saved.next(),

@@ -14,13 +14,13 @@ public class SourceService(BatchExecutor executor, KapwaDbContext db)
     {
         BatchExecutor.RequireWrite(actor);
         RequireBody(source);
-        List<BatchOperation> operations = [new CreateSourceOperation(SourceRef, source.Title, source.Notes)];
+        List<BatchOperation> operations = [new CreateSourceOperation(SourceRef, source.Title, source.Notes, source.DateAsWritten, source.Date)];
         await HoldingOperations.AddAsync(db, new RecordRef(null, SourceRef), source.Holdings, false, operations, ct);
         BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
         return batch.Results.First(r => r.Ref == SourceRef).RecordId;
     }
 
-    // Saves the source's title and notes, and, when the source gives holdings, makes its holdings match them.
+    // Saves the source's title, date and notes, and, when the source gives holdings, makes its holdings match them.
     public async Task UpdateAsync(Actor actor, Guid sourceId, NewSource source, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
@@ -31,7 +31,7 @@ public class SourceService(BatchExecutor executor, KapwaDbContext db)
         }
 
         RecordRef reference = new(sourceId, null);
-        List<BatchOperation> operations = [new UpdateSourceOperation(null, reference, source.Title, source.Notes)];
+        List<BatchOperation> operations = [new UpdateSourceOperation(null, reference, source.Title, source.Notes, source.DateAsWritten, source.Date)];
         await HoldingOperations.AddAsync(db, reference, source.Holdings, true, operations, ct);
         await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
     }

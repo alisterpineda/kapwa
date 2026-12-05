@@ -195,6 +195,75 @@ public class RestCitationSaveTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_citation_s_record_date_is_its_own_or_else_its_source_s()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        Guid father = await McpTestClient.CreatePersonAsync(client, "Antonio Alagon", ct);
+
+        Guid sourceId = await WebTestClient.CreateAsync(web, "/api/sources", new { title = "Loon. Censuses", date = "bet 1915-12-01 and 1918-10-31" }, ct);
+
+        async Task<Guid> SaveAsync(string entryNumber, object citation)
+        {
+            HttpResponseMessage saved = await WebTestClient.SendJsonAsync(
+                web,
+                HttpMethod.Post,
+                "/api/citations",
+                new
+                {
+                    sourceId,
+                    citation,
+                    names = new object[] { new { @ref = "father", nameAsWritten = "Antonio", personId = father } },
+                    facts = new object[] { new { type = "residence", participants = new[] { new { name = "father", role = "subject" } }, placeAsWritten = $"Jandig {entryNumber}", quote = "vecino" } },
+                },
+                ct);
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+            return (await saved.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("citationId").GetGuid();
+        }
+
+        Guid a = await SaveAsync("A", new { film = "007", imageNumber = "12", entryNumber = "1", dateAsWritten = "catorce", date = "1917-10-14" });
+        JsonElement readA = await WebTestClient.GetOkAsync(web, $"/api/citations/{a}", ct);
+        Assert.Equal("1917-10-14", readA.GetProperty("date").GetProperty("normalized").GetString());
+        Assert.Equal("1917-10-14", readA.GetProperty("recordDate").GetProperty("normalized").GetString());
+        Assert.Equal("catorce", readA.GetProperty("untrusted").GetProperty("dateAsWritten").GetString());
+        Assert.Equal("between", readA.GetProperty("source").GetProperty("date").GetProperty("qualifier").GetString());
+
+        Guid b = await SaveAsync("B", new { film = "007", imageNumber = "13", entryNumber = "2" });
+        JsonElement readB = await WebTestClient.GetOkAsync(web, $"/api/citations/{b}", ct);
+        Assert.Equal(JsonValueKind.Null, readB.GetProperty("date").ValueKind);
+        AssertSourceSpan(readB.GetProperty("recordDate"));
+
+        JsonElement person = await WebTestClient.GetOkAsync(web, $"/api/persons/{father}", ct);
+        JsonElement factB = person.GetProperty("facts").EnumerateArray().First(f => f.GetProperty("untrusted").GetProperty("placeAsWritten").GetString() == "Jandig B");
+        AssertSourceSpan(factB.GetProperty("citations")[0].GetProperty("recordDate"));
+        JsonElement namedInB = person.GetProperty("namedIn").EnumerateArray().First(n => n.GetProperty("citationId").GetGuid() == b);
+        AssertSourceSpan(namedInB.GetProperty("recordDate"));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(web, b, new { citation = new { film = "007", imageNumber = "13", entryNumber = "2", date = "1916-05-02" } }, ct)).StatusCode);
+        JsonElement dated = await WebTestClient.GetOkAsync(web, $"/api/citations/{b}", ct);
+        Assert.Equal("1916-05-02", dated.GetProperty("recordDate").GetProperty("normalized").GetString());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(web, b, new { citation = new { film = "007", imageNumber = "13", entryNumber = "2" } }, ct)).StatusCode);
+        AssertSourceSpan((await WebTestClient.GetOkAsync(web, $"/api/citations/{b}", ct)).GetProperty("recordDate"));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(web, b, new { citation = new { film = "007", imageNumber = "13", entryNumber = "2", date = "1916-05-02" } }, ct)).StatusCode);
+        HttpResponseMessage refused = await PutAsync(web, b, new { citation = new { film = "007", imageNumber = "13", entryNumber = "2", date = "31 Feb 1900" } }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("invalid_date", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        Assert.Equal("1916-05-02", (await WebTestClient.GetOkAsync(web, $"/api/citations/{b}", ct)).GetProperty("date").GetProperty("normalized").GetString());
+
+        static void AssertSourceSpan(JsonElement recordDate)
+        {
+            Assert.Equal("1915-12-01", recordDate.GetProperty("sortDate").GetString());
+            Assert.Equal("1918-10-31", recordDate.GetProperty("sortDateEnd").GetString());
+        }
+    }
+
+    [Fact]
     public async Task A_rejected_part_leaves_nothing_written()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

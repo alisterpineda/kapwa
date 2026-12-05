@@ -51,16 +51,19 @@ public class McpMarriageCitationTests(PostgresFixture postgres)
 
         JsonElement groomStatus = Assert.Single(facts, f => f.GetProperty("type").GetString() == "marital_status");
         Assert.Equal("single", groomStatus.GetProperty("untrusted").GetProperty("value").GetString());
-        Assert.Equal("1914-11-17", groomStatus.GetProperty("date").GetProperty("sortDate").GetString());
+        Assert.False(groomStatus.TryGetProperty("date", out JsonElement groomDate) && groomDate.ValueKind != JsonValueKind.Null);
+        Assert.Equal("1914-11-17", Assert.Single(Items(groomStatus.GetProperty("citations"))).GetProperty("recordDate").GetProperty("sortDate").GetString());
         Assert.Equal("soltero", Assert.Single(Items(groomStatus.GetProperty("citations"))).GetProperty("untrusted").GetProperty("quote").GetString());
 
         JsonElement brideStatus = Assert.Single(Items(bride.GetProperty("facts")), f => f.GetProperty("type").GetString() == "marital_status");
         Assert.Equal("single", brideStatus.GetProperty("untrusted").GetProperty("value").GetString());
-        Assert.Equal("1914-11-17", brideStatus.GetProperty("date").GetProperty("sortDate").GetString());
+        Assert.False(brideStatus.TryGetProperty("date", out JsonElement brideDate) && brideDate.ValueKind != JsonValueKind.Null);
+        Assert.Equal("1914-11-17", Assert.Single(Items(brideStatus.GetProperty("citations"))).GetProperty("recordDate").GetProperty("sortDate").GetString());
         Assert.Equal("soltera", Assert.Single(Items(brideStatus.GetProperty("citations"))).GetProperty("untrusted").GetProperty("quote").GetString());
 
         JsonElement residence = Assert.Single(facts, f => f.GetProperty("type").GetString() == "residence");
-        Assert.Equal("1914-11-17", residence.GetProperty("date").GetProperty("sortDate").GetString());
+        Assert.False(residence.TryGetProperty("date", out JsonElement residenceDate) && residenceDate.ValueKind != JsonValueKind.Null);
+        Assert.Equal("1914-11-17", Assert.Single(Items(residence.GetProperty("citations"))).GetProperty("recordDate").GetProperty("sortDate").GetString());
 
         JsonElement marriage = Assert.Single(facts, f => f.GetProperty("type").GetString() == "marriage");
         JsonElement[] participants = Items(marriage.GetProperty("participants"));

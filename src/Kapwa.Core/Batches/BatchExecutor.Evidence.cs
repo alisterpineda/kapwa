@@ -66,6 +66,12 @@ public partial class BatchExecutor
         return parsed;
     }
 
+    private static void CheckRecordDate(string? dateAsWritten, string? date)
+    {
+        CheckText(dateAsWritten, TextLimits.Short);
+        CheckDate(date);
+    }
+
     private static void SetDate(IDated row, string? date)
     {
         ParsedDate? parsed = CheckDate(date);
@@ -133,15 +139,19 @@ public partial class BatchExecutor
                 break;
             case CreateSourceOperation source:
                 ValidateSource(source.Title, source.Notes);
+                CheckRecordDate(source.DateAsWritten, source.Date);
                 break;
             case UpdateSourceOperation source:
                 ValidateSource(source.Title, source.Notes);
+                CheckRecordDate(source.DateAsWritten, source.Date);
                 break;
             case CreateCitationOperation citation:
                 ValidateCitation(citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.HasExternalId, citation.Notes);
+                CheckRecordDate(citation.DateAsWritten, citation.Date);
                 break;
             case UpdateCitationOperation citation:
                 ValidateCitation(citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.HasExternalId, citation.Notes);
+                CheckRecordDate(citation.DateAsWritten, citation.Date);
                 break;
             case CreateCitationNameOperation citationName:
                 CheckText(citationName.NameAsWritten, TextLimits.Short);
@@ -235,8 +245,20 @@ public partial class BatchExecutor
         return await db.Set<T>().SingleAsync(e => e.Id == id, ct);
     }
 
+    // A dated row's audit values: its own, then the columns of its date.
+    private static Dictionary<string, object?> WithDate(Dictionary<string, object?> values, IDated row)
+    {
+        values["dateAsWritten"] = row.DateAsWritten;
+        values["date"] = row.Date;
+        values["sortDate"] = row.SortDate;
+        values["sortDateEnd"] = row.SortDateEnd;
+        values["dateQualifier"] = row.DateQualifier;
+        values["calendar"] = row.Calendar;
+        return values;
+    }
+
     private static object SourceValues(Source source) =>
-        new { title = source.Title, notes = source.Notes };
+        WithDate(new() { ["title"] = source.Title, ["notes"] = source.Notes }, source);
 
     private static object RepositoryValues(Repository repository) =>
         new { name = repository.Name, notes = repository.Notes, url = repository.Url };
@@ -245,19 +267,21 @@ public partial class BatchExecutor
         new { sourceId = holding.SourceId, repositoryId = holding.RepositoryId, note = holding.Note, url = holding.Url };
 
     private static object CitationValues(Citation citation) =>
-        new
-        {
-            sourceId = citation.SourceId,
-            book = citation.Book,
-            folio = citation.Folio,
-            folioSide = citation.FolioSide,
-            entryNumber = citation.EntryNumber,
-            film = citation.Film,
-            imageNumber = citation.ImageNumber,
-            url = citation.Url,
-            accessDate = citation.AccessDate,
-            notes = citation.Notes,
-        };
+        WithDate(
+            new()
+            {
+                ["sourceId"] = citation.SourceId,
+                ["book"] = citation.Book,
+                ["folio"] = citation.Folio,
+                ["folioSide"] = citation.FolioSide,
+                ["entryNumber"] = citation.EntryNumber,
+                ["film"] = citation.Film,
+                ["imageNumber"] = citation.ImageNumber,
+                ["url"] = citation.Url,
+                ["accessDate"] = citation.AccessDate,
+                ["notes"] = citation.Notes,
+            },
+            citation);
 
     private static object MediaValues(MediaItem media) =>
         new { citationId = media.CitationId, contentType = media.ContentType, byteSize = media.ByteSize, sha256 = media.Sha256 };
@@ -345,7 +369,7 @@ public partial class BatchExecutor
             case CreateSourceOperation create:
                 {
                     Source source = new() { CreatedAt = now, Title = create.Title };
-                    SetSource(source, create.Title, create.Notes);
+                    SetSource(source, create.Title, create.Notes, create.DateAsWritten, create.Date);
                     db.Sources.Add(source);
                     return Created(SourceRecordType, source.Id, SourceValues(source));
                 }
@@ -354,7 +378,7 @@ public partial class BatchExecutor
                 {
                     Source source = await LoadAsync<Source>(update.Source, state, ct);
                     object before = SourceValues(source);
-                    SetSource(source, update.Title, update.Notes);
+                    SetSource(source, update.Title, update.Notes, update.DateAsWritten, update.Date);
                     return Updated(SourceRecordType, source, before, SourceValues(source));
                 }
 
@@ -368,7 +392,7 @@ public partial class BatchExecutor
                     }
 
                     Citation citation = new() { CreatedAt = now, SourceId = sourceId };
-                    SetCitation(citation, create.Book, create.Folio, create.FolioSide, create.EntryNumber, create.Film, create.ImageNumber, create.Url, create.AccessDate, create.Notes);
+                    SetCitation(citation, create.Book, create.Folio, create.FolioSide, create.EntryNumber, create.Film, create.ImageNumber, create.Url, create.AccessDate, create.Notes, create.DateAsWritten, create.Date);
                     db.Citations.Add(citation);
                     return Created(CitationRecordType, citation.Id, CitationValues(citation));
                 }
@@ -383,7 +407,7 @@ public partial class BatchExecutor
                     }
 
                     object before = CitationValues(citation);
-                    SetCitation(citation, update.Book, update.Folio, update.FolioSide, update.EntryNumber, update.Film, update.ImageNumber, update.Url, update.AccessDate, update.Notes);
+                    SetCitation(citation, update.Book, update.Folio, update.FolioSide, update.EntryNumber, update.Film, update.ImageNumber, update.Url, update.AccessDate, update.Notes, update.DateAsWritten, update.Date);
                     return Updated(CitationRecordType, citation, before, CitationValues(citation));
                 }
 
@@ -438,14 +462,16 @@ public partial class BatchExecutor
         citationName.SearchText = TextNormalizer.Normalize(nameAsWritten ?? "");
     }
 
-    private static void SetSource(Source source, string title, string? notes)
+    private static void SetSource(Source source, string title, string? notes, string? dateAsWritten, string? date)
     {
         source.Title = title;
         source.Notes = notes;
+        source.DateAsWritten = dateAsWritten;
+        SetDate(source, date);
         source.SearchText = TextNormalizer.Normalize(title);
     }
 
-    private static void SetCitation(Citation citation, string? book, string? folio, string? folioSide, string? entryNumber, string? film, string? imageNumber, string? url, DateOnly? accessDate, string? notes)
+    private static void SetCitation(Citation citation, string? book, string? folio, string? folioSide, string? entryNumber, string? film, string? imageNumber, string? url, DateOnly? accessDate, string? notes, string? dateAsWritten, string? date)
     {
         citation.Notes = notes;
         citation.Book = book;
@@ -456,6 +482,8 @@ public partial class BatchExecutor
         citation.ImageNumber = imageNumber;
         citation.Url = url;
         citation.AccessDate = accessDate;
+        citation.DateAsWritten = dateAsWritten;
+        SetDate(citation, date);
     }
 
     // Whether a citation names its place in a register: the three locators that are its natural key without an external ID.

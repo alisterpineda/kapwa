@@ -57,9 +57,9 @@ public sealed record UpdateHoldingOperation(string? Ref, RecordRef Holding, stri
     internal override IReadOnlyList<RecordRef> References => [Holding];
 }
 
-public sealed record CreateSourceOperation(string? Ref, string Title, string? Notes = null) : BatchOperation(Ref);
+public sealed record CreateSourceOperation(string? Ref, string Title, string? Notes = null, string? DateAsWritten = null, string? Date = null) : BatchOperation(Ref);
 
-public sealed record CreateCitationOperation(string? Ref, RecordRef Source, string? Book, string? Folio, string? FolioSide, string? EntryNumber, string? Film, string? ImageNumber, string? Url, DateOnly? AccessDate, bool HasExternalId = false, string? Notes = null) : BatchOperation(Ref)
+public sealed record CreateCitationOperation(string? Ref, RecordRef Source, string? Book, string? Folio, string? FolioSide, string? EntryNumber, string? Film, string? ImageNumber, string? Url, DateOnly? AccessDate, bool HasExternalId = false, string? Notes = null, string? DateAsWritten = null, string? Date = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Source];
 }
@@ -99,12 +99,12 @@ public sealed record UpdateRelationshipOperation(string? Ref, RecordRef Relation
     internal override IReadOnlyList<RecordRef> References => [Relationship];
 }
 
-public sealed record UpdateSourceOperation(string? Ref, RecordRef Source, string Title, string? Notes = null) : BatchOperation(Ref)
+public sealed record UpdateSourceOperation(string? Ref, RecordRef Source, string Title, string? Notes = null, string? DateAsWritten = null, string? Date = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Source];
 }
 
-public sealed record UpdateCitationOperation(string? Ref, RecordRef Citation, string? Book, string? Folio, string? FolioSide, string? EntryNumber, string? Film, string? ImageNumber, string? Url, DateOnly? AccessDate, bool HasExternalId = false, string? Notes = null) : BatchOperation(Ref)
+public sealed record UpdateCitationOperation(string? Ref, RecordRef Citation, string? Book, string? Folio, string? FolioSide, string? EntryNumber, string? Film, string? ImageNumber, string? Url, DateOnly? AccessDate, bool HasExternalId = false, string? Notes = null, string? DateAsWritten = null, string? Date = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Citation];
 }

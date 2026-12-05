@@ -138,6 +138,8 @@ describe('SourcesPage', () => {
     expect(post.request.body).toEqual({
       title: 'Maribojoc baptisms',
       notes: 'Bound volume',
+      dateAsWritten: null,
+      date: null,
       holdings: [{ repositoryName: 'Parish archive', note: null, url: null }],
     });
     post.flush({ id: 's9' });

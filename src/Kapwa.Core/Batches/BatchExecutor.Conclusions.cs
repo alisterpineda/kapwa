@@ -93,21 +93,17 @@ public partial class BatchExecutor
     }
 
     private static object FactValues(Fact fact) =>
-        new
-        {
-            type = fact.Type,
-            value = fact.Value,
-            dateAsWritten = fact.DateAsWritten,
-            placeAsWritten = fact.PlaceAsWritten,
-            placeId = fact.PlaceId,
-            order = fact.Order,
-            date = fact.Date,
-            sortDate = fact.SortDate,
-            sortDateEnd = fact.SortDateEnd,
-            dateQualifier = fact.DateQualifier,
-            calendar = fact.Calendar,
-            notes = fact.Notes,
-        };
+        WithDate(
+            new()
+            {
+                ["type"] = fact.Type,
+                ["value"] = fact.Value,
+                ["placeAsWritten"] = fact.PlaceAsWritten,
+                ["placeId"] = fact.PlaceId,
+                ["order"] = fact.Order,
+                ["notes"] = fact.Notes,
+            },
+            fact);
 
     private static void CheckPerson(string sex, string livingStatus)
     {

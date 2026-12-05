@@ -284,6 +284,8 @@ public class McpBundleReloadTests(PostgresFixture postgres)
     private static readonly Dictionary<string, Action<JsonObject, Existing>> Changes = new()
     {
         ["NewSource.Notes"] = (b, _) => b["source"]!["notes"] = "Parish: B",
+        ["NewSource.DateAsWritten"] = (b, _) => b["source"]!["dateAsWritten"] = "Censo de 1904",
+        ["NewSource.Date"] = (b, _) => b["source"]!["date"] = "1904",
         ["NewSource.Holdings"] = (b, _) => b["source"]!["holdings"]![0]!["note"] = "film",
         ["NewCitation.Book"] = (b, _) => b["citation"]!["book"] = "2",
         ["NewCitation.Folio"] = (b, _) => b["citation"]!["folio"] = "2",
@@ -293,6 +295,8 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         ["NewCitation.ImageNumber"] = (b, _) => b["citation"]!["imageNumber"] = "2",
         ["NewCitation.Url"] = (b, _) => b["citation"]!["url"] = "https://example.org/2",
         ["NewCitation.AccessDate"] = (b, _) => b["citation"]!["accessDate"] = "2026-12-02",
+        ["NewCitation.DateAsWritten"] = (b, _) => b["citation"]!["dateAsWritten"] = "quince de Octubre",
+        ["NewCitation.Date"] = (b, _) => b["citation"]!["date"] = "1917-10-15",
         ["NewCitation.Notes"] = (b, _) => b["citation"]!["notes"] = "Fee: 2",
         ["NewCitationName.NameAsWritten"] = (b, _) => b["names"]![0]!["nameAsWritten"] = "Anna",
         ["NewCitationName.Description"] = (b, _) => b["names"]![0]!["description"] = "otra",
@@ -367,8 +371,9 @@ public class McpBundleReloadTests(PostgresFixture postgres)
 
         string original = $$$"""
             {
-              "source": {"title": "Register R", "holdings": [{"repositoryName": "Diocesan archive", "note": "original"}]},
-              "citation": {"book": "1", "folio": "1", "folioSide": "recto", "entryNumber": "1", "film": "F", "imageNumber": "1",
+              "source": {"title": "Register R", "dateAsWritten": "Censo de 1903", "date": "1903",
+                "holdings": [{"repositoryName": "Diocesan archive", "note": "original"}]},
+              "citation": {"dateAsWritten": "catorce de Octubre", "date": "1917-10-14", "book": "1", "folio": "1", "folioSide": "recto", "entryNumber": "1", "film": "F", "imageNumber": "1",
                 "url": "https://example.org/1", "accessDate": "2026-12-01",
                 "externalId": {"system": "familysearch", "value": "1:1:TEST-1"}},
               "names": [
@@ -398,6 +403,56 @@ public class McpBundleReloadTests(PostgresFixture postgres)
             JsonElement restored = await McpTestClient.CallOkAsync(client, "add_source_bundle", original, ct);
             Assert.Equal(!LinksAName.Contains(property), BatchIdOf(restored) is not null);
         }
+    }
+
+    [Fact]
+    public async Task A_reload_updates_the_record_date_of_the_citation_and_of_the_source_and_writes_nothing_when_they_are_the_same()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        string Load(string? citationDate, string sourceDate)
+        {
+            JsonObject root = JsonNode.Parse(new Bundle().Json())!.AsObject();
+            root["source"] = new JsonObject { ["title"] = "Register R", ["date"] = sourceDate };
+            if (citationDate is not null)
+            {
+                root["citation"]!["date"] = citationDate;
+            }
+
+            root["facts"] = new JsonArray(new JsonObject
+            {
+                ["type"] = "residence",
+                ["placeAsWritten"] = "Jandig",
+                ["participants"] = new JsonArray(new JsonObject { ["name"] = "a", ["role"] = "subject" }),
+            });
+            return root.ToJsonString();
+        }
+
+        async Task<JsonElement> RecordDateAsync(Guid person)
+        {
+            JsonElement read = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{person}}}"}""", ct);
+            JsonElement fact = Assert.Single(read.GetProperty("facts").EnumerateArray());
+            return fact.GetProperty("citations")[0].GetProperty("recordDate").Clone();
+        }
+
+        const string Span = "bet 1915-12-01 and 1918-10-31";
+        JsonElement first = await McpTestClient.CallOkAsync(client, "add_source_bundle", Load("1917-10-14", Span), ct);
+        Guid ana = first.GetProperty("names")[0].GetProperty("personId").GetGuid();
+        Assert.Equal("1917-10-14", (await RecordDateAsync(ana)).GetProperty("normalized").GetString());
+
+        Assert.Null(BatchIdOf(await McpTestClient.CallOkAsync(client, "add_source_bundle", Load("1917-10-14", Span), ct)));
+
+        JsonElement withoutCitationDate = await McpTestClient.CallOkAsync(client, "add_source_bundle", Load(null, Span), ct);
+        Assert.NotNull(BatchIdOf(withoutCitationDate));
+        Assert.Equal("1918-10-31", (await RecordDateAsync(ana)).GetProperty("sortDateEnd").GetString());
+
+        JsonElement newSourceDate = await McpTestClient.CallOkAsync(client, "add_source_bundle", Load(null, "1903"), ct);
+        Assert.NotNull(BatchIdOf(newSourceDate));
+        Assert.Equal("1903", (await RecordDateAsync(ana)).GetProperty("normalized").GetString());
     }
 
     // A citation of the new shape: three names (a new person, a person found by FamilySearch ID, nobody), a baptism fact, a fact that

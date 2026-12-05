@@ -8,9 +8,11 @@ import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Subject, catchError, finalize, map, of, switchMap } from 'rxjs';
-import { SourceDialog } from '../citations/source-dialog';
+import { DatePreview } from '../citations/date-preview';
+import { SourceDate, SourceDialog, sourceDateOf } from '../citations/source-dialog';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
+import { formatDate } from '../core/dates';
 import { label } from '../core/labels';
 import { LoadFailed } from '../core/load-failed';
 import { CitationView, HoldingView, MediaView, SearchHit } from '../core/models';
@@ -50,7 +52,7 @@ import { Typeahead } from './typeahead';
 
 /** The screen that enters a register citation, or changes a stored one: the image on the left, one form on the right. */
 @Component({
-  imports: [DatePipe, LoadFailed, RouterLink, FactLines, FamilyLines, ImagePanel, NameRows, Typeahead, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports, WebLink],
+  imports: [DatePipe, DatePreview, LoadFailed, RouterLink, FactLines, FamilyLines, ImagePanel, NameRows, Typeahead, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports, WebLink],
   providers: [CitationPersons],
   templateUrl: './citation.page.html',
 })
@@ -80,6 +82,7 @@ export class CitationPage {
   }, this.saved);
 
   protected readonly label = label;
+  protected readonly formatDate = formatDate;
   protected readonly sides = folioSides;
 
   private readonly blank = emptyForm();
@@ -89,6 +92,8 @@ export class CitationPage {
   protected readonly media = signal<MediaView[]>([]);
   /** The stored citation's source holdings, kept outside the form so the source dialog can send them all back. */
   private readonly sourceHoldings = signal<HoldingView[]>([]);
+  /** The stored citation's source date, kept outside the form so the draft's shape does not change. */
+  protected readonly sourceDate = signal<SourceDate>({ dateAsWritten: null, date: null });
   protected readonly uploading = signal(false);
   protected readonly uploadMessage = signal<string | null>(null);
   /** The holdings of the source that have a link, shown on the page of a citation with no link of its own. */
@@ -230,6 +235,7 @@ export class CitationPage {
     this.loaded.set(form);
     this.media.set(view.media);
     this.sourceHoldings.set(view.source.holdings);
+    this.sourceDate.set(sourceDateOf(view.source));
   }
 
   /** Puts back what was loaded. */
@@ -281,7 +287,7 @@ export class CitationPage {
   protected editSource(): void {
     const source = this.loaded().source;
     const holdings = holdingInputs(this.sourceHoldings());
-    openEditDialog<string>(this.dialogs, SourceDialog, { sourceId: source.id, title: source.title, notes: source.notes, holdings }, () => this.sourceEdited());
+    openEditDialog<string>(this.dialogs, SourceDialog, { sourceId: source.id, title: source.title, notes: source.notes, ...this.sourceDate(), holdings }, () => this.sourceEdited());
   }
 
   /** Reads the stored citation again without replacing the form, for the part of it that something other than a save changed. */
@@ -308,6 +314,7 @@ export class CitationPage {
       this.form.update(take);
       this.loaded.update(take);
       this.sourceHoldings.set(view.source.holdings);
+      this.sourceDate.set(sourceDateOf(view.source));
     });
   }
 

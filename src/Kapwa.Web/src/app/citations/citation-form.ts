@@ -43,6 +43,10 @@ export interface LocatorForm {
   entryNumber: string;
   film: string;
   imageNumber: string;
+  /** The date of the record, in the page's words. */
+  dateAsWritten: string;
+  /** The date of the record, as the date grammar reads it. */
+  date: string;
   url: string;
   accessDate: string;
   recordId: string;
@@ -338,6 +342,8 @@ export function emptyForm(): CitationForm {
       entryNumber: '',
       film: '',
       imageNumber: '',
+      dateAsWritten: '',
+      date: '',
       url: '',
       accessDate: '',
       recordId: '',
@@ -398,6 +404,9 @@ export function problems(form: CitationForm): Problems {
   const hasPlace = [l.film, l.imageNumber, l.entryNumber].every((text) => textOrNull(text) !== null);
   if (!hasRecordId && !hasPlace) {
     found['locator'] = noLocatorMessage;
+  }
+  if (textOrNull(l.date) !== null && readableDate(l.date.trim()) === null) {
+    found['recordDate'] = dateFormsMessage;
   }
   for (const row of form.names) {
     if (row.removed) {
@@ -615,6 +624,8 @@ function citationFields(locator: LocatorForm, stored: boolean): NewCitationField
   set('entryNumber', locator.entryNumber);
   set('film', locator.film);
   set('imageNumber', locator.imageNumber);
+  set('dateAsWritten', locator.dateAsWritten);
+  set('date', locator.date);
   set('url', locator.url);
   set('accessDate', locator.accessDate);
   set('notes', locator.notes);
@@ -852,6 +863,8 @@ export function formFromCitation(view: CitationView): CitationForm {
       entryNumber: text.entryNumber ?? '',
       film: text.film ?? '',
       imageNumber: text.imageNumber ?? '',
+      dateAsWritten: text.dateAsWritten ?? '',
+      date: view.date?.normalized ?? '',
       url: text.url ?? '',
       accessDate: view.accessDate ?? '',
       recordId,

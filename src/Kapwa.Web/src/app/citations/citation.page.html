@@ -133,6 +133,20 @@
             <label hlmLabel for="citation-image-number">Image number</label>
             <input hlmInput id="citation-image-number" type="text" [value]="form().locator.imageNumber" (input)="setLocator('imageNumber', $event)" />
           </div>
+          <div class="grid gap-2">
+            <label hlmLabel for="citation-date-as-written">Record date, in the page's words</label>
+            <input hlmInput id="citation-date-as-written" type="text" [value]="form().locator.dateAsWritten" (input)="setLocator('dateAsWritten', $event)" />
+          </div>
+          <div class="grid gap-2">
+            <label hlmLabel for="citation-date">Record date</label>
+            <input hlmInput id="citation-date" type="text" [value]="form().locator.date" (input)="setLocator('date', $event)" />
+            <app-date-preview [date]="form().locator.date" />
+          </div>
+          @if (existing() && form().locator.date.trim() === '' && form().locator.dateAsWritten.trim() === '') {
+            @if (sourceDate().date; as dated) {
+              <p class="text-muted-foreground text-sm sm:col-span-2">The source is dated {{ formatDate(dated) }}</p>
+            }
+          }
         </div>
         @if (shownProblems()['locator']; as text) {
           <p class="text-destructive text-sm" role="alert">{{ text }}</p>

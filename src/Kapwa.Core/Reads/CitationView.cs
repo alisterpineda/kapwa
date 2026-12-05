@@ -1,12 +1,12 @@
 namespace Kapwa.Core.Reads;
 
-public sealed record CitationView(Guid Id, int Version, SourceSummaryView Source, string? FolioSide, DateOnly? AccessDate, UntrustedCitationText Untrusted, IReadOnlyList<MediaView> Media, IReadOnlyList<ExternalIdView> ExternalIds, IReadOnlyList<CitationNameView> Names, IReadOnlyList<CitedConclusionView> Cites);
+public sealed record CitationView(Guid Id, int Version, SourceSummaryView Source, string? FolioSide, DateOnly? AccessDate, DateView? Date, DateView? RecordDate, UntrustedCitationText Untrusted, IReadOnlyList<MediaView> Media, IReadOnlyList<ExternalIdView> ExternalIds, IReadOnlyList<CitationNameView> Names, IReadOnlyList<CitedConclusionView> Cites);
 
-public sealed record SourceSummaryView(Guid Id, UntrustedSourceText Untrusted, IReadOnlyList<HoldingView> Holdings);
+public sealed record SourceSummaryView(Guid Id, DateView? Date, UntrustedSourceText Untrusted, IReadOnlyList<HoldingView> Holdings);
 
-public sealed record UntrustedSourceText(string Title, string? Notes = null);
+public sealed record UntrustedSourceText(string Title, string? Notes = null, string? DateAsWritten = null);
 
-public sealed record UntrustedCitationText(string? Book, string? Folio, string? EntryNumber, string? Film, string? ImageNumber, string? Url, string? Notes = null);
+public sealed record UntrustedCitationText(string? Book, string? Folio, string? EntryNumber, string? Film, string? ImageNumber, string? Url, string? Notes = null, string? DateAsWritten = null);
 
 public sealed record CitationNameView(Guid Id, int Position, UntrustedCitationNameText Untrusted, RelatedPersonView? Person);
 

@@ -36,6 +36,6 @@ export class SourcesPage {
   protected readonly rowId = (hit: SearchHit) => hit.id;
 
   protected create(): void {
-    openEditDialog<string>(this.dialogs, SourceDialog, { title: '', notes: null, holdings: [] }, (id) => void this.router.navigate(['/sources', id]));
+    openEditDialog<string>(this.dialogs, SourceDialog, { title: '', notes: null, dateAsWritten: null, date: null, holdings: [] }, (id) => void this.router.navigate(['/sources', id]));
   }
 }

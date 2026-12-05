@@ -25,7 +25,7 @@ function source(overrides: Partial<SourcePageView> = {}): SourcePageView {
   return {
     id: 's1',
     version: 1,
-    untrusted: { title: 'Maribojoc baptisms', notes: 'Bound volume' },
+    untrusted: { title: 'Maribojoc baptisms', notes: 'Bound volume', dateAsWritten: null },
     holdings: [{ id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Diocese of Tagbilaran', note: 'Shelf 4', url: null } }],
     citations: [
       citation('c9', { folio: '10', entryNumber: '12' }, ['Ana Reyes', 'Jose Reyes']),
@@ -75,7 +75,7 @@ describe('SourcePage', () => {
   });
 
   it('leaves out the notes a source does not have, and says when it has no citations', async () => {
-    const el = await open(source({ untrusted: { title: 'Maribojoc baptisms', notes: null }, holdings: [], citations: [] }));
+    const el = await open(source({ untrusted: { title: 'Maribojoc baptisms', notes: null, dateAsWritten: null }, holdings: [], citations: [] }));
     expect(el.querySelector('.holdings')).toBeNull();
     expect(el.querySelector('.notes')).toBeNull();
     expect(el.textContent).toContain('No citations.');
@@ -129,14 +129,57 @@ describe('SourcePage', () => {
     expect(put.request.body).toEqual({
       title: 'Maribojoc burials',
       notes: 'Bound volume',
+      dateAsWritten: null,
+      date: null,
       holdings: [{ repositoryName: 'Diocese of Tagbilaran', note: 'Shelf 4', url: null }],
     });
     put.flush(null, noContent);
-    (await pendingRequest(http, url)).flush(source({ untrusted: { title: 'Maribojoc burials', notes: 'Bound volume' } }));
+    (await pendingRequest(http, url)).flush(source({ untrusted: { title: 'Maribojoc burials', notes: 'Bound volume', dateAsWritten: null } }));
     await vi.waitFor(() => {
       TestBed.tick();
       expect(el.querySelector('h1')!.textContent).toContain('Maribojoc burials');
     });
+  });
+
+  it("shows a source's date and edits it", async () => {
+    const span = { normalized: 'bet 1915-12-01 and 1918-10-31', sortDate: '1915-12-01', sortDateEnd: '1918-10-31', qualifier: 'between', calendar: 'gregorian' };
+    const el = await open(source({ date: span, untrusted: { title: 'Maribojoc baptisms', notes: 'Bound volume', dateAsWritten: 'Dec 1915 to Oct 1918' } }));
+    expect(el.querySelector('p.source-date')!.textContent!.trim()).toBe('Dated between 1 December 1915 and 31 October 1918');
+
+    findButton(el, 'Edit')!.click();
+    await dialogDrawn('app-source-dialog');
+    expect(document.body.querySelector<HTMLInputElement>('#source-date')!.value).toBe('bet 1915-12-01 and 1918-10-31');
+    expect(document.body.querySelector<HTMLInputElement>('#source-date-as-written')!.value).toBe('Dec 1915 to Oct 1918');
+    typeInto('#source-date', '1903');
+    document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
+    const first = http.expectOne(url);
+    expect(first.request.method).toBe('PUT');
+    expect(first.request.body.date).toBe('1903');
+    expect(first.request.body.dateAsWritten).toBe('Dec 1915 to Oct 1918');
+    first.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(source());
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(el.querySelector('.source-date')).toBeNull();
+    });
+
+    findButton(el, 'Edit')!.click();
+    await vi.waitFor(() => expect(document.body.querySelectorAll('app-source-dialog').length).toBe(1));
+    await dialogDrawn('app-source-dialog');
+    typeInto('#source-date', 'sometime');
+    document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
+    http.expectNone(url);
+    TestBed.tick();
+    expect(document.body.querySelector('app-source-dialog')!.textContent).toContain('Use a date like');
+
+    typeInto('#source-date', '');
+    typeInto('#source-date-as-written', '');
+    document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
+    const second = http.expectOne(url);
+    expect(second.request.body.date).toBeNull();
+    expect(second.request.body.dateAsWritten).toBeNull();
+    second.flush(null, noContent);
+    await pendingRequest(http, url);
   });
 
   function dialogBoxes(): HTMLInputElement[] {
@@ -197,6 +240,8 @@ describe('SourcePage', () => {
     expect(put.request.body).toEqual({
       title: 'Maribojoc baptisms',
       notes: 'Bound volume',
+      dateAsWritten: null,
+      date: null,
       holdings: [
         { repositoryName: 'Parish', note: 'original, seen 2026', url: null },
         { repositoryName: 'FamilySearch', note: null, url: null },

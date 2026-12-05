@@ -13,7 +13,7 @@ import { RowMenu } from '../edit/row-menu';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { NameView, NewRelative, PersonView, RelatedPersonView } from '../core/models';
-import { formatDate, sameText } from '../core/dates';
+import { formatDate } from '../core/dates';
 import { kinWord, label, livingLabel, sexLabel, unnamedPersonName } from '../core/labels';
 import { loadByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 import { LoadFailed } from '../core/load-failed';
@@ -47,6 +47,7 @@ export class PersonPage {
   protected readonly personName = personName;
   protected readonly kinWord = kinWord;
   protected readonly label = label;
+  protected readonly formatDate = formatDate;
   protected readonly sexLabel = sexLabel;
   protected readonly livingLabel = livingLabel;
 
@@ -147,35 +148,33 @@ export class PersonPage {
     return byDate(person.facts.filter((f) => f.kind === 'event'));
   }
 
-  /** States ordered by type label then earliest date; dated states of one type, value and place fold into one row. */
-  protected stateRows(person: PersonView): StateRow[] {
-    const rows: StateRow[] = [];
-    for (const fact of person.facts.filter((f) => f.kind === 'state')) {
-      const dated = this.factDate(fact) !== null;
-      const into = dated ? rows.find((r) => r.dated && this.sameState(r.facts[0], fact)) : undefined;
-      if (into) {
-        into.facts.push(fact);
-      } else {
-        rows.push({ facts: [fact], dated, folded: false });
-      }
-    }
-    for (const row of rows) {
-      row.facts = byDate(row.facts);
-      row.folded = row.facts.length > 1;
-    }
-    return rows.sort(
-      (a, b) => label(a.facts[0].type).localeCompare(label(b.facts[0].type)) || compareSortDate(a.facts[0], b.facts[0]),
+  /**
+   * One line per state fact, ordered by type label then the earliest of its dates, undated last.
+   * A fact with a date of its own is as of that date alone; otherwise it is as of each distinct record date of its citations.
+   */
+  protected states(person: PersonView): StateLine[] {
+    const lines = person.facts
+      .filter((f) => f.kind === 'state')
+      .map((fact): StateLine => ({ fact, asOf: this.asOf(fact) }));
+    return lines.sort(
+      (a, b) => label(a.fact.type).localeCompare(label(b.fact.type)) || compareSortText(a.asOf[0]?.sortDate, b.asOf[0]?.sortDate),
     );
   }
 
-  private sameState(a: Fact, b: Fact): boolean {
-    if (a.type !== b.type || !sameText(a.untrusted.value ?? '', b.untrusted.value ?? '')) {
-      return false;
+  private asOf(fact: Fact): AsOf[] {
+    const own = this.factDate(fact);
+    const first = fact.citations[0];
+    if (own !== null) {
+      return [{ text: own, sortDate: fact.date?.sortDate ?? null, link: first }];
     }
-    if (a.place && b.place) {
-      return a.place.id === b.place.id;
+    const found = new Map<string, AsOf>();
+    for (const link of fact.citations) {
+      const date = link.recordDate;
+      if (date && !found.has(date.normalized)) {
+        found.set(date.normalized, { text: formatDate(date.normalized), sortDate: date.sortDate, link });
+      }
     }
-    return sameText(this.factPlace(a) ?? '', this.factPlace(b) ?? '');
+    return [...found.values()].sort((a, b) => compareSortText(a.sortDate, b.sortDate));
   }
 
   /** A fact's place as a line piece: a link to its page when the fact names a place record. */
@@ -190,9 +189,8 @@ export class PersonPage {
     return this.line(label(fact.type), [date ? { text: date } : null, this.placePiece(fact), value ? { text: value } : null]);
   }
 
-  /** The line up to "as of": the type, then the value and the place as the row's first fact writes them. */
-  protected stateHead(row: StateRow): LinePiece[] {
-    const fact = row.facts[0];
+  /** The line up to "as of": the type, then the value and the place. */
+  protected stateHead(fact: Fact): LinePiece[] {
     const value = fact.untrusted.value;
     const shown = fact.type === 'marital_status' && value ? label(value) : value;
     return this.line(label(fact.type), [shown ? { text: shown } : null, this.placePiece(fact)]);
@@ -285,19 +283,27 @@ interface LinePiece {
   placeId?: string;
 }
 
-interface StateRow {
-  facts: Fact[];
-  dated: boolean;
-  folded: boolean;
+/** One state fact and the dates it reads "as of"; each date links to the citation link behind it when there is one. */
+interface StateLine {
+  fact: Fact;
+  asOf: AsOf[];
 }
 
-function compareSortDate(a: Fact, b: Fact): number {
-  const x = a.date?.sortDate;
-  const y = b.date?.sortDate;
+interface AsOf {
+  text: string;
+  sortDate: string | null;
+  link?: Fact['citations'][number];
+}
+
+function compareSortText(x: string | null | undefined, y: string | null | undefined): number {
   if (x && y) {
     return x < y ? -1 : x > y ? 1 : 0;
   }
   return x ? -1 : y ? 1 : 0;
+}
+
+function compareSortDate(a: Fact, b: Fact): number {
+  return compareSortText(a.date?.sortDate, b.date?.sortDate);
 }
 
 /** Facts by date, undated last; the sort is stable, so equal dates keep the order they came in. */

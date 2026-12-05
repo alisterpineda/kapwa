@@ -63,13 +63,15 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
         NewCitation locators = save.Citation;
         if (citation.Book != locators.Book || citation.Folio != locators.Folio || citation.FolioSide != locators.FolioSide
             || citation.EntryNumber != locators.EntryNumber || citation.Film != locators.Film || citation.ImageNumber != locators.ImageNumber
-            || citation.Url != locators.Url || citation.AccessDate != locators.AccessDate || citation.Notes != locators.Notes)
+            || citation.Url != locators.Url || citation.AccessDate != locators.AccessDate || citation.Notes != locators.Notes
+            || citation.DateAsWritten != locators.DateAsWritten || citation.Date != locators.Date)
         {
             // The record ID is not edited here: the stored row decides whether the citation has one.
             bool hasExternalId = await db.ExternalIds.AnyAsync(e => e.RecordType == BatchExecutor.CitationRecordType && e.RecordId == citationId, ct);
             operations.Add(new UpdateCitationOperation(
                 null, citationReference, locators.Book, locators.Folio, locators.FolioSide, locators.EntryNumber,
-                locators.Film, locators.ImageNumber, locators.Url, locators.AccessDate, hasExternalId, locators.Notes));
+                locators.Film, locators.ImageNumber, locators.Url, locators.AccessDate, hasExternalId, locators.Notes,
+                locators.DateAsWritten, locators.Date));
         }
 
         int nextName = await EvidenceService.NextNamePositionAsync(db, citationId, ct);

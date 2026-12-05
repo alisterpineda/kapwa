@@ -6,16 +6,30 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
+import { dateFormsMessage } from './citation-form';
+import { readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
+import { DateView } from '../core/models';
 import { SaveState, textOrNull } from '../edit/save-state';
 import { HoldingInput, HoldingRows } from '../sources/holding-rows';
 
-export interface SourceContext {
+/** A source's date as the dialog's boxes hold it. */
+export interface SourceDate {
+  dateAsWritten: string | null;
+  date: string | null;
+}
+
+export interface SourceContext extends SourceDate {
   /** Absent for a source that does not exist yet. */
   sourceId?: string;
   title: string;
   notes: string | null;
   holdings: HoldingInput[];
+}
+
+/** The date of a source as read, for the dialog's context. */
+export function sourceDateOf(source: { date?: DateView | null; untrusted: { dateAsWritten: string | null } }): SourceDate {
+  return { dateAsWritten: source.untrusted.dateAsWritten, date: source.date?.normalized ?? null };
 }
 
 /** Edits a source's title, notes and holdings, or makes a new one. Closes with the source's ID once the server has saved it. */
@@ -31,6 +45,14 @@ export interface SourceContext {
       <div class="grid gap-2">
         <label hlmLabel for="source-title">Title</label>
         <input hlmInput id="source-title" type="text" formControlName="title" />
+      </div>
+      <div class="grid gap-2">
+        <label hlmLabel for="source-date-as-written">Date, in the source's words</label>
+        <input hlmInput id="source-date-as-written" type="text" formControlName="dateAsWritten" />
+      </div>
+      <div class="grid gap-2">
+        <label hlmLabel for="source-date">Date</label>
+        <input hlmInput id="source-date" type="text" formControlName="date" />
       </div>
       <div class="grid gap-2">
         <span hlmLabel>Held at</span>
@@ -59,6 +81,8 @@ export class SourceDialog {
   protected readonly form = new FormGroup({
     title: new FormControl(this.context.title, { nonNullable: true }),
     notes: new FormControl(this.context.notes ?? '', { nonNullable: true }),
+    dateAsWritten: new FormControl(this.context.dateAsWritten ?? '', { nonNullable: true }),
+    date: new FormControl(this.context.date ?? '', { nonNullable: true }),
   });
 
   private readonly write = new SaveState();
@@ -71,10 +95,15 @@ export class SourceDialog {
 
   protected save(event: Event): void {
     event.preventDefault();
-    const { title, notes } = this.form.getRawValue();
+    const { title, notes, dateAsWritten, date } = this.form.getRawValue();
     const text = textOrNull(title);
     if (text === null) {
       this.message.set('Enter a title.');
+      return;
+    }
+    const dateText = textOrNull(date);
+    if (dateText !== null && readableDate(dateText) === null) {
+      this.message.set(dateFormsMessage);
       return;
     }
     const problem = this.rows().problem();
@@ -82,7 +111,7 @@ export class SourceDialog {
       this.message.set(problem);
       return;
     }
-    const source = { title: text, notes: textOrNull(notes), holdings: this.rows().value() };
+    const source = { title: text, notes: textOrNull(notes), dateAsWritten: textOrNull(dateAsWritten), date: dateText, holdings: this.rows().value() };
     const id = this.context.sourceId;
     if (id === undefined) {
       this.write.run(this.edits.createSource(source), ({ id: created }) => this.ref.close(created));

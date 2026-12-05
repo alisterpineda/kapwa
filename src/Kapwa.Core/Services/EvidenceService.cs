@@ -282,7 +282,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         operations.Add(new CreateCitationOperation(
             CitationRef, sourceReference, citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber,
             citation.Film, citation.ImageNumber, citation.Url, citation.AccessDate,
-            citation.ExternalId is not null, citation.Notes));
+            citation.ExternalId is not null, citation.Notes, citation.DateAsWritten, citation.Date));
 
         RecordRef citationReference = new(null, CitationRef);
         if (citation.ExternalId is { } externalId)
@@ -316,7 +316,8 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         RecordRef citationReference = new(found.Id, null);
         bool citationDiffers = found.Book != citation.Book || found.Folio != citation.Folio || found.FolioSide != citation.FolioSide
             || found.EntryNumber != citation.EntryNumber || found.Film != citation.Film || found.ImageNumber != citation.ImageNumber
-            || found.Url != citation.Url || found.AccessDate != citation.AccessDate || found.Notes != citation.Notes;
+            || found.Url != citation.Url || found.AccessDate != citation.AccessDate || found.Notes != citation.Notes
+            || found.DateAsWritten != citation.DateAsWritten || found.Date != citation.Date;
         await edits.LoadAsync(BatchExecutor.CitationRecordType, [found.Id], ct);
         if (citationDiffers && edits.Edited(BatchExecutor.CitationRecordType, found.Id))
         {
@@ -327,7 +328,8 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             operations.Add(new UpdateCitationOperation(
                 null, citationReference, citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber,
                 citation.Film, citation.ImageNumber, citation.Url, citation.AccessDate,
-                hasExternalId || citation.ExternalId is not null, citation.Notes));
+                hasExternalId || citation.ExternalId is not null, citation.Notes,
+                citation.DateAsWritten, citation.Date));
         }
 
         if (citation.ExternalId is { } externalId && !hasExternalId)
@@ -351,7 +353,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             .FirstOrDefaultAsync(ct);
 
     // The source of a bundle: a new one is created with its holdings, and a live one with the title the bundle gives is updated when its
-    // notes differ and given the holdings it lacks, or has a note changed. No holding is removed. A source edited in the browser is left
+    // notes or dates differ and given the holdings it lacks, or has a note changed. No holding is removed. A source edited in the browser is left
     // as it is with its holdings, and no repository is made for it. Returns the reference the citation uses.
     private async Task<RecordRef> AddSourceOperationsAsync(SourceBundle bundle, Source? existingSource, List<BatchOperation> operations, HandEdits edits, CancellationToken ct)
     {
@@ -362,7 +364,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 
         if (existingSource is null)
         {
-            operations.Add(new CreateSourceOperation(SourceRef, source.Title, source.Notes));
+            operations.Add(new CreateSourceOperation(SourceRef, source.Title, source.Notes, source.DateAsWritten, source.Date));
             RecordRef created = new(null, SourceRef);
             await HoldingOperations.AddAsync(db, created, source.Holdings, removeMissing: false, operations, ct);
             return created;
@@ -371,8 +373,8 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         RecordRef existing = new(existingSource.Id, null);
         List<BatchOperation> holdingOperations = [];
         await HoldingOperations.AddAsync(db, existing, source.Holdings, removeMissing: false, holdingOperations, ct);
-        bool notesDiffer = existingSource.Notes != source.Notes;
-        if (notesDiffer || holdingOperations.Count > 0)
+        bool sourceDiffers = existingSource.Notes != source.Notes || existingSource.DateAsWritten != source.DateAsWritten || existingSource.Date != source.Date;
+        if (sourceDiffers || holdingOperations.Count > 0)
         {
             await edits.LoadAsync(BatchExecutor.SourceRecordType, [existingSource.Id], ct);
             if (edits.Edited(BatchExecutor.SourceRecordType, existingSource.Id))
@@ -381,9 +383,9 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
                 return existing;
             }
 
-            if (notesDiffer)
+            if (sourceDiffers)
             {
-                operations.Add(new UpdateSourceOperation(null, existing, source.Title, source.Notes));
+                operations.Add(new UpdateSourceOperation(null, existing, source.Title, source.Notes, source.DateAsWritten, source.Date));
             }
 
             operations.AddRange(holdingOperations);

@@ -62,7 +62,7 @@
         <header hlmCardHeader><h2 hlmCardTitle>Facts</h2></header>
         <div hlmCardContent>
         @let personEvents = events(person);
-        @let personStates = stateRows(person);
+        @let personStates = states(person);
         @if (personEvents.length === 0 && personStates.length === 0) {
           <ng-container *ngTemplateOutlet="noneYet" />
         }
@@ -84,7 +84,7 @@
                 }
                 <app-record-ref class="block" recordType="fact" [recordId]="fact.id" />
               </div>
-              <app-row-menu [label]="'Actions for this fact'" [menu]="factsMenu" [data]="{ $implicit: [fact], dated: false }" />
+              <app-row-menu [label]="'Actions for this fact'" [menu]="factsMenu" [data]="{ $implicit: [fact] }" />
               </div>
               @if (fact.untrusted.notes) {
                 <p class="notes whitespace-pre-line text-muted-foreground">{{ fact.untrusted.notes }}</p>
@@ -96,24 +96,18 @@
         }
         @if (personStates.length > 0) {
         <div class="states divide-y divide-border" [class.border-t]="personEvents.length > 0">
-          @for (row of personStates; track row.facts[0].id) {
-            <article class="py-1.5" [id]="row.folded ? null : 'fact-' + row.facts[0].id">
+          @for (line of personStates; track line.fact.id) {
+            <article class="py-1.5" [id]="'fact-' + line.fact.id">
               <div class="flex items-start gap-2">
-              <div class="min-w-0 flex-1">@for (piece of stateHead(row); track $index) {@if (piece.placeId) {<a class="hover:underline" [routerLink]="['/places', piece.placeId]">{{ piece.text }}</a>} @else {{{ piece.text }}}}{{ row.dated ? ', as of ' : '' }}@if (row.dated) {@for (fact of row.facts; track fact.id; let last = $last) {<span [id]="row.folded ? 'fact-' + fact.id : null">@if (fact.citations[0]; as first) {<a [routerLink]="['/citations', first.citationId]" [fragment]="'link-' + first.citationLinkId">{{ factDate(fact) }}</a>} @else {{{ factDate(fact) }}@if (row.folded) { <span hlmBadge variant="destructive">unsourced</span>}}</span>{{ last ? '' : ', ' }}}}@if (!row.folded && row.facts[0].unsourced) {{{ ' ' }}<span hlmBadge variant="destructive">unsourced</span>}
-                @for (fact of row.facts; track fact.id) {
-                  <app-record-ref class="block" recordType="fact" [recordId]="fact.id" />
-                }
+              <div class="min-w-0 flex-1">@for (piece of stateHead(line.fact); track $index) {@if (piece.placeId) {<a class="hover:underline" [routerLink]="['/places', piece.placeId]">{{ piece.text }}</a>} @else {{{ piece.text }}}}@if (line.asOf.length > 0) {, as of @for (date of line.asOf; track $index; let last = $last) {@if (date.link; as link) {<a [routerLink]="['/citations', link.citationId]" [fragment]="'link-' + link.citationLinkId">{{ date.text }}</a>} @else {{{ date.text }}}{{ last ? '' : ', ' }}}}@if (line.fact.unsourced) {{{ ' ' }}<span hlmBadge variant="destructive">unsourced</span>}
+                <app-record-ref class="block" recordType="fact" [recordId]="line.fact.id" />
               </div>
-              <app-row-menu [label]="'Actions for this fact'" [menu]="factsMenu" [data]="{ $implicit: row.facts, dated: row.folded }" />
+              <app-row-menu [label]="'Actions for this fact'" [menu]="factsMenu" [data]="{ $implicit: [line.fact] }" />
               </div>
-              @for (fact of row.facts; track fact.id) {
-                @if (fact.untrusted.notes) {
-                  <p class="notes whitespace-pre-line text-muted-foreground">{{ fact.untrusted.notes }}</p>
-                }
+              @if (line.fact.untrusted.notes) {
+                <p class="notes whitespace-pre-line text-muted-foreground">{{ line.fact.untrusted.notes }}</p>
               }
-              @if (!row.folded) {
-                <app-citation-list [citations]="row.facts[0].citations" [editable]="true" (changed)="saved.next()" />
-              }
+              <app-citation-list [citations]="line.fact.citations" [editable]="true" (changed)="saved.next()" />
             </article>
           }
         </div>
@@ -162,7 +156,7 @@
                 @if (citation.untrusted.description) {
                   <span>, {{ citation.untrusted.description }}</span>
                 }
-                in {{ citation.untrusted.sourceTitle }}
+                in {{ citation.untrusted.sourceTitle }}@if (citation.recordDate; as recordDate) {, {{ formatDate(recordDate.normalized) }}}
               </li>
             }
           </ul>
@@ -243,12 +237,11 @@
   </hlm-dropdown-menu>
 </ng-template>
 
-<!-- The facts of one row: one, or several of the same state told apart by their dates. -->
-<ng-template #factsMenu let-facts let-dated="dated">
+<ng-template #factsMenu let-facts>
   <hlm-dropdown-menu class="min-w-40">
     @for (fact of facts; track fact.id; let last = $last) {
-      <button hlmDropdownMenuItem type="button" [attr.data-fact]="fact.id" (triggered)="editFact(fact)">Edit{{ dated ? ' ' + factDate(fact) : '' }}</button>
-      <button hlmDropdownMenuItem type="button" variant="destructive" [attr.data-fact]="fact.id" (triggered)="removeFact(fact)">Remove{{ dated ? ' ' + factDate(fact) : '' }}</button>
+      <button hlmDropdownMenuItem type="button" [attr.data-fact]="fact.id" (triggered)="editFact(fact)">Edit</button>
+      <button hlmDropdownMenuItem type="button" variant="destructive" [attr.data-fact]="fact.id" (triggered)="removeFact(fact)">Remove</button>
       @if (!last) {
         <div hlmDropdownMenuSeparator></div>
       }

@@ -10,12 +10,12 @@
       <header class="mb-4 space-y-1">
         <h1 class="text-2xl font-semibold">{{ personName(person) }}</h1>
         <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
-          <span>{{ sexLabel(person.sex) }} · {{ livingLabel(person.livingStatus) }}</span>
           <a hlmBtn variant="outline" size="sm" [routerLink]="['/persons', person.id, 'pedigree']">Pedigree</a>
           <button hlmBtn type="button" variant="outline" size="sm" (click)="editDetails(person)">Edit</button>
           <app-row-menu [label]="'More actions for ' + personName(person)" [menu]="personMenu" [data]="{ $implicit: person }" />
           <app-record-ref recordType="person" [recordId]="person.id" />
         </p>
+        <app-person-header class="block space-y-1" [person]="person" />
       </header>
       @if (actionMessage(); as text) {
         <div hlmAlert variant="destructive" role="alert" class="mb-4">{{ text }}</div>
@@ -158,21 +158,6 @@
                 }
                 in {{ citation.untrusted.sourceTitle }}@if (citation.recordDate; as recordDate) {, {{ formatDate(recordDate.normalized) }}}
               </li>
-            }
-          </ul>
-        }
-        </div>
-      </section>
-
-      <section hlmCard>
-        <header hlmCardHeader><h2 hlmCardTitle>External IDs</h2></header>
-        <div hlmCardContent>
-        @if (person.externalIds.length === 0) {
-          <ng-container *ngTemplateOutlet="noneYet" />
-        } @else {
-          <ul class="divide-y divide-border">
-            @for (id of person.externalIds; track $index) {
-              <li class="py-1.5">{{ label(id.system) }}: {{ id.untrusted.value }}</li>
             }
           </ul>
         }

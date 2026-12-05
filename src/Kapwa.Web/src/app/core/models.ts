@@ -10,6 +10,30 @@ export interface PersonView {
   relationships: RelationshipView[];
   externalIds: ExternalIdView[];
   namedIn: NamedInCitationView[];
+  /** Each other child of a parent the person has a tie to, ordered by birth date with the undated last. */
+  siblings?: SiblingView[];
+  /** Children's births and parents' and spouses' deaths that have a date, in date order. */
+  familyEvents?: FamilyEventView[];
+}
+
+export interface SiblingView {
+  person: RelatedPersonView;
+  /** Each parent the sibling shares with the person, with the sibling's tie to that parent. */
+  through: SiblingTieView[];
+}
+
+export interface SiblingTieView {
+  parent: RelatedPersonView;
+  relationshipType: string;
+  status: string | null;
+}
+
+export interface FamilyEventView {
+  factId: string;
+  type: string;
+  relation: 'child' | 'parent' | 'spouse';
+  person: RelatedPersonView;
+  date: DateView;
 }
 
 export interface ExternalIdView {
@@ -34,6 +58,13 @@ export interface RelatedPersonView {
   personId: string;
   sex: string | null;
   untrusted: UntrustedName;
+  life?: LifeDatesView | null;
+}
+
+/** The dates of a person's preferred birth and death facts; null when neither has a date. */
+export interface LifeDatesView {
+  birth: DateView | null;
+  death: DateView | null;
 }
 
 export interface UntrustedName {
@@ -72,6 +103,7 @@ export interface CitationLinkView {
   citationId: string;
   sourceId: string;
   recordDate?: DateView | null;
+  locator?: CitationLocatorView | null;
   untrusted: { quote: string | null; note: string | null; sourceTitle: string | null };
 }
 
@@ -80,7 +112,21 @@ export interface NamedInCitationView {
   citationId: string;
   sourceId: string;
   recordDate?: DateView | null;
+  locator?: CitationLocatorView | null;
   untrusted: { nameAsWritten: string | null; description: string | null; sourceTitle: string | null };
+}
+
+/** Where the citation is in its source. */
+export interface CitationLocatorView {
+  folioSide: string | null;
+  untrusted: {
+    book: string | null;
+    folio: string | null;
+    entryNumber: string | null;
+    film: string | null;
+    imageNumber: string | null;
+    url: string | null;
+  };
 }
 
 export interface FactParticipantView {
@@ -88,6 +134,7 @@ export interface FactParticipantView {
   role: string;
   sex: string | null;
   untrusted: { roleAsWritten: string | null; nameAsWritten: string | null };
+  life?: LifeDatesView | null;
 }
 
 export interface RelationshipView {

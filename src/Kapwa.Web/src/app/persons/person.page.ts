@@ -14,7 +14,7 @@ import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { NameView, NewRelative, PersonView, RelatedPersonView } from '../core/models';
 import { formatDate } from '../core/dates';
-import { kinWord, label, livingLabel, sexLabel, unnamedPersonName } from '../core/labels';
+import { kinWord, label, unnamedPersonName } from '../core/labels';
 import { loadByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 import { LoadFailed } from '../core/load-failed';
 import { RecordRef } from '../core/record-ref';
@@ -24,11 +24,13 @@ import { FactDialog, factContext } from '../edit/fact-dialog';
 import { RelationshipDialog, relationshipContext } from '../edit/relationship-dialog';
 import { CitationList } from './citation-list';
 import { PersonDetailsDialog } from './person-details-dialog';
+import { PersonHeader } from './person-header';
+import { compareSortText, factPlace } from './person-lines';
 import { PersonNameDialog } from './person-name-dialog';
 import { RelativeDialog } from './relative-dialog';
 
 @Component({
-  imports: [NgTemplateOutlet, LoadFailed, RouterLink, RecordRef, CitationList, HlmAlert, HlmBadge, HlmButton, HlmCardImports, HlmDropdownMenuImports, RowMenu],
+  imports: [NgTemplateOutlet, LoadFailed, RouterLink, RecordRef, CitationList, HlmAlert, HlmBadge, HlmButton, HlmCardImports, HlmDropdownMenuImports, RowMenu, PersonHeader],
   templateUrl: './person.page.html',
 })
 export class PersonPage {
@@ -48,8 +50,6 @@ export class PersonPage {
   protected readonly kinWord = kinWord;
   protected readonly label = label;
   protected readonly formatDate = formatDate;
-  protected readonly sexLabel = sexLabel;
-  protected readonly livingLabel = livingLabel;
 
   constructor() {
     scrollToFragmentWhenReady(this.state);
@@ -140,7 +140,7 @@ export class PersonPage {
   }
 
   protected factPlace(fact: Fact): string | null {
-    return fact.place?.untrusted.name ?? fact.untrusted.placeAsWritten;
+    return factPlace(fact);
   }
 
   /** Events by date, undated last; equal dates keep the server's order. */
@@ -293,13 +293,6 @@ interface AsOf {
   text: string;
   sortDate: string | null;
   link?: Fact['citations'][number];
-}
-
-function compareSortText(x: string | null | undefined, y: string | null | undefined): number {
-  if (x && y) {
-    return x < y ? -1 : x > y ? 1 : 0;
-  }
-  return x ? -1 : y ? 1 : 0;
 }
 
 function compareSortDate(a: Fact, b: Fact): number {

@@ -152,8 +152,8 @@ These are working words, not stored terms. The documents use each in one sense o
 
 | Word | Meaning |
 |---|---|
-| Repository | An archive, church, library or website that holds sources. |
-| Holding | One source held at one repository, with a note saying what is held there. A source lists each repository that holds it through a holding. |
+| Repository | An archive, church, library or website that holds sources. It can carry a URL for its own website. |
+| Holding | One source held at one repository, with a note saying what is held there and an optional URL that links to that repository's copy of the source. A source lists each repository that holds it through a holding. |
 | Citation | One item in a source, such as a baptism or a marriage in a register, with where it is found. It lists the names it writes and is what a fact or relationship cites. |
 | Citation name | One name a citation writes: the spelling, a description in the citation's own words, and an optional link to a person. |
 | Citation link | The tie from a fact or relationship to a citation it rests on, with the quoted words and an optional note. |

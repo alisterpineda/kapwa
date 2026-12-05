@@ -182,6 +182,13 @@ describe('PersonPage', () => {
     return harness.routeNativeElement as HTMLElement;
   }
 
+  /** The card with this title, or undefined. */
+  const cardTitled = (el: Element, title: string) =>
+    Array.from(el.querySelectorAll('[hlmCard]')).find((c) => c.querySelector('[hlmCardTitle]')?.textContent?.trim() === title);
+
+  /** The Edit button of a conclusion's row. */
+  const rowAction = (row: ParentNode) => row.querySelector<HTMLButtonElement>('button.row-action')!;
+
   const hrefs = (el: Element) =>
     Array.from(el.querySelectorAll('a')).map((a) => a.getAttribute('href'));
 
@@ -313,25 +320,216 @@ describe('PersonPage', () => {
     const fact = el.querySelector('#fact-f1')!;
     expect(hrefs(fact)).toContain('/citations/cit1#link-l1');
     expect(hrefs(fact)).toContain('/citations/cit4#link-l2');
-    expect(fact.textContent).toContain('Libro cit1');
-    expect(fact.textContent).toContain('Libro cit4');
-    expect(fact.textContent).toContain('"bautizado ayer"');
+    expect(Array.from(fact.querySelectorAll('.quote')).map(textOf)).toEqual(['bautizado ayer']);
+    expect(Array.from(fact.querySelectorAll('app-record-chip a')).map((a) => a.getAttribute('aria-label'))).toEqual([
+      'Libro cit1',
+      'Libro cit4',
+    ]);
     expect(fact.textContent).toContain('page 2');
     expect(fact.textContent).not.toContain('unsourced');
     expect(hrefs(el.querySelector('#relationship-r1')!)).toContain('/citations/cit2#link-l3');
 
     const unsourced = el.querySelector('#fact-f2')!;
-    expect(unsourced.textContent).toContain('unsourced');
+    expect(unsourced.textContent).toContain('No citation');
     expect(unsourced.querySelector('ul.citations')).toBeNull();
   });
 
-  it('lays the person out as Family, Facts, Names and Named in', async () => {
-    const el = await open(person());
-    const titles = Array.from(el.querySelectorAll('[hlmCard]')).map((card) =>
-      card.querySelector('[hlmCardTitle]')?.textContent?.trim(),
+  it('lists events and states in one list by date, events first on a day, undated last, with years and ages', async () => {
+    const recorded = (id: string, citationId: string, normalized: string): CitationLinkView => ({
+      ...link(id, citationId),
+      recordDate: dated(normalized, normalized),
+    });
+    const facts = [
+      fact('s0', 'burial', 'event'),
+      fact('s2', 'residence', 'state', {
+        placeAsWritten: 'Maribojoc',
+        unsourced: false,
+        citations: [recorded('l2', 'cit2', '1914-11-17'), recorded('l3', 'cit3', '1917-10-14')],
+      }),
+      fact('s1', 'marital_status', 'state', { value: 'single', unsourced: false, citations: [recorded('l1', 'cit1', '1914-11-17')] }),
+      fact('m1', 'marriage', 'event', { date: dated('1914-11-17', '1914-11-17') }),
+      fact('b1', 'birth', 'event', {
+        date: { normalized: 'abt 1891', sortDate: '1891-01-01', qualifier: 'about', calendar: 'gregorian' },
+      }),
+    ];
+    const el = await open(person({ facts }));
+    const rows = Array.from(el.querySelectorAll('section.life article.life-row'));
+    expect(rows.map((r) => r.id)).toEqual(['fact-b1', 'fact-m1', 'fact-s1', 'fact-s2', 'fact-s0']);
+    const year = (id: string, part: string) => textOf(el.querySelector(`#fact-${id} .life-year .${part}`) ?? document.createElement('i'));
+    expect([year('b1', 'qualifier'), year('b1', 'year'), year('b1', 'age')]).toEqual(['about', '1891', '']);
+    expect([year('m1', 'year'), year('m1', 'age')]).toEqual(['1914', 'age ~23']);
+    expect([year('s2', 'year'), year('s2', 'to'), year('s2', 'age')]).toEqual(['1914', 'to 1917', 'age ~23']);
+    expect(textOf(el.querySelector('#fact-s0 .life-year')!)).toBe('');
+  });
+
+  it('gives the age in whole years when both dates have a day, however they are written', async () => {
+    const facts = [
+      fact('b1', 'birth', 'event', { date: dated('1 Dec 1890', '1890-12-01') }),
+      fact('m1', 'marriage', 'event', { date: dated('17 Nov 1914', '1914-11-17') }),
+      fact('m2', 'marriage', 'event', { date: dated('Nov 1915', '1915-11-01') }),
+    ];
+    const el = await open(person({ facts }));
+    const age = (id: string) => textOf(el.querySelector(`#fact-${id} .life-year .age`)!);
+    expect(age('m1')).toBe('age 23');
+    expect(age('m2')).toBe('age ~25');
+  });
+
+  it('shows each quote before its record chip, three until more are asked for', async () => {
+    const quoted = (n: number): CitationLinkView => ({
+      ...link(`q${n}`, `c${n}`, { quote: n === 1 ? 'hijo de' : `words ${n}`, sourceTitle: `Libro ${n}` }),
+      recordDate: n === 1 ? dated('1914-11-17', '1914-11-17') : undefined,
+      locator:
+        n === 1
+          ? { folioSide: null, untrusted: { book: null, folio: '153', entryNumber: '85', film: null, imageNumber: null, url: null } }
+          : undefined,
+    });
+    const el = await open(
+      person({ facts: [fact('f1', 'birth', 'event', { unsourced: false, citations: [1, 2, 3, 4, 5].map(quoted) })] }),
     );
-    expect(titles).toEqual(['Family', 'Facts', 'Names', 'Named in']);
-    expect(el.querySelector('#fact-f2 [hlmBadge]')?.textContent).toContain('unsourced');
+    const row = el.querySelector('#fact-f1')!;
+    const quotes = () => Array.from(row.querySelectorAll('.quote'));
+    expect(quotes().length).toBe(3);
+    expect(textOf(quotes()[0].firstElementChild ?? quotes()[0])).toContain('hijo de');
+    const chip = quotes()[0].nextElementSibling!;
+    expect(chip.tagName).toBe('APP-RECORD-CHIP');
+    expect(textOf(chip)).toBe('1914 · f. 153, no. 85');
+    const more = findButton(row, '+2 more')!;
+    expect(more).toBeDefined();
+    more.click();
+    TestBed.tick();
+    expect(quotes().length).toBe(5);
+    expect(findButton(row, '+2 more')).toBeUndefined();
+  });
+
+  it('marks an uncited fact with a neutral badge and says which of birth and death is not recorded', async () => {
+    const uncited = fact('s1', 'residence', 'state', { value: 'Manila' });
+    const el = await open(person({ livingStatus: 'deceased', facts: [uncited], relationships: [] }));
+    const badge = el.querySelector('#fact-s1 [hlmBadge]')!;
+    expect(textOf(badge)).toBe('No citation');
+    expect(badge.getAttribute('variant')).toBe('outline');
+    expect(textOf(el.querySelector('section.life')!)).not.toContain('unsourced');
+    const gaps = Array.from(el.querySelectorAll('section.life .gap')).map(textOf);
+    expect(gaps).toEqual(['No birth recorded', 'No death or burial recorded']);
+    expect(el.querySelector('section.life .gap a, section.life .gap button')).toBeNull();
+  });
+
+  it('does not ask for a death or burial of a living person', async () => {
+    const el = await open(person({ livingStatus: 'living', facts: [fact('s1', 'residence', 'state', { value: 'Manila' })], relationships: [] }));
+    expect(Array.from(el.querySelectorAll('section.life .gap')).map(textOf)).toEqual(['No birth recorded']);
+  });
+
+  describe('family events', () => {
+    const born = {
+      normalized: 'abt 1891',
+      sortDate: '1891-01-01',
+      qualifier: 'about',
+      calendar: 'gregorian',
+    };
+    const withFamilyEvents = (): PersonView =>
+      person({
+        sex: 'male',
+        facts: [
+          fact('b1', 'birth', 'event', { date: born }),
+          fact('s1', 'residence', 'state', {
+            value: 'Manila',
+            unsourced: false,
+            citations: [{ ...link('l1', 'cit1'), recordDate: dated('1917-10-14', '1917-10-14') }],
+          }),
+        ],
+        relationships: [],
+        familyEvents: [
+          {
+            factId: 'fb',
+            type: 'birth',
+            relation: 'child',
+            person: { personId: 'c1', sex: 'male', untrusted: { nameAsWritten: 'Eleuterio Alagon' } },
+            date: dated('1917-10-09', '1917-10-09')!,
+          },
+          {
+            factId: 'fd',
+            type: 'death',
+            relation: 'parent',
+            person: { personId: 'f9', sex: 'male', untrusted: { nameAsWritten: 'Agustin Alagon' } },
+            date: dated('1930', '1930-01-01')!,
+          },
+        ],
+      });
+
+    it('shows close family events greyed in Life and remembers when they are turned off', async () => {
+      const el = await open(withFamilyEvents());
+      const rows = () => Array.from(el.querySelectorAll('section.life article.life-row'));
+      expect(rows().map((r) => r.id)).toEqual(['fact-b1', 'family-fb', 'fact-s1', 'family-fd']);
+      const son = el.querySelector('#family-fb')!;
+      expect(son.classList.contains('family')).toBe(true);
+      expect(textOf(son.querySelector('.life-line')!)).toBe('Son Eleuterio Alagon born, 9 October 1917');
+      expect(textOf(son.querySelector('.age')!)).toBe('age ~26');
+      expect(son.querySelector('a')!.getAttribute('href')).toBe('/persons/c1#fact-fb');
+      expect(son.querySelector('button.row-action')).toBeNull();
+      expect(textOf(el.querySelector('#family-fd .life-line')!)).toBe('Father Agustin Alagon died, 1930');
+
+      const toggle = findButton(el, 'Family events (2)')!;
+      expect(toggle.getAttribute('aria-pressed')).toBe('true');
+      toggle.click();
+      TestBed.tick();
+      expect(rows().map((r) => r.id)).toEqual(['fact-b1', 'fact-s1']);
+      expect(window.localStorage.getItem('kapwa.familyEvents')).toBe('0');
+      expect(findButton(el, 'Family events (2)')!.getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('hides family events when the browser kept them turned off', async () => {
+      window.localStorage.setItem('kapwa.familyEvents', '0');
+      const el = await open(withFamilyEvents());
+      expect(el.querySelectorAll('.life-row.family').length).toBe(0);
+      expect(findButton(el, 'Family events (2)')!.getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('shows a family event once when the person is named on its fact', async () => {
+      const shown = withFamilyEvents();
+      const childBirth = fact('fb', 'birth', 'event', {
+        date: dated('1917-10-09', '1917-10-09'),
+        participants: [participant('p1', 'parent', 'Antonio Alagon')],
+      });
+      const el = await open({ ...shown, facts: [...shown.facts, childBirth] });
+      const ids = Array.from(el.querySelectorAll('section.life article.life-row')).map((r) => r.id);
+      expect(ids).toEqual(['fact-b1', 'fact-fb', 'fact-s1', 'family-fd']);
+      expect(findButton(el, 'Family events (1)')).toBeDefined();
+    });
+
+    it('offers no switch when the person has no family events', async () => {
+      const el = await open(person({ familyEvents: [] }));
+      expect(Array.from(el.querySelectorAll('button')).some((b) => textOf(b).startsWith('Family events'))).toBe(false);
+    });
+  });
+
+  it('gives each conclusion one labelled Edit button and no row menu', async () => {
+    const base = person();
+    const birth = fact('f2', 'birth', 'event', {
+      date: { normalized: 'abt 1891', sortDate: '1891-01-01', qualifier: 'about', calendar: 'gregorian' },
+    });
+    const el = await open(person({ facts: [base.facts[0], birth] }));
+    const actions = (row: Element) => Array.from(row.querySelectorAll('button.row-action'));
+    expect(actions(el.querySelector('#fact-f2')!).map((b) => b.getAttribute('aria-label'))).toEqual(['Edit Birth, about 1891']);
+    expect(actions(el.querySelector('#fact-f1')!).map((b) => b.getAttribute('aria-label'))).toEqual(['Edit Baptism, undated']);
+    expect(actions(el.querySelector('#relationship-r1')!).map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Edit relationship with Luis Cruz',
+    ]);
+    const menus = Array.from(el.querySelectorAll('button.row-menu')).filter(
+      (b) => !b.closest('header') && !cardTitled(el, 'Names')?.contains(b),
+    );
+    expect(menus).toEqual([]);
+  });
+
+  it('lays the person out as Life, then a rail of Family, Names and Named in, with 20px section titles', async () => {
+    const el = await open(person());
+    const titles = Array.from(el.querySelectorAll('h2')).map((h) => h.textContent?.trim());
+    expect(titles).toEqual(['Life', 'Family', 'Names', 'Named in']);
+    expect(Array.from(el.querySelectorAll('h2')).every((h) => h.classList.contains('text-xl'))).toBe(true);
+    const grid = el.querySelector('app-life-list')!.parentElement!;
+    expect(grid.className).toContain('xl:grid-cols-[minmax(0,1fr)_20rem]');
+    expect(grid.children[0].tagName).toBe('APP-LIFE-LIST');
+    expect(grid.children[1].classList.contains('rail')).toBe(true);
+    expect(el.querySelector('section.life')!.closest('[hlmCard]')).toBeNull();
+    expect(el.querySelector('#fact-f2 [hlmBadge]')?.textContent).toContain('No citation');
     expect(el.querySelector('app-record-ref button')).toBeNull();
   });
 
@@ -453,19 +651,12 @@ describe('PersonPage', () => {
 
   it('says none yet in each section that has nothing to show', async () => {
     const el = await open(person({ facts: [], relationships: [], externalIds: [], namedIn: [] }));
-    const cards = Array.from(el.querySelectorAll('[hlmCard]'));
+    const sections = Array.from(el.querySelectorAll('section.life, [hlmCard]'));
     const said = Object.fromEntries(
-      cards.map((card) => [card.querySelector('[hlmCardTitle]')!.textContent!.trim(), card.textContent!.includes('none yet')]),
+      sections.map((section) => [section.querySelector('h2')!.textContent!.trim(), section.textContent!.includes('none yet')]),
     );
-    expect(said).toEqual({ Family: true, Facts: true, Names: false, 'Named in': true });
-    expect(el.querySelector('.events')).toBeNull();
-    expect(el.querySelector('.states')).toBeNull();
-  });
-
-  it('draws no line above the states when there are no events', async () => {
-    const el = await open(person({ facts: [fact('f3', 'marital_status', 'state', { value: 'single' })] }));
-    expect(el.querySelector('.events')).toBeNull();
-    expect(el.querySelector('.states')!.classList.contains('border-t')).toBe(false);
+    expect(said).toEqual({ Life: true, Family: true, Names: false, 'Named in': true });
+    expect(el.querySelector('.life-row')).toBeNull();
   });
 
   it('says who is the father, the mother, the wife and the child', async () => {
@@ -577,8 +768,8 @@ describe('PersonPage', () => {
     expect(text('e2')).toContain('Baptism: 14 October 1917');
     expect(text('e3')).toContain('Birth: hacia 1891');
 
-    const events = Array.from(el.querySelectorAll('.events article')).map((a) => a.id);
-    expect(events).toEqual(['fact-e2', 'fact-e1', 'fact-e3']);
+    const order = Array.from(el.querySelectorAll('.life-row')).map((a) => a.id);
+    expect(order).toEqual(['fact-s3', 'fact-s1', 'fact-s2', 'fact-e2', 'fact-e1', 'fact-e3']);
 
     const page = el.textContent ?? '';
     expect(page).not.toContain('marital_status');
@@ -604,7 +795,7 @@ describe('PersonPage', () => {
       ],
     });
     const el = await open(person({ facts: [marriage] }));
-    expect(el.querySelector('#fact-f8 div')!.textContent!.replace(/\s+/g, ' ')).toContain('with Aleja Ramasola "contrayente"');
+    expect(el.querySelector('#fact-f8 .life-line')!.textContent!.replace(/\s+/g, ' ')).toContain('with Aleja Ramasola "contrayente"');
   });
 
   it('keeps the role the record writes for the viewed person, in quotes', async () => {
@@ -625,9 +816,9 @@ describe('PersonPage', () => {
       const link = el.querySelector(`#fact-${id} a[href="/places/pl4"]`)!;
       expect(link.textContent).toBe('Maribojoc');
     }
-    expect(text(el.querySelector('#fact-e1 div')!)).toContain('Baptism: 17 November 1914, Maribojoc');
+    expect(text(el.querySelector('#fact-e1 .life-line')!)).toContain('Baptism: 17 November 1914, Maribojoc');
     expect(el.querySelector('#fact-e2 a[href^="/places/"]')).toBeNull();
-    expect(text(el.querySelector('#fact-e2 div')!)).toContain('Burial: Jandig');
+    expect(text(el.querySelector('#fact-e2 .life-line')!)).toContain('Burial: Jandig');
   });
 
   it('keeps two places of one name on separate lines', async () => {
@@ -640,7 +831,7 @@ describe('PersonPage', () => {
     const el = await open(person({ facts }));
     const text = (e: Element) => (e.textContent ?? '').replace(/\s+/g, ' ');
 
-    const articles = Array.from(el.querySelectorAll('.states article'));
+    const articles = Array.from(el.querySelectorAll('.life-row'));
     expect(articles.map((a) => a.id)).toEqual(['fact-h1', 'fact-h2', 'fact-h3']);
     expect(text(articles[0])).toContain('Residence: San Isidro, as of 1914');
     expect(text(articles[1])).toContain('Residence: San Isidro, as of 1920');
@@ -673,8 +864,8 @@ describe('PersonPage', () => {
     const text = (e: Element) => (e.textContent ?? '').replace(/\s+/g, ' ');
 
     const occupation = el.querySelector('#fact-o1')!;
-    expect(text(occupation.querySelector('div')!)).toContain('Occupation: Cura Párroco, as of 17 November 1914, 14 October 1917');
-    const dates = Array.from(occupation.querySelectorAll('a')).filter((a) => /^\d/.test(a.textContent ?? ''));
+    expect(text(occupation.querySelector('.life-line')!)).toContain('Occupation: Cura Párroco, as of 17 November 1914, 14 October 1917');
+    const dates = Array.from(occupation.querySelectorAll('.life-line a'));
     expect(dates.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
       ['17 November 1914', '/citations/cit2#link-l2'],
       ['14 October 1917', '/citations/cit1#link-l1'],
@@ -685,17 +876,17 @@ describe('PersonPage', () => {
     expect(text(occupation)).not.toContain('unsourced');
 
     const residence = el.querySelector('#fact-r1')!;
-    expect(text(residence.querySelector('div')!)).toContain('Residence: Jandig, as of 1900');
-    expect(text(residence.querySelector('div')!)).not.toContain('1917');
+    expect(text(residence.querySelector('.life-line')!)).toContain('Residence: Jandig, as of 1900');
+    expect(text(residence.querySelector('.life-line')!)).not.toContain('1917');
 
     expect(text(el.querySelector('#fact-b1')!)).not.toContain('as of');
     const unsourced = el.querySelector('#fact-u1')!;
     expect(unsourced.querySelectorAll('[hlmBadge], span').length).toBeGreaterThan(0);
-    expect(text(unsourced)).toContain('unsourced');
+    expect(text(unsourced)).toContain('No citation');
     expect(text(unsourced)).not.toContain('as of');
 
-    const order = Array.from(el.querySelectorAll('.states article')).map((a) => a.id);
-    expect(order).toEqual(['fact-b1', 'fact-u1', 'fact-o1', 'fact-r1']);
+    const order = Array.from(el.querySelectorAll('.life-row')).map((a) => a.id);
+    expect(order).toEqual(['fact-r1', 'fact-o1', 'fact-b1', 'fact-u1']);
   });
 
   it('gives every state fact its own line', async () => {
@@ -705,10 +896,10 @@ describe('PersonPage', () => {
       fact('s2', 'residence', 'state', { placeAsWritten: 'Maribojoc', unsourced: false, citations: [citation('l2', 'cit2')] }),
     ];
     const el = await open(person({ facts }));
-    const articles = Array.from(el.querySelectorAll('.states article'));
+    const articles = Array.from(el.querySelectorAll('.life-row'));
     expect(articles.map((a) => a.id)).toEqual(['fact-s1', 'fact-s2']);
-    expect(hrefs(articles[0].querySelector('app-citation-list')!)).toEqual(['/citations/cit1#link-l1']);
-    expect(hrefs(articles[1].querySelector('app-citation-list')!)).toEqual(['/citations/cit2#link-l2']);
+    expect(hrefs(articles[0].querySelector('app-record-chip')!)).toEqual(['/citations/cit1#link-l1']);
+    expect(hrefs(articles[1].querySelector('app-record-chip')!)).toEqual(['/citations/cit2#link-l2']);
   });
 
   it('dates a named-in line by its record date', async () => {
@@ -787,7 +978,7 @@ describe('PersonPage', () => {
 
     it('makes a name the preferred one', async () => {
       const el = await open(twoNames());
-      const names = el.querySelectorAll('section:nth-of-type(3) li');
+      const names = cardTitled(el, 'Names')!.querySelectorAll('li');
       expect(openRowMenu(names[0]).map((item) => item.textContent?.trim())).toEqual(['Edit name', 'Remove name']);
       menuItem(names[1], 'Make preferred')!.click();
       const put = http.expectOne('/api/persons/p1/name-order');
@@ -797,7 +988,7 @@ describe('PersonPage', () => {
 
     it('edits a name and its parts with the existing values filled in', async () => {
       const el = await open(person());
-      menuItem(el.querySelector('section:nth-of-type(3) li')!, 'Edit name')!.click();
+      menuItem(cardTitled(el, 'Names')!.querySelector('li')!, 'Edit name')!.click();
       await settle(el);
       const written = document.body.querySelector<HTMLInputElement>('#person-name-as-written')!;
       expect(written.value).toBe('Juan Cruz');
@@ -811,7 +1002,7 @@ describe('PersonPage', () => {
 
     it("offers no remove on a person's only name", async () => {
       const el = await open(person());
-      const items = openRowMenu(el.querySelector('section:nth-of-type(3) li')!);
+      const items = openRowMenu(cardTitled(el, 'Names')!.querySelector('li')!);
       expect(items.map((item) => item.textContent?.trim())).toEqual(['Edit name']);
     });
 
@@ -909,7 +1100,7 @@ describe('PersonPage', () => {
           ],
         }),
       );
-      menuItem(el.querySelector('#fact-f1')!, 'Edit')!.click();
+      rowAction(el.querySelector('#fact-f1')!).click();
       await settle(el);
       expect(document.body.querySelector<HTMLInputElement>('#fact-date')!.value).toBe('1914');
       type('#fact-date', '17 Nov 1914');
@@ -944,7 +1135,7 @@ describe('PersonPage', () => {
       const el = await open(
         person({ facts: [fact('f1', 'residence', 'event', { dateAsWritten: '1914', date: dated('1914', '1914-01-01') })] }),
       );
-      menuItem(el.querySelector('#fact-f1')!, 'Edit')!.click();
+      rowAction(el.querySelector('#fact-f1')!).click();
       await settle(el);
       type('#fact-date', '');
       saveIn('app-fact-dialog').click();
@@ -955,7 +1146,7 @@ describe('PersonPage', () => {
 
     it('offers the marital statuses for a marital status fact', async () => {
       const el = await open(person({ facts: [fact('f1', 'marital_status', 'state', { value: 'married' })] }));
-      menuItem(el.querySelector('#fact-f1')!, 'Edit')!.click();
+      rowAction(el.querySelector('#fact-f1')!).click();
       await settle(el);
       const select = document.body.querySelector<HTMLSelectElement>('select#fact-value')!;
       expect(Array.from(select.options).map((o) => o.value)).toEqual(['single', 'married', 'widowed', 'separated', 'divorced']);
@@ -967,7 +1158,7 @@ describe('PersonPage', () => {
 
     it('removes one citation link from a fact that has two', async () => {
       const el = await open(person());
-      menuItem(el.querySelector('#fact-f1')!, 'Edit')!.click();
+      rowAction(el.querySelector('#fact-f1')!).click();
       await settle(el);
       menuItem(document.body.querySelector('app-fact-dialog [data-link="l2"]')!, 'Remove citation link')!.click();
       await dialogDrawn('app-confirm-dialog');
@@ -985,7 +1176,7 @@ describe('PersonPage', () => {
 
     it('edits the quoted words of a citation link and sends a blank note as null', async () => {
       const el = await open(person());
-      menuItem(el.querySelector('#fact-f1')!, 'Edit')!.click();
+      rowAction(el.querySelector('#fact-f1')!).click();
       await settle(el);
       menuItem(document.body.querySelector('app-fact-dialog [data-link="l1"]')!, 'Edit quote')!.click();
       await dialogDrawn('app-citation-link-dialog');
@@ -1005,7 +1196,7 @@ describe('PersonPage', () => {
 
     it('edits a relationship and removes one after a confirmation', async () => {
       const el = await open(person());
-      menuItem(el.querySelector('#relationship-r1')!, 'Edit')!.click();
+      rowAction(el.querySelector('#relationship-r1')!).click();
       await settle(el);
       choose('#relationship-type', 'adopted');
       choose('#relationship-status', 'challenged');
@@ -1017,7 +1208,7 @@ describe('PersonPage', () => {
       (await pendingRequest(http, url)).flush(person());
       await closed();
 
-      menuItem(el.querySelector('#relationship-r1')!, 'Edit')!.click();
+      rowAction(el.querySelector('#relationship-r1')!).click();
       await settle(el);
       buttonIn(document.body.querySelector('app-relationship-dialog')!, 'Remove relationship').click();
       await dialogDrawn('app-confirm-dialog');
@@ -1028,7 +1219,7 @@ describe('PersonPage', () => {
 
     it('removes a fact and its citation links from inside its edit dialog', async () => {
       const el = await open(person());
-      menuItem(el.querySelector('#fact-f1')!, 'Edit')!.click();
+      rowAction(el.querySelector('#fact-f1')!).click();
       await settle(el);
       const factDialog = () => document.body.querySelector('app-fact-dialog')!;
       expect(Array.from(factDialog().querySelectorAll('[data-link]')).map((l) => l.getAttribute('data-link'))).toEqual(['l1', 'l2']);
@@ -1041,7 +1232,7 @@ describe('PersonPage', () => {
       (await pendingRequest(http, url)).flush(person());
       await closed();
 
-      menuItem(el.querySelector('#fact-f1')!, 'Edit')!.click();
+      rowAction(el.querySelector('#fact-f1')!).click();
       await settle(el);
       buttonIn(factDialog(), 'Remove fact').click();
       await dialogDrawn('app-confirm-dialog');
@@ -1064,7 +1255,7 @@ describe('PersonPage', () => {
           ],
         }),
       );
-      menuItem(el.querySelector('#relationship-r1')!, 'Edit')!.click();
+      rowAction(el.querySelector('#relationship-r1')!).click();
       await settle(el);
       const relationshipDialog = () => document.body.querySelector('app-relationship-dialog')!;
       expect(Array.from(relationshipDialog().querySelectorAll('[data-link]')).map((l) => l.getAttribute('data-link'))).toEqual(['l3', 'l4']);
@@ -1077,7 +1268,7 @@ describe('PersonPage', () => {
       (await pendingRequest(http, url)).flush(person());
       await closed();
 
-      menuItem(el.querySelector('#relationship-r1')!, 'Edit')!.click();
+      rowAction(el.querySelector('#relationship-r1')!).click();
       await settle(el);
       buttonIn(relationshipDialog(), 'Remove relationship').click();
       await dialogDrawn('app-confirm-dialog');
@@ -1091,7 +1282,7 @@ describe('PersonPage', () => {
 
     it("keeps the fact's dialog open with the server's message when its removal is refused", async () => {
       const el = await open(person());
-      menuItem(el.querySelector('#fact-f1')!, 'Edit')!.click();
+      rowAction(el.querySelector('#fact-f1')!).click();
       await settle(el);
       buttonIn(document.body.querySelector('app-fact-dialog')!, 'Remove fact').click();
       await dialogDrawn('app-confirm-dialog');
@@ -1116,7 +1307,7 @@ describe('PersonPage', () => {
           relationships: [relationship('r1', 'parent', { id: 'p2', name: 'Luis Cruz', sex: 'male' }, { untrusted: { notes: 'named in will' } })],
         }),
       );
-      menuItem(el.querySelector('#fact-f1')!, 'Edit')!.click();
+      rowAction(el.querySelector('#fact-f1')!).click();
       await settle(el);
       expect(document.body.querySelector<HTMLTextAreaElement>('#fact-notes')!.value).toBe('seen twice');
       type('#fact-notes', 'seen three times');
@@ -1128,7 +1319,7 @@ describe('PersonPage', () => {
         person({ facts: [fact('f1', 'residence', 'event', { notes: 'seen three times' })], relationships: [relationship('r1', 'parent', { id: 'p2', name: 'Luis Cruz', sex: 'male' }, { untrusted: { notes: 'named in will' } })] }),
       );
       await closed();
-      menuItem(el.querySelector('#fact-f1')!, 'Edit')!.click();
+      rowAction(el.querySelector('#fact-f1')!).click();
       await settle(el);
       type('#fact-notes', '');
       saveIn('app-fact-dialog').click();
@@ -1140,7 +1331,7 @@ describe('PersonPage', () => {
       );
       await closed();
 
-      menuItem(el.querySelector('#relationship-r1')!, 'Edit')!.click();
+      rowAction(el.querySelector('#relationship-r1')!).click();
       await settle(el);
       expect(document.body.querySelector<HTMLTextAreaElement>('#relationship-notes')!.value).toBe('named in will');
       type('#relationship-notes', 'confirmed');
@@ -1152,7 +1343,7 @@ describe('PersonPage', () => {
         person({ facts: [fact('f1', 'residence', 'event')], relationships: [relationship('r1', 'parent', { id: 'p2', name: 'Luis Cruz', sex: 'male' }, { untrusted: { notes: 'confirmed' } })] }),
       );
       await closed();
-      menuItem(el.querySelector('#relationship-r1')!, 'Edit')!.click();
+      rowAction(el.querySelector('#relationship-r1')!).click();
       await settle(el);
       type('#relationship-notes', '');
       saveIn('app-relationship-dialog').click();
@@ -1177,7 +1368,7 @@ describe('PersonPage', () => {
 
     it('removes a relationship after a confirmation', async () => {
       const el = await open(person());
-      menuItem(el.querySelector('#relationship-r1')!, 'Edit')!.click();
+      rowAction(el.querySelector('#relationship-r1')!).click();
       await settle(el);
       buttonIn(document.body.querySelector('app-relationship-dialog')!, 'Remove relationship').click();
       await dialogDrawn('app-confirm-dialog');
@@ -1194,7 +1385,7 @@ describe('PersonPage', () => {
 
     it("keeps the dialog open with the server's message when a fact edit is refused", async () => {
       const el = await open(person({ facts: [fact('f1', 'residence', 'event', { dateAsWritten: '1914' })] }));
-      menuItem(el.querySelector('#fact-f1')!, 'Edit')!.click();
+      rowAction(el.querySelector('#fact-f1')!).click();
       await settle(el);
       saveIn('app-fact-dialog').click();
       http.expectOne('/api/facts/f1').flush({ code: 'invalid_value', message: 'Bad date.' }, { status: 400, statusText: 'Bad Request' });

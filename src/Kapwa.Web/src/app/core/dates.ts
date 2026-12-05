@@ -116,6 +116,12 @@ export function readableDate(text: string): string | null {
   return part ? writePart(part) : null;
 }
 
+// Whether a single date the server accepts names its day, as "1914-11-17" or "17 Nov 1914" do; false for a qualified or ranged date.
+export function hasDay(text: string): boolean {
+  const words = text.split(/\s+/).filter((w) => w.length > 0);
+  return (parseValid(words)?.day ?? null) !== null;
+}
+
 // Words a date the server accepts, and gives any other text back as it is.
 export function formatDate(normalized: string): string {
   return readableDate(normalized) ?? normalized;

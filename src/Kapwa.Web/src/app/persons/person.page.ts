@@ -20,17 +20,18 @@ import { LoadFailed } from '../core/load-failed';
 import { RecordRef } from '../core/record-ref';
 import { ConfirmContext } from '../edit/confirm-dialog';
 import { confirmThen, openEditDialog } from '../edit/open-dialog';
-import { FactDialog, factContext, removeFactPrompt } from '../edit/fact-dialog';
-import { RelationshipDialog, relationshipContext, removeRelationshipPrompt } from '../edit/relationship-dialog';
-import { CitationList } from './citation-list';
+import { FactDialog, factContext } from '../edit/fact-dialog';
+import { RelationshipDialog, relationshipContext } from '../edit/relationship-dialog';
 import { PersonDetailsDialog } from './person-details-dialog';
 import { PersonHeader } from './person-header';
-import { compareSortText, factPlace } from './person-lines';
+import { CitationList } from './citation-list';
+import { LifeList } from './life-list';
+import { compareSortText, otherParticipants } from './person-lines';
 import { PersonNameDialog } from './person-name-dialog';
 import { RelativeDialog } from './relative-dialog';
 
 @Component({
-  imports: [NgTemplateOutlet, LoadFailed, RouterLink, RecordRef, CitationList, HlmAlert, HlmBadge, HlmButton, HlmCardImports, HlmDropdownMenuImports, RowMenu, PersonHeader],
+  imports: [NgTemplateOutlet, LoadFailed, RouterLink, RecordRef, CitationList, HlmAlert, HlmBadge, HlmButton, HlmCardImports, HlmDropdownMenuImports, RowMenu, PersonHeader, LifeList],
   templateUrl: './person.page.html',
 })
 export class PersonPage {
@@ -94,24 +95,8 @@ export class PersonPage {
     this.open(FactDialog, factContext(fact));
   }
 
-  protected removeFact(fact: Fact): void {
-    this.confirm(
-      removeFactPrompt,
-      () => this.edits.deleteFact(fact.id),
-      () => this.saved.next(),
-    );
-  }
-
   protected editRelationship(rel: PersonView['relationships'][number]): void {
     this.open(RelationshipDialog, relationshipContext(rel));
-  }
-
-  protected removeRelationship(rel: PersonView['relationships'][number]): void {
-    this.confirm(
-      removeRelationshipPrompt,
-      () => this.edits.deleteRelationship(rel.id),
-      () => this.saved.next(),
-    );
   }
 
   protected deletePerson(person: PersonView): void {
@@ -135,84 +120,6 @@ export class PersonPage {
     confirmThen(this.dialogs, context, action, done, (message) => this.actionMessage.set(message));
   }
 
-  protected factDate(fact: Fact): string | null {
-    return fact.date ? formatDate(fact.date.normalized) : fact.untrusted.dateAsWritten;
-  }
-
-  protected factPlace(fact: Fact): string | null {
-    return factPlace(fact);
-  }
-
-  /** Events by date, undated last; equal dates keep the server's order. */
-  protected events(person: PersonView): Fact[] {
-    return byDate(person.facts.filter((f) => f.kind === 'event'));
-  }
-
-  /**
-   * One line per state fact, ordered by type label then the earliest of its dates, undated last.
-   * A fact with a date of its own is as of that date alone; otherwise it is as of each distinct record date of its citations.
-   */
-  protected states(person: PersonView): StateLine[] {
-    const lines = person.facts
-      .filter((f) => f.kind === 'state')
-      .map((fact): StateLine => ({ fact, asOf: this.asOf(fact) }));
-    return lines.sort(
-      (a, b) => label(a.fact.type).localeCompare(label(b.fact.type)) || compareSortText(a.asOf[0]?.sortDate, b.asOf[0]?.sortDate),
-    );
-  }
-
-  private asOf(fact: Fact): AsOf[] {
-    const own = this.factDate(fact);
-    const first = fact.citations[0];
-    if (own !== null) {
-      return [{ text: own, sortDate: fact.date?.sortDate ?? null, link: first }];
-    }
-    const found = new Map<string, AsOf>();
-    for (const link of fact.citations) {
-      const date = link.recordDate;
-      if (date && !found.has(date.normalized)) {
-        found.set(date.normalized, { text: formatDate(date.normalized), sortDate: date.sortDate, link });
-      }
-    }
-    return [...found.values()].sort((a, b) => compareSortText(a.sortDate, b.sortDate));
-  }
-
-  /** A fact's place as a line piece: a link to its page when the fact names a place record. */
-  private placePiece(fact: Fact): LinePiece | null {
-    const text = this.factPlace(fact);
-    return text ? { text, placeId: fact.place?.id } : null;
-  }
-
-  protected eventLine(fact: Fact): LinePiece[] {
-    const date = this.factDate(fact);
-    const value = fact.untrusted.value;
-    return this.line(label(fact.type), [date ? { text: date } : null, this.placePiece(fact), value ? { text: value } : null]);
-  }
-
-  /** The line up to "as of": the type, then the value and the place. */
-  protected stateHead(fact: Fact): LinePiece[] {
-    const value = fact.untrusted.value;
-    const shown = fact.type === 'marital_status' && value ? label(value) : value;
-    return this.line(label(fact.type), [shown ? { text: shown } : null, this.placePiece(fact)]);
-  }
-
-  /** The type, then a colon and the pieces that exist, apart by commas. */
-  private line(type: string, pieces: (LinePiece | null)[]): LinePiece[] {
-    const present = pieces.filter((p): p is LinePiece => p !== null);
-    if (present.length === 0) {
-      return [{ text: type }];
-    }
-    return [{ text: `${type}: ` }, ...present.flatMap((p, i) => (i === 0 ? [p] : [{ text: ', ' }, p]))];
-  }
-
-  protected otherParticipants(fact: Fact, personId: string): Fact['participants'] {
-    return fact.type === 'marriage' ? fact.participants.filter((p) => p.personId !== personId) : [];
-  }
-
-  protected ownRole(fact: Fact, personId: string): string | null {
-    return fact.participants.find((p) => p.personId === personId)?.untrusted.roleAsWritten ?? null;
-  }
-
   /** Parent and child rows by the viewed person's own role; otherRole is the role the other person has. */
   protected familyGroups(person: PersonView): FamilyGroup[] {
     const groups: FamilyGroup[] = [
@@ -234,8 +141,11 @@ export class PersonPage {
   /** The other people of the person's marriage facts, each once, in the order of their first marriage fact. */
   protected spouses(person: PersonView): Fact['participants'] {
     const spouses: Fact['participants'] = [];
-    for (const fact of this.events(person)) {
-      for (const other of this.otherParticipants(fact, person.id)) {
+    const marriages = person.facts
+      .filter((f) => f.type === 'marriage')
+      .sort((a, b) => compareSortText(a.date?.sortDate, b.date?.sortDate));
+    for (const fact of marriages) {
+      for (const other of otherParticipants(fact, person.id)) {
         if (!spouses.some((s) => s.personId === other.personId)) {
           spouses.push(other);
         }
@@ -276,33 +186,6 @@ export class PersonPage {
 }
 
 type Fact = PersonView['facts'][number];
-
-/** One run of a fact's line: plain text, or a place's name that links to its page. */
-interface LinePiece {
-  text: string;
-  placeId?: string;
-}
-
-/** One state fact and the dates it reads "as of"; each date links to the citation link behind it when there is one. */
-interface StateLine {
-  fact: Fact;
-  asOf: AsOf[];
-}
-
-interface AsOf {
-  text: string;
-  sortDate: string | null;
-  link?: Fact['citations'][number];
-}
-
-function compareSortDate(a: Fact, b: Fact): number {
-  return compareSortText(a.date?.sortDate, b.date?.sortDate);
-}
-
-/** Facts by date, undated last; the sort is stable, so equal dates keep the order they came in. */
-function byDate(facts: Fact[]): Fact[] {
-  return [...facts].sort(compareSortDate);
-}
 
 interface FamilyGroup {
   heading: string;

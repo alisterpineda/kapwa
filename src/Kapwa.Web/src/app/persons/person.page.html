@@ -21,148 +21,96 @@
         <div hlmAlert variant="destructive" role="alert" class="mb-4">{{ text }}</div>
       }
 
-      <section hlmCard class="family mb-4">
-        <header hlmCardHeader class="flex flex-wrap items-center justify-between gap-2">
-          <h2 hlmCardTitle>Family</h2>
-          <span class="inline-flex gap-1">
-            <button hlmBtn type="button" variant="outline" size="sm" (click)="addRelative(person, 'parent')">Add parent</button>
-            <button hlmBtn type="button" variant="outline" size="sm" (click)="addRelative(person, 'spouse')">Add spouse</button>
-            <button hlmBtn type="button" variant="outline" size="sm" (click)="addRelative(person, 'child')">Add child</button>
-          </span>
-        </header>
-        <div hlmCardContent>
-        @let groups = familyGroups(person);
-        @let spouseList = spouses(person);
-        @let parents = groupFor(groups, 'parent');
-        @let children = groupFor(groups, 'child');
-        @if (parents) {
-          <ng-container *ngTemplateOutlet="familyGroup; context: { $implicit: parents }" />
-        }
-        @if (spouseList.length > 0) {
-          <section class="mb-2">
-            <h3 class="text-sm font-medium text-muted-foreground">Spouses</h3>
-            @for (spouse of spouseList; track spouse.personId) {
-              <div class="border-t border-border py-1.5">
-                {{ kinWord('spouse', spouse.sex) }}:
-                <a [routerLink]="['/persons', spouse.personId]">{{ spouse.untrusted.nameAsWritten ?? spouse.personId }}</a>
-              </div>
-            }
-          </section>
-        }
-        @if (children) {
-          <ng-container *ngTemplateOutlet="familyGroup; context: { $implicit: children }" />
-        }
-        @if (!parents && !children && spouseList.length === 0) {
-          <ng-container *ngTemplateOutlet="noneYet" />
-        }
-        </div>
-      </section>
-
-      <section hlmCard class="mb-4">
-        <header hlmCardHeader><h2 hlmCardTitle>Facts</h2></header>
-        <div hlmCardContent>
-        @let personEvents = events(person);
-        @let personStates = states(person);
-        @if (personEvents.length === 0 && personStates.length === 0) {
-          <ng-container *ngTemplateOutlet="noneYet" />
-        }
-        @if (personEvents.length > 0) {
-        <div class="events divide-y divide-border">
-          @for (fact of personEvents; track fact.id) {
-            <article class="py-1.5" [id]="'fact-' + fact.id">
-              <div class="flex items-start gap-2">
-              <div class="min-w-0 flex-1">
-                @for (piece of eventLine(fact); track $index) {@if (piece.placeId) {<a class="hover:underline" [routerLink]="['/places', piece.placeId]">{{ piece.text }}</a>} @else {{{ piece.text }}}}
-                @for (other of otherParticipants(fact, person.id); track other.personId; let first = $first) {
-                  {{ first ? ' with ' : ' and ' }}<a [routerLink]="['/persons', other.personId]">{{ other.untrusted.nameAsWritten ?? other.personId }}</a>
-                }
-                @if (ownRole(fact, person.id); as role) {
-                  {{ ' ' }}<i class="written-role">"{{ role }}"</i>
-                }
-                @if (fact.unsourced) {
-                  {{ ' ' }}<span hlmBadge variant="destructive">unsourced</span>
-                }
-                <app-record-ref class="block" recordType="fact" [recordId]="fact.id" />
-              </div>
-              <app-row-menu [label]="'Actions for this fact'" [menu]="factsMenu" [data]="{ $implicit: [fact] }" />
-              </div>
-              @if (fact.untrusted.notes) {
-                <p class="notes whitespace-pre-line text-muted-foreground">{{ fact.untrusted.notes }}</p>
-              }
-              <app-citation-list [citations]="fact.citations" [editable]="true" (changed)="saved.next()" />
-            </article>
+      <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <app-life-list [person]="person" (edit)="editFact($event)" />
+        <div class="rail min-w-0">
+        <section hlmCard class="family mb-4">
+          <header hlmCardHeader class="flex flex-wrap items-center justify-between gap-2">
+            <h2 hlmCardTitle class="text-xl">Family</h2>
+            <span class="inline-flex gap-1">
+              <button hlmBtn type="button" variant="outline" size="sm" (click)="addRelative(person, 'parent')">Add parent</button>
+              <button hlmBtn type="button" variant="outline" size="sm" (click)="addRelative(person, 'spouse')">Add spouse</button>
+              <button hlmBtn type="button" variant="outline" size="sm" (click)="addRelative(person, 'child')">Add child</button>
+            </span>
+          </header>
+          <div hlmCardContent>
+          @let groups = familyGroups(person);
+          @let spouseList = spouses(person);
+          @let parents = groupFor(groups, 'parent');
+          @let children = groupFor(groups, 'child');
+          @if (parents) {
+            <ng-container *ngTemplateOutlet="familyGroup; context: { $implicit: parents }" />
           }
-        </div>
-        }
-        @if (personStates.length > 0) {
-        <div class="states divide-y divide-border" [class.border-t]="personEvents.length > 0">
-          @for (line of personStates; track line.fact.id) {
-            <article class="py-1.5" [id]="'fact-' + line.fact.id">
-              <div class="flex items-start gap-2">
-              <div class="min-w-0 flex-1">@for (piece of stateHead(line.fact); track $index) {@if (piece.placeId) {<a class="hover:underline" [routerLink]="['/places', piece.placeId]">{{ piece.text }}</a>} @else {{{ piece.text }}}}@if (line.asOf.length > 0) {, as of @for (date of line.asOf; track $index; let last = $last) {@if (date.link; as link) {<a [routerLink]="['/citations', link.citationId]" [fragment]="'link-' + link.citationLinkId">{{ date.text }}</a>} @else {{{ date.text }}}{{ last ? '' : ', ' }}}}@if (line.fact.unsourced) {{{ ' ' }}<span hlmBadge variant="destructive">unsourced</span>}
-                <app-record-ref class="block" recordType="fact" [recordId]="line.fact.id" />
-              </div>
-              <app-row-menu [label]="'Actions for this fact'" [menu]="factsMenu" [data]="{ $implicit: [line.fact] }" />
-              </div>
-              @if (line.fact.untrusted.notes) {
-                <p class="notes whitespace-pre-line text-muted-foreground">{{ line.fact.untrusted.notes }}</p>
+          @if (spouseList.length > 0) {
+            <section class="mb-2">
+              <h3 class="text-sm font-medium text-muted-foreground">Spouses</h3>
+              @for (spouse of spouseList; track spouse.personId) {
+                <div class="border-t border-border py-1.5">
+                  {{ kinWord('spouse', spouse.sex) }}:
+                  <a [routerLink]="['/persons', spouse.personId]">{{ spouse.untrusted.nameAsWritten ?? spouse.personId }}</a>
+                </div>
               }
-              <app-citation-list [citations]="line.fact.citations" [editable]="true" (changed)="saved.next()" />
-            </article>
+            </section>
           }
-        </div>
-        }
-        </div>
-      </section>
-
-      <section hlmCard class="mb-4">
-        <header hlmCardHeader class="flex items-center justify-between gap-2">
-          <h2 hlmCardTitle>Names</h2>
-          <button hlmBtn type="button" variant="outline" size="sm" (click)="addName(person)">Add name</button>
-        </header>
-        <div hlmCardContent>
-        <ul class="divide-y divide-border">
-          @for (name of person.names; track name.id; let first = $first) {
-            <li class="flex items-start gap-2 py-1.5">
-              <div class="min-w-0 flex-1">
-              {{ name.untrusted.nameAsWritten }}
-              @if (first) {
-                <span hlmBadge variant="secondary">Preferred</span>
-              }
-              @if (name.parts.length > 0) {
-                <span class="text-muted-foreground">
-                  (@for (part of name.parts; track $index; let last = $last) {{{ label(part.type) }}: {{ part.untrusted.value }}{{ last ? '' : ', ' }}})
-                </span>
-              }
-              <app-record-ref class="block" recordType="person_name" [recordId]="name.id" />
-              </div>
-              <app-row-menu [label]="'Actions for the name ' + name.untrusted.nameAsWritten" [menu]="nameMenu" [data]="{ $implicit: name, person: person, first: first }" />
-            </li>
+          @if (children) {
+            <ng-container *ngTemplateOutlet="familyGroup; context: { $implicit: children }" />
           }
-        </ul>
-        </div>
-      </section>
+          @if (!parents && !children && spouseList.length === 0) {
+            <ng-container *ngTemplateOutlet="noneYet" />
+          }
+          </div>
+        </section>
 
-      <section hlmCard class="mb-4">
-        <header hlmCardHeader><h2 hlmCardTitle>Named in</h2></header>
-        <div hlmCardContent>
-        @if (person.namedIn.length === 0) {
-          <ng-container *ngTemplateOutlet="noneYet" />
-        } @else {
-          <ul class="named-in divide-y divide-border">
-            @for (citation of person.namedIn; track citation.citationNameId) {
-              <li class="py-1.5">
-                <a class="hover:underline" [routerLink]="['/citations', citation.citationId]">{{ citation.untrusted.nameAsWritten ?? 'name not transcribed' }}</a>
-                @if (citation.untrusted.description) {
-                  <span>, {{ citation.untrusted.description }}</span>
+        <section hlmCard class="mb-4">
+          <header hlmCardHeader class="flex items-center justify-between gap-2">
+            <h2 hlmCardTitle class="text-xl">Names</h2>
+            <button hlmBtn type="button" variant="outline" size="sm" (click)="addName(person)">Add name</button>
+          </header>
+          <div hlmCardContent>
+          <ul class="divide-y divide-border">
+            @for (name of person.names; track name.id; let first = $first) {
+              <li class="flex items-start gap-2 py-1.5">
+                <div class="min-w-0 flex-1">
+                {{ name.untrusted.nameAsWritten }}
+                @if (first) {
+                  <span hlmBadge variant="secondary">Preferred</span>
                 }
-                in {{ citation.untrusted.sourceTitle }}@if (citation.recordDate; as recordDate) {, {{ formatDate(recordDate.normalized) }}}
+                @if (name.parts.length > 0) {
+                  <span class="text-muted-foreground">
+                    (@for (part of name.parts; track $index; let last = $last) {{{ label(part.type) }}: {{ part.untrusted.value }}{{ last ? '' : ', ' }}})
+                  </span>
+                }
+                <app-record-ref class="block" recordType="person_name" [recordId]="name.id" />
+                </div>
+                <app-row-menu [label]="'Actions for the name ' + name.untrusted.nameAsWritten" [menu]="nameMenu" [data]="{ $implicit: name, person: person, first: first }" />
               </li>
             }
           </ul>
-        }
+          </div>
+        </section>
+
+        <section hlmCard class="mb-4">
+          <header hlmCardHeader><h2 hlmCardTitle class="text-xl">Named in</h2></header>
+          <div hlmCardContent>
+          @if (person.namedIn.length === 0) {
+            <ng-container *ngTemplateOutlet="noneYet" />
+          } @else {
+            <ul class="named-in divide-y divide-border">
+              @for (citation of person.namedIn; track citation.citationNameId) {
+                <li class="py-1.5">
+                  <a class="hover:underline" [routerLink]="['/citations', citation.citationId]">{{ citation.untrusted.nameAsWritten ?? 'name not transcribed' }}</a>
+                  @if (citation.untrusted.description) {
+                    <span>, {{ citation.untrusted.description }}</span>
+                  }
+                  in {{ citation.untrusted.sourceTitle }}@if (citation.recordDate; as recordDate) {, {{ formatDate(recordDate.normalized) }}}
+                </li>
+              }
+            </ul>
+          }
+          </div>
+        </section>
         </div>
-      </section>
+      </div>
     }
   }
 }
@@ -181,7 +129,7 @@
         <p class="with border-t border-border pt-1.5 text-sm font-medium">Other parent not recorded</p>
       }
       @for (rel of line.rows; track rel.id) {
-        <article class="border-t border-border py-1.5" [id]="'relationship-' + rel.id">
+        <article class="relationship-row border-t border-border py-1.5" [id]="'relationship-' + rel.id">
           <div class="flex items-start gap-2">
           <div class="min-w-0 flex-1">
             {{ kinWord(group.otherRole, rel.otherPerson.sex) }}:
@@ -197,12 +145,12 @@
             }
             <app-record-ref class="block" recordType="relationship" [recordId]="rel.id" />
           </div>
-          <app-row-menu [label]="'Actions for this relationship'" [menu]="relationshipMenu" [data]="{ $implicit: rel }" />
+          <button hlmBtn type="button" variant="ghost" size="sm" class="row-action" [attr.aria-label]="'Edit relationship with ' + (rel.otherPerson.untrusted.nameAsWritten ?? rel.otherPerson.personId)" (click)="editRelationship(rel)">Edit</button>
           </div>
           @if (rel.untrusted.notes) {
             <p class="notes whitespace-pre-line text-muted-foreground">{{ rel.untrusted.notes }}</p>
           }
-          <app-citation-list [citations]="rel.citations" [editable]="true" (changed)="saved.next()" />
+          <app-citation-list [citations]="rel.citations" />
         </article>
       }
     }
@@ -212,25 +160,6 @@
 <ng-template #personMenu let-person>
   <hlm-dropdown-menu class="min-w-40">
     <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="deletePerson(person)">Delete person</button>
-  </hlm-dropdown-menu>
-</ng-template>
-
-<ng-template #relationshipMenu let-rel>
-  <hlm-dropdown-menu class="min-w-40">
-    <button hlmDropdownMenuItem type="button" (triggered)="editRelationship(rel)">Edit</button>
-    <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="removeRelationship(rel)">Remove</button>
-  </hlm-dropdown-menu>
-</ng-template>
-
-<ng-template #factsMenu let-facts>
-  <hlm-dropdown-menu class="min-w-40">
-    @for (fact of facts; track fact.id; let last = $last) {
-      <button hlmDropdownMenuItem type="button" [attr.data-fact]="fact.id" (triggered)="editFact(fact)">Edit</button>
-      <button hlmDropdownMenuItem type="button" variant="destructive" [attr.data-fact]="fact.id" (triggered)="removeFact(fact)">Remove</button>
-      @if (!last) {
-        <div hlmDropdownMenuSeparator></div>
-      }
-    }
   </hlm-dropdown-menu>
 </ng-template>
 

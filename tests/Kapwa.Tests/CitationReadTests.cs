@@ -212,4 +212,52 @@ public class CitationReadTests(PostgresFixture postgres)
                 holdings.Select(h => (h.Id, h.RepositoryId, h.Untrusted.RepositoryName, h.Untrusted.Note)).ToArray());
         }
     }
+
+    [Fact]
+    public async Task A_source_a_citation_s_source_and_a_repository_read_with_each_holding_s_url()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        string id = Guid.NewGuid().ToString("N");
+        await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync($"owner-{id}", ct);
+        Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        SourceBundleResult result = await scope.ServiceProvider.GetRequiredService<EvidenceService>().AddSourceBundleAsync(
+            actor,
+            new SourceBundle(null, new NewSource($"Libro-{id}"), new NewCitation(Film: "F", ImageNumber: "1", EntryNumber: "9"), [new NewCitationName("ana", "Ana")]),
+            null,
+            ct);
+        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
+        static RecordRef Ref(string name) => new(null, name);
+        static RecordRef Id(Guid value) => new(value, null);
+
+        BatchResult written = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                [
+                    new CreateRepositoryOperation("first", $"First-{id}", null, "https://archive.example/"),
+                    new CreateRepositoryOperation("second", $"Second-{id}"),
+                    new CreateHoldingOperation("h1", Id(result.SourceId), Ref("first"), null, "https://example.org/catalog/1"),
+                    new CreateHoldingOperation("h2", Id(result.SourceId), Ref("second")),
+                ]),
+            ct);
+        Guid firstRepository = written.Results[0].RecordId;
+        Guid secondRepository = written.Results[1].RecordId;
+
+        CitationView citation = (await scope.ServiceProvider.GetRequiredService<CitationService>().GetAsync(actor, result.CitationId, ct))!;
+        SourcePageView page = (await scope.ServiceProvider.GetRequiredService<BrowseService>().SourceAsync(actor, result.SourceId, ct))!;
+        foreach (IReadOnlyList<HoldingView> holdings in new[] { citation.Source.Holdings, page.Holdings })
+        {
+            Assert.Equal(["https://example.org/catalog/1", null], holdings.Select(h => h.Untrusted.Url).ToArray());
+        }
+
+        RepositoryService repositories = scope.ServiceProvider.GetRequiredService<RepositoryService>();
+        RepositoryPageView first = (await repositories.GetAsync(actor, firstRepository, ct))!;
+        Assert.Equal("https://archive.example/", first.Untrusted.Url);
+        Assert.Equal("https://example.org/catalog/1", Assert.Single(first.Sources).Untrusted.Url);
+        RepositoryPageView second = (await repositories.GetAsync(actor, secondRepository, ct))!;
+        Assert.Null(second.Untrusted.Url);
+        Assert.Null(Assert.Single(second.Sources).Untrusted.Url);
+    }
 }

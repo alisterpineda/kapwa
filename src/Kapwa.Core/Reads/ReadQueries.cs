@@ -22,11 +22,11 @@ internal static class ReadQueries
     {
         var rows = await db.Holdings.AsNoTracking()
             .Where(h => h.SourceId == sourceId)
-            .Join(db.Repositories.AsNoTracking(), h => h.RepositoryId, r => r.Id, (h, r) => new { h.Id, h.CreatedAt, h.RepositoryId, r.Name, h.Note })
+            .Join(db.Repositories.AsNoTracking(), h => h.RepositoryId, r => r.Id, (h, r) => new { h.Id, h.CreatedAt, h.RepositoryId, r.Name, h.Note, h.Url })
             .OrderBy(x => x.CreatedAt)
             .ThenBy(x => x.Id)
             .ToListAsync(ct);
-        return rows.Select(x => new HoldingView(x.Id, x.RepositoryId, new UntrustedHoldingText(x.Name, x.Note))).ToList();
+        return rows.Select(x => new HoldingView(x.Id, x.RepositoryId, new UntrustedHoldingText(x.Name, x.Note, x.Url))).ToList();
     }
 
     // Each readable person's sex; a person who is not readable has no item.

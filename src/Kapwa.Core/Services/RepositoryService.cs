@@ -20,28 +20,28 @@ public class RepositoryService(BatchExecutor executor, KapwaDbContext db, IReadP
 
         var rows = await db.Holdings.AsNoTracking()
             .Where(h => h.RepositoryId == repositoryId)
-            .Join(db.Sources.AsNoTracking(), h => h.SourceId, s => s.Id, (h, s) => new { SourceId = s.Id, HoldingId = h.Id, s.Title, h.Note })
+            .Join(db.Sources.AsNoTracking(), h => h.SourceId, s => s.Id, (h, s) => new { SourceId = s.Id, HoldingId = h.Id, s.Title, h.Note, h.Url })
             .OrderBy(x => x.Title)
             .ThenBy(x => x.SourceId)
             .ToListAsync(ct);
         List<RepositorySourceView> sources = rows
-            .Select(x => new RepositorySourceView(x.SourceId, x.HoldingId, new UntrustedRepositorySourceText(x.Title, x.Note)))
+            .Select(x => new RepositorySourceView(x.SourceId, x.HoldingId, new UntrustedRepositorySourceText(x.Title, x.Note, x.Url)))
             .ToList();
 
-        return projection.Project(actor, new RepositoryPageView(repository.Id, repository.Version, new UntrustedRepositoryText(repository.Name, repository.Notes), sources));
+        return projection.Project(actor, new RepositoryPageView(repository.Id, repository.Version, new UntrustedRepositoryText(repository.Name, repository.Notes, repository.Url), sources));
     }
 
-    public async Task<Guid> CreateAsync(Actor actor, string name, string? notes, CancellationToken ct)
+    public async Task<Guid> CreateAsync(Actor actor, string name, string? notes, string? url, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest([new CreateRepositoryOperation(RepositoryRef, name, notes)], null), ct);
+        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest([new CreateRepositoryOperation(RepositoryRef, name, notes, url)], null), ct);
         return batch.Results.First(r => r.Ref == RepositoryRef).RecordId;
     }
 
-    public async Task UpdateAsync(Actor actor, Guid repositoryId, string name, string? notes, CancellationToken ct)
+    public async Task UpdateAsync(Actor actor, Guid repositoryId, string name, string? notes, string? url, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
-        await executor.ExecuteAsync(actor, new BatchRequest([new UpdateRepositoryOperation(null, new RecordRef(repositoryId, null), name, notes)], null), ct);
+        await executor.ExecuteAsync(actor, new BatchRequest([new UpdateRepositoryOperation(null, new RecordRef(repositoryId, null), name, notes, url)], null), ct);
     }
 
     public async Task DeleteAsync(Actor actor, Guid repositoryId, CancellationToken ct)

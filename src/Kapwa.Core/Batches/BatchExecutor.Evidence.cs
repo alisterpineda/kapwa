@@ -120,16 +120,16 @@ public partial class BatchExecutor
 
                 break;
             case CreateRepositoryOperation repository:
-                ValidateRepository(repository.Name, repository.Notes);
+                ValidateRepository(repository.Name, repository.Notes, repository.Url);
                 break;
             case UpdateRepositoryOperation repository:
-                ValidateRepository(repository.Name, repository.Notes);
+                ValidateRepository(repository.Name, repository.Notes, repository.Url);
                 break;
             case CreateHoldingOperation holding:
-                CheckText(holding.Note, TextLimits.Notes);
+                ValidateHolding(holding.Note, holding.Url);
                 break;
             case UpdateHoldingOperation holding:
-                CheckText(holding.Note, TextLimits.Notes);
+                ValidateHolding(holding.Note, holding.Url);
                 break;
             case CreateSourceOperation source:
                 ValidateSource(source.Title, source.Notes);
@@ -155,10 +155,17 @@ public partial class BatchExecutor
         }
     }
 
-    private static void ValidateRepository(string name, string? notes)
+    private static void ValidateRepository(string name, string? notes, string? url)
     {
         CheckText(notes, TextLimits.Notes);
+        CheckText(url, TextLimits.Short);
         CheckRequiredText(name, TextLimits.Short, "A repository needs a name.");
+    }
+
+    internal static void ValidateHolding(string? note, string? url)
+    {
+        CheckText(note, TextLimits.Notes);
+        CheckText(url, TextLimits.Short);
     }
 
     private static void ValidateSource(string title, string? notes)
@@ -232,10 +239,10 @@ public partial class BatchExecutor
         new { title = source.Title, notes = source.Notes };
 
     private static object RepositoryValues(Repository repository) =>
-        new { name = repository.Name, notes = repository.Notes };
+        new { name = repository.Name, notes = repository.Notes, url = repository.Url };
 
     private static object HoldingValues(Holding holding) =>
-        new { sourceId = holding.SourceId, repositoryId = holding.RepositoryId, note = holding.Note };
+        new { sourceId = holding.SourceId, repositoryId = holding.RepositoryId, note = holding.Note, url = holding.Url };
 
     private static object CitationValues(Citation citation) =>
         new
@@ -291,7 +298,7 @@ public partial class BatchExecutor
                         throw RepositoryExists();
                     }
 
-                    Repository repository = new() { CreatedAt = now, Name = create.Name, Notes = create.Notes, SearchText = TextNormalizer.Normalize(create.Name) };
+                    Repository repository = new() { CreatedAt = now, Name = create.Name, Notes = create.Notes, Url = create.Url, SearchText = TextNormalizer.Normalize(create.Name) };
                     db.Repositories.Add(repository);
                     return Created(RepositoryRecordType, repository.Id, RepositoryValues(repository));
                 }
@@ -307,6 +314,7 @@ public partial class BatchExecutor
                     object before = RepositoryValues(repository);
                     repository.Name = update.Name;
                     repository.Notes = update.Notes;
+                    repository.Url = update.Url;
                     repository.SearchText = TextNormalizer.Normalize(update.Name);
                     return Updated(RepositoryRecordType, repository, before, RepositoryValues(repository));
                 }
@@ -320,7 +328,7 @@ public partial class BatchExecutor
                         throw HoldingExists();
                     }
 
-                    Holding holding = new() { CreatedAt = now, SourceId = sourceId, RepositoryId = repositoryId, Note = create.Note };
+                    Holding holding = new() { CreatedAt = now, SourceId = sourceId, RepositoryId = repositoryId, Note = create.Note, Url = create.Url };
                     db.Holdings.Add(holding);
                     return Created(HoldingRecordType, holding.Id, HoldingValues(holding));
                 }
@@ -330,6 +338,7 @@ public partial class BatchExecutor
                     Holding holding = await LoadAsync<Holding>(update.Holding, state, ct);
                     object before = HoldingValues(holding);
                     holding.Note = update.Note;
+                    holding.Url = update.Url;
                     return Updated(HoldingRecordType, holding, before, HoldingValues(holding));
                 }
 

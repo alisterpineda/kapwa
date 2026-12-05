@@ -406,6 +406,77 @@ public class EvidenceBatchTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_holding_and_a_repository_each_keep_a_url_that_an_update_changes_or_clears()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
+        string id = Guid.NewGuid().ToString("N");
+        Actor actor = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        static RecordRef Ref(string name) => new(null, name);
+        static RecordRef Id(Guid value) => new(value, null);
+
+        BatchResult created = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                [
+                    new CreateSourceOperation("s", $"Register {id}"),
+                    new CreateRepositoryOperation("r", "FamilySearch", null, "https://archive.example/"),
+                    new CreateHoldingOperation("h", Ref("s"), Ref("r"), "film 1", "https://example.org/catalog/1"),
+                ]),
+            ct);
+        Guid repositoryId = created.Results[1].RecordId;
+        Guid holdingId = created.Results[2].RecordId;
+
+        await using (KapwaDbContext read = database.CreateDbContext())
+        {
+            Assert.Equal("https://archive.example/", (await read.Repositories.SingleAsync(ct)).Url);
+            Holding holding = await read.Holdings.SingleAsync(ct);
+            Assert.Equal(("film 1", "https://example.org/catalog/1"), (holding.Note, holding.Url));
+            AuditEntry repositoryAudit = await read.AuditEntries.SingleAsync(a => a.BatchId == created.BatchId && a.RecordType == "repository", ct);
+            Assert.Contains("https://archive.example/", repositoryAudit.After);
+            AuditEntry holdingAudit = await read.AuditEntries.SingleAsync(a => a.BatchId == created.BatchId && a.RecordType == "holding", ct);
+            Assert.Contains("https://example.org/catalog/1", holdingAudit.After);
+        }
+
+        BatchResult changed = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest([new UpdateHoldingOperation(null, Id(holdingId), "film 1", "https://example.org/catalog/2")]),
+            ct);
+        await using (KapwaDbContext read = database.CreateDbContext())
+        {
+            Holding holding = await read.Holdings.SingleAsync(ct);
+            Assert.Equal(("film 1", "https://example.org/catalog/2"), (holding.Note, holding.Url));
+            AuditEntry audit = await read.AuditEntries.SingleAsync(a => a.BatchId == changed.BatchId, ct);
+            Assert.Contains("https://example.org/catalog/1", audit.Before);
+            Assert.Contains("https://example.org/catalog/2", audit.After);
+        }
+
+        await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                [
+                    new UpdateHoldingOperation(null, Id(holdingId), "film 1"),
+                    new UpdateRepositoryOperation(null, Id(repositoryId), "FamilySearch"),
+                ]),
+            ct);
+        await using (KapwaDbContext read = database.CreateDbContext())
+        {
+            Assert.Null((await read.Holdings.SingleAsync(ct)).Url);
+            Assert.Null((await read.Repositories.SingleAsync(ct)).Url);
+        }
+
+        string tooLong = new('x', TextLimits.Short + 1);
+        Guid sourceId = created.Results[0].RecordId;
+        await BatchAssert.RejectedAsync(executor, actor, [new CreateRepositoryOperation(null, "Parish archive", null, tooLong)], "invalid_text", ct);
+        await BatchAssert.RejectedAsync(executor, actor, [new UpdateRepositoryOperation(null, Id(repositoryId), "FamilySearch", null, tooLong)], "invalid_text", ct);
+        await BatchAssert.RejectedAsync(executor, actor, [new CreateHoldingOperation(null, Id(sourceId), Id(repositoryId), null, tooLong)], "invalid_text", ct);
+        await BatchAssert.RejectedAsync(executor, actor, [new UpdateHoldingOperation(null, Id(holdingId), "film 1", tooLong)], "invalid_text", ct);
+    }
+
+    [Fact]
     public async Task A_repository_is_renamed_but_not_onto_the_name_of_another()
     {
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();

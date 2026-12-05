@@ -7,4 +7,6 @@ public class Holding : TreeRecord
     public Guid RepositoryId { get; set; }
 
     public string? Note { get; set; }
+
+    public string? Url { get; set; }
 }

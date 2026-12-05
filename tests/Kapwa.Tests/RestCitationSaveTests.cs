@@ -485,6 +485,28 @@ public class RestCitationSaveTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_new_source_saved_with_a_citation_keeps_its_holding_s_url()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        HttpResponseMessage saved = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", new
+        {
+            source = new { title = "Register 9", holdings = new[] { new { repositoryName = "FamilySearch", url = "https://example.org/catalog/9" } } },
+            citation = new { entryNumber = "9", film = "007", imageNumber = "1" },
+        }, ct);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Guid citationId = (await saved.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("citationId").GetGuid();
+        JsonElement citation = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
+        Assert.Equal(
+            "https://example.org/catalog/9",
+            citation.GetProperty("source").GetProperty("holdings")[0].GetProperty("untrusted").GetProperty("url").GetString());
+    }
+
+    [Fact]
     public async Task A_citation_saved_whole_goes_under_a_new_or_an_existing_source_and_is_refused_without_its_key()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

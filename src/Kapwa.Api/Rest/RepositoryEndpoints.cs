@@ -17,7 +17,7 @@ public static class RepositoryEndpoints
         return app;
     }
 
-    public sealed record RepositoryDetails(string Name, string? Notes = null);
+    public sealed record RepositoryDetails(string Name, string? Notes = null, string? Url = null);
 
     private static async Task<IResult> GetAsync(ClaimsPrincipal user, RepositoryService repositories, Guid repositoryId, CancellationToken ct)
     {
@@ -28,14 +28,14 @@ public static class RepositoryEndpoints
     private static Task<IResult> CreateAsync(ClaimsPrincipal user, RepositoryService repositories, RepositoryDetails details, CancellationToken ct) =>
         RestResults.WriteAsync(async () =>
         {
-            Guid id = await repositories.CreateAsync(ActorClaims.ToWebActor(user), details.Name, details.Notes, ct);
+            Guid id = await repositories.CreateAsync(ActorClaims.ToWebActor(user), details.Name, details.Notes, details.Url, ct);
             return Results.Ok(new { id });
         });
 
     private static Task<IResult> UpdateAsync(ClaimsPrincipal user, RepositoryService repositories, Guid repositoryId, RepositoryDetails details, CancellationToken ct) =>
         RestResults.WriteAsync(async () =>
         {
-            await repositories.UpdateAsync(ActorClaims.ToWebActor(user), repositoryId, details.Name, details.Notes, ct);
+            await repositories.UpdateAsync(ActorClaims.ToWebActor(user), repositoryId, details.Name, details.Notes, details.Url, ct);
             return Results.NoContent();
         });
 

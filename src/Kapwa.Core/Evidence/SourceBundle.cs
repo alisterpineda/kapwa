@@ -16,7 +16,7 @@ public sealed record SourceBundle(
 public sealed record NewSource(string Title, string? Notes = null, IReadOnlyList<NewHolding>? Holdings = null);
 
 // A repository that holds a source, given by name, with a note on what it holds there.
-public sealed record NewHolding(string RepositoryName, string? Note = null);
+public sealed record NewHolding(string RepositoryName, string? Note = null, string? Url = null);
 
 public sealed record NewCitation(string? Book = null, string? Folio = null, string? FolioSide = null, string? EntryNumber = null, string? Film = null, string? ImageNumber = null, string? Url = null, DateOnly? AccessDate = null, NewExternalId? ExternalId = null, string? Notes = null);
 

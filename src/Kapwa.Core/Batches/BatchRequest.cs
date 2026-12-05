@@ -40,19 +40,19 @@ public abstract record BatchOperation(string? Ref)
     internal virtual IReadOnlyList<RecordRef> References => [];
 }
 
-public sealed record CreateRepositoryOperation(string? Ref, string Name, string? Notes = null) : BatchOperation(Ref);
+public sealed record CreateRepositoryOperation(string? Ref, string Name, string? Notes = null, string? Url = null) : BatchOperation(Ref);
 
-public sealed record UpdateRepositoryOperation(string? Ref, RecordRef Repository, string Name, string? Notes = null) : BatchOperation(Ref)
+public sealed record UpdateRepositoryOperation(string? Ref, RecordRef Repository, string Name, string? Notes = null, string? Url = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Repository];
 }
 
-public sealed record CreateHoldingOperation(string? Ref, RecordRef Source, RecordRef Repository, string? Note = null) : BatchOperation(Ref)
+public sealed record CreateHoldingOperation(string? Ref, RecordRef Source, RecordRef Repository, string? Note = null, string? Url = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Source, Repository];
 }
 
-public sealed record UpdateHoldingOperation(string? Ref, RecordRef Holding, string? Note) : BatchOperation(Ref)
+public sealed record UpdateHoldingOperation(string? Ref, RecordRef Holding, string? Note, string? Url = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Holding];
 }

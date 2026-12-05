@@ -24,7 +24,7 @@ internal static class HoldingOperations
             }
 
             BatchExecutor.CheckRequiredText(holding.RepositoryName, TextLimits.Short, "A holding needs a repository name.");
-            BatchExecutor.CheckText(holding.Note, TextLimits.Notes);
+            BatchExecutor.ValidateHolding(holding.Note, holding.Url);
             if (!names.Add(holding.RepositoryName))
             {
                 throw new BatchRejectedException("invalid_value", "A source lists a repository once.");
@@ -45,7 +45,7 @@ internal static class HoldingOperations
         int before = operations.Count;
         var stored = source.Id is { } sourceId
             ? await db.Holdings.AsNoTracking().Where(h => h.SourceId == sourceId).OrderBy(h => h.CreatedAt).ThenBy(h => h.Id)
-                .Select(h => new { h.Id, h.RepositoryId, h.Note }).ToListAsync(ct)
+                .Select(h => new { h.Id, h.RepositoryId, h.Note, h.Url }).ToListAsync(ct)
             : [];
         HashSet<Guid> named = [];
         for (int index = 0; index < holdings.Count; index++)
@@ -67,11 +67,11 @@ internal static class HoldingOperations
             var current = repository.Id is { } repositoryId ? stored.FirstOrDefault(h => h.RepositoryId == repositoryId) : null;
             if (current is null)
             {
-                operations.Add(new CreateHoldingOperation(null, source, repository, holding.Note));
+                operations.Add(new CreateHoldingOperation(null, source, repository, holding.Note, holding.Url));
             }
-            else if (current.Note != holding.Note)
+            else if (current.Note != holding.Note || current.Url != holding.Url)
             {
-                operations.Add(new UpdateHoldingOperation(null, new RecordRef(current.Id, null), holding.Note));
+                operations.Add(new UpdateHoldingOperation(null, new RecordRef(current.Id, null), holding.Note, holding.Url));
             }
         }
 

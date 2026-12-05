@@ -53,6 +53,34 @@ public class RestRepositoryTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_repository_keeps_a_url_until_a_save_leaves_it_out()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, object body) => WebTestClient.SendJsonAsync(web, method, url, body, ct);
+        async Task<JsonElement> UrlAsync(Guid id) =>
+            (await WebTestClient.GetOkAsync(web, $"/api/repositories/{id}", ct)).GetProperty("untrusted").GetProperty("url");
+
+        Guid id = await WebTestClient.CreateAsync(web, "/api/repositories", new { name = "Archivo", url = "https://archive.example/" }, ct);
+        Assert.Equal("https://archive.example/", (await UrlAsync(id)).GetString());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, $"/api/repositories/{id}", new { name = "Archivo", url = "https://archive.example/new" })).StatusCode);
+        Assert.Equal("https://archive.example/new", (await UrlAsync(id)).GetString());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, $"/api/repositories/{id}", new { name = "Archivo" })).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await UrlAsync(id)).ValueKind);
+
+        HttpResponseMessage refused = await SendAsync(HttpMethod.Post, "/api/repositories", new { name = "Biblioteca", url = new string('u', 513) });
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("invalid_text", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        Assert.Equal(1, await new TestDb(connectionString).CountAsync("""SELECT count(*) FROM "Repositories" """, ct));
+    }
+
+    [Fact]
     public async Task A_repository_cannot_take_the_name_of_another()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

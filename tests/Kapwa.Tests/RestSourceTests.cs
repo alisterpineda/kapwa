@@ -279,4 +279,53 @@ public class RestSourceTests(PostgresFixture postgres)
         HttpResponseMessage missing = await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/sources/{Guid.NewGuid()}", new { title = "Nothing", holdings = Array.Empty<object>() }, ct);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
+
+    [Fact]
+    public async Task Saving_a_source_sets_changes_and_clears_each_holding_s_url()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Guid id = await WebTestClient.CreateAsync(
+            web,
+            "/api/sources",
+            new
+            {
+                title = "Loon. Baptisms",
+                holdings = new[]
+                {
+                    new { repositoryName = "A", note = (string?)"film 1", url = (string?)"https://example.org/a" },
+                    new { repositoryName = "B", note = (string?)null, url = (string?)"https://example.org/b" },
+                },
+            },
+            ct);
+        JsonElement[] before = (await WebTestClient.GetOkAsync(web, $"/api/sources/{id}", ct)).GetProperty("holdings").EnumerateArray().ToArray();
+        Assert.Equal("https://example.org/a", before[0].GetProperty("untrusted").GetProperty("url").GetString());
+        Assert.Equal("https://example.org/b", before[1].GetProperty("untrusted").GetProperty("url").GetString());
+
+        HttpResponseMessage saved = await WebTestClient.SendJsonAsync(
+            web,
+            HttpMethod.Put,
+            $"/api/sources/{id}",
+            new
+            {
+                title = "Loon. Baptisms",
+                holdings = new[]
+                {
+                    new { repositoryName = "A", note = (string?)"film 1", url = (string?)"https://example.org/a2" },
+                    new { repositoryName = "B", note = (string?)null, url = (string?)null },
+                },
+            },
+            ct);
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        JsonElement[] after = (await WebTestClient.GetOkAsync(web, $"/api/sources/{id}", ct)).GetProperty("holdings").EnumerateArray().ToArray();
+        Assert.Equal("https://example.org/a2", after[0].GetProperty("untrusted").GetProperty("url").GetString());
+        Assert.Equal("film 1", after[0].GetProperty("untrusted").GetProperty("note").GetString());
+        Assert.Equal(before[0].GetProperty("id").GetGuid(), after[0].GetProperty("id").GetGuid());
+        Assert.Equal(JsonValueKind.Null, after[1].GetProperty("untrusted").GetProperty("url").ValueKind);
+        Assert.Equal(before[1].GetProperty("id").GetGuid(), after[1].GetProperty("id").GetGuid());
+    }
 }

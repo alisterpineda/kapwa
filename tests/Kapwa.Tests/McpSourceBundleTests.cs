@@ -154,6 +154,55 @@ public class McpSourceBundleTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_bundle_gives_each_holding_its_url_and_a_second_load_changes_one_that_differs()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        McpClientTool tool = Assert.Single(await client.ListToolsAsync(cancellationToken: ct), t => t.Name == "add_source_bundle");
+        Assert.Contains("url", tool.ProtocolTool.InputSchema.GetProperty("properties").GetProperty("source").GetRawText(), StringComparison.Ordinal);
+        Assert.Contains("url", tool.Description, StringComparison.Ordinal);
+
+        Task<CallToolResult> LoadAsync(string holdings) =>
+            McpTestClient.CallJsonAsync(
+                client,
+                "add_source_bundle",
+                $$$"""
+                {
+                  "source": {"title": "Register U", "holdings": {{{holdings}}}},
+                  "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
+                  "names": [{"ref": "a", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}]
+                }
+                """,
+                ct);
+
+        async Task<(string Repository, string? Note, string? Url)[]> HoldingsAsync()
+        {
+            using IServiceScope scope = factory.Services.CreateScope();
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            return (await db.Holdings.AsNoTracking().OrderBy(h => h.CreatedAt).ThenBy(h => h.Id)
+                    .Join(db.Repositories, h => h.RepositoryId, r => r.Id, (h, r) => new { r.Name, h.Note, h.Url }).ToListAsync(ct))
+                .Select(h => (h.Name, h.Note, h.Url)).ToArray();
+        }
+
+        const string original = """[{"repositoryName": "A", "note": "original", "url": "https://example.org/a"}, {"repositoryName": "B"}]""";
+        Assert.NotEqual(true, (await LoadAsync(original)).IsError);
+        Assert.Equal([("A", "original", "https://example.org/a"), ("B", null, null)], await HoldingsAsync());
+
+        long[] before = await testDb.CountRecordRowsAsync(ct, withAudit: true);
+        Assert.NotEqual(true, (await LoadAsync(original)).IsError);
+        Assert.Equal(before, await testDb.CountRecordRowsAsync(ct, withAudit: true));
+
+        Assert.NotEqual(true, (await LoadAsync("""[{"repositoryName": "A", "note": "original", "url": "https://example.org/a2"}]""")).IsError);
+        Assert.Equal([("A", "original", "https://example.org/a2"), ("B", null, null)], await HoldingsAsync());
+        Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "Holdings" """, ct));
+    }
+
+    [Fact]
     public async Task A_fresh_instance_takes_a_citation_with_no_call_before_it()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

@@ -170,6 +170,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         ConfigureTreeRecord<Repository>(modelBuilder, repository =>
         {
             repository.Property(r => r.Name).HasMaxLength(TextLimits.Short);
+            repository.Property(r => r.Url).HasMaxLength(TextLimits.Short);
             repository.HasIndex(r => r.Name)
                 .IsUnique()
                 .HasFilter("\"DeletedAt\" IS NULL");
@@ -182,6 +183,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             holding.HasIndex(h => new { h.SourceId, h.RepositoryId })
                 .IsUnique()
                 .HasFilter("\"DeletedAt\" IS NULL");
+            holding.Property(h => h.Url).HasMaxLength(TextLimits.Short);
             holding.HasIndex(h => h.RepositoryId);
         });
 

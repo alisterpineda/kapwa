@@ -76,6 +76,24 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Holdings_and_repositories_each_have_a_nullable_url_column()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        TestDb testDb = new(database.ConnectionString);
+
+        Assert.Equal(
+            2,
+            await testDb.CountAsync(
+                """
+                SELECT count(*) FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name IN ('Holdings', 'Repositories')
+                  AND column_name = 'Url' AND is_nullable = 'YES'
+                """,
+                ct));
+    }
+
+    [Fact]
     public async Task Evidence_rows_are_read_only_while_live()
     {
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();

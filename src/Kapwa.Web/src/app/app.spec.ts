@@ -82,11 +82,19 @@ describe('App', () => {
     const home = root.querySelector('hlm-sidebar a[href="/"]');
     expect(home?.textContent?.trim()).toBe('Kapwa');
     const trail = root.querySelector('nav[aria-label="Breadcrumb"]')!;
-    expect(trail.textContent?.trim()).toBe('Kapwa');
-    expect(trail.querySelector('a')).toBeNull();
+    expect(trail.querySelectorAll('li').length).toBe(0);
   });
 
-  it('leads from a pedigree back to the person and to Kapwa, and says when the person is not found', async () => {
+  it('starts the trail of a list page with its sidebar item alone, unlinked', async () => {
+    const fixture = TestBed.createComponent(App);
+    const root = await openTree('/sources', fixture);
+    const trail = root.querySelector('nav[aria-label="Breadcrumb"]')!;
+    expect(trail.textContent?.trim()).toBe('Sources');
+    expect(trail.querySelector('a')).toBeNull();
+    expect(trail.textContent).not.toContain('Kapwa');
+  });
+
+  it('leads from a pedigree back to the person and to People, and says when the person is not found', async () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/persons/p1/pedigree', fixture);
     (await pendingRequest(http, '/api/persons/p1/pedigree')).flush({
@@ -98,7 +106,7 @@ describe('App', () => {
 
     const trail = root.querySelector('nav[aria-label="Breadcrumb"]')!;
     expect(Array.from(trail.querySelectorAll('a')).map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
-      ['Kapwa', '/'],
+      ['People', '/persons'],
       ['Antonio Alagon', '/persons/p1'],
     ]);
     expect(trail.textContent).toContain('Pedigree');
@@ -114,12 +122,12 @@ describe('App', () => {
     expect(trail.textContent).toContain('Not found');
   });
 
-  it('names a page that shows no record after a linked Kapwa', async () => {
+  it('names a page that shows no record after its linked sidebar item', async () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/persons/new', fixture);
     const trail = root.querySelector('nav[aria-label="Breadcrumb"]')!;
     expect(Array.from(trail.querySelectorAll('a')).map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
-      ['Kapwa', '/'],
+      ['People', '/persons'],
     ]);
     expect(trail.textContent).toContain('New person');
     expect(trail.querySelector('[hlmBreadcrumbPage]')?.textContent?.trim()).toBe('New person');
@@ -138,7 +146,9 @@ describe('App', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const trail = root.querySelector('nav[aria-label="Breadcrumb"]')!;
-    expect(trail.querySelector('a')?.textContent?.trim()).toBe('Kapwa');
+    expect(Array.from(trail.querySelectorAll('a')).map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
+      ['Sources', '/sources'],
+    ]);
     expect(trail.querySelector('[hlmBreadcrumbPage]')?.textContent?.trim()).toBe('Maribojoc baptisms');
   });
 

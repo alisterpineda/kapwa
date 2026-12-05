@@ -53,8 +53,15 @@ export class App {
   private readonly pageNames = inject(PageNames);
   private readonly dialogs = inject(HlmDialogService);
 
-  /** The route of the page that is open: its parameters, and what it adds to the header's trail. */
-  private readonly page = signal<{ params: Params; trail: Trail | null }>({ params: {}, trail: null });
+  /**
+   * The route of the page that is open: its parameters, the first segment of its path, which names the sidebar item it is
+   * under, and what it adds to the header's trail.
+   */
+  private readonly page = signal<{ params: Params; section: string | undefined; trail: Trail | null }>({
+    params: {},
+    section: undefined,
+    trail: null,
+  });
 
   /** The sidebar's items: each kind of record, with the page that lists it. */
   protected readonly kinds = [
@@ -67,19 +74,27 @@ export class App {
 
   protected readonly signOutFailed = signal(false);
 
-  /** The header's trail: Kapwa, then the person or citation the page shows, then the view of it when the page is one. */
+  /**
+   * The header's trail: the sidebar item the page is under, then the record the page shows, or the page's own name, then
+   * the view of the record when the page is one. On a list page the trail is the sidebar item alone, and on a
+   * page under no sidebar item, such as search, there is no trail.
+   */
   protected readonly crumbs = computed<Crumb[]>(() => {
-    const { params, trail } = this.page();
-    const kapwa: Crumb = { label: 'Kapwa', link: '/' };
+    const { params, section, trail } = this.page();
+    const kind = this.kinds.find((k) => k.path === `/${section}`);
+    if (!kind) {
+      return [];
+    }
+    const root: Crumb = { label: kind.label, link: kind.path };
     if (trail && 'page' in trail) {
-      return [kapwa, { label: trail.page }];
+      return [root, { label: trail.page }];
     }
-    const id: string | undefined = trail ? params[trail.record.param] : undefined;
+    const id: string | undefined = trail ? params[trail.record] : undefined;
     if (!trail || !id) {
-      return [{ label: kapwa.label }];
+      return [{ label: root.label }];
     }
-    const record: Crumb = { label: this.pageNames.of(id), link: `/${trail.record.path}/${id}` };
-    return trail.view ? [kapwa, record, { label: trail.view }] : [kapwa, { label: record.label }];
+    const record: Crumb = { label: this.pageNames.of(id), link: `${kind.path}/${id}` };
+    return trail.view ? [root, record, { label: trail.view }] : [root, { label: record.label }];
   });
 
   constructor() {
@@ -97,7 +112,11 @@ export class App {
     while (route.firstChild) {
       route = route.firstChild;
     }
-    this.page.set({ params: route.params, trail: (route.data['trail'] as Trail | undefined) ?? null });
+    this.page.set({
+      params: route.params,
+      section: route.pathFromRoot.flatMap((r) => r.url)[0]?.path,
+      trail: (route.data['trail'] as Trail | undefined) ?? null,
+    });
   }
 
   /** Opens the dialog that chooses the app's theme. */

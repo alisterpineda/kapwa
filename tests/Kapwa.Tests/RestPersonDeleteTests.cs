@@ -55,7 +55,7 @@ public class RestPersonDeleteTests(PostgresFixture postgres)
         string[] alejaFacts = FactTypes(alejaAfter);
         Assert.DoesNotContain("marriage", alejaFacts);
         Assert.Equal(FactTypes(alejaBefore).Where(t => t != "marriage").Order(), alejaFacts.Order());
-        Assert.Equal(alejaRelationships - 1, Relationships(alejaAfter));
+        Assert.Equal(alejaRelationships, Relationships(alejaAfter));
         Assert.Equal(agustinRelationships - 1, Relationships(await WebTestClient.GetOkAsync(web, $"/api/persons/{agustin}", ct)));
 
         JsonElement read = await WebTestClient.GetOkAsync(web, $"/api/citations/{citation.CitationId}", ct);

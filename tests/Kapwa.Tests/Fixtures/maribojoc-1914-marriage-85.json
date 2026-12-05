@@ -29,7 +29,6 @@
     {"type": "occupation", "participants": [{"name": "officiant", "role": "subject"}], "value": "Cura Párroco", "date": "1914-11-17", "quote": "Cura Párroco de este pueblo de Maribojoc"}
   ],
   "relationships": [
-    {"kind": "couple", "from": "groom", "to": "bride", "quote": "casé por palabras de presente y velé"},
     {"kind": "parent_child", "from": "groomFather", "to": "groom", "quote": "hijo de"},
     {"kind": "parent_child", "from": "groomMother", "to": "groom", "quote": "hijo de"},
     {"kind": "parent_child", "from": "brideFather", "to": "bride", "quote": "hija de"},

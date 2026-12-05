@@ -41,7 +41,7 @@ The lists are defined in code in `Vocabulary` (`src/Kapwa.Core/Vocabulary.cs`), 
 | --- | --- |
 | `child` | The person a birth, baptism or legitimacy fact is about, or the child in a parent-child pair. |
 | `parent` | The parent in a parent-child pair. |
-| `spouse` | One of the two people in a marriage or a couple. |
+| `spouse` | One of the two people in a marriage. |
 | `subject` | The person a fact other than a birth, baptism, legitimacy or marriage is about, such as a residence or an occupation. |
 
 ## Sex
@@ -60,13 +60,6 @@ The lists are defined in code in `Vocabulary` (`src/Kapwa.Core/Vocabulary.cs`), 
 | `living` | Known to be alive. |
 | `deceased` | Known to be dead. |
 | `unknown` | Not known. |
-
-## Relationship kinds
-
-| Term | Meaning |
-| --- | --- |
-| `parent_child` | A directed relationship from a parent to a child. |
-| `couple` | A relationship between two spouses, from the first named to the second. |
 
 ## Relationship types
 
@@ -95,13 +88,6 @@ A parent-child relationship says the parent stood as parent to the child, and it
 | --- | --- |
 | `recto` | The front of a folio. |
 | `verso` | The back of a folio. |
-
-## Couple relationship types
-
-| Term | Meaning |
-| --- | --- |
-| `marriage` | The two people are married. This is the default. |
-| `unknown` | The kind of tie between the two people is not known. |
 
 ## Name part types
 
@@ -174,7 +160,7 @@ The server stores what it is given and computes none of the following. They are 
 2. A stated age backs a birth year. An age is never stored as a fact or a value. The loader subtracts it from the citation's year and cites it on the person's birth fact, quoting the age. When the person has no birth fact, the loader writes one dated "about" that year. When the person already has one whose date does not disagree, the citation link is added to it and its date is left alone.
 3. A state (legitimacy, residence, marital status or occupation) is dated with the citation's date, unless the citation gives its own. The date means "stated on", not "began on". The same value stated on a different date is a new fact.
 4. Every name goes on the citation's list. The people the facts and relationships are about are linked to a person, and the person is created if missing. Other names are linked only when a clear match is already in the tree. When the loader cannot tell whether a name is someone already in the tree, it leaves the name unlinked, writes no facts or relationships for that person, and says so in the citation's notes.
-5. When a citation states something the tree already holds, the loader cites the existing row and creates nothing. For a fact, the loader points at it with `factId`, or with `sameAs` for a fact earlier in the same bundle; this is done for an event whose date and place do not disagree, and a pointed-at fact only has its blanks filled. For a relationship, the server reuses one of the same kind between the same two people on its own. A fact can cite the same citation twice, with different quoted words.
+5. When a citation states something the tree already holds, the loader cites the existing row and creates nothing. For a fact, the loader points at it with `factId`, or with `sameAs` for a fact earlier in the same bundle; this is done for an event whose date and place do not disagree, and a pointed-at fact only has its blanks filled. For a relationship, the server reuses a live one from the same parent to the same child on its own. A fact can cite the same citation twice, with different quoted words.
 
 ## Example: Maribojoc baptism, entry number 461, 1917
 
@@ -251,9 +237,8 @@ The citation states these facts, each citing it. The groom's profile already hol
 - `residence`, place Jandig, place as written "del Barrio de Jandig", dated 17 November 1914, quoting those words, once for each of Agustin Alagon, Tomasa Molina, Fulgencio Ramasola and Fermina Faviosa as `subject`.
 - `occupation` with Geronimo Sofranco as `subject`, value "Cura Párroco", dated 17 November 1914, quoting "Cura Párroco de este pueblo de Maribojoc".
 
-The citation states five relationships, each citing it:
+The citation states four relationships, each citing it:
 
-- `couple` from Antonio Alagon to Aleja Ramasola, quoting "casé por palabras de presente y velé".
 - `parent_child` from Agustin Alagon to Antonio Alagon, quoting "hijo de".
 - `parent_child` from Tomasa Molina to Antonio Alagon, quoting "hijo de".
 - `parent_child` from Fulgencio Ramasola to Aleja Ramasola, quoting "hija de".

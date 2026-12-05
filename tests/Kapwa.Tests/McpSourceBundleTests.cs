@@ -263,7 +263,6 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Assert.Equal(new DateOnly(2026, 11, 30), citation.AccessDate);
         Assert.Equal(source.Id, citation.SourceId);
         Assert.Equal("baptism", (await db.Set<Fact>().SingleAsync(f => f.Id == factId, ct)).Type);
-        Assert.Equal("parent_child", (await db.Set<Relationship>().SingleAsync(r => r.Id == relationshipId, ct)).Kind);
         CitationName godparent = await db.Set<CitationName>().SingleAsync(n => n.Description == "madrina", ct);
         Assert.Equal(gpId, godparent.Id);
         Assert.Null(godparent.PersonId);
@@ -441,7 +440,6 @@ public class McpSourceBundleTests(PostgresFixture postgres)
             Assert.Single(await db.FactParticipants.Where(p => p.FactId == fact.Id).ToListAsync(ct));
             Relationship relationship = await db.Relationships.SingleAsync(ct);
             Assert.Equal(relationshipId, relationship.Id);
-            Assert.Equal("parent_child", relationship.Kind);
             Assert.Equal("birth", relationship.RelationshipType);
             Assert.Equal("proven", relationship.Status);
 
@@ -652,5 +650,38 @@ public class McpSourceBundleTests(PostgresFixture postgres)
 
         Assert.True(refused.IsError);
         Assert.StartsWith("forbidden_scope", McpTestClient.Text(refused));
+    }
+
+    [Fact]
+    public async Task A_couple_relationship_is_refused_and_a_relationship_needs_no_kind()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
+        Guid rosa = await McpTestClient.CreatePersonAsync(client, "Rosa", ct);
+        string names = $$$"""[{"ref": "ana", "personId": "{{{ana}}}"}, {"ref": "rosa", "personId": "{{{rosa}}}"}]""";
+
+        await McpTestClient.AssertRefusedAsync(
+            client, "add_source_bundle", CitationBundle("1", names, relationships: """[{"kind": "couple", "from": "rosa", "to": "ana"}]"""), "invalid_value", ct);
+        Assert.Empty((await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{rosa}}}"}""", ct)).GetProperty("relationships").EnumerateArray());
+
+        await McpTestClient.CallOkAsync(
+            client, "add_source_bundle", CitationBundle("1", names, relationships: """[{"from": "rosa", "to": "ana"}]"""), ct);
+        JsonElement parent = Assert.Single((await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{rosa}}}"}""", ct)).GetProperty("relationships").EnumerateArray());
+        Assert.Equal("parent", parent.GetProperty("role").GetString());
+        JsonElement child = Assert.Single((await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{ana}}}"}""", ct)).GetProperty("relationships").EnumerateArray());
+        Assert.Equal("child", child.GetProperty("role").GetString());
+
+        await McpTestClient.CallOkAsync(
+            client, "add_source_bundle", CitationBundle("2", names, relationships: """[{"kind": "parent_child", "from": "rosa", "to": "ana"}]"""), ct);
+        await InTreeAsync(factory, async db =>
+        {
+            Assert.Equal(1, await db.Relationships.CountAsync(ct));
+            Assert.Equal(2, await db.CitationLinks.CountAsync(l => l.RelationshipId != null, ct));
+            return 0;
+        });
     }
 }

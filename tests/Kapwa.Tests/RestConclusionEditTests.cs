@@ -139,7 +139,7 @@ public class RestConclusionEditTests(PostgresFixture postgres)
         Assert.Equal(birthLinks.Length - 1, birthAfter.GetProperty("citations").GetArrayLength());
         Assert.False(birthAfter.GetProperty("unsourced").GetBoolean());
 
-        // The marriage fact goes from both spouses and from the citation, and the couple stays.
+        // The marriage fact goes from both spouses and from the citation, and the parent-child relationship stays.
         Guid marriageId = FactOfType(await PersonAsync(groom), "marriage").GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/facts/{marriageId}")).StatusCode);
         foreach (Guid spouse in new[] { groom, bride })
@@ -151,14 +151,12 @@ public class RestConclusionEditTests(PostgresFixture postgres)
         Assert.DoesNotContain(
             read.GetProperty("cites").EnumerateArray().Where(c => !c.GetProperty("targetDeleted").GetBoolean()),
             c => c.GetProperty("targetId").GetGuid() == marriageId);
-        JsonElement couple = (await PersonAsync(groom)).GetProperty("relationships").EnumerateArray()
-            .Single(r => r.GetProperty("kind").GetString() == "couple");
 
-        // The couple goes from both pages.
-        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/relationships/{couple.GetProperty("id").GetGuid()}")).StatusCode);
-        foreach (Guid spouse in new[] { groom, bride })
+        // The parent-child relationship goes from both pages.
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/relationships/{parentChildId}")).StatusCode);
+        foreach (Guid person in new[] { groomFather, groom })
         {
-            Assert.DoesNotContain((await PersonAsync(spouse)).GetProperty("relationships").EnumerateArray(), r => r.GetProperty("kind").GetString() == "couple");
+            Assert.DoesNotContain((await PersonAsync(person)).GetProperty("relationships").EnumerateArray(), r => r.GetProperty("id").GetGuid() == parentChildId);
         }
 
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Delete, $"/api/facts/{Guid.NewGuid()}")).StatusCode);

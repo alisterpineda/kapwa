@@ -39,7 +39,7 @@ public class CitationReadTests(PostgresFixture postgres)
                 new NewCitationName("rosa", "Rosa", Person: new NewCitationPerson("Rosa")),
             ],
             Facts: [new NewCitationFact("baptism", [new NewCitationFactParticipant("ana", "child")], Quote: "bautizó")],
-            Relationships: [new NewCitationRelationship("parent_child", "rosa", "ana", Quote: "hija de")]);
+            Relationships: [new NewCitationRelationship("rosa", "ana", Quote: "hija de")]);
 
         SourceBundleResult result = await scope.ServiceProvider.GetRequiredService<EvidenceService>().AddSourceBundleAsync(actor, bundle, null, ct);
         CitationService citations = scope.ServiceProvider.GetRequiredService<CitationService>();

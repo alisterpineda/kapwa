@@ -223,21 +223,8 @@ export interface FamilyLine {
   quote: string;
 }
 
-/** A line naming a married couple. */
-export interface CoupleLine {
-  /** Tells the line apart from the others while lines come and go. */
-  key: number;
-  /** The keys of the two people's name rows, or -1 for one not chosen. */
-  people: [number, number];
-  quote: string;
-}
-
 export function emptyFamily(key: number): FamilyLine {
   return { key, child: -1, parents: [-1, -1], type: 'birth', quote: '' };
-}
-
-export function emptyCouple(key: number): CoupleLine {
-  return { key, people: [-1, -1], quote: '' };
 }
 
 /** The parents a family line names that can still be named: a row since cleared or unlinked is dropped. */
@@ -249,12 +236,6 @@ export function familyParents(line: FamilyLine, rows: NameRow[]): number[] {
 /** The child a family line names, or -1 when that name row is gone. */
 export function familyChild(line: FamilyLine, rows: NameRow[]): number {
   return openKeys(rows).has(line.child) ? line.child : -1;
-}
-
-/** The two people a couple line names, each -1 when that name row is gone. */
-export function couplePeople(line: CoupleLine, rows: NameRow[]): [number, number] {
-  const open = openKeys(rows);
-  return [open.has(line.people[0]) ? line.people[0] : -1, open.has(line.people[1]) ? line.people[1] : -1];
 }
 
 /**
@@ -282,11 +263,9 @@ export interface StoredPerson {
 export interface StoredRelationship {
   citationLinkId: string;
   relationshipId: string;
-  /** `parent_child` or `couple`. */
-  kind: string;
-  /** The parent of a parent-child relationship, or the first of a couple. */
+  /** The parent. */
   from: StoredPerson;
-  /** The child of a parent-child relationship, or the second of a couple. */
+  /** The child. */
   to: StoredPerson;
   relationshipType: string;
   status: string | null;
@@ -303,7 +282,6 @@ export function emptyStoredRelationship(): StoredRelationship {
   return {
     citationLinkId: '',
     relationshipId: '',
-    kind: '',
     from: { personId: '', name: '' },
     to: { personId: '', name: '' },
     relationshipType: '',
@@ -326,7 +304,7 @@ export interface StoredFamilyLine {
 /** The stored parent-child relationships grouped by child and type; a third parent starts another line. */
 export function storedFamilyLines(relationships: readonly StoredRelationship[]): StoredFamilyLine[] {
   const lines: StoredFamilyLine[] = [];
-  for (const relationship of relationships.filter((r) => r.kind === 'parent_child')) {
+  for (const relationship of relationships) {
     const line = lines.find(
       (l) => l.child.personId === relationship.to.personId && l.type === relationship.relationshipType && l.parents.length < 2,
     );
@@ -339,11 +317,6 @@ export function storedFamilyLines(relationships: readonly StoredRelationship[]):
   return lines;
 }
 
-/** The stored couple relationships, one line each. */
-export function storedCoupleLines(relationships: readonly StoredRelationship[]): StoredRelationship[] {
-  return relationships.filter((r) => r.kind === 'couple');
-}
-
 /** Everything the citation screen holds, as one plain object that is replaced on each change. */
 export interface CitationForm {
   source: SourceChoice;
@@ -351,7 +324,6 @@ export interface CitationForm {
   names: NameRow[];
   facts: FactLine[];
   families: FamilyLine[];
-  couples: CoupleLine[];
   /** The relationships the stored citation states. */
   storedRelationships: StoredRelationship[];
 }
@@ -374,7 +346,6 @@ export function emptyForm(): CitationForm {
     names: [emptyName(0)],
     facts: [],
     families: [],
-    couples: [],
     storedRelationships: [],
   };
 }
@@ -410,7 +381,6 @@ export const noWhoMessage = 'Choose who this fact is about.';
 export const marriagePeopleMessage = 'A marriage needs two different people.';
 export const dateFormsMessage = 'Use a date like 1917-10-14, 1917-10, 1917, 14 Oct 1917 or abt 1917.';
 export const noFamilyMessage = 'Choose the child and at least one parent.';
-export const noCoupleMessage = 'Choose both people.';
 export const samePersonTwiceMessage = 'A person cannot be on one line twice.';
 export const nameInUseMessage = 'A fact or relationship below still uses this name.';
 export const noLocatorMessage = 'Give a FamilySearch record ID, or all of film, image number and entry number.';
@@ -467,14 +437,6 @@ export function problems(form: CitationForm): Problems {
       found[familyKey(line)] = samePersonTwiceMessage;
     }
   }
-  for (const line of form.couples) {
-    const [first, second] = couplePeople(line, form.names);
-    if (first === -1 || second === -1) {
-      found[coupleKey(line)] = noCoupleMessage;
-    } else if (first === second) {
-      found[coupleKey(line)] = samePersonTwiceMessage;
-    }
-  }
   for (const row of form.names) {
     if (row.removed && newLinesName(form).has(row.key)) {
       found[nameKey(row)] = nameInUseMessage;
@@ -493,20 +455,12 @@ function newLinesName(form: CitationForm): Set<number> {
     keys.add(familyChild(line, form.names));
     familyParents(line, form.names).forEach((key) => keys.add(key));
   }
-  for (const line of form.couples) {
-    couplePeople(line, form.names).forEach((key) => keys.add(key));
-  }
   return keys;
 }
 
 /** The key under which `problems` reports a family line. */
 export function familyKey(line: FamilyLine): string {
   return `family:${line.key}`;
-}
-
-/** The key under which `problems` reports a couple line. */
-export function coupleKey(line: CoupleLine): string {
-  return `couple:${line.key}`;
 }
 
 /** The key under which `problems` reports who a fact line is about. */
@@ -625,18 +579,12 @@ function saveRelationships(form: CitationForm, refs: Map<number, string>, loaded
     const child = familyChild(line, form.names);
     for (const parent of familyParents(line, form.names)) {
       const relationship: CitationSaveRelationship = {
-        kind: 'parent_child',
         from: refs.get(parent) ?? '',
         to: refs.get(child) ?? '',
         relationshipType: line.type,
       };
       relationships.push(withQuote(relationship, line.quote));
     }
-  }
-  for (const line of form.couples) {
-    const [first, second] = couplePeople(line, form.names);
-    const relationship: CitationSaveRelationship = { kind: 'couple', from: refs.get(first) ?? '', to: refs.get(second) ?? '' };
-    relationships.push(withQuote(relationship, line.quote));
   }
   return relationships;
 }
@@ -824,7 +772,6 @@ function storedRelationship(cite: CitedConclusionView): StoredRelationship {
   return {
     citationLinkId: cite.citationLinkId,
     relationshipId: cite.targetId,
-    kind: cite.conclusionType ?? '',
     from: person(0),
     to: person(1),
     relationshipType: cite.relationship?.relationshipType ?? '',

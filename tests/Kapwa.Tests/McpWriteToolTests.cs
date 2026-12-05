@@ -119,7 +119,7 @@ public class McpWriteToolTests(PostgresFixture postgres)
         foreach ((string tool, string json) in new[]
         {
             ("add_source_bundle", BundleJson("Register C", "k", bothSourceAndId: true)),
-            ("create_conclusion", $$$"""{"kind": "couple"}"""),
+            ("create_conclusion", $$$"""{"kind": "place"}"""),
             ("find_or_create_person", $$$"""{"externalId": {"system": "familysearch", "value": "X"}, "person": {"nameAsWritten": "Ana"}}"""),
             ("attach_media", $$$"""{"citationId": "{{{citationId}}}", "data": "{{{pngData}}}"}"""),
         })

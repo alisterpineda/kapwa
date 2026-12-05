@@ -10,12 +10,11 @@ import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { EditService } from '../core/edit.service';
 import { label } from '../core/labels';
 import { RelationshipView } from '../core/models';
-import { parentChildStatuses, relationshipTypesFor } from '../core/vocabulary';
+import { parentChildStatuses, parentChildTypes } from '../core/vocabulary';
 import { SaveState, textOrNull } from './save-state';
 
 export interface RelationshipContext {
   relationshipId: string;
-  kind: string;
   relationshipType: string;
   status: string | null;
   notes: string | null;
@@ -25,14 +24,13 @@ export interface RelationshipContext {
 export function relationshipContext(relationship: RelationshipView): RelationshipContext {
   return {
     relationshipId: relationship.id,
-    kind: relationship.kind,
     relationshipType: relationship.relationshipType,
     status: relationship.status,
     notes: relationship.untrusted.notes,
   };
 }
 
-/** Edits a relationship's type, and its status for a parent and child. Closes with `true` once the server has saved it. */
+/** Edits a relationship's type, status and notes. Closes with `true` once the server has saved it. */
 @Component({
   selector: 'app-relationship-dialog',
   imports: [ReactiveFormsModule, HlmAlert, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports, HlmDialogImports],
@@ -50,16 +48,14 @@ export function relationshipContext(relationship: RelationshipView): Relationshi
           }
         </hlm-native-select>
       </div>
-      @if (parentChild) {
-        <div class="grid gap-2">
-          <label hlmLabel for="relationship-status">Status</label>
-          <hlm-native-select selectId="relationship-status" formControlName="status">
-            @for (status of statuses; track status) {
-              <option hlmNativeSelectOption [value]="status">{{ label(status) }}</option>
-            }
-          </hlm-native-select>
-        </div>
-      }
+      <div class="grid gap-2">
+        <label hlmLabel for="relationship-status">Status</label>
+        <hlm-native-select selectId="relationship-status" formControlName="status">
+          @for (status of statuses; track status) {
+            <option hlmNativeSelectOption [value]="status">{{ label(status) }}</option>
+          }
+        </hlm-native-select>
+      </div>
       <div class="grid gap-2">
         <label hlmLabel for="relationship-notes">Notes</label>
         <textarea hlmInput id="relationship-notes" rows="3" formControlName="notes"></textarea>
@@ -80,8 +76,7 @@ export class RelationshipDialog {
   private readonly context = injectBrnDialogContext<RelationshipContext>();
 
   protected readonly label = label;
-  protected readonly parentChild = this.context.kind === 'parent_child';
-  protected readonly types = relationshipTypesFor(this.context.kind);
+  protected readonly types = parentChildTypes;
   protected readonly statuses = parentChildStatuses;
 
   protected readonly form = new FormGroup({
@@ -100,7 +95,7 @@ export class RelationshipDialog {
     this.write.run(
       this.edits.updateRelationship(this.context.relationshipId, {
         relationshipType,
-        status: this.parentChild ? status : null,
+        status,
         notes: textOrNull(notes),
       }),
       () => this.ref.close(true),

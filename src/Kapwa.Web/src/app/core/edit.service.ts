@@ -131,8 +131,8 @@ export class EditService {
     return this.http.delete<void>(`/api/persons/${personId}`);
   }
 
-  addRelative(personId: string, relative: NewRelative): Observable<{ relationshipId: string; personId: string }> {
-    return this.http.post<{ relationshipId: string; personId: string }>(`/api/persons/${personId}/relatives`, relative);
+  addRelative(personId: string, relative: NewRelative): Observable<{ relationshipId: string | null; factId: string | null; personId: string }> {
+    return this.http.post<{ relationshipId: string | null; factId: string | null; personId: string }>(`/api/persons/${personId}/relatives`, relative);
   }
 
   updateFact(factId: string, fact: FactEdit): Observable<void> {

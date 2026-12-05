@@ -40,14 +40,21 @@ internal static class ReadQueries
             ? new DateView(date, sortDate, row.SortDateEnd, qualifier, row.Calendar)
             : null;
 
-    // What a fact says: its text, its participants with their first names, its date and its place when the place is readable.
+    // The relationships that give these children a parent and are not disproven, by order then ID.
+    public static IQueryable<Relationship> ParentRelationships(KapwaDbContext db, Guid[] childIds) =>
+        db.Relationships.AsNoTracking()
+            .Where(r => childIds.Contains(r.ToPersonId) && r.Status != Vocabulary.Disproven)
+            .OrderBy(r => r.Order)
+            .ThenBy(r => r.Id);
+
+    // What a fact says: its text, its participants with their sex and first names, its date and its place when the place is readable.
     public static CitedFactView ViewFact(
-        Fact fact, IEnumerable<FactParticipant> participants, Dictionary<Guid, string?> firstNames, Dictionary<Guid, Place> places) =>
+        Fact fact, IEnumerable<FactParticipant> participants, Dictionary<Guid, string?> firstNames, Dictionary<Guid, string> sexes, Dictionary<Guid, Place> places) =>
         new(
             new UntrustedFactText(fact.Value, fact.DateAsWritten, fact.PlaceAsWritten, fact.Notes),
             participants
                 .Where(p => p.FactId == fact.Id)
-                .Select(p => new FactParticipantView(p.PersonId, p.Role, new UntrustedParticipantText(p.RoleAsWritten, firstNames.GetValueOrDefault(p.PersonId))))
+                .Select(p => new FactParticipantView(p.PersonId, p.Role, sexes.GetValueOrDefault(p.PersonId), new UntrustedParticipantText(p.RoleAsWritten, firstNames.GetValueOrDefault(p.PersonId))))
                 .ToList(),
             ViewDate(fact),
             fact.PlaceId is { } placeId && places.TryGetValue(placeId, out Place? place) ? ViewPlace(place) : null);

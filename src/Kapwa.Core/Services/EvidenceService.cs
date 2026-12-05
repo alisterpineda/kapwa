@@ -230,7 +230,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 
         foreach (NewCitationRelationship relationship in relationships)
         {
-            BatchExecutor.CheckMember(relationship.Kind ?? string.Empty, Vocabulary.RelationshipKinds, "invalid_value", "The relationship kind");
+            CheckRelationshipKind(relationship.Kind);
             foreach (string? name in new[] { relationship.From, relationship.To })
             {
                 if (name is null || !nameRefs.Contains(name))
@@ -684,7 +684,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         }
 
         List<(int Position, RecordRef Target, NewCitationRelationship Item, bool Created, CitationLink? Link)> relationshipItems = [];
-        List<(string Kind, RecordRef From, RecordRef To, RecordRef Target)> relationships = [];
+        List<(RecordRef From, RecordRef To, RecordRef Target)> relationships = [];
         IReadOnlyList<NewCitationRelationship> bundleRelationships = bundle.Relationships ?? [];
         for (int index = 0; index < bundleRelationships.Count; index++)
         {
@@ -738,7 +738,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
                 RecordRef storedReference = new(stored.Id, null);
                 if (!relationships.Any(r => r.Target == storedReference))
                 {
-                    relationships.Add((item.Kind, from, to, storedReference));
+                    relationships.Add((from, to, storedReference));
                 }
 
                 relationshipItems.Add((index, storedReference, item, false, relationshipLink));
@@ -746,24 +746,23 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             }
 
             RecordRef? target = relationships
-                .Where(r => r.Kind == item.Kind && SamePair(item.Kind, r.From, r.To, from, to))
+                .Where(r => SamePair(r.From, r.To, from, to))
                 .Select(r => (RecordRef?)r.Target)
                 .FirstOrDefault();
-            target ??= await ExistingRelationshipAsync(db, item.Kind, from, to, ct);
+            target ??= await ExistingRelationshipAsync(db, from, to, ct);
             bool created = target is null;
             if (created)
             {
                 target = new RecordRef(null, RelationshipRef(index));
                 operations.Add(new CreateRelationshipOperation(
                     target.Value.Ref,
-                    item.Kind,
                     from,
                     to,
-                    item.RelationshipType ?? Vocabulary.DefaultRelationshipType(item.Kind),
-                    item.Status ?? Vocabulary.DefaultRelationshipStatus(item.Kind),
+                    item.RelationshipType ?? Vocabulary.DefaultRelationshipType,
+                    item.Status ?? Vocabulary.DefaultRelationshipStatus,
                     item.Order ?? 0,
                     item.RelationshipNotes));
-                relationships.Add((item.Kind, from, to, target.Value));
+                relationships.Add((from, to, target.Value));
             }
 
             relationshipItems.Add((index, target!.Value, item, created, null));
@@ -907,8 +906,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         return await ExistingFactPlanAsync(factId, plans, plansByTarget, edits, ct);
     }
 
-    // The relationship a stored link cites, once the item is shown to be that relationship: the same kind and the same two people,
-    // a couple in either order.
+    // The relationship a stored link cites, once the item is shown to be that relationship: the same parent and the same child.
     // Null when the people differ and one of the item's names was linked to its person in the browser: the item is then skipped, not refused.
     private async Task<Relationship?> CheckStoredRelationshipAsync(
         CitationLink link, NewCitationRelationship item, RecordRef from, RecordRef to, bool aboutAnEditedName, CancellationToken ct)
@@ -916,13 +914,13 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         Guid relationshipId = link.RelationshipId!.Value;
         Relationship relationship = await db.Relationships.AsNoTracking().FirstOrDefaultAsync(r => r.Id == relationshipId, ct)
             ?? throw new BatchRejectedException("relationship_mismatch", "The relationship stored at this position no longer exists.");
-        bool samePair = SamePair<Guid?>(item.Kind, relationship.FromPersonId, relationship.ToPersonId, from.Id, to.Id);
-        if (relationship.Kind == item.Kind && !samePair && aboutAnEditedName)
+        bool samePair = SamePair<Guid?>(relationship.FromPersonId, relationship.ToPersonId, from.Id, to.Id);
+        if (!samePair && aboutAnEditedName)
         {
             return null;
         }
 
-        if (relationship.Kind != item.Kind || !samePair)
+        if (!samePair)
         {
             throw new BatchRejectedException(
                 "relationship_mismatch",
@@ -965,12 +963,20 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         return highest is { } value ? value + 1 : 0;
     }
 
-    // Whether two relationships of one kind join the same two people: in the same direction, or for a couple in either.
-    internal static bool SamePair<T>(string kind, T from, T to, T otherFrom, T otherTo)
+    // Whether two relationships join the same parent to the same child.
+    internal static bool SamePair<T>(T from, T to, T otherFrom, T otherTo)
     {
         EqualityComparer<T> equal = EqualityComparer<T>.Default;
-        return (equal.Equals(from, otherFrom) && equal.Equals(to, otherTo))
-            || (kind == Vocabulary.Couple && equal.Equals(from, otherTo) && equal.Equals(to, otherFrom));
+        return equal.Equals(from, otherFrom) && equal.Equals(to, otherTo);
+    }
+
+    // A relationship given with no kind, or with the kind parent_child, is a parent-child relationship; any other kind is refused.
+    internal static void CheckRelationshipKind(string? kind)
+    {
+        if (kind is not null && kind != Vocabulary.ParentChild)
+        {
+            throw new BatchRejectedException("invalid_value", "A relationship is a parent and a child. A marriage is a marriage fact.");
+        }
     }
 
     // The position of the next name added to a citation: one above the highest any name of it has, deleted names included.
@@ -985,18 +991,17 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         return (await links.Select(l => (int?)l.Position).MaxAsync(ct)) + 1 ?? 0;
     }
 
-    // The live relationship of the kind between the two people: a couple in either direction; the lowest order, then the earliest ID.
+    // The live relationship from the parent to the child; the lowest order, then the earliest ID.
     // The query states the rule of SamePair in a form the database can run; the two change together.
-    internal static async Task<RecordRef?> ExistingRelationshipAsync(KapwaDbContext db, string kind, RecordRef from, RecordRef to, CancellationToken ct)
+    internal static async Task<RecordRef?> ExistingRelationshipAsync(KapwaDbContext db, RecordRef from, RecordRef to, CancellationToken ct)
     {
         if (from.Id is not { } fromId || to.Id is not { } toId)
         {
             return null;
         }
 
-        bool couple = kind == Vocabulary.Couple;
         Guid? found = await db.Relationships.AsNoTracking()
-            .Where(r => r.Kind == kind && ((r.FromPersonId == fromId && r.ToPersonId == toId) || (couple && r.FromPersonId == toId && r.ToPersonId == fromId)))
+            .Where(r => r.FromPersonId == fromId && r.ToPersonId == toId)
             .OrderBy(r => r.Order)
             .ThenBy(r => r.Id)
             .Select(r => (Guid?)r.Id)

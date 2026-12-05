@@ -112,10 +112,12 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
     public async Task<AddedCitedConclusion> AddRelationshipAsync(Actor actor, Guid citationId, NewCitedRelationship cited, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
-        if (cited is null || string.IsNullOrEmpty(cited.Kind))
+        if (cited is null)
         {
-            throw new BatchRejectedException("invalid_value", "The relationship needs a kind.");
+            throw new BatchRejectedException("invalid_value", "The relationship is missing.");
         }
+
+        EvidenceService.CheckRelationshipKind(cited.Kind);
 
         if (cited.FromPersonId == cited.ToPersonId)
         {
@@ -126,18 +128,17 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
         List<BatchOperation> operations = [];
         RecordRef from = new(cited.FromPersonId, null);
         RecordRef to = new(cited.ToPersonId, null);
-        RecordRef? existing = await EvidenceService.ExistingRelationshipAsync(db, cited.Kind, from, to, ct);
+        RecordRef? existing = await EvidenceService.ExistingRelationshipAsync(db, from, to, ct);
         bool created = existing is null;
         RecordRef relationship = existing ?? new RecordRef(null, RelationshipRef);
         if (created)
         {
             operations.Add(new CreateRelationshipOperation(
                 RelationshipRef,
-                cited.Kind,
                 from,
                 to,
-                cited.RelationshipType ?? Vocabulary.DefaultRelationshipType(cited.Kind),
-                cited.Status ?? Vocabulary.DefaultRelationshipStatus(cited.Kind)));
+                cited.RelationshipType ?? Vocabulary.DefaultRelationshipType,
+                cited.Status ?? Vocabulary.DefaultRelationshipStatus));
         }
 
         int position = await EvidenceService.NextLinkPositionAsync(db, citationId, fact: false, ct);

@@ -32,20 +32,11 @@ export const eventFactTypes: readonly string[] = ['baptism', 'birth', 'marriage'
 
 export const maritalStatuses: readonly string[] = ['single', 'married', 'widowed', 'separated', 'divorced'];
 
-export const relationshipKinds: readonly string[] = ['parent_child', 'couple'];
-
 export const parentChildTypes: readonly string[] = ['birth', 'adopted', 'foster', 'step', 'guardian', 'unknown'];
-
-export const coupleTypes: readonly string[] = ['marriage', 'unknown'];
 
 export const parentChildStatuses: readonly string[] = ['proven', 'challenged', 'disproven'];
 
 export const folioSides: readonly string[] = ['recto', 'verso'];
-
-/** The relationship types a relationship of this kind can have. */
-export function relationshipTypesFor(kind: string): readonly string[] {
-  return kind === 'parent_child' ? parentChildTypes : coupleTypes;
-}
 
 /** The boxes of a fact that a type uses. */
 export type FactBox = 'value' | 'dateAsWritten' | 'date' | 'placeAsWritten' | 'place';

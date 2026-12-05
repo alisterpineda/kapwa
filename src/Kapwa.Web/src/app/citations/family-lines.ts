@@ -9,16 +9,12 @@ import { parentChildTypes } from '../core/vocabulary';
 import { openEditDialog } from '../edit/open-dialog';
 import { RelationshipDialog } from '../edit/relationship-dialog';
 import {
-  CoupleLine,
   FamilyLine,
   NameRow,
   Problems,
   RemovalChange,
   StoredFamilyLine,
   StoredRelationship,
-  coupleKey,
-  couplePeople,
-  emptyCouple,
   emptyFamily,
   familyChild,
   familyKey,
@@ -26,14 +22,13 @@ import {
   linkedPersonId,
   namedPeople,
   nextKey,
-  storedCoupleLines,
   storedFamilyLines,
 } from './citation-form';
 import { CitationPersons } from './citation-persons';
 import { RemovalAnswer, RemovalPrompt } from './removal-prompt';
 import { RemovedMarker } from './removed-marker';
 
-/** The family and couple lines the citation states, one line each. */
+/** The family lines the citation states, one line each. */
 @Component({
   selector: 'app-family-lines',
   imports: [RemovalPrompt, RemovedMarker, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports],
@@ -42,7 +37,6 @@ import { RemovedMarker } from './removed-marker';
       <div class="flex flex-wrap items-center gap-2">
         <span class="text-sm font-medium">Add:</span>
         <button hlmBtn variant="outline" size="sm" type="button" (click)="addFamily()">Parents of …</button>
-        <button hlmBtn variant="outline" size="sm" type="button" (click)="addCouple()">Married couple</button>
       </div>
 
       @for (line of storedFamilies(); track line.key) {
@@ -77,34 +71,6 @@ import { RemovedMarker } from './removed-marker';
                 <input hlmInput type="text" [id]="'quote-' + box.rels[0].citationLinkId" [value]="box.rels[0].quote" (input)="setQuote(box.rels, typed($event))" />
               </div>
             }
-          }
-        </div>
-      }
-
-      @for (rel of storedCouples(); track rel.citationLinkId) {
-        @let gone = removed([rel]);
-        <div class="grid gap-3 border-l-2 pl-3" data-couple-line data-stored [attr.id]="'link-' + rel.citationLinkId">
-          <div class="flex items-center justify-between gap-2">
-            <h3 class="font-medium">Married couple</h3>
-            @if (gone) {
-              <app-removed-marker (undo)="requestRemoval([rel], 'undo')" />
-            } @else {
-              <div class="flex items-center gap-1">
-                <button hlmBtn variant="ghost" size="sm" type="button" (click)="editRelationship(rel)">Edit relationship</button>
-                <button hlmBtn variant="ghost" size="sm" type="button" (click)="requestRemoval([rel], 'mark')">Remove</button>
-              </div>
-            }
-          </div>
-          <p class="text-sm" [class.line-through]="gone">{{ rel.from.name }} and {{ rel.to.name }}</p>
-          <p class="text-muted-foreground text-sm">{{ summary([rel]) }}</p>
-          @if (asking([rel]); as count) {
-            <app-removal-prompt [text]="promptText(count)" (answered)="answer([rel], $event)" />
-          }
-          @if (!gone) {
-            <div class="grid gap-2">
-              <label hlmLabel [for]="'quote-' + rel.citationLinkId">Quote</label>
-              <input hlmInput type="text" [id]="'quote-' + rel.citationLinkId" [value]="rel.quote" (input)="setQuote([rel], typed($event))" />
-            </div>
           }
         </div>
       }
@@ -188,66 +154,12 @@ import { RemovedMarker } from './removed-marker';
         </div>
       }
 
-      @for (line of couples(); track line.key) {
-        <div class="grid gap-3 border-l-2 pl-3" data-couple-line>
-          <div class="flex items-center justify-between gap-2">
-            <h3 class="font-medium">Married couple</h3>
-            <button hlmBtn variant="ghost" size="sm" type="button" aria-label="Remove this couple" (click)="removeCouple(line)">
-              Remove
-            </button>
-          </div>
-
-          <div class="grid gap-3 sm:grid-cols-2">
-            @for (slot of [0, 1]; track slot) {
-              <div class="grid gap-2">
-                <label hlmLabel [for]="id('couple', line.key, 'person-' + slot)">{{ slot === 0 ? 'First person' : 'Second person' }}</label>
-                <hlm-native-select
-                  data-spouse
-                  [selectId]="id('couple', line.key, 'person-' + slot)"
-                  [value]="'' + line.people[slot]"
-                  (valueChange)="setSpouse(line, slot, $event)"
-                >
-                  <option hlmNativeSelectOption value="-1"></option>
-                  @for (row of people(); track row.key) {
-                    <option hlmNativeSelectOption [value]="'' + row.key">{{ row.nameAsWritten }}</option>
-                  }
-                </hlm-native-select>
-              </div>
-            }
-          </div>
-          @if (shown()[coupleKey(line)]; as text) {
-            <p class="text-destructive text-sm" role="alert">{{ text }}</p>
-          }
-
-          @let storedCouple = storedCoupleType(line);
-          @if (storedCouple !== null) {
-            <p class="text-muted-foreground text-sm">
-              Already in the tree as {{ typeLabel(storedCouple).toLowerCase() }}. This citation is added as evidence; nothing is duplicated.
-            </p>
-          } @else {
-            <p class="text-muted-foreground text-sm">New</p>
-          }
-
-          <div class="grid gap-2">
-            <label hlmLabel [for]="id('couple', line.key, 'quote')">Quote</label>
-            <input
-              hlmInput
-              type="text"
-              [id]="id('couple', line.key, 'quote')"
-              [value]="line.quote"
-              (input)="setCouple(line, { quote: typed($event) })"
-            />
-          </div>
-        </div>
-      }
     </div>
   `,
 })
 export class FamilyLines {
   /** The form's family lines. */
   readonly families = input.required<FamilyLine[]>();
-  /** The form's couple lines. */
-  readonly couples = input.required<CoupleLine[]>();
   /** The form's name rows, which a line can name once they are linked or new. */
   readonly names = input.required<NameRow[]>();
   /** The messages to show, keyed as `problems` keys them. */
@@ -261,16 +173,13 @@ export class FamilyLines {
   /** A stored relationship's type or status was saved, so the citation's read has changed. */
   readonly relationshipEdited = output<void>();
   readonly familiesChanged = output<FamilyLine[]>();
-  readonly couplesChanged = output<CoupleLine[]>();
 
   private readonly persons = inject(CitationPersons);
   private readonly dialogs = inject(HlmDialogService);
 
   protected readonly storedFamilies = computed<StoredFamilyLine[]>(() => storedFamilyLines(this.stored()));
-  protected readonly storedCouples = computed(() => storedCoupleLines(this.stored()));
 
   protected readonly familyKey = familyKey;
-  protected readonly coupleKey = coupleKey;
   protected readonly typeLabel = relationshipTypeLabel;
   protected readonly types = parentChildTypes;
 
@@ -333,7 +242,6 @@ export class FamilyLines {
       RelationshipDialog,
       {
         relationshipId: relationship.relationshipId,
-        kind: relationship.kind,
         relationshipType: relationship.relationshipType,
         status: relationship.status,
         notes: relationship.notes === '' ? null : relationship.notes,
@@ -358,15 +266,15 @@ export class FamilyLines {
     return Number(value ?? -1);
   }
 
-  /** The relationships of this kind the person already has with another, from the person's read. */
-  private storedBetween(ownKey: number, otherKey: number, kind: string, role: string): string | null {
+  /** The relationship the person already has with another, by the person's role, from the person's read. */
+  private storedBetween(ownKey: number, otherKey: number, role: string): string | null {
     const own = linkedPersonId(this.names(), ownKey);
     const other = linkedPersonId(this.names(), otherKey);
     if (own === null || other === null) {
       return null;
     }
     const person = this.persons.read(own)();
-    const found = person?.relationships.find((r) => r.kind === kind && r.role === role && r.otherPerson.personId === other);
+    const found = person?.relationships.find((r) => r.role === role && r.otherPerson.personId === other);
     return found ? found.relationshipType : null;
   }
 
@@ -377,52 +285,25 @@ export class FamilyLines {
     if (child === -1 || parents.length === 0) {
       return null;
     }
-    const stored = parents.map((parent) => this.storedBetween(child, parent, 'parent_child', 'child'));
+    const stored = parents.map((parent) => this.storedBetween(child, parent, 'child'));
     return stored.every((type) => type !== null) ? stored[0] : null;
-  }
-
-  /** The stored type when the two people are already a couple, else null. */
-  protected storedCoupleType(line: CoupleLine): string | null {
-    const [first, second] = couplePeople(line, this.names());
-    if (first === -1 || second === -1 || first === second) {
-      return null;
-    }
-    return this.storedBetween(first, second, 'couple', 'spouse');
   }
 
   protected addFamily(): void {
     this.familiesChanged.emit([...this.families(), emptyFamily(nextKey(this.families()))]);
   }
 
-  protected addCouple(): void {
-    this.couplesChanged.emit([...this.couples(), emptyCouple(nextKey(this.couples()))]);
-  }
-
   protected removeFamily(line: FamilyLine): void {
     this.familiesChanged.emit(this.families().filter((l) => l.key !== line.key));
-  }
-
-  protected removeCouple(line: CoupleLine): void {
-    this.couplesChanged.emit(this.couples().filter((l) => l.key !== line.key));
   }
 
   protected setFamily(line: FamilyLine, patch: Partial<FamilyLine>): void {
     this.familiesChanged.emit(this.families().map((l) => (l.key === line.key ? { ...l, ...patch } : l)));
   }
 
-  protected setCouple(line: CoupleLine, patch: Partial<CoupleLine>): void {
-    this.couplesChanged.emit(this.couples().map((l) => (l.key === line.key ? { ...l, ...patch } : l)));
-  }
-
   protected setParent(line: FamilyLine, slot: number, value: string | null | undefined): void {
     const parents: [number, number] = [line.parents[0], line.parents[1]];
     parents[slot] = this.pick(value);
     this.setFamily(line, { parents });
-  }
-
-  protected setSpouse(line: CoupleLine, slot: number, value: string | null | undefined): void {
-    const people: [number, number] = [line.people[0], line.people[1]];
-    people[slot] = this.pick(value);
-    this.setCouple(line, { people });
   }
 }

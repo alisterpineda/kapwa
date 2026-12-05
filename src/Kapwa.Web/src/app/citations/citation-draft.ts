@@ -1,5 +1,5 @@
 import { readPreference, removePreference, writePreference } from '../core/preferences';
-import { CitationForm, emptyCouple, emptyFact, emptyFamily, emptyForm, emptyMatch, emptyName, emptyStoredRelationship } from './citation-form';
+import { CitationForm, emptyFact, emptyFamily, emptyForm, emptyMatch, emptyName, emptyStoredRelationship } from './citation-form';
 
 /** What was typed on the screen and left unsaved, with when it was kept. */
 export interface CitationDraft {
@@ -48,6 +48,7 @@ export function readDraft(key: string): CitationDraft | null {
     const draft = JSON.parse(text) as Partial<CitationDraft> | null;
     withHolding(draft?.form);
     withRelationshipNotes(draft?.form);
+    withoutCouples(draft?.form);
     if (draft && typeof draft.savedAt === 'number' && hasFormShape(draft.form)) {
       return { form: draft.form, savedAt: draft.savedAt };
     }
@@ -86,6 +87,18 @@ function withRelationshipNotes(form: unknown): void {
   }
 }
 
+/** A draft kept when the form had couple lines loses them, and the couple relationships among its stored ones. */
+function withoutCouples(form: unknown): void {
+  if (typeof form !== 'object' || form === null) {
+    return;
+  }
+  const kept = form as Record<string, unknown>;
+  delete kept['couples'];
+  if (Array.isArray(kept['storedRelationships'])) {
+    kept['storedRelationships'] = kept['storedRelationships'].filter((item) => !(typeof item === 'object' && item !== null && (item as Record<string, unknown>)['kind'] === 'couple'));
+  }
+}
+
 /**
  * Whether what was kept has every part of the form as the form has it now, and every row and line of those parts has
  * every field, so a draft from an older screen is not opened.
@@ -107,7 +120,6 @@ function hasFormShape(kept: unknown): kept is CitationForm {
     everyItem('names', emptyName(0), { match: emptyMatch() }) &&
     everyItem('facts', emptyFact(0, 'birth')) &&
     everyItem('families', emptyFamily(0)) &&
-    everyItem('couples', emptyCouple(0)) &&
     everyItem('storedRelationships', emptyStoredRelationship())
   );
 }

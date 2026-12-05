@@ -41,7 +41,7 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
         kind: 'event',
         untrusted: { value: null, dateAsWritten: '3 Mar 1917', placeAsWritten: 'Manila', notes: null },
         participants: [
-          { personId: 'p1', role: 'child', untrusted: { roleAsWritten: 'bautizado', nameAsWritten: 'Juan Cruz' } },
+          { personId: 'p1', role: 'child', sex: 'male', untrusted: { roleAsWritten: 'bautizado', nameAsWritten: 'Juan Cruz' } },
         ],
         order: 0,
         unsourced: false,
@@ -64,11 +64,11 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
     relationships: [
       {
         id: 'r1',
-        kind: 'parent_child',
         relationshipType: 'birth',
         status: 'proven',
         role: 'parent',
         otherPerson: { personId: 'p2', sex: 'male', untrusted: { nameAsWritten: 'Luis Cruz' } },
+        coParents: [],
         untrusted: { notes: null },
         order: 0,
         unsourced: false,
@@ -123,8 +123,13 @@ function dated(normalized: string, sortDate: string): PersonView['facts'][number
   return { normalized, sortDate, qualifier: 'exact', calendar: 'gregorian' };
 }
 
-function participant(personId: string, role: string, name: string): PersonView['facts'][number]['participants'][number] {
-  return { personId, role, untrusted: { roleAsWritten: null, nameAsWritten: name } };
+function participant(
+  personId: string,
+  role: string,
+  name: string,
+  sex: string | null = null,
+): PersonView['facts'][number]['participants'][number] {
+  return { personId, role, sex, untrusted: { roleAsWritten: null, nameAsWritten: name } };
 }
 
 function relationship(
@@ -135,11 +140,11 @@ function relationship(
 ): PersonView['relationships'][number] {
   return {
     id,
-    kind: role === 'spouse' ? 'couple' : 'parent_child',
-    relationshipType: role === 'spouse' ? 'marriage' : 'birth',
+    relationshipType: 'birth',
     status: 'proven',
     role,
     otherPerson: { personId: other.id, sex: other.sex, untrusted: { nameAsWritten: other.name } },
+    coParents: [],
     untrusted: { notes: null },
     order: 0,
     unsourced: false,
@@ -241,7 +246,7 @@ describe('PersonPage', () => {
           fact('f8', 'marital_status', 'state', { value: 'single', dateAsWritten: '1914' }),
           fact('f9', 'baptism', 'event'),
         ],
-        relationships: [relationship('r9', 'child', { id: 'p2', name: 'Luis Cruz', sex: 'male' }, { kind: 'parent_child' })],
+        relationships: [relationship('r9', 'child', { id: 'p2', name: 'Luis Cruz', sex: 'male' })],
         externalIds: [{ system: 'familysearch', untrusted: { value: 'ABCD-123' } }],
       }),
     );
@@ -343,10 +348,10 @@ describe('PersonPage', () => {
   it('says who is the father, the mother, the wife and the child', async () => {
     const el = await open(
       person({
+        facts: [fact('f8', 'marriage', 'event', { participants: [participant('p1', 'spouse', 'Juan Cruz', 'male'), participant('p4', 'spouse', 'Aleja Ramasola', 'female')] })],
         relationships: [
           relationship('r1', 'child', { id: 'p2', name: 'Agustin Alagon', sex: 'male' }),
           relationship('r2', 'child', { id: 'p3', name: 'Tomasa Molina', sex: 'female' }, { relationshipType: 'adopted', status: 'challenged' }),
-          relationship('r3', 'spouse', { id: 'p4', name: 'Aleja Ramasola', sex: 'female' }),
           relationship('r4', 'parent', { id: 'p5', name: 'Eleuterio Alagon', sex: 'unknown' }),
         ],
       }),
@@ -368,6 +373,60 @@ describe('PersonPage', () => {
     expect(page).not.toContain('child:');
     expect(page).not.toContain('parent:');
     expect(page).not.toContain('parent_child');
+  });
+
+  it('lists each spouse once from the marriage facts and by their sex', async () => {
+    const marriage = (id: string, others: PersonView['facts'][number]['participants']) =>
+      fact(id, 'marriage', 'event', { participants: [participant('p1', 'spouse', 'Juan Cruz', 'male'), ...others] });
+    const el = await open(
+      person({
+        facts: [
+          marriage('m1', [participant('p7', 'spouse', 'Aleja Ramasola', 'female')]),
+          marriage('m2', [participant('p8', 'spouse', 'Pat Cruz', null)]),
+          marriage('m3', [participant('p7', 'spouse', 'Aleja Ramasola', 'female')]),
+        ],
+        relationships: [],
+      }),
+    );
+    const spouses = Array.from(el.querySelectorAll('section.family section')).find((g) => g.querySelector('h3')?.textContent?.trim() === 'Spouses')!;
+    const lines = Array.from(spouses.querySelectorAll('div')).map((d) => (d.textContent ?? '').replace(/\s+/g, ' ').trim());
+    expect(lines).toEqual(['Wife: Aleja Ramasola', 'Spouse: Pat Cruz']);
+    expect(hrefs(spouses)).toEqual(['/persons/p7', '/persons/p8']);
+    expect(el.querySelector('section.family')!.textContent).not.toContain('none yet');
+
+  });
+
+  it('shows no Spouses group and says none yet when the person has no marriage fact and no relationship', async () => {
+    const none = await open(person({ facts: [], relationships: [] }));
+    expect(Array.from(none.querySelectorAll('section.family h3'))).toEqual([]);
+    expect(none.querySelector('section.family')!.textContent).toContain('none yet');
+  });
+
+  it('groups children under their other parents', async () => {
+    const aleja = { personId: 'p4', sex: 'female', untrusted: { nameAsWritten: 'Aleja Ramasola' } };
+    const maria = { personId: 'p5', sex: 'female', untrusted: { nameAsWritten: 'Maria Lopez' } };
+    const child = (id: string, name: string, coParents: PersonView['relationships'][number]['coParents']) =>
+      relationship(id, 'parent', { id: `c-${id}`, name, sex: 'male' }, { coParents });
+    const text = (e: Element) => (e.textContent ?? '').replace(/\s+/g, ' ').trim();
+    const el = await open(
+      person({
+        relationships: [child('r1', 'Ana', [aleja]), child('r2', 'Ben', [aleja]), child('r3', 'Cho', []), child('r4', 'Dan', [maria])],
+      }),
+    );
+    const children = el.querySelector('section.family section')!;
+    const parts = Array.from(children.querySelectorAll('p.with, article')).map((e) => text(e).split(':')[0].trim());
+    expect(parts).toEqual(['With Aleja Ramasola', 'Son', 'Son', 'With Maria Lopez', 'Son', 'Other parent not recorded', 'Son']);
+    expect(Array.from(children.querySelectorAll('p.with, article')).map((e) => (e.tagName === 'ARTICLE' ? e.id : text(e)))).toEqual([
+      'With Aleja Ramasola', 'relationship-r1', 'relationship-r2', 'With Maria Lopez', 'relationship-r4', 'Other parent not recorded', 'relationship-r3',
+    ]);
+  });
+
+  it('gives children who have no other parent no heading', async () => {
+    const child = (id: string, name: string) => relationship(id, 'parent', { id: `c-${id}`, name, sex: 'male' });
+    const plain = await open(person({ relationships: [child('r1', 'Ana'), child('r2', 'Ben')] }));
+    expect(plain.querySelectorAll('section.family article').length).toBe(2);
+    expect(plain.querySelector('section.family')!.textContent).not.toContain('With');
+    expect(plain.querySelector('section.family')!.textContent).not.toContain('Other parent not recorded');
   });
 
   it('leaves out a group that has no rows', async () => {
@@ -417,7 +476,7 @@ describe('PersonPage', () => {
   it('keeps a space between who a marriage was with and the role the record writes', async () => {
     const marriage = fact('f8', 'marriage', 'event', {
       participants: [
-        { personId: 'p1', role: 'spouse', untrusted: { roleAsWritten: 'contrayente', nameAsWritten: 'Juan Cruz' } },
+        { personId: 'p1', role: 'spouse', sex: 'male', untrusted: { roleAsWritten: 'contrayente', nameAsWritten: 'Juan Cruz' } },
         participant('p7', 'spouse', 'Aleja Ramasola'),
       ],
     });

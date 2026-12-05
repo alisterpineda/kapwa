@@ -12,6 +12,7 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
     private const string RelativeRef = "relative";
     private const string RelativeNameRef = "relativeName";
     private const string RelationshipRef = "relationship";
+    private const string FactRef = "fact";
 
     public async Task UpdateAsync(Actor actor, Guid personId, string sex, string livingStatus, CancellationToken ct)
     {
@@ -136,54 +137,87 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
             throw new BatchRejectedException("record_not_found", "The person does not exist.");
         }
 
+        if (relative.PersonId is { } existingId && !await db.Persons.AnyAsync(p => p.Id == existingId, ct))
+        {
+            throw new BatchRejectedException("record_not_found", "The relative does not exist.");
+        }
+
+        return relative.Relation == Vocabulary.Spouse
+            ? await AddSpouseAsync(actor, personId, relative, ct)
+            : await AddParentOrChildAsync(actor, personId, relative, ct);
+    }
+
+    // A spouse is added as an undated marriage fact that cites nothing, with the two people as its spouses.
+    private async Task<AddedRelative> AddSpouseAsync(Actor actor, Guid personId, NewRelative relative, CancellationToken ct)
+    {
+        if (relative.RelationshipType is not null || relative.Status is not null)
+        {
+            throw new BatchRejectedException("invalid_value", "A marriage has no relationship type or status.");
+        }
+
         if (relative.PersonId is { } existingId)
         {
-            if (!await db.Persons.AnyAsync(p => p.Id == existingId, ct))
+            if (existingId == personId)
             {
-                throw new BatchRejectedException("record_not_found", "The relative does not exist.");
+                throw new BatchRejectedException("invalid_participants", "A marriage needs two different people.");
             }
 
-            bool exists = relative.Relation switch
+            if (await db.Facts.AnyAsync(f => f.Type == Vocabulary.Marriage
+                && db.FactParticipants.Any(p => p.FactId == f.Id && p.PersonId == personId)
+                && db.FactParticipants.Any(p => p.FactId == f.Id && p.PersonId == existingId), ct))
             {
-                Vocabulary.Parent => await db.Relationships.AnyAsync(r => r.Kind == Vocabulary.ParentChild && r.FromPersonId == existingId && r.ToPersonId == personId, ct),
-                Vocabulary.Child => await db.Relationships.AnyAsync(r => r.Kind == Vocabulary.ParentChild && r.FromPersonId == personId && r.ToPersonId == existingId, ct),
-                _ => await db.Relationships.AnyAsync(r => r.Kind == Vocabulary.Couple
-                    && ((r.FromPersonId == personId && r.ToPersonId == existingId) || (r.FromPersonId == existingId && r.ToPersonId == personId)), ct),
-            };
-            if (exists)
-            {
-                throw new BatchRejectedException("relationship_exists", "That person already has this relationship with them.");
+                throw AlreadyRelated();
             }
         }
 
-        List<BatchOperation> operations = [];
-        RecordRef other;
-        if (relative.Person is { } person)
-        {
-            operations.AddRange(conclusions.PersonOperations(person, RelativeRef, RelativeNameRef));
-            other = new RecordRef(null, RelativeRef);
-        }
-        else
-        {
-            other = new RecordRef(relative.PersonId, null);
-        }
-
+        (List<BatchOperation> operations, RecordRef other) = RelativeOperations(relative);
         RecordRef page = new(personId, null);
-        string kind = relative.Relation == Vocabulary.Spouse ? Vocabulary.Couple : Vocabulary.ParentChild;
-        (RecordRef from, RecordRef to) = relative.Relation == Vocabulary.Parent ? (other, page) : (page, other);
-        operations.Add(new CreateRelationshipOperation(
-            RelationshipRef,
-            kind,
-            from,
-            to,
-            relative.RelationshipType ?? Vocabulary.DefaultRelationshipType(kind),
-            relative.Status ?? Vocabulary.DefaultRelationshipStatus(kind)));
+        int order = await EvidenceService.NextOrderAsync(db, page, Vocabulary.Marriage, [], ct);
+        operations.AddRange(ConclusionService.FactOperations(
+            new CreateFactOperation(FactRef, Vocabulary.Marriage, null, null, null, Order: order),
+            [(page, Vocabulary.Spouse, null), (other, Vocabulary.Spouse, null)]));
 
         BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
-        return new AddedRelative(
-            batch.Results.First(r => r.Ref == RelationshipRef).RecordId,
-            relative.PersonId ?? batch.Results.First(r => r.Ref == RelativeRef).RecordId);
+        return new AddedRelative(null, batch.Results.First(r => r.Ref == FactRef).RecordId, RelativeId(relative, batch));
     }
+
+    private async Task<AddedRelative> AddParentOrChildAsync(Actor actor, Guid personId, NewRelative relative, CancellationToken ct)
+    {
+        bool isParent = relative.Relation == Vocabulary.Parent;
+        if (relative.PersonId is { } existingId)
+        {
+            (Guid fromId, Guid toId) = isParent ? (existingId, personId) : (personId, existingId);
+            if (await db.Relationships.AnyAsync(r => r.FromPersonId == fromId && r.ToPersonId == toId, ct))
+            {
+                throw AlreadyRelated();
+            }
+        }
+
+        (List<BatchOperation> operations, RecordRef other) = RelativeOperations(relative);
+        RecordRef page = new(personId, null);
+        (RecordRef from, RecordRef to) = isParent ? (other, page) : (page, other);
+        operations.Add(new CreateRelationshipOperation(
+            RelationshipRef,
+            from,
+            to,
+            relative.RelationshipType ?? Vocabulary.DefaultRelationshipType,
+            relative.Status ?? Vocabulary.DefaultRelationshipStatus));
+
+        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+        return new AddedRelative(batch.Results.First(r => r.Ref == RelationshipRef).RecordId, null, RelativeId(relative, batch));
+    }
+
+    // The operations that create the relative when they are new, and the reference the rest of the batch names them by.
+    private (List<BatchOperation> Operations, RecordRef Other) RelativeOperations(NewRelative relative) =>
+        relative.Person is { } person
+            ? ([.. conclusions.PersonOperations(person, RelativeRef, RelativeNameRef)], new RecordRef(null, RelativeRef))
+            : ([], new RecordRef(relative.PersonId, null));
+
+    private static Guid RelativeId(NewRelative relative, BatchResult batch) =>
+        relative.PersonId ?? batch.Results.First(r => r.Ref == RelativeRef).RecordId;
+
+    private static BatchRejectedException AlreadyRelated() =>
+        new("relationship_exists", "That person already has this relationship with them.");
 
     public async Task OrderNamesAsync(Actor actor, Guid personId, IReadOnlyList<Guid> nameIds, CancellationToken ct)
     {
@@ -223,4 +257,4 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
     private static BatchRequest Batch(BatchOperation operation) => new([operation], null);
 }
 
-public sealed record AddedRelative(Guid RelationshipId, Guid PersonId);
+public sealed record AddedRelative(Guid? RelationshipId, Guid? FactId, Guid PersonId);

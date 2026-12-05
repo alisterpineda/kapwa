@@ -432,7 +432,7 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
                 continue;
             }
 
-            BatchExecutor.CheckMember(relationship.Kind ?? string.Empty, Vocabulary.RelationshipKinds, "invalid_value", "The relationship kind");
+            EvidenceService.CheckRelationshipKind(relationship.Kind);
             if (PersonOf(relationship.From, namePeople) == PersonOf(relationship.To, namePeople))
             {
                 throw new BatchRejectedException("invalid_participants", "A relationship joins two different people.");
@@ -535,7 +535,7 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
     private async Task AddRelationshipOperationsAsync(
         IReadOnlyList<CitationSaveRelationship> relationships, RecordRef citation, Dictionary<string, RecordRef?> namePeople, int firstPosition, HashSet<Guid> removedRelationships, List<BatchOperation> operations, CancellationToken ct)
     {
-        List<(string Kind, RecordRef From, RecordRef To, RecordRef Target)> made = [];
+        List<(RecordRef From, RecordRef To, RecordRef Target)> made = [];
         int position = firstPosition;
         for (int index = 0; index < relationships.Count; index++)
         {
@@ -545,14 +545,13 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
                 continue;
             }
 
-            string kind = item.Kind!;
             RecordRef from = PersonOf(item.From, namePeople);
             RecordRef to = PersonOf(item.To, namePeople);
             RecordRef? target = made
-                .Where(r => r.Kind == kind && EvidenceService.SamePair(kind, r.From, r.To, from, to))
+                .Where(r => EvidenceService.SamePair(r.From, r.To, from, to))
                 .Select(r => (RecordRef?)r.Target)
                 .FirstOrDefault();
-            target ??= await EvidenceService.ExistingRelationshipAsync(db, kind, from, to, ct);
+            target ??= await EvidenceService.ExistingRelationshipAsync(db, from, to, ct);
             if (target is { Id: { } existingId } && removedRelationships.Contains(existingId))
             {
                 // The request takes this relationship out of the tree, so a new line makes its own.
@@ -564,10 +563,10 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
             {
                 target = new RecordRef(null, $"relationship:{index}");
                 operations.Add(new CreateRelationshipOperation(
-                    target.Value.Ref, kind, from, to,
-                    item.RelationshipType ?? Vocabulary.DefaultRelationshipType(kind),
-                    Vocabulary.DefaultRelationshipStatus(kind)));
-                made.Add((kind, from, to, target.Value));
+                    target.Value.Ref, from, to,
+                    item.RelationshipType ?? Vocabulary.DefaultRelationshipType,
+                    Vocabulary.DefaultRelationshipStatus));
+                made.Add((from, to, target.Value));
             }
 
             operations.Add(new CreateCitationLinkOperation(null, citation, position++, null, target, item.Quote, null, created));

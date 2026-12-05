@@ -20,7 +20,6 @@ import { WebLink } from '../core/web-link';
 import { openEditDialog } from '../edit/open-dialog';
 import { holdingInputs } from '../sources/holding-rows';
 import {
-  CoupleLine,
   CitationForm,
   FactLine,
   FamilyLine,
@@ -362,10 +361,6 @@ export class CitationPage {
 
   protected setFamilies(families: FamilyLine[]): void {
     this.form.update((form) => ({ ...form, families }));
-  }
-
-  protected setCouples(couples: CoupleLine[]): void {
-    this.form.update((form) => ({ ...form, couples }));
   }
 
   protected setLocator(key: keyof LocatorForm, event: Event): void {

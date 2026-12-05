@@ -679,10 +679,6 @@ describe('CitationPage', () => {
     return root.querySelectorAll<HTMLElement>('[data-family-line]')[index];
   }
 
-  function coupleLine(index: number): HTMLElement {
-    return root.querySelectorAll<HTMLElement>('[data-couple-line]')[index];
-  }
-
   function relatedRead(id: string, relationships: unknown[]) {
     return {
       id,
@@ -719,22 +715,33 @@ describe('CitationPage', () => {
     choose(type, 'step');
     typeLabelled(line, 'Quote', 'hijo legítimo');
 
-    press('Married couple');
-    const spouses = coupleLine(0).querySelectorAll<HTMLSelectElement>('[data-spouse] select');
-    choose(spouses[0], '1');
-    choose(spouses[1], '2');
-    http.expectOne('/api/persons/p1').flush(relatedRead('p1', []));
     harness.detectChanges();
-    expect(coupleLine(0).textContent).toContain('New');
-    expect(root.textContent).toContain('3 names · 0 facts · 3 relationships');
+    expect(root.textContent).toContain('3 names · 0 facts · 2 relationships');
 
     press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.body.relationships).toEqual([
-      { kind: 'parent_child', from: 'n1', to: 'n0', relationshipType: 'step', quote: 'hijo legítimo' },
-      { kind: 'parent_child', from: 'n2', to: 'n0', relationshipType: 'step', quote: 'hijo legítimo' },
-      { kind: 'couple', from: 'n1', to: 'n2' },
+      { from: 'n1', to: 'n0', relationshipType: 'step', quote: 'hijo legítimo' },
+      { from: 'n2', to: 'n0', relationshipType: 'step', quote: 'hijo legítimo' },
     ]);
+    post.flush({ citationId: 'c9', sourceId: 's1' });
+    await opened('c9');
+  });
+
+  it('has no married couple line and saves a family line without a kind', async () => {
+    await chooseFoundSource();
+    typeLocators();
+    await newPerson(0, 'Eleuterio Alagon');
+    await newPerson(1, 'Antonio Alagon');
+
+    expect(Array.from(root.querySelectorAll('button')).map((b) => b.textContent?.trim())).not.toContain('Married couple');
+    press('Parents of …');
+    const line = familyLine(0);
+    choose(line.querySelector<HTMLSelectElement>('[data-child] select')!, '0');
+    choose(line.querySelectorAll<HTMLSelectElement>('[data-parent] select')[0], '1');
+    press('Save citation');
+    const post = http.expectOne('/api/citations');
+    expect(post.request.body.relationships).toEqual([{ from: 'n1', to: 'n0', relationshipType: 'birth' }]);
     post.flush({ citationId: 'c9', sourceId: 's1' });
     await opened('c9');
   });
@@ -781,31 +788,24 @@ describe('CitationPage', () => {
     expect(familyLine(1).textContent).not.toContain('Already in the tree');
   });
 
-  it('a family or couple line that is incomplete blocks saving', async () => {
+  it('a family line that is incomplete blocks saving', async () => {
     await chooseFoundSource();
     typeLocators();
     await newPerson(0, 'Eleuterio Alagon');
     await newPerson(1, 'Maria Lopez');
 
     press('Parents of …');
-    press('Married couple');
     press('Save citation');
     http.expectNone('/api/citations');
     expect(familyLine(0).textContent).toContain('Choose the child and at least one parent.');
-    expect(coupleLine(0).textContent).toContain('Choose both people.');
 
     choose(familyLine(0).querySelector<HTMLSelectElement>('[data-child] select')!, '0');
     choose(familyLine(0).querySelectorAll<HTMLSelectElement>('[data-parent] select')[0], '0');
-    const spouses = coupleLine(0).querySelectorAll<HTMLSelectElement>('[data-spouse] select');
-    choose(spouses[0], '1');
-    choose(spouses[1], '1');
     press('Save citation');
     http.expectNone('/api/citations');
     expect(familyLine(0).textContent).toContain('A person cannot be on one line twice.');
-    expect(coupleLine(0).textContent).toContain('A person cannot be on one line twice.');
 
     choose(familyLine(0).querySelectorAll<HTMLSelectElement>('[data-parent] select')[0], '1');
-    choose(coupleLine(0).querySelectorAll<HTMLSelectElement>('[data-spouse] select')[1], '0');
     press('Save citation');
     http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
     await opened('c9');
@@ -1684,7 +1684,7 @@ describe('CitationPage draft', () => {
     const old = [
       { ...emptyForm(), names: [{ key: 0, id: null, nameAsWritten: 'Old' }] },
       { ...emptyForm(), locator },
-      { ...emptyForm(), storedRelationships: [{ citationLinkId: 'l1', relationshipId: 'r1', kind: 'couple', quote: '' }] },
+      { ...emptyForm(), storedRelationships: [{ citationLinkId: 'l1', relationshipId: 'r1', quote: '' }] },
     ];
     for (const form of old) {
       await go('/');
@@ -1702,6 +1702,26 @@ describe('CitationPage draft', () => {
     expect(noticeShown()).toBe(true);
     press('Restore');
     expect(root.querySelector<HTMLInputElement>('#name-0')!.value).toBe('Kept');
+  });
+
+  it('offers a draft kept with couple lines and drops them', async () => {
+    await go('/');
+    http.match(() => true);
+    const couple = { citationLinkId: 'l1', relationshipId: 'r1', kind: 'couple', from: { personId: 'p1', name: 'A' }, to: { personId: 'p2', name: 'B' }, relationshipType: 'marriage', status: null, notes: '', quote: '', citedByCount: 1, removal: null };
+    const source = { ...emptyForm().source, mode: 'new' as const, title: 'Libro de bautismos', repositoryName: 'Old archive', repositoryChosen: true };
+    const form = { ...emptyForm(), source, names: [{ ...emptyName(0), nameAsWritten: 'Kept' }], couples: [{ key: 0, people: [-1, -1], quote: '' }], storedRelationships: [couple] };
+    window.localStorage.setItem('kapwa.citationDraft.new', JSON.stringify({ savedAt: 1, form }));
+    await go('/citations/new');
+    expect(noticeShown()).toBe(true);
+    press('Restore');
+    expect(root.textContent).not.toContain('Married couple');
+    expect(root.querySelector('[data-family-line]')).toBeNull();
+    type('#citation-film', '1234');
+    type('#citation-image-number', '57');
+    type('#citation-entry-number', '112');
+    press('Save citation');
+    const post = http.expectOne('/api/citations');
+    expect(post.request.body.relationships ?? []).toEqual([]);
   });
 
   it('offers a draft kept under the old key and moves it to the new one', async () => {

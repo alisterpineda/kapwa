@@ -151,7 +151,7 @@ public sealed record CreateFactParticipantOperation(string? Ref, RecordRef Fact,
     internal override IReadOnlyList<RecordRef> References => [Fact, Person];
 }
 
-public sealed record CreateRelationshipOperation(string? Ref, string Kind, RecordRef FromPerson, RecordRef ToPerson, string RelationshipType, string? Status, int Order = 0, string? Notes = null) : BatchOperation(Ref)
+public sealed record CreateRelationshipOperation(string? Ref, RecordRef FromPerson, RecordRef ToPerson, string RelationshipType, string? Status, int Order = 0, string? Notes = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [FromPerson, ToPerson];
 }

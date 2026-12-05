@@ -70,8 +70,7 @@ public partial class BatchExecutor
                 CheckText(participant.RoleAsWritten, TextLimits.Short);
                 break;
             case CreateRelationshipOperation relationship:
-                CheckMember(relationship.Kind, Vocabulary.RelationshipKinds, "invalid_value", "The relationship kind");
-                CheckRelationshipValues(relationship.Kind, relationship.RelationshipType, relationship.Status);
+                CheckRelationshipValues(relationship.RelationshipType, relationship.Status);
                 CheckNotNegative(relationship.Order, "The order");
                 CheckText(relationship.Notes, TextLimits.Notes);
                 break;
@@ -81,30 +80,16 @@ public partial class BatchExecutor
         }
     }
 
-    // A relationship's type and status as its kind allows them.
-    private static void CheckRelationshipValues(string kind, string relationshipType, string? status)
+    // A relationship's type and status; a status is required.
+    private static void CheckRelationshipValues(string relationshipType, string? status)
     {
-        CheckMember(
-            relationshipType,
-            Vocabulary.RelationshipTypesOf(kind),
-            "invalid_value",
-            kind == Vocabulary.Couple ? "The couple type" : "The relationship type");
-        if (kind == Vocabulary.Couple)
+        CheckMember(relationshipType, Vocabulary.RelationshipTypes, "invalid_value", "The relationship type");
+        if (status is null)
         {
-            if (status is not null)
-            {
-                throw new BatchRejectedException("invalid_value", "A couple relationship has no status.");
-            }
+            throw new BatchRejectedException("invalid_value", "A relationship needs a status.");
         }
-        else
-        {
-            if (status is null)
-            {
-                throw new BatchRejectedException("invalid_value", "A parent_child relationship needs a status.");
-            }
 
-            CheckMember(status, Vocabulary.RelationshipStatuses, "invalid_value", "The relationship status");
-        }
+        CheckMember(status, Vocabulary.RelationshipStatuses, "invalid_value", "The relationship status");
     }
 
     private static object FactValues(Fact fact) =>
@@ -159,7 +144,7 @@ public partial class BatchExecutor
         new { personId = name.PersonId, nameAsWritten = name.NameAsWritten, order = name.Order, sortKey = name.SortKey };
 
     private static object RelationshipValues(Relationship relationship) =>
-        new { kind = relationship.Kind, fromPersonId = relationship.FromPersonId, toPersonId = relationship.ToPersonId, relationshipType = relationship.RelationshipType, status = relationship.Status, order = relationship.Order, notes = relationship.Notes };
+        new { fromPersonId = relationship.FromPersonId, toPersonId = relationship.ToPersonId, relationshipType = relationship.RelationshipType, status = relationship.Status, order = relationship.Order, notes = relationship.Notes };
 
     private async Task<Applied> ApplyConclusionAsync(BatchOperation operation, BatchState state, CancellationToken ct)
     {
@@ -297,7 +282,6 @@ public partial class BatchExecutor
                     Relationship relationship = new()
                     {
                         CreatedAt = now,
-                        Kind = create.Kind,
                         FromPersonId = fromPersonId,
                         ToPersonId = toPersonId,
                         RelationshipType = create.RelationshipType,
@@ -312,7 +296,7 @@ public partial class BatchExecutor
             case UpdateRelationshipOperation update:
                 {
                     Relationship relationship = await LoadAsync<Relationship>(update.Relationship, state, ct);
-                    CheckRelationshipValues(relationship.Kind, update.RelationshipType, update.Status);
+                    CheckRelationshipValues(update.RelationshipType, update.Status);
                     object before = RelationshipValues(relationship);
                     relationship.RelationshipType = update.RelationshipType;
                     relationship.Status = update.Status;

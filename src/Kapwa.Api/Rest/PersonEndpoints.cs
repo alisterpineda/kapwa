@@ -54,7 +54,7 @@ public static class PersonEndpoints
         RestResults.WriteAsync(async () =>
         {
             AddedRelative added = await edits.AddRelativeAsync(ActorClaims.ToWebActor(user), personId, relative, ct);
-            return Results.Ok(new { relationshipId = added.RelationshipId, personId = added.PersonId });
+            return Results.Ok(new { relationshipId = added.RelationshipId, factId = added.FactId, personId = added.PersonId });
         });
 
     private static Task<IResult> AddNameAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, NewPersonName name, CancellationToken ct) =>

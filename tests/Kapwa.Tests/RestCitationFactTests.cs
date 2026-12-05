@@ -158,4 +158,33 @@ public class RestCitationFactTests(PostgresFixture postgres)
 
         Assert.Equal([0, 1], FactsOfType(await PersonAsync(father), "residence").Select(f => f.GetProperty("order").GetInt32()).Order());
     }
+
+    [Fact]
+    public async Task A_relationship_added_to_a_citation_with_the_kind_couple_is_refused()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, object? body) => WebTestClient.SendJsonAsync(web, method, url, body, ct);
+        Guid citationId = (await (await SendAsync(HttpMethod.Post, "/api/citations", new
+        {
+            source = new { title = "Loon. Baptisms 1917" },
+            citation = new { entryNumber = "3", film = "007", imageNumber = "12" },
+        })).Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("citationId").GetGuid();
+        Guid parent = await McpTestClient.CreatePersonAsync(client, "Antonio Pantillana", ct);
+        Guid child = await McpTestClient.CreatePersonAsync(client, "Vicente Pantillana", ct);
+
+        HttpResponseMessage refused = await SendAsync(HttpMethod.Post, $"/api/citations/{citationId}/relationships", new { kind = "couple", fromPersonId = parent, toPersonId = child });
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("invalid_value", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        Assert.Empty((await WebTestClient.GetOkAsync(web, $"/api/persons/{parent}", ct)).GetProperty("relationships").EnumerateArray());
+
+        HttpResponseMessage accepted = await SendAsync(HttpMethod.Post, $"/api/citations/{citationId}/relationships", new { fromPersonId = parent, toPersonId = child });
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+        Assert.Single((await WebTestClient.GetOkAsync(web, $"/api/persons/{parent}", ct)).GetProperty("relationships").EnumerateArray());
+    }
 }

@@ -332,7 +332,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         ["NewCitationFactParticipant.Name"] = "other people are not the stored fact, so the load is refused and writes nothing",
         ["NewCitationFactParticipant.Role"] = "set when the participant is created; a re-load ignores a change to it",
         ["NewCitationFactParticipant.RoleAsWritten"] = "set when the participant is created; a re-load ignores a change to it",
-        ["NewCitationRelationship.Kind"] = "a different kind is not the stored relationship, so the load is refused and writes nothing",
+        ["NewCitationRelationship.Kind"] = "only parent_child is accepted; any other kind is refused with invalid_value and writes nothing",
         ["NewCitationRelationship.From"] = "other people are not the stored relationship, so the load is refused and writes nothing",
         ["NewCitationRelationship.To"] = "other people are not the stored relationship, so the load is refused and writes nothing",
         ["NewCitationRelationship.Order"] = "set when the relationship is created; a re-load ignores a change to it",

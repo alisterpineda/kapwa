@@ -48,13 +48,21 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
             .ToListAsync(ct);
         Guid[] participantIds = participants.Select(p => p.PersonId).Distinct().ToArray();
         Dictionary<Guid, string?> firstNames = await ReadQueries.FirstNamesAsync(db, participantIds, ct);
+        Dictionary<Guid, string> participantSexes = await ReadQueries.SexesAsync(db, participantIds, ct);
 
         List<Relationship> relationships = await db.Relationships.AsNoTracking()
             .Where(r => r.FromPersonId == personId || r.ToPersonId == personId)
             .OrderBy(r => r.Order)
             .ThenBy(r => r.Id)
             .ToListAsync(ct);
-        Guid[] otherIds = relationships.Select(r => r.FromPersonId == personId ? r.ToPersonId : r.FromPersonId).Distinct().ToArray();
+        Guid[] childIds = relationships.Where(r => r.FromPersonId == personId).Select(r => r.ToPersonId).Distinct().ToArray();
+        List<Relationship> siblingParents = await ReadQueries.ParentRelationships(db, childIds)
+            .Where(r => r.FromPersonId != personId)
+            .ToListAsync(ct);
+        Guid[] otherIds = relationships.Select(r => r.FromPersonId == personId ? r.ToPersonId : r.FromPersonId)
+            .Concat(siblingParents.Select(r => r.FromPersonId))
+            .Distinct()
+            .ToArray();
         Dictionary<Guid, string?> otherNames = await ReadQueries.FirstNamesAsync(db, otherIds, ct);
         Dictionary<Guid, string> otherSexes = await ReadQueries.SexesAsync(db, otherIds, ct);
 
@@ -87,11 +95,13 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
         List<FactView> factViews = facts
             .Select(f =>
             {
-                CitedFactView said = ReadQueries.ViewFact(f, participants, firstNames, places);
+                CitedFactView said = ReadQueries.ViewFact(f, participants, firstNames, participantSexes, places);
                 return new FactView(
                     f.Id, f.Type, Vocabulary.FactKindOf(f.Type), said.Untrusted, said.Participants, said.Date, said.Place, f.Order, IsUnsourced(f.Id), CitationsOf(f.Id));
             })
             .ToList();
+
+        RelatedPersonView RelatedPerson(Guid id) => new(id, otherSexes.GetValueOrDefault(id), new UntrustedName(otherNames.GetValueOrDefault(id)));
 
         List<RelationshipView> relationshipViews = relationships
             .Select(r =>
@@ -100,11 +110,13 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
                 Guid otherId = isParent ? r.ToPersonId : r.FromPersonId;
                 return new RelationshipView(
                     r.Id,
-                    r.Kind,
                     r.RelationshipType,
                     r.Status,
-                    r.Kind == Vocabulary.Couple ? Vocabulary.Spouse : isParent ? Vocabulary.Parent : Vocabulary.Child,
-                    new RelatedPersonView(otherId, otherSexes.GetValueOrDefault(otherId), new UntrustedName(otherNames.GetValueOrDefault(otherId))),
+                    isParent ? Vocabulary.Parent : Vocabulary.Child,
+                    RelatedPerson(otherId),
+                    isParent
+                        ? siblingParents.Where(s => s.ToPersonId == r.ToPersonId).Select(s => s.FromPersonId).Distinct().Select(RelatedPerson).ToList()
+                        : [],
                     r.Order,
                     IsUnsourced(r.Id),
                     CitationsOf(r.Id),

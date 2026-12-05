@@ -10,7 +10,6 @@ public class ConclusionService(BatchExecutor executor)
     private const string FactKind = "fact";
     private const string RelationshipKind = "relationship";
     private const string PlaceKind = "place";
-    private const string CoupleKind = "couple";
     internal const string MainRef = "conclusion";
     internal const string NameRef = "name";
 
@@ -18,20 +17,19 @@ public class ConclusionService(BatchExecutor executor)
     {
         BatchExecutor.RequireWrite(actor);
 
-        object?[] objects = [conclusion.Person, conclusion.Fact, conclusion.Relationship, conclusion.Place, conclusion.Couple];
+        object?[] objects = [conclusion.Person, conclusion.Fact, conclusion.Relationship, conclusion.Place];
         object? matching = conclusion.Kind switch
         {
             PersonKind => conclusion.Person,
             FactKind => conclusion.Fact,
             RelationshipKind => conclusion.Relationship,
             PlaceKind => conclusion.Place,
-            CoupleKind => conclusion.Couple,
             _ => null,
         };
         bool shaped = matching is not null && objects.Count(o => o is not null) == 1;
         if (!shaped)
         {
-            throw new BatchRejectedException("invalid_conclusion", "The kind must be person, fact, relationship, couple or place, with exactly the matching object set and the others left out.");
+            throw new BatchRejectedException("invalid_conclusion", "The kind must be person, fact, relationship or place, with exactly the matching object set and the others left out.");
         }
 
         List<BatchOperation> operations = [];
@@ -49,26 +47,14 @@ public class ConclusionService(BatchExecutor executor)
                 NewPlace place = conclusion.Place!;
                 operations.Add(new CreatePlaceOperation(MainRef, place.Name, place.ParentPlaceId is { } parentId ? new RecordRef(parentId, null) : null));
                 break;
-            case CoupleKind:
-                NewCouple couple = conclusion.Couple!;
-                operations.Add(new CreateRelationshipOperation(
-                    MainRef,
-                    Vocabulary.Couple,
-                    new RecordRef(couple.FirstPersonId, null),
-                    new RecordRef(couple.SecondPersonId, null),
-                    couple.RelationshipType ?? Vocabulary.DefaultRelationshipType(Vocabulary.Couple),
-                    Vocabulary.DefaultRelationshipStatus(Vocabulary.Couple),
-                    couple.Order ?? 0));
-                break;
             default:
                 NewRelationship relationship = conclusion.Relationship!;
                 operations.Add(new CreateRelationshipOperation(
                     MainRef,
-                    Vocabulary.ParentChild,
                     new RecordRef(relationship.ParentPersonId, null),
                     new RecordRef(relationship.ChildPersonId, null),
-                    relationship.RelationshipType ?? Vocabulary.DefaultRelationshipType(Vocabulary.ParentChild),
-                    relationship.Status ?? Vocabulary.DefaultRelationshipStatus(Vocabulary.ParentChild),
+                    relationship.RelationshipType ?? Vocabulary.DefaultRelationshipType,
+                    relationship.Status ?? Vocabulary.DefaultRelationshipStatus,
                     relationship.Order ?? 0,
                     relationship.Notes));
                 break;
@@ -134,15 +120,22 @@ public class ConclusionService(BatchExecutor executor)
     }
 
     // The operations that create a fact under the given reference at the given order, then its participants.
-    internal static IEnumerable<BatchOperation> FactOperations(NewFact fact, string factRef, int order)
+    internal static IEnumerable<BatchOperation> FactOperations(NewFact fact, string factRef, int order) =>
+        FactOperations(
+            new CreateFactOperation(
+                factRef, fact.Type, fact.Value, fact.DateAsWritten, fact.PlaceAsWritten, fact.Date,
+                fact.PlaceId is { } placeId ? new RecordRef(placeId, null) : null, order, fact.Notes),
+            fact.Participants.Select(p => (new RecordRef(p.PersonId, null), p.Role, p.RoleAsWritten)));
+
+    // The operation that creates a fact, which must carry a reference, then one for each of its participants,
+    // who may be people the same batch creates.
+    internal static IEnumerable<BatchOperation> FactOperations(
+        CreateFactOperation fact, IEnumerable<(RecordRef Person, string Role, string? RoleAsWritten)> participants)
     {
-        yield return new CreateFactOperation(
-            factRef, fact.Type, fact.Value, fact.DateAsWritten, fact.PlaceAsWritten, fact.Date,
-            fact.PlaceId is { } placeId ? new RecordRef(placeId, null) : null, order, fact.Notes);
-        foreach (NewFactParticipant participant in fact.Participants)
+        yield return fact;
+        foreach ((RecordRef person, string role, string? roleAsWritten) in participants)
         {
-            yield return new CreateFactParticipantOperation(
-                null, new RecordRef(null, factRef), new RecordRef(participant.PersonId, null), participant.Role, participant.RoleAsWritten);
+            yield return new CreateFactParticipantOperation(null, new RecordRef(null, fact.Ref), person, role, roleAsWritten);
         }
     }
 }

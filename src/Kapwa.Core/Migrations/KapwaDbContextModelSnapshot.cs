@@ -723,11 +723,6 @@ namespace Kapwa.Core.Migrations
                     b.Property<Guid>("FromPersonId")
                         .HasColumnType("uuid");
 
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
-
                     b.Property<string>("Notes")
                         .HasColumnType("text");
 

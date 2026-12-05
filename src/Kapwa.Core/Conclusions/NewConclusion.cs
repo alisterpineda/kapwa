@@ -1,6 +1,6 @@
 namespace Kapwa.Core.Conclusions;
 
-public sealed record NewConclusion(string Kind, NewPerson? Person = null, NewFact? Fact = null, NewRelationship? Relationship = null, NewPlace? Place = null, NewCouple? Couple = null);
+public sealed record NewConclusion(string Kind, NewPerson? Person = null, NewFact? Fact = null, NewRelationship? Relationship = null, NewPlace? Place = null);
 
 public sealed record NewPerson(string NameAsWritten, string? Sex = null, string? LivingStatus = null, IReadOnlyList<NewNamePart>? NameParts = null);
 
@@ -15,7 +15,5 @@ public sealed record NewFactParticipant(Guid PersonId, string Role, string? Role
 public sealed record NewRelationship(Guid ParentPersonId, Guid ChildPersonId, string? RelationshipType = null, string? Status = null, int? Order = null, string? Notes = null);
 
 public sealed record NewPlace(string Name, Guid? ParentPlaceId = null);
-
-public sealed record NewCouple(Guid FirstPersonId, Guid SecondPersonId, string? RelationshipType = null, int? Order = null);
 
 public sealed record NewRelative(string Relation, Guid? PersonId = null, NewPerson? Person = null, string? RelationshipType = null, string? Status = null);

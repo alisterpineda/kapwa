@@ -34,7 +34,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
                     new CreatePersonNameOperation(null, new RecordRef(null, "p2"), "Ana Cruz", 0),
                     new CreateFactOperation("f", "birth", null, null, null),
                     new CreateFactParticipantOperation(null, new RecordRef(null, "f"), new RecordRef(null, "p2"), "child", null),
-                    new CreateRelationshipOperation(null, "parent_child", new RecordRef(null, "p1"), new RecordRef(null, "p2"), "birth", "proven"),
+                    new CreateRelationshipOperation(null, new RecordRef(null, "p1"), new RecordRef(null, "p2"), "birth", "proven"),
                 ]),
             ct);
 
@@ -61,11 +61,11 @@ public class ConclusionBatchTests(PostgresFixture postgres)
         Task Refuse(BatchOperation operation, string code) =>
             BatchAssert.RejectedAsync(executor, actor, [operation], code, ct);
 
-        await Refuse(new CreateRelationshipOperation(null, "parent_child", new RecordRef(p1, null), new RecordRef(p1, null), "birth", "proven"), "invalid_relationship");
+        await Refuse(new CreateRelationshipOperation(null, new RecordRef(p1, null), new RecordRef(p1, null), "birth", "proven"), "invalid_relationship");
         await Refuse(new CreateFactOperation(null, "parent_child", null, null, null), "unknown_type");
         await Refuse(new CreatePersonOperation(null, "m", "unknown"), "invalid_value");
         await Refuse(new CreatePersonNameOperation(null, new RecordRef(p1, null), "   ", 0), "invalid_text");
-        await Refuse(new CreateRelationshipOperation(null, "sibling", new RecordRef(p1, null), new RecordRef(p2, null), "birth", "proven"), "invalid_value");
+        await Refuse(new CreateRelationshipOperation(null, new RecordRef(p1, null), new RecordRef(p2, null), "sibling", "proven"), "invalid_value");
 
         await using KapwaDbContext after = database.CreateDbContext();
         Assert.Equal(2, await after.Persons.CountAsync(ct));
@@ -93,7 +93,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
                     new CreatePersonOperation("p2", "female", "unknown"),
                     new CreateFactOperation("f", "birth", null, null, null),
                     new CreateFactParticipantOperation(null, new RecordRef(null, "f"), new RecordRef(null, "p2"), "child", null),
-                    new CreateRelationshipOperation("r", "parent_child", new RecordRef(null, "p1"), new RecordRef(null, "p2"), "birth", "proven"),
+                    new CreateRelationshipOperation("r", new RecordRef(null, "p1"), new RecordRef(null, "p2"), "birth", "proven"),
                     new CreateCitationLinkOperation("lf", new RecordRef(null, "c"), 0, new RecordRef(null, "f"), null, "born at the house", null, true),
                     new CreateCitationLinkOperation("lr", new RecordRef(null, "c"), 1, null, new RecordRef(null, "r"), "son of", "stated", false),
                 ]),
@@ -179,7 +179,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
                     new CreatePersonOperation("p1", "male", "deceased"),
                     new CreatePersonOperation("p2", "female", "unknown"),
                     new CreateFactOperation("f", "birth", null, null, null, Notes: "fact reasoning"),
-                    new CreateRelationshipOperation("r", "parent_child", new RecordRef(null, "p1"), new RecordRef(null, "p2"), "birth", "proven", Notes: "relationship reasoning"),
+                    new CreateRelationshipOperation("r", new RecordRef(null, "p1"), new RecordRef(null, "p2"), "birth", "proven", Notes: "relationship reasoning"),
                 ]),
             ct);
         Guid factId = created.Results[2].RecordId;
@@ -237,7 +237,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
         await BatchAssert.RejectedAsync(executor, actor, [new UpdateFactOperation(null, new RecordRef(factId, null), null, null, null, Notes: tooLong)], "invalid_text", ct);
         await BatchAssert.RejectedAsync(
             executor, actor,
-            [new CreateRelationshipOperation(null, "parent_child", new RecordRef(null, "p1"), new RecordRef(null, "p2"), "birth", "proven", Notes: tooLong)],
+            [new CreateRelationshipOperation(null, new RecordRef(null, "p1"), new RecordRef(null, "p2"), "birth", "proven", Notes: tooLong)],
             "invalid_text", ct);
         await BatchAssert.RejectedAsync(executor, actor, [new UpdateRelationshipOperation(null, new RecordRef(relationshipId, null), "birth", "proven", tooLong)], "invalid_text", ct);
     }
@@ -262,7 +262,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
             new BatchRequest(
                 [
                     new CreatePersonOperation("child", "male", "unknown"),
-                    new CreateRelationshipOperation(null, "parent_child", new RecordRef(theirs, null), new RecordRef(null, "child"), "birth", "proven"),
+                    new CreateRelationshipOperation(null, new RecordRef(theirs, null), new RecordRef(null, "child"), "birth", "proven"),
                 ]),
             ct);
 

@@ -151,7 +151,7 @@ public class RestBrowseCitationsTests(PostgresFixture postgres)
             foreach ((string parent, string child) in new[] { ("groomFather", "groom"), ("groomMother", "groom"), ("brideFather", "bride"), ("brideMother", "bride") })
             {
                 JsonElement[] rows = (await PersonAsync(marriage.Persons[child])).GetProperty("relationships").EnumerateArray()
-                    .Where(r => r.GetProperty("kind").GetString() == "parent_child" && r.GetProperty("otherPerson").GetProperty("personId").GetGuid() == marriage.Persons[parent])
+                    .Where(r => r.GetProperty("otherPerson").GetProperty("personId").GetGuid() == marriage.Persons[parent])
                     .ToArray();
                 JsonElement row = Assert.Single(rows);
                 Assert.Equal("child", row.GetProperty("role").GetString());
@@ -219,7 +219,6 @@ public class RestBrowseCitationsTests(PostgresFixture postgres)
 
         JsonElement person = await WebTestClient.GetOkAsync(web, $"/api/persons/{groom}", ct);
         Dictionary<Guid, string?> parents = person.GetProperty("relationships").EnumerateArray()
-            .Where(r => r.GetProperty("kind").GetString() == "parent_child")
             .ToDictionary(
                 r => r.GetProperty("otherPerson").GetProperty("personId").GetGuid(),
                 r => r.GetProperty("otherPerson").GetProperty("sex").GetString());

@@ -218,7 +218,6 @@ public class SchemaTests(PostgresFixture postgres)
         };
         Relationship relationship = new()
         {
-            Kind = Vocabulary.ParentChild,
             FromPersonId = parent.Id,
             ToPersonId = child.Id,
             RelationshipType = Vocabulary.Birth,
@@ -507,6 +506,148 @@ public class SchemaTests(PostgresFixture postgres)
         Assert.Contains("RepositoryId", holdings);
         Assert.Contains("Note", holdings);
         Assert.Contains("Notes", await ColumnsAsync("Repositories"));
+    }
+
+    [Fact]
+    public async Task Couples_become_marriage_facts_when_the_database_is_migrated()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        Guid[] people = Enumerable.Range(0, 16).Select(_ => Guid.CreateVersion7()).ToArray();
+        (Guid a, Guid b, Guid c, Guid d, Guid e, Guid f, Guid g, Guid h, Guid i, Guid j) =
+            (people[0], people[1], people[2], people[3], people[4], people[5], people[6], people[7], people[8], people[9]);
+        (Guid k, Guid l, Guid m, Guid n, Guid o, Guid q) = (people[10], people[11], people[12], people[13], people[14], people[15]);
+        Guid source = Guid.CreateVersion7();
+        Guid citationX = Guid.CreateVersion7();
+        Guid citationY = Guid.CreateVersion7();
+        Guid citationW = Guid.CreateVersion7();
+        Guid marriageAb = Guid.CreateVersion7();
+        Guid otherFact1 = Guid.CreateVersion7();
+        Guid otherFact2 = Guid.CreateVersion7();
+        Guid coupleAb = Guid.CreateVersion7();
+        Guid coupleCd = Guid.CreateVersion7();
+        Guid coupleEf = Guid.CreateVersion7();
+        Guid coupleGh = Guid.CreateVersion7();
+        Guid coupleIj = Guid.CreateVersion7();
+        Guid coupleJi = Guid.CreateVersion7();
+        Guid parentChild1 = Guid.CreateVersion7();
+        Guid parentChild2 = Guid.CreateVersion7();
+        Guid parentChild3 = Guid.CreateVersion7();
+        Guid parentChild4 = Guid.CreateVersion7();
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20261205071537_AddFactAndRelationshipNotes", ct);
+        }
+
+        string Person(Guid id) => $"""INSERT INTO "Persons" ("Id", "Sex", "LivingStatus", "CreatedAt") VALUES ('{id}', 'unknown', 'unknown', now());""";
+        string Relationship(Guid id, Guid from, Guid to, string kind, bool deleted = false) =>
+            $"""INSERT INTO "Relationships" ("Id", "FromPersonId", "ToPersonId", "Kind", "RelationshipType", "Order", "CreatedAt", "DeletedAt") VALUES ('{id}', '{from}', '{to}', '{kind}', 'unknown', 0, now(), {(deleted ? "now()" : "NULL")});""";
+        string Fact(Guid id, string type) => $"""INSERT INTO "Facts" ("Id", "Type", "Calendar", "Order", "CreatedAt") VALUES ('{id}', '{type}', 'gregorian', 0, now());""";
+        string FactLink(Guid citation, int position, Guid fact, string? quote = null) =>
+            $"""INSERT INTO "CitationLinks" ("Id", "CitationId", "Position", "FactId", "Quote", "CreatedTarget", "CreatedAt") VALUES ('{Guid.CreateVersion7()}', '{citation}', {position}, '{fact}', {(quote is null ? "NULL" : $"'{quote}'")}, false, now());""";
+        string RelationshipLink(Guid citation, int position, Guid relationship, string? quote = null) =>
+            $"""INSERT INTO "CitationLinks" ("Id", "CitationId", "Position", "RelationshipId", "Quote", "CreatedTarget", "CreatedAt") VALUES ('{Guid.CreateVersion7()}', '{citation}', {position}, '{relationship}', {(quote is null ? "NULL" : $"'{quote}'")}, false, now());""";
+
+        string sql = string.Join(
+            "\n",
+            people.Select(Person)
+                .Append($"""INSERT INTO "Sources" ("Id", "Title", "SearchText", "CreatedAt") VALUES ('{source}', 'Marriages', 'marriages', now());""")
+                .Concat(new[] { citationX, citationY, citationW }.Select(id =>
+                    $"""INSERT INTO "Citations" ("Id", "SourceId", "EntryNumber", "CreatedAt") VALUES ('{id}', '{source}', '1', now());"""))
+                .Append(Fact(marriageAb, "marriage"))
+                .Append(Fact(otherFact1, "baptism"))
+                .Append(Fact(otherFact2, "baptism"))
+                .Concat(new[] { a, b }.Select(person =>
+                    $"""INSERT INTO "FactParticipants" ("Id", "FactId", "PersonId", "Role", "CreatedAt") VALUES ('{Guid.CreateVersion7()}', '{marriageAb}', '{person}', 'spouse', now());"""))
+                .Append(Relationship(coupleAb, a, b, "couple"))
+                .Append(Relationship(coupleCd, c, d, "couple"))
+                .Append(Relationship(coupleEf, e, f, "couple"))
+                .Append(Relationship(coupleGh, g, h, "couple", deleted: true))
+                .Append(Relationship(coupleIj, i, j, "couple"))
+                .Append(Relationship(coupleJi, j, i, "couple"))
+                .Append(Relationship(parentChild1, k, l, "parent_child"))
+                .Append(Relationship(parentChild2, k, m, "parent_child"))
+                .Append(Relationship(parentChild3, n, o, "parent_child"))
+                .Append(Relationship(parentChild4, n, q, "parent_child"))
+                .Append(FactLink(citationX, 0, marriageAb))
+                .Append(RelationshipLink(citationX, 0, coupleAb))
+                .Append(RelationshipLink(citationX, 1, parentChild1))
+                .Append(RelationshipLink(citationX, 2, parentChild2))
+                .Append(FactLink(citationY, 0, otherFact1))
+                .Append(FactLink(citationY, 1, otherFact2))
+                .Append(RelationshipLink(citationY, 0, coupleEf, "q"))
+                .Append(RelationshipLink(citationY, 1, coupleGh))
+                .Append(RelationshipLink(citationW, 0, coupleIj, "w0"))
+                .Append(RelationshipLink(citationW, 1, parentChild3))
+                .Append(RelationshipLink(citationW, 2, coupleJi, "w2"))
+                .Append(RelationshipLink(citationW, 3, parentChild4)));
+        await testDb.ExecuteAsync(sql, ct);
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+        }
+
+        string SharedMarriage(Guid first, Guid second) =>
+            $"""
+            SELECT f."Id" FROM "Facts" f
+            WHERE f."Type" = 'marriage' AND f."DeletedAt" IS NULL
+              AND EXISTS (SELECT 1 FROM "FactParticipants" p WHERE p."FactId" = f."Id" AND p."DeletedAt" IS NULL AND p."PersonId" = '{first}')
+              AND EXISTS (SELECT 1 FROM "FactParticipants" p WHERE p."FactId" = f."Id" AND p."DeletedAt" IS NULL AND p."PersonId" = '{second}')
+            """;
+
+        Assert.Empty(await testDb.QueryStringsAsync("""SELECT column_name FROM information_schema.columns WHERE table_name = 'Relationships' AND column_name = 'Kind'""", ct));
+        Assert.Equal(4, await testDb.CountAsync("""SELECT count(*) FROM "Relationships" """, ct));
+
+        Assert.Equal(1, await testDb.CountAsync($"SELECT count(*) FROM ({SharedMarriage(a, b)}) shared", ct));
+        Assert.Equal(1, await testDb.CountAsync($"""SELECT count(*) FROM "CitationLinks" WHERE "CitationId" = '{citationX}' AND "FactId" IN ({SharedMarriage(a, b)})""", ct));
+        Assert.Equal(
+            new List<string> { parentChild1.ToString(), parentChild2.ToString() },
+            await testDb.QueryStringsAsync($"""SELECT "RelationshipId"::text FROM "CitationLinks" WHERE "CitationId" = '{citationX}' AND "RelationshipId" IS NOT NULL ORDER BY "Position" """, ct));
+        Assert.Equal(
+            new List<string> { "0", "1" },
+            await testDb.QueryStringsAsync($"""SELECT "Position"::text FROM "CitationLinks" WHERE "CitationId" = '{citationX}' AND "RelationshipId" IS NOT NULL ORDER BY "Position" """, ct));
+
+        Assert.Equal(1, await testDb.CountAsync($"SELECT count(*) FROM ({SharedMarriage(c, d)}) shared", ct));
+        Assert.Equal(
+            1,
+            await testDb.CountAsync(
+                $"""
+                SELECT count(*) FROM "Facts" f
+                WHERE f."Id" IN ({SharedMarriage(c, d)}) AND f."Date" IS NULL AND f."DateAsWritten" IS NULL AND f."Value" IS NULL AND f."PlaceId" IS NULL
+                  AND (SELECT count(*) FROM "FactParticipants" p WHERE p."FactId" = f."Id" AND p."Role" = 'spouse' AND p."DeletedAt" IS NULL) = 2
+                """,
+                ct));
+        Assert.Equal(0, await testDb.CountAsync($"""SELECT count(*) FROM "CitationLinks" WHERE "FactId" IN ({SharedMarriage(c, d)})""", ct));
+
+        Assert.Equal(1, await testDb.CountAsync($"SELECT count(*) FROM ({SharedMarriage(e, f)}) shared", ct));
+        Assert.Equal(
+            1,
+            await testDb.CountAsync($"""SELECT count(*) FROM "CitationLinks" WHERE "FactId" IN ({SharedMarriage(e, f)})""", ct));
+        Assert.Equal(
+            1,
+            await testDb.CountAsync(
+                $"""SELECT count(*) FROM "CitationLinks" WHERE "FactId" IN ({SharedMarriage(e, f)}) AND "CitationId" = '{citationY}' AND "Position" = 2 AND "Quote" = 'q' AND "CreatedTarget" AND "DeletedAt" IS NULL""",
+                ct));
+        Assert.Equal(0, await testDb.CountAsync($"""SELECT count(*) FROM "CitationLinks" WHERE "CitationId" = '{citationY}' AND "RelationshipId" IS NOT NULL""", ct));
+
+        Assert.Equal(0, await testDb.CountAsync($"""SELECT count(*) FROM "FactParticipants" WHERE "PersonId" IN ('{g}', '{h}')""", ct));
+
+        Assert.Equal(1, await testDb.CountAsync($"SELECT count(*) FROM ({SharedMarriage(i, j)}) shared", ct));
+        Assert.Equal(
+            1,
+            await testDb.CountAsync($"""SELECT count(*) FROM "CitationLinks" WHERE "CitationId" = '{citationW}' AND "FactId" IN ({SharedMarriage(i, j)})""", ct));
+        Assert.Equal(
+            1,
+            await testDb.CountAsync(
+                $"""SELECT count(*) FROM "CitationLinks" WHERE "CitationId" = '{citationW}' AND "FactId" IN ({SharedMarriage(i, j)}) AND "Position" = 0 AND "Quote" = 'w0'""",
+                ct));
+        Assert.Equal(0, await testDb.CountAsync("""SELECT count(*) FROM "CitationLinks" WHERE "Quote" = 'w2'""", ct));
+        Assert.Equal(
+            new List<string> { parentChild3 + "/0", parentChild4 + "/1" },
+            await testDb.QueryStringsAsync($"""SELECT "RelationshipId"::text || '/' || "Position"::text FROM "CitationLinks" WHERE "CitationId" = '{citationW}' AND "RelationshipId" IS NOT NULL ORDER BY "Position" """, ct));
     }
 
     [Fact]

@@ -84,16 +84,17 @@ export interface NamedInCitationView {
 export interface FactParticipantView {
   personId: string;
   role: string;
+  sex: string | null;
   untrusted: { roleAsWritten: string | null; nameAsWritten: string | null };
 }
 
 export interface RelationshipView {
   id: string;
-  kind: string;
   relationshipType: string;
   status: string | null;
   role: string;
   otherPerson: RelatedPersonView;
+  coParents: RelatedPersonView[];
   untrusted: { notes: string | null };
   order: number;
   unsourced: boolean;
@@ -345,7 +346,6 @@ export interface CitationSaveFact {
 
 export interface CitationSaveRelationship {
   citationLinkId?: string;
-  kind?: string;
   from?: string;
   to?: string;
   relationshipType?: string;
@@ -438,7 +438,6 @@ export interface NewCitedFact {
 
 /** A relationship the citation states. For a parent and child, `fromPersonId` is the parent. */
 export interface NewCitedRelationship {
-  kind: string;
   fromPersonId: string;
   toPersonId: string;
   relationshipType?: string;

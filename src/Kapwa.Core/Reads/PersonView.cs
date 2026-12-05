@@ -24,11 +24,11 @@ public sealed record DateView(string Normalized, DateOnly SortDate, DateOnly? So
 
 public sealed record UntrustedFactText(string? Value, string? DateAsWritten, string? PlaceAsWritten, string? Notes);
 
-public sealed record FactParticipantView(Guid PersonId, string Role, UntrustedParticipantText Untrusted);
+public sealed record FactParticipantView(Guid PersonId, string Role, string? Sex, UntrustedParticipantText Untrusted);
 
 public sealed record UntrustedParticipantText(string? RoleAsWritten, string? NameAsWritten);
 
-public sealed record RelationshipView(Guid Id, string Kind, string RelationshipType, string? Status, string Role, RelatedPersonView OtherPerson, int Order, bool Unsourced, IReadOnlyList<CitationLinkView> Citations, UntrustedRelationshipText Untrusted);
+public sealed record RelationshipView(Guid Id, string RelationshipType, string? Status, string Role, RelatedPersonView OtherPerson, IReadOnlyList<RelatedPersonView> CoParents, int Order, bool Unsourced, IReadOnlyList<CitationLinkView> Citations, UntrustedRelationshipText Untrusted);
 
 public sealed record UntrustedRelationshipText(string? Notes);
 

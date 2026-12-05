@@ -160,7 +160,6 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
         ConfigureTreeRecord<Relationship>(modelBuilder, relationship =>
         {
-            relationship.Property(r => r.Kind).HasMaxLength(TextLimits.Short);
             relationship.Property(r => r.RelationshipType).HasMaxLength(TextLimits.Short);
             relationship.Property(r => r.Status).HasMaxLength(TextLimits.Short);
             relationship.HasOne<Person>().WithMany().HasForeignKey(r => r.FromPersonId).OnDelete(DeleteBehavior.Restrict);

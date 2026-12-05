@@ -148,6 +148,76 @@ public class McpGetPersonTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_child_s_relationship_names_the_child_s_other_parents_and_a_participant_carries_sex()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        async Task<Guid> PersonAsync(string name, string sex) =>
+            (await McpTestClient.CallOkAsync(client, "create_conclusion", $$$"""{"kind": "person", "person": {"nameAsWritten": "{{{name}}}", "sex": "{{{sex}}}"}}""", ct)).GetProperty("id").GetGuid();
+
+        async Task RelateAsync(Guid parent, Guid child, int order, string status = "proven") =>
+            await McpTestClient.CallOkAsync(
+                client,
+                "create_conclusion",
+                $$$"""{"kind": "relationship", "relationship": {"parentPersonId": "{{{parent}}}", "childPersonId": "{{{child}}}", "order": {{{order}}}, "status": "{{{status}}}"}}""",
+                ct);
+
+        Guid father = await PersonAsync("Luis", "male");
+        Guid mother = await PersonAsync("Rosa", "female");
+        Guid secondMother = await PersonAsync("Carmen", "female");
+        Guid disproven = await PersonAsync("Pedro", "male");
+        Guid first = await PersonAsync("Ana", "female");
+        Guid second = await PersonAsync("Juan", "male");
+
+        await RelateAsync(father, first, 0);
+        await RelateAsync(father, second, 0);
+        await RelateAsync(mother, first, 1);
+        await RelateAsync(secondMother, first, 0);
+        await RelateAsync(disproven, first, 0, "disproven");
+        await McpTestClient.CallOkAsync(
+            client,
+            "create_conclusion",
+            $$$"""{"kind": "fact", "fact": {"type": "marriage", "participants": [{"personId": "{{{father}}}", "role": "spouse"}, {"personId": "{{{mother}}}", "role": "spouse"}]}}""",
+            ct);
+
+        static void AssertNoKind(JsonElement element)
+        {
+            Assert.All(element.GetProperty("relationships").EnumerateArray(), r => Assert.False(r.TryGetProperty("kind", out _)));
+        }
+
+        JsonElement fatherView = await GetPersonAsync(client, father, ct);
+        AssertNoKind(fatherView);
+        JsonElement[] onFather = fatherView.GetProperty("relationships").EnumerateArray().ToArray();
+        Assert.All(onFather, r => Assert.Equal("parent", r.GetProperty("role").GetString()));
+        JsonElement toFirst = Assert.Single(onFather, r => r.GetProperty("otherPerson").GetProperty("personId").GetGuid() == first);
+        JsonElement[] coParents = toFirst.GetProperty("coParents").EnumerateArray().ToArray();
+        Assert.Equal(
+            [(secondMother, "female", "Carmen"), (mother, "female", "Rosa")],
+            coParents.Select(c => (c.GetProperty("personId").GetGuid(), c.GetProperty("sex").GetString(), c.GetProperty("untrusted").GetProperty("nameAsWritten").GetString())));
+        JsonElement toSecond = Assert.Single(onFather, r => r.GetProperty("otherPerson").GetProperty("personId").GetGuid() == second);
+        Assert.Empty(toSecond.GetProperty("coParents").EnumerateArray());
+
+        JsonElement firstView = await GetPersonAsync(client, first, ct);
+        AssertNoKind(firstView);
+        JsonElement[] onFirst = firstView.GetProperty("relationships").EnumerateArray().ToArray();
+        Assert.Equal(4, onFirst.Length);
+        Assert.All(onFirst, r =>
+        {
+            Assert.Equal("child", r.GetProperty("role").GetString());
+            Assert.Empty(r.GetProperty("coParents").EnumerateArray());
+        });
+
+        JsonElement marriage = Assert.Single(fatherView.GetProperty("facts").EnumerateArray());
+        Assert.Equal(
+            new[] { (father, "male"), (mother, "female") }.Order(),
+            marriage.GetProperty("participants").EnumerateArray().Select(p => (p.GetProperty("personId").GetGuid(), p.GetProperty("sex").GetString()!)).Order());
+    }
+
+    [Fact]
     public async Task Get_person_marks_a_conclusion_that_no_citation_cites_as_unsourced()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

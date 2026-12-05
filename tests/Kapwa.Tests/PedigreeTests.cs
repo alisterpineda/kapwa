@@ -216,7 +216,7 @@ public class PedigreeTests(PostgresFixture postgres)
         params (Guid Parent, Guid Child, int Order, string Status, string Type)[] links)
     {
         BatchOperation[] operations = links
-            .Select(l => (BatchOperation)new CreateRelationshipOperation(null, Vocabulary.ParentChild, new RecordRef(l.Parent, null), new RecordRef(l.Child, null), l.Type, l.Status, l.Order))
+            .Select(l => (BatchOperation)new CreateRelationshipOperation(null, new RecordRef(l.Parent, null), new RecordRef(l.Child, null), l.Type, l.Status, l.Order))
             .ToArray();
         await services.GetRequiredService<BatchExecutor>().ExecuteAsync(actor, new BatchRequest(operations), ct);
     }

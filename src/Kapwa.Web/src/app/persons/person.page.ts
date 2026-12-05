@@ -12,7 +12,7 @@ import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { RowMenu } from '../edit/row-menu';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
-import { NameView, NewRelative, PersonView } from '../core/models';
+import { NameView, NewRelative, PersonView, RelatedPersonView } from '../core/models';
 import { formatDate, sameText } from '../core/dates';
 import { kinWord, label, livingLabel, sexLabel, unnamedPersonName } from '../core/labels';
 import { loadByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
@@ -215,20 +215,65 @@ export class PersonPage {
     return fact.participants.find((p) => p.personId === personId)?.untrusted.roleAsWritten ?? null;
   }
 
-  /** Family rows by the viewed person's own role; otherRole is the role the other person has. */
+  /** Parent and child rows by the viewed person's own role; otherRole is the role the other person has. */
   protected familyGroups(person: PersonView): FamilyGroup[] {
     const groups: FamilyGroup[] = [
       { heading: 'Parents', otherRole: 'parent', rows: person.relationships.filter((r) => r.role === 'child') },
-      { heading: 'Spouses', otherRole: 'spouse', rows: person.relationships.filter((r) => r.role === 'spouse') },
       { heading: 'Children', otherRole: 'child', rows: person.relationships.filter((r) => r.role === 'parent') },
     ];
     return groups.filter((g) => g.rows.length > 0);
   }
 
-  /** The type in words for brackets, or null for the ordinary birth or marriage. */
+  protected groupFor(groups: FamilyGroup[], otherRole: FamilyGroup['otherRole']): FamilyGroup | undefined {
+    return groups.find((g) => g.otherRole === otherRole);
+  }
+
+  /** The lines of a group: the children by their other parents, the parents as one line. */
+  protected familyLines(group: FamilyGroup): ChildGroup[] {
+    return group.otherRole === 'child' ? this.childGroups(group.rows) : [{ heading: 'none', coParents: [], rows: group.rows }];
+  }
+
+  /** The other people of the person's marriage facts, each once, in the order of their first marriage fact. */
+  protected spouses(person: PersonView): Fact['participants'] {
+    const spouses: Fact['participants'] = [];
+    for (const fact of this.events(person)) {
+      for (const other of this.otherParticipants(fact, person.id)) {
+        if (!spouses.some((s) => s.personId === other.personId)) {
+          spouses.push(other);
+        }
+      }
+    }
+    return spouses;
+  }
+
+  /**
+   * The rows in groups by who else is a parent of the child, in the order each group's first row comes.
+   * Rows with no other parent come last; when no row has one, all the rows are one group with no heading.
+   */
+  protected childGroups(rows: PersonView['relationships']): ChildGroup[] {
+    const groups = new Map<string, ChildGroup>();
+    for (const row of rows) {
+      const coParents = [...row.coParents].sort((a, b) => a.personId.localeCompare(b.personId));
+      const key = coParents.map((p) => p.personId).join(',');
+      const group = groups.get(key) ?? { heading: 'none', coParents, rows: [] };
+      group.rows.push(row);
+      groups.set(key, group);
+    }
+    const all = [...groups.values()];
+    const recorded = all.filter((g) => g.coParents.length > 0);
+    const unrecorded = all.filter((g) => g.coParents.length === 0);
+    if (recorded.length === 0) {
+      return unrecorded.map((g) => ({ ...g, heading: 'none' }));
+    }
+    return [
+      ...recorded.map((g): ChildGroup => ({ ...g, heading: 'with' })),
+      ...unrecorded.map((g): ChildGroup => ({ ...g, heading: 'unrecorded' })),
+    ];
+  }
+
+  /** The type in words for brackets, or null for the ordinary birth. */
   protected relationshipType(rel: PersonView['relationships'][number]): string | null {
-    const ordinary = rel.kind === 'couple' ? 'marriage' : 'birth';
-    return rel.relationshipType === ordinary ? null : label(rel.relationshipType);
+    return rel.relationshipType === 'birth' ? null : label(rel.relationshipType);
   }
 }
 
@@ -262,7 +307,14 @@ function byDate(facts: Fact[]): Fact[] {
 
 interface FamilyGroup {
   heading: string;
-  otherRole: 'parent' | 'child' | 'spouse';
+  otherRole: 'parent' | 'child';
+  rows: PersonView['relationships'];
+}
+
+/** Children with the same other parents; the heading is "With" and their names, the unrecorded line, or none. */
+interface ChildGroup {
+  heading: 'with' | 'unrecorded' | 'none';
+  coParents: RelatedPersonView[];
   rows: PersonView['relationships'];
 }
 

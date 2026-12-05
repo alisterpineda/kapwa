@@ -232,7 +232,6 @@
         <h2 id="relationships-heading" class="text-lg font-semibold">How they are related</h2>
         <app-family-lines
           [families]="form().families"
-          [couples]="form().couples"
           [names]="form().names"
           [shown]="shownProblems()"
           [stored]="form().storedRelationships"
@@ -240,7 +239,6 @@
           (removal)="changeRemoval($event)"
           (relationshipEdited)="relationshipEdited()"
           (familiesChanged)="setFamilies($event)"
-          (couplesChanged)="setCouples($event)"
         />
       </section>
 

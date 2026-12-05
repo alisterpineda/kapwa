@@ -45,7 +45,7 @@ public class RestRelativeTests(PostgresFixture postgres)
         JsonElement luzPage = await WebTestClient.GetOkAsync(web, $"/api/persons/{luz}", ct);
         JsonElement onLuz = RelationshipWith(luzPage, pedro);
         Assert.Equal(parentBody.GetProperty("relationshipId").GetGuid(), onLuz.GetProperty("id").GetGuid());
-        Assert.Equal("parent_child", onLuz.GetProperty("kind").GetString());
+        Assert.False(onLuz.TryGetProperty("kind", out _));
         Assert.Equal("child", onLuz.GetProperty("role").GetString());
         Assert.True(onLuz.GetProperty("unsourced").GetBoolean());
         Assert.Equal("birth", onLuz.GetProperty("relationshipType").GetString());
@@ -63,14 +63,6 @@ public class RestRelativeTests(PostgresFixture postgres)
         Assert.Equal("child", RelationshipWith(josePage, luz).GetProperty("role").GetString());
         Assert.Equal("parent", RelationshipWith(await WebTestClient.GetOkAsync(web, $"/api/persons/{luz}", ct), jose).GetProperty("role").GetString());
 
-        Assert.Equal(HttpStatusCode.OK, (await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/persons/{luz}/relatives", new { relation = "spouse", personId = maria }, ct)).StatusCode);
-        foreach ((Guid page, Guid other) in new[] { (luz, maria), (maria, luz) })
-        {
-            JsonElement couple = RelationshipWith(await WebTestClient.GetOkAsync(web, $"/api/persons/{page}", ct), other);
-            Assert.Equal("couple", couple.GetProperty("kind").GetString());
-            Assert.Equal("spouse", couple.GetProperty("role").GetString());
-        }
-
         async Task AssertRejectedAsync(Guid page, object body, string code)
         {
             HttpResponseMessage response = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/persons/{page}/relatives", body, ct);
@@ -79,7 +71,6 @@ public class RestRelativeTests(PostgresFixture postgres)
         }
 
         await AssertRejectedAsync(luz, new { relation = "parent", personId = pedro }, "relationship_exists");
-        await AssertRejectedAsync(maria, new { relation = "spouse", personId = luz }, "relationship_exists");
         await AssertRejectedAsync(luz, new { relation = "parent", personId = pedro, person = new { nameAsWritten = "X" } }, "invalid_value");
         await AssertRejectedAsync(luz, new { relation = "parent" }, "invalid_value");
         await AssertRejectedAsync(luz, new { relation = "cousin", personId = pedro }, "invalid_value");
@@ -90,5 +81,72 @@ public class RestRelativeTests(PostgresFixture postgres)
         Assert.All(rows, r => Assert.Equal("web", r.ClientName));
         AuditEntry josesCreate = rows.Single(a => a.RecordId == jose && a.OperationType == AuditOperationType.Create);
         Assert.Contains(rows, a => a.RecordType == "relationship" && a.BatchId == josesCreate.BatchId);
+    }
+
+    [Fact]
+    public async Task A_spouse_is_added_as_an_unsourced_marriage_fact_between_the_two()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        async Task<Guid> CreatePersonAsync(string name)
+        {
+            HttpResponseMessage response = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/persons", new { nameAsWritten = name }, ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+        }
+
+        async Task AssertRejectedAsync(Guid page, object body, string code)
+        {
+            HttpResponseMessage response = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/persons/{page}/relatives", body, ct);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal(code, (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        }
+
+        Guid luz = await CreatePersonAsync("Luz Alagon");
+        Guid maria = await CreatePersonAsync("Maria Santos");
+
+        HttpResponseMessage added = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/persons/{luz}/relatives", new { relation = "spouse", personId = maria }, ct);
+        Assert.Equal(HttpStatusCode.OK, added.StatusCode);
+        JsonElement body = await added.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Guid factId = body.GetProperty("factId").GetGuid();
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("relationshipId").ValueKind);
+        Assert.Equal(maria, body.GetProperty("personId").GetGuid());
+
+        foreach ((Guid page, Guid other) in new[] { (luz, maria), (maria, luz) })
+        {
+            JsonElement read = await WebTestClient.GetOkAsync(web, $"/api/persons/{page}", ct);
+            JsonElement marriage = read.GetProperty("facts").EnumerateArray().Single(f => f.GetProperty("type").GetString() == "marriage");
+            Assert.Equal(factId, marriage.GetProperty("id").GetGuid());
+            Assert.True(marriage.GetProperty("unsourced").GetBoolean());
+            Assert.True(!marriage.TryGetProperty("date", out JsonElement date) || date.ValueKind == JsonValueKind.Null);
+            JsonElement[] participants = [.. marriage.GetProperty("participants").EnumerateArray()];
+            Assert.Equal(2, participants.Length);
+            Assert.All(participants, p => Assert.Equal("spouse", p.GetProperty("role").GetString()));
+            Assert.Equal(new[] { luz, maria }.Order(), participants.Select(p => p.GetProperty("personId").GetGuid()).Order());
+            Assert.DoesNotContain(read.GetProperty("relationships").EnumerateArray(), r => r.GetProperty("otherPerson").GetProperty("personId").GetGuid() == other);
+        }
+
+        await AssertRejectedAsync(maria, new { relation = "spouse", personId = luz }, "relationship_exists");
+        await AssertRejectedAsync(luz, new { relation = "spouse", personId = luz }, "invalid_participants");
+        await AssertRejectedAsync(luz, new { relation = "spouse", personId = maria, relationshipType = "unknown" }, "invalid_value");
+        await AssertRejectedAsync(luz, new { relation = "spouse", personId = maria, status = "proven" }, "invalid_value");
+
+        HttpResponseMessage created = await WebTestClient.SendJsonAsync(
+            web, HttpMethod.Post, $"/api/persons/{luz}/relatives", new { relation = "spouse", person = new { nameAsWritten = "Ana Reyes" } }, ct);
+        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+        JsonElement createdBody = await created.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Guid ana = createdBody.GetProperty("personId").GetGuid();
+        Guid secondFact = createdBody.GetProperty("factId").GetGuid();
+
+        using IServiceScope scope = factory.Services.CreateScope();
+        KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+        Assert.Equal(1, (await db.Facts.SingleAsync(f => f.Id == secondFact, ct)).Order);
+        List<AuditEntry> rows = await db.AuditEntries.Where(a => a.RecordId == ana || a.RecordId == secondFact).ToListAsync(ct);
+        Guid batchId = rows.Single(a => a.RecordId == ana && a.OperationType == AuditOperationType.Create).BatchId;
+        Assert.Equal(batchId, rows.Single(a => a.RecordId == secondFact && a.OperationType == AuditOperationType.Create).BatchId);
     }
 }

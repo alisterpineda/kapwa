@@ -25,13 +25,8 @@ public class PedigreeService(KapwaDbContext db, IReadProjection projection)
         for (int round = 1; round <= Generations && generation.Count > 0; round++)
         {
             Guid[] childIds = generation.Select(g => g.Person.Id).ToArray();
-            List<Relationship> relationships = await db.Relationships.AsNoTracking()
-                .Where(r => r.Kind == Vocabulary.ParentChild
-                    && childIds.Contains(r.ToPersonId)
-                    && r.Status != Vocabulary.Disproven
-                    && db.Persons.Any(p => p.Id == r.FromPersonId))
-                .OrderBy(r => r.Order)
-                .ThenBy(r => r.Id)
+            List<Relationship> relationships = await ReadQueries.ParentRelationships(db, childIds)
+                .Where(r => db.Persons.Any(p => p.Id == r.FromPersonId))
                 .ToListAsync(ct);
             Guid[] parentIds = relationships.Select(r => r.FromPersonId).Distinct().ToArray();
             Dictionary<Guid, Person> parents = await db.Persons.AsNoTracking()

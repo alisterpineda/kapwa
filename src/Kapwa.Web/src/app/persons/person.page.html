@@ -31,36 +31,28 @@
           </span>
         </header>
         <div hlmCardContent>
-        @for (group of familyGroups(person); track group.heading) {
+        @let groups = familyGroups(person);
+        @let spouseList = spouses(person);
+        @let parents = groupFor(groups, 'parent');
+        @let children = groupFor(groups, 'child');
+        @if (parents) {
+          <ng-container *ngTemplateOutlet="familyGroup; context: { $implicit: parents }" />
+        }
+        @if (spouseList.length > 0) {
           <section class="mb-2">
-            <h3 class="text-sm font-medium text-muted-foreground">{{ group.heading }}</h3>
-            @for (rel of group.rows; track rel.id) {
-              <article class="border-t border-border py-1.5" [id]="'relationship-' + rel.id">
-                <div class="flex items-start gap-2">
-                <div class="min-w-0 flex-1">
-                  {{ kinWord(group.otherRole, rel.otherPerson.sex) }}:
-                  <a [routerLink]="['/persons', rel.otherPerson.personId]">{{ rel.otherPerson.untrusted.nameAsWritten ?? rel.otherPerson.personId }}</a>
-                  @if (relationshipType(rel); as type) {
-                    {{ ' (' + type + ')' }}
-                  }
-                  @if (rel.status === 'challenged' || rel.status === 'disproven') {
-                    {{ ' ' }}<span hlmBadge [variant]="rel.status === 'disproven' ? 'destructive' : 'outline'">{{ label(rel.status) }}</span>
-                  }
-                  @if (rel.unsourced) {
-                    {{ ' ' }}<span hlmBadge variant="destructive">unsourced</span>
-                  }
-                  <app-record-ref class="block" recordType="relationship" [recordId]="rel.id" />
-                </div>
-                <app-row-menu [label]="'Actions for this relationship'" [menu]="relationshipMenu" [data]="{ $implicit: rel }" />
-                </div>
-                @if (rel.untrusted.notes) {
-                  <p class="notes whitespace-pre-line text-muted-foreground">{{ rel.untrusted.notes }}</p>
-                }
-                <app-citation-list [citations]="rel.citations" [editable]="true" (changed)="saved.next()" />
-              </article>
+            <h3 class="text-sm font-medium text-muted-foreground">Spouses</h3>
+            @for (spouse of spouseList; track spouse.personId) {
+              <div class="border-t border-border py-1.5">
+                {{ kinWord('spouse', spouse.sex) }}:
+                <a [routerLink]="['/persons', spouse.personId]">{{ spouse.untrusted.nameAsWritten ?? spouse.personId }}</a>
+              </div>
             }
           </section>
-        } @empty {
+        }
+        @if (children) {
+          <ng-container *ngTemplateOutlet="familyGroup; context: { $implicit: children }" />
+        }
+        @if (!parents && !children && spouseList.length === 0) {
           <ng-container *ngTemplateOutlet="noneYet" />
         }
         </div>
@@ -195,6 +187,48 @@
     }
   }
 }
+
+<ng-template #familyGroup let-group>
+  <section class="mb-2">
+    <h3 class="text-sm font-medium text-muted-foreground">{{ group.heading }}</h3>
+    @for (line of familyLines(group); track $index) {
+      @if (line.heading === 'with') {
+        <p class="with border-t border-border pt-1.5 text-sm font-medium">
+          @for (coParent of line.coParents; track coParent.personId; let first = $first) {
+            {{ first ? 'With ' : ' and ' }}<a [routerLink]="['/persons', coParent.personId]">{{ coParent.untrusted.nameAsWritten ?? coParent.personId }}</a>
+          }
+        </p>
+      } @else if (line.heading === 'unrecorded') {
+        <p class="with border-t border-border pt-1.5 text-sm font-medium">Other parent not recorded</p>
+      }
+      @for (rel of line.rows; track rel.id) {
+        <article class="border-t border-border py-1.5" [id]="'relationship-' + rel.id">
+          <div class="flex items-start gap-2">
+          <div class="min-w-0 flex-1">
+            {{ kinWord(group.otherRole, rel.otherPerson.sex) }}:
+            <a [routerLink]="['/persons', rel.otherPerson.personId]">{{ rel.otherPerson.untrusted.nameAsWritten ?? rel.otherPerson.personId }}</a>
+            @if (relationshipType(rel); as type) {
+              {{ ' (' + type + ')' }}
+            }
+            @if (rel.status === 'challenged' || rel.status === 'disproven') {
+              {{ ' ' }}<span hlmBadge [variant]="rel.status === 'disproven' ? 'destructive' : 'outline'">{{ label(rel.status) }}</span>
+            }
+            @if (rel.unsourced) {
+              {{ ' ' }}<span hlmBadge variant="destructive">unsourced</span>
+            }
+            <app-record-ref class="block" recordType="relationship" [recordId]="rel.id" />
+          </div>
+          <app-row-menu [label]="'Actions for this relationship'" [menu]="relationshipMenu" [data]="{ $implicit: rel }" />
+          </div>
+          @if (rel.untrusted.notes) {
+            <p class="notes whitespace-pre-line text-muted-foreground">{{ rel.untrusted.notes }}</p>
+          }
+          <app-citation-list [citations]="rel.citations" [editable]="true" (changed)="saved.next()" />
+        </article>
+      }
+    }
+  </section>
+</ng-template>
 
 <ng-template #personMenu let-person>
   <hlm-dropdown-menu class="min-w-40">

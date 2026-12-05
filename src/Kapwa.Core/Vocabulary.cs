@@ -24,8 +24,6 @@ public static class Vocabulary
 
     public const string State = "state";
 
-    public const string Couple = "couple";
-
     public const string Spouse = "spouse";
 
     public const string Subject = "subject";
@@ -85,10 +83,10 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> MaritalStatuses { get; } = ["single", "married", "widowed", "separated", "divorced"];
 
-    // The type and the status a relationship takes when whoever creates it gives none. A couple has no status.
-    public static string DefaultRelationshipType(string kind) => kind == Couple ? Marriage : Birth;
+    // The type and the status a relationship takes when whoever creates it gives none.
+    public const string DefaultRelationshipType = Birth;
 
-    public static string? DefaultRelationshipStatus(string kind) => kind == Couple ? null : Proven;
+    public const string DefaultRelationshipStatus = Proven;
 
     // Whether a fact type records something that happened (event) or something that held for a while (state).
     public static string FactKindOf(string type) => EventFactTypes.Contains(type) ? Event : State;
@@ -99,18 +97,11 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> LivingStatuses { get; } = ["living", Deceased, Unknown];
 
-    public static IReadOnlyList<string> RelationshipKinds { get; } = [ParentChild, Couple];
-
     public static IReadOnlyList<string> RelationshipTypes { get; } = [Birth, Adopted, "foster", "step", "guardian", Unknown];
 
     public static IReadOnlyList<string> RelationshipStatuses { get; } = [Proven, "challenged", Disproven];
 
     public static IReadOnlyList<string> FolioSides { get; } = ["recto", "verso"];
-
-    public static IReadOnlyList<string> CoupleTypes { get; } = [Marriage, Unknown];
-
-    // The types a relationship of the given kind may take.
-    public static IReadOnlyList<string> RelationshipTypesOf(string kind) => kind == Couple ? CoupleTypes : RelationshipTypes;
 
     public static IReadOnlyList<string> NamePartTypes { get; } =
         ["title", Given, Middle, SurnamePrefix, PaternalSurname, MaternalSurname, MarriedSurname, "suffix", "nickname"];

@@ -238,9 +238,31 @@ public class McpConclusionTests(PostgresFixture postgres)
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
         CallToolResult refused = await McpTestClient.CallJsonAsync(
-            client, "create_conclusion", $$$"""{"kind": "couple"}""", ct);
+            client, "create_conclusion", $$$"""{"kind": "place"}""", ct);
 
         Assert.True(refused.IsError);
         Assert.StartsWith("forbidden_scope", McpTestClient.Text(refused));
+    }
+
+    [Fact]
+    public async Task Create_conclusion_refuses_a_couple()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid luis = await McpTestClient.CreatePersonAsync(client, "Luis Cruz", ct);
+        Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana Cruz", ct);
+
+        await McpTestClient.AssertRefusedAsync(
+            client,
+            "create_conclusion",
+            $$$"""{"kind": "couple", "relationship": {"parentPersonId": "{{{luis}}}", "childPersonId": "{{{ana}}}"}}""",
+            "invalid_conclusion",
+            ct);
+
+        McpClientTool tool = Assert.Single(await client.ListToolsAsync(cancellationToken: ct), t => t.Name == "create_conclusion");
+        Assert.False(tool.ProtocolTool.InputSchema.GetProperty("properties").TryGetProperty("couple", out _));
     }
 }

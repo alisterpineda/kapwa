@@ -1,8 +1,10 @@
 import type { ComponentType } from '@angular/cdk/portal';
+import { BrnDialogRef } from '@spartan-ng/brain/dialog';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Observable } from 'rxjs';
 import { writeMessage } from '../core/edit.service';
 import { ConfirmContext, ConfirmDialog } from './confirm-dialog';
+import { SaveState } from './save-state';
 
 /** Keeps a dialog inside the window: one taller than the window scrolls, so its buttons can always be reached. */
 export const dialogFits = 'max-h-[calc(100dvh-2rem)] overflow-y-auto';
@@ -37,14 +39,36 @@ export function confirmThen(
   done: () => void,
   refused: (message: string) => void,
 ): void {
+  askToConfirm(dialogs, context, () =>
+    action().subscribe({
+      next: done,
+      error: (error: unknown) => refused(writeMessage(error)),
+    }),
+  );
+}
+
+/**
+ * Asks the user to confirm, from inside an edit dialog, then runs the removal as that dialog's write, so its buttons
+ * stay disabled while it is sent and a refusal shows in its message. Closes the dialog with `true` once the server has
+ * removed the record.
+ */
+export function confirmRemovalIn(
+  dialogs: HlmDialogService,
+  ref: BrnDialogRef<boolean>,
+  write: SaveState,
+  context: ConfirmContext,
+  action: () => Observable<unknown>,
+): void {
+  write.message.set(null);
+  askToConfirm(dialogs, context, () => write.run(action(), () => ref.close(true)));
+}
+
+function askToConfirm(dialogs: HlmDialogService, context: ConfirmContext, confirmed: () => void): void {
   dialogs
     .open<boolean>(ConfirmDialog, { contentClass: `sm:max-w-md ${dialogFits}`, context })
-    .closed$.subscribe((confirmed) => {
-      if (confirmed) {
-        action().subscribe({
-          next: done,
-          error: (error: unknown) => refused(writeMessage(error)),
-        });
+    .closed$.subscribe((answer) => {
+      if (answer) {
+        confirmed();
       }
     });
 }

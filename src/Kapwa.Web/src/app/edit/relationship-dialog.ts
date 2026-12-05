@@ -3,21 +3,36 @@ import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports } from '@spartan-ng/helm/dialog';
+import { HlmDialogImports, HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { EditService } from '../core/edit.service';
 import { label } from '../core/labels';
-import { RelationshipView } from '../core/models';
+import { CitationLinkView, RelationshipView } from '../core/models';
 import { parentChildStatuses, parentChildTypes } from '../core/vocabulary';
+import { ConfirmContext } from './confirm-dialog';
+import { DialogCitations } from './dialog-citations';
+import { confirmRemovalIn } from './open-dialog';
 import { SaveState, textOrNull } from './save-state';
+
+/** What the user confirms before a relationship is removed. */
+export const removeRelationshipPrompt: ConfirmContext = {
+  title: 'Remove relationship',
+  text: 'Remove this relationship? Its citation links are removed with it.',
+  confirmLabel: 'Remove',
+};
 
 export interface RelationshipContext {
   relationshipId: string;
   relationshipType: string;
   status: string | null;
   notes: string | null;
+  /**
+   * The relationship's citation links. When given, the dialog lists them to be edited or removed, and offers to remove
+   * the relationship.
+   */
+  citations?: CitationLinkView[];
 }
 
 /** What the dialog starts from for a relationship the page holds. */
@@ -27,13 +42,17 @@ export function relationshipContext(relationship: RelationshipView): Relationshi
     relationshipType: relationship.relationshipType,
     status: relationship.status,
     notes: relationship.untrusted.notes,
+    citations: relationship.citations,
   };
 }
 
-/** Edits a relationship's type, status and notes. Closes with `true` once the server has saved it. */
+/**
+ * Edits a relationship's type, status and notes and, when the context gives its citations, its citation links, and
+ * removes it. Closes with `true` once the server has saved a change.
+ */
 @Component({
   selector: 'app-relationship-dialog',
-  imports: [ReactiveFormsModule, HlmAlert, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports, HlmDialogImports],
+  imports: [DialogCitations, ReactiveFormsModule, HlmAlert, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
@@ -60,10 +79,18 @@ export function relationshipContext(relationship: RelationshipView): Relationshi
         <label hlmLabel for="relationship-notes">Notes</label>
         <textarea hlmInput id="relationship-notes" rows="3" formControlName="notes"></textarea>
       </div>
+      @if (context.citations; as citations) {
+        <app-dialog-citations [citations]="citations" (changed)="ref.close(true)" />
+      }
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
       <hlm-dialog-footer>
+        @if (context.citations) {
+          <button hlmBtn type="button" variant="destructive" class="sm:mr-auto" [disabled]="saving()" (click)="remove()">
+            Remove relationship
+          </button>
+        }
         <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
         <button hlmBtn type="submit" [disabled]="saving()">Save</button>
       </hlm-dialog-footer>
@@ -72,8 +99,9 @@ export function relationshipContext(relationship: RelationshipView): Relationshi
 })
 export class RelationshipDialog {
   private readonly edits = inject(EditService);
+  private readonly dialogs = inject(HlmDialogService);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
-  private readonly context = injectBrnDialogContext<RelationshipContext>();
+  protected readonly context = injectBrnDialogContext<RelationshipContext>();
 
   protected readonly label = label;
   protected readonly types = parentChildTypes;
@@ -99,6 +127,12 @@ export class RelationshipDialog {
         notes: textOrNull(notes),
       }),
       () => this.ref.close(true),
+    );
+  }
+
+  protected remove(): void {
+    confirmRemovalIn(this.dialogs, this.ref, this.write, removeRelationshipPrompt, () =>
+      this.edits.deleteRelationship(this.context.relationshipId),
     );
   }
 }

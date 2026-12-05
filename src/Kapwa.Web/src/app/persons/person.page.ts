@@ -20,8 +20,8 @@ import { LoadFailed } from '../core/load-failed';
 import { RecordRef } from '../core/record-ref';
 import { ConfirmContext } from '../edit/confirm-dialog';
 import { confirmThen, openEditDialog } from '../edit/open-dialog';
-import { FactDialog, factContext } from '../edit/fact-dialog';
-import { RelationshipDialog, relationshipContext } from '../edit/relationship-dialog';
+import { FactDialog, factContext, removeFactPrompt } from '../edit/fact-dialog';
+import { RelationshipDialog, relationshipContext, removeRelationshipPrompt } from '../edit/relationship-dialog';
 import { CitationList } from './citation-list';
 import { PersonDetailsDialog } from './person-details-dialog';
 import { PersonHeader } from './person-header';
@@ -96,7 +96,7 @@ export class PersonPage {
 
   protected removeFact(fact: Fact): void {
     this.confirm(
-      { title: 'Remove fact', text: 'Remove this fact? Its citation links are removed with it.', confirmLabel: 'Remove' },
+      removeFactPrompt,
       () => this.edits.deleteFact(fact.id),
       () => this.saved.next(),
     );
@@ -108,7 +108,7 @@ export class PersonPage {
 
   protected removeRelationship(rel: PersonView['relationships'][number]): void {
     this.confirm(
-      { title: 'Remove relationship', text: 'Remove this relationship? Its citation links are removed with it.', confirmLabel: 'Remove' },
+      removeRelationshipPrompt,
       () => this.edits.deleteRelationship(rel.id),
       () => this.saved.next(),
     );

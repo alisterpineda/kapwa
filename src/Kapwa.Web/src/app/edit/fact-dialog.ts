@@ -3,13 +3,23 @@ import { ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports } from '@spartan-ng/helm/dialog';
+import { HlmDialogImports, HlmDialogService } from '@spartan-ng/helm/dialog';
 import { EditService } from '../core/edit.service';
 import { label } from '../core/labels';
-import { FactView } from '../core/models';
+import { CitationLinkView, FactView } from '../core/models';
 import { maritalStatuses } from '../core/vocabulary';
+import { ConfirmContext } from './confirm-dialog';
+import { DialogCitations } from './dialog-citations';
 import { FactFields, factFieldsForm } from './fact-fields';
+import { confirmRemovalIn } from './open-dialog';
 import { SaveState, textOrNull } from './save-state';
+
+/** What the user confirms before a fact is removed. */
+export const removeFactPrompt: ConfirmContext = {
+  title: 'Remove fact',
+  text: 'Remove this fact? Its citation links are removed with it.',
+  confirmLabel: 'Remove',
+};
 
 export interface FactContext {
   factId: string;
@@ -22,6 +32,11 @@ export interface FactContext {
   placeAsWritten: string | null;
   place: { id: string; name: string } | null;
   notes: string | null;
+  /**
+   * The fact's citation links. When given, the dialog lists them to be edited or removed, and offers to remove the
+   * fact.
+   */
+  citations?: CitationLinkView[];
 }
 
 /** What the dialog starts from for a fact the page holds. */
@@ -35,13 +50,17 @@ export function factContext(fact: FactView): FactContext {
     placeAsWritten: fact.untrusted.placeAsWritten,
     place: fact.place ? { id: fact.place.id, name: fact.place.untrusted.name } : null,
     notes: fact.untrusted.notes,
+    citations: fact.citations,
   };
 }
 
-/** Edits a fact's value, date and place. Closes with `true` once the server has saved them. */
+/**
+ * Edits a fact's value, date and place and, when the context gives its citations, its citation links, and removes it.
+ * Closes with `true` once the server has saved a change.
+ */
 @Component({
   selector: 'app-fact-dialog',
-  imports: [FactFields, ReactiveFormsModule, HlmAlert, HlmButton, HlmDialogImports],
+  imports: [DialogCitations, FactFields, ReactiveFormsModule, HlmAlert, HlmButton, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
@@ -49,10 +68,18 @@ export function factContext(fact: FactView): FactContext {
     </hlm-dialog-header>
     <form class="grid gap-6" novalidate [formGroup]="form" (submit)="save($event)">
       <app-fact-fields [form]="form" [type]="context.type" />
+      @if (context.citations; as citations) {
+        <app-dialog-citations [citations]="citations" (changed)="ref.close(true)" />
+      }
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
       <hlm-dialog-footer>
+        @if (context.citations) {
+          <button hlmBtn type="button" variant="destructive" class="sm:mr-auto" [disabled]="saving()" (click)="remove()">
+            Remove fact
+          </button>
+        }
         <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
         <button hlmBtn type="submit" [disabled]="saving()">Save</button>
       </hlm-dialog-footer>
@@ -61,6 +88,7 @@ export function factContext(fact: FactView): FactContext {
 })
 export class FactDialog {
   private readonly edits = inject(EditService);
+  private readonly dialogs = inject(HlmDialogService);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<FactContext>();
   protected readonly label = label;
@@ -99,6 +127,12 @@ export class FactDialog {
         notes: textOrNull(form.notes),
       }),
       () => this.ref.close(true),
+    );
+  }
+
+  protected remove(): void {
+    confirmRemovalIn(this.dialogs, this.ref, this.write, removeFactPrompt, () =>
+      this.edits.deleteFact(this.context.factId),
     );
   }
 }

@@ -70,6 +70,8 @@ The lists are defined in code in `Vocabulary` (`src/Kapwa.Core/Vocabulary.cs`), 
 
 ## Relationship types
 
+A parent-child relationship says the parent stood as parent to the child, and its type says how. The pedigree, and any walk of ancestors or descendants, follows `birth` first, then `adopted`, then `unknown`, using the order only within one type, and never follows `step`, `foster` or `guardian`.
+
 | Term | Meaning |
 | --- | --- |
 | `birth` | The parent is the birth parent. |

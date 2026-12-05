@@ -33,7 +33,7 @@ public class PedigreeTests(PostgresFixture postgres)
         Guid g5 = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "G5", "male", ct);
         Guid m = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "M", "female", ct);
         Guid mm = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "MM", "female", ct);
-        await LinkAsync(scope.ServiceProvider, actor, ct, (g2, g1, 0, "proven"), (m, g1, 0, "proven"), (g3, g2, 0, "proven"), (g4, g3, 0, "proven"), (g5, g4, 0, "proven"), (mm, m, 0, "proven"));
+        await LinkAsync(scope.ServiceProvider, actor, ct, (g2, g1, 0, "proven", Vocabulary.Birth), (m, g1, 0, "proven", Vocabulary.Birth), (g3, g2, 0, "proven", Vocabulary.Birth), (g4, g3, 0, "proven", Vocabulary.Birth), (g5, g4, 0, "proven", Vocabulary.Birth), (mm, m, 0, "proven", Vocabulary.Birth));
 
         PedigreeView? view = await scope.ServiceProvider.GetRequiredService<PedigreeService>().GetAsync(actor, g1, ct);
 
@@ -67,9 +67,9 @@ public class PedigreeTests(PostgresFixture postgres)
 
         await LinkAsync(
             services, actor, ct,
-            (d, child, 0, "disproven"), (f0, child, 1, "proven"), (f1, child, 2, "proven"), (u, child, 3, "proven"), (w, child, 4, "challenged"),
-            (u, second, 0, "proven"), (f0, second, 1, "proven"),
-            (w, third, 0, "proven"));
+            (d, child, 0, "disproven", Vocabulary.Birth), (f0, child, 1, "proven", Vocabulary.Birth), (f1, child, 2, "proven", Vocabulary.Birth), (u, child, 3, "proven", Vocabulary.Birth), (w, child, 4, "challenged", Vocabulary.Birth),
+            (u, second, 0, "proven", Vocabulary.Birth), (f0, second, 1, "proven", Vocabulary.Birth),
+            (w, third, 0, "proven", Vocabulary.Birth));
         await using (KapwaDbContext db = database.CreateDbContext())
         {
             Relationship fromW = await db.Relationships.SingleAsync(r => r.FromPersonId == w && r.ToPersonId == child, ct);
@@ -110,8 +110,8 @@ public class PedigreeTests(PostgresFixture postgres)
         Guid f = await TestTrees.AddPersonAsync(services, actor, "F", "male", ct);
         await LinkAsync(
             services, actor, ct,
-            (u, child, 0, "proven"), (u, child, 1, "proven"),
-            (f, other, 0, "proven"), (f, other, 1, "challenged"));
+            (u, child, 0, "proven", Vocabulary.Birth), (u, child, 1, "proven", Vocabulary.Birth),
+            (f, other, 0, "proven", Vocabulary.Birth), (f, other, 1, "challenged", Vocabulary.Birth));
 
         PedigreeService pedigree = services.GetRequiredService<PedigreeService>();
         PedigreeView first = (await pedigree.GetAsync(actor, child, ct))!;
@@ -125,6 +125,52 @@ public class PedigreeTests(PostgresFixture postgres)
             [(1, "Other"), (2, "F")],
             second.Slots.Select(s => (s.Number, s.Untrusted.NameAsWritten!)).ToArray());
         Assert.Equal(0, second.Slots[0].MoreParents);
+    }
+
+    [Fact]
+    public async Task Parents_are_drawn_by_type_before_order_and_step_foster_and_guardian_parents_never()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        IServiceProvider services = scope.ServiceProvider;
+        Actor actor = await TestActors.CreateReadWriteAsync(services, $"owner-{Guid.NewGuid():N}", ct);
+        Guid first = await TestTrees.AddPersonAsync(services, actor, "First", "female", ct);
+        Guid second = await TestTrees.AddPersonAsync(services, actor, "Second", "female", ct);
+        Guid third = await TestTrees.AddPersonAsync(services, actor, "Third", "female", ct);
+        Guid stepFather = await TestTrees.AddPersonAsync(services, actor, "StepFather", "male", ct);
+        Guid birthFather = await TestTrees.AddPersonAsync(services, actor, "BirthFather", "male", ct);
+        Guid adoptiveMother = await TestTrees.AddPersonAsync(services, actor, "AdoptiveMother", "female", ct);
+        Guid birthMother = await TestTrees.AddPersonAsync(services, actor, "BirthMother", "female", ct);
+        Guid guardian = await TestTrees.AddPersonAsync(services, actor, "Guardian", "unknown", ct);
+        Guid unknownFather = await TestTrees.AddPersonAsync(services, actor, "UnknownFather", "male", ct);
+        Guid adoptiveFather = await TestTrees.AddPersonAsync(services, actor, "AdoptiveFather", "male", ct);
+        Guid fosterFather = await TestTrees.AddPersonAsync(services, actor, "FosterFather", "male", ct);
+        await LinkAsync(
+            services, actor, ct,
+            (stepFather, first, 0, "proven", "step"), (birthFather, first, 1, "proven", Vocabulary.Birth),
+            (adoptiveMother, first, 0, "proven", Vocabulary.Adopted), (birthMother, first, 2, "proven", Vocabulary.Birth),
+            (guardian, first, 0, "proven", "guardian"),
+            (unknownFather, second, 0, "proven", Vocabulary.Unknown), (adoptiveFather, second, 1, "proven", Vocabulary.Adopted),
+            (fosterFather, third, 0, "proven", "foster"));
+
+        PedigreeService pedigree = services.GetRequiredService<PedigreeService>();
+        PedigreeView firstView = (await pedigree.GetAsync(actor, first, ct))!;
+        Assert.Equal(
+            [(1, "First"), (2, "BirthFather"), (3, "BirthMother")],
+            firstView.Slots.Select(s => (s.Number, s.Untrusted.NameAsWritten!)).ToArray());
+        Assert.Equal(3, firstView.Slots[0].MoreParents);
+
+        PedigreeView secondView = (await pedigree.GetAsync(actor, second, ct))!;
+        Assert.Equal(
+            [(1, "Second"), (2, "AdoptiveFather")],
+            secondView.Slots.Select(s => (s.Number, s.Untrusted.NameAsWritten!)).ToArray());
+        Assert.Equal(1, secondView.Slots[0].MoreParents);
+
+        PedigreeView thirdView = (await pedigree.GetAsync(actor, third, ct))!;
+        Assert.Equal([(1, "Third")], thirdView.Slots.Select(s => (s.Number, s.Untrusted.NameAsWritten!)).ToArray());
+        Assert.Equal(1, thirdView.Slots[0].MoreParents);
     }
 
     [Fact]
@@ -167,10 +213,10 @@ public class PedigreeTests(PostgresFixture postgres)
         IServiceProvider services,
         Actor actor,
         CancellationToken ct,
-        params (Guid Parent, Guid Child, int Order, string Status)[] links)
+        params (Guid Parent, Guid Child, int Order, string Status, string Type)[] links)
     {
         BatchOperation[] operations = links
-            .Select(l => (BatchOperation)new CreateRelationshipOperation(null, Vocabulary.ParentChild, new RecordRef(l.Parent, null), new RecordRef(l.Child, null), Vocabulary.Birth, l.Status, l.Order))
+            .Select(l => (BatchOperation)new CreateRelationshipOperation(null, Vocabulary.ParentChild, new RecordRef(l.Parent, null), new RecordRef(l.Child, null), l.Type, l.Status, l.Order))
             .ToArray();
         await services.GetRequiredService<BatchExecutor>().ExecuteAsync(actor, new BatchRequest(operations), ct);
     }

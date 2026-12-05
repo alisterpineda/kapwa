@@ -6,6 +6,8 @@ public static class Vocabulary
 
     public const string Birth = "birth";
 
+    public const string Adopted = "adopted";
+
     public const string Marriage = "marriage";
 
     public const string Residence = "residence";
@@ -99,7 +101,7 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> RelationshipKinds { get; } = [ParentChild, Couple];
 
-    public static IReadOnlyList<string> RelationshipTypes { get; } = [Birth, "adopted", "foster", "step", "guardian", Unknown];
+    public static IReadOnlyList<string> RelationshipTypes { get; } = [Birth, Adopted, "foster", "step", "guardian", Unknown];
 
     public static IReadOnlyList<string> RelationshipStatuses { get; } = [Proven, "challenged", Disproven];
 

@@ -41,14 +41,19 @@ public class PedigreeService(KapwaDbContext db, IReadProjection projection)
             List<(int Number, Person Person)> next = [];
             foreach ((int number, Person child) in generation)
             {
-                List<Person> candidates = relationships
-                    .Where(r => r.ToPersonId == child.Id)
+                List<Relationship> ofChild = relationships.Where(r => r.ToPersonId == child.Id).ToList();
+                // A step, foster or guardian parent is never drawn. OrderBy is stable, so within one type the
+                // parents keep the query's order, and a parent related twice counts once at their best rank.
+                List<Person> candidates = ofChild
+                    .Where(r => TypeRank(r.RelationshipType) is not null)
+                    .OrderBy(r => TypeRank(r.RelationshipType))
                     .Select(r => parents[r.FromPersonId])
-                    .DistinctBy(p => p.Id) // a parent related twice to the child is one parent
+                    .DistinctBy(p => p.Id)
                     .ToList();
                 (Person? father, Person? mother) = ChooseParents(candidates);
                 int picked = (father is null ? 0 : 1) + (mother is null ? 0 : 1);
-                slots.Add(new Slot(number, child, candidates.Count - picked));
+                int related = ofChild.Select(r => r.FromPersonId).Distinct().Count();
+                slots.Add(new Slot(number, child, related - picked));
                 if (round < Generations)
                 {
                     if (father is not null)
@@ -73,6 +78,15 @@ public class PedigreeService(KapwaDbContext db, IReadProjection projection)
             .ToList();
         return projection.Project(actor, new PedigreeView(root.Id, views));
     }
+
+    // Ancestry follows birth, then adopted, then unknown; any other type is not drawn.
+    private static int? TypeRank(string relationshipType) => relationshipType switch
+    {
+        Vocabulary.Birth => 0,
+        Vocabulary.Adopted => 1,
+        Vocabulary.Unknown => 2,
+        _ => null,
+    };
 
     // The first male parent is the father and the first female the mother; parents of any other sex take
     // whichever slot is still free, father first. The candidates arrive in their order.

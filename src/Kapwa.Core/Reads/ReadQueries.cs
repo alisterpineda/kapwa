@@ -43,6 +43,48 @@ internal static class ReadQueries
     // The date a citation's record was made: the citation's own normalised date, else its source's, else none.
     public static DateView? RecordDate(Citation citation, Source source) => ViewDate(citation) ?? ViewDate(source);
 
+    // Each person's preferred birth and death: the first fact of the type by order, then ID, that the person takes part in other than as a parent.
+    public static async Task<Dictionary<Guid, (Fact? Birth, Fact? Death)>> PreferredLifeFactsAsync(KapwaDbContext db, Guid[] personIds, CancellationToken ct)
+    {
+        var rows = await db.FactParticipants.AsNoTracking()
+            .Where(p => personIds.Contains(p.PersonId) && p.Role != Vocabulary.Parent)
+            .Join(
+                db.Facts.AsNoTracking().Where(f => f.Type == Vocabulary.Birth || f.Type == Vocabulary.Death),
+                p => p.FactId,
+                f => f.Id,
+                (p, f) => new { p.PersonId, Fact = f })
+            .ToListAsync(ct);
+        return rows
+            .GroupBy(r => r.PersonId)
+            .ToDictionary(
+                g => g.Key,
+                g => (
+                    First(g.Select(r => r.Fact), Vocabulary.Birth),
+                    First(g.Select(r => r.Fact), Vocabulary.Death)));
+
+        static Fact? First(IEnumerable<Fact> facts, string type) =>
+            facts.Where(f => f.Type == type).OrderBy(f => f.Order).ThenBy(f => f.Id).FirstOrDefault();
+    }
+
+    // The dates of a person's preferred birth and death that have a normalised date; none when neither has.
+    public static LifeDatesView? ViewLife(Fact? birth, Fact? death)
+    {
+        DateView? born = birth is null ? null : ViewDate(birth);
+        DateView? died = death is null ? null : ViewDate(death);
+        return born is null && died is null ? null : new LifeDatesView(born, died);
+    }
+
+    // Where in its source a citation's record is: its folio side, and the book, folio, entry number, film, image number and URL as written.
+    public static CitationLocatorView ViewLocator(Citation citation) =>
+        new(citation.FolioSide, new UntrustedLocatorText(citation.Book, citation.Folio, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url));
+
+    // The relationships that give these parents a child and are not disproven, by order then ID.
+    public static IQueryable<Relationship> ChildRelationships(KapwaDbContext db, Guid[] parentIds) =>
+        db.Relationships.AsNoTracking()
+            .Where(r => parentIds.Contains(r.FromPersonId) && r.Status != Vocabulary.Disproven)
+            .OrderBy(r => r.Order)
+            .ThenBy(r => r.Id);
+
     // The relationships that give these children a parent and are not disproven, by order then ID.
     public static IQueryable<Relationship> ParentRelationships(KapwaDbContext db, Guid[] childIds) =>
         db.Relationships.AsNoTracking()

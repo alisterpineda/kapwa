@@ -13,7 +13,7 @@ namespace Kapwa.Tests;
 
 public class RestPersonTests(PostgresFixture postgres)
 {
-    private static readonly string[] Compared = ["id", "facts", "relationships", "namedIn"];
+    private static readonly string[] Compared = ["id", "facts", "relationships", "namedIn", "siblings", "familyEvents"];
 
     [Fact]
     public async Task The_person_endpoint_returns_what_get_person_returns_to_any_signed_in_user()
@@ -56,6 +56,145 @@ public class RestPersonTests(PostgresFixture postgres)
 
         using HttpClient anonymous = WebTestClient.Anonymous(factory);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"/api/persons/{childId}", ct)).StatusCode);
+    }
+
+    private static async Task<JsonElement> ReadPersonAsync(HttpClient web, Guid personId, CancellationToken ct) =>
+        await WebTestClient.GetOkAsync(web, $"/api/persons/{personId}", ct);
+
+    [Fact]
+    public async Task A_person_read_gives_each_cited_and_naming_citation_its_locator()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        LoadedCitation baptism = await TestCitations.LoadBaptismAsync(client, ct);
+        LoadedCitation marriage = await TestCitations.LoadMarriageAsync(client, ct);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+
+        JsonElement groom = await ReadPersonAsync(web, marriage.Persons["groom"], ct);
+        JsonElement wedding = Assert.Single(groom.GetProperty("facts").EnumerateArray(), f => f.GetProperty("type").GetString() == "marriage");
+        JsonElement link = Assert.Single(wedding.GetProperty("citations").EnumerateArray());
+        JsonElement locator = link.GetProperty("locator");
+        JsonElement written = locator.GetProperty("untrusted");
+        Assert.Equal(("153", "85", "007768840", "263"), (written.GetProperty("folio").GetString(), written.GetProperty("entryNumber").GetString(), written.GetProperty("film").GetString(), written.GetProperty("imageNumber").GetString()));
+        Assert.False(locator.TryGetProperty("folioSide", out JsonElement side) && side.ValueKind != JsonValueKind.Null);
+
+        JsonElement[] namedIn = groom.GetProperty("namedIn").EnumerateArray().ToArray();
+        Assert.NotEmpty(namedIn);
+        Assert.All(namedIn, n => Assert.NotEqual(JsonValueKind.Null, n.GetProperty("locator").GetProperty("untrusted").ValueKind));
+        Assert.Contains(namedIn, n => n.GetProperty("locator").GetProperty("untrusted").GetProperty("folio").GetString() == "153");
+
+        JsonElement child = await ReadPersonAsync(web, baptism.Persons["child"], ct);
+        JsonElement christening = Assert.Single(child.GetProperty("facts").EnumerateArray(), f => f.GetProperty("type").GetString() == "baptism");
+        JsonElement childWritten = Assert.Single(christening.GetProperty("citations").EnumerateArray()).GetProperty("locator").GetProperty("untrusted");
+        Assert.Equal(("84", "461"), (childWritten.GetProperty("folio").GetString(), childWritten.GetProperty("entryNumber").GetString()));
+    }
+
+    [Fact]
+    public async Task A_person_read_gives_each_relative_and_fact_participant_their_preferred_birth_and_death_dates()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        LoadedCitation baptism = await TestCitations.LoadBaptismAsync(client, ct);
+        LoadedCitation marriage = await TestCitations.LoadMarriageAsync(client, ct);
+        Guid child = baptism.Persons["child"];
+        Guid bride = marriage.Persons["bride"];
+        await McpTestClient.AddFactAsync(client, "birth", "child", child, "1916", ct, order: 1);
+        await McpTestClient.AddFactAsync(client, "death", "subject", bride, "1950", ct);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+
+        JsonElement groom = await ReadPersonAsync(web, marriage.Persons["groom"], ct);
+
+        JsonElement[] relationships = groom.GetProperty("relationships").EnumerateArray().ToArray();
+        JsonElement toChild = Assert.Single(relationships, r => r.GetProperty("otherPerson").GetProperty("personId").GetGuid() == child);
+        Assert.Equal("1917-10-09", toChild.GetProperty("otherPerson").GetProperty("life").GetProperty("birth").GetProperty("normalized").GetString());
+        JsonElement toFather = Assert.Single(relationships, r => r.GetProperty("otherPerson").GetProperty("personId").GetGuid() == marriage.Persons["groomFather"]);
+        Assert.False(toFather.GetProperty("otherPerson").TryGetProperty("life", out JsonElement fatherLife) && fatherLife.ValueKind != JsonValueKind.Null);
+
+        JsonElement wedding = Assert.Single(groom.GetProperty("facts").EnumerateArray(), f => f.GetProperty("type").GetString() == "marriage");
+        JsonElement brideParticipant = Assert.Single(wedding.GetProperty("participants").EnumerateArray(), p => p.GetProperty("personId").GetGuid() == bride);
+        JsonElement life = brideParticipant.GetProperty("life");
+        Assert.Equal("abt 1893", life.GetProperty("birth").GetProperty("normalized").GetString());
+        Assert.Equal("1950", life.GetProperty("death").GetProperty("normalized").GetString());
+    }
+
+    [Fact]
+    public async Task A_person_read_lists_siblings_through_each_shared_parent_and_leaves_out_disproven_ties()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
+        Guid luis = await McpTestClient.CreatePersonAsync(client, "Luis", ct);
+        Guid rosa = await McpTestClient.CreatePersonAsync(client, "Rosa", ct);
+        Guid ben = await McpTestClient.CreatePersonAsync(client, "Ben", ct);
+        Guid carla = await McpTestClient.CreatePersonAsync(client, "Carla", ct);
+        Guid dino = await McpTestClient.CreatePersonAsync(client, "Dino", ct);
+        Guid marta = await McpTestClient.CreatePersonAsync(client, "Marta", ct);
+        Guid eva = await McpTestClient.CreatePersonAsync(client, "Eva", ct);
+        await McpTestClient.RelateAsync(client, luis, ana, ct);
+        await McpTestClient.RelateAsync(client, rosa, ana, ct);
+        await McpTestClient.RelateAsync(client, luis, ben, ct);
+        await McpTestClient.RelateAsync(client, rosa, ben, ct);
+        await McpTestClient.RelateAsync(client, luis, carla, ct, type: "step");
+        await McpTestClient.RelateAsync(client, rosa, dino, ct, status: "disproven");
+        await McpTestClient.RelateAsync(client, marta, ana, ct, status: "disproven");
+        await McpTestClient.RelateAsync(client, marta, eva, ct);
+        await McpTestClient.AddFactAsync(client, "birth", "child", ben, "1898", ct);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+
+        JsonElement view = await ReadPersonAsync(web, ana, ct);
+
+        JsonElement[] siblings = view.GetProperty("siblings").EnumerateArray().ToArray();
+        Assert.Equal([ben, carla], siblings.Select(s => s.GetProperty("person").GetProperty("personId").GetGuid()));
+        static string?[] ThroughNames(JsonElement sibling) => sibling.GetProperty("through").EnumerateArray()
+            .Select(t => t.GetProperty("parent").GetProperty("untrusted").GetProperty("nameAsWritten").GetString()).ToArray();
+        Assert.Equal(["Luis", "Rosa"], ThroughNames(siblings[0]).Order().ToArray());
+        Assert.All(siblings[0].GetProperty("through").EnumerateArray(), t => Assert.Equal("birth", t.GetProperty("relationshipType").GetString()));
+        Assert.Equal(["Luis"], ThroughNames(siblings[1]));
+        JsonElement carlaTie = Assert.Single(siblings[1].GetProperty("through").EnumerateArray());
+        Assert.Equal("step", carlaTie.GetProperty("relationshipType").GetString());
+        Assert.Equal("1898", siblings[0].GetProperty("person").GetProperty("life").GetProperty("birth").GetProperty("normalized").GetString());
+    }
+
+    [Fact]
+    public async Task A_person_read_lists_childrens_births_and_parents_and_spouses_deaths_in_date_order()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        LoadedCitation baptism = await TestCitations.LoadBaptismAsync(client, ct);
+        LoadedCitation marriage = await TestCitations.LoadMarriageAsync(client, ct);
+        Guid bride = marriage.Persons["bride"];
+        Guid father = marriage.Persons["groomFather"];
+        Guid child = baptism.Persons["child"];
+        Guid brideDeath = await McpTestClient.AddFactAsync(client, "death", "subject", bride, "1950", ct);
+        Guid fatherDeath = await McpTestClient.AddFactAsync(client, "death", "subject", father, "1930", ct);
+        await McpTestClient.AddFactAsync(client, "birth", "child", father, "1870", ct);
+        await McpTestClient.AddFactAsync(client, "death", "subject", child, "1990", ct);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+
+        JsonElement groom = await ReadPersonAsync(web, marriage.Persons["groom"], ct);
+
+        JsonElement[] events = groom.GetProperty("familyEvents").EnumerateArray().ToArray();
+        JsonElement childBirth = Assert.Single(
+            (await ReadPersonAsync(web, child, ct)).GetProperty("facts").EnumerateArray(), f => f.GetProperty("type").GetString() == "birth");
+        Assert.Equal(
+            [("child", "birth", childBirth.GetProperty("id").GetGuid(), "1917-10-09"), ("parent", "death", fatherDeath, "1930"), ("spouse", "death", brideDeath, "1950")],
+            events.Select(e => (e.GetProperty("relation").GetString()!, e.GetProperty("type").GetString()!, e.GetProperty("factId").GetGuid(), e.GetProperty("date").GetProperty("normalized").GetString())));
+        Assert.Equal([child, father, bride], events.Select(e => e.GetProperty("person").GetProperty("personId").GetGuid()));
+        JsonElement spouse = events[2].GetProperty("person");
+        Assert.Equal("Aleja Ramasola", spouse.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal("female", spouse.GetProperty("sex").GetString());
     }
 
     private static string WithoutNulls(JsonElement element) => Strip(JsonNode.Parse(element.GetRawText())).ToJsonString();

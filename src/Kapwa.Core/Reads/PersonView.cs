@@ -1,6 +1,12 @@
 namespace Kapwa.Core.Reads;
 
-public sealed record PersonView(Guid Id, string Sex, string LivingStatus, int Version, IReadOnlyList<NameView> Names, IReadOnlyList<FactView> Facts, IReadOnlyList<RelationshipView> Relationships, IReadOnlyList<ExternalIdView> ExternalIds, IReadOnlyList<NamedInCitationView> NamedIn);
+public sealed record PersonView(Guid Id, string Sex, string LivingStatus, int Version, IReadOnlyList<NameView> Names, IReadOnlyList<FactView> Facts, IReadOnlyList<RelationshipView> Relationships, IReadOnlyList<ExternalIdView> ExternalIds, IReadOnlyList<NamedInCitationView> NamedIn, IReadOnlyList<SiblingView> Siblings, IReadOnlyList<FamilyEventView> FamilyEvents);
+
+public sealed record FamilyEventView(Guid FactId, string Type, string Relation, RelatedPersonView Person, DateView Date);
+
+public sealed record SiblingView(RelatedPersonView Person, IReadOnlyList<SiblingTieView> Through);
+
+public sealed record SiblingTieView(RelatedPersonView Parent, string RelationshipType, string? Status);
 
 public sealed record ExternalIdView(string System, UntrustedExternalId Untrusted);
 
@@ -24,7 +30,7 @@ public sealed record DateView(string Normalized, DateOnly SortDate, DateOnly? So
 
 public sealed record UntrustedFactText(string? Value, string? DateAsWritten, string? PlaceAsWritten, string? Notes);
 
-public sealed record FactParticipantView(Guid PersonId, string Role, string? Sex, UntrustedParticipantText Untrusted);
+public sealed record FactParticipantView(Guid PersonId, string Role, string? Sex, UntrustedParticipantText Untrusted, LifeDatesView? Life = null);
 
 public sealed record UntrustedParticipantText(string? RoleAsWritten, string? NameAsWritten);
 
@@ -32,12 +38,18 @@ public sealed record RelationshipView(Guid Id, string RelationshipType, string? 
 
 public sealed record UntrustedRelationshipText(string? Notes);
 
-public sealed record RelatedPersonView(Guid PersonId, string? Sex, UntrustedName Untrusted);
+public sealed record RelatedPersonView(Guid PersonId, string? Sex, UntrustedName Untrusted, LifeDatesView? Life = null);
 
-public sealed record CitationLinkView(Guid CitationLinkId, Guid CitationId, Guid SourceId, UntrustedCitationLinkText Untrusted, DateView? RecordDate = null);
+public sealed record LifeDatesView(DateView? Birth, DateView? Death);
+
+public sealed record CitationLinkView(Guid CitationLinkId, Guid CitationId, Guid SourceId, UntrustedCitationLinkText Untrusted, DateView? RecordDate = null, CitationLocatorView? Locator = null);
 
 public sealed record UntrustedCitationLinkText(string? Quote, string? Note, string? SourceTitle);
 
-public sealed record NamedInCitationView(Guid CitationNameId, Guid CitationId, Guid SourceId, UntrustedCitationName Untrusted, DateView? RecordDate = null);
+public sealed record NamedInCitationView(Guid CitationNameId, Guid CitationId, Guid SourceId, UntrustedCitationName Untrusted, DateView? RecordDate = null, CitationLocatorView? Locator = null);
+
+public sealed record CitationLocatorView(string? FolioSide, UntrustedLocatorText Untrusted);
+
+public sealed record UntrustedLocatorText(string? Book, string? Folio, string? EntryNumber, string? Film, string? ImageNumber, string? Url);
 
 public sealed record UntrustedCitationName(string? NameAsWritten, string? Description, string? SourceTitle);

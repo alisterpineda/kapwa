@@ -59,12 +59,27 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
         List<Relationship> siblingParents = await ReadQueries.ParentRelationships(db, childIds)
             .Where(r => r.FromPersonId != personId)
             .ToListAsync(ct);
+        Guid[] parentIds = relationships.Where(r => r.ToPersonId == personId && r.Status != Vocabulary.Disproven).Select(r => r.FromPersonId).Distinct().ToArray();
+        List<Relationship> siblingTies = await ReadQueries.ChildRelationships(db, parentIds)
+            .Where(r => r.ToPersonId != personId)
+            .ToListAsync(ct);
+        Guid[] spouseIds = facts
+            .Where(f => f.Type == Vocabulary.Marriage)
+            .SelectMany(f => participants.Where(p => p.FactId == f.Id && p.PersonId != personId).Select(p => p.PersonId))
+            .Distinct()
+            .ToArray();
         Guid[] otherIds = relationships.Select(r => r.FromPersonId == personId ? r.ToPersonId : r.FromPersonId)
             .Concat(siblingParents.Select(r => r.FromPersonId))
+            .Concat(siblingTies.Select(r => r.ToPersonId))
+            .Concat(spouseIds)
             .Distinct()
             .ToArray();
         Dictionary<Guid, string?> otherNames = await ReadQueries.FirstNamesAsync(db, otherIds, ct);
         Dictionary<Guid, string> otherSexes = await ReadQueries.SexesAsync(db, otherIds, ct);
+        Dictionary<Guid, (Fact? Birth, Fact? Death)> lives = await ReadQueries.PreferredLifeFactsAsync(
+            db, participantIds.Concat(otherIds).Distinct().ToArray(), ct);
+
+        LifeDatesView? LifeOf(Guid id) => lives.TryGetValue(id, out (Fact? Birth, Fact? Death) found) ? ReadQueries.ViewLife(found.Birth, found.Death) : null;
 
         Guid[] relationshipIds = relationships.Select(r => r.Id).ToArray();
         List<CitationLink> citationLinks = await db.CitationLinks.AsNoTracking()
@@ -81,7 +96,7 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
             .Select(l =>
             {
                 (Citation citation, Source source) = cited[l.CitationId];
-                return new CitationLinkView(l.Id, citation.Id, source.Id, new UntrustedCitationLinkText(l.Quote, l.Note, source.Title), ReadQueries.RecordDate(citation, source));
+                return new CitationLinkView(l.Id, citation.Id, source.Id, new UntrustedCitationLinkText(l.Quote, l.Note, source.Title), ReadQueries.RecordDate(citation, source), ReadQueries.ViewLocator(citation));
             })
             .ToList();
 
@@ -97,11 +112,11 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
             {
                 CitedFactView said = ReadQueries.ViewFact(f, participants, firstNames, participantSexes, places);
                 return new FactView(
-                    f.Id, f.Type, Vocabulary.FactKindOf(f.Type), said.Untrusted, said.Participants, said.Date, said.Place, f.Order, IsUnsourced(f.Id), CitationsOf(f.Id));
+                    f.Id, f.Type, Vocabulary.FactKindOf(f.Type), said.Untrusted, said.Participants.Select(p => p with { Life = LifeOf(p.PersonId) }).ToList(), said.Date, said.Place, f.Order, IsUnsourced(f.Id), CitationsOf(f.Id));
             })
             .ToList();
 
-        RelatedPersonView RelatedPerson(Guid id) => new(id, otherSexes.GetValueOrDefault(id), new UntrustedName(otherNames.GetValueOrDefault(id)));
+        RelatedPersonView RelatedPerson(Guid id) => new(id, otherSexes.GetValueOrDefault(id), new UntrustedName(otherNames.GetValueOrDefault(id)), LifeOf(id));
 
         List<RelationshipView> relationshipViews = relationships
             .Select(r =>
@@ -124,6 +139,55 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
             })
             .ToList();
 
+        List<SiblingView> siblings = siblingTies
+            .GroupBy(r => r.ToPersonId)
+            .Select(g => new SiblingView(
+                RelatedPerson(g.Key),
+                g.Select(r => new SiblingTieView(RelatedPerson(r.FromPersonId), r.RelationshipType, r.Status)).ToList()))
+            .OrderBy(s => s.Person.Life?.Birth is null ? 1 : 0)
+            .ThenBy(s => s.Person.Life?.Birth?.SortDate)
+            .ThenBy(s => s.Person.Untrusted.NameAsWritten, StringComparer.Ordinal)
+            .ThenBy(s => s.Person.PersonId)
+            .ToList();
+
+        // Each relative once, by the first relation that fits: child, then parent, then spouse.
+        List<(Guid Id, string Relation)> relatives = [];
+        foreach (Guid id in relationships.Where(r => r.FromPersonId == personId && r.Status != Vocabulary.Disproven).Select(r => r.ToPersonId))
+        {
+            relatives.Add((id, Vocabulary.Child));
+        }
+
+        foreach (Guid id in parentIds)
+        {
+            relatives.Add((id, Vocabulary.Parent));
+        }
+
+        foreach (Guid id in spouseIds)
+        {
+            relatives.Add((id, Vocabulary.Spouse));
+        }
+
+        List<FamilyEventView> familyEvents = relatives
+            .GroupBy(r => r.Id)
+            .Select(g => g.First())
+            .Where(r => r.Id != personId)
+            .Select(r =>
+            {
+                if (!lives.TryGetValue(r.Id, out (Fact? Birth, Fact? Death) found))
+                {
+                    return null;
+                }
+
+                Fact? fact = r.Relation == Vocabulary.Child ? found.Birth : found.Death;
+                return fact is not null && ReadQueries.ViewDate(fact) is { } date
+                    ? new FamilyEventView(fact.Id, fact.Type, r.Relation, RelatedPerson(r.Id), date)
+                    : null;
+            })
+            .OfType<FamilyEventView>()
+            .OrderBy(e => e.Date.SortDate)
+            .ThenBy(e => e.FactId)
+            .ToList();
+
         List<ExternalIdView> externalIds = await db.ExternalIds.AsNoTracking()
             .Where(e => e.RecordType == BatchExecutor.PersonRecordType && e.RecordId == personId)
             .OrderBy(e => e.Id)
@@ -142,9 +206,9 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
             .ThenBy(x => x.Citation.Id)
             .ThenBy(x => x.Name.Position)
             .ThenBy(x => x.Name.Id)
-            .Select(x => new NamedInCitationView(x.Name.Id, x.Citation.Id, x.Source.Id, new UntrustedCitationName(x.Name.NameAsWritten, x.Name.Description, x.Source.Title), ReadQueries.RecordDate(x.Citation, x.Source)))
+            .Select(x => new NamedInCitationView(x.Name.Id, x.Citation.Id, x.Source.Id, new UntrustedCitationName(x.Name.NameAsWritten, x.Name.Description, x.Source.Title), ReadQueries.RecordDate(x.Citation, x.Source), ReadQueries.ViewLocator(x.Citation)))
             .ToList();
 
-        return projection.Project(actor, new PersonView(person.Id, person.Sex, person.LivingStatus, person.Version, names, factViews, relationshipViews, externalIds, namedIn));
+        return projection.Project(actor, new PersonView(person.Id, person.Sex, person.LivingStatus, person.Version, names, factViews, relationshipViews, externalIds, namedIn, siblings, familyEvents));
     }
 }

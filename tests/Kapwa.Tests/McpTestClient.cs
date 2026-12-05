@@ -66,6 +66,30 @@ public static class McpTestClient
         return created.GetProperty("id").GetGuid();
     }
 
+    public static async Task<Guid> AddFactAsync(McpClient client, string type, string role, Guid personId, string? date, CancellationToken ct, int? order = null)
+    {
+        string dateJson = date is null ? "" : $", \"date\": \"{date}\", \"dateAsWritten\": \"{date}\"";
+        string orderJson = order is null ? "" : $", \"order\": {order}";
+        JsonElement made = await CallOkAsync(
+            client,
+            "create_conclusion",
+            $$$"""{"kind": "fact", "fact": {"type": "{{{type}}}"{{{dateJson}}}{{{orderJson}}}, "participants": [{"personId": "{{{personId}}}", "role": "{{{role}}}"}]}}""",
+            ct);
+        return made.GetProperty("id").GetGuid();
+    }
+
+    public static async Task RelateAsync(McpClient client, Guid parent, Guid child, CancellationToken ct, string? type = null, string? status = null, int? order = null)
+    {
+        string typeJson = type is null ? "" : $", \"relationshipType\": \"{type}\"";
+        string statusJson = status is null ? "" : $", \"status\": \"{status}\"";
+        string orderJson = order is null ? "" : $", \"order\": {order}";
+        await CallOkAsync(
+            client,
+            "create_conclusion",
+            $$$"""{"kind": "relationship", "relationship": {"parentPersonId": "{{{parent}}}", "childPersonId": "{{{child}}}"{{{typeJson}}}{{{statusJson}}}{{{orderJson}}}}}""",
+            ct);
+    }
+
     public static async Task LinkNameAsync(McpClient client, Guid citationNameId, Guid personId, CancellationToken ct) =>
         await CallOkAsync(
             client,

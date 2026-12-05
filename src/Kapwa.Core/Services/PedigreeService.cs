@@ -39,11 +39,11 @@ public class PedigreeService(KapwaDbContext db, IReadProjection projection)
                 List<Relationship> ofChild = relationships.Where(r => r.ToPersonId == child.Id).ToList();
                 // A step, foster or guardian parent is never drawn. OrderBy is stable, so within one type the
                 // parents keep the query's order, and a parent related twice counts once at their best rank.
-                List<Person> candidates = ofChild
+                List<(Person Parent, int Rank)> candidates = ofChild
                     .Where(r => TypeRank(r.RelationshipType) is not null)
-                    .OrderBy(r => TypeRank(r.RelationshipType))
-                    .Select(r => parents[r.FromPersonId])
-                    .DistinctBy(p => p.Id)
+                    .Select(r => (Parent: parents[r.FromPersonId], Rank: TypeRank(r.RelationshipType)!.Value))
+                    .OrderBy(c => c.Rank)
+                    .DistinctBy(c => c.Parent.Id)
                     .ToList();
                 (Person? father, Person? mother) = ChooseParents(candidates);
                 int picked = (father is null ? 0 : 1) + (mother is null ? 0 : 1);
@@ -83,21 +83,29 @@ public class PedigreeService(KapwaDbContext db, IReadProjection projection)
         _ => null,
     };
 
-    // The first male parent is the father and the first female the mother; parents of any other sex take
-    // whichever slot is still free, father first. The candidates arrive in their order.
-    private static (Person? Father, Person? Mother) ChooseParents(List<Person> candidates)
+    // The slots are filled one type at a time, so a parent of a later type never takes a slot a parent of an
+    // earlier type could fill. Within one type the first male parent is the father and the first female the
+    // mother; parents of any other sex take whichever slot is still free, father first. The candidates arrive
+    // by rank, then in their order.
+    private static (Person? Father, Person? Mother) ChooseParents(List<(Person Parent, int Rank)> candidates)
     {
-        Person? father = candidates.FirstOrDefault(p => p.Sex == Vocabulary.Male);
-        Person? mother = candidates.FirstOrDefault(p => p.Sex == Vocabulary.Female);
-        foreach (Person other in candidates.Where(p => p.Sex != Vocabulary.Male && p.Sex != Vocabulary.Female))
+        Person? father = null;
+        Person? mother = null;
+        foreach (IGrouping<int, (Person Parent, int Rank)> type in candidates.GroupBy(c => c.Rank))
         {
-            if (father is null)
+            List<Person> ofType = type.Select(c => c.Parent).ToList();
+            father ??= ofType.FirstOrDefault(p => p.Sex == Vocabulary.Male);
+            mother ??= ofType.FirstOrDefault(p => p.Sex == Vocabulary.Female);
+            foreach (Person other in ofType.Where(p => p.Sex != Vocabulary.Male && p.Sex != Vocabulary.Female))
             {
-                father = other;
-            }
-            else if (mother is null)
-            {
-                mother = other;
+                if (father is null)
+                {
+                    father = other;
+                }
+                else if (mother is null)
+                {
+                    mother = other;
+                }
             }
         }
 

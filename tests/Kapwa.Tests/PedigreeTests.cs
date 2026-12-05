@@ -174,6 +174,42 @@ public class PedigreeTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_birth_parent_of_unknown_sex_takes_a_free_slot_before_an_adoptive_parent()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        IServiceProvider services = scope.ServiceProvider;
+        Actor actor = await TestActors.CreateReadWriteAsync(services, $"owner-{Guid.NewGuid():N}", ct);
+        Guid child = await TestTrees.AddPersonAsync(services, actor, "Child", "female", ct);
+        Guid adoptiveFather = await TestTrees.AddPersonAsync(services, actor, "AdoptiveFather", "male", ct);
+        Guid birthMother = await TestTrees.AddPersonAsync(services, actor, "BirthMother", "female", ct);
+        Guid birthParent = await TestTrees.AddPersonAsync(services, actor, "BirthParent", "unknown", ct);
+        Guid other = await TestTrees.AddPersonAsync(services, actor, "Other", "female", ct);
+        Guid adoptiveMother = await TestTrees.AddPersonAsync(services, actor, "AdoptiveMother", "female", ct);
+        await LinkAsync(
+            services, actor, ct,
+            (adoptiveFather, child, 0, "proven", Vocabulary.Adopted), (birthMother, child, 1, "proven", Vocabulary.Birth),
+            (birthParent, child, 2, "proven", Vocabulary.Birth),
+            (birthParent, other, 0, "proven", Vocabulary.Birth), (adoptiveMother, other, 1, "proven", Vocabulary.Adopted));
+
+        PedigreeService pedigree = services.GetRequiredService<PedigreeService>();
+        PedigreeView view = (await pedigree.GetAsync(actor, child, ct))!;
+        Assert.Equal(
+            [(1, "Child"), (2, "BirthParent"), (3, "BirthMother")],
+            view.Slots.Select(s => (s.Number, s.Untrusted.NameAsWritten!)).ToArray());
+        Assert.Equal(1, view.Slots[0].MoreParents);
+
+        // With the father slot taken by the only birth parent, an adoptive mother still takes the mother slot.
+        PedigreeView otherView = (await pedigree.GetAsync(actor, other, ct))!;
+        Assert.Equal(
+            [(1, "Other"), (2, "BirthParent"), (3, "AdoptiveMother")],
+            otherView.Slots.Select(s => (s.Number, s.Untrusted.NameAsWritten!)).ToArray());
+        Assert.Equal(0, otherView.Slots[0].MoreParents);
+    }
+
+    [Fact]
     public async Task The_pedigree_endpoint_serves_any_signed_in_user()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

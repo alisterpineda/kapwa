@@ -542,15 +542,19 @@ public class SchemaTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         TestDb testDb = new(connectionString);
-        Guid[] people = Enumerable.Range(0, 16).Select(_ => Guid.CreateVersion7()).ToArray();
+        Guid[] people = Enumerable.Range(0, 18).Select(_ => Guid.CreateVersion7()).ToArray();
         (Guid a, Guid b, Guid c, Guid d, Guid e, Guid f, Guid g, Guid h, Guid i, Guid j) =
             (people[0], people[1], people[2], people[3], people[4], people[5], people[6], people[7], people[8], people[9]);
         (Guid k, Guid l, Guid m, Guid n, Guid o, Guid q) = (people[10], people[11], people[12], people[13], people[14], people[15]);
+        (Guid r, Guid s) = (people[16], people[17]);
         Guid source = Guid.CreateVersion7();
         Guid citationX = Guid.CreateVersion7();
         Guid citationY = Guid.CreateVersion7();
         Guid citationW = Guid.CreateVersion7();
+        Guid citationZ = Guid.CreateVersion7();
         Guid marriageAb = Guid.CreateVersion7();
+        Guid marriageRsFirst = Guid.CreateVersion7();
+        Guid marriageRsSecond = Guid.CreateVersion7();
         Guid otherFact1 = Guid.CreateVersion7();
         Guid otherFact2 = Guid.CreateVersion7();
         Guid coupleAb = Guid.CreateVersion7();
@@ -559,6 +563,7 @@ public class SchemaTests(PostgresFixture postgres)
         Guid coupleGh = Guid.CreateVersion7();
         Guid coupleIj = Guid.CreateVersion7();
         Guid coupleJi = Guid.CreateVersion7();
+        Guid coupleRs = Guid.CreateVersion7();
         Guid parentChild1 = Guid.CreateVersion7();
         Guid parentChild2 = Guid.CreateVersion7();
         Guid parentChild3 = Guid.CreateVersion7();
@@ -572,7 +577,7 @@ public class SchemaTests(PostgresFixture postgres)
         string Person(Guid id) => $"""INSERT INTO "Persons" ("Id", "Sex", "LivingStatus", "CreatedAt") VALUES ('{id}', 'unknown', 'unknown', now());""";
         string Relationship(Guid id, Guid from, Guid to, string kind, bool deleted = false) =>
             $"""INSERT INTO "Relationships" ("Id", "FromPersonId", "ToPersonId", "Kind", "RelationshipType", "Order", "CreatedAt", "DeletedAt") VALUES ('{id}', '{from}', '{to}', '{kind}', 'unknown', 0, now(), {(deleted ? "now()" : "NULL")});""";
-        string Fact(Guid id, string type) => $"""INSERT INTO "Facts" ("Id", "Type", "Calendar", "Order", "CreatedAt") VALUES ('{id}', '{type}', 'gregorian', 0, now());""";
+        string Fact(Guid id, string type, int order = 0) => $"""INSERT INTO "Facts" ("Id", "Type", "Calendar", "Order", "CreatedAt") VALUES ('{id}', '{type}', 'gregorian', {order}, now());""";
         string FactLink(Guid citation, int position, Guid fact, string? quote = null) =>
             $"""INSERT INTO "CitationLinks" ("Id", "CitationId", "Position", "FactId", "Quote", "CreatedTarget", "CreatedAt") VALUES ('{Guid.CreateVersion7()}', '{citation}', {position}, '{fact}', {(quote is null ? "NULL" : $"'{quote}'")}, false, now());""";
         string RelationshipLink(Guid citation, int position, Guid relationship, string? quote = null) =>
@@ -582,11 +587,15 @@ public class SchemaTests(PostgresFixture postgres)
             "\n",
             people.Select(Person)
                 .Append($"""INSERT INTO "Sources" ("Id", "Title", "SearchText", "CreatedAt") VALUES ('{source}', 'Marriages', 'marriages', now());""")
-                .Concat(new[] { citationX, citationY, citationW }.Select(id =>
+                .Concat(new[] { citationX, citationY, citationW, citationZ }.Select(id =>
                     $"""INSERT INTO "Citations" ("Id", "SourceId", "EntryNumber", "CreatedAt") VALUES ('{id}', '{source}', '1', now());"""))
                 .Append(Fact(marriageAb, "marriage"))
                 .Append(Fact(otherFact1, "baptism"))
                 .Append(Fact(otherFact2, "baptism"))
+                .Append(Fact(marriageRsFirst, "marriage"))
+                .Append(Fact(marriageRsSecond, "marriage", order: 1))
+                .Concat(new[] { marriageRsFirst, marriageRsSecond }.SelectMany(fact => new[] { r, s }.Select(person =>
+                    $"""INSERT INTO "FactParticipants" ("Id", "FactId", "PersonId", "Role", "CreatedAt") VALUES ('{Guid.CreateVersion7()}', '{fact}', '{person}', 'spouse', now());""")))
                 .Concat(new[] { a, b }.Select(person =>
                     $"""INSERT INTO "FactParticipants" ("Id", "FactId", "PersonId", "Role", "CreatedAt") VALUES ('{Guid.CreateVersion7()}', '{marriageAb}', '{person}', 'spouse', now());"""))
                 .Append(Relationship(coupleAb, a, b, "couple"))
@@ -595,6 +604,7 @@ public class SchemaTests(PostgresFixture postgres)
                 .Append(Relationship(coupleGh, g, h, "couple", deleted: true))
                 .Append(Relationship(coupleIj, i, j, "couple"))
                 .Append(Relationship(coupleJi, j, i, "couple"))
+                .Append(Relationship(coupleRs, r, s, "couple"))
                 .Append(Relationship(parentChild1, k, l, "parent_child"))
                 .Append(Relationship(parentChild2, k, m, "parent_child"))
                 .Append(Relationship(parentChild3, n, o, "parent_child"))
@@ -610,7 +620,9 @@ public class SchemaTests(PostgresFixture postgres)
                 .Append(RelationshipLink(citationW, 0, coupleIj, "w0"))
                 .Append(RelationshipLink(citationW, 1, parentChild3))
                 .Append(RelationshipLink(citationW, 2, coupleJi, "w2"))
-                .Append(RelationshipLink(citationW, 3, parentChild4)));
+                .Append(RelationshipLink(citationW, 3, parentChild4))
+                .Append(FactLink(citationZ, 0, marriageRsSecond))
+                .Append(RelationshipLink(citationZ, 0, coupleRs, "z")));
         await testDb.ExecuteAsync(sql, ct);
 
         await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
@@ -676,6 +688,14 @@ public class SchemaTests(PostgresFixture postgres)
         Assert.Equal(
             new List<string> { parentChild3 + "/0", parentChild4 + "/1" },
             await testDb.QueryStringsAsync($"""SELECT "RelationshipId"::text || '/' || "Position"::text FROM "CitationLinks" WHERE "CitationId" = '{citationW}' AND "RelationshipId" IS NOT NULL ORDER BY "Position" """, ct));
+
+        // A citation that already cites a marriage fact of the pair, though not the one the couple's other links
+        // go to, keeps that link alone: its couple link is removed and not moved to the other marriage fact.
+        Assert.Equal(2, await testDb.CountAsync($"SELECT count(*) FROM ({SharedMarriage(r, s)}) shared", ct));
+        Assert.Equal(
+            new List<string> { marriageRsSecond.ToString() },
+            await testDb.QueryStringsAsync($"""SELECT "FactId"::text FROM "CitationLinks" WHERE "CitationId" = '{citationZ}'""", ct));
+        Assert.Equal(0, await testDb.CountAsync("""SELECT count(*) FROM "CitationLinks" WHERE "Quote" = 'z'""", ct));
     }
 
     [Fact]

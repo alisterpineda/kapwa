@@ -19,26 +19,31 @@ namespace Kapwa.Core.Migrations
                 JOIN "Relationships" r ON r."Id" = l."RelationshipId"
                 WHERE r."Kind" = 'couple';
 
-                -- Each pair of people joined by a live couple, in either order, with the live marriage fact
-                -- that already holds both of them: the lowest order, then the earliest ID.
+                -- Each pair of people joined by a live couple, in either order.
                 CREATE TEMP TABLE couple_pairs AS
-                SELECT raw.person_a, raw.person_b, raw.first_created,
-                    (SELECT f."Id"
-                     FROM "Facts" f
-                     WHERE f."Type" = 'marriage' AND f."DeletedAt" IS NULL
-                       AND EXISTS (SELECT 1 FROM "FactParticipants" p WHERE p."FactId" = f."Id" AND p."DeletedAt" IS NULL AND p."PersonId" = raw.person_a)
-                       AND EXISTS (SELECT 1 FROM "FactParticipants" p WHERE p."FactId" = f."Id" AND p."DeletedAt" IS NULL AND p."PersonId" = raw.person_b)
-                     ORDER BY f."Order", f."Id"
-                     LIMIT 1) AS fact_id,
-                    false AS inserted
-                FROM (
-                    SELECT LEAST(r."FromPersonId", r."ToPersonId") AS person_a,
-                           GREATEST(r."FromPersonId", r."ToPersonId") AS person_b,
-                           min(r."CreatedAt") AS first_created
-                    FROM "Relationships" r
-                    WHERE r."Kind" = 'couple' AND r."DeletedAt" IS NULL
-                    GROUP BY LEAST(r."FromPersonId", r."ToPersonId"), GREATEST(r."FromPersonId", r."ToPersonId")
-                ) raw;
+                SELECT LEAST(r."FromPersonId", r."ToPersonId") AS person_a,
+                       GREATEST(r."FromPersonId", r."ToPersonId") AS person_b,
+                       min(r."CreatedAt") AS first_created,
+                       NULL::uuid AS fact_id,
+                       false AS inserted
+                FROM "Relationships" r
+                WHERE r."Kind" = 'couple' AND r."DeletedAt" IS NULL
+                GROUP BY LEAST(r."FromPersonId", r."ToPersonId"), GREATEST(r."FromPersonId", r."ToPersonId");
+
+                -- Every live marriage fact that already holds both people of a pair.
+                CREATE TEMP TABLE pair_marriages AS
+                SELECT cp.person_a, cp.person_b, f."Id" AS fact_id, f."Order" AS fact_order
+                FROM couple_pairs cp
+                JOIN "Facts" f ON f."Type" = 'marriage' AND f."DeletedAt" IS NULL
+                WHERE EXISTS (SELECT 1 FROM "FactParticipants" p WHERE p."FactId" = f."Id" AND p."DeletedAt" IS NULL AND p."PersonId" = cp.person_a)
+                  AND EXISTS (SELECT 1 FROM "FactParticipants" p WHERE p."FactId" = f."Id" AND p."DeletedAt" IS NULL AND p."PersonId" = cp.person_b);
+
+                -- A pair's marriage fact is the one of those with the lowest order, then the earliest ID.
+                UPDATE couple_pairs cp
+                SET fact_id = (SELECT pm.fact_id FROM pair_marriages pm
+                               WHERE pm.person_a = cp.person_a AND pm.person_b = cp.person_b
+                               ORDER BY pm.fact_order, pm.fact_id
+                               LIMIT 1);
 
                 -- A pair with no marriage fact gets one, undated and unsourced, with both people as spouses.
                 -- Its order is one above the highest order of the live marriage facts either person takes part in.
@@ -68,7 +73,9 @@ namespace Kapwa.Core.Migrations
                 $$;
 
                 -- Each live link of a live couple goes to its pair's marriage fact, except one whose citation already
-                -- cited that fact, or whose citation has an earlier link to the same fact: that link is removed.
+                -- cited a live marriage fact holding both people, that one or another, or whose citation has an
+                -- earlier link to the same fact: that link is removed, so a record never cites a marriage fact
+                -- other than the one it already states.
                 -- The links that move take consecutive positions after the citation's last fact link.
                 CREATE TEMP TABLE couple_moves AS
                 SELECT ranked.link_id, ranked.fact_id, ranked.inserted,
@@ -84,7 +91,9 @@ namespace Kapwa.Core.Migrations
                                         AND cp.person_b = GREATEST(r."FromPersonId", r."ToPersonId")
                     WHERE r."Kind" = 'couple' AND r."DeletedAt" IS NULL AND l."DeletedAt" IS NULL
                       AND NOT EXISTS (SELECT 1 FROM "CitationLinks" x
-                                      WHERE x."CitationId" = l."CitationId" AND x."FactId" = cp.fact_id AND x."DeletedAt" IS NULL)
+                                      JOIN pair_marriages pm ON pm.fact_id = x."FactId"
+                                      WHERE x."CitationId" = l."CitationId" AND x."DeletedAt" IS NULL
+                                        AND pm.person_a = cp.person_a AND pm.person_b = cp.person_b)
                 ) ranked
                 WHERE ranked.rank_in_target = 1;
 
@@ -107,6 +116,7 @@ namespace Kapwa.Core.Migrations
                 DELETE FROM "Relationships" WHERE "Kind" = 'couple';
 
                 DROP TABLE couple_moves;
+                DROP TABLE pair_marriages;
                 DROP TABLE couple_pairs;
                 DROP TABLE couple_links;
                 """);

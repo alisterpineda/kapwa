@@ -69,7 +69,8 @@ public class ConclusionService(BatchExecutor executor)
                     new RecordRef(relationship.ChildPersonId, null),
                     relationship.RelationshipType ?? Vocabulary.DefaultRelationshipType(Vocabulary.ParentChild),
                     relationship.Status ?? Vocabulary.DefaultRelationshipStatus(Vocabulary.ParentChild),
-                    relationship.Order ?? 0));
+                    relationship.Order ?? 0,
+                    relationship.Notes));
                 break;
         }
 
@@ -137,7 +138,7 @@ public class ConclusionService(BatchExecutor executor)
     {
         yield return new CreateFactOperation(
             factRef, fact.Type, fact.Value, fact.DateAsWritten, fact.PlaceAsWritten, fact.Date,
-            fact.PlaceId is { } placeId ? new RecordRef(placeId, null) : null, order);
+            fact.PlaceId is { } placeId ? new RecordRef(placeId, null) : null, order, fact.Notes);
         foreach (NewFactParticipant participant in fact.Participants)
         {
             yield return new CreateFactParticipantOperation(

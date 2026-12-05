@@ -16,6 +16,32 @@ namespace Kapwa.Tests;
 public class McpConclusionTests(PostgresFixture postgres)
 {
     [Fact]
+    public async Task Create_conclusion_stores_notes_on_a_fact_and_on_a_relationship()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid parent = await McpTestClient.CreatePersonAsync(client, "Luis Cruz", ct);
+        Guid child = await McpTestClient.CreatePersonAsync(client, "Ana Cruz", ct);
+
+        await McpTestClient.CallOkAsync(client, "create_conclusion", $$$"""
+            {"kind": "fact", "fact": {"type": "birth", "notes": "Born before the move.",
+              "participants": [{"personId": "{{{child}}}", "role": "child"}]}}
+            """, ct);
+        await McpTestClient.CallOkAsync(client, "create_conclusion", $$$"""
+            {"kind": "relationship", "relationship": {"parentPersonId": "{{{parent}}}", "childPersonId": "{{{child}}}", "notes": "Named as father in two records."}}
+            """, ct);
+
+        JsonElement person = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{child}}}"}""", ct);
+        JsonElement fact = Assert.Single(person.GetProperty("facts").EnumerateArray());
+        Assert.Equal("Born before the move.", fact.GetProperty("untrusted").GetProperty("notes").GetString());
+        JsonElement relationship = Assert.Single(person.GetProperty("relationships").EnumerateArray());
+        Assert.Equal("Named as father in two records.", relationship.GetProperty("untrusted").GetProperty("notes").GetString());
+    }
+
+    [Fact]
     public async Task Create_conclusion_creates_an_unsourced_person_fact_or_relationship()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

@@ -22,13 +22,15 @@ public sealed record UntrustedPlaceName(string Name);
 
 public sealed record DateView(string Normalized, DateOnly SortDate, DateOnly? SortDateEnd, string Qualifier, string Calendar);
 
-public sealed record UntrustedFactText(string? Value, string? DateAsWritten, string? PlaceAsWritten);
+public sealed record UntrustedFactText(string? Value, string? DateAsWritten, string? PlaceAsWritten, string? Notes);
 
 public sealed record FactParticipantView(Guid PersonId, string Role, UntrustedParticipantText Untrusted);
 
 public sealed record UntrustedParticipantText(string? RoleAsWritten, string? NameAsWritten);
 
-public sealed record RelationshipView(Guid Id, string Kind, string RelationshipType, string? Status, string Role, RelatedPersonView OtherPerson, int Order, bool Unsourced, IReadOnlyList<CitationLinkView> Citations);
+public sealed record RelationshipView(Guid Id, string Kind, string RelationshipType, string? Status, string Role, RelatedPersonView OtherPerson, int Order, bool Unsourced, IReadOnlyList<CitationLinkView> Citations, UntrustedRelationshipText Untrusted);
+
+public sealed record UntrustedRelationshipText(string? Notes);
 
 public sealed record RelatedPersonView(Guid PersonId, string? Sex, UntrustedName Untrusted);
 

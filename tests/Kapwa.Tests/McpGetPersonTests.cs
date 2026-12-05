@@ -12,7 +12,7 @@ namespace Kapwa.Tests;
 public class McpGetPersonTests(PostgresFixture postgres)
 {
     private static readonly string[] RecordTextNames =
-        ["nameAsWritten", "roleAsWritten", "dateAsWritten", "placeAsWritten", "value", "informant", "sourceTitle"];
+        ["nameAsWritten", "roleAsWritten", "dateAsWritten", "placeAsWritten", "value", "informant", "sourceTitle", "notes"];
 
     private static async Task<JsonElement> GetPersonAsync(McpClient client, Guid personId, CancellationToken ct) =>
         await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{personId}}}"}""", ct);

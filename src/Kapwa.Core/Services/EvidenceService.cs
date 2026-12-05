@@ -541,11 +541,11 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     }
 
     // What a fact says besides its type and its people.
-    private sealed record FactDetails(string? Value, string? DateAsWritten, string? Date, string? PlaceAsWritten, Guid? PlaceId)
+    private sealed record FactDetails(string? Value, string? DateAsWritten, string? Date, string? PlaceAsWritten, Guid? PlaceId, string? Notes = null)
     {
-        public static FactDetails Of(NewCitationFact item) => new(item.Value, item.DateAsWritten, item.Date, item.PlaceAsWritten, item.PlaceId);
+        public static FactDetails Of(NewCitationFact item) => new(item.Value, item.DateAsWritten, item.Date, item.PlaceAsWritten, item.PlaceId, item.FactNotes);
 
-        public static FactDetails Of(Fact fact) => new(fact.Value, fact.DateAsWritten, fact.Date, fact.PlaceAsWritten, fact.PlaceId);
+        public static FactDetails Of(Fact fact) => new(fact.Value, fact.DateAsWritten, fact.Date, fact.PlaceAsWritten, fact.PlaceId, fact.Notes);
 
         public RecordRef? Place => PlaceId is { } placeId ? new RecordRef(placeId, null) : null;
     }
@@ -669,7 +669,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             {
                 string reference = plan.Target.Ref!;
                 operations.Add(new CreateFactOperation(
-                    reference, plan.Type!, plan.Details.Value, plan.Details.DateAsWritten, plan.Details.PlaceAsWritten, plan.Details.Date, plan.Details.Place, plan.Order));
+                    reference, plan.Type!, plan.Details.Value, plan.Details.DateAsWritten, plan.Details.PlaceAsWritten, plan.Details.Date, plan.Details.Place, plan.Order, plan.Details.Notes));
                 for (int position = 0; position < plan.Participants.Count; position++)
                 {
                     operations.Add(new CreateFactParticipantOperation(
@@ -679,7 +679,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             else if (plan.Changed)
             {
                 operations.Add(new UpdateFactOperation(
-                    null, plan.Target, plan.Details.Value, plan.Details.DateAsWritten, plan.Details.PlaceAsWritten, plan.Details.Date, plan.Details.Place));
+                    null, plan.Target, plan.Details.Value, plan.Details.DateAsWritten, plan.Details.PlaceAsWritten, plan.Details.Date, plan.Details.Place, plan.Details.Notes));
             }
         }
 
@@ -720,7 +720,8 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
                 {
                     string relationshipType = item.RelationshipType ?? stored.RelationshipType;
                     string? status = item.Status ?? stored.Status;
-                    if (relationshipType != stored.RelationshipType || status != stored.Status)
+                    string? notes = item.RelationshipNotes ?? stored.Notes;
+                    if (relationshipType != stored.RelationshipType || status != stored.Status || notes != stored.Notes)
                     {
                         await edits.LoadAsync(BatchExecutor.RelationshipRecordType, [stored.Id], ct);
                         if (edits.Edited(BatchExecutor.RelationshipRecordType, stored.Id))
@@ -729,7 +730,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
                         }
                         else
                         {
-                            operations.Add(new UpdateRelationshipOperation(null, new RecordRef(stored.Id, null), relationshipType, status));
+                            operations.Add(new UpdateRelationshipOperation(null, new RecordRef(stored.Id, null), relationshipType, status, notes));
                         }
                     }
                 }
@@ -760,7 +761,8 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
                     to,
                     item.RelationshipType ?? Vocabulary.DefaultRelationshipType(item.Kind),
                     item.Status ?? Vocabulary.DefaultRelationshipStatus(item.Kind),
-                    item.Order ?? 0));
+                    item.Order ?? 0,
+                    item.RelationshipNotes));
                 relationships.Add((item.Kind, from, to, target.Value));
             }
 
@@ -832,7 +834,8 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             fillDate ? item.DateAsWritten : stored.DateAsWritten,
             fillDate ? item.Date : stored.Date,
             fillPlace ? item.PlaceAsWritten : stored.PlaceAsWritten,
-            fillPlace ? item.PlaceId : stored.PlaceId));
+            fillPlace ? item.PlaceId : stored.PlaceId,
+            string.IsNullOrEmpty(stored.Notes) && !string.IsNullOrEmpty(item.FactNotes) ? item.FactNotes : stored.Notes));
     }
 
     // The fact a bundle created updates in the fields the item gives that differ.
@@ -850,7 +853,8 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             item.DateAsWritten ?? stored.DateAsWritten,
             item.Date ?? stored.Date,
             item.PlaceAsWritten ?? stored.PlaceAsWritten,
-            item.PlaceId ?? stored.PlaceId));
+            item.PlaceId ?? stored.PlaceId,
+            item.FactNotes ?? stored.Notes));
     }
 
     // The plan of the fact a stored link cites, once the item is shown to be that fact: the same type and people for a new fact,

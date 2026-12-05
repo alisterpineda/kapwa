@@ -58,7 +58,7 @@ export interface FactView {
   id: string;
   type: string;
   kind: 'event' | 'state';
-  untrusted: { value: string | null; dateAsWritten: string | null; placeAsWritten: string | null };
+  untrusted: { value: string | null; dateAsWritten: string | null; placeAsWritten: string | null; notes: string | null };
   participants: FactParticipantView[];
   date?: DateView | null;
   place?: PlaceView | null;
@@ -94,6 +94,7 @@ export interface RelationshipView {
   status: string | null;
   role: string;
   otherPerson: RelatedPersonView;
+  untrusted: { notes: string | null };
   order: number;
   unsourced: boolean;
   citations: CitationLinkView[];
@@ -151,6 +152,7 @@ export interface CitedFactView {
 export interface CitedRelationshipView {
   relationshipType: string;
   status: string | null;
+  untrusted: { notes: string | null };
 }
 
 export interface MediaView {
@@ -368,6 +370,7 @@ export interface FactEdit {
   date: string | null;
   placeAsWritten: string | null;
   placeId: string | null;
+  notes: string | null;
 }
 
 /** A place's own page: the place, the places above it from its parent to the root, the places directly under it, and how many facts are there. */

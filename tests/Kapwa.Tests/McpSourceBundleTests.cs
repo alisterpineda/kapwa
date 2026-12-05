@@ -596,6 +596,49 @@ public class McpSourceBundleTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_fact_an_item_points_at_takes_its_notes_only_when_it_has_none()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid zeta = await McpTestClient.CreatePersonAsync(client, "Zeta", ct);
+        JsonElement birth = await McpTestClient.CallOkAsync(
+            client,
+            "create_conclusion",
+            $$$"""{"kind": "fact", "fact": {"type": "birth", "date": "abt 1891", "participants": [{"personId": "{{{zeta}}}", "role": "child"}]}}""",
+            ct);
+        Guid factId = birth.GetProperty("id").GetGuid();
+
+        async Task PointAsync(string imageNumber, string notes) => await McpTestClient.CallOkAsync(
+            client,
+            "add_source_bundle",
+            $$$"""
+            {
+              "source": {"title": "Register P"},
+              "citation": {"film": "F", "imageNumber": "{{{imageNumber}}}", "entryNumber": "1"},
+              "names": [{"ref": "z", "nameAsWritten": "Zeta", "personId": "{{{zeta}}}"}],
+              "facts": [{"factId": "{{{factId}}}", "factNotes": "{{{notes}}}", "quote": "nacio"}]
+            }
+            """,
+            ct);
+
+        async Task<string?> NotesAsync()
+        {
+            JsonElement read = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{zeta}}}"}""", ct);
+            JsonElement fact = Assert.Single(read.GetProperty("facts").EnumerateArray());
+            return fact.TryGetProperty("untrusted", out JsonElement untrusted) && untrusted.TryGetProperty("notes", out JsonElement notes) ? notes.GetString() : null;
+        }
+
+        Assert.Null(await NotesAsync());
+        await PointAsync("1", "x");
+        Assert.Equal("x", await NotesAsync());
+        await PointAsync("2", "y");
+        Assert.Equal("x", await NotesAsync());
+    }
+
+    [Fact]
     public async Task Add_source_bundle_with_a_read_only_token_is_refused_before_any_other_check()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

@@ -89,12 +89,12 @@ public sealed record UpdateCitationLinkOperation(string? Ref, RecordRef Citation
     internal override IReadOnlyList<RecordRef> References => [CitationLink];
 }
 
-public sealed record UpdateFactOperation(string? Ref, RecordRef Fact, string? Value, string? DateAsWritten, string? PlaceAsWritten, string? Date = null, RecordRef? Place = null) : BatchOperation(Ref)
+public sealed record UpdateFactOperation(string? Ref, RecordRef Fact, string? Value, string? DateAsWritten, string? PlaceAsWritten, string? Date = null, RecordRef? Place = null, string? Notes = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Fact, .. Place is { } place ? [place] : Array.Empty<RecordRef>()];
 }
 
-public sealed record UpdateRelationshipOperation(string? Ref, RecordRef Relationship, string RelationshipType, string? Status) : BatchOperation(Ref)
+public sealed record UpdateRelationshipOperation(string? Ref, RecordRef Relationship, string RelationshipType, string? Status, string? Notes = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Relationship];
 }
@@ -141,7 +141,7 @@ public sealed record UpdatePlaceOperation(string? Ref, RecordRef Place, string N
     internal override IReadOnlyList<RecordRef> References => ParentPlace is { } parent ? [Place, parent] : [Place];
 }
 
-public sealed record CreateFactOperation(string? Ref, string Type, string? Value, string? DateAsWritten, string? PlaceAsWritten, string? Date = null, RecordRef? Place = null, int Order = 0) : BatchOperation(Ref)
+public sealed record CreateFactOperation(string? Ref, string Type, string? Value, string? DateAsWritten, string? PlaceAsWritten, string? Date = null, RecordRef? Place = null, int Order = 0, string? Notes = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => Place is { } place ? [place] : [];
 }
@@ -151,7 +151,7 @@ public sealed record CreateFactParticipantOperation(string? Ref, RecordRef Fact,
     internal override IReadOnlyList<RecordRef> References => [Fact, Person];
 }
 
-public sealed record CreateRelationshipOperation(string? Ref, string Kind, RecordRef FromPerson, RecordRef ToPerson, string RelationshipType, string? Status, int Order = 0) : BatchOperation(Ref)
+public sealed record CreateRelationshipOperation(string? Ref, string Kind, RecordRef FromPerson, RecordRef ToPerson, string RelationshipType, string? Status, int Order = 0, string? Notes = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [FromPerson, ToPerson];
 }

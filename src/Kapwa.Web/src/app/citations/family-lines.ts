@@ -336,6 +336,7 @@ export class FamilyLines {
         kind: relationship.kind,
         relationshipType: relationship.relationshipType,
         status: relationship.status,
+        notes: relationship.notes === '' ? null : relationship.notes,
       },
       () => this.relationshipEdited.emit(),
     );

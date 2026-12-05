@@ -162,6 +162,87 @@ public class ConclusionBatchTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Notes_on_a_fact_and_a_relationship_are_stored_audited_limited_and_cleared_by_an_update_without_them()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
+        string id = Guid.NewGuid().ToString("N");
+        Actor actor = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+
+        BatchResult created = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                [
+                    new CreatePersonOperation("p1", "male", "deceased"),
+                    new CreatePersonOperation("p2", "female", "unknown"),
+                    new CreateFactOperation("f", "birth", null, null, null, Notes: "fact reasoning"),
+                    new CreateRelationshipOperation("r", "parent_child", new RecordRef(null, "p1"), new RecordRef(null, "p2"), "birth", "proven", Notes: "relationship reasoning"),
+                ]),
+            ct);
+        Guid factId = created.Results[2].RecordId;
+        Guid relationshipId = created.Results[3].RecordId;
+
+        async Task<(string? Fact, string? Relationship)> StoredAsync()
+        {
+            await using KapwaDbContext read = database.CreateDbContext();
+            return (
+                (await read.Facts.SingleAsync(f => f.Id == factId, ct)).Notes,
+                (await read.Relationships.SingleAsync(r => r.Id == relationshipId, ct)).Notes);
+        }
+
+        Assert.Equal(("fact reasoning", "relationship reasoning"), await StoredAsync());
+        await using (KapwaDbContext read = database.CreateDbContext())
+        {
+            List<AuditEntry> audit = await read.AuditEntries.Where(a => a.BatchId == created.BatchId).ToListAsync(ct);
+            Assert.Contains("\"notes\": \"fact reasoning\"", audit.Single(a => a.RecordId == factId).After);
+            Assert.Contains("\"notes\": \"relationship reasoning\"", audit.Single(a => a.RecordId == relationshipId).After);
+        }
+
+        BatchResult changed = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                [
+                    new UpdateFactOperation(null, new RecordRef(factId, null), null, null, null, Notes: "new fact reasoning"),
+                    new UpdateRelationshipOperation(null, new RecordRef(relationshipId, null), "birth", "proven", "new relationship reasoning"),
+                ]),
+            ct);
+        Assert.Equal(("new fact reasoning", "new relationship reasoning"), await StoredAsync());
+        await using (KapwaDbContext read = database.CreateDbContext())
+        {
+            List<AuditEntry> audit = await read.AuditEntries.Where(a => a.BatchId == changed.BatchId).ToListAsync(ct);
+            AuditEntry fact = audit.Single(a => a.RecordId == factId);
+            Assert.Contains("fact reasoning", fact.Before);
+            Assert.DoesNotContain("new fact reasoning", fact.Before);
+            Assert.Contains("new fact reasoning", fact.After);
+            AuditEntry relationship = audit.Single(a => a.RecordId == relationshipId);
+            Assert.Contains("\"notes\": \"relationship reasoning\"", relationship.Before);
+            Assert.Contains("new relationship reasoning", relationship.After);
+        }
+
+        await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                [
+                    new UpdateFactOperation(null, new RecordRef(factId, null), null, null, null),
+                    new UpdateRelationshipOperation(null, new RecordRef(relationshipId, null), "birth", "proven"),
+                ]),
+            ct);
+        Assert.Equal((null, null), await StoredAsync());
+
+        string tooLong = new('x', 65537);
+        await BatchAssert.RejectedAsync(executor, actor, [new CreateFactOperation(null, "birth", null, null, null, Notes: tooLong)], "invalid_text", ct);
+        await BatchAssert.RejectedAsync(executor, actor, [new UpdateFactOperation(null, new RecordRef(factId, null), null, null, null, Notes: tooLong)], "invalid_text", ct);
+        await BatchAssert.RejectedAsync(
+            executor, actor,
+            [new CreateRelationshipOperation(null, "parent_child", new RecordRef(null, "p1"), new RecordRef(null, "p2"), "birth", "proven", Notes: tooLong)],
+            "invalid_text", ct);
+        await BatchAssert.RejectedAsync(executor, actor, [new UpdateRelationshipOperation(null, new RecordRef(relationshipId, null), "birth", "proven", tooLong)], "invalid_text", ct);
+    }
+
+    [Fact]
     public async Task A_second_user_writes_to_records_the_first_user_created()
     {
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();

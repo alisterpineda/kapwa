@@ -37,11 +37,12 @@ public sealed record NewCitationFact(
     Guid? FactId = null,
     string? SameAs = null,
     string? Quote = null,
-    string? Note = null);
+    string? Note = null,
+    string? FactNotes = null);
 
 public sealed record NewCitationFactParticipant(string Name, string Role, string? RoleAsWritten = null);
 
-public sealed record NewCitationRelationship(string Kind, string From, string To, string? RelationshipType = null, string? Status = null, int? Order = null, string? Quote = null, string? Note = null);
+public sealed record NewCitationRelationship(string Kind, string From, string To, string? RelationshipType = null, string? Status = null, int? Order = null, string? Quote = null, string? Note = null, string? RelationshipNotes = null);
 
 // A fact a citation states, written new or already in the tree, with the words that cite it; exactly one of Fact and FactId.
 public sealed record NewCitedFact(NewFact? Fact = null, Guid? FactId = null, string? Quote = null, string? Note = null);

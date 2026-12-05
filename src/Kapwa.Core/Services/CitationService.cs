@@ -104,7 +104,7 @@ public class CitationService(KapwaDbContext db, IReadProjection projection)
 
             Guid relationshipId = link.RelationshipId!.Value;
             return citedRelationships.TryGetValue(relationshipId, out Relationship? relationship)
-                ? new CitedConclusionView(link.Id, link.Position, Vocabulary.Relationship, relationshipId, relationship.Kind, false, [NamedPerson(relationship.FromPersonId), NamedPerson(relationship.ToPersonId)], text, null, new CitedRelationshipView(relationship.RelationshipType, relationship.Status), relationshipCitedBy.GetValueOrDefault(relationshipId))
+                ? new CitedConclusionView(link.Id, link.Position, Vocabulary.Relationship, relationshipId, relationship.Kind, false, [NamedPerson(relationship.FromPersonId), NamedPerson(relationship.ToPersonId)], text, null, new CitedRelationshipView(relationship.RelationshipType, relationship.Status, new UntrustedRelationshipText(relationship.Notes)), relationshipCitedBy.GetValueOrDefault(relationshipId))
                 : new CitedConclusionView(link.Id, link.Position, Vocabulary.Relationship, relationshipId, null, true, [], text);
         }
 

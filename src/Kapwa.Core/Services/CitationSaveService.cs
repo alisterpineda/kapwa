@@ -283,7 +283,8 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
             {
                 operations.Add(new UpdateFactOperation(
                     null, new RecordRef(fact.Id, null), item.Value, item.DateAsWritten, item.PlaceAsWritten, item.Date,
-                    item.PlaceId is { } placeId ? new RecordRef(placeId, null) : null));
+                    item.PlaceId is { } placeId ? new RecordRef(placeId, null) : null,
+                    fact.Notes));
             }
         }
 

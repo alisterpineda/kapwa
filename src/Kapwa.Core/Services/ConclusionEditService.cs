@@ -17,7 +17,8 @@ public class ConclusionEditService(BatchExecutor executor, KapwaDbContext db)
             edit.DateAsWritten,
             edit.PlaceAsWritten,
             edit.Date,
-            edit.PlaceId is { } placeId ? new RecordRef(placeId, null) : null)], ct);
+            edit.PlaceId is { } placeId ? new RecordRef(placeId, null) : null,
+            edit.Notes)], ct);
     }
 
     public async Task DeleteFactAsync(Actor actor, Guid factId, CancellationToken ct)
@@ -32,10 +33,10 @@ public class ConclusionEditService(BatchExecutor executor, KapwaDbContext db)
         await RunAsync(actor, operations, ct);
     }
 
-    public async Task UpdateRelationshipAsync(Actor actor, Guid relationshipId, string relationshipType, string? status, CancellationToken ct)
+    public async Task UpdateRelationshipAsync(Actor actor, Guid relationshipId, string relationshipType, string? status, string? notes, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
-        await RunAsync(actor, [new UpdateRelationshipOperation(null, new RecordRef(relationshipId, null), relationshipType, status)], ct);
+        await RunAsync(actor, [new UpdateRelationshipOperation(null, new RecordRef(relationshipId, null), relationshipType, status, notes)], ct);
     }
 
     public async Task DeleteRelationshipAsync(Actor actor, Guid relationshipId, CancellationToken ct)
@@ -88,4 +89,4 @@ public class ConclusionEditService(BatchExecutor executor, KapwaDbContext db)
         await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
 }
 
-public sealed record FactEdit(string? Value, string? DateAsWritten, string? Date, string? PlaceAsWritten, Guid? PlaceId);
+public sealed record FactEdit(string? Value, string? DateAsWritten, string? Date, string? PlaceAsWritten, Guid? PlaceId, string? Notes = null);

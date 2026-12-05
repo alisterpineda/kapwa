@@ -290,6 +290,8 @@ export interface StoredRelationship {
   to: StoredPerson;
   relationshipType: string;
   status: string | null;
+  /** The relationship's stored notes, which the edit dialog starts from. */
+  notes: string;
   quote: string;
   /** How many citations cite the relationship, this one included. */
   citedByCount: number;
@@ -306,6 +308,7 @@ export function emptyStoredRelationship(): StoredRelationship {
     to: { personId: '', name: '' },
     relationshipType: '',
     status: null,
+    notes: '',
     quote: '',
     citedByCount: 0,
     removal: null,
@@ -826,6 +829,7 @@ function storedRelationship(cite: CitedConclusionView): StoredRelationship {
     to: person(1),
     relationshipType: cite.relationship?.relationshipType ?? '',
     status: cite.relationship?.status ?? null,
+    notes: cite.relationship?.untrusted.notes ?? '',
     quote: cite.untrusted.quote ?? '',
     citedByCount: cite.citedByCount ?? 0,
     removal: null,
@@ -833,7 +837,7 @@ function storedRelationship(cite: CitedConclusionView): StoredRelationship {
 }
 
 /**
- * The form with the type, status and count of each stored relationship taken from a fresh read, and nothing else: what
+ * The form with the type, status, notes and count of each stored relationship taken from a fresh read, and nothing else: what
  * was typed, the quotes and the removals stay as they were.
  */
 export function withStoredRelationshipsFrom(form: CitationForm, view: CitationView): CitationForm {
@@ -843,10 +847,19 @@ export function withStoredRelationshipsFrom(form: CitationForm, view: CitationVi
     storedRelationships: form.storedRelationships.map((r) => {
       const cite = fresh.get(r.citationLinkId);
       return cite?.relationship
-        ? { ...r, relationshipType: cite.relationship.relationshipType, status: cite.relationship.status, citedByCount: cite.citedByCount ?? r.citedByCount }
+        ? { ...r, relationshipType: cite.relationship.relationshipType, status: cite.relationship.status, notes: cite.relationship.untrusted.notes ?? '', citedByCount: cite.citedByCount ?? r.citedByCount }
         : r;
     }),
   };
+}
+
+/**
+ * The form with the notes of each stored relationship taken from the form as it was read, so that a form kept
+ * earlier does not send back notes that have changed since.
+ */
+export function withStoredRelationshipNotesFrom(form: CitationForm, read: CitationForm): CitationForm {
+  const notes = new Map(read.storedRelationships.map((r) => [r.citationLinkId, r.notes]));
+  return { ...form, storedRelationships: form.storedRelationships.map((r) => ({ ...r, notes: notes.get(r.citationLinkId) ?? r.notes })) };
 }
 
 /** The form that shows a stored citation as it was read. */

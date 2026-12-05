@@ -4,7 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
-import { emptyForm, emptyName } from './citation-form';
+import { emptyForm, emptyName, formFromCitation } from './citation-form';
 import { CitationView, HoldingView } from '../core/models';
 import { dialogDrawn, findButton, noContent } from '../testing/dialog';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
@@ -1235,7 +1235,7 @@ describe('CitationPage on an existing citation', () => {
   const person = (id: string, name: string) => ({ personId: id, sex: null, untrusted: { nameAsWritten: name } });
 
   /** The citation's baptism, then father to child, mother to child and grandfather to father, as the read gives them. */
-  function related(types: string[] = ['birth', 'birth', 'adopted'], counts: number[] = [1, 1, 2]): CitationView {
+  function related(types: string[] = ['birth', 'birth', 'adopted'], counts: number[] = [1, 1, 2], notes: string | null = null): CitationView {
     const child = person('p1', 'Eleuterio Alagon');
     const father = person('p2', 'Antonio Alagon');
     const mother = person('p3', 'Tomasa Pantillana');
@@ -1249,7 +1249,7 @@ describe('CitationPage on an existing citation', () => {
       targetDeleted: false,
       persons: [from, to],
       untrusted: { quote: index < 2 ? 'hijo legítimo' : null, note: null, sourceTitle: null },
-      relationship: { relationshipType: types[index], status: 'proven' },
+      relationship: { relationshipType: types[index], status: 'proven', untrusted: { notes } },
       citedByCount: counts[index],
     });
     const body = stored();
@@ -1313,6 +1313,45 @@ describe('CitationPage on an existing citation', () => {
         { citationLinkId: 'l4', quote: 'el hijo' },
         { citationLinkId: 'l5', quote: 'el hijo' },
       ]);
+    });
+
+    it('sends its notes back when edited from the citation', async () => {
+      await open('', related(['birth', 'birth', 'adopted'], [1, 1, 2], 'kept'));
+      press('Edit relationship', root.querySelector<HTMLElement>('#link-l4')!);
+      await dialogDrawn('app-relationship-dialog');
+      expect(document.body.querySelector<HTMLTextAreaElement>('#relationship-notes')!.value).toBe('kept');
+      const select = document.body.querySelector<HTMLSelectElement>('#relationship-status')!;
+      select.value = 'challenged';
+      select.dispatchEvent(new Event('change'));
+      TestBed.tick();
+      document.body.querySelector<HTMLButtonElement>('app-relationship-dialog button[type="submit"]')!.click();
+      const first = http.expectOne('/api/relationships/r1');
+      expect(first.request.body).toEqual({ relationshipType: 'birth', status: 'challenged', notes: 'kept' });
+      first.flush(null, noContent);
+      (await pendingRequest(http, '/api/citations/c1')).flush(related(['birth', 'birth', 'adopted'], [1, 1, 2], 'newer'));
+      await settle();
+
+      press('Edit relationship', root.querySelector<HTMLElement>('#link-l4')!);
+      await dialogDrawn('app-relationship-dialog');
+      document.body.querySelector<HTMLButtonElement>('app-relationship-dialog button[type="submit"]')!.click();
+      expect(http.expectOne('/api/relationships/r1').request.body.notes).toBe('newer');
+    });
+
+    it('sends the notes the tree holds, not those of a restored draft', async () => {
+      const kept = formFromCitation(related(['birth', 'birth', 'adopted'], [1, 1, 2], 'older'));
+      window.localStorage.setItem('kapwa.citationDraft.c1', JSON.stringify({ savedAt: 1, form: kept }));
+      try {
+        await open('', related(['birth', 'birth', 'adopted'], [1, 1, 2], 'current'));
+        press('Restore');
+        harness.detectChanges();
+        press('Edit relationship', root.querySelector<HTMLElement>('#link-l4')!);
+        await dialogDrawn('app-relationship-dialog');
+        expect(document.body.querySelector<HTMLTextAreaElement>('#relationship-notes')!.value).toBe('current');
+        document.body.querySelector<HTMLButtonElement>('app-relationship-dialog button[type="submit"]')!.click();
+        expect(http.expectOne('/api/relationships/r1').request.body.notes).toBe('current');
+      } finally {
+        window.localStorage.clear();
+      }
     });
 
     it('is edited at once and keeps unsaved edits', async () => {

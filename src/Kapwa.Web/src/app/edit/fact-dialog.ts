@@ -21,6 +21,7 @@ export interface FactContext {
   date: string | null;
   placeAsWritten: string | null;
   place: { id: string; name: string } | null;
+  notes: string | null;
 }
 
 /** What the dialog starts from for a fact the page holds. */
@@ -33,6 +34,7 @@ export function factContext(fact: FactView): FactContext {
     date: fact.date?.normalized ?? null,
     placeAsWritten: fact.untrusted.placeAsWritten,
     place: fact.place ? { id: fact.place.id, name: fact.place.untrusted.name } : null,
+    notes: fact.untrusted.notes,
   };
 }
 
@@ -78,6 +80,7 @@ export class FactDialog {
       dateAsWritten: fact.dateAsWritten ?? '',
       date: fact.date ?? '',
       placeAsWritten: fact.placeAsWritten ?? '',
+      notes: fact.notes ?? '',
     });
     // The picker exists once the view is built.
     afterNextRender(() => this.fields().setPlace(fact.place));
@@ -93,6 +96,7 @@ export class FactDialog {
         date: textOrNull(form.date),
         placeAsWritten: textOrNull(form.placeAsWritten),
         placeId: this.fields().placeId(),
+        notes: textOrNull(form.notes),
       }),
       () => this.ref.close(true),
     );

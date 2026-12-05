@@ -39,7 +39,7 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
         id: 'f1',
         type: 'baptism',
         kind: 'event',
-        untrusted: { value: null, dateAsWritten: '3 Mar 1917', placeAsWritten: 'Manila' },
+        untrusted: { value: null, dateAsWritten: '3 Mar 1917', placeAsWritten: 'Manila', notes: null },
         participants: [
           { personId: 'p1', role: 'child', untrusted: { roleAsWritten: 'bautizado', nameAsWritten: 'Juan Cruz' } },
         ],
@@ -54,7 +54,7 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
         id: 'f2',
         type: 'birth',
         kind: 'event',
-        untrusted: { value: null, dateAsWritten: null, placeAsWritten: null },
+        untrusted: { value: null, dateAsWritten: null, placeAsWritten: null, notes: null },
         participants: [],
         order: 1,
         unsourced: true,
@@ -69,6 +69,7 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
         status: 'proven',
         role: 'parent',
         otherPerson: { personId: 'p2', sex: 'male', untrusted: { nameAsWritten: 'Luis Cruz' } },
+        untrusted: { notes: null },
         order: 0,
         unsourced: false,
         citations: [link('l3', 'cit2')],
@@ -101,14 +102,15 @@ function fact(
     value?: string | null;
     dateAsWritten?: string | null;
     placeAsWritten?: string | null;
+    notes?: string | null;
   } = {},
 ): PersonView['facts'][number] {
-  const { value = null, dateAsWritten = null, placeAsWritten = null, ...rest } = overrides;
+  const { value = null, dateAsWritten = null, placeAsWritten = null, notes = null, ...rest } = overrides;
   return {
     id,
     type,
     kind,
-    untrusted: { value, dateAsWritten, placeAsWritten },
+    untrusted: { value, dateAsWritten, placeAsWritten, notes },
     participants: [],
     order: 0,
     unsourced: true,
@@ -138,6 +140,7 @@ function relationship(
     status: 'proven',
     role,
     otherPerson: { personId: other.id, sex: other.sex, untrusted: { nameAsWritten: other.name } },
+    untrusted: { notes: null },
     order: 0,
     unsourced: false,
     citations: [],
@@ -746,6 +749,7 @@ describe('PersonPage', () => {
         date: '17 Nov 1914',
         placeAsWritten: null,
         placeId: 'pl2',
+        notes: null,
       });
       put.flush(null, noContent);
       (await pendingRequest(http, url)).flush(person());
@@ -812,7 +816,79 @@ describe('PersonPage', () => {
       saveIn('app-relationship-dialog').click();
       const put = http.expectOne('/api/relationships/r1');
       expect(put.request.method).toBe('PUT');
-      expect(put.request.body).toEqual({ relationshipType: 'adopted', status: 'challenged' });
+      expect(put.request.body).toEqual({ relationshipType: 'adopted', status: 'challenged', notes: null });
+    });
+
+    const closed = (): Promise<void> =>
+      vi.waitFor(() => {
+        TestBed.tick();
+        expect(document.body.querySelector('app-fact-dialog, app-relationship-dialog')).toBeNull();
+      });
+
+    it("edits a fact's notes and a relationship's notes, and sends a blank box as null", async () => {
+      const el = await open(
+        person({
+          facts: [fact('f1', 'residence', 'event', { notes: 'seen twice' })],
+          relationships: [relationship('r1', 'parent', { id: 'p2', name: 'Luis Cruz', sex: 'male' }, { untrusted: { notes: 'named in will' } })],
+        }),
+      );
+      menuItem(el.querySelector('#fact-f1')!, 'Edit')!.click();
+      await settle(el);
+      expect(document.body.querySelector<HTMLTextAreaElement>('#fact-notes')!.value).toBe('seen twice');
+      type('#fact-notes', 'seen three times');
+      saveIn('app-fact-dialog').click();
+      const factPut = http.expectOne('/api/facts/f1');
+      expect(factPut.request.body.notes).toBe('seen three times');
+      factPut.flush(null, noContent);
+      (await pendingRequest(http, url)).flush(
+        person({ facts: [fact('f1', 'residence', 'event', { notes: 'seen three times' })], relationships: [relationship('r1', 'parent', { id: 'p2', name: 'Luis Cruz', sex: 'male' }, { untrusted: { notes: 'named in will' } })] }),
+      );
+      await closed();
+      menuItem(el.querySelector('#fact-f1')!, 'Edit')!.click();
+      await settle(el);
+      type('#fact-notes', '');
+      saveIn('app-fact-dialog').click();
+      const blankFact = http.expectOne('/api/facts/f1');
+      expect(blankFact.request.body.notes).toBeNull();
+      blankFact.flush(null, noContent);
+      (await pendingRequest(http, url)).flush(
+        person({ facts: [fact('f1', 'residence', 'event')], relationships: [relationship('r1', 'parent', { id: 'p2', name: 'Luis Cruz', sex: 'male' }, { untrusted: { notes: 'named in will' } })] }),
+      );
+      await closed();
+
+      menuItem(el.querySelector('#relationship-r1')!, 'Edit')!.click();
+      await settle(el);
+      expect(document.body.querySelector<HTMLTextAreaElement>('#relationship-notes')!.value).toBe('named in will');
+      type('#relationship-notes', 'confirmed');
+      saveIn('app-relationship-dialog').click();
+      const relationshipPut = http.expectOne('/api/relationships/r1');
+      expect(relationshipPut.request.body.notes).toBe('confirmed');
+      relationshipPut.flush(null, noContent);
+      (await pendingRequest(http, url)).flush(
+        person({ facts: [fact('f1', 'residence', 'event')], relationships: [relationship('r1', 'parent', { id: 'p2', name: 'Luis Cruz', sex: 'male' }, { untrusted: { notes: 'confirmed' } })] }),
+      );
+      await closed();
+      menuItem(el.querySelector('#relationship-r1')!, 'Edit')!.click();
+      await settle(el);
+      type('#relationship-notes', '');
+      saveIn('app-relationship-dialog').click();
+      expect(http.expectOne('/api/relationships/r1').request.body.notes).toBeNull();
+    });
+
+    it("shows a fact's notes and a relationship's notes under their lines and nothing when there are none", async () => {
+      const el = await open(
+        person({
+          facts: [fact('f1', 'residence', 'event', { notes: 'seen twice' }), fact('f2', 'baptism', 'event')],
+          relationships: [relationship('r1', 'parent', { id: 'p2', name: 'Luis Cruz', sex: 'male' }, { untrusted: { notes: 'named in will' } })],
+        }),
+      );
+      const factNotes = el.querySelectorAll('#fact-f1 p.notes');
+      expect(factNotes.length).toBe(1);
+      expect(factNotes[0].textContent).toContain('seen twice');
+      expect(el.querySelector('#fact-f2 p.notes')).toBeNull();
+      const relationshipNotes = el.querySelectorAll('#relationship-r1 p.notes');
+      expect(relationshipNotes.length).toBe(1);
+      expect(relationshipNotes[0].textContent).toContain('named in will');
     });
 
     it('removes a relationship after a confirmation', async () => {

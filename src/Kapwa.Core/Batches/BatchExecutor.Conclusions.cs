@@ -56,12 +56,14 @@ public partial class BatchExecutor
                 CheckText(fact.PlaceAsWritten, TextLimits.Short);
                 CheckDate(fact.Date);
                 CheckNotNegative(fact.Order, "The order");
+                CheckText(fact.Notes, TextLimits.Notes);
                 break;
             case UpdateFactOperation fact:
                 CheckText(fact.Value, TextLimits.Long);
                 CheckText(fact.DateAsWritten, TextLimits.Short);
                 CheckText(fact.PlaceAsWritten, TextLimits.Short);
                 CheckDate(fact.Date);
+                CheckText(fact.Notes, TextLimits.Notes);
                 break;
             case CreateFactParticipantOperation participant:
                 CheckMember(participant.Role, Vocabulary.Roles, "unknown_role", "The role");
@@ -71,6 +73,10 @@ public partial class BatchExecutor
                 CheckMember(relationship.Kind, Vocabulary.RelationshipKinds, "invalid_value", "The relationship kind");
                 CheckRelationshipValues(relationship.Kind, relationship.RelationshipType, relationship.Status);
                 CheckNotNegative(relationship.Order, "The order");
+                CheckText(relationship.Notes, TextLimits.Notes);
+                break;
+            case UpdateRelationshipOperation relationship:
+                CheckText(relationship.Notes, TextLimits.Notes);
                 break;
         }
     }
@@ -115,6 +121,7 @@ public partial class BatchExecutor
             sortDateEnd = fact.SortDateEnd,
             dateQualifier = fact.DateQualifier,
             calendar = fact.Calendar,
+            notes = fact.Notes,
         };
 
     private static void CheckPerson(string sex, string livingStatus)
@@ -152,7 +159,7 @@ public partial class BatchExecutor
         new { personId = name.PersonId, nameAsWritten = name.NameAsWritten, order = name.Order, sortKey = name.SortKey };
 
     private static object RelationshipValues(Relationship relationship) =>
-        new { kind = relationship.Kind, fromPersonId = relationship.FromPersonId, toPersonId = relationship.ToPersonId, relationshipType = relationship.RelationshipType, status = relationship.Status, order = relationship.Order };
+        new { kind = relationship.Kind, fromPersonId = relationship.FromPersonId, toPersonId = relationship.ToPersonId, relationshipType = relationship.RelationshipType, status = relationship.Status, order = relationship.Order, notes = relationship.Notes };
 
     private async Task<Applied> ApplyConclusionAsync(BatchOperation operation, BatchState state, CancellationToken ct)
     {
@@ -233,6 +240,7 @@ public partial class BatchExecutor
                         PlaceAsWritten = create.PlaceAsWritten,
                         PlaceId = placeId,
                         Order = create.Order,
+                        Notes = create.Notes,
                     };
                     SetDate(fact, create.Date);
                     db.Facts.Add(fact);
@@ -253,6 +261,7 @@ public partial class BatchExecutor
                     fact.DateAsWritten = update.DateAsWritten;
                     fact.PlaceAsWritten = update.PlaceAsWritten;
                     fact.PlaceId = placeId;
+                    fact.Notes = update.Notes;
                     SetDate(fact, update.Date);
                     return Updated(FactRecordType, fact, before, FactValues(fact));
                 }
@@ -294,6 +303,7 @@ public partial class BatchExecutor
                         RelationshipType = create.RelationshipType,
                         Status = create.Status,
                         Order = create.Order,
+                        Notes = create.Notes,
                     };
                     db.Relationships.Add(relationship);
                     return Created(RelationshipRecordType, relationship.Id, RelationshipValues(relationship));
@@ -306,6 +316,7 @@ public partial class BatchExecutor
                     object before = RelationshipValues(relationship);
                     relationship.RelationshipType = update.RelationshipType;
                     relationship.Status = update.Status;
+                    relationship.Notes = update.Notes;
                     return Updated(RelationshipRecordType, relationship, before, RelationshipValues(relationship));
                 }
 

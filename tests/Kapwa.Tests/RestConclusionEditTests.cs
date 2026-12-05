@@ -13,6 +13,57 @@ namespace Kapwa.Tests;
 public class RestConclusionEditTests(PostgresFixture postgres)
 {
     [Fact]
+    public async Task Notes_on_a_fact_and_a_relationship_are_saved_read_back_and_cleared_when_left_out()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        LoadedCitation citation = await TestCitations.LoadMarriageAsync(client, ct);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Guid groom = citation.Persons["groom"];
+        Guid groomFather = citation.Persons["groomFather"];
+        Task<JsonElement> PersonAsync(Guid id) => WebTestClient.GetOkAsync(web, $"/api/persons/{id}", ct);
+        Task<HttpResponseMessage> SendAsync(string url, object body) => WebTestClient.SendJsonAsync(web, HttpMethod.Put, url, body, ct);
+
+        JsonElement residence = (await PersonAsync(groom)).GetProperty("facts").EnumerateArray().Single(f => f.GetProperty("type").GetString() == "residence");
+        Guid factId = residence.GetProperty("id").GetGuid();
+        JsonElement parentChild = (await PersonAsync(groomFather)).GetProperty("relationships").EnumerateArray()
+            .Single(r => r.GetProperty("otherPerson").GetProperty("personId").GetGuid() == groom);
+        Guid relationshipId = parentChild.GetProperty("id").GetGuid();
+        string relationshipType = parentChild.GetProperty("relationshipType").GetString()!;
+        string status = parentChild.GetProperty("status").GetString()!;
+        Assert.Equal(JsonValueKind.Null, residence.GetProperty("untrusted").GetProperty("notes").ValueKind);
+        Assert.Equal(JsonValueKind.Null, parentChild.GetProperty("untrusted").GetProperty("notes").ValueKind);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync($"/api/facts/{factId}", new { value = (string?)null, notes = "Seen on the 1914 roll." })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync($"/api/relationships/{relationshipId}", new { relationshipType, status, notes = "Named in the margin." })).StatusCode);
+
+        async Task AssertNotesAsync(string? factNotes, string? relationshipNotes)
+        {
+            JsonElement person = await PersonAsync(groom);
+            Assert.Equal(factNotes, person.GetProperty("facts").EnumerateArray().Single(f => f.GetProperty("id").GetGuid() == factId)
+                .GetProperty("untrusted").GetProperty("notes").GetString());
+            JsonElement father = await PersonAsync(groomFather);
+            Assert.Equal(relationshipNotes, father.GetProperty("relationships").EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == relationshipId)
+                .GetProperty("untrusted").GetProperty("notes").GetString());
+            JsonElement[] cites = (await WebTestClient.GetOkAsync(web, $"/api/citations/{citation.CitationId}", ct)).GetProperty("cites").EnumerateArray().ToArray();
+            Assert.Equal(factNotes, cites.Single(c => c.GetProperty("targetId").GetGuid() == factId)
+                .GetProperty("fact").GetProperty("untrusted").GetProperty("notes").GetString());
+            Assert.Equal(relationshipNotes, cites.Single(c => c.GetProperty("targetId").GetGuid() == relationshipId)
+                .GetProperty("relationship").GetProperty("untrusted").GetProperty("notes").GetString());
+        }
+
+        await AssertNotesAsync("Seen on the 1914 roll.", "Named in the margin.");
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync($"/api/facts/{factId}", new { value = (string?)null })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync($"/api/relationships/{relationshipId}", new { relationshipType, status })).StatusCode);
+        await AssertNotesAsync(null, null);
+    }
+
+    [Fact]
     public async Task A_fact_a_relationship_and_a_citation_link_are_edited_and_removed_and_the_rest_of_the_citation_stands()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

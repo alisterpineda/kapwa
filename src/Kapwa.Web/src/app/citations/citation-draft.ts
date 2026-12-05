@@ -47,6 +47,7 @@ export function readDraft(key: string): CitationDraft | null {
   try {
     const draft = JSON.parse(text) as Partial<CitationDraft> | null;
     withHolding(draft?.form);
+    withRelationshipNotes(draft?.form);
     if (draft && typeof draft.savedAt === 'number' && hasFormShape(draft.form)) {
       return { form: draft.form, savedAt: draft.savedAt };
     }
@@ -69,6 +70,19 @@ function withHolding(form: unknown): void {
   }
   if (!('holdingUrl' in kept)) {
     kept['holdingUrl'] = '';
+  }
+}
+
+/** A draft kept before a relationship had notes gets blank notes on each of its stored relationships. */
+function withRelationshipNotes(form: unknown): void {
+  const stored = typeof form === 'object' && form !== null ? (form as Record<string, unknown>)['storedRelationships'] : null;
+  if (!Array.isArray(stored)) {
+    return;
+  }
+  for (const item of stored) {
+    if (typeof item === 'object' && item !== null && !('notes' in item)) {
+      (item as Record<string, unknown>)['notes'] = '';
+    }
   }
 }
 

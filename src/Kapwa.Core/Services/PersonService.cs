@@ -107,7 +107,8 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
                     new RelatedPersonView(otherId, otherSexes.GetValueOrDefault(otherId), new UntrustedName(otherNames.GetValueOrDefault(otherId))),
                     r.Order,
                     IsUnsourced(r.Id),
-                    CitationsOf(r.Id));
+                    CitationsOf(r.Id),
+                    new UntrustedRelationshipText(r.Notes));
             })
             .ToList();
 

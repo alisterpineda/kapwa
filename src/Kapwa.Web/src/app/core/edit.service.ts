@@ -143,7 +143,7 @@ export class EditService {
     return this.http.delete<void>(`/api/facts/${factId}`);
   }
 
-  updateRelationship(relationshipId: string, relationship: { relationshipType: string; status: string | null }): Observable<void> {
+  updateRelationship(relationshipId: string, relationship: { relationshipType: string; status: string | null; notes: string | null }): Observable<void> {
     return this.http.put<void>(`/api/relationships/${relationshipId}`, relationship);
   }
 

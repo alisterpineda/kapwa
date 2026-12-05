@@ -16,4 +16,4 @@ public sealed record CitedConclusionView(Guid CitationLinkId, int Position, stri
 
 public sealed record CitedFactView(UntrustedFactText Untrusted, IReadOnlyList<FactParticipantView> Participants, DateView? Date, PlaceView? Place);
 
-public sealed record CitedRelationshipView(string RelationshipType, string? Status);
+public sealed record CitedRelationshipView(string RelationshipType, string? Status, UntrustedRelationshipText Untrusted);

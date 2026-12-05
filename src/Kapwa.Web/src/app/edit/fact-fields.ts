@@ -13,12 +13,14 @@ export function factFieldsForm(): FormGroup<{
   dateAsWritten: FormControl<string>;
   date: FormControl<string>;
   placeAsWritten: FormControl<string>;
+  notes: FormControl<string>;
 }> {
   return new FormGroup({
     value: new FormControl('', { nonNullable: true }),
     dateAsWritten: new FormControl('', { nonNullable: true }),
     date: new FormControl('', { nonNullable: true }),
     placeAsWritten: new FormControl('', { nonNullable: true }),
+    notes: new FormControl('', { nonNullable: true }),
   });
 }
 
@@ -54,6 +56,10 @@ export function factFieldsForm(): FormGroup<{
         <input hlmInput id="fact-place-as-written" type="text" formControlName="placeAsWritten" />
       </div>
       <app-place-picker />
+      <div class="grid gap-2">
+        <label hlmLabel for="fact-notes">Notes</label>
+        <textarea hlmInput id="fact-notes" rows="3" formControlName="notes"></textarea>
+      </div>
     </div>
   `,
 })

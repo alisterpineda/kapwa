@@ -263,6 +263,47 @@ public class RestCitationSaveTests(PostgresFixture postgres)
     private static object Locators(string entryNumber) => new { film = "007", imageNumber = "12", entryNumber };
 
     [Fact]
+    public async Task A_save_that_changes_a_stored_fact_keeps_its_notes()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        Guid first = await McpTestClient.CreatePersonAsync(client, "Vicente Alagon", ct);
+        Guid second = await McpTestClient.CreatePersonAsync(client, "Josefa Cruz", ct);
+        StoredCitation citation = await PostBaseCitationAsync(web, first, second, "1", ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/facts/{citation.BirthId}", new
+        {
+            value = (string?)null,
+            dateAsWritten = "1890",
+            date = "1890",
+            notes = "The register is clear on the year.",
+        }, ct)).StatusCode);
+
+        HttpResponseMessage put = await PutAsync(web, citation.CitationId, new
+        {
+            citation = Locators("1"),
+            names = new object[]
+            {
+                new { @ref = "a", id = citation.NameIds[0], nameAsWritten = "Vicente", personId = first },
+            },
+            facts = new object[]
+            {
+                new { citationLinkId = citation.BirthLink, value = (string?)null, dateAsWritten = "abt 1891", date = "abt 1891", quote = "nacio" },
+            },
+        }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
+
+        JsonElement birth = (await WebTestClient.GetOkAsync(web, $"/api/persons/{first}", ct)).GetProperty("facts").EnumerateArray()
+            .Single(f => f.GetProperty("id").GetGuid() == citation.BirthId);
+        Assert.Equal("abt 1891", birth.GetProperty("untrusted").GetProperty("dateAsWritten").GetString());
+        Assert.Equal("The register is clear on the year.", birth.GetProperty("untrusted").GetProperty("notes").GetString());
+    }
+
+    [Fact]
     public async Task One_request_edits_adds_and_removes_and_leaves_the_rest()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

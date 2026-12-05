@@ -8,11 +8,11 @@ public sealed record NewNamePart(string Type, string Value);
 
 public sealed record NewPersonName(string NameAsWritten, IReadOnlyList<NewNamePart>? NameParts = null);
 
-public sealed record NewFact(string Type, IReadOnlyList<NewFactParticipant> Participants, string? Value = null, string? DateAsWritten = null, string? PlaceAsWritten = null, string? Date = null, Guid? PlaceId = null, int? Order = null);
+public sealed record NewFact(string Type, IReadOnlyList<NewFactParticipant> Participants, string? Value = null, string? DateAsWritten = null, string? PlaceAsWritten = null, string? Date = null, Guid? PlaceId = null, int? Order = null, string? Notes = null);
 
 public sealed record NewFactParticipant(Guid PersonId, string Role, string? RoleAsWritten = null);
 
-public sealed record NewRelationship(Guid ParentPersonId, Guid ChildPersonId, string? RelationshipType = null, string? Status = null, int? Order = null);
+public sealed record NewRelationship(Guid ParentPersonId, Guid ChildPersonId, string? RelationshipType = null, string? Status = null, int? Order = null, string? Notes = null);
 
 public sealed record NewPlace(string Name, Guid? ParentPlaceId = null);
 

@@ -18,7 +18,7 @@ public static class ConclusionEndpoints
         return app;
     }
 
-    public sealed record RelationshipDetails(string RelationshipType, string? Status);
+    public sealed record RelationshipDetails(string RelationshipType, string? Status, string? Notes = null);
 
     public sealed record CitationLinkDetails(string? Quote, string? Note);
 
@@ -39,7 +39,7 @@ public static class ConclusionEndpoints
     private static Task<IResult> UpdateRelationshipAsync(ClaimsPrincipal user, ConclusionEditService edits, Guid relationshipId, RelationshipDetails details, CancellationToken ct) =>
         RestResults.WriteAsync(async () =>
         {
-            await edits.UpdateRelationshipAsync(ActorClaims.ToWebActor(user), relationshipId, details.RelationshipType, details.Status, ct);
+            await edits.UpdateRelationshipAsync(ActorClaims.ToWebActor(user), relationshipId, details.RelationshipType, details.Status, details.Notes, ct);
             return Results.NoContent();
         });
 

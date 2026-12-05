@@ -305,10 +305,12 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         ["NewCitationFact.PlaceId"] = (b, existing) => b["facts"]![0]!["placeId"] = existing.OtherPlace.ToString(),
         ["NewCitationFact.Quote"] = (b, _) => b["facts"]![0]!["quote"] = "bautizo",
         ["NewCitationFact.Note"] = (b, _) => b["facts"]![0]!["note"] = "otra nota",
+        ["NewCitationFact.FactNotes"] = (b, _) => b["facts"]![0]!["factNotes"] = "otras razones",
         ["NewCitationRelationship.RelationshipType"] = (b, _) => b["relationships"]![0]!["relationshipType"] = "adopted",
         ["NewCitationRelationship.Status"] = (b, _) => b["relationships"]![0]!["status"] = "challenged",
         ["NewCitationRelationship.Quote"] = (b, _) => b["relationships"]![0]!["quote"] = "hijo de",
         ["NewCitationRelationship.Note"] = (b, _) => b["relationships"]![0]!["note"] = "otra nota",
+        ["NewCitationRelationship.RelationshipNotes"] = (b, _) => b["relationships"]![0]!["relationshipNotes"] = "otras razones",
     };
 
     private static readonly Dictionary<string, string> NotCompared = new()
@@ -376,9 +378,9 @@ public class McpBundleReloadTests(PostgresFixture postgres)
                 {"ref": "d", "nameAsWritten": "Maria"}],
               "facts": [{"type": "baptism", "value": "1", "dateAsWritten": "en 1917", "date": "1917", "placeAsWritten": "esta iglesia",
                 "placeId": "{{{place}}}", "participants": [{"name": "a", "role": "child", "roleAsWritten": "hija"}],
-                "quote": "bautizó", "note": "una nota"}],
+                "quote": "bautizó", "note": "una nota", "factNotes": "razones"}],
               "relationships": [{"kind": "parent_child", "from": "b", "to": "a", "relationshipType": "birth", "status": "proven",
-                "quote": "hija de", "note": "otra"}]
+                "quote": "hija de", "note": "otra", "relationshipNotes": "razones"}]
             }
             """;
         await McpTestClient.CallOkAsync(client, "add_source_bundle", original, ct);
@@ -431,6 +433,69 @@ public class McpBundleReloadTests(PostgresFixture postgres)
             $$$"""{"kind": "fact", "fact": {"type": "birth", "date": "abt 1891", "participants": [{"personId": "{{{zeta}}}", "role": "child"}]}}""",
             ct);
         return birth.GetProperty("id").GetGuid();
+    }
+
+    [Fact]
+    public async Task A_bundle_writes_notes_on_what_it_creates_and_a_reload_keeps_notes_it_does_not_give()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        static string Notes(string value, string? factNotes, string? relationshipNotes)
+        {
+            JsonObject fact = new()
+            {
+                ["type"] = "residence",
+                ["value"] = value,
+                ["participants"] = new JsonArray(new JsonObject { ["name"] = "a", ["role"] = "subject" }),
+            };
+            JsonObject relationship = new() { ["kind"] = "parent_child", ["from"] = "b", ["to"] = "a" };
+            if (factNotes is not null)
+            {
+                fact["factNotes"] = factNotes;
+            }
+
+            if (relationshipNotes is not null)
+            {
+                relationship["relationshipNotes"] = relationshipNotes;
+            }
+
+            return new JsonObject
+            {
+                ["source"] = new JsonObject { ["title"] = "Register N" },
+                ["citation"] = new JsonObject { ["film"] = "F", ["imageNumber"] = "1", ["entryNumber"] = "1" },
+                ["names"] = new JsonArray(
+                    new JsonObject { ["ref"] = "a", ["nameAsWritten"] = "Ana", ["person"] = new JsonObject { ["nameAsWritten"] = "Ana" } },
+                    new JsonObject { ["ref"] = "b", ["nameAsWritten"] = "Luis", ["person"] = new JsonObject { ["nameAsWritten"] = "Luis" } }),
+                ["facts"] = new JsonArray(fact),
+                ["relationships"] = new JsonArray(relationship),
+            }.ToJsonString();
+        }
+
+        async Task<(string? Fact, string? Relationship, string? Value)> ReadAsync(Guid person)
+        {
+            JsonElement read = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{person}}}"}""", ct);
+            JsonElement fact = Assert.Single(read.GetProperty("facts").EnumerateArray());
+            JsonElement relationship = Assert.Single(read.GetProperty("relationships").EnumerateArray());
+            return (
+                fact.GetProperty("untrusted").GetProperty("notes").GetString(),
+                relationship.GetProperty("untrusted").GetProperty("notes").GetString(),
+                fact.GetProperty("untrusted").GetProperty("value").GetString());
+        }
+
+        JsonElement first = await McpTestClient.CallOkAsync(client, "add_source_bundle", Notes("one", "a", "b"), ct);
+        Guid ana = first.GetProperty("names")[0].GetProperty("personId").GetGuid();
+        Assert.Equal(("a", "b", "one"), await ReadAsync(ana));
+
+        JsonElement second = await McpTestClient.CallOkAsync(client, "add_source_bundle", Notes("two", null, null), ct);
+        Assert.NotNull(BatchIdOf(second));
+        Assert.Equal(("a", "b", "two"), await ReadAsync(ana));
+
+        await McpTestClient.CallOkAsync(client, "add_source_bundle", Notes("two", "c", "d"), ct);
+        Assert.Equal(("c", "d", "two"), await ReadAsync(ana));
     }
 
     [Fact]

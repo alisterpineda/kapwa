@@ -4,19 +4,21 @@ import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
+import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { EditService } from '../core/edit.service';
 import { label } from '../core/labels';
 import { RelationshipView } from '../core/models';
 import { parentChildStatuses, relationshipTypesFor } from '../core/vocabulary';
-import { SaveState } from './save-state';
+import { SaveState, textOrNull } from './save-state';
 
 export interface RelationshipContext {
   relationshipId: string;
   kind: string;
   relationshipType: string;
   status: string | null;
+  notes: string | null;
 }
 
 /** What the dialog starts from for a relationship the page holds. */
@@ -26,13 +28,14 @@ export function relationshipContext(relationship: RelationshipView): Relationshi
     kind: relationship.kind,
     relationshipType: relationship.relationshipType,
     status: relationship.status,
+    notes: relationship.untrusted.notes,
   };
 }
 
 /** Edits a relationship's type, and its status for a parent and child. Closes with `true` once the server has saved it. */
 @Component({
   selector: 'app-relationship-dialog',
-  imports: [ReactiveFormsModule, HlmAlert, HlmButton, HlmLabel, HlmNativeSelectImports, HlmDialogImports],
+  imports: [ReactiveFormsModule, HlmAlert, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
@@ -57,6 +60,10 @@ export function relationshipContext(relationship: RelationshipView): Relationshi
           </hlm-native-select>
         </div>
       }
+      <div class="grid gap-2">
+        <label hlmLabel for="relationship-notes">Notes</label>
+        <textarea hlmInput id="relationship-notes" rows="3" formControlName="notes"></textarea>
+      </div>
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
@@ -80,6 +87,7 @@ export class RelationshipDialog {
   protected readonly form = new FormGroup({
     relationshipType: new FormControl(this.context.relationshipType, { nonNullable: true }),
     status: new FormControl(this.context.status ?? parentChildStatuses[0], { nonNullable: true }),
+    notes: new FormControl(this.context.notes ?? '', { nonNullable: true }),
   });
 
   private readonly write = new SaveState();
@@ -88,11 +96,12 @@ export class RelationshipDialog {
 
   protected save(event: Event): void {
     event.preventDefault();
-    const { relationshipType, status } = this.form.getRawValue();
+    const { relationshipType, status, notes } = this.form.getRawValue();
     this.write.run(
       this.edits.updateRelationship(this.context.relationshipId, {
         relationshipType,
         status: this.parentChild ? status : null,
+        notes: textOrNull(notes),
       }),
       () => this.ref.close(true),
     );

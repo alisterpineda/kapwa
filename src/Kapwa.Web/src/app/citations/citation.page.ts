@@ -37,6 +37,7 @@ import {
   toSaveRequest,
   withNames,
   withRemoval,
+  withStoredRelationshipNotesFrom,
   withStoredRelationshipsFrom,
 } from './citation-form';
 import { CitationDraft, clearDraft, draftKey, readDraft, saveDraft } from './citation-draft';
@@ -215,7 +216,7 @@ export class CitationPage {
       this.offered.set(null);
       this.attempted.set(false);
       this.round.update((n) => n + 1);
-      this.form.set(draft.form);
+      this.form.set(withStoredRelationshipNotesFrom(draft.form, this.loaded()));
     }
   }
 

@@ -12,5 +12,7 @@ public class Relationship : TreeRecord
 
     public string? Status { get; set; }
 
+    public string? Notes { get; set; }
+
     public int Order { get; set; }
 }

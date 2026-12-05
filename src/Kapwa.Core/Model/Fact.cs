@@ -22,5 +22,7 @@ public class Fact : TreeRecord, IDated
 
     public Guid? PlaceId { get; set; }
 
+    public string? Notes { get; set; }
+
     public int Order { get; set; }
 }

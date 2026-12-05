@@ -8,12 +8,14 @@ import { ApiService } from '../core/api.service';
 import { citationLocator } from '../core/locator';
 import { LoadFailed } from '../core/load-failed';
 import { SourcePageView } from '../core/models';
+import { WebLink } from '../core/web-link';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
 import { openEditDialog } from '../edit/open-dialog';
+import { holdingInputs } from './holding-rows';
 
 /** One source and every citation under it, in the order the server gives them. */
 @Component({
-  imports: [LoadFailed, RouterLink, HlmButton],
+  imports: [LoadFailed, RouterLink, WebLink, HlmButton],
   template: `
     @switch (state().status) {
       @case ('missing') {
@@ -40,6 +42,9 @@ import { openEditDialog } from '../edit/open-dialog';
                     <a class="hover:underline" [routerLink]="['/repositories', holding.repositoryId]">{{ holding.untrusted.repositoryName }}</a>
                     @if (holding.untrusted.note; as note) {
                       <span class="note ml-2 text-muted-foreground">{{ note }}</span>
+                    }
+                    @if (holding.untrusted.url; as url) {
+                      <app-web-link class="link ml-2" [url]="url" />
                     }
                   </li>
                 }
@@ -88,7 +93,7 @@ export class SourcePage {
         sourceId: source.id,
         title: source.untrusted.title,
         notes: source.untrusted.notes,
-        holdings: source.holdings.map((h) => ({ repositoryName: h.untrusted.repositoryName, note: h.untrusted.note ?? '' })),
+        holdings: holdingInputs(source.holdings),
       },
       () => this.saved.next(),
     );

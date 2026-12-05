@@ -30,6 +30,8 @@ export interface SourceChoice {
   repositoryChosen: boolean;
   /** The note on the new source's holding. */
   holdingNote: string;
+  /** The link on the new source's holding. */
+  holdingUrl: string;
   notes: string;
 }
 
@@ -353,7 +355,7 @@ export interface CitationForm {
 
 export function emptyForm(): CitationForm {
   return {
-    source: { mode: 'none', id: null, title: '', repositoryName: '', repositoryChosen: false, holdingNote: '', notes: '' },
+    source: { mode: 'none', id: null, title: '', repositoryName: '', repositoryChosen: false, holdingNote: '', holdingUrl: '', notes: '' },
     locator: {
       book: '',
       folio: '',
@@ -639,11 +641,12 @@ function saveRelationships(form: CitationForm, refs: Map<number, string>, loaded
 function newSource(source: SourceChoice): NewSource {
   const repositoryName = source.repositoryChosen ? textOrNull(source.repositoryName) : null;
   const note = textOrNull(source.holdingNote);
+  const url = textOrNull(source.holdingUrl);
   const notes = textOrNull(source.notes);
   return {
     title: source.title.trim(),
     ...(notes ? { notes } : {}),
-    ...(repositoryName ? { holdings: [{ repositoryName, ...(note ? { note } : {}) }] } : {}),
+    ...(repositoryName ? { holdings: [{ repositoryName, ...(note ? { note } : {}), ...(url ? { url } : {}) }] } : {}),
   };
 }
 
@@ -879,6 +882,7 @@ export function formFromCitation(view: CitationView): CitationForm {
       repositoryName: '',
       repositoryChosen: false,
       holdingNote: '',
+      holdingUrl: '',
       notes: view.source.untrusted.notes ?? '',
     },
     locator: {

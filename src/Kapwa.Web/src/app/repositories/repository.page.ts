@@ -6,6 +6,7 @@ import { Subject } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { LoadFailed } from '../core/load-failed';
 import { RepositoryPageView } from '../core/models';
+import { WebLink } from '../core/web-link';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
 import { openEditDialog } from '../edit/open-dialog';
 import { DeleteRepositoryDialog } from './delete-repository-dialog';
@@ -13,7 +14,7 @@ import { RepositoryDialog } from './repository-dialog';
 
 /** One repository, its notes, and every source held there, in the order the server gives them. */
 @Component({
-  imports: [LoadFailed, RouterLink, HlmButton],
+  imports: [LoadFailed, RouterLink, HlmButton, WebLink],
   template: `
     @switch (state().status) {
       @case ('missing') {
@@ -26,6 +27,9 @@ import { RepositoryDialog } from './repository-dialog';
         @if (ready(); as repository) {
           <header class="mb-4 space-y-1">
             <h1 class="text-2xl font-semibold">{{ repository.untrusted.name }}</h1>
+            @if (repository.untrusted.url; as url) {
+              <p><app-web-link class="link" [url]="url" /></p>
+            }
             @if (repository.untrusted.notes; as notes) {
               <p class="notes whitespace-pre-line">{{ notes }}</p>
             }
@@ -44,6 +48,9 @@ import { RepositoryDialog } from './repository-dialog';
                   <a class="font-medium hover:underline" [routerLink]="['/sources', source.sourceId]">{{ source.untrusted.title }}</a>
                   @if (source.untrusted.note; as note) {
                     <span class="note ml-2 text-muted-foreground">{{ note }}</span>
+                  }
+                  @if (source.untrusted.url; as url) {
+                    <app-web-link class="link ml-2" [url]="url" />
                   }
                 </li>
               }
@@ -72,7 +79,7 @@ export class RepositoryPage {
     openEditDialog<string>(
       this.dialogs,
       RepositoryDialog,
-      { repository: { id: repository.id, name: repository.untrusted.name, notes: repository.untrusted.notes } },
+      { repository: { id: repository.id, name: repository.untrusted.name, notes: repository.untrusted.notes, url: repository.untrusted.url } },
       () => this.saved.next(),
     );
   }

@@ -5,7 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
 import { emptyForm, emptyName } from './citation-form';
-import { CitationView } from '../core/models';
+import { CitationView, HoldingView } from '../core/models';
 import { dialogDrawn, findButton, noContent } from '../testing/dialog';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
 
@@ -147,6 +147,26 @@ describe('CitationPage', () => {
     expect(post.request.body.source).toEqual({
       title: 'Libro de bautismos',
       holdings: [{ repositoryName: 'FamilySearch', note: 'film 1' }],
+    });
+    post.flush({ citationId: 'c9', sourceId: 's2' });
+    await opened('c9');
+  });
+
+  it('a new source sends the repository link as its holding\'s url', async () => {
+    await chooseNewSource('Libro de bautismos');
+    typeRepository('Family');
+    await answerRepositorySearch(http, 'Family', ['FamilySearch']);
+    harness.detectChanges();
+    root.querySelectorAll<HTMLElement>('[role="option"]')[0].click();
+    harness.detectChanges();
+    type('#citation-holding-note', 'film 1');
+    type('#citation-holding-url', 'https://example.org/catalog/1');
+    typeLocators();
+    press('Save citation');
+    const post = http.expectOne('/api/citations');
+    expect(post.request.body.source).toEqual({
+      title: 'Libro de bautismos',
+      holdings: [{ repositoryName: 'FamilySearch', note: 'film 1', url: 'https://example.org/catalog/1' }],
     });
     post.flush({ citationId: 'c9', sourceId: 's2' });
     await opened('c9');
@@ -1010,7 +1030,7 @@ describe('CitationPage on an existing citation', () => {
 
   it('editing the source from a citation keeps its holdings', async () => {
     const base = stored();
-    const parish = { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: 'original' } };
+    const parish = { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: 'original', url: null } };
     await open('', { ...base, source: { ...base.source, holdings: [parish] } });
     findButton(root, 'Edit source')!.click();
     await dialogDrawn('app-source-dialog');
@@ -1020,9 +1040,9 @@ describe('CitationPage on an existing citation', () => {
     document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
     const first = http.expectOne('/api/sources/s1');
     expect(first.request.method).toBe('PUT');
-    expect(first.request.body.holdings).toEqual([{ repositoryName: 'Parish', note: 'original' }]);
+    expect(first.request.body.holdings).toEqual([{ repositoryName: 'Parish', note: 'original', url: null }]);
     first.flush(null, noContent);
-    const filmSearch = { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null } };
+    const filmSearch = { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null, url: null } };
     (await pendingRequest(http, '/api/citations/c1')).flush({
       ...base,
       source: { ...base.source, holdings: [parish, filmSearch], untrusted: { title: 'Libro de bautismos 1917', notes: null } },
@@ -1035,11 +1055,54 @@ describe('CitationPage on an existing citation', () => {
     document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
     const second = http.expectOne('/api/sources/s1');
     expect(second.request.body.holdings).toEqual([
-      { repositoryName: 'Parish', note: 'original' },
-      { repositoryName: 'FamilySearch', note: null },
+      { repositoryName: 'Parish', note: 'original', url: null },
+      { repositoryName: 'FamilySearch', note: null, url: null },
     ]);
     second.flush(null, noContent);
     await pendingRequest(http, '/api/citations/c1');
+  });
+
+  it("editing the source from a citation keeps its holdings' links", async () => {
+    const base = stored();
+    const parish = { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: null, url: 'https://example.org/parish' } };
+    await open('', { ...base, source: { ...base.source, holdings: [parish] } });
+    findButton(root, 'Edit source')!.click();
+    await dialogDrawn('app-source-dialog');
+    document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
+    const put = http.expectOne('/api/sources/s1');
+    expect(put.request.body.holdings).toEqual([{ repositoryName: 'Parish', note: null, url: 'https://example.org/parish' }]);
+    put.flush(null, noContent);
+    await pendingRequest(http, '/api/citations/c1');
+  });
+
+  describe('its source\'s holding links', () => {
+    const parish = { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: null, url: null } };
+    const familySearch = { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null, url: 'https://example.org/catalog/1' } };
+
+    function withHoldings(holdings: HoldingView[], url: string | null): CitationView {
+      const base = stored();
+      return { ...base, source: { ...base.source, holdings }, untrusted: { ...base.untrusted, url } };
+    }
+
+    it('a citation with no link lists the links of its source\'s holdings', async () => {
+      await open('', withHoldings([parish, familySearch], null));
+      const items = root.querySelectorAll<HTMLElement>('[data-source-links] li');
+      expect(items.length).toBe(1);
+      expect(items[0].textContent).toContain('FamilySearch');
+      expect(items[0].querySelector('a[href="/repositories/r2"]')).not.toBeNull();
+      const anchor = items[0].querySelector<HTMLAnchorElement>('app-web-link a')!;
+      expect(anchor.getAttribute('href')).toBe('https://example.org/catalog/1');
+    });
+
+    it('a citation with a link of its own does not list its source\'s holding links', async () => {
+      await open('', withHoldings([parish, familySearch], 'https://example.org/image/5'));
+      expect(root.querySelector('[data-source-links]')).toBeNull();
+    });
+
+    it('a citation lists no holding links when no holding has one', async () => {
+      await open('', withHoldings([parish], null));
+      expect(root.querySelector('[data-source-links]')).toBeNull();
+    });
   });
 
   it("links the source title under the heading to the source's page", async () => {
@@ -1528,7 +1591,7 @@ describe('CitationPage draft', () => {
   it('a draft kept with a repository name opens with it chosen', async () => {
     await go('/');
     http.match(() => true);
-    const { repositoryChosen: _chosen, holdingNote: _note, ...source } = {
+    const { repositoryChosen: _chosen, holdingNote: _note, holdingUrl: _url, ...source } = {
       ...emptyForm().source,
       mode: 'new' as const,
       title: 'Libro de bautismos',
@@ -1544,6 +1607,29 @@ describe('CitationPage draft', () => {
     press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.body.source).toEqual({ title: 'Libro de bautismos', holdings: [{ repositoryName: 'Old archive' }] });
+  });
+
+  it('a draft kept before the repository link opens with its holding', async () => {
+    await go('/');
+    http.match(() => true);
+    const { holdingUrl: _url, ...source } = {
+      ...emptyForm().source,
+      mode: 'new' as const,
+      title: 'Libro de bautismos',
+      repositoryName: 'Old archive',
+      repositoryChosen: true,
+      holdingNote: 'film 2',
+    };
+    window.localStorage.setItem('kapwa.citationDraft.new', JSON.stringify({ savedAt: 1, form: { ...emptyForm(), source } }));
+    await go('/citations/new');
+    expect(noticeShown()).toBe(true);
+    press('Restore');
+    type('#citation-film', '1234');
+    type('#citation-image-number', '57');
+    type('#citation-entry-number', '112');
+    press('Save citation');
+    const post = http.expectOne('/api/citations');
+    expect(post.request.body.source).toEqual({ title: 'Libro de bautismos', holdings: [{ repositoryName: 'Old archive', note: 'film 2' }] });
   });
 
   it('does not offer a draft kept by a screen whose form had other parts', async () => {

@@ -15,10 +15,10 @@ function repository(overrides: Partial<RepositoryPageView> = {}): RepositoryPage
   return {
     id: 'r1',
     version: 1,
-    untrusted: { name: 'Archivo de Bohol', notes: 'Closed on Sundays' },
+    untrusted: { name: 'Archivo de Bohol', notes: 'Closed on Sundays', url: null },
     sources: [
-      { sourceId: 's9', holdingId: 'h1', untrusted: { title: 'Maribojoc baptisms', note: 'Shelf 4' } },
-      { sourceId: 's2', holdingId: 'h2', untrusted: { title: 'Loay burials', note: null } },
+      { sourceId: 's9', holdingId: 'h1', untrusted: { title: 'Maribojoc baptisms', note: 'Shelf 4', url: null } },
+      { sourceId: 's2', holdingId: 'h2', untrusted: { title: 'Loay burials', note: null, url: null } },
     ],
     ...overrides,
   };
@@ -65,7 +65,7 @@ describe('RepositoryPage', () => {
   });
 
   it('says when no source is held there and leaves out missing notes', async () => {
-    const el = await open(repository({ untrusted: { name: 'Archivo de Bohol', notes: null }, sources: [] }));
+    const el = await open(repository({ untrusted: { name: 'Archivo de Bohol', notes: null, url: null }, sources: [] }));
     expect(el.textContent).toContain('No sources are held here.');
     expect(el.querySelector('.notes')).toBeNull();
   });
@@ -91,13 +91,43 @@ describe('RepositoryPage', () => {
     document.body.querySelector<HTMLButtonElement>('app-repository-dialog button[type="submit"]')!.click();
     const put = http.expectOne(url);
     expect(put.request.method).toBe('PUT');
-    expect(put.request.body).toEqual({ name: 'Bohol Archive', notes: 'Closed on Sundays' });
+    expect(put.request.body).toEqual({ name: 'Bohol Archive', notes: 'Closed on Sundays', url: null });
     put.flush(null, noContent);
-    (await pendingRequest(http, url)).flush(repository({ untrusted: { name: 'Bohol Archive', notes: 'Closed on Sundays' } }));
+    (await pendingRequest(http, url)).flush(repository({ untrusted: { name: 'Bohol Archive', notes: 'Closed on Sundays', url: null } }));
     await vi.waitFor(() => {
       TestBed.tick();
       expect(el.querySelector('h1')!.textContent).toContain('Bohol Archive');
     });
+  });
+
+  it("shows the repository's link and each source's link, and edits the repository's", async () => {
+    const el = await open(
+      repository({
+        untrusted: { name: 'Archivo de Bohol', notes: 'Closed on Sundays', url: 'https://archive.example/' },
+        sources: [
+          { sourceId: 's9', holdingId: 'h1', untrusted: { title: 'Maribojoc baptisms', note: 'Shelf 4', url: 'https://example.org/catalog/1' } },
+          { sourceId: 's2', holdingId: 'h2', untrusted: { title: 'Loay burials', note: null, url: null } },
+        ],
+      }),
+    );
+    const header = el.querySelector('header')!;
+    const headerAnchors = header.querySelectorAll('a');
+    expect(headerAnchors.length).toBe(1);
+    expect(headerAnchors[0].getAttribute('href')).toBe('https://archive.example/');
+    const items = Array.from(el.querySelectorAll('.sources li'));
+    expect(items[0].querySelector('app-web-link a')!.getAttribute('href')).toBe('https://example.org/catalog/1');
+    expect(items[1].querySelector('app-web-link')).toBeNull();
+
+    findButton(el, 'Edit')!.click();
+    await dialogDrawn('app-repository-dialog');
+    const box = document.body.querySelector<HTMLInputElement>('#repository-url')!;
+    expect(box.value).toBe('https://archive.example/');
+    expect(document.body.querySelector('label[for="repository-url"]')!.textContent).toContain('Link');
+    typeInto('#repository-url', '');
+    document.body.querySelector<HTMLButtonElement>('app-repository-dialog button[type="submit"]')!.click();
+    const put = http.expectOne(url);
+    expect(put.request.body).toEqual({ name: 'Archivo de Bohol', notes: 'Closed on Sundays', url: null });
+    put.flush(null, noContent);
   });
 
   it('shows the server refusal in the dialog', async () => {

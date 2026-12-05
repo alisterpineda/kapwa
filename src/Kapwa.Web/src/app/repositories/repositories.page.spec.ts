@@ -75,7 +75,7 @@ describe('RepositoriesPage', () => {
     document.body.querySelector<HTMLButtonElement>('app-repository-dialog button[type="submit"]')!.click();
     const post = http.expectOne('/api/repositories');
     expect(post.request.method).toBe('POST');
-    expect(post.request.body).toEqual({ name: 'Archivo de Bohol', notes: 'Closed on Sundays' });
+    expect(post.request.body).toEqual({ name: 'Archivo de Bohol', notes: 'Closed on Sundays', url: null });
   });
 
   it('a new repository opens its page', async () => {

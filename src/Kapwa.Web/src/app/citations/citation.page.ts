@@ -16,7 +16,9 @@ import { LoadFailed } from '../core/load-failed';
 import { CitationView, HoldingView, MediaView, SearchHit } from '../core/models';
 import { loadByRoute, namePageWhenLoaded, scrollToFragmentWhenReady } from '../core/route-load';
 import { folioSides } from '../core/vocabulary';
+import { WebLink } from '../core/web-link';
 import { openEditDialog } from '../edit/open-dialog';
+import { holdingInputs } from '../sources/holding-rows';
 import {
   CoupleLine,
   CitationForm,
@@ -48,7 +50,7 @@ import { Typeahead } from './typeahead';
 
 /** The screen that enters a register citation, or changes a stored one: the image on the left, one form on the right. */
 @Component({
-  imports: [DatePipe, LoadFailed, RouterLink, FactLines, FamilyLines, ImagePanel, NameRows, Typeahead, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports],
+  imports: [DatePipe, LoadFailed, RouterLink, FactLines, FamilyLines, ImagePanel, NameRows, Typeahead, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports, WebLink],
   providers: [CitationPersons],
   templateUrl: './citation.page.html',
 })
@@ -89,6 +91,10 @@ export class CitationPage {
   private readonly sourceHoldings = signal<HoldingView[]>([]);
   protected readonly uploading = signal(false);
   protected readonly uploadMessage = signal<string | null>(null);
+  /** The holdings of the source that have a link, shown on the page of a citation with no link of its own. */
+  protected readonly sourceLinks = computed(() =>
+    this.loaded().locator.url.trim() !== '' ? [] : this.sourceHoldings().filter((holding) => holding.untrusted.url),
+  );
   /** Whether something on a stored citation differs from what was loaded. */
   protected readonly changed = computed(() => JSON.stringify(this.form()) !== JSON.stringify(this.loaded()));
   /** The citation's locator in words, which is its heading, or the source's title when it has none. */
@@ -274,7 +280,7 @@ export class CitationPage {
 
   protected editSource(): void {
     const source = this.loaded().source;
-    const holdings = this.sourceHoldings().map((h) => ({ repositoryName: h.untrusted.repositoryName, note: h.untrusted.note ?? '' }));
+    const holdings = holdingInputs(this.sourceHoldings());
     openEditDialog<string>(this.dialogs, SourceDialog, { sourceId: source.id, title: source.title, notes: source.notes, holdings }, () => this.sourceEdited());
   }
 
@@ -370,7 +376,7 @@ export class CitationPage {
     this.form.update((form) => ({ ...form, locator: { ...form.locator, [key]: value ?? '' } }));
   }
 
-  protected setSourceText(key: 'holdingNote' | 'notes', event: Event): void {
+  protected setSourceText(key: 'holdingNote' | 'holdingUrl' | 'notes', event: Event): void {
     this.setSource({ [key]: (event.target as HTMLInputElement | HTMLTextAreaElement).value });
   }
 

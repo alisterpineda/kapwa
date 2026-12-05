@@ -23,6 +23,16 @@
           </p>
         }
         <p><button hlmBtn type="button" variant="outline" size="sm" (click)="editSource()">Edit source</button></p>
+        @if (sourceLinks().length > 0) {
+          <ul data-source-links>
+            @for (holding of sourceLinks(); track holding.id) {
+              <li>
+                <a class="hover:underline" [routerLink]="['/repositories', holding.repositoryId]">{{ holding.untrusted.repositoryName }}</a>
+                <app-web-link class="ml-2" [url]="holding.untrusted.url" />
+              </li>
+            }
+          </ul>
+        }
       </div>
     } @else {
       <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -184,6 +194,10 @@
             <div class="grid gap-2">
               <label hlmLabel for="citation-holding-note">Repository note</label>
               <input hlmInput id="citation-holding-note" type="text" [value]="form().source.holdingNote" (input)="setSourceText('holdingNote', $event)" />
+            </div>
+            <div class="grid gap-2">
+              <label hlmLabel for="citation-holding-url">Repository link</label>
+              <input hlmInput id="citation-holding-url" type="text" [value]="form().source.holdingUrl" (input)="setSourceText('holdingUrl', $event)" />
             </div>
             <div class="grid gap-2">
               <label hlmLabel for="citation-source-notes">Source notes</label>

@@ -8,14 +8,14 @@ import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { EditService } from '../core/edit.service';
 import { SaveState, textOrNull } from '../edit/save-state';
-import { HoldingRows } from '../sources/holding-rows';
+import { HoldingInput, HoldingRows } from '../sources/holding-rows';
 
 export interface SourceContext {
   /** Absent for a source that does not exist yet. */
   sourceId?: string;
   title: string;
   notes: string | null;
-  holdings: { repositoryName: string; note: string }[];
+  holdings: HoldingInput[];
 }
 
 /** Edits a source's title, notes and holdings, or makes a new one. Closes with the source's ID once the server has saved it. */

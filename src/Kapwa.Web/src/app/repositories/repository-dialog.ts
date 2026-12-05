@@ -12,12 +12,12 @@ import { SaveState, textOrNull } from '../edit/save-state';
 
 /** The repository being edited, or nothing for a new one. */
 export interface RepositoryContext {
-  repository?: { id: string; name: string; notes: string | null };
+  repository?: { id: string; name: string; notes: string | null; url: string | null };
 }
 
 /**
- * Creates a repository, or renames one and edits its notes. Closes with the repository's ID once the server has saved
- * it, which is the new repository's ID for a new one.
+ * Creates a repository, or renames one and edits its link and notes. Closes with the repository's ID once the server
+ * has saved it, which is the new repository's ID for a new one.
  */
 @Component({
   selector: 'app-repository-dialog',
@@ -31,6 +31,10 @@ export interface RepositoryContext {
       <div class="grid gap-2">
         <label hlmLabel for="repository-name">Name</label>
         <input hlmInput id="repository-name" type="text" formControlName="name" />
+      </div>
+      <div class="grid gap-2">
+        <label hlmLabel for="repository-url">Link</label>
+        <input hlmInput id="repository-url" type="text" formControlName="url" />
       </div>
       <div class="grid gap-2">
         <label hlmLabel for="repository-notes">Notes</label>
@@ -53,6 +57,7 @@ export class RepositoryDialog {
 
   protected readonly form = new FormGroup({
     name: new FormControl(this.context.repository?.name ?? '', { nonNullable: true }),
+    url: new FormControl(this.context.repository?.url ?? '', { nonNullable: true }),
     notes: new FormControl(this.context.repository?.notes ?? '', { nonNullable: true }),
   });
 
@@ -62,13 +67,13 @@ export class RepositoryDialog {
 
   protected save(event: Event): void {
     event.preventDefault();
-    const { name: typed, notes } = this.form.getRawValue();
+    const { name: typed, url, notes } = this.form.getRawValue();
     const name = textOrNull(typed);
     if (name === null) {
       this.message.set('Enter a name.');
       return;
     }
-    const details: RepositoryDetails = { name, notes: textOrNull(notes) };
+    const details: RepositoryDetails = { name, notes: textOrNull(notes), url: textOrNull(url) };
     const repository = this.context.repository;
     if (repository) {
       this.write.run(this.edits.updateRepository(repository.id, details), () => this.ref.close(repository.id));

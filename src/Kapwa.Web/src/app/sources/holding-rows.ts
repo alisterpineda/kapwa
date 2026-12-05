@@ -4,7 +4,7 @@ import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { Typeahead } from '../citations/typeahead';
 import { noRepositoryMessage } from '../citations/citation-form';
-import { NewHolding, SearchHit } from '../core/models';
+import { HoldingView, NewHolding, SearchHit } from '../core/models';
 import { textOrNull } from '../edit/save-state';
 
 interface HoldingRow {
@@ -12,13 +12,26 @@ interface HoldingRow {
   repositoryName: string;
   chosen: boolean;
   note: string;
+  url: string;
+}
+
+/** A stored holding as the rows start on it: its repository's name, its note and its link, each blank when not stored. */
+export interface HoldingInput {
+  repositoryName: string;
+  note: string;
+  url: string;
+}
+
+/** A source's stored holdings as the rows take them. */
+export function holdingInputs(holdings: HoldingView[]): HoldingInput[] {
+  return holdings.map((h) => ({ repositoryName: h.untrusted.repositoryName, note: h.untrusted.note ?? '', url: h.untrusted.url ?? '' }));
 }
 
 let nextKey = 0;
 
 /**
- * The holdings of one source as rows, each a repository picked by searching or added by name, and a note. It sends no
- * write; the dialog around it asks for `value()` when the user saves.
+ * The holdings of one source as rows, each a repository picked by searching or added by name, a note and a link. It
+ * sends no write; the dialog around it asks for `value()` when the user saves.
  */
 @Component({
   selector: 'app-holding-rows',
@@ -42,6 +55,8 @@ let nextKey = 0;
           }
           <label hlmLabel [for]="'holding-note-' + row.key">Note</label>
           <input hlmInput type="text" [id]="'holding-note-' + row.key" [value]="row.note" (input)="noted(row.key, $event)" />
+          <label hlmLabel [for]="'holding-url-' + row.key">Link</label>
+          <input hlmInput type="text" [id]="'holding-url-' + row.key" [value]="row.url" (input)="linked(row.key, $event)" />
           <div>
             <button hlmBtn type="button" variant="outline" size="sm" (click)="remove(row.key)">Remove</button>
           </div>
@@ -58,8 +73,8 @@ export class HoldingRows {
   protected readonly rows = signal<HoldingRow[]>([]);
 
   /** Starts the rows on holdings that are stored, each one chosen. */
-  set(rows: { repositoryName: string; note: string }[]): void {
-    this.rows.set(rows.map((row) => ({ key: nextKey++, repositoryName: row.repositoryName, chosen: true, note: row.note })));
+  set(rows: HoldingInput[]): void {
+    this.rows.set(rows.map((row) => ({ key: nextKey++, repositoryName: row.repositoryName, chosen: true, note: row.note, url: row.url })));
   }
 
   /** What to tell the user when a row has a name that is neither a stored repository nor added as new, or null. */
@@ -71,11 +86,11 @@ export class HoldingRows {
   value(): NewHolding[] {
     return this.rows()
       .filter((row) => row.chosen && row.repositoryName.trim() !== '')
-      .map((row) => ({ repositoryName: row.repositoryName.trim(), note: textOrNull(row.note) }));
+      .map((row) => ({ repositoryName: row.repositoryName.trim(), note: textOrNull(row.note), url: textOrNull(row.url) }));
   }
 
   protected add(): void {
-    this.rows.update((rows) => [...rows, { key: nextKey++, repositoryName: '', chosen: false, note: '' }]);
+    this.rows.update((rows) => [...rows, { key: nextKey++, repositoryName: '', chosen: false, note: '', url: '' }]);
   }
 
   protected remove(key: number): void {
@@ -96,6 +111,10 @@ export class HoldingRows {
 
   protected noted(key: number, event: Event): void {
     this.change(key, { note: (event.target as HTMLInputElement).value });
+  }
+
+  protected linked(key: number, event: Event): void {
+    this.change(key, { url: (event.target as HTMLInputElement).value });
   }
 
   private change(key: number, change: Partial<HoldingRow>): void {

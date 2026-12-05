@@ -26,7 +26,7 @@ function source(overrides: Partial<SourcePageView> = {}): SourcePageView {
     id: 's1',
     version: 1,
     untrusted: { title: 'Maribojoc baptisms', notes: 'Bound volume' },
-    holdings: [{ id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Diocese of Tagbilaran', note: 'Shelf 4' } }],
+    holdings: [{ id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Diocese of Tagbilaran', note: 'Shelf 4', url: null } }],
     citations: [
       citation('c9', { folio: '10', entryNumber: '12' }, ['Ana Reyes', 'Jose Reyes']),
       citation('c2', {}),
@@ -85,8 +85,8 @@ describe('SourcePage', () => {
     const el = await open(
       source({
         holdings: [
-          { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'FamilySearch', note: 'film 1' } },
-          { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Parish archive', note: null } },
+          { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'FamilySearch', note: 'film 1', url: null } },
+          { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Parish archive', note: null, url: null } },
         ],
       }),
     );
@@ -129,7 +129,7 @@ describe('SourcePage', () => {
     expect(put.request.body).toEqual({
       title: 'Maribojoc burials',
       notes: 'Bound volume',
-      holdings: [{ repositoryName: 'Diocese of Tagbilaran', note: 'Shelf 4' }],
+      holdings: [{ repositoryName: 'Diocese of Tagbilaran', note: 'Shelf 4', url: null }],
     });
     put.flush(null, noContent);
     (await pendingRequest(http, url)).flush(source({ untrusted: { title: 'Maribojoc burials', notes: 'Bound volume' } }));
@@ -157,8 +157,8 @@ describe('SourcePage', () => {
     const el = await open(
       source({
         holdings: [
-          { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: 'original' } },
-          { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Old film', note: null } },
+          { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: 'original', url: null } },
+          { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Old film', note: null, url: null } },
         ],
       }),
     );
@@ -198,13 +198,74 @@ describe('SourcePage', () => {
       title: 'Maribojoc baptisms',
       notes: 'Bound volume',
       holdings: [
-        { repositoryName: 'Parish', note: 'original, seen 2026' },
-        { repositoryName: 'FamilySearch', note: null },
-        { repositoryName: 'Diocese', note: null },
+        { repositoryName: 'Parish', note: 'original, seen 2026', url: null },
+        { repositoryName: 'FamilySearch', note: null, url: null },
+        { repositoryName: 'Diocese', note: null, url: null },
       ],
     });
     put.flush(null, noContent);
     (await pendingRequest(http, url)).flush(source());
+  });
+
+  it("edits a holding's link and sends back the links it did not touch", async () => {
+    const parish = { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: null, url: 'https://example.org/parish' } };
+    const el = await open(
+      source({ holdings: [parish, { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null, url: null } }] }),
+    );
+    findButton(el, 'Edit')!.click();
+    await dialogDrawn('app-source-dialog');
+    const links = () => Array.from(document.body.querySelectorAll<HTMLInputElement>('app-holding-rows input[id^="holding-url-"]'));
+    expect(links().map((box) => box.value)).toEqual(['https://example.org/parish', '']);
+    typeInto(`#${links()[1].id}`, 'https://example.org/fs');
+    TestBed.tick();
+    document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
+    const first = http.expectOne(url);
+    expect(first.request.body.holdings).toEqual([
+      { repositoryName: 'Parish', note: null, url: 'https://example.org/parish' },
+      { repositoryName: 'FamilySearch', note: null, url: 'https://example.org/fs' },
+    ]);
+    first.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(
+      source({
+        holdings: [parish, { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null, url: 'https://example.org/fs' } }],
+      }),
+    );
+    await vi.waitFor(() => expect(document.body.querySelectorAll('app-source-dialog').length).toBe(0));
+    TestBed.tick();
+
+    findButton(el, 'Edit')!.click();
+    await dialogDrawn('app-source-dialog');
+    typeInto(`#${links()[0].id}`, '');
+    TestBed.tick();
+    document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
+    const second = http.expectOne(url);
+    expect(second.request.body.holdings).toEqual([
+      { repositoryName: 'Parish', note: null, url: null },
+      { repositoryName: 'FamilySearch', note: null, url: 'https://example.org/fs' },
+    ]);
+    second.flush(null, noContent);
+    await pendingRequest(http, url);
+  });
+
+  it("shows a holding's link, and plain text for one that is not a web address", async () => {
+    const el = await open(
+      source({
+        holdings: [
+          { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'FamilySearch', note: null, url: 'https://example.org/catalog/1' } },
+          { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Parish archive', note: null, url: 'javascript:alert(1)' } },
+          { id: 'h3', repositoryId: 'r3', untrusted: { repositoryName: 'Diocese', note: null, url: null } },
+        ],
+      }),
+    );
+    const items = el.querySelectorAll('.holdings li');
+    const anchors = items[0].querySelectorAll('a');
+    expect(anchors.length).toBe(2);
+    expect(anchors[1].getAttribute('href')).toBe('https://example.org/catalog/1');
+    expect(anchors[1].getAttribute('target')).toBe('_blank');
+    expect(anchors[1].getAttribute('rel')).toBe('noopener noreferrer');
+    expect(items[1].querySelectorAll('a').length).toBe(1);
+    expect(items[1].querySelector('app-web-link')!.textContent).toContain('javascript:alert(1)');
+    expect(items[2].querySelector('app-web-link')).toBeNull();
   });
 
   it('a holding typed but not chosen is not saved', async () => {

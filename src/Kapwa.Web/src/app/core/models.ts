@@ -166,7 +166,7 @@ export interface MediaView {
 export interface HoldingView {
   id: string;
   repositoryId: string;
-  untrusted: { repositoryName: string; note: string | null };
+  untrusted: { repositoryName: string; note: string | null; url: string | null };
 }
 
 export interface SourceSummaryView {
@@ -260,6 +260,7 @@ export interface NewRelative {
 export interface NewHolding {
   repositoryName: string;
   note?: string | null;
+  url?: string | null;
 }
 
 /** A source made along with its first citation. A field left blank is left out. */
@@ -389,20 +390,21 @@ export interface PlaceDetails {
 export interface RepositorySourceView {
   sourceId: string;
   holdingId: string;
-  untrusted: { title: string; note: string | null };
+  untrusted: { title: string; note: string | null; url: string | null };
 }
 
 export interface RepositoryPageView {
   id: string;
   version: number;
-  untrusted: { name: string; notes: string | null };
+  untrusted: { name: string; notes: string | null; url: string | null };
   sources: RepositorySourceView[];
 }
 
-/** What a repository is created with, or replaced by: its name and its notes. */
+/** What a repository is created with, or replaced by: its name, its notes and its link. */
 export interface RepositoryDetails {
   name: string;
   notes: string | null;
+  url: string | null;
 }
 
 /** One person a new fact is about, and the part they play in it. A box left blank is left out. */

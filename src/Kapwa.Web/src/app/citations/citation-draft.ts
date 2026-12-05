@@ -67,6 +67,9 @@ function withHolding(form: unknown): void {
     kept['repositoryChosen'] = typeof kept['repositoryName'] === 'string' && kept['repositoryName'].trim() !== '';
     kept['holdingNote'] = '';
   }
+  if (!('holdingUrl' in kept)) {
+    kept['holdingUrl'] = '';
+  }
 }
 
 /**

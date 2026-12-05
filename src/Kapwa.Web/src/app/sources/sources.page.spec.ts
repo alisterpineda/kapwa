@@ -138,7 +138,7 @@ describe('SourcesPage', () => {
     expect(post.request.body).toEqual({
       title: 'Maribojoc baptisms',
       notes: 'Bound volume',
-      holdings: [{ repositoryName: 'Parish archive', note: null }],
+      holdings: [{ repositoryName: 'Parish archive', note: null, url: null }],
     });
     post.flush({ id: 's9' });
     await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));

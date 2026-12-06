@@ -132,11 +132,18 @@ public partial class RestReadOnlyTests(PostgresFixture postgres)
             .ToArray();
         Assert.NotEmpty(sources);
 
+        // Only a file that uses HttpClient can send a request, so a Set or Map's delete elsewhere is no write.
         string[] writers = sources
-            .SelectMany(f => WritingCall().Matches(File.ReadAllText(f)).Select(_ => Path.GetFileName(f)))
+            .Where(f =>
+            {
+                string text = File.ReadAllText(f);
+                return text.Contains("HttpClient", StringComparison.Ordinal) && WritingCall().IsMatch(text);
+            })
+            .Select(f => Path.GetFileName(f))
+            .Order()
             .ToArray();
 
-        Assert.Equal(["edit.service.ts", "session.service.ts"], writers.Distinct().Order().ToArray());
+        Assert.Equal(["edit.service.ts", "session.service.ts"], writers);
     }
 
     [GeneratedRegex(@"\.(post|put|patch|delete)\s*[<(]")]

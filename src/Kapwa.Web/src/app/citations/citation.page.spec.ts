@@ -6,7 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
 import { emptyForm, emptyName, formFromCitation } from './citation-form';
 import { CitationView, HoldingView } from '../core/models';
-import { dialogDrawn, findButton, noContent } from '../testing/dialog';
+import { dialogDrawn, findButton, menuItem, noContent, openMenuFrom, openRowMenu } from '../testing/dialog';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
 
 let http: HttpTestingController;
@@ -284,12 +284,26 @@ describe('CitationPage', () => {
     harness.detectChanges();
   }
 
+  /** The line under a name's row, which holds its question, its search, its removed marker and its message. */
+  function nameExtra(index: number): HTMLElement {
+    return nameRow(index).nextElementSibling as HTMLElement;
+  }
+
+  function chooseLink(index: number, text: string): void {
+    openMenuFrom(findButton(nameRow(index), 'Link…')!).find((item) => item.textContent?.trim() === text)!.click();
+    harness.detectChanges();
+  }
+
+  function changeLink(index: number): void {
+    menuItem(nameRow(index), 'Change link')!.click();
+    harness.detectChanges();
+  }
+
   it('a name typed once becomes a new person, a link or a name only', async () => {
     await chooseFoundSource();
     typeLocators();
     await typeName(0, 'Eleuterio Alagon', []);
-    const sex = nameRow(0);
-    pressIn(sex, 'Add to tree');
+    chooseLink(0, 'Add to tree');
     const select = nameRow(0).querySelector<HTMLSelectElement>('select')!;
     expect(select.options[0].value).toBe('unknown');
     select.value = 'male';
@@ -298,9 +312,9 @@ describe('CitationPage', () => {
     expect(nameRow(0).textContent).toContain('New person');
 
     await typeName(1, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
-    expect(nameRow(1).textContent).toContain('Same person?');
-    pressIn(nameRow(1), 'Yes, link');
-    expect(nameRow(1).textContent).not.toContain('Same person?');
+    expect(nameExtra(1).textContent).toContain('Same person?');
+    pressIn(nameExtra(1), 'Yes, link');
+    expect(nameExtra(1)?.textContent ?? '').not.toContain('Same person?');
 
     await typeName(2, 'Vicente Pantillana', [], 'padrino');
     expect(root.querySelectorAll('[data-name-row]').length).toBe(4);
@@ -322,10 +336,10 @@ describe('CitationPage', () => {
     await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
     press('Save citation');
     http.expectNone('/api/citations');
-    expect(nameRow(0).textContent).toContain('Answer whether this is the same person.');
+    expect(nameExtra(0).textContent).toContain('Answer whether this is the same person.');
 
-    pressIn(nameRow(0), 'No');
-    expect(nameRow(0).textContent).not.toContain('Same person?');
+    pressIn(nameExtra(0), 'No');
+    expect(nameExtra(0)?.textContent ?? '').not.toContain('Same person?');
     press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.body.names).toEqual([{ ref: 'n0', nameAsWritten: 'Antonio Alagon' }]);
@@ -337,8 +351,8 @@ describe('CitationPage', () => {
     await chooseFoundSource();
     typeLocators();
     await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon'), personHit('p2', 'antonio alagon'), personHit('p3', 'Antonio Alagon Sr')]);
-    expect(nameRow(0).textContent).toContain('2 people in the tree have this name');
-    expect(nameRow(0).textContent).not.toContain('Same person?');
+    expect(nameExtra(0).textContent).toContain('2 people in the tree have this name');
+    expect(nameExtra(0)?.textContent ?? '').not.toContain('Same person?');
 
     const described = nameRow(1).querySelector<HTMLInputElement>('[data-description-box]')!;
     described.value = 'padrino';
@@ -346,7 +360,7 @@ describe('CitationPage', () => {
     harness.detectChanges();
     press('Save citation');
     http.expectNone('/api/citations');
-    expect(nameRow(1).textContent).toContain('Type the name, or clear this row.');
+    expect(nameExtra(1).textContent).toContain('Type the name, or clear this row.');
   });
 
   it('Enter in a name box moves to the next row without saving', async () => {
@@ -364,8 +378,8 @@ describe('CitationPage', () => {
     await chooseFoundSource();
     typeLocators();
     await typeName(0, 'Pbro. D. Silvestre Martinez', []);
-    pressIn(nameRow(0), 'Find in the tree');
-    const finder = nameRow(0).querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    chooseLink(0, 'Find in the tree');
+    const finder = nameExtra(0).querySelector<HTMLInputElement>('input[role="combobox"]')!;
     finder.value = 'Silvestre';
     finder.dispatchEvent(new Event('input'));
     const request = await vi.waitFor(() =>
@@ -373,9 +387,9 @@ describe('CitationPage', () => {
     );
     request.flush({ kind: 'person', truncated: false, results: [personHit('p7', 'Silvestre Martinez', 'Pbro. D. Silvestre')] });
     harness.detectChanges();
-    nameRow(0).querySelector<HTMLElement>('[role="option"]')!.click();
+    nameExtra(0).querySelector<HTMLElement>('[role="option"]')!.click();
     harness.detectChanges();
-    expect(nameRow(0).textContent).toContain('Change');
+    expect(nameRow(0).querySelector('a[href="/persons/p7"]')).not.toBeNull();
 
     press('Save citation');
     const post = http.expectOne('/api/citations');
@@ -386,15 +400,15 @@ describe('CitationPage', () => {
 
   it('Change returns a linked row to a name only', async () => {
     await typeName(0, 'Eleuterio Alagon', []);
-    pressIn(nameRow(0), 'Add to tree');
-    pressIn(nameRow(0), 'Change');
-    expect(nameRow(0).textContent).toContain('Name only');
-    expect(findButton(nameRow(0), 'Add to tree')).toBeDefined();
+    chooseLink(0, 'Add to tree');
+    changeLink(0);
+    expect(nameRow(0).textContent).toContain('Not linked');
+    expect(findButton(nameRow(0), 'Link…')).toBeDefined();
   });
 
   async function newPerson(index: number, text: string): Promise<void> {
     await typeName(index, text, []);
-    pressIn(nameRow(index), 'Add to tree');
+    chooseLink(index, 'Add to tree');
   }
 
   function factLine(index: number): HTMLElement {
@@ -561,7 +575,7 @@ describe('CitationPage', () => {
     await chooseFoundSource();
     typeLocators();
     await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
-    pressIn(nameRow(0), 'Yes, link');
+    pressIn(nameExtra(0), 'Yes, link');
     await newPerson(1, 'Eleuterio Alagon');
 
     press('Birth');
@@ -628,7 +642,7 @@ describe('CitationPage', () => {
     await chooseFoundSource();
     typeLocators();
     await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
-    pressIn(nameRow(0), 'Yes, link');
+    pressIn(nameExtra(0), 'Yes, link');
     press('Birth');
     tick(factLine(0), 'Antonio Alagon');
     http.expectOne('/api/persons/p1').flush({
@@ -658,8 +672,8 @@ describe('CitationPage', () => {
     harness.detectChanges();
     expect(boxLabels(factLine(0))).not.toContain('Date, as you read it');
 
-    pressIn(nameRow(0), 'Change');
-    pressIn(nameRow(0), 'Add to tree');
+    changeLink(0);
+    chooseLink(0, 'Add to tree');
     expect(boxLabels(factLine(0))).toContain('Date, as you read it');
     press('Save citation');
     const post = http.expectOne('/api/citations');
@@ -672,7 +686,7 @@ describe('CitationPage', () => {
     await chooseFoundSource();
     typeLocators();
     await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
-    pressIn(nameRow(0), 'Yes, link');
+    pressIn(nameExtra(0), 'Yes, link');
     press('Birth');
     tick(factLine(0), 'Antonio Alagon');
     http.expectOne('/api/persons/p1').flush({
@@ -732,9 +746,9 @@ describe('CitationPage', () => {
     typeLocators();
     await newPerson(0, 'Eleuterio Alagon');
     await typeName(1, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
-    pressIn(nameRow(1), 'Yes, link');
+    pressIn(nameExtra(1), 'Yes, link');
     await typeName(2, 'Tomasa Pantillana', [personHit('p2', 'Tomasa Pantillana')]);
-    pressIn(nameRow(2), 'Yes, link');
+    pressIn(nameExtra(2), 'Yes, link');
 
     press('Parents of …');
     const line = familyLine(0);
@@ -784,9 +798,9 @@ describe('CitationPage', () => {
     await chooseFoundSource();
     typeLocators();
     await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
-    pressIn(nameRow(0), 'Yes, link');
+    pressIn(nameExtra(0), 'Yes, link');
     await typeName(1, 'Agustin Alagon', [personHit('p2', 'Agustin Alagon')]);
-    pressIn(nameRow(1), 'Yes, link');
+    pressIn(nameExtra(1), 'Yes, link');
     await newPerson(2, 'Eleuterio Alagon');
 
     press('Parents of …');
@@ -897,7 +911,7 @@ describe('CitationPage', () => {
       await chooseFoundSource();
       typeLocators();
       await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
-      pressIn(nameRow(0), 'Yes, link');
+      pressIn(nameExtra(0), 'Yes, link');
       press('Birth');
       tick(factLine(0), 'Antonio Alagon');
       http.expectOne('/api/persons/p1').flush(person);
@@ -906,7 +920,7 @@ describe('CitationPage', () => {
       await settle();
 
       await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
-      pressIn(nameRow(0), 'Yes, link');
+      pressIn(nameExtra(0), 'Yes, link');
       press('Birth');
       tick(factLine(0), 'Antonio Alagon');
       http.expectOne('/api/persons/p1').flush(person);
@@ -1061,6 +1075,47 @@ describe('CitationPage on an existing citation', () => {
   }
 
   const saveChanges = () => findButton(root, 'Save changes')!;
+
+  it('shows each name as a table row with its link and moves linking and removing into menus', async () => {
+    const linked = { personId: 'p2', sex: 'male', untrusted: { nameAsWritten: 'Antonio Alagon' } };
+    await open('', {
+      ...stored(),
+      names: [
+        { id: 'n1', position: 0, untrusted: { nameAsWritten: 'Antonio Alagon', description: null }, person: linked },
+        { id: 'n2', position: 1, untrusted: { nameAsWritten: 'Vicente Pantillana', description: 'padrino' }, person: null },
+      ],
+    });
+    const table = root.querySelector('table')!;
+    expect(Array.from(table.querySelectorAll('th')).map((h) => h.textContent?.trim())).toEqual(['Name as written', 'Described as', 'Person']);
+    expect(root.textContent).toContain('2 names · 1 not linked');
+    const rows = Array.from(root.querySelectorAll<HTMLElement>('tr[data-name-row]'));
+    expect(rows.length).toBe(3);
+
+    const link = rows[0].querySelector<HTMLAnchorElement>('a[href="/persons/p2"]')!;
+    expect(link.textContent?.trim()).toBe('Antonio Alagon');
+    expect(rows[1].textContent).toContain('Not linked');
+    expect(rows[0].textContent).not.toContain('Not linked');
+
+    const items = openMenuFrom(findButton(rows[1], 'Link…')!);
+    expect(items.map((i) => i.textContent?.trim())).toEqual(['Find in the tree', 'Add to tree']);
+    items[1].click();
+    harness.detectChanges();
+    expect(rows[1].textContent).toContain('New person');
+    expect(rows[1].querySelector('select')).not.toBeNull();
+
+    const menu = rows[0].querySelector<HTMLButtonElement>('button[aria-label="Actions for Antonio Alagon"]')!;
+    expect(menu).not.toBeNull();
+    expect(openRowMenu(rows[0]).map((i) => i.textContent?.trim())).toEqual(['Change link', 'Remove from this citation']);
+    for (const row of rows) {
+      const texts = Array.from(row.querySelectorAll('button')).map((b) => b.textContent?.trim());
+      expect(texts).not.toContain('Remove');
+      expect(texts).not.toContain('Change');
+    }
+
+    expect(rows[2].querySelector<HTMLInputElement>('[data-name-box]')!.placeholder).toBe('Add another name…');
+    expect(rows[1].querySelector('[data-name-box]')!.getAttribute('aria-label')).toBe('Name as written, row 2');
+    expect(rows[1].querySelector('[data-description-box]')!.getAttribute('aria-label')).toBe('Described as, row 2');
+  });
 
   it('editing the source from a citation keeps its holdings', async () => {
     const base = stored();
@@ -1520,18 +1575,27 @@ describe('CitationPage on an existing citation', () => {
   describe('removing stored rows', () => {
     const marked = (element: Element) => compact(element).includes('Will be removed');
     const nameRow = (index: number) => root.querySelectorAll<HTMLElement>('[data-name-row]')[index];
+    const nameExtra = (index: number) => nameRow(index).nextElementSibling as HTMLElement;
+    const removeName = (index: number) => {
+      menuItem(nameRow(index), 'Remove from this citation')!.click();
+      harness.detectChanges();
+    };
+    const chooseLink = (index: number, text: string) => {
+      openMenuFrom(findButton(nameRow(index), 'Link…')!).find((item) => item.textContent?.trim() === text)!.click();
+      harness.detectChanges();
+    };
 
     it('waits for the save and can be brought back', async () => {
       await open('', related());
-      press('Remove', nameRow(1));
+      removeName(1);
       press('Remove', familyLines()[1]);
-      expect(marked(nameRow(1))).toBe(true);
+      expect(marked(nameExtra(1))).toBe(true);
       expect(marked(familyLines()[1])).toBe(true);
       expect(familyLines()[1].textContent).not.toContain('only evidence');
       http.expectNone(() => true);
 
-      press('Undo', nameRow(1));
-      expect(marked(nameRow(1))).toBe(false);
+      press('Undo', nameExtra(1));
+      expect(nameExtra(1)?.textContent ?? '').not.toContain('Will be removed');
       press('Save changes');
       const body = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT').request.body;
       expect(body.remove).toEqual({ citationLinkIds: ['l6'] });
@@ -1540,7 +1604,7 @@ describe('CitationPage on an existing citation', () => {
 
     it('sends a removed name by its ID and leaves it out of the names', async () => {
       await open('', related());
-      press('Remove', nameRow(1));
+      removeName(1);
       press('Save changes');
       const body = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT').request.body;
       expect(body.remove).toEqual({ nameIds: ['n2'] });
@@ -1588,13 +1652,13 @@ describe('CitationPage on an existing citation', () => {
 
     it('does not save while a new line still uses a removed name', async () => {
       await open('', related());
-      press('Add to tree', nameRow(1));
+      chooseLink(1, 'Add to tree');
       press('Residence');
       const line = Array.from(root.querySelectorAll<HTMLElement>('[data-fact-line]')).at(-1)!;
       const who = line.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
       who[1].click();
       harness.detectChanges();
-      press('Remove', nameRow(1));
+      removeName(1);
       press('Save changes');
       http.expectNone((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
       expect(root.textContent).toContain('A fact or relationship below still uses this name.');

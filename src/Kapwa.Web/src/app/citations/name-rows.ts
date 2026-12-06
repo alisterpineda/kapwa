@@ -1,8 +1,11 @@
 import { Component, EffectRef, ElementRef, Injector, OnDestroy, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideCheck } from '@ng-icons/lucide';
+import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmInput } from '@spartan-ng/helm/input';
-import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { ApiService } from '../core/api.service';
 import { sameText } from '../core/dates';
@@ -10,7 +13,8 @@ import { label } from '../core/labels';
 import { SearchHit } from '../core/models';
 import { sexes } from '../core/vocabulary';
 import { PickerSearch } from '../edit/picker-search';
-import { NameMatch, NameRow, Problems, nameKey, withTrailingEmptyName } from './citation-form';
+import { RowMenu } from '../edit/row-menu';
+import { NameMatch, NameRow, Problems, nameKey, namesSummary, withTrailingEmptyName } from './citation-form';
 import { RemovedMarker } from './removed-marker';
 import { Typeahead } from './typeahead';
 
@@ -29,98 +33,143 @@ interface RowSearch {
  */
 @Component({
   selector: 'app-name-rows',
-  imports: [RouterLink, RemovedMarker, Typeahead, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports],
+  imports: [RouterLink, NgIcon, RemovedMarker, RowMenu, Typeahead, HlmBadge, HlmButton, HlmDropdownMenuImports, HlmInput, HlmNativeSelectImports],
+  providers: [provideIcons({ lucideCheck })],
   template: `
-    <div class="grid gap-4">
-      @for (row of names(); track row.key; let last = $last) {
-        <div class="grid gap-2 border-l-2 pl-3" data-name-row>
-          <div class="grid gap-3 sm:grid-cols-2">
-            <div class="grid gap-2">
-              <label hlmLabel [for]="'name-' + row.key">Name as written</label>
-              <input
-                hlmInput
-                data-name-box
-                type="text"
-                autocomplete="off"
-                [id]="'name-' + row.key"
-                [value]="row.nameAsWritten"
-                [disabled]="row.removed"
-                [class.line-through]="row.removed"
-                (input)="typeName(row, $event)"
-                (keydown.enter)="nextRow($event, row)"
-              />
-            </div>
-            <div class="grid gap-2">
-              <label hlmLabel [for]="'described-' + row.key">Described as</label>
-              <input
-                hlmInput
-                data-description-box
-                type="text"
-                [id]="'described-' + row.key"
-                [value]="row.description"
-                [disabled]="row.removed"
-                [class.line-through]="row.removed"
-                (input)="typeDescription(row, $event)"
-                (keydown.enter)="nextRow($event, row)"
-              />
-            </div>
-          </div>
-
-          @if (!last && row.removed) {
-            <app-removed-marker (undo)="undoRemove(row)" />
-          } @else if (!last) {
-            <div class="flex flex-wrap items-center gap-2 text-sm">
-              @switch (row.link) {
-                @case ('person') {
-                  <span>Linked to <a [routerLink]="['/persons', row.personId]" target="_blank" class="underline">{{ row.personName }}</a></span>
-                  <button hlmBtn variant="ghost" size="sm" type="button" (click)="change(row)">Change</button>
-                }
-                @case ('new') {
-                  <span class="font-medium">New person</span>
-                  <hlm-native-select [selectId]="'sex-' + row.key" aria-label="Sex" [value]="row.sex" (valueChange)="setSex(row, $event)">
-                    @for (sex of sexes; track sex) {
-                      <option hlmNativeSelectOption [value]="sex">{{ label(sex) }}</option>
+    <p class="text-muted-foreground text-right text-sm">{{ summary() }}</p>
+    <div class="max-sm:overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="text-muted-foreground border-b text-left">
+            <th class="px-2 py-2 font-medium">Name as written</th>
+            <th class="px-2 py-2 font-medium">Described as</th>
+            <th class="px-2 py-2 font-medium">Person</th>
+            <td class="w-10"></td>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of names(); track row.key; let last = $last; let index = $index) {
+            <tr data-name-row class="align-top" [class]="tint(row, last)">
+              <td class="px-2 py-2">
+                <input
+                  hlmInput
+                  data-name-box
+                  type="text"
+                  autocomplete="off"
+                  class="w-full"
+                  [id]="'name-' + row.key"
+                  [attr.aria-label]="'Name as written, row ' + (index + 1)"
+                  [attr.placeholder]="last ? 'Add another name…' : null"
+                  [value]="row.nameAsWritten"
+                  [disabled]="row.removed"
+                  [class.line-through]="row.removed"
+                  (input)="typeName(row, $event)"
+                  (keydown.enter)="nextRow($event, row)"
+                />
+              </td>
+              <td class="px-2 py-2">
+                <input
+                  hlmInput
+                  data-description-box
+                  type="text"
+                  class="w-full"
+                  [id]="'described-' + row.key"
+                  [attr.aria-label]="'Described as, row ' + (index + 1)"
+                  [value]="row.description"
+                  [disabled]="row.removed"
+                  [class.line-through]="row.removed"
+                  (input)="typeDescription(row, $event)"
+                  (keydown.enter)="nextRow($event, row)"
+                />
+              </td>
+              <td class="px-2 py-2">
+                @if (!last && !row.removed) {
+                  <div class="flex flex-wrap items-center gap-2">
+                    @switch (row.link) {
+                      @case ('person') {
+                        <ng-icon name="lucideCheck" aria-hidden="true" />
+                        <a [routerLink]="['/persons', row.personId]" target="_blank" class="underline">{{ row.personName }}</a>
+                      }
+                      @case ('new') {
+                        <span hlmBadge variant="secondary">New person</span>
+                        <hlm-native-select [selectId]="'sex-' + row.key" aria-label="Sex" [value]="row.sex" (valueChange)="setSex(row, $event)">
+                          @for (sex of sexes; track sex) {
+                            <option hlmNativeSelectOption [value]="sex">{{ label(sex) }}</option>
+                          }
+                        </hlm-native-select>
+                      }
+                      @default {
+                        <span hlmBadge variant="outline" class="border-amber-300 bg-amber-100 text-amber-900">Not linked</span>
+                        <button hlmBtn variant="outline" size="sm" type="button" [hlmDropdownMenuTrigger]="linkMenu" [hlmDropdownMenuTriggerData]="{ $implicit: row }">
+                          Link…
+                        </button>
+                      }
                     }
-                  </hlm-native-select>
-                  <button hlmBtn variant="ghost" size="sm" type="button" (click)="change(row)">Change</button>
+                  </div>
                 }
-                @default {
-                  <span class="text-muted-foreground">Name only</span>
-                  @if (row.match; as match) {
-                    @if (match.count === 1) {
-                      <span class="font-medium">Same person?</span>
-                      <a [routerLink]="['/persons', match.personId]" target="_blank" class="underline">{{ match.personName }}</a>
-                      <button hlmBtn variant="outline" size="sm" type="button" (click)="link(row, match)">Yes, link</button>
-                      <button hlmBtn variant="outline" size="sm" type="button" (click)="decline(row)">No</button>
-                    } @else {
-                      <span>{{ match.count }} people in the tree have this name</span>
+              </td>
+              <td class="px-2 py-2">
+                @if (!last && !row.removed) {
+                  <app-row-menu [label]="'Actions for ' + (row.nameAsWritten || 'this row')" [menu]="rowMenu" [data]="{ $implicit: row }" />
+                }
+              </td>
+            </tr>
+            @if (hasExtra(row, last)) {
+              <tr data-name-extra [class]="tint(row, last)">
+                <td colspan="4" class="px-2 pb-2">
+                  <div class="grid gap-2">
+                    @if (!last && row.removed) {
+                      <app-removed-marker (undo)="undoRemove(row)" />
+                    } @else if (!last && row.link === 'none') {
+                      @if (row.match; as match) {
+                        <div class="flex flex-wrap items-center gap-2">
+                          @if (match.count === 1) {
+                            <span class="font-medium">Same person?</span>
+                            <a [routerLink]="['/persons', match.personId]" target="_blank" class="underline">{{ match.personName }}</a>
+                            <button hlmBtn variant="outline" size="sm" type="button" (click)="link(row, match)">Yes, link</button>
+                            <button hlmBtn variant="outline" size="sm" type="button" (click)="decline(row)">No</button>
+                          } @else {
+                            <span>{{ match.count }} people in the tree have this name</span>
+                          }
+                        </div>
+                      }
+                      @if (finding().has(row.key)) {
+                        <div class="flex items-end gap-2">
+                          <div class="grow">
+                            <app-typeahead kind="person" label="Person in the tree" placeholder="Search people by name" (picked)="picked(row, $event)" />
+                          </div>
+                          <button hlmBtn variant="ghost" size="sm" type="button" (click)="stopFinding(row)">Never mind</button>
+                        </div>
+                      }
                     }
-                  }
-                  @if (row.nameAsWritten.trim() !== '') {
-                    <button hlmBtn variant="ghost" size="sm" type="button" (click)="addToTree(row)">Add to tree</button>
-                  }
-                  <button hlmBtn variant="ghost" size="sm" type="button" (click)="startFinding(row)">Find in the tree</button>
-                }
-              }
-              <button hlmBtn variant="ghost" size="sm" type="button" [attr.aria-label]="'Remove ' + (row.nameAsWritten || 'this row')" (click)="remove(row)">
-                Remove
-              </button>
-            </div>
-            @if (row.link === 'none' && finding().has(row.key)) {
-              <div class="flex items-end gap-2">
-                <div class="grow">
-                  <app-typeahead kind="person" label="Person in the tree" placeholder="Search people by name" (picked)="picked(row, $event)" />
-                </div>
-                <button hlmBtn variant="ghost" size="sm" type="button" (click)="stopFinding(row)">Never mind</button>
-              </div>
+                    @if (shown()[nameKey(row)]; as text) {
+                      <p class="text-destructive text-sm" role="alert">{{ text }}</p>
+                    }
+                  </div>
+                </td>
+              </tr>
             }
           }
-          @if (shown()[nameKey(row)]; as text) {
-            <p class="text-destructive text-sm" role="alert">{{ text }}</p>
-          }
-        </div>
-      }
+        </tbody>
+      </table>
     </div>
+
+    <ng-template #linkMenu let-row>
+      <hlm-dropdown-menu class="min-w-40">
+        <button hlmDropdownMenuItem type="button" (triggered)="startFinding(row)">Find in the tree</button>
+        @if (row.nameAsWritten.trim() !== '') {
+          <button hlmDropdownMenuItem type="button" (triggered)="addToTree(row)">Add to tree</button>
+        }
+      </hlm-dropdown-menu>
+    </ng-template>
+    <ng-template #rowMenu let-row>
+      <hlm-dropdown-menu class="min-w-40">
+        @if (row.link !== 'none') {
+          <button hlmDropdownMenuItem type="button" (triggered)="change(row)">Change link</button>
+        }
+        <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="remove(row)">Remove from this citation</button>
+      </hlm-dropdown-menu>
+    </ng-template>
   `,
 })
 export class NameRows implements OnDestroy {
@@ -138,6 +187,23 @@ export class NameRows implements OnDestroy {
   protected readonly sexes = sexChoices;
   protected readonly nameKey = nameKey;
   protected readonly finding = signal<ReadonlySet<number>>(new Set());
+
+  protected summary(): string {
+    return namesSummary(this.names());
+  }
+
+  /** The tint of a name no one is linked to yet. */
+  protected tint(row: NameRow, last: boolean): string {
+    return !last && !row.removed && row.link === 'none' ? 'bg-amber-50 dark:bg-amber-950/40' : '';
+  }
+
+  /** Whether the row has something to say under it: a question, a search, a removed marker or a message. */
+  protected hasExtra(row: NameRow, last: boolean): boolean {
+    if (this.shown()[nameKey(row)]) {
+      return true;
+    }
+    return !last && (row.removed || (row.link === 'none' && (row.match !== null || this.finding().has(row.key))));
+  }
 
   private searches = new Map<number, RowSearch>();
 

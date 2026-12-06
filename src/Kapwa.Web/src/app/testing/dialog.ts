@@ -12,9 +12,14 @@ export function findButton(root: ParentNode, text: string): HTMLButtonElement | 
 
 /** Opens the menu of the row, which holds what can be done to it, and gives what the menu offers, in order. */
 export function openRowMenu(row: ParentNode): HTMLButtonElement[] {
+  return openMenuFrom(row.querySelector<HTMLButtonElement>('button.row-menu')!);
+}
+
+/** Opens the menu the trigger button opens, which is drawn in the page body, and gives what it offers, in order. */
+export function openMenuFrom(trigger: HTMLElement): HTMLButtonElement[] {
   // A menu opened earlier is drawn in the same place, so it is cleared first.
   document.body.querySelectorAll('.cdk-overlay-container [data-slot="dropdown-menu"]').forEach((menu) => menu.remove());
-  row.querySelector<HTMLButtonElement>('button.row-menu')!.click();
+  trigger.click();
   return Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[hlmDropdownMenuItem]'));
 }
 

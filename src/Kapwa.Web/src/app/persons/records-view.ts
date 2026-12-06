@@ -42,7 +42,7 @@ import { factLine, longLocator, namingOnly, otherParticipants, ownRole, recordCa
                 <li>
                   <div class="support-line">
                     @if (support.kind === 'fact') {
-                      @for (piece of factLine(support.fact); track $index) {@if (piece.placeId) {<a class="hover:underline" [routerLink]="['/places', piece.placeId]">{{ piece.text }}</a>} @else {{{ piece.text }}}}
+                      @for (piece of factLine(person(), support.fact); track $index) {@if (piece.placeId) {<a class="hover:underline" [routerLink]="['/places', piece.placeId]">{{ piece.text }}</a>} @else {{{ piece.text }}}}
                       @for (other of otherParticipants(support.fact, person().id); track other.personId; let first = $first) {
                         {{ first ? ' with ' : ' and ' }}<a [routerLink]="['/persons', other.personId]">{{ other.untrusted.nameAsWritten ?? other.personId }}</a>
                       }

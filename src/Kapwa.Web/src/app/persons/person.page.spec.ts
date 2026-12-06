@@ -559,33 +559,44 @@ describe('PersonPage', () => {
       expect(findButton(el, 'Family events (2)')!.getAttribute('aria-pressed')).toBe('false');
     });
 
-    it('shows a fact the person is on only as a parent as the family event alone, not as a row of their own', async () => {
+    it("shows a fact the person is on only as a parent as a child's event, whatever the switch says", async () => {
       const shown = withFamilyEvents();
-      const childBirth = fact('fb', 'birth', 'event', {
-        date: dated('1917-10-09', '1917-10-09'),
+      // The person is its only participant, as every write leaves a fact that is not a marriage.
+      const childBirth = fact('pb', 'birth', 'event', {
+        date: dated('1919-03-02', '1919-03-02'),
+        placeAsWritten: 'Maribojoc',
         participants: [participant('p1', 'parent', 'Antonio Alagon')],
+        unsourced: false,
+        citations: [link('l9', 'c19', { quote: 'hija de Antonio' })],
       });
       const el = await open({ ...shown, facts: [...shown.facts, childBirth] });
       const ids = () => Array.from(el.querySelectorAll('section.life article.life-row')).map((r) => r.id);
-      expect(ids()).toEqual(['fact-b1', 'family-fb', 'fact-s1', 'family-fd']);
-      expect(el.querySelector('#family-fb button.row-action')).toBeNull();
+      expect(ids()).toEqual(['fact-b1', 'family-fb', 'fact-s1', 'fact-pb', 'family-fd']);
+      const row = el.querySelector('#fact-pb')!;
+      expect(textOf(row.querySelector('.life-line')!)).toContain('Birth of a child: 2 March 1919, Maribojoc');
+      expect(textOf(row.querySelector('.age')!)).toBe('age ~28');
+      expect(row.querySelector('.alternative')).toBeNull();
+      expect(el.querySelector('#fact-b1 .alternative')).toBeNull();
+      expect(row.querySelector('button.row-action')!.getAttribute('aria-label')).toBe('Edit Birth of a child, 1919');
+      expect(row.textContent).toContain('hija de Antonio');
+      expect(findButton(el, 'Family events (2)')).toBeDefined();
 
       findButton(el, 'Family events (2)')!.click();
       TestBed.tick();
-      expect(ids()).toEqual(['fact-b1', 'fact-s1']);
+      expect(ids()).toEqual(['fact-b1', 'fact-s1', 'fact-pb']);
+
+      await press(el, 'Records');
+      const card = el.querySelector('#record-c19')!;
+      expect(textOf(card.querySelector('.support-line')!)).toBe('Birth of a child: 2 March 1919, Maribojoc');
     });
 
-    it("keeps a fact as the person's own row when they are on it in a role other than parent", async () => {
-      const shown = withFamilyEvents();
-      // Its type is one the person has no other fact of, so it is not nested under one of theirs.
-      const childBirth = fact('fb', 'baptism', 'event', {
-        date: dated('1917-10-09', '1917-10-09'),
-        participants: [participant('p1', 'child', 'Antonio Alagon')],
+    it('words a state the person is on as a parent as their own', async () => {
+      const occupation = fact('po', 'occupation', 'state', {
+        value: 'labrador',
+        participants: [participant('p1', 'parent', 'Antonio Alagon')],
       });
-      const el = await open({ ...shown, facts: [...shown.facts, childBirth] });
-      const ids = Array.from(el.querySelectorAll('section.life article.life-row')).map((r) => r.id);
-      expect(ids).toEqual(['fact-b1', 'fact-fb', 'fact-s1', 'family-fd']);
-      expect(findButton(el, 'Family events (1)')).toBeDefined();
+      const el = await open(person({ facts: [occupation] }));
+      expect(textOf(el.querySelector('#fact-po .life-line')!)).toContain('Occupation: labrador');
     });
 
     it('offers no switch when the person has no family events', async () => {
@@ -853,7 +864,7 @@ describe('PersonPage', () => {
     await press(el, 'Records');
     const lines = Array.from(el.querySelectorAll('#record-c20 .support-line')).map(textOf);
     expect(lines).toEqual([
-      'Baptism "padre"',
+      'Baptism of a child "padre"',
       'Marriage with Aleja Ramasola',
       'Son of Agustin Alagon disproven',
       'Father of Pedro Cruz (adopted)',

@@ -4,12 +4,11 @@ import { RouterLink } from '@angular/router';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { formatDate } from '../core/dates';
-import { label } from '../core/labels';
 import { FamilyEvents } from '../core/family-events';
 import { RecordRef } from '../core/record-ref';
 import { CitationLinkView, FactView, PersonView } from '../core/models';
 import { QuotedLinks } from './quoted-links';
-import { factLine, familyEventKin, familyEventsOf, familyEventVerb, LifeRow, lifeRows, LinePiece, OwnLifeRow, otherParticipants, ownRole, preferredFact, relatedName } from './person-lines';
+import { factLine, factTitle, familyEventKin, familyEventsOf, familyEventVerb, LifeRow, lifeRows, LinePiece, OwnLifeRow, otherParticipants, ownRole, preferredFact, relatedName } from './person-lines';
 
 /** How many citation links of a conclusion show before "+N more" is pressed. */
 const linksShown = 3;
@@ -149,7 +148,7 @@ export class LifeList {
   /** What the Edit button of a row is called: the type, then the year, else the value, else "undated". */
   protected editLabel(row: OwnLifeRow): string {
     const year = row.year ? [row.year.word, row.year.year].filter((p) => p).join(' ') : null;
-    return `Edit ${label(row.fact.type)}, ${year ?? row.fact.untrusted.value ?? 'undated'}`;
+    return `Edit ${factTitle(this.person(), row.fact)}, ${year ?? row.fact.untrusted.value ?? 'undated'}`;
   }
 
   protected rowId(row: LifeRow | OwnLifeRow): string {
@@ -174,7 +173,7 @@ export class LifeList {
   protected readonly formatDate = formatDate;
   /** A fact's line: an event's type, date, place and value, or a state's type, value and place. */
   protected lineOf(fact: FactView): LinePiece[] {
-    return factLine(fact);
+    return factLine(this.person(), fact);
   }
 
   protected readonly otherParticipants = otherParticipants;

@@ -15,6 +15,15 @@ export function isOwnMarriage(person: PersonView, fact: FactView): boolean {
   return fact.type === 'marriage' && isOwnFact(person, fact);
 }
 
+/**
+ * What a fact is called on the person's page: its type, or "<type> of a child" for an event the person is on only as a
+ * parent, since such an event names no child and is not the person's own birth, baptism or death. A state keeps its
+ * type: an occupation or residence a record gives for a parent is the parent's.
+ */
+export function factTitle(person: PersonView, fact: FactView): string {
+  return fact.kind === 'event' && !isOwnFact(person, fact) ? `${label(fact.type)} of a child` : label(fact.type);
+}
+
 /** The person's preferred fact of a type: the first of that type in the server's order that is their own. */
 export function preferredFact(person: PersonView, type: string): FactView | undefined {
   return person.facts.find((f) => f.type === type && isOwnFact(person, f));
@@ -289,16 +298,20 @@ function typedLine(type: string, pieces: (LinePiece | null)[]): LinePiece[] {
   return [{ text: `${type}: ` }, ...present.flatMap((p, i) => (i === 0 ? [p] : [{ text: ', ' }, p]))];
 }
 
-/** An event's line: the type, then its date, place and value. */
-export function eventLine(fact: FactView): LinePiece[] {
+/** An event's line: its title, then its date, place and value. */
+export function eventLine(fact: FactView, title: string): LinePiece[] {
   const date = factDate(fact);
   const value = fact.untrusted.value;
-  return typedLine(label(fact.type), [date ? { text: date } : null, placePiece(fact), value ? { text: value } : null]);
+  return typedLine(title, [date ? { text: date } : null, placePiece(fact), value ? { text: value } : null]);
 }
 
-/** A fact's line: an event's type, date, place and value, or a state's type, value and place, up to "as of". */
-export function factLine(fact: FactView): LinePiece[] {
-  return fact.kind === 'event' ? eventLine(fact) : stateHead(fact);
+/**
+ * A fact's line on the person's page: an event's title, date, place and value, or a state's title, value and place, up
+ * to "as of", where the title is `factTitle`'s.
+ */
+export function factLine(person: PersonView, fact: FactView): LinePiece[] {
+  const title = factTitle(person, fact);
+  return fact.kind === 'event' ? eventLine(fact, title) : stateHead(fact, title);
 }
 
 /** A record's date in words and its source title, apart by a comma, for what it has. */
@@ -306,11 +319,11 @@ export function recordLine(recordDate: string | undefined, sourceTitle: string |
   return [recordDate ? formatDate(recordDate) : null, sourceTitle].filter((p) => p).join(', ');
 }
 
-/** A state's line up to "as of": the type, then the value and the place. */
-export function stateHead(fact: FactView): LinePiece[] {
+/** A state's line up to "as of": its title, then the value and the place. */
+export function stateHead(fact: FactView, title: string): LinePiece[] {
   const value = fact.untrusted.value;
   const shown = fact.type === 'marital_status' && value ? label(value) : value;
-  return typedLine(label(fact.type), [shown ? { text: shown } : null, placePiece(fact)]);
+  return typedLine(title, [shown ? { text: shown } : null, placePiece(fact)]);
 }
 
 /** The other people of a marriage fact: none for any other type. */
@@ -460,25 +473,20 @@ export function familyEventKin(event: FamilyEventView): string {
   return kinWord(event.relation, event.person.sex);
 }
 
-/**
- * The person's close family events, leaving out any whose fact is the person's own, which Life shows as their own row.
- * A fact the person is on only as a parent, such as a child's birth, shows as its family event alone.
- */
+/** The person's close family events, leaving out any whose fact is already one of the person's rows. */
 export function familyEventsOf(person: PersonView): FamilyEventView[] {
-  const facts = new Set(person.facts.filter((f) => isOwnFact(person, f)).map((f) => f.id));
+  const facts = new Set(person.facts.map((f) => f.id));
   return (person.familyEvents ?? []).filter((event) => !facts.has(event.factId));
 }
 
 /**
- * The rows of Life: every own fact of the person that is not an alternative, and their close family events when asked
- * for, in one list by date, undated last; on the same date events and family events come before states, events keep the
- * server's order and states go by type label.
+ * The rows of Life: every fact of the person that is not an alternative, a fact they are on only as a parent among
+ * them, and their close family events when asked for, in one list by date, undated last; on the same date events and
+ * family events come before states, events keep the server's order and states go by type label.
  */
 export function lifeRows(person: PersonView, showFamily: boolean): LifeRow[] {
   const birth = preferredFact(person, 'birth');
-  const rows: LifeRow[] = withAlternatives(person)
-    .filter((grouped) => isOwnFact(person, grouped.fact))
-    .map((grouped) => lifeRow(person, grouped, birth));
+  const rows: LifeRow[] = withAlternatives(person).map((grouped) => lifeRow(person, grouped, birth));
   if (showFamily) {
     rows.push(...familyEventsOf(person).map((event) => familyRow(person, event)));
   }

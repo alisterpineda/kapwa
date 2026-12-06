@@ -14,6 +14,7 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
     private const string RelativeNameRef = "relativeName";
     private const string RelationshipRef = "relationship";
     private const string FactRef = "fact";
+    private const string LinkRef = "link";
 
     public async Task UpdateAsync(Actor actor, Guid personId, string sex, string livingStatus, CancellationToken ct)
     {
@@ -156,6 +157,11 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
             throw new BatchRejectedException("invalid_value", "A marriage has no relationship type or status.");
         }
 
+        if (relative.Citation is not null)
+        {
+            throw new BatchRejectedException("invalid_value", "A marriage added here cites nothing; cite it from the citation's page.");
+        }
+
         if (relative.PersonId is { } existingId)
         {
             if (existingId == personId)
@@ -203,6 +209,13 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
             to,
             relative.RelationshipType ?? Vocabulary.DefaultRelationshipType,
             relative.Status ?? Vocabulary.DefaultRelationshipStatus));
+
+        if (relative.Citation is { } citation)
+        {
+            int position = await EvidenceService.NextLinkPositionAsync(db, citation.CitationId, fact: false, ct);
+            string? quote = string.IsNullOrWhiteSpace(citation.Quote) ? null : citation.Quote.Trim();
+            operations.Add(new CreateCitationLinkOperation(LinkRef, new RecordRef(citation.CitationId, null), position, null, new RecordRef(null, RelationshipRef), quote, null, CreatedTarget: true));
+        }
 
         BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
         return new AddedRelative(batch.Results.First(r => r.Ref == RelationshipRef).RecordId, null, RelativeId(relative, batch));

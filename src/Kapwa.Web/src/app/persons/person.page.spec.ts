@@ -1489,6 +1489,7 @@ describe('PersonPage', () => {
         expect(document.body.querySelectorAll('app-relative-dialog button.hit').length).toBe(2);
       });
       document.body.querySelectorAll<HTMLButtonElement>('app-relative-dialog button.hit')[1].click();
+      statusButton('Proven').click();
       saveIn('app-relative-dialog').click();
       const post = http.expectOne('/api/persons/p1/relatives');
       expect(post.request.method).toBe('POST');
@@ -1496,6 +1497,88 @@ describe('PersonPage', () => {
       post.flush({ relationshipId: 'r9', personId: 'p2' });
       const reload = await pendingRequest(http, url);
       reload.flush(person());
+    });
+
+    const statusButton = (name: string) =>
+      Array.from(document.body.querySelectorAll<HTMLButtonElement>('app-relative-dialog button')).find((b) => b.textContent?.trim() === name)!;
+
+    it('adds a parent only once a status is chosen, with the citation that shows it', async () => {
+      const el = await open(
+        person({ names: [{ id: 'n1', order: 0, untrusted: { nameAsWritten: 'Eleuterio Alagon' }, sortKey: 'alagon eleuterio', parts: [] }] }),
+      );
+      addRelative(el, 'Add parent');
+      await settle(el);
+      const dialog = () => document.body.querySelector('app-relative-dialog')!;
+      expect(dialog().querySelector('h2')!.textContent!.trim()).toBe('Add parent of Eleuterio Alagon');
+      expect(['Proven', 'Challenged', 'Disproven'].map((n) => statusButton(n).getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false']);
+      const note = 'Leave Cited by empty and the tie still saves, but shows as uncited on both people\'s pages.';
+      expect(dialog().textContent).toContain(note);
+
+      type('#person-picker-search', 'luis');
+      dialog().querySelector<HTMLButtonElement>('#person-picker-search + button')!.click();
+      http.expectOne('/api/search?q=luis&kind=person').flush({
+        kind: 'person',
+        truncated: false,
+        results: [{ id: 'p2', sex: 'male', livingStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Luis Cruz', writtenAs: null, writtenInSourceTitle: null } }],
+      });
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(dialog().querySelectorAll('button.hit').length).toBe(1);
+      });
+      dialog().querySelector<HTMLButtonElement>('button.hit')!.click();
+      saveIn('app-relative-dialog').click();
+      TestBed.tick();
+      expect(dialog().querySelector('[role="alert"]')!.textContent).toContain('Choose a status.');
+      http.expectNone('/api/persons/p1/relatives');
+
+      expect(dialog().querySelector('textarea')).toBeNull();
+      type('app-citation-chooser input[role="combobox"]', 'Maribojoc');
+      const found = await vi.waitFor(() => http.expectOne('/api/citations?q=Maribojoc&limit=8'));
+      found.flush({
+        truncated: false,
+        results: [
+          {
+            citationId: 'c1',
+            sourceId: 's1',
+            folioSide: null,
+            createdAt: '2026-01-01T00:00:00Z',
+            untrusted: { sourceTitle: 'Maribojoc baptisms', book: null, folio: null, entryNumber: '12', film: null, imageNumber: null, names: ['Juan Alag'] },
+          },
+        ],
+      });
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(dialog().querySelectorAll('[role="option"]').length).toBe(1);
+      });
+      dialog().querySelector<HTMLElement>('[role="option"]')!.click();
+      TestBed.tick();
+      expect(dialog().textContent).not.toContain('shows as uncited');
+      type('app-citation-chooser textarea', 'hijo legítimo');
+      statusButton('Challenged').click();
+      TestBed.tick();
+      saveIn('app-relative-dialog').click();
+      const post = http.expectOne('/api/persons/p1/relatives');
+      expect(post.request.body).toEqual({
+        relation: 'parent',
+        personId: 'p2',
+        relationshipType: 'birth',
+        status: 'challenged',
+        citation: { citationId: 'c1', quote: 'hijo legítimo' },
+      });
+      post.flush({ relationshipId: 'r9', personId: 'p2' });
+      const reload = await pendingRequest(http, url);
+      reload.flush(person());
+    });
+
+    it('offers a spouse neither a status nor a Cited by', async () => {
+      const el = await open(person());
+      addRelative(el, 'Add spouse');
+      await settle(el);
+      const dialog = document.body.querySelector('app-relative-dialog')!;
+      expect(dialog.querySelector('h2')!.textContent!.trim()).toBe('Add spouse');
+      expect(dialog.textContent).not.toContain('Status');
+      expect(dialog.textContent).not.toContain('Cited by');
+      expect(dialog.textContent).not.toContain('uncited');
     });
 
     it('leaves the type and status out when a spouse is added', async () => {

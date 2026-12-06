@@ -1,4 +1,4 @@
-import { Component, inject, viewChild } from '@angular/core';
+import { Component, inject, signal, viewChild } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
@@ -6,26 +6,30 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
+import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
 import { EditService } from '../core/edit.service';
 import { label } from '../core/labels';
 import { NewRelative } from '../core/models';
 import { parentChildStatuses, parentChildTypes } from '../core/vocabulary';
+import { CitationChooser } from '../edit/citation-chooser';
 import { PersonPicker } from '../edit/person-picker';
 import { SaveState } from '../edit/save-state';
 
 export interface RelativeContext {
   personId: string;
   relation: NewRelative['relation'];
+  /** Who the relative is added to, as the dialog's title names them. */
+  personName: string;
 }
 
-/** Adds a parent, spouse or child to a person, unsourced. Closes with `true` once the server has saved it. */
+/** Adds a parent, spouse or child to a person, with the citation that shows a parent or child. Closes with `true` once the server has saved it. */
 @Component({
   selector: 'app-relative-dialog',
-  imports: [PersonPicker, ReactiveFormsModule, HlmAlert, HlmButton, HlmLabel, HlmNativeSelectImports, HlmDialogImports],
+  imports: [CitationChooser, PersonPicker, ReactiveFormsModule, HlmAlert, HlmButton, HlmLabel, HlmNativeSelectImports, HlmToggleGroupImports, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
-      <h2 hlmDialogTitle>Add {{ context.relation }}</h2>
+      <h2 hlmDialogTitle>{{ title }}</h2>
     </hlm-dialog-header>
     <form class="grid gap-6" novalidate [formGroup]="form" (submit)="save($event)">
       <app-person-picker />
@@ -38,14 +42,29 @@ export interface RelativeContext {
             }
           </hlm-native-select>
         </div>
-        <div class="grid gap-2">
-          <label hlmLabel for="relative-status">Status</label>
-          <hlm-native-select selectId="relative-status" formControlName="status">
-            @for (status of statuses; track status) {
-              <option hlmNativeSelectOption [value]="status">{{ label(status) }}</option>
+        <div class="grid gap-2" role="group" aria-labelledby="relative-status-label">
+          <span hlmLabel id="relative-status-label">Status</span>
+          <div
+            hlmToggleGroup
+            type="single"
+            variant="outline"
+            spacing="2"
+            aria-labelledby="relative-status-label"
+            [nullable]="false"
+            [value]="status()"
+            (valueChange)="choose($event)"
+          >
+            @for (option of statuses; track option) {
+              <button hlmToggleGroupItem type="button" class="data-[state=on]:border-primary" [value]="option">{{ label(option) }}</button>
             }
-          </hlm-native-select>
+          </div>
         </div>
+        <app-citation-chooser />
+        @if (!chooser()?.value()) {
+          <p class="text-sm text-muted-foreground">
+            Leave Cited by empty and the tie still saves, but shows as uncited on both people's pages.
+          </p>
+        }
       }
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
@@ -62,6 +81,9 @@ export class RelativeDialog {
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<RelativeContext>();
   private readonly picker = viewChild.required(PersonPicker);
+  protected readonly chooser = viewChild(CitationChooser);
+  protected readonly title =
+    this.context.relation === 'spouse' ? 'Add spouse' : `Add ${this.context.relation} of ${this.context.personName}`;
 
   protected readonly label = label;
   protected readonly types = parentChildTypes;
@@ -69,12 +91,16 @@ export class RelativeDialog {
 
   protected readonly form = new FormGroup({
     relationshipType: new FormControl('birth', { nonNullable: true }),
-    status: new FormControl('proven', { nonNullable: true }),
   });
+  protected readonly status = signal<string | null>(null);
 
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
+
+  protected choose(value: unknown): void {
+    this.status.set(typeof value === 'string' ? value : null);
+  }
 
   protected save(event: Event): void {
     event.preventDefault();
@@ -83,11 +109,16 @@ export class RelativeDialog {
       this.message.set('Choose a person, or describe a new one with a name.');
       return;
     }
-    const relative: NewRelative = {
-      relation: this.context.relation,
-      ...who,
-      ...(this.context.relation === 'spouse' ? {} : this.form.getRawValue()),
-    };
+    let relative: NewRelative = { relation: this.context.relation, ...who };
+    if (this.context.relation !== 'spouse') {
+      const status = this.status();
+      if (!status) {
+        this.message.set('Choose a status.');
+        return;
+      }
+      const citation = this.chooser()?.value();
+      relative = { ...relative, ...this.form.getRawValue(), status, ...(citation ? { citation } : {}) };
+    }
     this.write.run(this.edits.addRelative(this.context.personId, relative), () => this.ref.close(true));
   }
 }

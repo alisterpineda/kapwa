@@ -114,7 +114,7 @@ export class PersonPage {
   }
 
   protected addRelative(person: PersonView, relation: NewRelative['relation']): void {
-    this.open(RelativeDialog, { personId: person.id, relation });
+    this.open(RelativeDialog, { personId: person.id, relation, personName: personName(person) });
   }
 
   protected editFact(person: PersonView, fact: Fact): void {

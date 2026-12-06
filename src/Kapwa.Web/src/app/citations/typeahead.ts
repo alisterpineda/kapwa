@@ -3,6 +3,7 @@ import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { ApiService } from '../core/api.service';
 import { SearchHit } from '../core/models';
+import { ComboboxList } from '../edit/combobox-list';
 import { PickerSearch } from '../edit/picker-search';
 
 let nextId = 0;
@@ -93,8 +94,9 @@ export class Typeahead implements OnDestroy {
 
   private readonly typedText = signal<string | null>(null);
   protected readonly value = computed(() => this.typedText() ?? this.text());
-  private readonly shown = signal(false);
-  protected readonly active = signal(-1);
+  private readonly list = new ComboboxList(this.host.nativeElement);
+  private readonly shown = this.list.shown;
+  protected readonly active = this.list.active;
 
   protected readonly options = computed<{ hit: SearchHit | null; extra: string | null }[]>(() => {
     const options = (this.searches()?.hits() ?? []).map((hit) => ({ hit, extra: null }));
@@ -140,41 +142,11 @@ export class Typeahead implements OnDestroy {
   }
 
   protected onKeydown(event: KeyboardEvent): void {
-    const count = this.options().length;
-    switch (event.key) {
-      case 'ArrowDown':
-        event.preventDefault();
-        if (!this.open() && this.options().length > 0) {
-          this.shown.set(true);
-        }
-        if (count > 0) {
-          this.active.update((i) => Math.min(i + 1, count - 1));
-        }
-        break;
-      case 'ArrowUp':
-        event.preventDefault();
-        this.active.update((i) => Math.max(i - 1, 0));
-        break;
-      case 'Enter':
-        // Enter never reaches the form around the box, which would save it, whether or not a list is open.
-        event.preventDefault();
-        if (this.open() && this.active() >= 0) {
-          this.choose(this.active());
-        }
-        break;
-      case 'Escape':
-        if (this.open()) {
-          event.preventDefault();
-          this.close();
-        }
-        break;
-    }
+    this.list.keydown(event, this.open(), this.options().length, (index) => this.choose(index));
   }
 
   protected onFocusOut(event: FocusEvent): void {
-    if (!this.host.nativeElement.contains(event.relatedTarget as Node | null)) {
-      this.close();
-    }
+    this.list.focusOut(event);
   }
 
   protected choose(index: number): void {
@@ -182,17 +154,12 @@ export class Typeahead implements OnDestroy {
     if (!option) {
       return;
     }
-    this.close();
+    this.list.close();
     if (option.hit) {
       this.typedText.set(option.hit.untrusted.nameAsWritten ?? '');
       this.picked.emit(option.hit);
     } else {
       this.extraPicked.emit(this.value());
     }
-  }
-
-  private close(): void {
-    this.shown.set(false);
-    this.active.set(-1);
   }
 }

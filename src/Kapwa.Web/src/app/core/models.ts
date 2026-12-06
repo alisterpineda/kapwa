@@ -315,6 +315,7 @@ export interface NewRelative {
   person?: NewPerson;
   relationshipType?: string;
   status?: string;
+  citation?: { citationId: string; quote: string | null };
 }
 
 /** A repository a source is held at, given by name: the live repository of that name is used, or one is made. */

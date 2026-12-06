@@ -8,6 +8,8 @@ using Kapwa.Core.Model;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
+using ModelContextProtocol.Client;
+
 using Xunit;
 
 namespace Kapwa.Tests;
@@ -148,5 +150,60 @@ public class RestRelativeTests(PostgresFixture postgres)
         List<AuditEntry> rows = await db.AuditEntries.Where(a => a.RecordId == ana || a.RecordId == secondFact).ToListAsync(ct);
         Guid batchId = rows.Single(a => a.RecordId == ana && a.OperationType == AuditOperationType.Create).BatchId;
         Assert.Equal(batchId, rows.Single(a => a.RecordId == secondFact && a.OperationType == AuditOperationType.Create).BatchId);
+    }
+
+    [Fact]
+    public async Task A_parent_added_with_a_citation_is_cited_in_the_same_batch_and_an_unknown_citation_writes_nothing()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        LoadedCitation baptism = await TestCitations.LoadBaptismAsync(client, ct);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        HttpResponseMessage createdChild = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/persons", new { nameAsWritten = "Luz Alagon" }, ct);
+        Guid child = (await createdChild.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+        Task<HttpResponseMessage> AddAsync(Guid page, object body) =>
+            WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/persons/{page}/relatives", body, ct);
+
+        HttpResponseMessage added = await AddAsync(child, new
+        {
+            relation = "parent",
+            person = new { nameAsWritten = "Pedro Alagon" },
+            status = "challenged",
+            citation = new { citationId = baptism.CitationId, quote = "hijo legítimo" },
+        });
+        Assert.Equal(HttpStatusCode.OK, added.StatusCode);
+        Guid relationshipId = (await added.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("relationshipId").GetGuid();
+
+        JsonElement relationship = (await WebTestClient.GetOkAsync(web, $"/api/persons/{child}", ct)).GetProperty("relationships").EnumerateArray().Single();
+        Assert.Equal(relationshipId, relationship.GetProperty("id").GetGuid());
+        Assert.Equal("challenged", relationship.GetProperty("status").GetString());
+        JsonElement link = relationship.GetProperty("citations").EnumerateArray().Single();
+        Assert.Equal(baptism.CitationId, link.GetProperty("citationId").GetGuid());
+        JsonElement cite = (await WebTestClient.GetOkAsync(web, $"/api/citations/{baptism.CitationId}", ct)).GetProperty("cites").EnumerateArray()
+            .Single(c => c.GetProperty("citationLinkId").GetGuid() == link.GetProperty("citationLinkId").GetGuid());
+        Assert.Equal("hijo legítimo", cite.GetProperty("untrusted").GetProperty("quote").GetString());
+
+        using IServiceScope scope = factory.Services.CreateScope();
+        KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+        List<AuditEntry> rows = await db.AuditEntries.Where(a => a.RecordId == relationshipId || a.RecordType == "citation_link").ToListAsync(ct);
+        Guid batchId = rows.Single(a => a.RecordId == relationshipId && a.OperationType == AuditOperationType.Create).BatchId;
+        Assert.Single(rows, a => a.RecordType == "citation_link" && a.BatchId == batchId);
+
+        int relationships = await db.Relationships.CountAsync(ct);
+        int people = await db.Persons.CountAsync(ct);
+        HttpResponseMessage unknown = await AddAsync(child, new { relation = "parent", person = new { nameAsWritten = "Juan Alagon" }, citation = new { citationId = Guid.NewGuid() } });
+        Assert.True((int)unknown.StatusCode is >= 400 and < 500);
+        Assert.Equal(relationships, await db.Relationships.CountAsync(ct));
+        Assert.Equal(people, await db.Persons.CountAsync(ct));
+
+        HttpResponseMessage spouse = await AddAsync(child, new { relation = "spouse", person = new { nameAsWritten = "Ana Reyes" }, citation = new { citationId = baptism.CitationId } });
+        Assert.Equal(HttpStatusCode.BadRequest, spouse.StatusCode);
+        Assert.Equal("invalid_value", (await spouse.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        Assert.Equal(people, await db.Persons.CountAsync(ct));
+        Assert.False(await db.Facts.AnyAsync(f => f.Type == "marriage", ct));
     }
 }

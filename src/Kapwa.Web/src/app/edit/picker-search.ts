@@ -1,22 +1,19 @@
 import { signal } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { Observable, Subscription } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { SearchHit } from '../core/models';
 
-/** The search a picker runs for records of one kind, and what it found. A new search drops the one still open. */
-export class PickerSearch {
+/** A search run as the user types, and what it found. A new search drops the one still open. */
+export class TypedSearch<T> {
   private request: Subscription | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
 
   /** The hits of the last search, or null before the first one answers. */
-  readonly hits = signal<SearchHit[] | null>(null);
+  readonly hits = signal<T[] | null>(null);
   readonly truncated = signal(false);
   readonly failed = signal(false);
 
-  constructor(
-    private readonly api: ApiService,
-    private readonly kind: 'person' | 'place' | 'source' | 'repository',
-  ) {}
+  constructor(private readonly find: (q: string) => Observable<{ results: T[]; truncated: boolean }>) {}
 
   /** Searches for the text, unless it is blank. The event, when there is one, is the Enter that must not submit the form around the picker. */
   run(event: Event | null, text: string): void {
@@ -27,7 +24,7 @@ export class PickerSearch {
     }
     this.request?.unsubscribe();
     this.failed.set(false);
-    this.request = this.api.search(q, this.kind).subscribe({
+    this.request = this.find(q).subscribe({
       next: (result) => {
         this.hits.set(result.results);
         this.truncated.set(result.truncated);
@@ -54,6 +51,14 @@ export class PickerSearch {
     }, 250);
   }
 
+  /** Drops any search still open and forgets what the last one found. */
+  clear(): void {
+    this.cancel();
+    this.hits.set(null);
+    this.truncated.set(false);
+    this.failed.set(false);
+  }
+
   /** Drops the search waiting for its pause and the one in flight. */
   cancel(): void {
     if (this.timer !== null) {
@@ -62,5 +67,12 @@ export class PickerSearch {
     }
     this.request?.unsubscribe();
     this.request = null;
+  }
+}
+
+/** The search a picker runs for records of one kind. */
+export class PickerSearch extends TypedSearch<SearchHit> {
+  constructor(api: ApiService, kind: 'person' | 'place' | 'source' | 'repository') {
+    super((q) => api.search(q, kind));
   }
 }

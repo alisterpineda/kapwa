@@ -1129,6 +1129,27 @@ describe('CitationPage on an existing citation', () => {
     await pendingRequest(http, '/api/citations/c1');
   });
 
+  it('hides the scan on request below the wide layout and shows it again', async () => {
+    await open();
+    const scan = () => root.querySelector('[data-scan]')!;
+    const panel = root.querySelector('app-image-panel')!;
+    const hideButton = findButton(root, 'Hide scan')!;
+    expect(hideButton.compareDocumentPosition(panel.querySelector('app-image-viewer')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(panel.parentElement!.classList).toContain('lg:sticky');
+    expect(panel.parentElement!.classList).toContain('lg:top-[4.5rem]');
+    expect(scan().classList).not.toContain('max-lg:hidden');
+
+    hideButton.click();
+    await settle();
+    expect(scan().classList).toContain('max-lg:hidden');
+    expect(findButton(root, 'Hide scan')).toBeUndefined();
+
+    findButton(root, 'Show scan')!.click();
+    await settle();
+    expect(scan().classList).not.toContain('max-lg:hidden');
+    expect(findButton(root, 'Hide scan')).toBeDefined();
+  });
+
   describe('its source\'s holding links', () => {
     const parish = { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: null, url: null } };
     const familySearch = { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null, url: 'https://example.org/catalog/1' } };

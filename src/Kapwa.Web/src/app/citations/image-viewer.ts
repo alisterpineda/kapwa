@@ -1,16 +1,29 @@
 import { HlmButton } from '@spartan-ng/helm/button';
 import { Component, computed, input, signal } from '@angular/core';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideMinus, lucidePlus } from '@ng-icons/lucide';
 import { mediaUrl } from '../core/api.service';
 import { MediaView } from '../core/models';
 
 const zoomStep = 1.25;
 const minScale = 0.25;
 const maxScale = 8;
+/** The most one wheel event zooms by, so a mouse wheel's notch is a toolbar step while a trackpad pinch's small events stay smooth. */
+const maxWheelExponent = Math.log(zoomStep);
+
+function clampScale(scale: number): number {
+  return Math.min(maxScale, Math.max(minScale, scale));
+}
+
+function distance(a: { x: number; y: number }, b: { x: number; y: number }): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
 
 /** One image at a time from a citation's media, with zoom, pan and stepping. */
 @Component({
   selector: 'app-image-viewer',
-  imports: [HlmButton],
+  imports: [HlmButton, NgIcon],
+  providers: [provideIcons({ lucideMinus, lucidePlus })],
   template: `
     @if (!hasImage()) {
       <p class="text-muted-foreground">No images attached.</p>
@@ -22,19 +35,29 @@ const maxScale = 8;
             <span class="text-sm text-muted-foreground">{{ index() + 1 }} of {{ media().length }}</span>
             <button hlmBtn variant="outline" size="sm" type="button" (click)="step(1)" [disabled]="index() === media().length - 1">Next</button>
           }
-          <button hlmBtn variant="outline" size="sm" type="button" (click)="zoom(zoomStep)">Zoom in</button>
-          <button hlmBtn variant="outline" size="sm" type="button" (click)="zoom(1 / zoomStep)">Zoom out</button>
-          <button hlmBtn variant="outline" size="sm" type="button" (click)="reset()">Reset</button>
+          <button hlmBtn variant="outline" size="icon-sm" type="button" aria-label="Zoom out" (click)="zoom(1 / zoomStep)">
+            <ng-icon name="lucideMinus" />
+          </button>
+          <span class="min-w-12 text-center text-sm tabular-nums">{{ percent() }}</span>
+          <button hlmBtn variant="outline" size="icon-sm" type="button" aria-label="Zoom in" (click)="zoom(zoomStep)">
+            <ng-icon name="lucidePlus" />
+          </button>
+          <button hlmBtn variant="outline" size="sm" type="button" (click)="reset()">Fit</button>
+          <span class="hidden text-sm text-muted-foreground lg:inline">⌘ + scroll or pinch to zoom</span>
         </div>
         @if (hasImage()) {
-          <figure class="m-0">
+          <figure class="relative m-0">
             <div
-              class="flex h-[70vh] cursor-grab touch-none items-center justify-center overflow-hidden border border-border bg-muted"
+              aria-label="Citation image"
+              tabindex="0"
+              [class]="scale() > 1 ? 'touch-none' : 'touch-pan-y'"
+              class="flex h-[40vh] lg:h-[calc(100vh-11rem)] cursor-grab items-center justify-center overflow-hidden border border-border bg-muted"
               (wheel)="onWheel($event)"
               (pointerdown)="dragStart($event)"
               (pointermove)="dragMove($event)"
-              (pointerup)="dragEnd()"
-              (pointercancel)="dragEnd()"
+              (pointerup)="dragEnd($event)"
+              (pointercancel)="dragEnd($event)"
+              (keydown)="onKey($event)"
             >
               <img
                 class="max-h-full max-w-full origin-center select-none"
@@ -44,6 +67,14 @@ const maxScale = 8;
                 draggable="false"
               />
             </div>
+            @if (hint()) {
+              <p
+                role="status"
+                class="pointer-events-none absolute inset-x-0 top-2 mx-auto w-fit rounded-md bg-foreground px-3 py-1 text-sm text-background"
+              >
+                Hold ⌘ or Ctrl and scroll to zoom
+              </p>
+            }
             @if (current()?.untrusted?.caption; as caption) {
               <figcaption class="mt-1 text-sm text-muted-foreground">{{ caption }}</figcaption>
             }
@@ -77,7 +108,14 @@ export class ImageViewer {
     () => `translate(${this.x()}px, ${this.y()}px) scale(${this.scale()})`,
   );
 
-  private dragFrom: { x: number; y: number; originX: number; originY: number } | null = null;
+  protected readonly hint = signal(false);
+  protected readonly percent = computed(() => Math.round(this.scale() * 100) + '%');
+
+  private hintTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The pointers now down on the frame, by pointer ID; a mouse event without one is keyed `undefined`. */
+  private readonly pointers = new Map<number | undefined, { x: number; y: number; type: string | undefined }>();
+  private panOrigin: { x: number; y: number; originX: number; originY: number } | null = null;
+  private pinchFrom: { distance: number; scale: number } | null = null;
 
   protected step(by: number): void {
     const next = this.index() + by;
@@ -88,7 +126,7 @@ export class ImageViewer {
   }
 
   protected zoom(factor: number): void {
-    this.scale.update((s) => Math.min(maxScale, Math.max(minScale, s * factor)));
+    this.scale.update((s) => clampScale(s * factor));
   }
 
   protected reset(): void {
@@ -97,28 +135,77 @@ export class ImageViewer {
     this.y.set(0);
   }
 
-  protected onWheel(event: WheelEvent): void {
+  protected onKey(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+      // Those are the browser's own zoom keys.
+      return;
+    }
+    if (event.key === '+' || event.key === '=') {
+      this.zoom(zoomStep);
+    } else if (event.key === '-') {
+      this.zoom(1 / zoomStep);
+    } else if (event.key === '0') {
+      this.reset();
+    } else {
+      return;
+    }
     event.preventDefault();
-    this.zoom(event.deltaY < 0 ? zoomStep : 1 / zoomStep);
+  }
+
+  protected onWheel(event: WheelEvent): void {
+    if (event.ctrlKey || event.metaKey) {
+      event.preventDefault();
+      this.zoom(Math.exp(Math.max(-maxWheelExponent, Math.min(maxWheelExponent, -event.deltaY * 0.01))));
+      return;
+    }
+    this.hint.set(true);
+    clearTimeout(this.hintTimer);
+    this.hintTimer = setTimeout(() => this.hint.set(false), 1500);
   }
 
   protected dragStart(event: PointerEvent): void {
-    this.dragFrom = { x: event.clientX, y: event.clientY, originX: this.x(), originY: this.y() };
+    this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, type: event.pointerType });
     try {
       (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     } catch {
       // Capture is only a convenience; dragging still works without it.
     }
+    this.restart();
   }
 
   protected dragMove(event: PointerEvent): void {
-    if (this.dragFrom) {
-      this.x.set(this.dragFrom.originX + event.clientX - this.dragFrom.x);
-      this.y.set(this.dragFrom.originY + event.clientY - this.dragFrom.y);
+    const pointer = this.pointers.get(event.pointerId);
+    if (!pointer) {
+      return;
+    }
+    pointer.x = event.clientX;
+    pointer.y = event.clientY;
+    if (this.pinchFrom && this.pointers.size === 2) {
+      const [a, b] = [...this.pointers.values()];
+      this.scale.set(clampScale((this.pinchFrom.scale * distance(a, b)) / this.pinchFrom.distance));
+    } else if (this.panOrigin) {
+      this.x.set(this.panOrigin.originX + event.clientX - this.panOrigin.x);
+      this.y.set(this.panOrigin.originY + event.clientY - this.panOrigin.y);
     }
   }
 
-  protected dragEnd(): void {
-    this.dragFrom = null;
+  protected dragEnd(event: PointerEvent): void {
+    this.pointers.delete(event.pointerId);
+    this.restart();
+  }
+
+  /** Works out from the pointers now down whether the next moves pinch, pan or do nothing. */
+  private restart(): void {
+    this.pinchFrom = null;
+    this.panOrigin = null;
+    const down = [...this.pointers.values()];
+    if (down.length === 2 && down.every((p) => p.type === 'touch')) {
+      const apart = distance(down[0], down[1]);
+      if (apart > 0) {
+        this.pinchFrom = { distance: apart, scale: this.scale() };
+      }
+    } else if (down.length === 1 && (down[0].type !== 'touch' || this.scale() > 1)) {
+      this.panOrigin = { x: down[0].x, y: down[0].y, originX: this.x(), originY: this.y() };
+    }
   }
 }

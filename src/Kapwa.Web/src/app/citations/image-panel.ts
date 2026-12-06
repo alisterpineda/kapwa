@@ -1,4 +1,4 @@
-import { Component, OnDestroy, input, output, signal } from '@angular/core';
+import { Component, OnDestroy, computed, input, output, signal } from '@angular/core';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { ImageViewer } from '../citations/image-viewer';
 import { MediaView } from '../core/models';
@@ -16,16 +16,7 @@ const accepted = ['image/jpeg', 'image/png', 'image/webp'];
   host: { '(document:paste)': 'onPaste($event)' },
   template: `
     <div data-drop-area (dragover)="$event.preventDefault()" (drop)="onDrop($event)">
-      @if (previewUrl(); as url) {
-        <app-image-viewer [localUrl]="url" />
-      } @else if (media().length > 0) {
-        <app-image-viewer [media]="media()" />
-      } @else {
-        <div class="flex h-[40vh] flex-col items-center justify-center gap-3 border border-dashed border-border bg-muted p-6 text-center">
-          <p class="text-muted-foreground text-sm">Drop an image here, or paste one from the clipboard.</p>
-        </div>
-      }
-      <div class="mt-2 flex items-center gap-3">
+      <div class="mb-2 flex items-center gap-3">
         <button hlmBtn variant="outline" size="sm" type="button" [disabled]="busy()" (click)="picker.click()">
           {{ previewUrl() ? 'Choose a different image' : media().length > 0 ? 'Add an image' : 'Choose an image' }}
         </button>
@@ -37,6 +28,22 @@ const accepted = ['image/jpeg', 'image/png', 'image/webp'];
           aria-label="Image file"
           (change)="onPick($event)"
         />
+        @if (holdsImage()) {
+          <button hlmBtn variant="outline" size="sm" type="button" class="lg:hidden" (click)="hidden.set(!hidden())">
+            {{ hidden() ? 'Show scan' : 'Hide scan' }}
+          </button>
+        }
+      </div>
+      <div data-scan [class]="holdsImage() && hidden() ? 'max-lg:hidden' : ''">
+        @if (previewUrl(); as url) {
+          <app-image-viewer [localUrl]="url" />
+        } @else if (media().length > 0) {
+          <app-image-viewer [media]="media()" />
+        } @else {
+          <div class="flex h-[40vh] flex-col items-center justify-center gap-3 border border-dashed border-border bg-muted p-6 text-center">
+            <p class="text-muted-foreground text-sm">Drop an image here, or paste one from the clipboard.</p>
+          </div>
+        }
       </div>
       @if (message(); as text) {
         <p class="text-destructive mt-2 text-sm" role="alert">{{ text }}</p>
@@ -56,6 +63,9 @@ export class ImagePanel implements OnDestroy {
 
   protected readonly previewUrl = signal<string | null>(null);
   protected readonly message = signal<string | null>(null);
+  /** Whether the scan is hidden on a narrow screen, to leave the form the room; from the wide layout it always shows. */
+  protected readonly hidden = signal(false);
+  protected readonly holdsImage = computed(() => this.previewUrl() !== null || this.media().length > 0);
 
   ngOnDestroy(): void {
     this.forget();

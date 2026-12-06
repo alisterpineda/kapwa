@@ -75,7 +75,7 @@
   }
 
   <div class="grid gap-6 lg:grid-cols-2">
-    <div class="lg:sticky lg:top-4 lg:self-start">
+    <div class="lg:sticky lg:top-[4.5rem] lg:self-start">
       <app-image-panel [holds]="!existing()" [media]="media()" [busy]="uploading()" (chosen)="imageChosen($event)" />
       @if (uploadMessage(); as text) {
         <p class="text-destructive mt-2 text-sm" role="alert">{{ text }}</p>

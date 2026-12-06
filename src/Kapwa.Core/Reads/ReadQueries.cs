@@ -127,6 +127,67 @@ internal static class ReadQueries
 
     public static PlaceView ViewPlace(Place place) => new(place.Id, place.ParentPlaceId, new UntrustedPlaceName(place.Name));
 
+    // These facts as a read shows them, in the order given: what each says, its participants with their life dates,
+    // its place, its citation links with their locators and record events, and whether it is unsourced.
+    public static async Task<IReadOnlyList<FactView>> FactViewsAsync(KapwaDbContext db, IReadOnlyList<Fact> facts, CancellationToken ct)
+    {
+        Guid[] factIds = facts.Select(f => f.Id).ToArray();
+        List<FactParticipant> participants = await db.FactParticipants.AsNoTracking()
+            .Where(p => factIds.Contains(p.FactId))
+            .OrderBy(p => p.Id)
+            .ToListAsync(ct);
+        Guid[] personIds = participants.Select(p => p.PersonId).Distinct().ToArray();
+        Dictionary<Guid, string?> firstNames = await FirstNamesAsync(db, personIds, ct);
+        Dictionary<Guid, string> sexes = await SexesAsync(db, personIds, ct);
+        Dictionary<Guid, (Fact? Birth, Fact? Death)> lives = await PreferredLifeFactsAsync(db, personIds, ct);
+
+        List<CitationLink> links = await db.CitationLinks.AsNoTracking()
+            .Where(l => l.FactId != null && factIds.Contains(l.FactId.Value))
+            .ToListAsync(ct);
+        Guid[] citationIds = links.Select(l => l.CitationId).Distinct().ToArray();
+        Dictionary<Guid, (Citation Citation, Source Source)> cited = await CitationsWithSourcesAsync(db, citationIds, ct);
+        Dictionary<Guid, string> recordEvents = await RecordEventsAsync(db, citationIds, ct);
+
+        Guid[] placeIds = facts.Where(f => f.PlaceId is not null).Select(f => f.PlaceId!.Value).Distinct().ToArray();
+        Dictionary<Guid, Place> places = await db.Places.AsNoTracking()
+            .Where(p => placeIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, ct);
+
+        return facts
+            .Select(f =>
+            {
+                CitedFactView said = ViewFact(f, participants, firstNames, sexes, places);
+                List<CitationLinkView> citations = ViewCitationLinks(links.Where(l => l.FactId == f.Id), cited, recordEvents);
+                return new FactView(
+                    f.Id,
+                    f.Type,
+                    Vocabulary.FactKindOf(f.Type),
+                    said.Untrusted,
+                    said.Participants.Select(p => p with { Life = lives.TryGetValue(p.PersonId, out (Fact? Birth, Fact? Death) found) ? ViewLife(found.Birth, found.Death) : null }).ToList(),
+                    said.Date,
+                    said.Place,
+                    f.Order,
+                    citations.Count == 0,
+                    citations);
+            })
+            .ToList();
+    }
+
+    // The views of these citation links whose citation and source are readable, by citation, then position, then ID.
+    public static List<CitationLinkView> ViewCitationLinks(
+        IEnumerable<CitationLink> links, Dictionary<Guid, (Citation Citation, Source Source)> cited, Dictionary<Guid, string> recordEvents) =>
+        links
+            .Where(l => cited.ContainsKey(l.CitationId))
+            .OrderBy(l => l.CitationId)
+            .ThenBy(l => l.Position)
+            .ThenBy(l => l.Id)
+            .Select(l =>
+            {
+                (Citation citation, Source source) = cited[l.CitationId];
+                return new CitationLinkView(l.Id, citation.Id, source.Id, new UntrustedCitationLinkText(l.Quote, l.Note, source.Title), RecordDate(citation, source), ViewLocator(citation), recordEvents.GetValueOrDefault(citation.Id));
+            })
+            .ToList();
+
     // The places above one, from the given parent up to the root; the visited set stops at a cycle, which should never be stored.
     public static async Task<List<Place>> PlacesUpFromAsync(KapwaDbContext db, Guid? parentId, CancellationToken ct)
     {

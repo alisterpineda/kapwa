@@ -187,28 +187,35 @@ export interface PersonCitation {
   sourceTitle: string | null;
 }
 
+/** One link per distinct citation ID, each the first of its citation's links in the order given. */
+export function firstLinkPerCitation(links: CitationLinkView[]): CitationLinkView[] {
+  const found = new Map<string, CitationLinkView>();
+  for (const link of links) {
+    if (!found.has(link.citationId)) {
+      found.set(link.citationId, link);
+    }
+  }
+  return [...found.values()];
+}
+
 /**
  * The distinct citations the person's facts and relationships cite, each with its first link, ordered by record date
  * with the undated last, then by source title.
  */
 export function citationsOf(person: PersonView): PersonCitation[] {
-  const found = new Map<string, PersonCitation>();
-  for (const link of [...person.facts, ...person.relationships].flatMap((c) => c.citations)) {
-    if (!found.has(link.citationId)) {
-      found.set(link.citationId, {
-        citationId: link.citationId,
-        link,
-        recordDate: link.recordDate ?? null,
-        locator: link.locator ?? null,
-        sourceTitle: link.untrusted.sourceTitle,
-      });
-    }
-  }
-  return [...found.values()].sort(
-    (a, b) =>
-      compareSortText(a.recordDate?.sortDate, b.recordDate?.sortDate) ||
-      (a.sourceTitle ?? '').localeCompare(b.sourceTitle ?? ''),
-  );
+  return firstLinkPerCitation([...person.facts, ...person.relationships].flatMap((c) => c.citations))
+    .map((link) => ({
+      citationId: link.citationId,
+      link,
+      recordDate: link.recordDate ?? null,
+      locator: link.locator ?? null,
+      sourceTitle: link.untrusted.sourceTitle,
+    }))
+    .sort(
+      (a, b) =>
+        compareSortText(a.recordDate?.sortDate, b.recordDate?.sortDate) ||
+        (a.sourceTitle ?? '').localeCompare(b.sourceTitle ?? ''),
+    );
 }
 
 /** How many of the person's facts and relationships have a link to each citation, by citation ID: its card's supports. */

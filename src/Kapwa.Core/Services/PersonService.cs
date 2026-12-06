@@ -40,14 +40,7 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
             .ThenBy(f => f.Order)
             .ThenBy(f => f.Id)
             .ToListAsync(ct);
-        Guid[] factIds = facts.Select(f => f.Id).ToArray();
-        List<FactParticipant> participants = await db.FactParticipants.AsNoTracking()
-            .Where(p => factIds.Contains(p.FactId))
-            .OrderBy(p => p.Id)
-            .ToListAsync(ct);
-        Guid[] participantIds = participants.Select(p => p.PersonId).Distinct().ToArray();
-        Dictionary<Guid, string?> firstNames = await ReadQueries.FirstNamesAsync(db, participantIds, ct);
-        Dictionary<Guid, string> participantSexes = await ReadQueries.SexesAsync(db, participantIds, ct);
+        IReadOnlyList<FactView> factViews = await ReadQueries.FactViewsAsync(db, facts, ct);
 
         List<Relationship> relationships = await ReadQueries.RelationshipsOf(db, [personId])
             .OrderBy(r => r.Order)
@@ -61,9 +54,9 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
         List<Relationship> siblingTies = await ReadQueries.ChildRelationships(db, parentIds)
             .Where(r => r.ToPersonId != personId)
             .ToListAsync(ct);
-        Guid[] spouseIds = facts
+        Guid[] spouseIds = factViews
             .Where(f => f.Type == Vocabulary.Marriage)
-            .SelectMany(f => participants.Where(p => p.FactId == f.Id && p.PersonId != personId).Select(p => p.PersonId))
+            .SelectMany(f => f.Participants.Where(p => p.PersonId != personId).Select(p => p.PersonId))
             .Distinct()
             .ToArray();
         Guid[] otherIds = relationships.Select(r => r.FromPersonId == personId ? r.ToPersonId : r.FromPersonId)
@@ -74,14 +67,13 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
             .ToArray();
         Dictionary<Guid, string?> otherNames = await ReadQueries.FirstNamesAsync(db, otherIds, ct);
         Dictionary<Guid, string> otherSexes = await ReadQueries.SexesAsync(db, otherIds, ct);
-        Dictionary<Guid, (Fact? Birth, Fact? Death)> lives = await ReadQueries.PreferredLifeFactsAsync(
-            db, participantIds.Concat(otherIds).Distinct().ToArray(), ct);
+        Dictionary<Guid, (Fact? Birth, Fact? Death)> lives = await ReadQueries.PreferredLifeFactsAsync(db, otherIds, ct);
 
         LifeDatesView? LifeOf(Guid id) => lives.TryGetValue(id, out (Fact? Birth, Fact? Death) found) ? ReadQueries.ViewLife(found.Birth, found.Death) : null;
 
         Guid[] relationshipIds = relationships.Select(r => r.Id).ToArray();
         List<CitationLink> citationLinks = await db.CitationLinks.AsNoTracking()
-            .Where(l => (l.FactId != null && factIds.Contains(l.FactId.Value)) || (l.RelationshipId != null && relationshipIds.Contains(l.RelationshipId.Value)))
+            .Where(l => l.RelationshipId != null && relationshipIds.Contains(l.RelationshipId.Value))
             .ToListAsync(ct);
         Dictionary<Guid, (Citation Citation, Source Source)> cited = await ReadQueries.CitationsWithSourcesAsync(
             db, citationLinks.Select(l => l.CitationId).Distinct().ToArray(), ct);
@@ -93,33 +85,8 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
         Dictionary<Guid, string> recordEvents = await ReadQueries.RecordEventsAsync(
             db, citationLinks.Select(l => l.CitationId).Concat(citationNames.Select(n => n.CitationId)).Distinct().ToArray(), ct);
 
-        List<CitationLinkView> CitationsOf(Guid targetId) => citationLinks
-            .Where(l => (l.FactId == targetId || l.RelationshipId == targetId) && cited.ContainsKey(l.CitationId))
-            .OrderBy(l => l.CitationId)
-            .ThenBy(l => l.Position)
-            .ThenBy(l => l.Id)
-            .Select(l =>
-            {
-                (Citation citation, Source source) = cited[l.CitationId];
-                return new CitationLinkView(l.Id, citation.Id, source.Id, new UntrustedCitationLinkText(l.Quote, l.Note, source.Title), ReadQueries.RecordDate(citation, source), ReadQueries.ViewLocator(citation), recordEvents.GetValueOrDefault(citation.Id));
-            })
-            .ToList();
-
-        bool IsUnsourced(Guid targetId) => CitationsOf(targetId).Count == 0;
-
-        Guid[] placeIds = facts.Where(f => f.PlaceId is not null).Select(f => f.PlaceId!.Value).Distinct().ToArray();
-        Dictionary<Guid, Place> places = await db.Places.AsNoTracking()
-            .Where(p => placeIds.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id, ct);
-
-        List<FactView> factViews = facts
-            .Select(f =>
-            {
-                CitedFactView said = ReadQueries.ViewFact(f, participants, firstNames, participantSexes, places);
-                return new FactView(
-                    f.Id, f.Type, Vocabulary.FactKindOf(f.Type), said.Untrusted, said.Participants.Select(p => p with { Life = LifeOf(p.PersonId) }).ToList(), said.Date, said.Place, f.Order, IsUnsourced(f.Id), CitationsOf(f.Id));
-            })
-            .ToList();
+        List<CitationLinkView> CitationsOf(Guid relationshipId) =>
+            ReadQueries.ViewCitationLinks(citationLinks.Where(l => l.RelationshipId == relationshipId), cited, recordEvents);
 
         RelatedPersonView RelatedPerson(Guid id) => new(id, otherSexes.GetValueOrDefault(id), new UntrustedName(otherNames.GetValueOrDefault(id)), LifeOf(id));
 
@@ -128,6 +95,7 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
             {
                 bool isParent = r.FromPersonId == personId;
                 Guid otherId = isParent ? r.ToPersonId : r.FromPersonId;
+                List<CitationLinkView> citations = CitationsOf(r.Id);
                 return new RelationshipView(
                     r.Id,
                     r.RelationshipType,
@@ -138,8 +106,8 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
                         ? siblingParents.Where(s => s.ToPersonId == r.ToPersonId).Select(s => s.FromPersonId).Distinct().Select(RelatedPerson).ToList()
                         : [],
                     r.Order,
-                    IsUnsourced(r.Id),
-                    CitationsOf(r.Id),
+                    citations.Count == 0,
+                    citations,
                     new UntrustedRelationshipText(r.Notes));
             })
             .ToList();

@@ -440,14 +440,26 @@ export interface FactEdit {
   notes: string | null;
 }
 
-/** A place's own page: the place, the places above it from its parent to the root, the places directly under it, and how many facts are there. */
+/** A place directly under another, with how many facts are at it and how many people (in a role other than parent) those facts name. */
+export interface PlaceChildView extends PlaceView {
+  factCount?: number;
+  personCount?: number;
+}
+
+/**
+ * A place's own page: the place, the places above it from its parent to the root, the places directly under it with their counts,
+ * the facts at exactly this place (dated first, undated last) and how many facts, people and citations they come to.
+ */
 export interface PlacePageView {
   id: string;
   version: number;
   untrusted: { name: string };
   ancestors: PlaceView[];
-  children: PlaceView[];
+  children: PlaceChildView[];
   factCount: number;
+  facts?: FactView[];
+  personCount?: number;
+  citationCount?: number;
 }
 
 /** What a place is created with, or replaced by: its name and, when it sits under another place, that place. */

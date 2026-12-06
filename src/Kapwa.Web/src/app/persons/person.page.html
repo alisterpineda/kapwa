@@ -30,7 +30,7 @@
           @if (showRecords()) {
             <app-records-view [person]="person" />
           } @else {
-            <app-life-list [person]="person" (edit)="editFact($event)" (makePreferred)="makeFactPreferred(person, $event)" />
+            <app-life-list [person]="person" (edit)="editFact(person, $event)" (makePreferred)="makeFactPreferred(person, $event)" />
           }
         </div>
         <div class="rail min-w-0">

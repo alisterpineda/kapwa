@@ -590,6 +590,15 @@ describe('PersonPage', () => {
       expect(textOf(card.querySelector('.support-line')!)).toBe('Birth of a child: 2 March 1919, Maribojoc');
     });
 
+    it("titles the edit dialog of a fact the person is on only as a parent as a child's event", async () => {
+      const childBirth = fact('pb', 'birth', 'event', { participants: [participant('p1', 'parent', 'Antonio Alagon')] });
+      const el = await open(person({ facts: [childBirth] }));
+      el.querySelector<HTMLButtonElement>('#fact-pb button.row-action')!.click();
+      await dialogDrawn('app-fact-dialog');
+      expect(textOf(document.body.querySelector('app-fact-dialog [hlmDialogTitle]')!)).toBe('Edit birth of a child');
+      document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
+    });
+
     it('words a state the person is on as a parent as their own', async () => {
       const occupation = fact('po', 'occupation', 'state', {
         value: 'labrador',

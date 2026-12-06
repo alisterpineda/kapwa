@@ -5,7 +5,6 @@ import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports, HlmDialogService } from '@spartan-ng/helm/dialog';
 import { EditService } from '../core/edit.service';
-import { label } from '../core/labels';
 import { CitationLinkView, FactView } from '../core/models';
 import { maritalStatuses } from '../core/vocabulary';
 import { ConfirmContext } from './confirm-dialog';
@@ -25,6 +24,8 @@ export interface FactContext {
   factId: string;
   /** The fact's type, which decides whether the value is a text box or the marital statuses. */
   type: string;
+  /** What the fact is called in the dialog's title, as the page that opens it words it, such as "Baptism of a child". */
+  title: string;
   value: string | null;
   dateAsWritten: string | null;
   /** The date as the server words it, which is what the date box takes. */
@@ -39,11 +40,12 @@ export interface FactContext {
   citations?: CitationLinkView[];
 }
 
-/** What the dialog starts from for a fact the page holds. */
-export function factContext(fact: FactView): FactContext {
+/** What the dialog starts from for a fact the page holds, called by the title given. */
+export function factContext(fact: FactView, title: string): FactContext {
   return {
     factId: fact.id,
     type: fact.type,
+    title,
     value: fact.untrusted.value,
     dateAsWritten: fact.untrusted.dateAsWritten,
     date: fact.date?.normalized ?? null,
@@ -65,7 +67,7 @@ export function factContext(fact: FactView): FactContext {
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
-      <h2 hlmDialogTitle>Edit {{ label(context.type).toLowerCase() }}</h2>
+      <h2 hlmDialogTitle>Edit {{ context.title.toLowerCase() }}</h2>
     </hlm-dialog-header>
     <form class="grid gap-6" novalidate [formGroup]="form" (submit)="save($event)">
       <app-fact-fields [form]="form" [type]="context.type" />
@@ -92,7 +94,6 @@ export class FactDialog {
   private readonly dialogs = inject(HlmDialogService);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<FactContext & SavesWhileOpen>();
-  protected readonly label = label;
   private readonly fields = viewChild.required(FactFields);
 
   protected readonly form = factFieldsForm();

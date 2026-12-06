@@ -26,7 +26,7 @@ import { PersonHeader } from './person-header';
 import { FamilyRail } from './family-rail';
 import { LifeList } from './life-list';
 import { RecordsView } from './records-view';
-import { isOwnFact, writtenAs } from './person-lines';
+import { factTitle, isOwnFact, writtenAs } from './person-lines';
 import { PersonNameDialog } from './person-name-dialog';
 import { RelativeDialog } from './relative-dialog';
 
@@ -117,8 +117,8 @@ export class PersonPage {
     this.open(RelativeDialog, { personId: person.id, relation });
   }
 
-  protected editFact(fact: Fact): void {
-    this.open(FactDialog, factContext(fact));
+  protected editFact(person: PersonView, fact: Fact): void {
+    this.open(FactDialog, factContext(fact, factTitle(person, fact)));
   }
 
   protected editRelationship(rel: PersonView['relationships'][number]): void {

@@ -1,0 +1,48 @@
+.pedigree {
+  --gap: 1.5rem;
+  --line: color-mix(in oklab, var(--muted-foreground) 50%, transparent);
+  column-gap: var(--gap);
+  row-gap: 0;
+}
+
+.pedigree-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding-block: 0.25rem;
+}
+
+.pedigree-cell.filled:not(.root)::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: calc(var(--gap) / -2);
+  width: calc(var(--gap) / 2);
+  border-top: 1px solid var(--line);
+}
+
+.pedigree-cell.filled.father::after,
+.pedigree-cell.filled.mother::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--gap) / -2);
+  border-left: 1px solid var(--line);
+}
+
+.pedigree-cell.filled.father::after {
+  top: 50%;
+  bottom: 0;
+}
+
+.pedigree-cell.filled.mother::after {
+  top: 0;
+  bottom: 50%;
+}
+
+.to-parents {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  width: calc(var(--gap) / 2);
+  border-top: 1px solid var(--line);
+}

@@ -17,6 +17,22 @@ internal static class ReadQueries
         return names.GroupBy(n => n.PersonId).ToDictionary(g => g.Key, g => (string?)g.First().NameAsWritten);
     }
 
+    // The facts these people take part in, in any role, as a person's read lists them.
+    public static IQueryable<Fact> FactsOf(KapwaDbContext db, Guid[] personIds) =>
+        db.Facts.AsNoTracking()
+            .Where(f => db.FactParticipants.Any(p => p.FactId == f.Id && personIds.Contains(p.PersonId)));
+
+    // The relationships these people are on either side of, whatever their status, as a person's read lists them.
+    public static IQueryable<Relationship> RelationshipsOf(KapwaDbContext db, Guid[] personIds) =>
+        db.Relationships.AsNoTracking()
+            .Where(r => personIds.Contains(r.FromPersonId) || personIds.Contains(r.ToPersonId));
+
+    // The citation links a read shows: those whose citation and the citation's source are there, the same ones
+    // CitationsWithSourcesAsync finds a citation for.
+    public static IQueryable<CitationLink> ShownCitationLinks(KapwaDbContext db) =>
+        db.CitationLinks.AsNoTracking()
+            .Where(l => db.Citations.Any(c => c.Id == l.CitationId && db.Sources.Any(s => s.Id == c.SourceId)));
+
     // A source's live holdings with the name of the repository each is at, oldest first.
     public static async Task<IReadOnlyList<HoldingView>> HoldingsOfAsync(KapwaDbContext db, Guid sourceId, CancellationToken ct)
     {

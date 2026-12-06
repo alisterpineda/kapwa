@@ -35,8 +35,7 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
                 nameParts.Where(p => p.PersonNameId == n.Id).Select(p => new NamePartView(p.Type, new UntrustedPartText(p.Value))).ToList()))
             .ToList();
 
-        List<Fact> facts = await db.Facts.AsNoTracking()
-            .Where(f => db.FactParticipants.Any(p => p.FactId == f.Id && p.PersonId == personId))
+        List<Fact> facts = await ReadQueries.FactsOf(db, [personId])
             .OrderBy(f => f.Type)
             .ThenBy(f => f.Order)
             .ThenBy(f => f.Id)
@@ -50,8 +49,7 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
         Dictionary<Guid, string?> firstNames = await ReadQueries.FirstNamesAsync(db, participantIds, ct);
         Dictionary<Guid, string> participantSexes = await ReadQueries.SexesAsync(db, participantIds, ct);
 
-        List<Relationship> relationships = await db.Relationships.AsNoTracking()
-            .Where(r => r.FromPersonId == personId || r.ToPersonId == personId)
+        List<Relationship> relationships = await ReadQueries.RelationshipsOf(db, [personId])
             .OrderBy(r => r.Order)
             .ThenBy(r => r.Id)
             .ToListAsync(ct);

@@ -288,6 +288,10 @@ export interface PedigreeSlotView {
   sex: string;
   moreParents: number;
   untrusted: UntrustedName;
+  life?: LifeDatesView | null;
+  birthPlace?: { name: string } | null;
+  conclusions?: number;
+  cited?: number;
 }
 
 export interface PedigreeView {

@@ -12,6 +12,8 @@ using Kapwa.Core.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
+using ModelContextProtocol.Client;
+
 using Xunit;
 
 namespace Kapwa.Tests;
@@ -243,6 +245,51 @@ public class PedigreeTests(PostgresFixture postgres)
 
         using HttpClient anonymous = WebTestClient.Anonymous(factory);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"/api/persons/{personId}/pedigree", ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Each_ancestor_comes_with_life_dates_birthplace_and_how_much_is_cited()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        LoadedCitation baptism = await TestCitations.LoadBaptismAsync(client, ct);
+        await TestCitations.LoadMarriageAsync(client, ct);
+        Guid child = baptism.Persons["child"];
+        Guid bare;
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, owner.UserName!, ct);
+            bare = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "Bare", "male", ct);
+        }
+
+        await McpTestClient.CallOkAsync(
+            client,
+            "create_conclusion",
+            $$$"""{"kind": "fact", "fact": {"type": "birth", "participants": [{"personId": "{{{bare}}}", "role": "child"}]}}""",
+            ct);
+
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+        JsonElement[] slots = (await WebTestClient.GetOkAsync(web, $"/api/persons/{child}/pedigree", ct)).GetProperty("slots").EnumerateArray().ToArray();
+
+        JsonElement groom = slots.Single(s => s.GetProperty("number").GetInt32() == 2);
+        Assert.Equal("abt 1891", groom.GetProperty("life").GetProperty("birth").GetProperty("normalized").GetString());
+        Assert.Equal("Maribojoc", groom.GetProperty("birthPlace").GetProperty("name").GetString());
+        int groomConclusions = groom.GetProperty("conclusions").GetInt32();
+        Assert.True(groomConclusions > 0);
+        Assert.Equal(groomConclusions, groom.GetProperty("cited").GetInt32());
+
+        JsonElement grandfather = slots.Single(s => s.GetProperty("number").GetInt32() == 4);
+        Assert.False(grandfather.TryGetProperty("life", out JsonElement life) && life.ValueKind != JsonValueKind.Null);
+        Assert.False(grandfather.TryGetProperty("birthPlace", out JsonElement place) && place.ValueKind != JsonValueKind.Null);
+        Assert.True(grandfather.GetProperty("conclusions").GetInt32() > 0);
+        Assert.Equal(grandfather.GetProperty("conclusions").GetInt32(), grandfather.GetProperty("cited").GetInt32());
+
+        JsonElement alone = (await WebTestClient.GetOkAsync(web, $"/api/persons/{bare}/pedigree", ct)).GetProperty("slots").EnumerateArray().Single();
+        Assert.Equal(1, alone.GetProperty("conclusions").GetInt32());
+        Assert.Equal(0, alone.GetProperty("cited").GetInt32());
     }
 
     private static async Task LinkAsync(

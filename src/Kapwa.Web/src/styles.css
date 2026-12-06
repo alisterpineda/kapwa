@@ -83,7 +83,12 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
+  }
+  /* One outline in the text colour marks the control the keyboard is on, in every theme. */
+  :focus-visible {
+    outline: 2px solid var(--foreground);
+    outline-offset: 2px;
   }
   body {
     @apply bg-background text-foreground;

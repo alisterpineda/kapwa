@@ -1,5 +1,11 @@
 <div hlmSidebarWrapper>
   @if (session.user(); as user) {
+    <a
+      class="bg-background sr-only rounded-md px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50"
+      href="#content"
+      (click)="skipToContent($event)"
+      >Skip to content</a
+    >
     <hlm-sidebar collapsible="icon">
       <div hlmSidebarHeader>
         <ul hlmSidebarMenu>
@@ -97,7 +103,7 @@
         <h1 class="text-lg font-semibold"><a routerLink="/">Kapwa</a></h1>
       }
     </header>
-    <div class="page-content mx-auto w-full max-w-5xl flex-1 p-4 md:p-6">
+    <div id="content" tabindex="-1" class="page-content mx-auto w-full max-w-5xl flex-1 scroll-mt-14 p-4 focus-visible:outline-none md:p-6">
       <!-- Above the page, where it shows whether the sidebar is open, collapsed to its icons or closed. -->
       @if (signOutFailed()) {
         <p class="text-destructive mb-4 text-sm" role="alert">Could not sign out. Try again.</p>

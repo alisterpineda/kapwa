@@ -331,6 +331,43 @@ describe('App', () => {
     expect(root.querySelector('header input[type="search"]')).toBeTruthy();
   });
 
+  it('starts the tab order with a link that skips to the page content', async () => {
+    const fixture = TestBed.createComponent(App);
+    const root = await openTree('/', fixture);
+    document.body.appendChild(root);
+    const router = TestBed.inject(Router);
+    const url = router.url;
+
+    const first = root.querySelector('a[href],button,input,select,textarea,[tabindex]:not([tabindex="-1"])');
+    expect(first?.tagName).toBe('A');
+    expect(first?.textContent?.trim()).toBe('Skip to content');
+    expect(first?.getAttribute('href')).toMatch(/#content$/);
+
+    const content = root.querySelector<HTMLElement>('#content');
+    expect(content).toBeTruthy();
+    expect(content!.getAttribute('tabindex')).toBe('-1');
+    // The content is where the keyboard lands, not a control, so it draws no focus outline around the whole page.
+    expect(content!.classList.contains('focus-visible:outline-none')).toBe(true);
+    // The routed page is drawn beside the outlet, so the outlet inside the content holds the page.
+    expect(content!.querySelector('router-outlet')).toBeTruthy();
+
+    (first as HTMLAnchorElement).click();
+    await fixture.whenStable();
+    expect(router.url).toBe(url);
+    expect(document.activeElement).toBe(content);
+    root.remove();
+  });
+
+  it('offers no skip link to someone signed out', async () => {
+    const fixture = TestBed.createComponent(App);
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/signed-out');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(Array.from(root.querySelectorAll('a')).some((a) => a.textContent?.trim() === 'Skip to content')).toBe(false);
+  });
+
   it('keeps the page in a centred column', async () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();

@@ -127,6 +127,15 @@ export class App {
     });
   }
 
+  /**
+   * Moves the keyboard to the page's content, past the sidebar and the header. Under the app's base href a bare
+   * `#content` would load `/#content`, so the link's own navigation is stopped.
+   */
+  protected skipToContent(event: Event): void {
+    event.preventDefault();
+    document.getElementById('content')?.focus();
+  }
+
   /** Opens the dialog that chooses the app's theme. */
   protected openTheme(): void {
     this.dialogs.open(ThemeDialog, { contentClass: `sm:max-w-sm ${dialogFits}` });

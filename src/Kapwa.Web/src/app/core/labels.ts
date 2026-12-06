@@ -69,18 +69,6 @@ export function livingLabel(status: string | null | undefined): string {
   }
 }
 
-// What a life line says in place of a death date, by living status.
-export function livingInPlaceOfDeath(status: string | null | undefined): string {
-  switch (status) {
-    case 'living':
-      return 'living';
-    case 'deceased':
-      return 'death not recorded';
-    default:
-      return 'living status unknown';
-  }
-}
-
 // The word for the other person on a line, where role is the role that person has.
 export function kinWord(role: 'parent' | 'child' | 'spouse' | 'sibling', sex: string | null | undefined): string {
   const gendered = sex === 'male' || sex === 'female';

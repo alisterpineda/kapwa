@@ -9,14 +9,16 @@ import { CitationChip } from './citation-chip';
 const listedCitations = 5;
 
 /**
- * What the page says first about a person: when they lived, who they were, their sex, living status and external
+ * What the page says first about a person: when they lived, if any life date is known, who they were, their sex, living status and external
  * IDs, and the citations their conclusions rest on.
  */
 @Component({
   selector: 'app-person-header',
   imports: [CitationChip, HlmButton],
   template: `
-    <p class="life-line text-lg">{{ life() }}</p>
+    @if (life(); as text) {
+      <p class="life-line text-lg">{{ text }}</p>
+    }
     @if (identity(); as text) {
       <p class="identity">{{ text }}</p>
     }
@@ -69,7 +71,11 @@ export class PersonHeader {
   protected readonly familySearchUrl = familySearchUrl;
 
   protected readonly life = computed(() => lifeLine(this.person()));
-  protected readonly identity = computed(() => identityParts(this.person()).join(' · '));
+  /** Who the person was, its first letter in upper case: it may open the header when no life dates are known. */
+  protected readonly identity = computed(() => {
+    const text = identityParts(this.person()).join(' · ');
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  });
   protected readonly backing = computed(() => conclusionsCiting(this.person()));
   protected readonly citations = computed(() => citationsOf(this.person()));
 

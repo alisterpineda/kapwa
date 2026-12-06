@@ -1,6 +1,6 @@
 import { formatDate, hasDay, sameText } from '../core/dates';
 import { CitationLinkView, CitationLocatorView, DateView, FactView, FamilyEventView, LifeDatesView, NamedInCitationView, PersonView, RelatedPersonView, RelationshipView } from '../core/models';
-import { kinWord, label, livingInPlaceOfDeath, unnamedPersonName } from '../core/labels';
+import { kinWord, label, unnamedPersonName } from '../core/labels';
 
 /**
  * Whether a fact is the person's own: true unless the person is on it as a parent, so a parent named on a child's
@@ -114,12 +114,25 @@ export function factPlace(fact: FactView): string | null {
   return fact.place?.untrusted.name ?? fact.untrusted.placeAsWritten;
 }
 
-/** "<birth> – <death>": the preferred birth's and death's dates, with the living status in place of a missing death. */
-export function lifeLine(person: PersonView): string {
+/**
+ * The preferred birth's and death's dates: "<birth> – <death>" with both, "Born <birth>" or "Died <death>" with one,
+ * null with neither. A date known only as written counts as missing.
+ */
+export function lifeLine(person: PersonView): string | null {
   const born = normalizedDateText(preferredFact(person, 'birth'));
-  const birth = born ? born.charAt(0).toUpperCase() + born.slice(1) : 'Birth not recorded';
-  const death = normalizedDateText(preferredFact(person, 'death')) ?? livingInPlaceOfDeath(person.livingStatus);
-  return `${birth} – ${death}`;
+  const died = normalizedDateText(preferredFact(person, 'death'));
+  if (born && died) {
+    return capitalized(`${born} – ${died}`);
+  }
+  if (born) {
+    return `Born ${born}`;
+  }
+  return died ? `Died ${died}` : null;
+}
+
+/** The text with its first letter in upper case. */
+function capitalized(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** A related person's name as written, or the word for an unnamed person. */

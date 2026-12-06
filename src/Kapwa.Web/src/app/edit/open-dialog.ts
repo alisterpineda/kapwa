@@ -19,13 +19,41 @@ export function openEditDialog<T = boolean>(
   context: object,
   saved: (result: T) => void,
 ): void {
-  dialogs
-    .open<T>(component, { contentClass: `sm:max-w-lg ${dialogFits}`, context })
-    .closed$.subscribe((done) => {
-      if (done) {
-        saved(done);
-      }
-    });
+  openEdit<T>(dialogs, component, context).closed$.subscribe((done) => {
+    if (done) {
+      saved(done);
+    }
+  });
+}
+
+/** Opens an edit dialog at the size every edit dialog has. */
+function openEdit<T>(dialogs: HlmDialogService, component: ComponentType<unknown>, context: object): BrnDialogRef<T> {
+  return dialogs.open<T>(component, { contentClass: `sm:max-w-lg ${dialogFits}`, context });
+}
+
+/** What an edit dialog opened by `openReloadingDialog` finds in its context, besides its own. */
+export interface SavesWhileOpen {
+  /** Says the dialog has saved a change and stays open, as it does when one of its citation links is changed. */
+  savedWhileOpen?: () => void;
+}
+
+/**
+ * Opens an edit dialog on a page that loads again after a write, and calls `reload` once the dialog has closed having
+ * saved anything: by its own save or removal, or, however it then closes, by a change it saved while it stayed open.
+ */
+export function openReloadingDialog(
+  dialogs: HlmDialogService,
+  component: ComponentType<unknown>,
+  context: object,
+  reload: () => void,
+): void {
+  let savedWhileOpen = false;
+  const withSaves: SavesWhileOpen = { ...context, savedWhileOpen: () => (savedWhileOpen = true) };
+  openEdit<unknown>(dialogs, component, withSaves).closed$.subscribe((done) => {
+    if (done || savedWhileOpen) {
+      reload();
+    }
+  });
 }
 
 /**

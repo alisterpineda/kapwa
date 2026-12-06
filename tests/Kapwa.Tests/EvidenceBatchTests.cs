@@ -1,9 +1,9 @@
+using System.Text.Json;
+
 using Kapwa.Core;
 using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
-
-using System.Text.Json;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;

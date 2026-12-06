@@ -1,5 +1,6 @@
+import { Dialog } from '@angular/cdk/dialog';
 import { Component, computed, inject, signal } from '@angular/core';
-import { NavigationEnd, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, NavigationStart, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideHash, lucideLandmark, lucideLogOut, lucideMapPin, lucideSunMoon, lucideTreeDeciduous, lucideUsers } from '@ng-icons/lucide';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
@@ -52,6 +53,8 @@ export class App {
   private readonly router = inject(Router);
   private readonly pageNames = inject(PageNames);
   private readonly dialogs = inject(HlmDialogService);
+  /** Every open dialog, whichever service opened it. */
+  private readonly openDialogs = inject(Dialog);
 
   /**
    * The route of the page that is open: its parameters, the first segment of its path, which names the sidebar item it is
@@ -100,6 +103,11 @@ export class App {
   constructor() {
     this.readPage();
     this.router.events.subscribe((event) => {
+      // A dialog belongs to the page it was opened on, so a link followed from inside one does not leave it open. A
+      // navigation that changes only the query or the fragment stays on the page, as the page's own do, and keeps it.
+      if (event instanceof NavigationStart && pathOf(event.url) !== pathOf(this.router.url)) {
+        this.openDialogs.closeAll();
+      }
       if (event instanceof NavigationEnd) {
         this.readPage();
         this.signOutFailed.set(false);
@@ -133,4 +141,9 @@ export class App {
       this.signOutFailed.set(true);
     }
   }
+}
+
+/** A URL without its query and fragment. */
+function pathOf(url: string): string {
+  return url.split(/[?#]/)[0];
 }

@@ -559,11 +559,28 @@ describe('PersonPage', () => {
       expect(findButton(el, 'Family events (2)')!.getAttribute('aria-pressed')).toBe('false');
     });
 
-    it('shows a family event once when the person is named on its fact', async () => {
+    it('shows a fact the person is on only as a parent as the family event alone, not as a row of their own', async () => {
       const shown = withFamilyEvents();
       const childBirth = fact('fb', 'birth', 'event', {
         date: dated('1917-10-09', '1917-10-09'),
         participants: [participant('p1', 'parent', 'Antonio Alagon')],
+      });
+      const el = await open({ ...shown, facts: [...shown.facts, childBirth] });
+      const ids = () => Array.from(el.querySelectorAll('section.life article.life-row')).map((r) => r.id);
+      expect(ids()).toEqual(['fact-b1', 'family-fb', 'fact-s1', 'family-fd']);
+      expect(el.querySelector('#family-fb button.row-action')).toBeNull();
+
+      findButton(el, 'Family events (2)')!.click();
+      TestBed.tick();
+      expect(ids()).toEqual(['fact-b1', 'fact-s1']);
+    });
+
+    it("keeps a fact as the person's own row when they are on it in a role other than parent", async () => {
+      const shown = withFamilyEvents();
+      // Its type is one the person has no other fact of, so it is not nested under one of theirs.
+      const childBirth = fact('fb', 'baptism', 'event', {
+        date: dated('1917-10-09', '1917-10-09'),
+        participants: [participant('p1', 'child', 'Antonio Alagon')],
       });
       const el = await open({ ...shown, facts: [...shown.facts, childBirth] });
       const ids = Array.from(el.querySelectorAll('section.life article.life-row')).map((r) => r.id);
@@ -1495,10 +1512,17 @@ describe('PersonPage', () => {
       expect(http.expectOne('/api/facts/f1').request.body.value).toBe('widowed');
     });
 
-    it('removes one citation link from a fact that has two', async () => {
+    const closed = (): Promise<void> =>
+      vi.waitFor(() => {
+        TestBed.tick();
+        expect(document.body.querySelector('app-fact-dialog, app-relationship-dialog')).toBeNull();
+      });
+
+    it('removes one citation link from a fact that has two and keeps the dialog open until it is closed', async () => {
       const el = await open(person());
       rowAction(el.querySelector('#fact-f1')!).click();
       await settle(el);
+      type('#fact-date', '17 Nov 1914');
       menuItem(document.body.querySelector('app-fact-dialog [data-link="l2"]')!, 'Remove citation link')!.click();
       await dialogDrawn('app-confirm-dialog');
       await settle(el);
@@ -1510,7 +1534,17 @@ describe('PersonPage', () => {
       const del = await pendingRequest(http, '/api/citation-links/l2');
       expect(del.request.method).toBe('DELETE');
       del.flush(null, noContent);
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(document.body.querySelector('app-fact-dialog [data-link="l2"]')).toBeNull();
+      });
+      expect(document.body.querySelector('app-fact-dialog [data-link="l1"]')).not.toBeNull();
+      expect(document.body.querySelector<HTMLInputElement>('#fact-date')!.value).toBe('17 Nov 1914');
+      http.expectNone(url);
+
+      buttonIn(document.body.querySelector('app-fact-dialog')!, 'Cancel').click();
       (await pendingRequest(http, url)).flush(person());
+      await closed();
     });
 
     it('edits the quoted words of a citation link and sends a blank note as null', async () => {
@@ -1527,11 +1561,47 @@ describe('PersonPage', () => {
       expect(put.request.body).toEqual({ quote: 'bautizado ayer', note: null });
     });
 
-    const closed = (): Promise<void> =>
-      vi.waitFor(() => {
+    it("shows a citation link's new words in the fact's dialog, keeps what is typed in it, and loads the page again once it is closed", async () => {
+      const el = await open(person());
+      rowAction(el.querySelector('#fact-f1')!).click();
+      await settle(el);
+      type('#fact-date', '17 Nov 1914');
+      menuItem(document.body.querySelector('app-fact-dialog [data-link="l1"]')!, 'Edit quote')!.click();
+      await dialogDrawn('app-citation-link-dialog');
+      type('#citation-link-quote', 'bautizado hoy');
+      saveIn('app-citation-link-dialog').click();
+      http.expectOne('/api/citation-links/l1').flush(null, noContent);
+      await vi.waitFor(() => {
         TestBed.tick();
-        expect(document.body.querySelector('app-fact-dialog, app-relationship-dialog')).toBeNull();
+        expect(document.body.querySelector('app-citation-link-dialog')).toBeNull();
+        expect(document.body.querySelector('app-fact-dialog [data-link="l1"]')!.textContent).toContain('"bautizado hoy"');
       });
+      expect(document.body.querySelector<HTMLInputElement>('#fact-date')!.value).toBe('17 Nov 1914');
+      http.expectNone(url);
+
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      (await pendingRequest(http, url)).flush(person());
+      await closed();
+    });
+
+    it('saves the fact after a citation link was changed in its dialog and loads the page once', async () => {
+      const el = await open(person());
+      rowAction(el.querySelector('#fact-f1')!).click();
+      await settle(el);
+      menuItem(document.body.querySelector('app-fact-dialog [data-link="l2"]')!, 'Remove citation link')!.click();
+      await dialogDrawn('app-confirm-dialog');
+      buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Remove').click();
+      (await pendingRequest(http, '/api/citation-links/l2')).flush(null, noContent);
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(document.body.querySelector('app-confirm-dialog')).toBeNull();
+      });
+      saveIn('app-fact-dialog').click();
+      http.expectOne('/api/facts/f1').flush(null, noContent);
+      (await pendingRequest(http, url)).flush(person());
+      await closed();
+      http.expectNone(url);
+    });
 
     it('edits a relationship and removes one after a confirmation', async () => {
       const el = await open(person());
@@ -1568,11 +1638,11 @@ describe('PersonPage', () => {
       const unlink = await pendingRequest(http, '/api/citation-links/l2');
       expect(unlink.request.method).toBe('DELETE');
       unlink.flush(null, noContent);
-      (await pendingRequest(http, url)).flush(person());
-      await closed();
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(Array.from(factDialog().querySelectorAll('[data-link]')).map((l) => l.getAttribute('data-link'))).toEqual(['l1']);
+      });
 
-      rowAction(el.querySelector('#fact-f1')!).click();
-      await settle(el);
       buttonIn(factDialog(), 'Remove fact').click();
       await dialogDrawn('app-confirm-dialog');
       const prompt = document.body.querySelector('app-confirm-dialog')!.textContent ?? '';
@@ -1604,11 +1674,12 @@ describe('PersonPage', () => {
       const unlink = await pendingRequest(http, '/api/citation-links/l4');
       expect(unlink.request.method).toBe('DELETE');
       unlink.flush(null, noContent);
-      (await pendingRequest(http, url)).flush(person());
-      await closed();
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(Array.from(relationshipDialog().querySelectorAll('[data-link]')).map((l) => l.getAttribute('data-link'))).toEqual(['l3']);
+      });
+      http.expectNone(url);
 
-      rowAction(el.querySelector('#relationship-r1')!).click();
-      await settle(el);
       buttonIn(relationshipDialog(), 'Remove relationship').click();
       await dialogDrawn('app-confirm-dialog');
       buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Remove').click();

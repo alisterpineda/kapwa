@@ -13,7 +13,7 @@ import { CitationLinkView, RelationshipView } from '../core/models';
 import { parentChildStatuses, parentChildTypes } from '../core/vocabulary';
 import { ConfirmContext } from './confirm-dialog';
 import { DialogCitations } from './dialog-citations';
-import { confirmRemovalIn } from './open-dialog';
+import { SavesWhileOpen, confirmRemovalIn } from './open-dialog';
 import { SaveState, textOrNull } from './save-state';
 
 /** What the user confirms before a relationship is removed. */
@@ -48,7 +48,8 @@ export function relationshipContext(relationship: RelationshipView): Relationshi
 
 /**
  * Edits a relationship's type, status and notes and, when the context gives its citations, its citation links, and
- * removes it. Closes with `true` once the server has saved a change.
+ * removes it. Closes with `true` once the server has saved the relationship or removed it. A citation link changed in
+ * it is saved while it stays open, keeping what is typed in its form, and said through `savedWhileOpen`.
  */
 @Component({
   selector: 'app-relationship-dialog',
@@ -80,7 +81,7 @@ export function relationshipContext(relationship: RelationshipView): Relationshi
         <textarea hlmInput id="relationship-notes" rows="3" formControlName="notes"></textarea>
       </div>
       @if (context.citations; as citations) {
-        <app-dialog-citations [citations]="citations" (changed)="ref.close(true)" />
+        <app-dialog-citations [citations]="citations" (changed)="context.savedWhileOpen?.()" />
       }
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
@@ -101,7 +102,7 @@ export class RelationshipDialog {
   private readonly edits = inject(EditService);
   private readonly dialogs = inject(HlmDialogService);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
-  protected readonly context = injectBrnDialogContext<RelationshipContext>();
+  protected readonly context = injectBrnDialogContext<RelationshipContext & SavesWhileOpen>();
 
   protected readonly label = label;
   protected readonly types = parentChildTypes;

@@ -11,7 +11,7 @@ import { maritalStatuses } from '../core/vocabulary';
 import { ConfirmContext } from './confirm-dialog';
 import { DialogCitations } from './dialog-citations';
 import { FactFields, factFieldsForm } from './fact-fields';
-import { confirmRemovalIn } from './open-dialog';
+import { SavesWhileOpen, confirmRemovalIn } from './open-dialog';
 import { SaveState, textOrNull } from './save-state';
 
 /** What the user confirms before a fact is removed. */
@@ -56,7 +56,8 @@ export function factContext(fact: FactView): FactContext {
 
 /**
  * Edits a fact's value, date and place and, when the context gives its citations, its citation links, and removes it.
- * Closes with `true` once the server has saved a change.
+ * Closes with `true` once the server has saved the fact or removed it. A citation link changed in it is saved while
+ * it stays open, keeping what is typed in its form, and said through `savedWhileOpen`.
  */
 @Component({
   selector: 'app-fact-dialog',
@@ -69,7 +70,7 @@ export function factContext(fact: FactView): FactContext {
     <form class="grid gap-6" novalidate [formGroup]="form" (submit)="save($event)">
       <app-fact-fields [form]="form" [type]="context.type" />
       @if (context.citations; as citations) {
-        <app-dialog-citations [citations]="citations" (changed)="ref.close(true)" />
+        <app-dialog-citations [citations]="citations" (changed)="context.savedWhileOpen?.()" />
       }
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
@@ -90,7 +91,7 @@ export class FactDialog {
   private readonly edits = inject(EditService);
   private readonly dialogs = inject(HlmDialogService);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
-  protected readonly context = injectBrnDialogContext<FactContext>();
+  protected readonly context = injectBrnDialogContext<FactContext & SavesWhileOpen>();
   protected readonly label = label;
   private readonly fields = viewChild.required(FactFields);
 

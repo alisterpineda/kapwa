@@ -6,12 +6,15 @@ import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { RowMenu } from '../edit/row-menu';
 import { EditService } from '../core/edit.service';
 import { CitationLinkView } from '../core/models';
-import { CitationLinkDialog } from '../edit/citation-link-dialog';
+import { CitationLinkDialog, CitationLinkText } from '../edit/citation-link-dialog';
 import { confirmThen, openEditDialog } from '../edit/open-dialog';
+
+/** A change the server has saved to a citation link: its new words, or its removal. */
+export type CitationLinkChange = { linkId: string } & ({ removed: true } | ({ removed: false } & CitationLinkText));
 
 /**
  * The citation links of a fact or relationship, each linking to its place on the citation page. When `editable`, each
- * link can be edited or removed, and `changed` fires once the server has saved the change.
+ * link can be edited or removed, and `changed` fires with the change once the server has saved it.
  */
 @Component({
   selector: 'app-citation-list',
@@ -56,17 +59,17 @@ export class CitationList {
 
   readonly citations = input.required<CitationLinkView[]>();
   readonly editable = input(false);
-  readonly changed = output<void>();
+  readonly changed = output<CitationLinkChange>();
 
   /** What went wrong with the last remove, which has no dialog to say it in. */
   protected readonly message = signal<string | null>(null);
 
   protected edit(link: CitationLinkView): void {
-    openEditDialog(
+    openEditDialog<CitationLinkText>(
       this.dialogs,
       CitationLinkDialog,
       { linkId: link.citationLinkId, quote: link.untrusted.quote, note: link.untrusted.note },
-      () => this.changed.emit(),
+      (text) => this.changed.emit({ linkId: link.citationLinkId, removed: false, ...text }),
     );
   }
 
@@ -80,7 +83,7 @@ export class CitationList {
         confirmLabel: 'Remove',
       },
       () => this.edits.deleteCitationLink(link.citationLinkId),
-      () => this.changed.emit(),
+      () => this.changed.emit({ linkId: link.citationLinkId, removed: true }),
       (message) => this.message.set(message),
     );
   }

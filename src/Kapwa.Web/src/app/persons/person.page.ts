@@ -18,7 +18,7 @@ import { loadByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady 
 import { LoadFailed } from '../core/load-failed';
 import { RecordRef } from '../core/record-ref';
 import { ConfirmContext } from '../edit/confirm-dialog';
-import { confirmThen, openEditDialog } from '../edit/open-dialog';
+import { confirmThen, openReloadingDialog } from '../edit/open-dialog';
 import { FactDialog, factContext } from '../edit/fact-dialog';
 import { RelationshipDialog, relationshipContext } from '../edit/relationship-dialog';
 import { PersonDetailsDialog } from './person-details-dialog';
@@ -138,7 +138,7 @@ export class PersonPage {
   }
 
   private open(component: ComponentType<unknown>, context: object): void {
-    openEditDialog(this.dialogs, component, context, () => this.saved.next());
+    openReloadingDialog(this.dialogs, component, context, () => this.saved.next());
   }
 
   private confirm(context: ConfirmContext, action: () => Observable<unknown>, done: () => void): void {

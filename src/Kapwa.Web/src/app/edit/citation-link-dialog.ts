@@ -9,13 +9,17 @@ import { HlmLabel } from '@spartan-ng/helm/label';
 import { EditService } from '../core/edit.service';
 import { SaveState, textOrNull } from './save-state';
 
-export interface CitationLinkContext {
-  linkId: string;
+/** The words a citation link quotes and its note. */
+export interface CitationLinkText {
   quote: string | null;
   note: string | null;
 }
 
-/** Edits the words a citation link quotes and its note. Closes with `true` once the server has saved them. */
+export interface CitationLinkContext extends CitationLinkText {
+  linkId: string;
+}
+
+/** Edits the words a citation link quotes and its note. Closes with what it saved once the server has saved it. */
 @Component({
   selector: 'app-citation-link-dialog',
   imports: [ReactiveFormsModule, HlmAlert, HlmButton, HlmInput, HlmLabel, HlmDialogImports],
@@ -45,7 +49,7 @@ export interface CitationLinkContext {
 })
 export class CitationLinkDialog {
   private readonly edits = inject(EditService);
-  protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
+  protected readonly ref = inject<BrnDialogRef<CitationLinkText>>(BrnDialogRef);
   private readonly context = injectBrnDialogContext<CitationLinkContext>();
 
   protected readonly form = new FormGroup({
@@ -59,10 +63,8 @@ export class CitationLinkDialog {
 
   protected save(event: Event): void {
     event.preventDefault();
-    const { quote, note } = this.form.getRawValue();
-    this.write.run(
-      this.edits.updateCitationLink(this.context.linkId, { quote: textOrNull(quote), note: textOrNull(note) }),
-      () => this.ref.close(true),
-    );
+    const form = this.form.getRawValue();
+    const text: CitationLinkText = { quote: textOrNull(form.quote), note: textOrNull(form.note) };
+    this.write.run(this.edits.updateCitationLink(this.context.linkId, text), () => this.ref.close(text));
   }
 }

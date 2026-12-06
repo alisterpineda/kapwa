@@ -220,6 +220,33 @@ describe('App', () => {
     expect(root.querySelector('main [role="alert"]')).toBeNull();
   });
 
+  it('closes an open dialog when another page is opened', async () => {
+    const fixture = TestBed.createComponent(App);
+    const root = await openTree('/', fixture);
+    (await menuItem(root, fixture, 'Theme'))!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(document.body.querySelector('app-theme-dialog')).toBeTruthy();
+
+    await signedIn(TestBed.inject(Router).navigateByUrl('/persons/p1'), fixture);
+    expect(document.body.querySelector('app-theme-dialog')).toBeNull();
+    expect(document.body.querySelector('.cdk-overlay-backdrop')).toBeNull();
+  });
+
+  it('keeps an open dialog when a navigation changes only the query or the fragment', async () => {
+    const fixture = TestBed.createComponent(App);
+    const root = await openTree('/', fixture);
+    (await menuItem(root, fixture, 'Theme'))!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    await TestBed.inject(Router).navigateByUrl('/?view=records#top');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/?view=records#top');
+    expect(document.body.querySelector('app-theme-dialog')).toBeTruthy();
+  });
+
   it('says in the trail when the page could not be loaded', async () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/persons/p1', fixture);

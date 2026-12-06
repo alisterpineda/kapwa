@@ -460,20 +460,25 @@ export function familyEventKin(event: FamilyEventView): string {
   return kinWord(event.relation, event.person.sex);
 }
 
-/** The person's close family events, leaving out any whose fact is already one of the person's own rows. */
+/**
+ * The person's close family events, leaving out any whose fact is the person's own, which Life shows as their own row.
+ * A fact the person is on only as a parent, such as a child's birth, shows as its family event alone.
+ */
 export function familyEventsOf(person: PersonView): FamilyEventView[] {
-  const facts = new Set(person.facts.map((f) => f.id));
+  const facts = new Set(person.facts.filter((f) => isOwnFact(person, f)).map((f) => f.id));
   return (person.familyEvents ?? []).filter((event) => !facts.has(event.factId));
 }
 
 /**
- * The rows of Life: every fact of the person that is not an alternative, and their close family events when asked for,
- * in one list by date, undated last; on the same date events and family events come before states, events keep the
+ * The rows of Life: every own fact of the person that is not an alternative, and their close family events when asked
+ * for, in one list by date, undated last; on the same date events and family events come before states, events keep the
  * server's order and states go by type label.
  */
 export function lifeRows(person: PersonView, showFamily: boolean): LifeRow[] {
   const birth = preferredFact(person, 'birth');
-  const rows: LifeRow[] = withAlternatives(person).map((grouped) => lifeRow(person, grouped, birth));
+  const rows: LifeRow[] = withAlternatives(person)
+    .filter((grouped) => isOwnFact(person, grouped.fact))
+    .map((grouped) => lifeRow(person, grouped, birth));
   if (showFamily) {
     rows.push(...familyEventsOf(person).map((event) => familyRow(person, event)));
   }

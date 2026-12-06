@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, output } from '@angular/core';
+import { Component, ElementRef, Injector, computed, inject, input, output } from '@angular/core';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
@@ -25,6 +25,7 @@ import {
   storedFamilyLines,
 } from './citation-form';
 import { CitationPersons } from './citation-persons';
+import { focusNewLine } from './focus-new-line';
 import { RemovalAnswer, RemovalPrompt } from './removal-prompt';
 import { RemovedMarker } from './removed-marker';
 
@@ -39,44 +40,8 @@ import { RemovedMarker } from './removed-marker';
         <button hlmBtn variant="outline" size="sm" type="button" (click)="addFamily()">Parents of …</button>
       </div>
 
-      @for (line of storedFamilies(); track line.key) {
-        @let gone = removed(line.parents);
-        <div class="grid gap-3 border-l-2 pl-3" data-family-line data-stored>
-          <div class="flex items-center justify-between gap-2">
-            <h3 class="font-medium">Parents of {{ line.child.name }}</h3>
-            @if (gone) {
-              <app-removed-marker (undo)="requestRemoval(line.parents, 'undo')" />
-            } @else {
-              <button hlmBtn variant="ghost" size="sm" type="button" (click)="requestRemoval(line.parents, 'mark')">Remove</button>
-            }
-          </div>
-          <div class="grid gap-1" [class.line-through]="gone">
-            @for (parent of line.parents; track parent.citationLinkId) {
-              <div class="flex items-center gap-2 text-sm" [attr.id]="'link-' + parent.citationLinkId">
-                <span>{{ parent.from.name }}</span>
-                @if (!gone) {
-                  <button hlmBtn variant="ghost" size="sm" type="button" (click)="editRelationship(parent)">Edit relationship</button>
-                }
-              </div>
-            }
-          </div>
-          <p class="text-muted-foreground text-sm">{{ summary(line.parents) }}</p>
-          @if (asking(line.parents); as count) {
-            <app-removal-prompt [text]="promptText(count)" (answered)="answer(line.parents, $event)" />
-          }
-          @if (!gone) {
-            @for (box of quoteBoxes(line.parents); track box.label) {
-              <div class="grid gap-2">
-                <label hlmLabel [for]="'quote-' + box.rels[0].citationLinkId">{{ box.label }}</label>
-                <input hlmInput type="text" [id]="'quote-' + box.rels[0].citationLinkId" [value]="box.rels[0].quote" (input)="setQuote(box.rels, typed($event))" />
-              </div>
-            }
-          }
-        </div>
-      }
-
-      @for (line of families(); track line.key) {
-        <div class="grid gap-3 border-l-2 pl-3" data-family-line>
+      @for (line of newFamilies(); track line.key) {
+        <div class="grid gap-3 border-l-2 pl-3" data-family-line data-new>
           <div class="flex items-center justify-between gap-2">
             <h3 class="font-medium">Parents of …</h3>
             <button hlmBtn variant="ghost" size="sm" type="button" aria-label="Remove this family line" (click)="removeFamily(line)">
@@ -154,6 +119,42 @@ import { RemovedMarker } from './removed-marker';
         </div>
       }
 
+      @for (line of storedFamilies(); track line.key) {
+        @let gone = removed(line.parents);
+        <div class="grid gap-3 border-l-2 pl-3" data-family-line data-stored>
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="font-medium">Parents of {{ line.child.name }}</h3>
+            @if (gone) {
+              <app-removed-marker (undo)="requestRemoval(line.parents, 'undo')" />
+            } @else {
+              <button hlmBtn variant="ghost" size="sm" type="button" (click)="requestRemoval(line.parents, 'mark')">Remove</button>
+            }
+          </div>
+          <div class="grid gap-1" [class.line-through]="gone">
+            @for (parent of line.parents; track parent.citationLinkId) {
+              <div class="flex items-center gap-2 text-sm" [attr.id]="'link-' + parent.citationLinkId">
+                <span>{{ parent.from.name }}</span>
+                @if (!gone) {
+                  <button hlmBtn variant="ghost" size="sm" type="button" (click)="editRelationship(parent)">Edit relationship</button>
+                }
+              </div>
+            }
+          </div>
+          <p class="text-muted-foreground text-sm">{{ summary(line.parents) }}</p>
+          @if (asking(line.parents); as count) {
+            <app-removal-prompt [text]="promptText(count)" (answered)="answer(line.parents, $event)" />
+          }
+          @if (!gone) {
+            @for (box of quoteBoxes(line.parents); track box.label) {
+              <div class="grid gap-2">
+                <label hlmLabel [for]="'quote-' + box.rels[0].citationLinkId">{{ box.label }}</label>
+                <input hlmInput type="text" [id]="'quote-' + box.rels[0].citationLinkId" [value]="box.rels[0].quote" (input)="setQuote(box.rels, typed($event))" />
+              </div>
+            }
+          }
+        </div>
+      }
+
     </div>
   `,
 })
@@ -177,6 +178,11 @@ export class FamilyLines {
   private readonly persons = inject(CitationPersons);
   private readonly dialogs = inject(HlmDialogService);
 
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+
+  /** The lines written in this form, the last added first. */
+  protected readonly newFamilies = computed(() => [...this.families()].reverse());
   protected readonly storedFamilies = computed<StoredFamilyLine[]>(() => storedFamilyLines(this.stored()));
 
   protected readonly familyKey = familyKey;
@@ -291,6 +297,8 @@ export class FamilyLines {
 
   protected addFamily(): void {
     this.familiesChanged.emit([...this.families(), emptyFamily(nextKey(this.families()))]);
+    // The new line is drawn first; once it is, it is scrolled to and its Child select takes the cursor.
+    focusNewLine(this.host, this.injector, '[data-family-line][data-new]', 'select');
   }
 
   protected removeFamily(line: FamilyLine): void {

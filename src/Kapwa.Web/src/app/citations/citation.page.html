@@ -42,38 +42,14 @@
         </p>
       </div>
     }
-    <div class="flex flex-wrap items-center gap-3">
-      @if (message(); as text) {
-        <span class="text-destructive text-sm" role="alert">{{ text }}</span>
-      }
-      @if (imageNotSaved(); as saved) {
-        <span class="text-destructive text-sm" role="alert">
-          {{ saved.entryNumber ? 'Entry ' + saved.entryNumber : 'The citation' }} was saved, but its image was not.
-          <a class="underline" [routerLink]="['/citations', saved.citationId]">Open it</a>
-        </span>
-      }
-      @if (existing()) {
-        <button hlmBtn variant="outline" type="button" [disabled]="!changed() || saving()" (click)="discard()">Discard changes</button>
-        <button hlmBtn type="submit" [disabled]="!changed() || saving()">Save changes</button>
-      } @else {
-        <a hlmBtn variant="outline" routerLink="/" (click)="forgetDraft()">Cancel</a>
-        <button hlmBtn type="submit" [disabled]="saving()">Save citation</button>
-      }
-    </div>
   </div>
   @if (offered(); as draft) {
     <div class="mb-4 flex flex-wrap items-center gap-3 rounded-md border p-3 text-sm" role="status" data-draft-notice>
-      <span>You have unsaved changes from {{ draft.savedAt | date: 'medium' }}.</span>
+      <span>Restore unsaved work from {{ draft.savedAt | date: 'medium' }}?</span>
       <button hlmBtn type="button" size="sm" (click)="restoreDraft()">Restore</button>
-      <button hlmBtn type="button" variant="outline" size="sm" (click)="forgetDraft()">Discard</button>
+      <button hlmBtn type="button" variant="outline" size="sm" (click)="forgetDraft()">Dismiss</button>
     </div>
   }
-  @if (imageFailed()) {
-    <p class="text-destructive mb-4 text-sm" role="alert" data-image-failed>
-      The citation was saved, but its image was not. Add it again in the image panel.
-    </p>
-  }
-
   <div class="grid gap-6 lg:grid-cols-2">
     <div class="lg:sticky lg:top-[4.5rem] lg:self-start">
       <app-image-panel [holds]="!existing()" [media]="media()" [busy]="uploading()" (chosen)="imageChosen($event)" />
@@ -83,6 +59,33 @@
     </div>
 
     <div class="grid gap-6">
+      <div class="sticky top-14 z-10 flex items-center justify-between gap-2 border-b bg-background py-2" data-save-bar>
+        <span class="text-sm" role="status">{{ changed() ? 'Unsaved changes' : 'No unsaved changes' }}</span>
+        <div class="flex items-center gap-2">
+          @if (existing()) {
+            <button hlmBtn variant="outline" type="button" [disabled]="!changed() || saving()" (click)="discard()">Discard changes</button>
+            <button hlmBtn type="submit" [disabled]="!changed() || saving()">Save changes</button>
+          } @else {
+            <a hlmBtn variant="outline" routerLink="/" (click)="forgetDraft()">Cancel</a>
+            <button hlmBtn type="submit" [disabled]="saving()">Save citation</button>
+          }
+        </div>
+      </div>
+      @if (message(); as text) {
+        <span class="text-destructive text-sm" role="alert">{{ text }}</span>
+      }
+      @if (imageNotSaved(); as saved) {
+        <span class="text-destructive text-sm" role="alert">
+          {{ saved.entryNumber ? 'Entry ' + saved.entryNumber : 'The citation' }} was saved, but its image was not.
+          <a class="underline" [routerLink]="['/citations', saved.citationId]">Open it</a>
+        </span>
+      }
+      @if (imageFailed()) {
+        <p class="text-destructive text-sm" role="alert" data-image-failed>
+          The citation was saved, but its image was not. Add it again in the image panel.
+        </p>
+      }
+
       <section class="grid gap-4" aria-labelledby="where-heading">
         <h2 id="where-heading" class="text-lg font-semibold">Where it is</h2>
 

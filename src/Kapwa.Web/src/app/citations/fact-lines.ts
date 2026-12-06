@@ -1,9 +1,14 @@
-import { Component, effect, inject, input, output, signal } from '@angular/core';
+import { Component, ElementRef, Injector, computed, effect, inject, input, output, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucidePencil } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { readableDate } from '../core/dates';
+import { RowMenu } from '../edit/row-menu';
 import { DatePreview } from './date-preview';
 import { label } from '../core/labels';
 import { FactView, SearchHit } from '../core/models';
@@ -16,6 +21,7 @@ import {
   emptyFact,
   factChanged,
   factDateKey,
+  factGroups,
   factKey,
   isStored,
   linkedPersonId,
@@ -23,6 +29,7 @@ import {
   nextKey,
 } from './citation-form';
 import { CitationPersons } from './citation-persons';
+import { focusNewLine } from './focus-new-line';
 import { RemovalAnswer, RemovalPrompt } from './removal-prompt';
 import { RemovedMarker } from './removed-marker';
 import { describe } from './fact-words';
@@ -39,7 +46,8 @@ function holds(line: FactLine, box: FactBox): boolean {
  */
 @Component({
   selector: 'app-fact-lines',
-  imports: [DatePreview, RemovalPrompt, RemovedMarker, Typeahead, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports],
+  imports: [NgTemplateOutlet, DatePreview, RemovalPrompt, RemovedMarker, RowMenu, Typeahead, NgIcon, HlmButton, HlmDropdownMenuImports, HlmInput, HlmLabel, HlmNativeSelectImports],
+  providers: [provideIcons({ lucidePencil })],
   template: `
     <div class="grid gap-4">
       <div class="flex flex-wrap items-center gap-2">
@@ -51,7 +59,19 @@ function holds(line: FactLine, box: FactBox): boolean {
         }
       </div>
 
-      @for (line of facts(); track line.key) {
+      @for (line of newLines(); track line.key) {
+        <ng-container [ngTemplateOutlet]="lineTemplate" [ngTemplateOutletContext]="{ $implicit: line }" />
+      }
+      @for (group of groups(); track group.heading) {
+        <section class="grid gap-3">
+          <h3 class="font-medium">{{ group.heading }}</h3>
+          @for (line of group.lines; track line.key) {
+            <ng-container [ngTemplateOutlet]="lineTemplate" [ngTemplateOutletContext]="{ $implicit: line }" />
+          }
+        </section>
+      }
+    </div>
+    <ng-template #lineTemplate let-line>
         @if (line.deleted !== null) {
           <div class="flex items-center justify-between gap-2 border-l-2 pl-3" data-fact-line [attr.id]="linkId(line)">
             <p class="text-muted-foreground" [class.line-through]="line.removal !== null">Cites a deleted {{ line.deleted }}.</p>
@@ -62,22 +82,39 @@ function holds(line: FactLine, box: FactBox): boolean {
             }
           </div>
         } @else {
-        <div class="grid gap-3 border-l-2 pl-3" data-fact-line [attr.id]="linkId(line)">
+        <div class="grid gap-3 border-l-2 pl-3" data-fact-line [attr.data-new]="stored(line) ? null : ''" [attr.id]="linkId(line)">
           <div class="flex items-center justify-between gap-2">
-            <h3 class="font-medium">
-              {{ label(line.type) }}
-              @if (isChanged(line)) {
-                <span class="text-muted-foreground ml-2 text-sm font-normal">Changed</span>
+            <div class="min-w-0">
+              <span class="font-medium">{{ label(line.type) }}</span>
+              @if (!stored(line)) {
+                <span class="text-muted-foreground ml-2 text-sm">New · not saved yet</span>
+              } @else if (isChanged(line)) {
+                <span class="text-muted-foreground ml-2 text-sm">Changed · not saved yet</span>
               }
-            </h3>
+              @if (stored(line) && (!isOpen(line) || line.removal !== null)) {
+                <span class="ml-2 text-sm" data-summary [class.line-through]="line.removal !== null">{{ summary(line) }}</span>
+              }
+            </div>
             @if (stored(line) && line.removal !== null) {
               <app-removed-marker (undo)="requestRemoval(line, 'undo')" />
             } @else if (stored(line)) {
-              <div class="flex items-center gap-1">
-                <button hlmBtn variant="ghost" size="sm" type="button" [attr.aria-expanded]="isOpen(line)" (click)="toggleOpen(line)">
-                  {{ isOpen(line) ? 'Done' : 'Edit' }}
-                </button>
-                <button hlmBtn variant="ghost" size="sm" type="button" (click)="requestRemoval(line, 'mark')">Remove</button>
+              <div class="flex shrink-0 items-center gap-1">
+                @if (isOpen(line)) {
+                  <button hlmBtn variant="ghost" size="sm" type="button" aria-expanded="true" (click)="toggleOpen(line)">Close</button>
+                } @else {
+                  <button
+                    hlmBtn
+                    variant="ghost"
+                    size="icon-sm"
+                    type="button"
+                    aria-expanded="false"
+                    [attr.aria-label]="'Edit ' + label(line.type) + aboutNames(line)"
+                    (click)="toggleOpen(line)"
+                  >
+                    <ng-icon name="lucidePencil" />
+                  </button>
+                }
+                <app-row-menu [label]="'Actions for ' + label(line.type) + aboutNames(line)" [menu]="rowMenu" [data]="{ $implicit: line }" />
               </div>
             } @else {
               <button
@@ -94,7 +131,6 @@ function holds(line: FactLine, box: FactBox): boolean {
           </div>
 
           @if (stored(line) && (!isOpen(line) || line.removal !== null)) {
-            <p class="text-sm" data-summary [class.line-through]="line.removal !== null">{{ summary(line) }}</p>
             @if (line.removal === null && shown()[factDateKey(line)]; as text) {
               <p class="text-destructive text-sm" role="alert">{{ text }}</p>
             }
@@ -302,8 +338,12 @@ function holds(line: FactLine, box: FactBox): boolean {
           }
         </div>
         }
-      }
-    </div>
+    </ng-template>
+    <ng-template #rowMenu let-line>
+      <hlm-dropdown-menu class="min-w-40">
+        <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="requestRemoval(line, 'mark')">Remove</button>
+      </hlm-dropdown-menu>
+    </ng-template>
   `,
 })
 export class FactLines {
@@ -320,6 +360,8 @@ export class FactLines {
   readonly removal = output<RemovalChange>();
 
   private readonly persons = inject(CitationPersons);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   protected readonly label = label;
   protected readonly describe = describe;
@@ -330,6 +372,11 @@ export class FactLines {
   protected readonly statuses = maritalStatuses;
   /** The stored lines the user has opened to edit, by key. */
   protected readonly open = signal<ReadonlySet<number>>(new Set());
+
+  /** The lines written in this form, the last added first, which are drawn right under the buttons that add them. */
+  protected readonly newLines = computed(() => this.facts().filter((line) => !isStored(line)).reverse());
+  /** The stored lines, under the names of the people they are about. */
+  protected readonly groups = computed(() => factGroups(this.facts(), this.names()));
 
   constructor() {
     // Asks for the read of each person a new line is about, so the facts they already have can be offered.
@@ -379,6 +426,11 @@ export class FactLines {
     return isStored(line) && line.removal === null && factChanged(line, this.loaded());
   }
 
+  /** " of Antonio Alagon and Aleja Ramasola", or nothing when the line has no one, to end what a button is called. */
+  protected aboutNames(line: FactLine): string {
+    return line.personNames.length === 0 ? '' : ` of ${line.personNames.join(' and ')}`;
+  }
+
   protected requestRemoval(line: FactLine, action: RemovalChange['action']): void {
     this.removal.emit({ linkIds: line.citationLinkId === null ? [] : [line.citationLinkId], action });
   }
@@ -411,6 +463,8 @@ export class FactLines {
 
   protected add(type: string): void {
     this.changed.emit([...this.facts(), emptyFact(nextKey(this.facts()), type)]);
+    // The new line is drawn first among the new ones; once it is, it is scrolled to and takes the cursor.
+    focusNewLine(this.host, this.injector, '[data-fact-line][data-new]', 'input, select, textarea');
   }
 
   protected remove(line: FactLine): void {

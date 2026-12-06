@@ -185,6 +185,41 @@ export function isStored(line: FactLine): boolean {
   return line.citationLinkId !== null;
 }
 
+/**
+ * The stored lines grouped under the names of the people they are about, compared as a set.
+ * Groups about more than one person come first, then single-person groups in the order of the name rows,
+ * then groups no row names; a stored line with no people goes last under "No one yet". Lines written in this form are left out.
+ */
+export function factGroups(facts: readonly FactLine[], names: readonly NameRow[]): { heading: string; lines: FactLine[] }[] {
+  const groups = new Map<string, { heading: string; first: string; size: number; lines: FactLine[] }>();
+  const noOne: FactLine[] = [];
+  for (const line of facts) {
+    if (!isStored(line)) continue;
+    if (line.personNames.length === 0) {
+      noOne.push(line);
+      continue;
+    }
+    const key = JSON.stringify([...new Set(line.personNames)].sort());
+    const group = groups.get(key);
+    if (group) {
+      group.lines.push(line);
+    } else {
+      groups.set(key, { heading: line.personNames.join(' and '), first: line.personNames[0], size: new Set(line.personNames).size, lines: [line] });
+    }
+  }
+  const position = (first: string) => {
+    const at = names.findIndex((n) => n.personName === first || n.nameAsWritten === first);
+    return at < 0 ? Number.MAX_SAFE_INTEGER : at;
+  };
+  const ordered = [...groups.values()].sort((a, b) => {
+    if ((a.size > 1) !== (b.size > 1)) return a.size > 1 ? -1 : 1;
+    return a.size > 1 ? 0 : position(a.first) - position(b.first);
+  });
+  const result = ordered.map(({ heading, lines }) => ({ heading, lines }));
+  if (noOne.length > 0) result.push({ heading: 'No one yet', lines: noOne });
+  return result;
+}
+
 /** Whether a stored line differs from the one loaded with the same link, which is how a line comes to be marked changed. */
 export function factChanged(line: FactLine, loaded: readonly FactLine[]): boolean {
   const before = loaded.find((l) => l.citationLinkId === line.citationLinkId);
@@ -779,7 +814,7 @@ function storedFact(cite: CitedConclusionView, key: number): FactLine {
     placeAsWritten: fact.untrusted.placeAsWritten ?? '',
     placeId: fact.place?.id ?? null,
     placeName: fact.place?.untrusted.name ?? '',
-    personNames: cite.persons.map((person) => person.untrusted.nameAsWritten ?? ''),
+    personNames: cite.persons.map((person) => person.untrusted.nameAsWritten || unnamedPersonName),
   };
 }
 

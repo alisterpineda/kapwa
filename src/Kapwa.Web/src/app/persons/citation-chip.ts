@@ -4,21 +4,21 @@ import { CitationLocatorView, DateView } from '../core/models';
 import { chipName, chipText } from './person-lines';
 
 /**
- * A short link to one record: "1914 · f. 153, no. 85". It opens the citation, at the citation link when it stands
+ * A short link to one citation: "1914 · f. 153, no. 85". It opens the citation, at the citation link when it stands
  * for one, and its accessible name gives the record date, the source title and the locator in words.
  */
 @Component({
-  selector: 'app-record-chip',
+  selector: 'app-citation-chip',
   imports: [RouterLink],
   template: `<a
-    class="record-chip inline-block whitespace-nowrap rounded border border-border px-1.5 text-xs text-muted-foreground hover:underline"
+    class="citation-chip inline-block whitespace-nowrap rounded border border-border px-1.5 text-xs text-muted-foreground hover:underline"
     [routerLink]="['/citations', citationId()]"
     [fragment]="linkId() ? 'link-' + linkId() : undefined"
     [attr.aria-label]="name()"
     >{{ text() }}</a
   >`,
 })
-export class RecordChip {
+export class CitationChip {
   readonly citationId = input.required<string>();
   readonly linkId = input<string | null>(null);
   readonly recordDate = input<DateView | null | undefined>(null);

@@ -240,10 +240,10 @@ describe('App', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    await TestBed.inject(Router).navigateByUrl('/?view=records#top');
+    await TestBed.inject(Router).navigateByUrl('/?view=citations#top');
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(TestBed.inject(Router).url).toBe('/?view=records#top');
+    expect(TestBed.inject(Router).url).toBe('/?view=citations#top');
     expect(document.body.querySelector('app-theme-dialog')).toBeTruthy();
   });
 

@@ -3,25 +3,25 @@ import { RouterLink } from '@angular/router';
 import { formatDate } from '../core/dates';
 import { label } from '../core/labels';
 import { PersonView } from '../core/models';
-import { factLine, longLocator, namingOnly, otherParticipants, ownRole, recordCards, recordLine, relatedName, relationshipKin } from './person-lines';
+import { factLine, longLocator, namingOnly, otherParticipants, ownRole, citationCards, citationLine, relatedName, relationshipKin } from './person-lines';
 
 /**
- * The person's conclusions regrouped by the record behind them: one card per citation they cite, by record date, with
+ * The person's conclusions regrouped by the citations behind them: one card per citation they cite, by record date, with
  * how it writes the person's name and each conclusion it supports with its quoted words; then the citations that only
  * name the person, as a count that opens to the list.
  */
 @Component({
-  selector: 'app-records-view',
+  selector: 'app-citations-view',
   imports: [RouterLink],
   template: `
-    <section class="records-view">
-      <h2 class="mb-2 text-xl font-semibold">Records</h2>
+    <section class="citations-view">
+      <h2 class="mb-2 text-xl font-semibold">Citations</h2>
       @if (cards().length === 0 && naming().length === 0) {
         <p class="text-muted-foreground">none yet</p>
       }
       <div class="space-y-3">
         @for (card of cards(); track card.citationId) {
-          <article class="record-card rounded-lg border border-border p-3" [id]="'record-' + card.citationId">
+          <article class="citation-card rounded-lg border border-border p-3" [id]="'citation-' + card.citationId">
             <h3 class="font-medium">
               <a class="hover:underline" [routerLink]="['/citations', card.citationId]">{{ heading(card.recordDate?.normalized, card.sourceTitle) }}</a>
             </h3>
@@ -79,7 +79,7 @@ import { factLine, longLocator, namingOnly, otherParticipants, ownRole, recordCa
           </article>
         }
       </div>
-      @if (namingRecords() > 0) {
+      @if (namingCitations() > 0) {
         <p class="naming-only mt-3 text-sm text-muted-foreground">
           {{ namingLine() }}
           @if (!namingShown()) {
@@ -103,19 +103,19 @@ import { factLine, longLocator, namingOnly, otherParticipants, ownRole, recordCa
     </section>
   `,
 })
-export class RecordsView {
+export class CitationsView {
   readonly person = input.required<PersonView>();
 
-  protected readonly cards = computed(() => recordCards(this.person()));
+  protected readonly cards = computed(() => citationCards(this.person()));
   protected readonly naming = computed(() => namingOnly(this.person()));
-  /** How many distinct records name the person and support no conclusion. */
-  protected readonly namingRecords = computed(() => new Set(this.naming().map((n) => n.citationId)).size);
+  /** How many distinct citations name the person and support no conclusion. */
+  protected readonly namingCitations = computed(() => new Set(this.naming().map((n) => n.citationId)).size);
   protected readonly namingShown = signal(false);
 
   protected readonly namingLine = computed(() =>
-    this.namingRecords() === 1
-      ? '1 more record names this person and supports no conclusion'
-      : `${this.namingRecords()} more records name this person and support no conclusion`,
+    this.namingCitations() === 1
+      ? '1 more citation names this person and supports no conclusion'
+      : `${this.namingCitations()} more citations name this person and support no conclusion`,
   );
 
   protected readonly formatDate = formatDate;
@@ -130,6 +130,6 @@ export class RecordsView {
 
   /** A card's heading: the record date in words and the source title, for what it has. */
   protected heading(recordDate: string | undefined, sourceTitle: string | null): string {
-    return recordLine(recordDate, sourceTitle) || 'Record';
+    return citationLine(recordDate, sourceTitle) || 'Citation';
   }
 }

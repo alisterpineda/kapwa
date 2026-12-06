@@ -2,19 +2,19 @@ import { Component, computed, input, output } from '@angular/core';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { label, livingLabel, sexLabel } from '../core/labels';
 import { PersonView } from '../core/models';
-import { familySearchUrl, identityParts, lifeLine, recordLine, recordsOf, yearOf } from './person-lines';
-import { RecordChip } from './record-chip';
+import { familySearchUrl, identityParts, lifeLine, citationLine, citationsOf, yearOf } from './person-lines';
+import { CitationChip } from './citation-chip';
 
-/** The most records the strip lists one by one; past this it gives their count and the span of their years. */
-const listedRecords = 5;
+/** The most citations the strip lists one by one; past this it gives their count and the span of their years. */
+const listedCitations = 5;
 
 /**
  * What the page says first about a person: when they lived, who they were, their sex, living status and external
- * IDs, and the records their conclusions rest on.
+ * IDs, and the citations their conclusions rest on.
  */
 @Component({
   selector: 'app-person-header',
-  imports: [RecordChip, HlmButton],
+  imports: [CitationChip, HlmButton],
   template: `
     <p class="life-line text-lg">{{ life() }}</p>
     @if (identity(); as text) {
@@ -24,31 +24,31 @@ const listedRecords = 5;
       {{ sexLabel(person().sex) }} · {{ livingLabel(person().livingStatus) }}@for (id of person().externalIds; track $index) {{{ ' · ' }}@if (id.system === 'familysearch') {<a class="hover:underline" target="_blank" rel="noopener noreferrer" [href]="familySearchUrl(id.untrusted.value)">FamilySearch {{ id.untrusted.value }}</a>} @else {{{ label(id.system) }} {{ id.untrusted.value }}}}
     </p>
     <div class="evidence-strip text-sm text-muted-foreground">
-      @if (records().length === 0) {
-        No records cited yet
+      @if (citations().length === 0) {
+        No citations yet
       } @else {
-        <span class="rests-on">Rests on {{ records().length }} {{ records().length === 1 ? 'record' : 'records' }}</span>
-        @if (records().length <= listedRecords) {
-          <ul class="records">
-            @for (record of records(); track record.citationId) {
+        <span class="rests-on">Rests on {{ citations().length }} {{ citations().length === 1 ? 'citation' : 'citations' }}</span>
+        @if (citations().length <= listedCitations) {
+          <ul class="citations">
+            @for (citation of citations(); track citation.citationId) {
               <li>
-                <app-record-chip
-                  [citationId]="record.citationId"
-                  [linkId]="record.link.citationLinkId"
-                  [recordDate]="record.recordDate"
-                  [locator]="record.locator"
-                  [sourceTitle]="record.sourceTitle"
+                <app-citation-chip
+                  [citationId]="citation.citationId"
+                  [linkId]="citation.link.citationLinkId"
+                  [recordDate]="citation.recordDate"
+                  [locator]="citation.locator"
+                  [sourceTitle]="citation.sourceTitle"
                 />
-                {{ recordLine(record.recordDate?.normalized, record.sourceTitle) }}
+                {{ citationLine(citation.recordDate?.normalized, citation.sourceTitle) }}
               </li>
             }
           </ul>
         } @else if (yearSpan(); as span) {
-          <span class="record-years">{{ ' ' + span }}</span>
+          <span class="citation-years">{{ ' ' + span }}</span>
         }
         <span class="cited">{{ ' · ' + citedLine() }}</span>
-        @if (records().length > listedRecords) {
-          {{ ' ' }}<button hlmBtn type="button" variant="link" size="sm" class="h-auto p-0" (click)="openRecords.emit()">Open Records</button>
+        @if (citations().length > listedCitations) {
+          {{ ' ' }}<button hlmBtn type="button" variant="link" size="sm" class="h-auto p-0" (click)="openCitations.emit()">Open Citations</button>
         }
       }
     </div>
@@ -56,10 +56,10 @@ const listedRecords = 5;
 })
 export class PersonHeader {
   readonly person = input.required<PersonView>();
-  /** The strip asks for the person's conclusions by record, when it has too many records to list. */
-  readonly openRecords = output<void>();
+  /** The strip asks for the person's conclusions by citation, when it has too many citations to list. */
+  readonly openCitations = output<void>();
 
-  protected readonly listedRecords = listedRecords;
+  protected readonly listedCitations = listedCitations;
   protected readonly sexLabel = sexLabel;
   protected readonly livingLabel = livingLabel;
   protected readonly label = label;
@@ -67,11 +67,11 @@ export class PersonHeader {
 
   protected readonly life = computed(() => lifeLine(this.person()));
   protected readonly identity = computed(() => identityParts(this.person()).join(' · '));
-  protected readonly records = computed(() => recordsOf(this.person()));
+  protected readonly citations = computed(() => citationsOf(this.person()));
 
-  /** "<first year>–<last year>" of the dated records, one year when they share it, or null when none is dated. */
+  /** "<first year>–<last year>" of the dated citations, one year when they share it, or null when none is dated. */
   protected readonly yearSpan = computed(() => {
-    const years = this.records()
+    const years = this.citations()
       .flatMap((r) => (r.recordDate ? [yearOf(r.recordDate)] : []));
     if (years.length === 0) {
       return null;
@@ -89,5 +89,5 @@ export class PersonHeader {
     return uncited === 0 ? `all ${conclusions.length} ${noun} cited` : `${uncited} of ${conclusions.length} ${noun} uncited`;
   });
 
-  protected readonly recordLine = recordLine;
+  protected readonly citationLine = citationLine;
 }

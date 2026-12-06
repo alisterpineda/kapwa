@@ -283,7 +283,7 @@ describe('PersonPage', () => {
     expect(textOf(el.querySelector('app-person-header .meta')!)).toBe('Male · Deceased · FamilySearch ABCD-123');
   });
 
-  it('lists the records the conclusions rest on and counts the uncited conclusions', async () => {
+  it('lists the citations the conclusions rest on and counts the uncited conclusions', async () => {
     const dated1914: CitationLinkView = {
       ...link('l1', 'c1', { sourceTitle: 'Libro m' }),
       recordDate: dated('1914-11-17', '1914-11-17'),
@@ -310,18 +310,18 @@ describe('PersonPage', () => {
       }),
     );
     const strip = el.querySelector('app-person-header .evidence-strip')!;
-    expect(textOf(strip)).toContain('Rests on 2 records');
-    const chips = Array.from(strip.querySelectorAll('app-record-chip a'));
+    expect(textOf(strip)).toContain('Rests on 2 citations');
+    const chips = Array.from(strip.querySelectorAll('app-citation-chip a'));
     expect(chips.map(textOf)).toEqual(['1914 · f. 153, no. 85', 'image 113']);
     expect(chips[0].getAttribute('aria-label')).toBe('17 November 1914, Libro m, folio 153, entry 85');
     expect(chips[0].getAttribute('href')).toBe('/citations/c1#link-l1');
     expect(chips[1].getAttribute('aria-label')).toBe('Libro b, image 113');
     expect(textOf(strip)).toContain('17 November 1914, Libro m');
     expect(textOf(strip)).toContain('1 of 4 conclusions uncited');
-    expect(findButton(strip, 'Open Records')).toBeUndefined();
+    expect(findButton(strip, 'Open Citations')).toBeUndefined();
   });
 
-  it('counts the records without listing them past five', async () => {
+  it('counts the citations without listing them past five', async () => {
     const years = ['1890', '1902', '1914', '1917', '1925', '1934'];
     const facts = years.map((year, i) =>
       fact(`f${i}`, 'residence', 'state', {
@@ -330,19 +330,19 @@ describe('PersonPage', () => {
     );
     const el = await open(person({ facts, relationships: [] }));
     const strip = el.querySelector('app-person-header .evidence-strip')!;
-    expect(textOf(strip)).toContain('Rests on 6 records');
+    expect(textOf(strip)).toContain('Rests on 6 citations');
     expect(textOf(strip)).toContain('1890–1934');
     expect(textOf(strip)).toContain('all 6 conclusions cited');
-    expect(strip.querySelector('app-record-chip')).toBeNull();
-    await press(strip, 'Open Records');
-    expect(TestBed.inject(Router).url).toBe('/persons/p1?view=records');
-    expect(el.querySelector('app-records-view')).not.toBeNull();
+    expect(strip.querySelector('app-citation-chip')).toBeNull();
+    await press(strip, 'Open Citations');
+    expect(TestBed.inject(Router).url).toBe('/persons/p1?view=citations');
+    expect(el.querySelector('app-citations-view')).not.toBeNull();
     expect(el.querySelector('app-life-list')).toBeNull();
   });
 
-  it('says no records are cited yet when nothing is cited', async () => {
+  it('says no citations yet when nothing is cited', async () => {
     const el = await open(person({ facts: [fact('f1', 'birth', 'event')], relationships: [] }));
-    expect(textOf(el.querySelector('app-person-header .evidence-strip')!)).toBe('No records cited yet');
+    expect(textOf(el.querySelector('app-person-header .evidence-strip')!)).toBe('No citations yet');
   });
 
   it('shows each fact and relationship with the citations it cites and their quoted words', async () => {
@@ -351,7 +351,7 @@ describe('PersonPage', () => {
     expect(hrefs(fact)).toContain('/citations/cit1#link-l1');
     expect(hrefs(fact)).toContain('/citations/cit4#link-l2');
     expect(Array.from(fact.querySelectorAll('.quote')).map(textOf)).toEqual(['bautizado ayer']);
-    expect(Array.from(fact.querySelectorAll('app-record-chip a')).map((a) => a.getAttribute('aria-label'))).toEqual([
+    expect(Array.from(fact.querySelectorAll('app-citation-chip a')).map((a) => a.getAttribute('aria-label'))).toEqual([
       'Libro cit1',
       'Libro cit4',
     ]);
@@ -450,7 +450,7 @@ describe('PersonPage', () => {
     await pendingRequest(http, url);
   });
 
-  it('shows each quote before its record chip, three until more are asked for', async () => {
+  it('shows each quote before its citation chip, three until more are asked for', async () => {
     const quoted = (n: number): CitationLinkView => ({
       ...link(`q${n}`, `c${n}`, { quote: n === 1 ? 'hijo de' : `words ${n}`, sourceTitle: `Libro ${n}` }),
       recordDate: n === 1 ? dated('1914-11-17', '1914-11-17') : undefined,
@@ -467,7 +467,7 @@ describe('PersonPage', () => {
     expect(quotes().length).toBe(3);
     expect(textOf(quotes()[0].firstElementChild ?? quotes()[0])).toContain('hijo de');
     const chip = quotes()[0].nextElementSibling!;
-    expect(chip.tagName).toBe('APP-RECORD-CHIP');
+    expect(chip.tagName).toBe('APP-CITATION-CHIP');
     expect(textOf(chip)).toBe('1914 · f. 153, no. 85');
     const more = findButton(row, '+2 more')!;
     expect(more).toBeDefined();
@@ -585,8 +585,8 @@ describe('PersonPage', () => {
       TestBed.tick();
       expect(ids()).toEqual(['fact-b1', 'fact-s1', 'fact-pb']);
 
-      await press(el, 'Records');
-      const card = el.querySelector('#record-c19')!;
+      await press(el, 'Citations');
+      const card = el.querySelector('#citation-c19')!;
       expect(textOf(card.querySelector('.support-line')!)).toBe('Birth of a child: 2 March 1919, Maribojoc');
     });
 
@@ -701,7 +701,7 @@ describe('PersonPage', () => {
     expect(el.textContent).toContain('person_name n1');
   });
 
-  it('shows each name by its parts and the spellings the records write', async () => {
+  it('shows each name by its parts and the spellings the citations write', async () => {
     const named = (id: string, name: string) => ({
       citationNameId: id,
       citationId: `cit-${id}`,
@@ -742,7 +742,7 @@ describe('PersonPage', () => {
     expect(written).not.toMatch(/Tomasa Molina$/);
   });
 
-  it('says how the records write the name when every spelling is one of the names', async () => {
+  it('says how the citations write the name when every spelling is one of the names', async () => {
     const el = await open(
       person({
         namedIn: [
@@ -750,13 +750,13 @@ describe('PersonPage', () => {
         ],
       }),
     );
-    expect(textOf(el.querySelector('p.written-as')!)).toBe('Written as in the records: Juan Cruz');
+    expect(textOf(el.querySelector('p.written-as')!)).toBe('Written as in the citations: Juan Cruz');
   });
 
   it('lists the citations that name the person', async () => {
     const el = await open(person());
-    await press(el, 'Records');
-    expect(textOf(el.querySelector('#record-cit1')!)).toContain('Writes the name as “Juan Krus”, described as “padrino”');
+    await press(el, 'Citations');
+    expect(textOf(el.querySelector('#citation-cit1')!)).toContain('Writes the name as “Juan Krus”, described as “padrino”');
     expect(el.querySelector('.named-in')).toBeNull();
     await press(el, 'Show them');
     const named = el.querySelector('ul.named-in')!;
@@ -774,21 +774,21 @@ describe('PersonPage', () => {
       untrusted: { nameAsWritten: null, description: 'padrino', sourceTitle: 'Libro cit9' },
     };
     const el = await open(person({ namedIn: [citation] }));
-    await press(el, 'Records');
+    await press(el, 'Citations');
     await press(el, 'Show them');
     expect(el.querySelector('ul.named-in a')!.textContent).toBe('name not transcribed');
   });
 
   it('says none yet when no citation names the person or is cited', async () => {
     const el = await open(person({ facts: [fact('f2', 'birth', 'event')], relationships: [], namedIn: [] }));
-    await press(el, 'Records');
-    const records = el.querySelector('app-records-view')!;
-    expect(textOf(records)).toContain('none yet');
-    expect(records.querySelector('.named-in')).toBeNull();
-    expect(findButton(records, 'Show them')).toBeUndefined();
+    await press(el, 'Citations');
+    const citations = el.querySelector('app-citations-view')!;
+    expect(textOf(citations)).toContain('none yet');
+    expect(citations.querySelector('.named-in')).toBeNull();
+    expect(findButton(citations, 'Show them')).toBeUndefined();
   });
 
-  it('regroups the conclusions under each record when Records is chosen and keeps the choice in the address', async () => {
+  it('regroups the conclusions under each citation when Citations is chosen and keeps the choice in the address', async () => {
     const recordOf1914 = { recordDate: dated('1914-11-17', '1914-11-17') };
     const birth = fact('b1', 'birth', 'event', {
       date: { normalized: 'abt 1891', sortDate: '1891-01-01', qualifier: 'about', calendar: 'gregorian' },
@@ -817,15 +817,15 @@ describe('PersonPage', () => {
       }),
     );
 
-    await press(el, 'Records');
+    await press(el, 'Citations');
 
-    expect(TestBed.inject(Router).url).toBe('/persons/p1?view=records');
-    expect(findButton(el, 'Records')!.getAttribute('aria-pressed')).toBe('true');
+    expect(TestBed.inject(Router).url).toBe('/persons/p1?view=citations');
+    expect(findButton(el, 'Citations')!.getAttribute('aria-pressed')).toBe('true');
     expect(findButton(el, 'Life')!.getAttribute('aria-pressed')).toBe('false');
     expect(el.querySelector('app-life-list')).toBeNull();
-    const cards = Array.from(el.querySelectorAll('app-records-view [id^="record-"]')).map((c) => c.id);
-    expect(cards).toEqual(['record-c14', 'record-cu']);
-    const card = textOf(el.querySelector('#record-c14')!);
+    const cards = Array.from(el.querySelectorAll('app-citations-view [id^="citation-"]')).map((c) => c.id);
+    expect(cards).toEqual(['citation-c14', 'citation-cu']);
+    const card = textOf(el.querySelector('#citation-c14')!);
     for (const said of [
       '17 November 1914',
       'Libro c14',
@@ -838,16 +838,16 @@ describe('PersonPage', () => {
       expect(card).toContain(said);
     }
     expect(card).not.toContain('Residence');
-    expect(textOf(el.querySelector('#record-cu')!)).toContain('Residence: Maribojoc');
-    expect(textOf(el.querySelector('app-records-view')!)).toContain('1 more record names this person and supports no conclusion');
+    expect(textOf(el.querySelector('#citation-cu')!)).toContain('Residence: Maribojoc');
+    expect(textOf(el.querySelector('app-citations-view')!)).toContain('1 more citation names this person and supports no conclusion');
 
     await press(el, 'Life');
     expect(TestBed.inject(Router).url).toBe('/persons/p1');
     expect(el.querySelector('app-life-list')).not.toBeNull();
-    expect(el.querySelector('app-records-view')).toBeNull();
+    expect(el.querySelector('app-citations-view')).toBeNull();
   });
 
-  it("words a record's conclusions as Life does, with whom an event was, the written role and a tie's type and status", async () => {
+  it("words a citation's conclusions as Life does, with whom an event was, the written role and a tie's type and status", async () => {
     const cited = (id: string) => ({ unsourced: false, citations: [link(id, 'c20')] });
     const baptism = fact('f1', 'baptism', 'event', {
       ...cited('l1'),
@@ -870,27 +870,27 @@ describe('PersonPage', () => {
         namedIn: [],
       }),
     );
-    await press(el, 'Records');
-    const lines = Array.from(el.querySelectorAll('#record-c20 .support-line')).map(textOf);
+    await press(el, 'Citations');
+    const lines = Array.from(el.querySelectorAll('#citation-c20 .support-line')).map(textOf);
     expect(lines).toEqual([
       'Baptism of a child "padre"',
       'Marriage with Aleja Ramasola',
       'Son of Agustin Alagon disproven',
       'Father of Pedro Cruz (adopted)',
     ]);
-    expect(el.querySelector('#record-c20 s')!.textContent).toBe('Agustin Alagon');
+    expect(el.querySelector('#citation-c20 s')!.textContent).toBe('Agustin Alagon');
   });
 
   it('opens Life when the address names a fact', async () => {
-    const el = await open(person(), '/persons/p1?view=records#fact-f1');
+    const el = await open(person(), '/persons/p1?view=citations#fact-f1');
     expect(el.querySelector('#fact-f1')).not.toBeNull();
-    expect(el.querySelector('app-records-view')).toBeNull();
+    expect(el.querySelector('app-citations-view')).toBeNull();
     expect(findButton(el, 'Life')!.getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('opens Records when the address asks for it', async () => {
-    const el = await open(person(), '/persons/p1?view=records');
-    expect(el.querySelector('app-records-view')).not.toBeNull();
+  it('opens Citations when the address asks for it', async () => {
+    const el = await open(person(), '/persons/p1?view=citations');
+    expect(el.querySelector('app-citations-view')).not.toBeNull();
     expect(el.querySelector('app-life-list')).toBeNull();
   });
 
@@ -991,7 +991,7 @@ describe('PersonPage', () => {
     const father = rail.querySelector('#relationship-r1')!;
     expect(textOf(father)).toContain('Father: Agustin Alagon');
     expect(textOf(father)).toContain('1870 – 1930');
-    expect(textOf(father)).toContain('2 records');
+    expect(textOf(father)).toContain('2 citations');
     expect(father.querySelector('.quote')).toBeNull();
     expect(father.querySelector('button.row-action')!.getAttribute('aria-label')).toBe('Edit relationship with Agustin Alagon');
 
@@ -1025,7 +1025,7 @@ describe('PersonPage', () => {
     TestBed.tick();
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(Array.from(father.querySelectorAll('.quote')).map(textOf)).toEqual(['hijo de']);
-    expect(father.querySelectorAll('app-record-chip').length).toBe(3);
+    expect(father.querySelectorAll('app-citation-chip').length).toBe(3);
   });
 
   it('says who is the father, the mother, the wife and the child', async () => {
@@ -1267,8 +1267,8 @@ describe('PersonPage', () => {
     const el = await open(person({ facts }));
     const articles = Array.from(el.querySelectorAll('.life-row'));
     expect(articles.map((a) => a.id)).toEqual(['fact-s1', 'fact-s2']);
-    expect(hrefs(articles[0].querySelector('app-record-chip')!)).toEqual(['/citations/cit1#link-l1']);
-    expect(hrefs(articles[1].querySelector('app-record-chip')!)).toEqual(['/citations/cit2#link-l2']);
+    expect(hrefs(articles[0].querySelector('app-citation-chip')!)).toEqual(['/citations/cit1#link-l1']);
+    expect(hrefs(articles[1].querySelector('app-citation-chip')!)).toEqual(['/citations/cit2#link-l2']);
   });
 
   it('dates a named-in line by its record date', async () => {
@@ -1280,7 +1280,7 @@ describe('PersonPage', () => {
       untrusted: { nameAsWritten: 'Juan', description: null, sourceTitle: 'Maribojoc marriages' },
     });
     const el = await open(person({ namedIn: [named('7', dated('1914-11-17', '1914-11-17')), named('8', null)] }));
-    await press(el, 'Records');
+    await press(el, 'Citations');
     await press(el, 'Show them');
     const lines = Array.from(el.querySelectorAll('.named-in li')).map((li) => (li.textContent ?? '').replace(/\s+/g, ' ').trim());
     expect(lines[0].endsWith('in Maribojoc marriages, 17 November 1914')).toBe(true);

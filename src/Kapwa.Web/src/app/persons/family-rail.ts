@@ -10,7 +10,7 @@ import { kinWord, label } from '../core/labels';
 import { CitationLinkView, NewRelative, PersonView, RelationshipView } from '../core/models';
 import { RecordRef } from '../core/record-ref';
 import { QuotedLinks } from './quoted-links';
-import { childGroups, ChildGroup, distinctRecords, hasParent, lifeYears, relatedName, siblingRows, spouses } from './person-lines';
+import { childGroups, ChildGroup, distinctCitations, hasParent, lifeYears, relatedName, siblingRows, spouses } from './person-lines';
 
 /**
  * The person's family: parents, siblings, spouses and children, each with their life years. A tie row has its Edit
@@ -195,9 +195,9 @@ export class FamilyRail {
 
   /** What the evidence toggle says, or null when there are no citations and no notes to open. */
   protected evidenceOf(links: CitationLinkView[], notes: string | null): string | null {
-    const records = distinctRecords(links);
-    if (records > 0) {
-      return `${records} ${records === 1 ? 'record' : 'records'}`;
+    const count = distinctCitations(links);
+    if (count > 0) {
+      return `${count} ${count === 1 ? 'citation' : 'citations'}`;
     }
     return notes ? 'Notes' : null;
   }

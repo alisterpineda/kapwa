@@ -15,7 +15,7 @@
           <app-row-menu [label]="'More actions for ' + personName(person)" [menu]="personMenu" [data]="{ $implicit: person }" />
           <app-record-ref recordType="person" [recordId]="person.id" />
         </p>
-        <app-person-header class="block space-y-1" [person]="person" (openRecords)="showView('records')" />
+        <app-person-header class="block space-y-1" [person]="person" (openCitations)="showView('citations')" />
       </header>
       @if (actionMessage(); as text) {
         <div hlmAlert variant="destructive" role="alert" class="mb-4">{{ text }}</div>
@@ -24,11 +24,11 @@
       <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div class="min-w-0">
           <div class="view-switch mb-3 inline-flex rounded-md border border-border p-0.5" role="group" aria-label="Show the conclusions">
-            <button hlmBtn type="button" size="sm" [variant]="showRecords() ? 'ghost' : 'secondary'" [attr.aria-pressed]="!showRecords()" (click)="showView('life')">Life</button>
-            <button hlmBtn type="button" size="sm" [variant]="showRecords() ? 'secondary' : 'ghost'" [attr.aria-pressed]="showRecords()" (click)="showView('records')">Records</button>
+            <button hlmBtn type="button" size="sm" [variant]="showCitations() ? 'ghost' : 'secondary'" [attr.aria-pressed]="!showCitations()" (click)="showView('life')">Life</button>
+            <button hlmBtn type="button" size="sm" [variant]="showCitations() ? 'secondary' : 'ghost'" [attr.aria-pressed]="showCitations()" (click)="showView('citations')">Citations</button>
           </div>
-          @if (showRecords()) {
-            <app-records-view [person]="person" />
+          @if (showCitations()) {
+            <app-citations-view [person]="person" />
           } @else {
             <app-life-list [person]="person" (edit)="editFact(person, $event)" (makePreferred)="makeFactPreferred(person, $event)" />
           }
@@ -73,7 +73,7 @@
               @if (written.others.length > 0) {
                 Written as @for (spelling of written.others; track $index; let last = $last) {<span class="text-foreground">{{ spelling }}</span>{{ last ? '' : ', ' }}}
               } @else {
-                Written as in the records: {{ written.matched.join(', ') }}
+                Written as in the citations: {{ written.matched.join(', ') }}
               }
             </p>
           }

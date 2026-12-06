@@ -25,13 +25,13 @@ import { PersonDetailsDialog } from './person-details-dialog';
 import { PersonHeader } from './person-header';
 import { FamilyRail } from './family-rail';
 import { LifeList } from './life-list';
-import { RecordsView } from './records-view';
+import { CitationsView } from './citations-view';
 import { factTitle, isOwnFact, writtenAs } from './person-lines';
 import { PersonNameDialog } from './person-name-dialog';
 import { RelativeDialog } from './relative-dialog';
 
 @Component({
-  imports: [LoadFailed, RouterLink, RecordRef, HlmAlert, HlmBadge, HlmButton, HlmCardImports, HlmDropdownMenuImports, RowMenu, PersonHeader, LifeList, RecordsView, FamilyRail],
+  imports: [LoadFailed, RouterLink, RecordRef, HlmAlert, HlmBadge, HlmButton, HlmCardImports, HlmDropdownMenuImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail],
   templateUrl: './person.page.html',
 })
 export class PersonPage {
@@ -50,8 +50,8 @@ export class PersonPage {
 
   private readonly viewParam = toSignal(this.route.queryParamMap, { requireSync: true });
   private readonly fragment = toSignal(this.route.fragment, { requireSync: true });
-  /** Whether the conclusions show by record: asked for in the address, unless the address names an element of Life. */
-  protected readonly showRecords = computed(() => this.viewParam().get('view') === 'records' && !this.fragment());
+  /** Whether the conclusions show by citation: asked for in the address, unless the address names an element of Life. */
+  protected readonly showCitations = computed(() => this.viewParam().get('view') === 'citations' && !this.fragment());
 
   protected readonly personName = personName;
   protected readonly label = label;
@@ -62,11 +62,11 @@ export class PersonPage {
     namePageWhenLoaded(this.state, 'personId', personName);
   }
 
-  /** Shows Life or Records, keeping the choice in the address and replacing the address in the history. */
-  protected showView(view: 'life' | 'records'): void {
+  /** Shows Life or Citations, keeping the choice in the address and replacing the address in the history. */
+  protected showView(view: 'life' | 'citations'): void {
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { view: view === 'records' ? 'records' : null },
+      queryParams: { view: view === 'citations' ? 'citations' : null },
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });

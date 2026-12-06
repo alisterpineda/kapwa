@@ -178,8 +178,8 @@ export function familySearchUrl(id: string): string {
   return `https://www.familysearch.org/ark:/61903/4:1:${encodeURIComponent(id)}`;
 }
 
-/** A record the person's conclusions cite: one citation, with the first link that cites it. */
-export interface RecordOf {
+/** A citation the person's conclusions cite, with the first link that cites it. */
+export interface PersonCitation {
   citationId: string;
   link: CitationLinkView;
   recordDate: DateView | null;
@@ -191,8 +191,8 @@ export interface RecordOf {
  * The distinct citations the person's facts and relationships cite, each with its first link, ordered by record date
  * with the undated last, then by source title.
  */
-export function recordsOf(person: PersonView): RecordOf[] {
-  const found = new Map<string, RecordOf>();
+export function citationsOf(person: PersonView): PersonCitation[] {
+  const found = new Map<string, PersonCitation>();
   for (const link of [...person.facts, ...person.relationships].flatMap((c) => c.citations)) {
     if (!found.has(link.citationId)) {
       found.set(link.citationId, {
@@ -219,7 +219,7 @@ export function compareSortText(x: string | null | undefined, y: string | null |
   return x ? -1 : y ? 1 : 0;
 }
 
-/** Where a citation is, short: "bk. 2, f. 153r, no. 85", else its image, else its film, else "record". */
+/** Where a citation is, short: "bk. 2, f. 153r, no. 85", else its image, else its film, else "citation". */
 export function shortLocator(locator: CitationLocatorView | null | undefined): string {
   const text = locator?.untrusted;
   const parts = [
@@ -233,7 +233,7 @@ export function shortLocator(locator: CitationLocatorView | null | undefined): s
   if (text?.imageNumber) {
     return `image ${text.imageNumber}`;
   }
-  return text?.film ? `film ${text.film}` : 'record';
+  return text?.film ? `film ${text.film}` : 'citation';
 }
 
 function sideLetter(side: string | null | undefined): string {
@@ -314,8 +314,8 @@ export function factLine(person: PersonView, fact: FactView): LinePiece[] {
   return fact.kind === 'event' ? eventLine(fact, title) : stateHead(fact, title);
 }
 
-/** A record's date in words and its source title, apart by a comma, for what it has. */
-export function recordLine(recordDate: string | undefined, sourceTitle: string | null): string {
+/** A citation's record date in words and its source title, apart by a comma, for what it has. */
+export function citationLine(recordDate: string | undefined, sourceTitle: string | null): string {
   return [recordDate ? formatDate(recordDate) : null, sourceTitle].filter((p) => p).join(', ');
 }
 
@@ -522,7 +522,7 @@ export function lifeYears(life: LifeDatesView | null | undefined): string | null
 }
 
 /** The number of distinct citations a list of citation links cites. */
-export function distinctRecords(links: CitationLinkView[]): number {
+export function distinctCitations(links: CitationLinkView[]): number {
   return new Set(links.map((l) => l.citationId)).size;
 }
 
@@ -613,7 +613,7 @@ export function siblingRows(person: PersonView): SiblingRow[] {
   });
 }
 
-/** How the records write the person's name: the spellings that match none of their names, or the names they match. */
+/** How the citations write the person's name: the spellings that match none of their names, or the names they match. */
 export interface WrittenAs {
   /** The distinct spellings of the citations naming the person that are none of their names, first seen first. */
   others: string[];
@@ -641,31 +641,31 @@ export function writtenAs(person: PersonView): WrittenAs | null {
   return { others, matched };
 }
 
-/** One conclusion a record supports, with the citation links by which it cites that record. */
-export type RecordSupport =
+/** One conclusion a citation supports, with the citation links by which it cites that citation. */
+export type CitationSupport =
   | { kind: 'fact'; fact: FactView; links: CitationLinkView[] }
   | { kind: 'relationship'; relationship: RelationshipView; links: CitationLinkView[] };
 
-/** A record the person's conclusions cite, with how it writes the person's name and each conclusion it supports. */
-export interface RecordCard extends RecordOf {
+/** A citation the person's conclusions cite, with how it writes the person's name and each conclusion it supports. */
+export interface CitationCard extends PersonCitation {
   names: NamedInCitationView[];
-  supports: RecordSupport[];
+  supports: CitationSupport[];
 }
 
 /**
- * The records the person's conclusions cite, in the order of `recordsOf`, each with the citations' names that are the
+ * The citations the person's conclusions cite, in the order of `citationsOf`, each with the citations' names that are the
  * person and the facts, then the relationships, that cite it, in the person's order.
  */
-export function recordCards(person: PersonView): RecordCard[] {
-  return recordsOf(person).map((record) => {
-    const of = (links: CitationLinkView[]) => links.filter((l) => l.citationId === record.citationId);
+export function citationCards(person: PersonView): CitationCard[] {
+  return citationsOf(person).map((citation) => {
+    const of = (links: CitationLinkView[]) => links.filter((l) => l.citationId === citation.citationId);
     return {
-      ...record,
-      names: person.namedIn.filter((n) => n.citationId === record.citationId),
+      ...citation,
+      names: person.namedIn.filter((n) => n.citationId === citation.citationId),
       supports: [
-        ...person.facts.map((fact): RecordSupport => ({ kind: 'fact', fact, links: of(fact.citations) })),
+        ...person.facts.map((fact): CitationSupport => ({ kind: 'fact', fact, links: of(fact.citations) })),
         ...person.relationships.map(
-          (relationship): RecordSupport => ({ kind: 'relationship', relationship, links: of(relationship.citations) }),
+          (relationship): CitationSupport => ({ kind: 'relationship', relationship, links: of(relationship.citations) }),
         ),
       ].filter((s) => s.links.length > 0),
     };

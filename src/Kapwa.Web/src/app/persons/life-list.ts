@@ -15,7 +15,7 @@ const linksShown = 3;
 
 /**
  * The person's facts in one list by date: a year column with any qualifier word above the year and the age at the time,
- * and for each fact its line, notes and citation links. A state cited by several records is one row from its first to
+ * and for each fact its line, notes and citation links. A state cited by several citations is one row from its first to
  * its last "as of" date.
  */
 @Component({

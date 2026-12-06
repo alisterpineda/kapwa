@@ -9,7 +9,7 @@ import { FamilyEvents } from '../core/family-events';
 import { RecordRef } from '../core/record-ref';
 import { CitationLinkView, FactView, PersonView } from '../core/models';
 import { QuotedLinks } from './quoted-links';
-import { eventLine, familyEventKin, familyEventsOf, familyEventVerb, LifeRow, lifeRows, LinePiece, OwnLifeRow, otherParticipants, ownRole, preferredFact, relatedName, stateHead } from './person-lines';
+import { factLine, familyEventKin, familyEventsOf, familyEventVerb, LifeRow, lifeRows, LinePiece, OwnLifeRow, otherParticipants, ownRole, preferredFact, relatedName } from './person-lines';
 
 /** How many citation links of a conclusion show before "+N more" is pressed. */
 const linksShown = 3;
@@ -174,7 +174,7 @@ export class LifeList {
   protected readonly formatDate = formatDate;
   /** A fact's line: an event's type, date, place and value, or a state's type, value and place. */
   protected lineOf(fact: FactView): LinePiece[] {
-    return fact.kind === 'event' ? eventLine(fact) : stateHead(fact);
+    return factLine(fact);
   }
 
   protected readonly otherParticipants = otherParticipants;

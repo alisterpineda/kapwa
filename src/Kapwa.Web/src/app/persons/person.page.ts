@@ -1,6 +1,6 @@
-import { NgTemplateOutlet } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Observable, Subject } from 'rxjs';
@@ -13,7 +13,6 @@ import { RowMenu } from '../edit/row-menu';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { NameView, NewRelative, PersonView } from '../core/models';
-import { formatDate } from '../core/dates';
 import { label, unnamedPersonName } from '../core/labels';
 import { loadByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 import { LoadFailed } from '../core/load-failed';
@@ -26,12 +25,13 @@ import { PersonDetailsDialog } from './person-details-dialog';
 import { PersonHeader } from './person-header';
 import { FamilyRail } from './family-rail';
 import { LifeList } from './life-list';
+import { RecordsView } from './records-view';
 import { isOwnFact, writtenAs } from './person-lines';
 import { PersonNameDialog } from './person-name-dialog';
 import { RelativeDialog } from './relative-dialog';
 
 @Component({
-  imports: [NgTemplateOutlet, LoadFailed, RouterLink, RecordRef, HlmAlert, HlmBadge, HlmButton, HlmCardImports, HlmDropdownMenuImports, RowMenu, PersonHeader, LifeList, FamilyRail],
+  imports: [LoadFailed, RouterLink, RecordRef, HlmAlert, HlmBadge, HlmButton, HlmCardImports, HlmDropdownMenuImports, RowMenu, PersonHeader, LifeList, RecordsView, FamilyRail],
   templateUrl: './person.page.html',
 })
 export class PersonPage {
@@ -39,6 +39,7 @@ export class PersonPage {
   private readonly edits = inject(EditService);
   private readonly dialogs = inject(HlmDialogService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   /** Fires when a write has succeeded, so the page loads again. */
   protected readonly saved = new Subject<void>();
 
@@ -47,14 +48,28 @@ export class PersonPage {
   protected readonly actionMessage = signal<string | null>(null);
   protected readonly readyPerson = readyValue(this.state);
 
+  private readonly viewParam = toSignal(this.route.queryParamMap, { requireSync: true });
+  private readonly fragment = toSignal(this.route.fragment, { requireSync: true });
+  /** Whether the conclusions show by record: asked for in the address, unless the address names an element of Life. */
+  protected readonly showRecords = computed(() => this.viewParam().get('view') === 'records' && !this.fragment());
+
   protected readonly personName = personName;
   protected readonly label = label;
   protected readonly writtenAs = writtenAs;
-  protected readonly formatDate = formatDate;
 
   constructor() {
     scrollToFragmentWhenReady(this.state);
     namePageWhenLoaded(this.state, 'personId', personName);
+  }
+
+  /** Shows Life or Records, keeping the choice in the address and replacing the address in the history. */
+  protected showView(view: 'life' | 'records'): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { view: view === 'records' ? 'records' : null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   protected editDetails(person: PersonView): void {

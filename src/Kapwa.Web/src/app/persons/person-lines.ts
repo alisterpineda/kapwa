@@ -1,5 +1,5 @@
 import { formatDate, hasDay, sameText } from '../core/dates';
-import { CitationLinkView, CitationLocatorView, DateView, FactView, FamilyEventView, LifeDatesView, PersonView, RelatedPersonView, RelationshipView } from '../core/models';
+import { CitationLinkView, CitationLocatorView, DateView, FactView, FamilyEventView, LifeDatesView, NamedInCitationView, PersonView, RelatedPersonView, RelationshipView } from '../core/models';
 import { kinWord, label, livingInPlaceOfDeath, unnamedPersonName } from '../core/labels';
 
 /**
@@ -294,6 +294,16 @@ export function eventLine(fact: FactView): LinePiece[] {
   const date = factDate(fact);
   const value = fact.untrusted.value;
   return typedLine(label(fact.type), [date ? { text: date } : null, placePiece(fact), value ? { text: value } : null]);
+}
+
+/** A fact's line: an event's type, date, place and value, or a state's type, value and place, up to "as of". */
+export function factLine(fact: FactView): LinePiece[] {
+  return fact.kind === 'event' ? eventLine(fact) : stateHead(fact);
+}
+
+/** A record's date in words and its source title, apart by a comma, for what it has. */
+export function recordLine(recordDate: string | undefined, sourceTitle: string | null): string {
+  return [recordDate ? formatDate(recordDate) : null, sourceTitle].filter((p) => p).join(', ');
 }
 
 /** A state's line up to "as of": the type, then the value and the place. */
@@ -616,4 +626,46 @@ export function writtenAs(person: PersonView): WrittenAs | null {
   }
   const matched = names.filter((n) => spellings.some((s) => sameText(n, s)));
   return { others, matched };
+}
+
+/** One conclusion a record supports, with the citation links by which it cites that record. */
+export type RecordSupport =
+  | { kind: 'fact'; fact: FactView; links: CitationLinkView[] }
+  | { kind: 'relationship'; relationship: RelationshipView; links: CitationLinkView[] };
+
+/** A record the person's conclusions cite, with how it writes the person's name and each conclusion it supports. */
+export interface RecordCard extends RecordOf {
+  names: NamedInCitationView[];
+  supports: RecordSupport[];
+}
+
+/**
+ * The records the person's conclusions cite, in the order of `recordsOf`, each with the citations' names that are the
+ * person and the facts, then the relationships, that cite it, in the person's order.
+ */
+export function recordCards(person: PersonView): RecordCard[] {
+  return recordsOf(person).map((record) => {
+    const of = (links: CitationLinkView[]) => links.filter((l) => l.citationId === record.citationId);
+    return {
+      ...record,
+      names: person.namedIn.filter((n) => n.citationId === record.citationId),
+      supports: [
+        ...person.facts.map((fact): RecordSupport => ({ kind: 'fact', fact, links: of(fact.citations) })),
+        ...person.relationships.map(
+          (relationship): RecordSupport => ({ kind: 'relationship', relationship, links: of(relationship.citations) }),
+        ),
+      ].filter((s) => s.links.length > 0),
+    };
+  });
+}
+
+/** The citations that name the person and that none of the person's conclusions cite, in the server's order. */
+export function namingOnly(person: PersonView): NamedInCitationView[] {
+  const cited = new Set([...person.facts, ...person.relationships].flatMap((c) => c.citations).map((l) => l.citationId));
+  return person.namedIn.filter((n) => !cited.has(n.citationId));
+}
+
+/** What the person is to the other person of a relationship: "Son" of a parent, "Father" of a child. */
+export function relationshipKin(person: PersonView, relationship: RelationshipView): string {
+  return kinWord(relationship.role === 'parent' ? 'parent' : 'child', person.sex);
 }

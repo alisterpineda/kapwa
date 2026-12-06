@@ -15,14 +15,24 @@
           <app-row-menu [label]="'More actions for ' + personName(person)" [menu]="personMenu" [data]="{ $implicit: person }" />
           <app-record-ref recordType="person" [recordId]="person.id" />
         </p>
-        <app-person-header class="block space-y-1" [person]="person" />
+        <app-person-header class="block space-y-1" [person]="person" (openRecords)="showView('records')" />
       </header>
       @if (actionMessage(); as text) {
         <div hlmAlert variant="destructive" role="alert" class="mb-4">{{ text }}</div>
       }
 
       <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
-        <app-life-list [person]="person" (edit)="editFact($event)" (makePreferred)="makeFactPreferred(person, $event)" />
+        <div class="min-w-0">
+          <div class="view-switch mb-3 inline-flex rounded-md border border-border p-0.5" role="group" aria-label="Show the conclusions">
+            <button hlmBtn type="button" size="sm" [variant]="showRecords() ? 'ghost' : 'secondary'" [attr.aria-pressed]="!showRecords()" (click)="showView('life')">Life</button>
+            <button hlmBtn type="button" size="sm" [variant]="showRecords() ? 'secondary' : 'ghost'" [attr.aria-pressed]="showRecords()" (click)="showView('records')">Records</button>
+          </div>
+          @if (showRecords()) {
+            <app-records-view [person]="person" />
+          } @else {
+            <app-life-list [person]="person" (edit)="editFact($event)" (makePreferred)="makeFactPreferred(person, $event)" />
+          }
+        </div>
         <div class="rail min-w-0">
         <app-family-rail [person]="person" (edit)="editRelationship($event)" (add)="addRelative(person, $event)" />
 
@@ -69,27 +79,6 @@
           }
           </div>
         </section>
-
-        <section hlmCard class="mb-4">
-          <header hlmCardHeader><h2 hlmCardTitle class="text-xl">Named in</h2></header>
-          <div hlmCardContent>
-          @if (person.namedIn.length === 0) {
-            <ng-container *ngTemplateOutlet="noneYet" />
-          } @else {
-            <ul class="named-in divide-y divide-border">
-              @for (citation of person.namedIn; track citation.citationNameId) {
-                <li class="py-1.5">
-                  <a class="hover:underline" [routerLink]="['/citations', citation.citationId]">{{ citation.untrusted.nameAsWritten ?? 'name not transcribed' }}</a>
-                  @if (citation.untrusted.description) {
-                    <span>, {{ citation.untrusted.description }}</span>
-                  }
-                  in {{ citation.untrusted.sourceTitle }}@if (citation.recordDate; as recordDate) {, {{ formatDate(recordDate.normalized) }}}
-                </li>
-              }
-            </ul>
-          }
-          </div>
-        </section>
         </div>
       </div>
     }
@@ -112,8 +101,4 @@
       <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="removeName(name)">Remove name</button>
     }
   </hlm-dropdown-menu>
-</ng-template>
-
-<ng-template #noneYet>
-  <p class="text-muted-foreground">none yet</p>
 </ng-template>

@@ -1,8 +1,8 @@
-import { Component, computed, input } from '@angular/core';
-import { formatDate } from '../core/dates';
+import { Component, computed, input, output } from '@angular/core';
+import { HlmButton } from '@spartan-ng/helm/button';
 import { label, livingLabel, sexLabel } from '../core/labels';
 import { PersonView } from '../core/models';
-import { familySearchUrl, identityParts, lifeLine, recordsOf, yearOf } from './person-lines';
+import { familySearchUrl, identityParts, lifeLine, recordLine, recordsOf, yearOf } from './person-lines';
 import { RecordChip } from './record-chip';
 
 /** The most records the strip lists one by one; past this it gives their count and the span of their years. */
@@ -14,7 +14,7 @@ const listedRecords = 5;
  */
 @Component({
   selector: 'app-person-header',
-  imports: [RecordChip],
+  imports: [RecordChip, HlmButton],
   template: `
     <p class="life-line text-lg">{{ life() }}</p>
     @if (identity(); as text) {
@@ -47,12 +47,17 @@ const listedRecords = 5;
           <span class="record-years">{{ ' ' + span }}</span>
         }
         <span class="cited">{{ ' · ' + citedLine() }}</span>
+        @if (records().length > listedRecords) {
+          {{ ' ' }}<button hlmBtn type="button" variant="link" size="sm" class="h-auto p-0" (click)="openRecords.emit()">Open Records</button>
+        }
       }
     </div>
   `,
 })
 export class PersonHeader {
   readonly person = input.required<PersonView>();
+  /** The strip asks for the person's conclusions by record, when it has too many records to list. */
+  readonly openRecords = output<void>();
 
   protected readonly listedRecords = listedRecords;
   protected readonly sexLabel = sexLabel;
@@ -84,8 +89,5 @@ export class PersonHeader {
     return uncited === 0 ? `all ${conclusions.length} ${noun} cited` : `${uncited} of ${conclusions.length} ${noun} uncited`;
   });
 
-  /** A listed record's date and source title, apart by a comma, for what it has. */
-  protected recordLine(recordDate: string | undefined, sourceTitle: string | null): string {
-    return [recordDate ? formatDate(recordDate) : null, sourceTitle].filter((p) => p).join(', ');
-  }
+  protected readonly recordLine = recordLine;
 }

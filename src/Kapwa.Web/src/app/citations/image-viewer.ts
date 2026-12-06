@@ -15,6 +15,12 @@ function clampScale(scale: number): number {
   return Math.min(maxScale, Math.max(minScale, scale));
 }
 
+/** Safari's pinch, which it sends as these events rather than as a wheel event with Ctrl held. */
+interface GestureEvent extends UIEvent {
+  /** The distance between the fingers now, as a multiple of their distance when the gesture began. */
+  readonly scale: number;
+}
+
 function distance(a: { x: number; y: number }, b: { x: number; y: number }): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
@@ -23,12 +29,15 @@ function distance(a: { x: number; y: number }, b: { x: number; y: number }): num
 @Component({
   selector: 'app-image-viewer',
   imports: [HlmButton, NgIcon],
+  // From the wide layout the viewer fills the height its column leaves it, so a toolbar that wraps shrinks the frame
+  // rather than pushing it below the window.
+  host: { class: 'lg:flex lg:min-h-0 lg:flex-1 lg:flex-col' },
   providers: [provideIcons({ lucideMinus, lucidePlus })],
   template: `
     @if (!hasImage()) {
       <p class="text-muted-foreground">No images attached.</p>
     } @else {
-      <div>
+      <div class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
         <div class="mb-2 flex flex-wrap items-center gap-2">
           @if (media().length > 1 && !localUrl()) {
             <button hlmBtn variant="outline" size="sm" type="button" (click)="step(-1)" [disabled]="index() === 0">Previous</button>
@@ -46,18 +55,21 @@ function distance(a: { x: number; y: number }, b: { x: number; y: number }): num
           <span class="hidden text-sm text-muted-foreground lg:inline">⌘ + scroll or pinch to zoom</span>
         </div>
         @if (hasImage()) {
-          <figure class="relative m-0">
+          <figure class="relative m-0 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
             <div
               aria-label="Citation image"
               tabindex="0"
               [class]="scale() > 1 ? 'touch-none' : 'touch-pan-y'"
-              class="flex h-[40vh] lg:h-[calc(100vh-11rem)] cursor-grab items-center justify-center overflow-hidden border border-border bg-muted"
+              class="flex h-[40vh] lg:h-auto lg:min-h-0 lg:flex-1 cursor-grab items-center justify-center overflow-hidden border border-border bg-muted"
               (wheel)="onWheel($event)"
               (pointerdown)="dragStart($event)"
               (pointermove)="dragMove($event)"
               (pointerup)="dragEnd($event)"
               (pointercancel)="dragEnd($event)"
               (keydown)="onKey($event)"
+              (gesturestart)="gestureStart($event)"
+              (gesturechange)="gestureChange($event)"
+              (gestureend)="gestureEnd($event)"
             >
               <img
                 class="max-h-full max-w-full origin-center select-none"
@@ -116,6 +128,8 @@ export class ImageViewer {
   private readonly pointers = new Map<number | undefined, { x: number; y: number; type: string | undefined }>();
   private panOrigin: { x: number; y: number; originX: number; originY: number } | null = null;
   private pinchFrom: { distance: number; scale: number } | null = null;
+  /** The scale when Safari's pinch gesture began, while one is under way. */
+  private gestureFrom: number | null = null;
 
   protected step(by: number): void {
     const next = this.index() + by;
@@ -155,12 +169,36 @@ export class ImageViewer {
   protected onWheel(event: WheelEvent): void {
     if (event.ctrlKey || event.metaKey) {
       event.preventDefault();
+      if (this.gestureFrom !== null) {
+        // Safari's pinch is zooming from its gesture events already.
+        return;
+      }
       this.zoom(Math.exp(Math.max(-maxWheelExponent, Math.min(maxWheelExponent, -event.deltaY * 0.01))));
       return;
     }
     this.hint.set(true);
     clearTimeout(this.hintTimer);
     this.hintTimer = setTimeout(() => this.hint.set(false), 1500);
+  }
+
+  protected gestureStart(event: Event): void {
+    // Without this Safari zooms the page.
+    event.preventDefault();
+    this.gestureFrom = this.scale();
+  }
+
+  protected gestureChange(event: Event): void {
+    event.preventDefault();
+    if (this.gestureFrom === null || this.pinchFrom) {
+      // On a touch screen the two pointers pinch already.
+      return;
+    }
+    this.scale.set(clampScale(this.gestureFrom * (event as GestureEvent).scale));
+  }
+
+  protected gestureEnd(event: Event): void {
+    event.preventDefault();
+    this.gestureFrom = null;
   }
 
   protected dragStart(event: PointerEvent): void {

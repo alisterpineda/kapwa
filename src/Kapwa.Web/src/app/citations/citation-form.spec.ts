@@ -27,10 +27,11 @@ describe('citation form', () => {
       ...name(i, personName, 'person'),
       personName,
     }));
+    const ids: Record<string, string> = { 'Antonio Alagon': 'p0', 'Aleja Ramasola': 'p1', 'Eleuterio Alagon': 'p2', 'Geronimo Sofranco': 'p9' };
     const stored = (key: number, type: string, personNames: string[], deleted: FactLine['deleted'] = null): FactLine => ({
       ...emptyFact(key, type),
       citationLinkId: `l${key}`,
-      personNames,
+      citedPersons: personNames.map((n) => ({ personId: ids[n], name: n })),
       deleted,
     });
     const residenceAleja = stored(1, 'residence', ['Aleja Ramasola']);
@@ -51,6 +52,46 @@ describe('citation form', () => {
       { heading: 'No one yet', lines: [deleted] },
     ]);
   });
+
+  it('keeps apart the facts of two people of one name, and orders them by the rows linked to each', () => {
+    const rows = [
+      { ...name(0, 'Juan Cruz', 'none'), personId: 'son', link: 'person' as const, personName: 'Juan Cruz' },
+      { ...name(1, 'Juan Cruz', 'none'), personId: 'father', link: 'person' as const, personName: 'Juan Cruz' },
+    ];
+    const stored = (key: number, type: string, personIds: string[], personNames: string[]): FactLine => ({
+      ...emptyFact(key, type),
+      citationLinkId: `l${key}`,
+      citedPersons: personIds.map((personId, i) => ({ personId, name: personNames[i] })),
+    });
+    const fatherOccupation = stored(1, 'occupation', ['father'], ['Juan Cruz']);
+    const sonBirth = stored(2, 'birth', ['son'], ['Juan Cruz']);
+    const fatherResidence = stored(3, 'residence', ['father'], ['Juan Cruz']);
+    const unnamedA = stored(4, 'death', ['a'], ['Unnamed person']);
+    const unnamedB = stored(5, 'death', ['b'], ['Unnamed person']);
+    // Two people of one name in a marriage are still two people.
+    const marriage = stored(6, 'marriage', ['x', 'y'], ['Maria Santos', 'Maria Santos']);
+
+    expect(factGroups([fatherOccupation, sonBirth, fatherResidence, unnamedA, unnamedB, marriage], rows)).toEqual([
+      { heading: 'Maria Santos and Maria Santos', lines: [marriage] },
+      { heading: 'Juan Cruz', lines: [sonBirth] },
+      { heading: 'Juan Cruz', lines: [fatherOccupation, fatherResidence] },
+      { heading: 'Unnamed person', lines: [unnamedA] },
+      { heading: 'Unnamed person', lines: [unnamedB] },
+    ]);
+  });
+
+  it('groups by name the stored facts of a draft kept before facts carried person IDs', () => {
+    const rows = [{ ...name(0, 'Aleja Ramasola', 'person'), personName: 'Aleja Ramasola' }];
+    const byName = (name: string) => [{ personId: null, name }];
+    const residence: FactLine = { ...emptyFact(1, 'residence'), citationLinkId: 'l1', citedPersons: byName('Aleja Ramasola') };
+    const death: FactLine = { ...emptyFact(2, 'death'), citationLinkId: 'l2', citedPersons: byName('Aleja Ramasola') };
+    const birth: FactLine = { ...emptyFact(3, 'birth'), citationLinkId: 'l3', citedPersons: byName('Pedro') };
+    expect(factGroups([birth, residence, death], rows)).toEqual([
+      { heading: 'Aleja Ramasola', lines: [residence, death] },
+      { heading: 'Pedro', lines: [birth] },
+    ]);
+  });
+
   it('heads a stored fact about a person with no name as written as an unnamed person', () => {
     const cite: CitedConclusionView = {
       citationLinkId: 'l1',

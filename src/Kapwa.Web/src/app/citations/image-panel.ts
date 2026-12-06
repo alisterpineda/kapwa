@@ -15,7 +15,7 @@ const accepted = ['image/jpeg', 'image/png', 'image/webp'];
   imports: [HlmButton, ImageViewer],
   host: { '(document:paste)': 'onPaste($event)' },
   template: `
-    <div data-drop-area (dragover)="$event.preventDefault()" (drop)="onDrop($event)">
+    <div data-drop-area class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" (dragover)="$event.preventDefault()" (drop)="onDrop($event)">
       <div class="mb-2 flex items-center gap-3">
         <button hlmBtn variant="outline" size="sm" type="button" [disabled]="busy()" (click)="picker.click()">
           {{ previewUrl() ? 'Choose a different image' : media().length > 0 ? 'Add an image' : 'Choose an image' }}
@@ -34,7 +34,7 @@ const accepted = ['image/jpeg', 'image/png', 'image/webp'];
           </button>
         }
       </div>
-      <div data-scan [class]="holdsImage() && hidden() ? 'max-lg:hidden' : ''">
+      <div data-scan class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" [class]="holdsImage() && hidden() ? 'max-lg:hidden' : ''">
         @if (previewUrl(); as url) {
           <app-image-viewer [localUrl]="url" />
         } @else if (media().length > 0) {

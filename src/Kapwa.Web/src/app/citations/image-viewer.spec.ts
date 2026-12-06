@@ -114,6 +114,41 @@ describe('ImageViewer', () => {
     }
   });
 
+  it("zooms with Safari's pinch gesture and keeps the page from zooming", async () => {
+    const v = await render([media('m1')]);
+    const frame = v.img()!.parentElement!;
+    const gesture = (type: string, scale: number) => {
+      const event = new UIEvent(type, { cancelable: true, bubbles: true });
+      Object.defineProperty(event, 'scale', { value: scale });
+      frame.dispatchEvent(event);
+      return event;
+    };
+    expect(gesture('gesturestart', 1).defaultPrevented).toBe(true);
+    expect(gesture('gesturechange', 2).defaultPrevented).toBe(true);
+    await v.settle();
+    expect(v.el.textContent).toContain('200%');
+    // Safari may also send the pinch as Ctrl-held wheel events, which must not zoom a second time.
+    frame.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, ctrlKey: true, cancelable: true, bubbles: true }));
+    gesture('gesturechange', 3);
+    gesture('gestureend', 3);
+    await v.settle();
+    expect(v.el.textContent).toContain('300%');
+    gesture('gesturestart', 1);
+    gesture('gesturechange', 0.5);
+    await v.settle();
+    expect(v.el.textContent).toContain('150%');
+  });
+
+  it('fills the height its column leaves it from the wide layout', async () => {
+    const v = await render([media('m1'), media('m2')]);
+    const host = v.el.querySelector('app-image-viewer')!;
+    const frame = v.img()!.parentElement!;
+    expect(host.classList).toContain('lg:flex-1');
+    expect(frame.classList).toContain('lg:flex-1');
+    expect(frame.classList).toContain('h-[40vh]');
+    expect([...frame.classList].some((c) => c.includes('100vh'))).toBe(false);
+  });
+
   it('leaves a one-finger drag to the page until the image is zoomed, and pinches with two', async () => {
     const v = await render([media('m1')]);
     const frame = v.img()!.parentElement!;

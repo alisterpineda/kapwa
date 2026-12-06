@@ -36,6 +36,7 @@ import {
   nextCitationForm,
   problems,
   toSaveRequest,
+  withCitedPersonsFrom,
   withNames,
   withRemoval,
   withStoredRelationshipNotesFrom,
@@ -114,7 +115,10 @@ export class CitationPage {
   });
   protected readonly moreDetails = signal(false);
   private readonly attempted = signal(false);
-  private file: File | null = null;
+  /** A new citation's chosen image, held until the citation is saved. */
+  private readonly file = signal<File | null>(null);
+  /** Whether leaving now would lose anything: a change to the form, or a new citation's chosen image. */
+  protected readonly unsaved = computed(() => this.changed() || this.file() !== null);
   private readonly imagePanel = viewChild.required(ImagePanel);
 
   /** The draft kept for this citation from an earlier visit, shown until it is restored or discarded. */
@@ -220,7 +224,7 @@ export class CitationPage {
       this.offered.set(null);
       this.attempted.set(false);
       this.round.update((n) => n + 1);
-      this.form.set(withStoredRelationshipNotesFrom(draft.form, this.loaded()));
+      this.form.set(withCitedPersonsFrom(withStoredRelationshipNotesFrom(draft.form, this.loaded()), this.loaded()));
     }
   }
 
@@ -262,7 +266,7 @@ export class CitationPage {
   protected imageChosen(file: File): void {
     const id = this.citationId();
     if (id === null) {
-      this.file = file;
+      this.file.set(file);
       return;
     }
     this.uploadMessage.set(null);
@@ -410,7 +414,7 @@ export class CitationPage {
       this.saveChanges(id, form);
       return;
     }
-    const file = this.file;
+    const file = this.file();
     this.message.set(null);
     this.imageNotSaved.set(null);
     this.saving.set(true);
@@ -463,7 +467,7 @@ export class CitationPage {
   private startNext(saved: CitationForm, sourceId: string, citationId: string, imageFailed: boolean): void {
     // The save may have given the people it named new facts and relationships.
     this.persons.forget();
-    this.file = null;
+    this.file.set(null);
     this.imagePanel().clear();
     this.attempted.set(false);
     this.round.update((n) => n + 1);

@@ -49,6 +49,7 @@ export function readDraft(key: string): CitationDraft | null {
     withHolding(draft?.form);
     withRecordDate(draft?.form);
     withRelationshipNotes(draft?.form);
+    withCitedPersons(draft?.form);
     withoutCouples(draft?.form);
     if (draft && typeof draft.savedAt === 'number' && hasFormShape(draft.form)) {
       return { form: draft.form, savedAt: draft.savedAt };
@@ -100,6 +101,30 @@ function withRelationshipNotes(form: unknown): void {
       (item as Record<string, unknown>)['notes'] = '';
     }
   }
+}
+
+/**
+ * A draft kept before fact lines carried person IDs gets its lines' names as people with no ID; restoring it over a
+ * stored citation then takes each stored line's people from the citation as read. The people go where the names
+ * were, so a line keeps the order of its fields and compares equal to the same line as read.
+ */
+function withCitedPersons(form: unknown): void {
+  const facts = typeof form === 'object' && form !== null ? (form as Record<string, unknown>)['facts'] : null;
+  if (!Array.isArray(facts)) {
+    return;
+  }
+  facts.forEach((item: unknown, at) => {
+    if (typeof item !== 'object' || item === null || 'citedPersons' in item) {
+      return;
+    }
+    facts[at] = Object.fromEntries(
+      Object.entries(item).map(([field, value]) =>
+        field === 'personNames' && Array.isArray(value)
+          ? ['citedPersons', value.filter((name) => typeof name === 'string').map((name) => ({ personId: null, name }))]
+          : [field, value],
+      ),
+    );
+  });
 }
 
 /** A draft kept when the form had couple lines loses them, and the couple relationships among its stored ones. */

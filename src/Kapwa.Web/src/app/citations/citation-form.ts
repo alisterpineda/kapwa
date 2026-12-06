@@ -126,6 +126,13 @@ export function namesSummary(rows: NameRow[]): string {
  */
 export type Removal = null | 'asking' | UnsupportedChoice;
 
+/** A person a stored line is about, with the name it is shown under. */
+export interface CitedPerson {
+  /** Null only on a line from a draft kept before lines carried person IDs, which has the name alone. */
+  personId: string | null;
+  name: string;
+}
+
 /** A fact the citation states, as typed. */
 export interface FactLine {
   /** Tells the line apart from the others while lines come and go. */
@@ -147,8 +154,8 @@ export interface FactLine {
   citationLinkId: string | null;
   /** What a stored line cites when that has since been deleted: a line that can only be removed. */
   deleted: 'fact' | 'relationship' | null;
-  /** The names of the people a stored line is about, for showing; a stored line's people are fixed. */
-  personNames: string[];
+  /** The people a stored line is about; a stored line's people are fixed. */
+  citedPersons: CitedPerson[];
   /** The ID of the fact the stored line cites, or null for a line written in this form. */
   targetId: string | null;
   /** How many citations cite the fact the stored line cites, this one included. */
@@ -173,7 +180,7 @@ export function emptyFact(key: number, type: string): FactLine {
     existingFactId: null,
     citationLinkId: null,
     deleted: null,
-    personNames: [],
+    citedPersons: [],
     targetId: null,
     citedByCount: 0,
     removal: null,
@@ -186,29 +193,35 @@ export function isStored(line: FactLine): boolean {
 }
 
 /**
- * The stored lines grouped under the names of the people they are about, compared as a set.
- * Groups about more than one person come first, then single-person groups in the order of the name rows,
- * then groups no row names; a stored line with no people goes last under "No one yet". Lines written in this form are left out.
+ * The stored lines grouped by the people they are about, compared as a set of person IDs, under those people's names,
+ * so two people of one name stay apart. Groups about more than one person come first, then single-person groups in
+ * the order of the name rows linked to their person, then groups no row links; a stored line with no people goes last
+ * under "No one yet". Lines written in this form are left out.
  */
 export function factGroups(facts: readonly FactLine[], names: readonly NameRow[]): { heading: string; lines: FactLine[] }[] {
-  const groups = new Map<string, { heading: string; first: string; size: number; lines: FactLine[] }>();
+  const groups = new Map<string, { heading: string; first: CitedPerson; size: number; lines: FactLine[] }>();
   const noOne: FactLine[] = [];
+  // A person with no ID, from an old draft, has only the name to go by.
+  const personKey = (person: CitedPerson) => (person.personId !== null ? `id:${person.personId}` : `name:${person.name}`);
   for (const line of facts) {
     if (!isStored(line)) continue;
-    if (line.personNames.length === 0) {
+    if (line.citedPersons.length === 0) {
       noOne.push(line);
       continue;
     }
-    const key = JSON.stringify([...new Set(line.personNames)].sort());
+    const people = new Set(line.citedPersons.map(personKey));
+    const key = JSON.stringify([...people].sort());
     const group = groups.get(key);
     if (group) {
       group.lines.push(line);
     } else {
-      groups.set(key, { heading: line.personNames.join(' and '), first: line.personNames[0], size: new Set(line.personNames).size, lines: [line] });
+      groups.set(key, { heading: citedNames(line).join(' and '), first: line.citedPersons[0], size: people.size, lines: [line] });
     }
   }
-  const position = (first: string) => {
-    const at = names.findIndex((n) => n.personName === first || n.nameAsWritten === first);
+  const position = (first: CitedPerson) => {
+    const at = names.findIndex((n) =>
+      first.personId !== null ? n.personId === first.personId : n.personName === first.name || n.nameAsWritten === first.name,
+    );
     return at < 0 ? Number.MAX_SAFE_INTEGER : at;
   };
   const ordered = [...groups.values()].sort((a, b) => {
@@ -218,6 +231,11 @@ export function factGroups(facts: readonly FactLine[], names: readonly NameRow[]
   const result = ordered.map(({ heading, lines }) => ({ heading, lines }));
   if (noOne.length > 0) result.push({ heading: 'No one yet', lines: noOne });
   return result;
+}
+
+/** The names of the people a stored line is about, in order. */
+export function citedNames(line: FactLine): string[] {
+  return line.citedPersons.map((person) => person.name);
 }
 
 /** Whether a stored line differs from the one loaded with the same link, which is how a line comes to be marked changed. */
@@ -814,7 +832,7 @@ function storedFact(cite: CitedConclusionView, key: number): FactLine {
     placeAsWritten: fact.untrusted.placeAsWritten ?? '',
     placeId: fact.place?.id ?? null,
     placeName: fact.place?.untrusted.name ?? '',
-    personNames: cite.persons.map((person) => person.untrusted.nameAsWritten || unnamedPersonName),
+    citedPersons: cite.persons.map((person) => ({ personId: person.personId, name: person.untrusted.nameAsWritten || unnamedPersonName })),
   };
 }
 
@@ -861,6 +879,15 @@ export function withStoredRelationshipsFrom(form: CitationForm, view: CitationVi
 export function withStoredRelationshipNotesFrom(form: CitationForm, read: CitationForm): CitationForm {
   const notes = new Map(read.storedRelationships.map((r) => [r.citationLinkId, r.notes]));
   return { ...form, storedRelationships: form.storedRelationships.map((r) => ({ ...r, notes: notes.get(r.citationLinkId) ?? r.notes })) };
+}
+
+/**
+ * The form with the people of each stored fact line taken from the form as it was read, so that a line kept in a
+ * draft from before lines carried person IDs groups by person and is not marked changed.
+ */
+export function withCitedPersonsFrom(form: CitationForm, read: CitationForm): CitationForm {
+  const persons = new Map(read.facts.filter(isStored).map((line) => [line.citationLinkId, line.citedPersons]));
+  return { ...form, facts: form.facts.map((line) => (isStored(line) ? { ...line, citedPersons: persons.get(line.citationLinkId) ?? line.citedPersons } : line)) };
 }
 
 /** The form that shows a stored citation as it was read. */

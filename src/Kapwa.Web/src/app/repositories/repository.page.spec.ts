@@ -153,6 +153,8 @@ describe('RepositoryPage', () => {
     await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/repositories'));
     (await pendingRequest(http, '/api/repositories?limit=50')).flush({ results: [] });
+    // The list page must render once before the test ends: torn down before its first render, its list has no inputs yet.
+    await vi.waitFor(() => expect(document.body.textContent).toContain('No repositories yet.'));
   });
 
   it('offers no Delete while a source lists the repository', async () => {

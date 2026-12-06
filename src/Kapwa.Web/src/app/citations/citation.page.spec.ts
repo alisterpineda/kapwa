@@ -4,7 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
-import { emptyForm, emptyName, formFromCitation } from './citation-form';
+import { emptyFact, emptyForm, emptyName, formFromCitation } from './citation-form';
 import { CitationView, HoldingView } from '../core/models';
 import { dialogDrawn, findButton, menuItem, noContent, openMenuFrom, openRowMenu } from '../testing/dialog';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
@@ -205,6 +205,14 @@ describe('CitationPage', () => {
     http.match((r) => r.url === '/api/search');
     http.expectNone('/api/citations');
     expect(root.textContent).toContain('Choose a repository or add a new one.');
+  });
+
+  it('counts a chosen image as an unsaved change', () => {
+    const bar = root.querySelector<HTMLElement>('[data-save-bar]')!;
+    expect(bar.textContent).toContain('No unsaved changes');
+    drop(new File(['x'], 'page.png', { type: 'image/png' }));
+    expect(bar.textContent).toContain('Unsaved changes');
+    expect(bar.textContent).not.toContain('No unsaved changes');
   });
 
   it('shows a dropped image before saving and refuses a text file', () => {
@@ -1234,17 +1242,41 @@ describe('CitationPage on an existing citation', () => {
     expect(hideButton.compareDocumentPosition(panel.querySelector('app-image-viewer')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(panel.parentElement!.classList).toContain('lg:sticky');
     expect(panel.parentElement!.classList).toContain('lg:top-[4.5rem]');
+    expect(panel.parentElement!.classList).toContain('lg:h-[calc(100vh-4.5rem)]');
+    expect(panel.parentElement!.classList).toContain('lg:flex-col');
+    expect(panel.classList).toContain('lg:flex-1');
+    expect(scan().classList).toContain('lg:flex-1');
     expect(scan().classList).not.toContain('max-lg:hidden');
 
     hideButton.click();
     await settle();
     expect(scan().classList).toContain('max-lg:hidden');
+    expect(scan().classList).toContain('lg:flex-1');
     expect(findButton(root, 'Hide scan')).toBeUndefined();
 
     findButton(root, 'Show scan')!.click();
     await settle();
     expect(scan().classList).not.toContain('max-lg:hidden');
     expect(findButton(root, 'Hide scan')).toBeDefined();
+  });
+
+  it('restores a draft kept before fact lines carried person IDs without marking its stored facts changed', async () => {
+    const kept = formFromCitation(stored());
+    // Such a draft had the names alone, where the people are now.
+    const oldLine = (line: object) =>
+      Object.fromEntries(Object.entries(line).map(([field, value]) => (field === 'citedPersons' ? ['personNames', (value as { name: string }[]).map((p) => p.name)] : [field, value])));
+    const old = { ...kept, facts: kept.facts.map(oldLine) };
+    window.localStorage.setItem('kapwa.citationDraft.c1', JSON.stringify({ savedAt: 1, form: old }));
+    try {
+      await open();
+      press('Restore');
+      harness.detectChanges();
+      expect(root.querySelector('[data-save-bar]')!.textContent).toContain('No unsaved changes');
+      expect(root.textContent).not.toContain('Changed · not saved yet');
+      expect(root.textContent).toContain('Eleuterio Alagon');
+    } finally {
+      window.localStorage.clear();
+    }
   });
 
   describe('its source\'s holding links', () => {
@@ -2037,6 +2069,20 @@ describe('CitationPage draft', () => {
     press('Restore');
     expect(root.querySelector<HTMLInputElement>('#citation-film')!.value).toBe('1234');
     expect(root.querySelector<HTMLInputElement>('#citation-date')!.value).toBe('');
+  });
+
+  it('offers a draft kept before fact lines carried person IDs', async () => {
+    await go('/');
+    http.match(() => true);
+    const { citedPersons: _citedPersons, ...line } = { ...emptyFact(0, 'birth'), quote: 'Kept quote' };
+    const fact = { ...line, personNames: [] };
+    const form = { ...emptyForm(), names: [{ ...emptyName(0), nameAsWritten: 'Kept' }], facts: [fact] };
+    window.localStorage.setItem('kapwa.citationDraft.new', JSON.stringify({ savedAt: 1, form }));
+    await go('/citations/new');
+    expect(noticeShown()).toBe(true);
+    press('Restore');
+    expect(root.querySelector<HTMLInputElement>('#name-0')!.value).toBe('Kept');
+    expect(root.querySelectorAll('[data-fact-line]').length).toBe(1);
   });
 
   it('offers a draft kept with couple lines and drops them', async () => {

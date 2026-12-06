@@ -4,13 +4,13 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { CitationListItem } from '../core/models';
 import { CitationChooser } from './citation-chooser';
 
-function item(id: string, title: string, entry: string, names: string[]): CitationListItem {
+function item(id: string, title: string, entryNumber: string, names: string[]): CitationListItem {
   return {
     citationId: id,
     sourceId: `s-${id}`,
     folioSide: null,
     createdAt: '2026-01-01T00:00:00Z',
-    untrusted: { sourceTitle: title, book: null, folio: null, entryNumber: entry, film: null, imageNumber: null, names },
+    untrusted: { sourceTitle: title, book: null, folio: null, entryNumber, film: null, imageNumber: null, names },
   };
 }
 

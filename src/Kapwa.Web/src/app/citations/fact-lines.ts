@@ -21,6 +21,7 @@ import {
   emptyFact,
   factChanged,
   factDateKey,
+  citedNames,
   factGroups,
   factKey,
   isStored,
@@ -62,7 +63,8 @@ function holds(line: FactLine, box: FactBox): boolean {
       @for (line of newLines(); track line.key) {
         <ng-container [ngTemplateOutlet]="lineTemplate" [ngTemplateOutletContext]="{ $implicit: line }" />
       }
-      @for (group of groups(); track group.heading) {
+      <!-- Two groups can share a heading, for two people of one name; a line is in one group only. -->
+      @for (group of groups(); track group.lines[0].key) {
         <section class="grid gap-3">
           <h3 class="font-medium">{{ group.heading }}</h3>
           @for (line of group.lines; track line.key) {
@@ -141,7 +143,7 @@ function holds(line: FactLine, box: FactBox): boolean {
 
           @if (stored(line)) {
             @if (isOpen(line) && line.removal === null) {
-              <p class="text-sm"><span class="font-medium">Who</span> {{ line.personNames.join(', ') }}</p>
+              <p class="text-sm"><span class="font-medium">Who</span> {{ citedNames(line).join(', ') }}</p>
             }
           } @else {
           <div class="grid gap-2">
@@ -375,6 +377,7 @@ export class FactLines {
 
   /** The lines written in this form, the last added first, which are drawn right under the buttons that add them. */
   protected readonly newLines = computed(() => this.facts().filter((line) => !isStored(line)).reverse());
+  protected readonly citedNames = citedNames;
   /** The stored lines, under the names of the people they are about. */
   protected readonly groups = computed(() => factGroups(this.facts(), this.names()));
 
@@ -428,7 +431,7 @@ export class FactLines {
 
   /** " of Antonio Alagon and Aleja Ramasola", or nothing when the line has no one, to end what a button is called. */
   protected aboutNames(line: FactLine): string {
-    return line.personNames.length === 0 ? '' : ` of ${line.personNames.join(' and ')}`;
+    return line.citedPersons.length === 0 ? '' : ` of ${citedNames(line).join(' and ')}`;
   }
 
   protected requestRemoval(line: FactLine, action: RemovalChange['action']): void {
@@ -456,7 +459,7 @@ export class FactLines {
   /** What a stored line says, in a line: its people, value, date in words, place and quote. */
   protected summary(line: FactLine): string {
     const date = line.date.trim() !== '' ? (readableDate(line.date.trim()) ?? line.date) : line.dateAsWritten;
-    const parts = [line.personNames.join(', '), line.value, date, line.placeName || line.placeAsWritten];
+    const parts = [citedNames(line).join(', '), line.value, date, line.placeName || line.placeAsWritten];
     const text = parts.filter((part) => part.trim() !== '').join(' · ');
     return line.quote.trim() !== '' ? `${text} "${line.quote}"` : text;
   }

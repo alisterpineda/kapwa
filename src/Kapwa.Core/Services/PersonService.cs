@@ -87,6 +87,13 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
             .ToListAsync(ct);
         Dictionary<Guid, (Citation Citation, Source Source)> cited = await ReadQueries.CitationsWithSourcesAsync(
             db, citationLinks.Select(l => l.CitationId).Distinct().ToArray(), ct);
+        List<CitationName> citationNames = await db.CitationNames.AsNoTracking()
+            .Where(n => n.PersonId == personId)
+            .ToListAsync(ct);
+        Dictionary<Guid, (Citation Citation, Source Source)> naming = await ReadQueries.CitationsWithSourcesAsync(
+            db, citationNames.Select(n => n.CitationId).Distinct().ToArray(), ct);
+        Dictionary<Guid, string> recordEvents = await ReadQueries.RecordEventsAsync(
+            db, citationLinks.Select(l => l.CitationId).Concat(citationNames.Select(n => n.CitationId)).Distinct().ToArray(), ct);
 
         List<CitationLinkView> CitationsOf(Guid targetId) => citationLinks
             .Where(l => (l.FactId == targetId || l.RelationshipId == targetId) && cited.ContainsKey(l.CitationId))
@@ -96,7 +103,7 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
             .Select(l =>
             {
                 (Citation citation, Source source) = cited[l.CitationId];
-                return new CitationLinkView(l.Id, citation.Id, source.Id, new UntrustedCitationLinkText(l.Quote, l.Note, source.Title), ReadQueries.RecordDate(citation, source), ReadQueries.ViewLocator(citation));
+                return new CitationLinkView(l.Id, citation.Id, source.Id, new UntrustedCitationLinkText(l.Quote, l.Note, source.Title), ReadQueries.RecordDate(citation, source), ReadQueries.ViewLocator(citation), recordEvents.GetValueOrDefault(citation.Id));
             })
             .ToList();
 
@@ -194,11 +201,6 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
             .Select(e => new ExternalIdView(e.System, new UntrustedExternalId(e.Value)))
             .ToListAsync(ct);
 
-        List<CitationName> citationNames = await db.CitationNames.AsNoTracking()
-            .Where(n => n.PersonId == personId)
-            .ToListAsync(ct);
-        Dictionary<Guid, (Citation Citation, Source Source)> naming = await ReadQueries.CitationsWithSourcesAsync(
-            db, citationNames.Select(n => n.CitationId).Distinct().ToArray(), ct);
         List<NamedInCitationView> namedIn = citationNames
             .Where(n => naming.ContainsKey(n.CitationId))
             .Select(n => (Name: n, naming[n.CitationId].Citation, naming[n.CitationId].Source))
@@ -206,7 +208,7 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
             .ThenBy(x => x.Citation.Id)
             .ThenBy(x => x.Name.Position)
             .ThenBy(x => x.Name.Id)
-            .Select(x => new NamedInCitationView(x.Name.Id, x.Citation.Id, x.Source.Id, new UntrustedCitationName(x.Name.NameAsWritten, x.Name.Description, x.Source.Title), ReadQueries.RecordDate(x.Citation, x.Source), ReadQueries.ViewLocator(x.Citation)))
+            .Select(x => new NamedInCitationView(x.Name.Id, x.Citation.Id, x.Source.Id, new UntrustedCitationName(x.Name.NameAsWritten, x.Name.Description, x.Source.Title), ReadQueries.RecordDate(x.Citation, x.Source), ReadQueries.ViewLocator(x.Citation), recordEvents.GetValueOrDefault(x.Citation.Id)))
             .ToList();
 
         return projection.Project(actor, new PersonView(person.Id, person.Sex, person.LivingStatus, person.Version, names, factViews, relationshipViews, externalIds, namedIn, siblings, familyEvents));

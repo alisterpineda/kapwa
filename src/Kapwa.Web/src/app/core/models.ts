@@ -104,6 +104,8 @@ export interface CitationLinkView {
   sourceId: string;
   recordDate?: DateView | null;
   locator?: CitationLocatorView | null;
+  /** The fact type of the citation's first cited event (baptism, birth, marriage, death or burial), if any. */
+  recordEvent?: string | null;
   untrusted: { quote: string | null; note: string | null; sourceTitle: string | null };
 }
 
@@ -113,6 +115,8 @@ export interface NamedInCitationView {
   sourceId: string;
   recordDate?: DateView | null;
   locator?: CitationLocatorView | null;
+  /** The fact type of the citation's first cited event (baptism, birth, marriage, death or burial), if any. */
+  recordEvent?: string | null;
   untrusted: { nameAsWritten: string | null; description: string | null; sourceTitle: string | null };
 }
 

@@ -2,7 +2,7 @@ import { Component, computed, input, output } from '@angular/core';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { label, livingLabel, sexLabel } from '../core/labels';
 import { PersonView } from '../core/models';
-import { familySearchUrl, identityParts, lifeLine, citationLine, citationsOf, yearOf } from './person-lines';
+import { conclusionsCiting, familySearchUrl, identityParts, lifeLine, citationLine, citationsOf, yearOf } from './person-lines';
 import { CitationChip } from './citation-chip';
 
 /** The most citations the strip lists one by one; past this it gives their count and the span of their years. */
@@ -38,6 +38,9 @@ const listedCitations = 5;
                   [recordDate]="citation.recordDate"
                   [locator]="citation.locator"
                   [sourceTitle]="citation.sourceTitle"
+                  [recordEvent]="citation.link.recordEvent"
+                  [quote]="citation.link.untrusted.quote"
+                  [backs]="backing().get(citation.citationId) ?? null"
                 />
                 {{ citationLine(citation.recordDate?.normalized, citation.sourceTitle) }}
               </li>
@@ -67,6 +70,7 @@ export class PersonHeader {
 
   protected readonly life = computed(() => lifeLine(this.person()));
   protected readonly identity = computed(() => identityParts(this.person()).join(' · '));
+  protected readonly backing = computed(() => conclusionsCiting(this.person()));
   protected readonly citations = computed(() => citationsOf(this.person()));
 
   /** "<first year>–<last year>" of the dated citations, one year when they share it, or null when none is dated. */

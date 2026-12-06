@@ -10,7 +10,7 @@ import { kinWord, label } from '../core/labels';
 import { CitationLinkView, NewRelative, PersonView, RelationshipView } from '../core/models';
 import { RecordRef } from '../core/record-ref';
 import { QuotedLinks } from './quoted-links';
-import { childGroups, ChildGroup, distinctCitations, hasParent, lifeYears, relatedName, siblingRows, spouses } from './person-lines';
+import { childGroups, conclusionsCiting, ChildGroup, distinctCitations, hasParent, lifeYears, relatedName, siblingRows, spouses } from './person-lines';
 
 /**
  * The person's family: parents, siblings, spouses and children, each with their life years. A tie row has its Edit
@@ -153,7 +153,7 @@ import { childGroups, ChildGroup, distinctCitations, hasParent, lifeYears, relat
     <ng-template #panel let-links="links" let-notes="notes">
       <div class="evidence mt-1 text-sm">
         @if (links.length > 0) {
-          <app-quoted-links [links]="links" />
+          <app-quoted-links [links]="links" [backing]="backing()" />
         }
         @if (notes) {
           <p class="notes whitespace-pre-line text-muted-foreground">{{ notes }}</p>
@@ -172,6 +172,7 @@ import { childGroups, ChildGroup, distinctCitations, hasParent, lifeYears, relat
 })
 export class FamilyRail {
   readonly person = input.required<PersonView>();
+  protected readonly backing = computed(() => conclusionsCiting(this.person()));
   /** A relationship's Edit button was pressed. */
   readonly edit = output<RelationshipView>();
   /** A kind of relative was chosen from Add relative. */

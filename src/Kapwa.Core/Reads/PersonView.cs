@@ -42,11 +42,11 @@ public sealed record RelatedPersonView(Guid PersonId, string? Sex, UntrustedName
 
 public sealed record LifeDatesView(DateView? Birth, DateView? Death);
 
-public sealed record CitationLinkView(Guid CitationLinkId, Guid CitationId, Guid SourceId, UntrustedCitationLinkText Untrusted, DateView? RecordDate = null, CitationLocatorView? Locator = null);
+public sealed record CitationLinkView(Guid CitationLinkId, Guid CitationId, Guid SourceId, UntrustedCitationLinkText Untrusted, DateView? RecordDate = null, CitationLocatorView? Locator = null, string? RecordEvent = null);
 
 public sealed record UntrustedCitationLinkText(string? Quote, string? Note, string? SourceTitle);
 
-public sealed record NamedInCitationView(Guid CitationNameId, Guid CitationId, Guid SourceId, UntrustedCitationName Untrusted, DateView? RecordDate = null, CitationLocatorView? Locator = null);
+public sealed record NamedInCitationView(Guid CitationNameId, Guid CitationId, Guid SourceId, UntrustedCitationName Untrusted, DateView? RecordDate = null, CitationLocatorView? Locator = null, string? RecordEvent = null);
 
 public sealed record CitationLocatorView(string? FolioSide, UntrustedLocatorText Untrusted);
 

@@ -62,6 +62,57 @@ public class RestPersonTests(PostgresFixture postgres)
         await WebTestClient.GetOkAsync(web, $"/api/persons/{personId}", ct);
 
     [Fact]
+    public async Task A_citation_is_named_by_its_first_cited_event_fact_not_by_an_earlier_state()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        JsonElement first = await McpTestClient.CallOkAsync(
+            client,
+            "add_source_bundle",
+            $$$"""
+            {
+              "source": {"title": "Register A"},
+              "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
+              "names": [
+                {"ref": "ana", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}},
+                {"ref": "luis", "nameAsWritten": "Luis", "person": {"nameAsWritten": "Luis"}}
+              ],
+              "facts": [
+                {"type": "residence", "participants": [{"name": "ana", "role": "subject"}], "placeAsWritten": "Maribojoc"},
+                {"type": "marriage", "participants": [{"name": "ana", "role": "spouse"}, {"name": "luis", "role": "spouse"}]},
+                {"type": "birth", "participants": [{"name": "ana", "role": "child"}]}
+              ]
+            }
+            """,
+            ct);
+        Guid ana = first.GetProperty("names").EnumerateArray().Single(n => n.GetProperty("ref").GetString() == "ana").GetProperty("personId").GetGuid();
+        await McpTestClient.CallOkAsync(
+            client,
+            "add_source_bundle",
+            $$$"""
+            {
+              "source": {"title": "Register B"},
+              "citation": {"film": "G", "imageNumber": "2", "entryNumber": "2"},
+              "names": [{"ref": "ana", "nameAsWritten": "Ana", "personId": "{{{ana}}}"}],
+              "facts": [{"type": "occupation", "value": "labrador", "participants": [{"name": "ana", "role": "subject"}]}]
+            }
+            """,
+            ct);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+
+        JsonElement person = await ReadPersonAsync(web, ana, ct);
+
+        JsonElement[] facts = person.GetProperty("facts").EnumerateArray().ToArray();
+        JsonElement residence = Assert.Single(Assert.Single(facts, f => f.GetProperty("type").GetString() == "residence").GetProperty("citations").EnumerateArray());
+        Assert.Equal("marriage", residence.GetProperty("recordEvent").GetString());
+        JsonElement occupation = Assert.Single(Assert.Single(facts, f => f.GetProperty("type").GetString() == "occupation").GetProperty("citations").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, occupation.GetProperty("recordEvent").ValueKind);
+    }
+
+    [Fact]
     public async Task A_person_read_gives_each_cited_and_naming_citation_its_locator()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

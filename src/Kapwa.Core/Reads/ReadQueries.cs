@@ -139,4 +139,20 @@ internal static class ReadQueries
             .Where(c => sources.ContainsKey(c.SourceId))
             .ToDictionary(c => c.Id, c => (c, sources[c.SourceId]));
     }
+
+    // The type of each citation's first fact link, by position, whose fact is a baptism, birth, marriage, death or burial;
+    // a citation with no such link has no item.
+    public static async Task<Dictionary<Guid, string>> RecordEventsAsync(KapwaDbContext db, Guid[] citationIds, CancellationToken ct)
+    {
+        string[] eventTypes = Vocabulary.EventFactTypes.ToArray();
+        var rows = await db.CitationLinks.AsNoTracking()
+            .Where(l => citationIds.Contains(l.CitationId) && l.FactId != null)
+            .Join(db.Facts.Where(f => eventTypes.Contains(f.Type)), l => l.FactId, f => f.Id, (l, f) => new { l.CitationId, l.Position, LinkId = l.Id, f.Type })
+            .OrderBy(x => x.Position)
+            .ThenBy(x => x.LinkId)
+            .ToListAsync(ct);
+        return rows
+            .GroupBy(x => x.CitationId)
+            .ToDictionary(g => g.Key, g => g.First().Type);
+    }
 }

@@ -20,6 +20,9 @@ import { CitationChip } from './citation-chip';
             [recordDate]="c.recordDate"
             [locator]="c.locator"
             [sourceTitle]="c.untrusted.sourceTitle"
+            [recordEvent]="c.recordEvent"
+            [quote]="c.untrusted.quote"
+            [backs]="backing()?.get(c.citationId) ?? null"
           />
           @if (c.untrusted.note) {
             {{ ' ' }}<span class="text-muted-foreground">{{ c.untrusted.note }}</span>
@@ -31,4 +34,6 @@ import { CitationChip } from './citation-chip';
 })
 export class QuotedLinks {
   readonly links = input.required<CitationLinkView[]>();
+  /** How many conclusions on the page cite each citation, by citation ID; the chips' cards leave the count out without it. */
+  readonly backing = input<ReadonlyMap<string, number> | null>(null);
 }

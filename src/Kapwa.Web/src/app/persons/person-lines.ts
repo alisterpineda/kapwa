@@ -211,6 +211,11 @@ export function citationsOf(person: PersonView): PersonCitation[] {
   );
 }
 
+/** How many of the person's facts and relationships have a link to each citation, by citation ID: its card's supports. */
+export function conclusionsCiting(person: PersonView): ReadonlyMap<string, number> {
+  return new Map(citationCards(person).map((card) => [card.citationId, card.supports.length]));
+}
+
 /** Two sort dates in order, a missing one last. */
 export function compareSortText(x: string | null | undefined, y: string | null | undefined): number {
   if (x && y) {
@@ -255,19 +260,37 @@ export function longLocator(locator: CitationLocatorView | null | undefined): st
     .join(', ');
 }
 
-/** What a record chip says: "<year> · <short locator>", the year left out when there is no record date. */
-export function chipText(recordDate: DateView | null | undefined, locator: CitationLocatorView | null | undefined): string {
-  const where = shortLocator(locator);
-  return recordDate ? `${yearOf(recordDate)} · ${where}` : where;
+/**
+ * What a citation chip says: "<Event> <year> · <where>", as "Marriage 1914 · no. 85". Where is the entry number when
+ * the citation has one, else its short locator. The year is left out when there is no record date, and the event when
+ * there is none (then "<year> · <short locator>").
+ */
+export function chipText(
+  recordDate: DateView | null | undefined,
+  locator: CitationLocatorView | null | undefined,
+  recordEvent?: string | null,
+): string {
+  const entryNumber = locator?.untrusted.entryNumber;
+  const where = recordEvent && entryNumber ? `no. ${entryNumber}` : shortLocator(locator);
+  const when = [recordEvent ? label(recordEvent) : null, recordDate ? yearOf(recordDate) : null]
+    .filter((p): p is string => p !== null)
+    .join(' ');
+  return when ? `${when} · ${where}` : where;
 }
 
-/** A record chip's accessible name: "<record date>, <source title>, <long locator>", leaving out what is missing. */
+/** A chip's accessible name: its text, then "<record date>, <source title>, <long locator>", leaving out what is missing. */
 export function chipName(
   recordDate: DateView | null | undefined,
   sourceTitle: string | null | undefined,
   locator: CitationLocatorView | null | undefined,
+  recordEvent?: string | null,
 ): string {
-  return [recordDate ? formatDate(recordDate.normalized) : null, sourceTitle || null, longLocator(locator) || null]
+  return [
+    chipText(recordDate, locator, recordEvent),
+    recordDate ? formatDate(recordDate.normalized) : null,
+    sourceTitle || null,
+    longLocator(locator) || null,
+  ]
     .filter((p): p is string => p !== null)
     .join(', ');
 }

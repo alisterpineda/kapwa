@@ -8,7 +8,7 @@ import { FamilyEvents } from '../core/family-events';
 import { RecordRef } from '../core/record-ref';
 import { CitationLinkView, FactView, PersonView } from '../core/models';
 import { QuotedLinks } from './quoted-links';
-import { factLine, factTitle, familyEventKin, familyEventsOf, familyEventVerb, LifeRow, lifeRows, LinePiece, OwnLifeRow, otherParticipants, ownRole, preferredFact, relatedName } from './person-lines';
+import { factLine, conclusionsCiting, factTitle, familyEventKin, familyEventsOf, familyEventVerb, LifeRow, lifeRows, LinePiece, OwnLifeRow, otherParticipants, ownRole, preferredFact, relatedName } from './person-lines';
 
 /** How many citation links of a conclusion show before "+N more" is pressed. */
 const linksShown = 3;
@@ -112,7 +112,7 @@ const linksShown = 3;
         <button hlmBtn type="button" variant="ghost" size="sm" class="row-action" [attr.aria-label]="editLabel(row)" (click)="edit.emit(row.fact)">Edit</button>
       </div>
       @if (row.fact.citations.length > 0) {
-        <app-quoted-links class="mt-1 text-sm" [links]="shownLinks(row.fact)" />
+        <app-quoted-links class="mt-1 text-sm" [links]="shownLinks(row.fact)" [backing]="backing()" />
         @if (hiddenCount(row.fact); as hidden) {
           <button type="button" class="more mt-1 text-sm text-muted-foreground hover:underline" (click)="expand(row.fact.id)">+{{ hidden }} more</button>
         }
@@ -127,6 +127,7 @@ export class LifeList {
   protected readonly familyEvents = inject(FamilyEvents);
 
   readonly person = input.required<PersonView>();
+  protected readonly backing = computed(() => conclusionsCiting(this.person()));
   readonly edit = output<FactView>();
   /** A fact recorded as an alternative asks to be the person's preferred one of its type. */
   readonly makePreferred = output<FactView>();

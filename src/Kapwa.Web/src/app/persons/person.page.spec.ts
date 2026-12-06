@@ -313,12 +313,78 @@ describe('PersonPage', () => {
     expect(textOf(strip)).toContain('Rests on 2 citations');
     const chips = Array.from(strip.querySelectorAll('app-citation-chip a'));
     expect(chips.map(textOf)).toEqual(['1914 · f. 153, no. 85', 'image 113']);
-    expect(chips[0].getAttribute('aria-label')).toBe('17 November 1914, Libro m, folio 153, entry 85');
+    expect(chips[0].getAttribute('aria-label')).toBe('1914 · f. 153, no. 85, 17 November 1914, Libro m, folio 153, entry 85');
     expect(chips[0].getAttribute('href')).toBe('/citations/c1#link-l1');
-    expect(chips[1].getAttribute('aria-label')).toBe('Libro b, image 113');
+    expect(chips[1].getAttribute('aria-label')).toBe('image 113, Libro b, image 113');
     expect(textOf(strip)).toContain('17 November 1914, Libro m');
     expect(textOf(strip)).toContain('1 of 4 conclusions uncited');
     expect(findButton(strip, 'Open Citations')).toBeUndefined();
+  });
+
+  it('names each citation chip by its record event and entry number', async () => {
+    const marriage: CitationLinkView = {
+      ...link('l1', 'c1', { sourceTitle: 'Libro m' }),
+      recordEvent: 'marriage',
+      recordDate: dated('1914-11-17', '1914-11-17'),
+      locator: {
+        folioSide: null,
+        untrusted: { book: null, folio: '153', entryNumber: '85', film: null, imageNumber: null, url: null },
+      },
+    };
+    const el = await open(person({ facts: [fact('f1', 'marriage', 'event', { citations: [marriage] })], relationships: [] }));
+    const chip = el.querySelector('app-person-header .evidence-strip app-citation-chip a')!;
+    expect(textOf(chip)).toBe('Marriage 1914 · no. 85');
+    expect(chip.getAttribute('aria-label')!.startsWith('Marriage 1914 · no. 85, ')).toBe(true);
+    expect(chip.querySelector('svg')).not.toBeNull();
+    expect(chip.getAttribute('href')).toBe('/citations/c1#link-l1');
+  });
+
+  it("opens a card with the citation's details when a chip is focused", async () => {
+    const marriage: CitationLinkView = {
+      ...link('l1', 'c1', { sourceTitle: 'Libro m', quote: 'nagpakasal sila' }),
+      recordEvent: 'marriage',
+      recordDate: dated('1914-11-17', '1914-11-17'),
+      locator: {
+        folioSide: null,
+        untrusted: { book: null, folio: '153', entryNumber: '85', film: null, imageNumber: null, url: null },
+      },
+    };
+    const again = { ...marriage, citationLinkId: 'l2', untrusted: { ...marriage.untrusted, quote: null } };
+    const el = await open(
+      person({
+        facts: [
+          fact('f1', 'marriage', 'event', { unsourced: false, citations: [marriage] }),
+          fact('f2', 'birth', 'event', { unsourced: false, citations: [link('l9', 'c9')] }),
+          fact('f3', 'death', 'event'),
+        ],
+        relationships: [relationship('r1', 'parent', { id: 'p2', name: 'Luis Cruz', sex: 'male' }, { citations: [again] })],
+      }),
+    );
+    const chip = el.querySelector<HTMLAnchorElement>('app-life-list app-citation-chip a[href="/citations/c1#link-l1"]')!;
+    const card = () => document.body.querySelector('[data-slot="hover-card-content"]');
+    vi.useFakeTimers();
+    try {
+      chip.focus();
+      vi.advanceTimersByTime(300);
+      harness.detectChanges();
+      const shown = card()!;
+      expect(shown).not.toBeNull();
+      const words = textOf(shown);
+      expect(words).toContain('Libro m');
+      expect(words).toContain('folio 153, entry 85');
+      expect(words).toContain('17 November 1914');
+      expect(words).toContain('nagpakasal sila');
+      expect(words).toContain('Backs 2 conclusions on this page');
+      const open = Array.from(shown.querySelectorAll('a')).find((a) => textOf(a) === 'Open citation')!;
+      expect(open.getAttribute('href')).toBe('/citations/c1#link-l1');
+
+      chip.blur();
+      vi.advanceTimersByTime(110);
+      harness.detectChanges();
+      expect(card()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('counts the citations without listing them past five', async () => {
@@ -352,8 +418,8 @@ describe('PersonPage', () => {
     expect(hrefs(fact)).toContain('/citations/cit4#link-l2');
     expect(Array.from(fact.querySelectorAll('.quote')).map(textOf)).toEqual(['bautizado ayer']);
     expect(Array.from(fact.querySelectorAll('app-citation-chip a')).map((a) => a.getAttribute('aria-label'))).toEqual([
-      'Libro cit1',
-      'Libro cit4',
+      'citation, Libro cit1',
+      'citation, Libro cit4',
     ]);
     expect(fact.textContent).toContain('page 2');
     expect(fact.textContent).not.toContain('unsourced');

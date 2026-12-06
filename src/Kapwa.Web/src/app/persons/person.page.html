@@ -15,7 +15,7 @@
           <app-row-menu [label]="'More actions for ' + personName(person)" [menu]="personMenu" [data]="{ $implicit: person }" />
           <app-record-ref recordType="person" [recordId]="person.id" />
         </p>
-        <app-person-header class="block space-y-1" [person]="person" (openCitations)="showView('citations')" />
+        <app-person-header class="block space-y-1" [person]="person" />
       </header>
       @if (actionMessage(); as text) {
         <div hlmAlert variant="destructive" role="alert" class="mb-4">{{ text }}</div>
@@ -25,7 +25,7 @@
         <div class="min-w-0">
           <div class="view-switch mb-3 inline-flex rounded-md border border-border p-0.5" role="group" aria-label="Show the conclusions">
             <button hlmBtn type="button" size="sm" [variant]="showCitations() ? 'ghost' : 'secondary'" [attr.aria-pressed]="!showCitations()" (click)="showView('life')">Life</button>
-            <button hlmBtn type="button" size="sm" [variant]="showCitations() ? 'secondary' : 'ghost'" [attr.aria-pressed]="showCitations()" (click)="showView('citations')">Citations</button>
+            <button hlmBtn type="button" size="sm" [variant]="showCitations() ? 'secondary' : 'ghost'" [attr.aria-pressed]="showCitations()" (click)="showView('citations')">Citations ({{ citationCount(person) }})</button>
           </div>
           @if (showCitations()) {
             <app-citations-view [person]="person" />

@@ -130,7 +130,7 @@ import { childGroups, conclusionsCiting, ChildGroup, distinctCitations, hasParen
               {{ ' ' }}<span hlmBadge variant="outline">{{ label(rel.status) }}</span>
             }
             @if (rel.unsourced) {
-              {{ ' ' }}<span hlmBadge variant="destructive">unsourced</span>
+              {{ ' ' }}<span hlmBadge variant="outline">No citation</span>
             }
             @if (evidenceOf(rel.citations, rel.untrusted.notes); as evidence) {
               {{ ' ' }}

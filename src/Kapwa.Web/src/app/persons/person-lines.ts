@@ -715,6 +715,11 @@ export function citationCards(person: PersonView): CitationCard[] {
   });
 }
 
+/** How many citations the Citations view shows: those the person's conclusions cite and those that only name the person. */
+export function citationCount(person: PersonView): number {
+  return citationsOf(person).length + new Set(namingOnly(person).map((n) => n.citationId)).size;
+}
+
 /** The citations that name the person and that none of the person's conclusions cite, in the server's order. */
 export function namingOnly(person: PersonView): NamedInCitationView[] {
   const cited = new Set([...person.facts, ...person.relationships].flatMap((c) => c.citations).map((l) => l.citationId));

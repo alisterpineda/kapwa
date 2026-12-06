@@ -26,7 +26,7 @@ import { PersonHeader } from './person-header';
 import { FamilyRail } from './family-rail';
 import { LifeList } from './life-list';
 import { CitationsView } from './citations-view';
-import { factTitle, isOwnFact, writtenAs } from './person-lines';
+import { citationCount, factTitle, isOwnFact, writtenAs } from './person-lines';
 import { PersonNameDialog } from './person-name-dialog';
 import { RelativeDialog } from './relative-dialog';
 
@@ -56,6 +56,7 @@ export class PersonPage {
   protected readonly personName = personName;
   protected readonly label = label;
   protected readonly writtenAs = writtenAs;
+  protected readonly citationCount = citationCount;
 
   constructor() {
     scrollToFragmentWhenReady(this.state);

@@ -32,7 +32,8 @@
       "@spartan-ng/helm/textarea": ["./libs/spartan/textarea/src/index.ts"],
       "@spartan-ng/helm/native-select": ["./libs/spartan/native-select/src/index.ts"],
       "@spartan-ng/helm/table": ["./libs/spartan/table/src/index.ts"],
-      "@spartan-ng/helm/hover-card": ["./libs/spartan/hover-card/src/index.ts"]
+      "@spartan-ng/helm/hover-card": ["./libs/spartan/hover-card/src/index.ts"],
+      "@spartan-ng/helm/tabs": ["./libs/spartan/tabs/src/index.ts"]
     }
   },
   "angularCompilerOptions": {

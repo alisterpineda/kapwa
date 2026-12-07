@@ -15,7 +15,6 @@ import { factLine, longLocator, namingOnly, otherParticipants, ownRole, citation
   imports: [RouterLink],
   template: `
     <section class="citations-view">
-      <h2 class="mb-2 text-xl font-semibold">Citations</h2>
       @if (cards().length === 0 && naming().length === 0) {
         <p class="text-muted-foreground">none yet</p>
       }

@@ -9,6 +9,7 @@ import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
+import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 import { RowMenu } from '../edit/row-menu';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
@@ -31,7 +32,7 @@ import { PersonNameDialog } from './person-name-dialog';
 import { RelativeDialog } from './relative-dialog';
 
 @Component({
-  imports: [LoadFailed, RouterLink, RecordRef, HlmAlert, HlmBadge, HlmButton, HlmCardImports, HlmDropdownMenuImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail],
+  imports: [LoadFailed, RouterLink, RecordRef, HlmAlert, HlmBadge, HlmButton, HlmCardImports, HlmDropdownMenuImports, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail],
   templateUrl: './person.page.html',
 })
 export class PersonPage {
@@ -63,8 +64,8 @@ export class PersonPage {
     namePageWhenLoaded(this.state, 'personId', personName);
   }
 
-  /** Shows Life or Citations, keeping the choice in the address and replacing the address in the history. */
-  protected showView(view: 'life' | 'citations'): void {
+  /** Shows the tab named `life` or `citations`, keeping the choice in the address and replacing the address in the history. */
+  protected showView(view: string): void {
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { view: view === 'citations' ? 'citations' : null },

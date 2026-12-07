@@ -23,17 +23,24 @@
 
       <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div class="min-w-0">
-          <div class="view-switch mb-3 inline-flex rounded-md border border-border p-0.5" role="group" aria-label="Show the conclusions">
-            <button hlmBtn type="button" size="sm" [variant]="showCitations() ? 'ghost' : 'secondary'" [attr.aria-pressed]="!showCitations()" (click)="showView('life')">Life</button>
-            <button hlmBtn type="button" size="sm" [variant]="showCitations() ? 'secondary' : 'ghost'" [attr.aria-pressed]="showCitations()" (click)="showView('citations')">Citations ({{ citationCount(person) }})</button>
+          <div hlmTabs class="gap-3" [tab]="showCitations() ? 'citations' : 'life'" (tabActivated)="showView($event)">
+            <div hlmTabsList class="view-switch" aria-label="Show the conclusions">
+              <button hlmTabsTrigger="life">Life</button>
+              <button hlmTabsTrigger="citations">Citations ({{ citationCount(person) }})</button>
+            </div>
+            <div hlmTabsContent="life" class="text-base">
+              @if (!showCitations()) {
+                <app-life-list [person]="person" (edit)="editFact(person, $event)" (makePreferred)="makeFactPreferred(person, $event)" />
+              }
+            </div>
+            <div hlmTabsContent="citations" class="text-base">
+              @if (showCitations()) {
+                <app-citations-view [person]="person" />
+              }
+            </div>
           </div>
-          @if (showCitations()) {
-            <app-citations-view [person]="person" />
-          } @else {
-            <app-life-list [person]="person" (edit)="editFact(person, $event)" (makePreferred)="makeFactPreferred(person, $event)" />
-          }
         </div>
-        <div class="rail min-w-0">
+        <div class="rail min-w-0 xl:mt-12">
         <app-family-rail [person]="person" (edit)="editRelationship($event)" (add)="addRelative(person, $event)" />
 
         <section hlmCard class="names mb-4">

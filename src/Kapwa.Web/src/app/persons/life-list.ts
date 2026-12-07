@@ -23,9 +23,8 @@ const linksShown = 3;
   imports: [NgTemplateOutlet, RouterLink, HlmBadge, HlmButton, RecordRef, LinkChips],
   template: `
     <section class="life">
-      <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-xl font-semibold">Life</h2>
-        @if (familyEventCount() > 0) {
+      @if (familyEventCount() > 0) {
+        <div class="mb-2 flex justify-end">
           <button
             hlmBtn
             type="button"
@@ -34,8 +33,8 @@ const linksShown = 3;
             [attr.aria-pressed]="familyEvents.shown()"
             (click)="familyEvents.toggle()"
           >Family events ({{ familyEventCount() }})</button>
-        }
-      </div>
+        </div>
+      }
       @if (person().facts.length === 0) {
         <p class="text-muted-foreground">none yet</p>
       }

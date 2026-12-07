@@ -221,9 +221,9 @@ describe('PersonPage', () => {
     harness.detectChanges();
   }
 
-  /** The switch's Citations button, whose words carry the count, so `press` cannot find it by them. */
+  /** The Citations tab, whose words carry the count, so `press` cannot find it by them. */
   function citationsTab(root: ParentNode): HTMLButtonElement {
-    return root.querySelector<HTMLButtonElement>('.view-switch button:last-child')!;
+    return root.querySelector<HTMLButtonElement>('[role="tablist"] [role="tab"]:last-child')!;
   }
 
   async function pressCitations(root: ParentNode): Promise<void> {
@@ -713,7 +713,7 @@ describe('PersonPage', () => {
   it('lays the person out as Life, then a rail of Family and Names, with 20px section titles', async () => {
     const el = await open(person());
     const titles = Array.from(el.querySelectorAll('h2')).map((h) => h.textContent?.trim());
-    expect(titles).toEqual(['Life', 'Family', 'Names']);
+    expect(titles).toEqual(['Family', 'Names']);
     expect(Array.from(el.querySelectorAll('h2')).every((h) => h.classList.contains('text-xl'))).toBe(true);
     const grid = el.querySelector('.rail')!.parentElement!;
     expect(grid.className).toContain('xl:grid-cols-[minmax(0,1fr)_20rem]');
@@ -899,8 +899,8 @@ describe('PersonPage', () => {
 
     expect(TestBed.inject(Router).url).toBe('/persons/p1?view=citations');
     expect(textOf(citationsTab(el))).toBe('Citations (3)');
-    expect(citationsTab(el).getAttribute('aria-pressed')).toBe('true');
-    expect(findButton(el, 'Life')!.getAttribute('aria-pressed')).toBe('false');
+    expect(citationsTab(el).getAttribute('aria-selected')).toBe('true');
+    expect(findButton(el, 'Life')!.getAttribute('aria-selected')).toBe('false');
     expect(el.querySelector('app-life-list')).toBeNull();
     const cards = Array.from(el.querySelectorAll('app-citations-view [id^="citation-"]')).map((c) => c.id);
     expect(cards).toEqual(['citation-c14', 'citation-cu']);
@@ -962,7 +962,7 @@ describe('PersonPage', () => {
     const el = await open(person(), '/persons/p1?view=citations#fact-f1');
     expect(el.querySelector('#fact-f1')).not.toBeNull();
     expect(el.querySelector('app-citations-view')).toBeNull();
-    expect(findButton(el, 'Life')!.getAttribute('aria-pressed')).toBe('true');
+    expect(findButton(el, 'Life')!.getAttribute('aria-selected')).toBe('true');
   });
 
   it('opens Citations when the address asks for it', async () => {
@@ -1008,11 +1008,12 @@ describe('PersonPage', () => {
 
   it('says none yet in each section that has nothing to show', async () => {
     const el = await open(person({ facts: [], relationships: [], externalIds: [], namedIn: [] }));
-    const sections = Array.from(el.querySelectorAll('section.life, [hlmCard]'));
+    const cards = Array.from(el.querySelectorAll('[hlmCard]'));
     const said = Object.fromEntries(
-      sections.map((section) => [section.querySelector('h2')!.textContent!.trim(), section.textContent!.includes('none yet')]),
+      cards.map((card) => [card.querySelector('h2')!.textContent!.trim(), card.textContent!.includes('none yet')]),
     );
-    expect(said).toEqual({ Life: true, Family: true, Names: false });
+    expect(said).toEqual({ Family: true, Names: false });
+    expect(el.querySelector('section.life')!.textContent).toContain('none yet');
     expect(el.querySelector('.life-row')).toBeNull();
   });
 

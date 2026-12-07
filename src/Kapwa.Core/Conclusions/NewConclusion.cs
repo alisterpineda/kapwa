@@ -16,6 +16,8 @@ public sealed record NewRelationship(Guid ParentPersonId, Guid ChildPersonId, st
 
 public sealed record NewPlace(string Name, Guid? ParentPlaceId = null);
 
-public sealed record NewRelative(string Relation, Guid? PersonId = null, NewPerson? Person = null, string? RelationshipType = null, string? Status = null, NewRelativeCitation? Citation = null);
+public sealed record NewRelative(string Relation, Guid? PersonId = null, NewPerson? Person = null, string? RelationshipType = null, string? Status = null, ExistingCitation? Citation = null);
 
-public sealed record NewRelativeCitation(Guid CitationId);
+public sealed record ExistingCitation(Guid CitationId);
+
+public sealed record NewPersonFact(string Type, string? Value = null, string? Date = null, Guid? PlaceId = null, string? Notes = null, ExistingCitation? Citation = null);

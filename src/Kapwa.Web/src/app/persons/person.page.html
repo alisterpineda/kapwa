@@ -30,7 +30,7 @@
             </div>
             <div hlmTabsContent="life" class="text-base">
               @if (!showCitations()) {
-                <app-life-list [person]="person" (edit)="editFact(person, $event)" (makePreferred)="makeFactPreferred(person, $event)" />
+                <app-life-list [person]="person" (edit)="editFact(person, $event)" (add)="addFact(person)" (makePreferred)="makeFactPreferred(person, $event)" />
               }
             </div>
             <div hlmTabsContent="citations" class="text-base">

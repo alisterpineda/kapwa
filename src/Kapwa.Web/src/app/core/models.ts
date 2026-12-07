@@ -321,6 +321,16 @@ export interface NewRelative {
   citation?: { citationId: string };
 }
 
+/** A fact about a person, saved from their page: the person is its only participant, and it may cite one citation. */
+export interface NewPersonFact {
+  type: string;
+  value: string | null;
+  date: string | null;
+  placeId: string | null;
+  notes: string | null;
+  citation?: { citationId: string };
+}
+
 /** A repository a source is held at, given by name: the live repository of that name is used, or one is made. */
 export interface NewHolding {
   repositoryName: string;

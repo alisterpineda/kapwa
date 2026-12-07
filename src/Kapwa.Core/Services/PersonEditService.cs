@@ -121,6 +121,44 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
         }
     }
 
+    // A fact about one person, in the role its type gives them, optionally cited by an existing citation in the same batch.
+    public async Task<AddedPersonFact> AddFactAsync(Actor actor, Guid personId, NewPersonFact fact, CancellationToken ct)
+    {
+        BatchExecutor.RequireWrite(actor);
+        if (fact is null)
+        {
+            throw new BatchRejectedException("invalid_value", "The fact is missing.");
+        }
+
+        if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
+        {
+            throw new BatchRejectedException("record_not_found", "The person does not exist.");
+        }
+
+        BatchExecutor.CheckMember(fact.Type, Vocabulary.FactTypes, "unknown_type", "The fact type");
+        FactTypeDefinition definition = Vocabulary.FactTypeDefinitionOf(fact.Type)!;
+        if (definition.People == Vocabulary.Pair)
+        {
+            throw new BatchRejectedException("invalid_value", "A marriage is added with Add spouse.");
+        }
+
+        int order = await EvidenceService.NextOrderAsync(db, new RecordRef(personId, null), fact.Type, [], ct);
+        List<BatchOperation> operations =
+        [
+            .. ConclusionService.FactOperations(
+                new NewFact(fact.Type, [new NewFactParticipant(personId, definition.Role)], fact.Value, fact.Date, fact.PlaceId, null, fact.Notes), FactRef, order),
+        ];
+        if (fact.Citation is { } citation)
+        {
+            await CiteAsync(operations, citation, fact: true, ct);
+        }
+
+        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+        return new AddedPersonFact(
+            batch.Results.First(r => r.Ref == FactRef).RecordId,
+            fact.Citation is null ? null : batch.Results.First(r => r.Ref == LinkRef).RecordId);
+    }
+
     public async Task<AddedRelative> AddRelativeAsync(Actor actor, Guid personId, NewRelative relative, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
@@ -212,8 +250,7 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
 
         if (relative.Citation is { } citation)
         {
-            int position = await EvidenceService.NextLinkPositionAsync(db, citation.CitationId, fact: false, ct);
-            operations.Add(new CreateCitationLinkOperation(LinkRef, new RecordRef(citation.CitationId, null), position, null, new RecordRef(null, RelationshipRef), CreatedTarget: true));
+            await CiteAsync(operations, citation, fact: false, ct);
         }
 
         BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
@@ -305,6 +342,17 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
     }
 
     private static BatchRequest Batch(BatchOperation operation) => new([operation], null);
+
+    // Cites the fact or relationship the batch creates by an existing citation, after that citation's last link of its kind.
+    private async Task CiteAsync(List<BatchOperation> operations, ExistingCitation citation, bool fact, CancellationToken ct)
+    {
+        int position = await EvidenceService.NextLinkPositionAsync(db, citation.CitationId, fact, ct);
+        RecordRef created = new(null, fact ? FactRef : RelationshipRef);
+        operations.Add(new CreateCitationLinkOperation(
+            LinkRef, new RecordRef(citation.CitationId, null), position, fact ? created : null, fact ? null : created, CreatedTarget: true));
+    }
 }
 
 public sealed record AddedRelative(Guid? RelationshipId, Guid? FactId, Guid PersonId);
+
+public sealed record AddedPersonFact(Guid FactId, Guid? CitationLinkId);

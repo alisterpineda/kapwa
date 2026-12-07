@@ -78,6 +78,11 @@ export function factPeople(type: string): 'each' | 'pair' {
   return definitionOf(type)?.people ?? 'each';
 }
 
+/** The value a new fact of this type starts with: the first marital status for a marital status, else nothing. */
+export function startingValue(type: string): string {
+  return type === 'marital_status' ? maritalStatuses[0] : '';
+}
+
 /** What the value box of a fact of this type is called. */
 export function valueLabel(type: string): string {
   return definitionOf(type)?.valueLabel ?? 'Value';

@@ -24,8 +24,8 @@ const linksShown = 3;
   imports: [NgTemplateOutlet, RouterLink, HlmBadge, HlmButton, RecordRef, LinkChips, ClampedNotes],
   template: `
     <section class="life">
-      @if (familyEventCount() > 0) {
-        <div class="mb-2 flex justify-end">
+      <div class="mb-2 flex justify-end gap-2">
+        @if (familyEventCount() > 0) {
           <button
             hlmBtn
             type="button"
@@ -34,8 +34,9 @@ const linksShown = 3;
             [attr.aria-pressed]="familyEvents.shown()"
             (click)="familyEvents.toggle()"
           >Family events ({{ familyEventCount() }})</button>
-        </div>
-      }
+        }
+        <button hlmBtn type="button" variant="outline" size="sm" (click)="add.emit()">Add fact</button>
+      </div>
       @if (person().facts.length === 0) {
         <p class="text-muted-foreground">none yet</p>
       }
@@ -129,6 +130,8 @@ export class LifeList {
   readonly person = input.required<PersonView>();
   protected readonly backing = computed(() => conclusionsCiting(this.person()));
   readonly edit = output<FactView>();
+  /** The Add fact button was pressed. */
+  readonly add = output<void>();
   /** A fact recorded as an alternative asks to be the person's preferred one of its type. */
   readonly makePreferred = output<FactView>();
 

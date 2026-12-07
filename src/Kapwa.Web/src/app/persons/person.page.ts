@@ -29,6 +29,7 @@ import { LifeList } from './life-list';
 import { CitationsView } from './citations-view';
 import { citationCount, factTitle, isOwnFact, writtenAs } from './person-lines';
 import { PersonNameDialog } from './person-name-dialog';
+import { AddFactDialog } from './add-fact-dialog';
 import { RelativeDialog } from './relative-dialog';
 
 @Component({
@@ -113,6 +114,10 @@ export class PersonPage {
       next: () => this.saved.next(),
       error: (error: unknown) => this.actionMessage.set(writeMessage(error)),
     });
+  }
+
+  protected addFact(person: PersonView): void {
+    this.open(AddFactDialog, { personId: person.id, personName: personName(person) });
   }
 
   protected addRelative(person: PersonView, relation: NewRelative['relation']): void {

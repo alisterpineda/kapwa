@@ -1378,7 +1378,7 @@ describe('PersonPage', () => {
     const buttonIn = (root: ParentNode, text: string): HTMLButtonElement => findButton(root, text)!;
 
     const dialogs =
-      'app-person-details-dialog, app-person-name-dialog, app-confirm-dialog, app-relative-dialog, app-fact-dialog, app-relationship-dialog, app-citation-link-dialog';
+      'app-person-details-dialog, app-person-name-dialog, app-confirm-dialog, app-relative-dialog, app-add-fact-dialog, app-fact-dialog, app-relationship-dialog, app-citation-link-dialog';
     const dialog = () => document.body.querySelector(dialogs);
 
     const saveIn = (dialogTag: string) =>
@@ -1719,6 +1719,131 @@ describe('PersonPage', () => {
         type('#fact-value', '');
         saveIn('app-fact-dialog').click();
         expect(http.expectOne('/api/facts/f1').request.body.value).toBeNull();
+      });
+    });
+
+    describe('Add fact', () => {
+      const addFactIn = (selector: string) => document.body.querySelector<HTMLElement>(`app-add-fact-dialog ${selector}`);
+
+      it('offers every fact type but marriage in Add fact, titled by the person', async () => {
+        const el = await open(person());
+        buttonIn(el, 'Add fact').click();
+        await settle(el);
+        expect(addFactIn('h2')!.textContent!.trim()).toBe('Add fact to Juan Cruz');
+        const options = Array.from(document.body.querySelectorAll('app-add-fact-dialog #add-fact-type option')).map((o) => o.textContent!.trim());
+        expect(options).toEqual(['Baptism', 'Birth', 'Legitimacy', 'Residence', 'Marital status', 'Occupation', 'Death', 'Burial']);
+      });
+
+      it('shows the boxes of the chosen type and the marital statuses', async () => {
+        const el = await open(person());
+        buttonIn(el, 'Add fact').click();
+        await settle(el);
+        choose('#add-fact-type', 'birth');
+        await vi.waitFor(() => {
+          TestBed.tick();
+          expect(addFactIn('#fact-date')).not.toBeNull();
+          expect(addFactIn('#place-picker-search')).not.toBeNull();
+          expect(addFactIn('#fact-value')).toBeNull();
+        });
+        choose('#add-fact-type', 'marital_status');
+        await vi.waitFor(() => {
+          TestBed.tick();
+          const value = addFactIn('#fact-value');
+          expect(value).toBeInstanceOf(HTMLSelectElement);
+          expect(Array.from(value!.querySelectorAll('option')).map((o) => o.textContent!.trim())).toEqual(['Single', 'Married', 'Widowed', 'Separated', 'Divorced']);
+        });
+      });
+
+      it('adds an unsourced fact and reloads the page', async () => {
+        const el = await open(person());
+        buttonIn(el, 'Add fact').click();
+        await settle(el);
+        choose('#add-fact-type', 'death');
+        await vi.waitFor(() => {
+          TestBed.tick();
+          expect(addFactIn('#fact-value')).not.toBeNull();
+        });
+        type('#fact-value', 'fever');
+        type('#fact-date', '1950');
+        type('#fact-notes', 'from the parish book');
+        choose('#add-fact-type', 'burial');
+        await vi.waitFor(() => {
+          TestBed.tick();
+          expect(addFactIn('#fact-value')).toBeNull();
+        });
+        expect(document.body.querySelector('app-add-fact-dialog')!.textContent).toContain(
+          'Leave Cited by empty and the fact still saves, but shows No citation on this page.',
+        );
+        saveIn('app-add-fact-dialog').click();
+        const post = http.expectOne('/api/persons/p1/facts');
+        expect(post.request.method).toBe('POST');
+        expect(post.request.body).toEqual({ type: 'burial', value: null, date: '1950', placeId: null, notes: 'from the parish book' });
+        post.flush({ factId: 'f9', citationLinkId: null });
+        (await pendingRequest(http, url)).flush(person());
+      });
+
+      it("keeps the Add fact dialog open with the server's message when the save is refused", async () => {
+        const el = await open(person());
+        buttonIn(el, 'Add fact').click();
+        await settle(el);
+        saveIn('app-add-fact-dialog').click();
+        http
+          .expectOne('/api/persons/p1/facts')
+          .flush({ code: 'invalid_value', message: 'A birth fact takes no value.' }, { status: 400, statusText: 'Bad Request' });
+        await vi.waitFor(() => {
+          TestBed.tick();
+          expect(addFactIn('[role="alert"]')?.textContent).toContain('A birth fact takes no value.');
+        });
+        expect(document.body.querySelector('app-add-fact-dialog')).not.toBeNull();
+      });
+
+      it('cites the fact added in Add fact by the citation chosen in Cited by', async () => {
+        const el = await open(person());
+        buttonIn(el, 'Add fact').click();
+        await settle(el);
+        choose('#add-fact-type', 'occupation');
+        await vi.waitFor(() => {
+          TestBed.tick();
+          expect(addFactIn('#fact-value')).not.toBeNull();
+        });
+        type('#fact-value', 'farmer');
+        const hint = 'Leave Cited by empty and the fact still saves, but shows No citation on this page.';
+        expect(dialog()!.textContent).toContain(hint);
+
+        type('app-citation-chooser input[role="combobox"]', 'Maribojoc');
+        const found = await vi.waitFor(() => http.expectOne('/api/citations?q=Maribojoc&limit=8'));
+        found.flush({
+          truncated: false,
+          results: [
+            {
+              citationId: 'c1',
+              sourceId: 's1',
+              folioSide: null,
+              createdAt: '2026-01-01T00:00:00Z',
+              untrusted: { sourceTitle: 'Maribojoc baptisms', book: null, folio: null, entryNumber: '12', film: null, imageNumber: null, names: ['Juan Alag'] },
+            },
+          ],
+        });
+        await vi.waitFor(() => {
+          TestBed.tick();
+          expect(dialog()!.querySelectorAll('[role="option"]').length).toBe(1);
+        });
+        dialog()!.querySelector<HTMLElement>('[role="option"]')!.click();
+        TestBed.tick();
+        expect(dialog()!.textContent).not.toContain(hint);
+
+        saveIn('app-add-fact-dialog').click();
+        const post = http.expectOne('/api/persons/p1/facts');
+        expect(post.request.body).toEqual({
+          type: 'occupation',
+          value: 'farmer',
+          date: null,
+          placeId: null,
+          notes: null,
+          citation: { citationId: 'c1' },
+        });
+        post.flush({ factId: 'f9', citationLinkId: 'l9' });
+        (await pendingRequest(http, url)).flush(person());
       });
     });
 

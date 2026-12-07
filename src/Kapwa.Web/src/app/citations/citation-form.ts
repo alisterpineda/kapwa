@@ -12,7 +12,7 @@ import {
   UnsupportedChoice,
 } from '../core/models';
 import { unnamedPersonName } from '../core/labels';
-import { factBoxes, factPeople, maritalStatuses, roleFor } from '../core/vocabulary';
+import { factBoxes, factPeople, roleFor, startingValue } from '../core/vocabulary';
 import { textOrNull } from '../edit/save-state';
 
 const externalIdSystem = 'familysearch';
@@ -167,7 +167,7 @@ export function emptyFact(key: number, type: string): FactLine {
     key,
     type,
     people: factPeople(type) === 'pair' ? [-1, -1] : [],
-    value: type === 'marital_status' ? maritalStatuses[0] : '',
+    value: startingValue(type),
     date: '',
     placeId: null,
     placeName: '',

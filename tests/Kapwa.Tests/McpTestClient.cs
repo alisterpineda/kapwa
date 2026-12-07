@@ -68,7 +68,7 @@ public static class McpTestClient
 
     public static async Task<Guid> AddFactAsync(McpClient client, string type, string role, Guid personId, string? date, CancellationToken ct, int? order = null)
     {
-        string dateJson = date is null ? "" : $", \"date\": \"{date}\", \"dateAsWritten\": \"{date}\"";
+        string dateJson = date is null ? "" : $", \"date\": \"{date}\"";
         string orderJson = order is null ? "" : $", \"order\": {order}";
         JsonElement made = await CallOkAsync(
             client,

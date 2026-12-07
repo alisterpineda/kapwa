@@ -13,25 +13,23 @@
     {"ref": "witness2", "nameAsWritten": "Josefa Molmisa", "description": "testigos de este matrimonio, ambos naturales y vecinos de este pueblo"}
   ],
   "facts": [
-    {"type": "marriage", "participants": [{"name": "groom", "role": "spouse"}, {"name": "bride", "role": "spouse"}], "dateAsWritten": "diez y siete de Noviembre de mil novecientos catorce", "date": "1914-11-17", "placeAsWritten": "esta Iglesia de mi cargo, pueblo de Maribojoc", "$place": "Maribojoc", "quote": "casé por palabras de presente y velé"},
-    {"$fact": "groomBirth", "ref": "groomBirth", "quote": "veintitres años de edad"},
-    {"sameAs": "groomBirth", "placeAsWritten": "natural y vecino de este pueblo", "$place": "Maribojoc", "quote": "natural y vecino de este pueblo"},
-    {"type": "birth", "ref": "brideBirth", "participants": [{"name": "bride", "role": "child"}], "date": "abt 1893", "quote": "veintiun años de edad"},
-    {"sameAs": "brideBirth", "placeAsWritten": "natural y vecina de este mismo pueblo", "$place": "Maribojoc", "quote": "natural y vecina de este mismo pueblo"},
-    {"type": "marital_status", "participants": [{"name": "groom", "role": "subject"}], "value": "single", "quote": "soltero"},
-    {"type": "marital_status", "participants": [{"name": "bride", "role": "subject"}], "value": "single", "quote": "soltera"},
-    {"type": "residence", "participants": [{"name": "groom", "role": "subject"}], "placeAsWritten": "natural y vecino de este pueblo", "$place": "Maribojoc", "quote": "natural y vecino de este pueblo"},
-    {"type": "residence", "participants": [{"name": "bride", "role": "subject"}], "placeAsWritten": "natural y vecina de este mismo pueblo", "$place": "Maribojoc", "quote": "natural y vecina de este mismo pueblo"},
-    {"type": "residence", "participants": [{"name": "groomFather", "role": "subject"}], "placeAsWritten": "del Barrio de Jandig", "$place": "Jandig", "quote": "del Barrio de Jandig"},
-    {"type": "residence", "participants": [{"name": "groomMother", "role": "subject"}], "placeAsWritten": "del Barrio de Jandig", "$place": "Jandig", "quote": "del Barrio de Jandig"},
-    {"type": "residence", "participants": [{"name": "brideFather", "role": "subject"}], "placeAsWritten": "del Barrio de Jandig", "$place": "Jandig", "quote": "del Barrio de Jandig"},
-    {"type": "residence", "participants": [{"name": "brideMother", "role": "subject"}], "placeAsWritten": "del Barrio de Jandig", "$place": "Jandig", "quote": "del Barrio de Jandig"},
-    {"type": "occupation", "participants": [{"name": "officiant", "role": "subject"}], "value": "Cura Párroco", "quote": "Cura Párroco de este pueblo de Maribojoc"}
+    {"type": "marriage", "participants": [{"name": "groom", "role": "spouse"}, {"name": "bride", "role": "spouse"}], "date": "1914-11-17", "$place": "Maribojoc"},
+    {"$fact": "groomBirth", "$place": "Maribojoc"},
+    {"type": "birth", "participants": [{"name": "bride", "role": "child"}], "date": "abt 1893", "$place": "Maribojoc"},
+    {"type": "marital_status", "participants": [{"name": "groom", "role": "subject"}], "value": "single"},
+    {"type": "marital_status", "participants": [{"name": "bride", "role": "subject"}], "value": "single"},
+    {"type": "residence", "participants": [{"name": "groom", "role": "subject"}], "$place": "Maribojoc"},
+    {"type": "residence", "participants": [{"name": "bride", "role": "subject"}], "$place": "Maribojoc"},
+    {"type": "residence", "participants": [{"name": "groomFather", "role": "subject"}], "$place": "Jandig"},
+    {"type": "residence", "participants": [{"name": "groomMother", "role": "subject"}], "$place": "Jandig"},
+    {"type": "residence", "participants": [{"name": "brideFather", "role": "subject"}], "$place": "Jandig"},
+    {"type": "residence", "participants": [{"name": "brideMother", "role": "subject"}], "$place": "Jandig"},
+    {"type": "occupation", "participants": [{"name": "officiant", "role": "subject"}], "value": "Cura Párroco"}
   ],
   "relationships": [
-    {"kind": "parent_child", "from": "groomFather", "to": "groom", "quote": "hijo de"},
-    {"kind": "parent_child", "from": "groomMother", "to": "groom", "quote": "hijo de"},
-    {"kind": "parent_child", "from": "brideFather", "to": "bride", "quote": "hija de"},
-    {"kind": "parent_child", "from": "brideMother", "to": "bride", "quote": "hija de"}
+    {"kind": "parent_child", "from": "groomFather", "to": "groom"},
+    {"kind": "parent_child", "from": "groomMother", "to": "groom"},
+    {"kind": "parent_child", "from": "brideFather", "to": "bride"},
+    {"kind": "parent_child", "from": "brideMother", "to": "bride"}
   ]
 }

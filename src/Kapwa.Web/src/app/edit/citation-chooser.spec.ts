@@ -21,7 +21,7 @@ describe('CitationChooser', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('finds citations by what is typed and keeps the one chosen with its quote', () => {
+  it('finds citations by what is typed and keeps the one chosen', () => {
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(CitationChooser);
     const chooser = fixture.componentInstance;
@@ -51,18 +51,13 @@ describe('CitationChooser', () => {
     fixture.detectChanges();
     expect(el.textContent).toContain('Maribojoc marriages');
     expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Remove')).toBe(true);
-    expect(chooser.value()).toEqual({ citationId: 'c2', quote: null });
-
-    const quote = el.querySelector<HTMLTextAreaElement>('textarea')!;
-    expect(el.querySelector(`label[for="${quote.id}"]`)?.textContent?.trim()).toBe('Quote');
-    quote.value = 'hijo legítimo';
-    quote.dispatchEvent(new Event('input'));
-    expect(chooser.value()).toEqual({ citationId: 'c2', quote: 'hijo legítimo' });
+    expect(chooser.value()).toEqual({ citationId: 'c2' });
+    expect(el.querySelector('textarea')).toBeNull();
 
     Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Remove')!.click();
     fixture.detectChanges();
     expect(chooser.value()).toBeNull();
-    expect(el.querySelector('textarea')).toBeNull();
+    expect(el.querySelector('input[role="combobox"]')).not.toBeNull();
     http.verify();
   });
 });

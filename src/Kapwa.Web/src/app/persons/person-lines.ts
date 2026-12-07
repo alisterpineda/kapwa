@@ -109,9 +109,9 @@ function normalizedDateText(fact: FactView | undefined): string | null {
   return fact?.date ? formatDate(fact.date.normalized) : null;
 }
 
-/** A fact's place: its place record's name, else the place as written, else null. */
+/** A fact's place: its place record's name, else null. */
 export function factPlace(fact: FactView): string | null {
-  return fact.place?.untrusted.name ?? fact.untrusted.placeAsWritten;
+  return fact.place?.untrusted.name ?? null;
 }
 
 /**
@@ -321,9 +321,9 @@ export interface LinePiece {
   placeId?: string;
 }
 
-/** A fact's date as the page words it: the normalised date in words, else the date as written, else null. */
+/** A fact's date as the page words it: the normalised date in words, else null. */
 export function factDate(fact: FactView): string | null {
-  return fact.date ? formatDate(fact.date.normalized) : fact.untrusted.dateAsWritten;
+  return fact.date ? formatDate(fact.date.normalized) : null;
 }
 
 /** A fact's place as a line piece: a link to its page when the fact names a place record. */

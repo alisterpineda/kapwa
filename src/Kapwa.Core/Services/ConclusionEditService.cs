@@ -14,8 +14,6 @@ public class ConclusionEditService(BatchExecutor executor, KapwaDbContext db)
             null,
             new RecordRef(factId, null),
             edit.Value,
-            edit.DateAsWritten,
-            edit.PlaceAsWritten,
             edit.Date,
             edit.PlaceId is { } placeId ? new RecordRef(placeId, null) : null,
             edit.Notes)], ct);
@@ -51,12 +49,6 @@ public class ConclusionEditService(BatchExecutor executor, KapwaDbContext db)
         await RunAsync(actor, operations, ct);
     }
 
-    public async Task UpdateCitationLinkAsync(Actor actor, Guid linkId, string? quote, string? note, CancellationToken ct)
-    {
-        BatchExecutor.RequireWrite(actor);
-        await RunAsync(actor, [new UpdateCitationLinkOperation(null, new RecordRef(linkId, null), quote, note)], ct);
-    }
-
     public async Task DeleteCitationLinkAsync(Actor actor, Guid linkId, CancellationToken ct)
     {
         BatchExecutor.RequireWrite(actor);
@@ -89,4 +81,4 @@ public class ConclusionEditService(BatchExecutor executor, KapwaDbContext db)
         await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
 }
 
-public sealed record FactEdit(string? Value, string? DateAsWritten, string? Date, string? PlaceAsWritten, Guid? PlaceId, string? Notes = null);
+public sealed record FactEdit(string? Value, string? Date, Guid? PlaceId, string? Notes = null);

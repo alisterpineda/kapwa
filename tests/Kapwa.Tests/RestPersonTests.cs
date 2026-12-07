@@ -81,7 +81,7 @@ public class RestPersonTests(PostgresFixture postgres)
                 {"ref": "luis", "nameAsWritten": "Luis", "person": {"nameAsWritten": "Luis"}}
               ],
               "facts": [
-                {"type": "residence", "participants": [{"name": "ana", "role": "subject"}], "placeAsWritten": "Maribojoc"},
+                {"type": "residence", "participants": [{"name": "ana", "role": "subject"}]},
                 {"type": "marriage", "participants": [{"name": "ana", "role": "spouse"}, {"name": "luis", "role": "spouse"}]},
                 {"type": "birth", "participants": [{"name": "ana", "role": "child"}]}
               ]

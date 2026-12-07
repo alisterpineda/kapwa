@@ -38,7 +38,6 @@ public class McpBaptismCitationTests(PostgresFixture postgres)
         Assert.Equal(persons["child"], participant.GetProperty("personId").GetGuid());
         JsonElement baptismCitation = Assert.Single(Items(baptism.GetProperty("citations")));
         Assert.Equal(loaded.CitationId, baptismCitation.GetProperty("citationId").GetGuid());
-        Assert.Equal("con mi licencia bautizó solemnemente", baptismCitation.GetProperty("untrusted").GetProperty("quote").GetString());
 
         JsonElement legitimacy = Assert.Single(facts, f => f.GetProperty("type").GetString() == "legitimacy");
         Assert.Equal("state", legitimacy.GetProperty("kind").GetString());

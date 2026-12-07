@@ -33,7 +33,7 @@ function link(id: string, citationId: string, recordDate?: string): CitationLink
     recordDate: recordDate ? { normalized: recordDate, sortDate: recordDate, qualifier: 'exact', calendar: 'gregorian' } : null,
     locator: null,
     recordEvent: null,
-    untrusted: { quote: null, note: null, sourceTitle: 'Maribojoc registro' },
+    untrusted: { sourceTitle: 'Maribojoc registro' },
   };
 }
 
@@ -42,7 +42,7 @@ function fact(id: string, type: string, kind: 'event' | 'state', who: [string, s
     id,
     type,
     kind,
-    untrusted: { value: null, dateAsWritten: null, placeAsWritten: null, notes: null },
+    untrusted: { value: null, notes: null },
     participants: who.map(([personId, role, name]) => ({ personId, role, sex: null, untrusted: { roleAsWritten: null, nameAsWritten: name } })),
     date: date ? { normalized: date, sortDate: date.slice(0, 10).padEnd(10, '-01').slice(0, 10), qualifier: 'exact', calendar: 'gregorian' } : null,
     order: 0,

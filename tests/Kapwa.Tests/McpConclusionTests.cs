@@ -68,7 +68,7 @@ public class McpConclusionTests(PostgresFixture postgres)
         Assert.NotEqual(Guid.Empty, anaContent.GetProperty("nameId").GetGuid());
 
         CallToolResult factResult = await CallAsync($$$"""
-            {"kind": "fact", "fact": {"type": "birth", "dateAsWritten": "1 de mayo",
+            {"kind": "fact", "fact": {"type": "birth", "date": "1890",
               "participants": [{"personId": "{{{anaId}}}", "role": "child"}]}}
             """);
         Assert.NotEqual(true, factResult.IsError);
@@ -104,7 +104,7 @@ public class McpConclusionTests(PostgresFixture postgres)
             Assert.Equal(["person", "person_name"], audit.Select(a => a.RecordType).Order(StringComparer.Ordinal));
 
             Fact fact = await db.Facts.SingleAsync(f => f.Id == factId, ct);
-            Assert.Equal("1 de mayo", fact.DateAsWritten);
+            Assert.Equal("1890", fact.Date);
             FactParticipant participant = await db.FactParticipants.SingleAsync(p => p.FactId == factId, ct);
             Assert.Equal(anaId, participant.PersonId);
 

@@ -13,14 +13,11 @@ public static class ConclusionEndpoints
         app.MapDelete("/api/facts/{factId:guid}", DeleteFactAsync).RequireWebWrite();
         app.MapPut("/api/relationships/{relationshipId:guid}", UpdateRelationshipAsync).RequireWebWrite();
         app.MapDelete("/api/relationships/{relationshipId:guid}", DeleteRelationshipAsync).RequireWebWrite();
-        app.MapPut("/api/citation-links/{linkId:guid}", UpdateCitationLinkAsync).RequireWebWrite();
         app.MapDelete("/api/citation-links/{linkId:guid}", DeleteCitationLinkAsync).RequireWebWrite();
         return app;
     }
 
     public sealed record RelationshipDetails(string RelationshipType, string? Status, string? Notes = null);
-
-    public sealed record CitationLinkDetails(string? Quote, string? Note);
 
     private static Task<IResult> UpdateFactAsync(ClaimsPrincipal user, ConclusionEditService edits, Guid factId, FactEdit edit, CancellationToken ct) =>
         RestResults.WriteAsync(async () =>
@@ -47,13 +44,6 @@ public static class ConclusionEndpoints
         RestResults.WriteAsync(async () =>
         {
             await edits.DeleteRelationshipAsync(ActorClaims.ToWebActor(user), relationshipId, ct);
-            return Results.NoContent();
-        });
-
-    private static Task<IResult> UpdateCitationLinkAsync(ClaimsPrincipal user, ConclusionEditService edits, Guid linkId, CitationLinkDetails details, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            await edits.UpdateCitationLinkAsync(ActorClaims.ToWebActor(user), linkId, details.Quote, details.Note, ct);
             return Results.NoContent();
         });
 

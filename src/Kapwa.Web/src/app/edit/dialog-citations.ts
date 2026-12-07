@@ -3,8 +3,8 @@ import { CitationLinkView } from '../core/models';
 import { CitationLinkChange, CitationList } from '../persons/citation-list';
 
 /**
- * The citation links of the record an edit dialog edits, each of which can be edited or removed. The list shows each
- * change once the server has saved it, and `changed` fires then, so the dialog can stay open.
+ * The citation links of the record an edit dialog edits, each of which can be removed. The list shows each removal
+ * once the server has saved it, and `changed` fires then, so the dialog can stay open.
  */
 @Component({
   selector: 'app-dialog-citations',
@@ -28,13 +28,7 @@ export class DialogCitations {
   protected readonly links = linkedSignal(() => this.citations());
 
   protected apply(change: CitationLinkChange): void {
-    this.links.update((links) =>
-      change.removed
-        ? links.filter((l) => l.citationLinkId !== change.linkId)
-        : links.map((l) =>
-            l.citationLinkId === change.linkId ? { ...l, untrusted: { ...l.untrusted, quote: change.quote, note: change.note } } : l,
-          ),
-    );
+    this.links.update((links) => links.filter((l) => l.citationLinkId !== change.linkId));
     this.changed.emit();
   }
 }

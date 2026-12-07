@@ -39,7 +39,7 @@ export const parentChildStatuses: readonly string[] = ['proven', 'challenged', '
 export const folioSides: readonly string[] = ['recto', 'verso'];
 
 /** The boxes of a fact that a type uses. */
-export type FactBox = 'value' | 'dateAsWritten' | 'date' | 'placeAsWritten' | 'place';
+export type FactBox = 'value' | 'date' | 'place';
 
 /** One fact type: its kind, the boxes it uses, what its value is called, whether it is about each person or a pair, and the part a person plays. */
 export interface FactTypeDefinition {
@@ -53,15 +53,15 @@ export interface FactTypeDefinition {
 
 /** One definition per fact type, in the server's order. A test fails when it differs from the server's. */
 export const factTypeDefinitions: readonly FactTypeDefinition[] = [
-  { type: 'baptism', kind: 'event', boxes: ['dateAsWritten', 'date', 'placeAsWritten', 'place'], valueLabel: null, people: 'each', role: 'child' },
-  { type: 'birth', kind: 'event', boxes: ['dateAsWritten', 'date', 'placeAsWritten', 'place'], valueLabel: null, people: 'each', role: 'child' },
+  { type: 'baptism', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', role: 'child' },
+  { type: 'birth', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', role: 'child' },
   { type: 'legitimacy', kind: 'state', boxes: ['value', 'date'], valueLabel: 'Legitimacy', people: 'each', role: 'child' },
-  { type: 'marriage', kind: 'event', boxes: ['dateAsWritten', 'date', 'placeAsWritten', 'place'], valueLabel: null, people: 'pair', role: 'spouse' },
-  { type: 'residence', kind: 'state', boxes: ['placeAsWritten', 'place', 'date'], valueLabel: null, people: 'each', role: 'subject' },
+  { type: 'marriage', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'pair', role: 'spouse' },
+  { type: 'residence', kind: 'state', boxes: ['place', 'date'], valueLabel: null, people: 'each', role: 'subject' },
   { type: 'marital_status', kind: 'state', boxes: ['value', 'date'], valueLabel: 'Status', people: 'each', role: 'subject' },
   { type: 'occupation', kind: 'state', boxes: ['value', 'date'], valueLabel: 'Occupation', people: 'each', role: 'subject' },
-  { type: 'death', kind: 'event', boxes: ['value', 'dateAsWritten', 'date', 'placeAsWritten', 'place'], valueLabel: 'Cause', people: 'each', role: 'subject' },
-  { type: 'burial', kind: 'event', boxes: ['dateAsWritten', 'date', 'placeAsWritten', 'place'], valueLabel: null, people: 'each', role: 'subject' },
+  { type: 'death', kind: 'event', boxes: ['value', 'date', 'place'], valueLabel: 'Cause', people: 'each', role: 'subject' },
+  { type: 'burial', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', role: 'subject' },
 ];
 
 function definitionOf(type: string): FactTypeDefinition | undefined {

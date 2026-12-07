@@ -17,7 +17,6 @@ public sealed record BatchRequest(IReadOnlyList<BatchOperation> Operations, stri
 [JsonDerivedType(typeof(UpdateCitationNameOperation), "citation_name.update")]
 [JsonDerivedType(typeof(LinkCitationNameOperation), "citation_name.link")]
 [JsonDerivedType(typeof(CreateCitationLinkOperation), "citation_link.create")]
-[JsonDerivedType(typeof(UpdateCitationLinkOperation), "citation_link.update")]
 [JsonDerivedType(typeof(UpdateFactOperation), "fact.update")]
 [JsonDerivedType(typeof(UpdateFactOrderOperation), "fact.order")]
 [JsonDerivedType(typeof(UpdateRelationshipOperation), "relationship.update")]
@@ -85,17 +84,12 @@ public sealed record LinkCitationNameOperation(string? Ref, RecordRef CitationNa
     internal override IReadOnlyList<RecordRef> References => [CitationName, Person];
 }
 
-public sealed record CreateCitationLinkOperation(string? Ref, RecordRef Citation, int Position, RecordRef? Fact, RecordRef? Relationship, string? Quote, string? Note, bool CreatedTarget) : BatchOperation(Ref)
+public sealed record CreateCitationLinkOperation(string? Ref, RecordRef Citation, int Position, RecordRef? Fact, RecordRef? Relationship, bool CreatedTarget) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Citation, .. Fact is { } fact ? [fact] : Array.Empty<RecordRef>(), .. Relationship is { } relationship ? [relationship] : Array.Empty<RecordRef>()];
 }
 
-public sealed record UpdateCitationLinkOperation(string? Ref, RecordRef CitationLink, string? Quote, string? Note) : BatchOperation(Ref)
-{
-    internal override IReadOnlyList<RecordRef> References => [CitationLink];
-}
-
-public sealed record UpdateFactOperation(string? Ref, RecordRef Fact, string? Value, string? DateAsWritten, string? PlaceAsWritten, string? Date = null, RecordRef? Place = null, string? Notes = null) : BatchOperation(Ref)
+public sealed record UpdateFactOperation(string? Ref, RecordRef Fact, string? Value, string? Date = null, RecordRef? Place = null, string? Notes = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Fact, .. Place is { } place ? [place] : Array.Empty<RecordRef>()];
 }
@@ -147,7 +141,7 @@ public sealed record UpdatePlaceOperation(string? Ref, RecordRef Place, string N
     internal override IReadOnlyList<RecordRef> References => ParentPlace is { } parent ? [Place, parent] : [Place];
 }
 
-public sealed record CreateFactOperation(string? Ref, string Type, string? Value, string? DateAsWritten, string? PlaceAsWritten, string? Date = null, RecordRef? Place = null, int Order = 0, string? Notes = null) : BatchOperation(Ref)
+public sealed record CreateFactOperation(string? Ref, string Type, string? Value, string? Date = null, RecordRef? Place = null, int Order = 0, string? Notes = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => Place is { } place ? [place] : [];
 }

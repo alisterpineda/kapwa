@@ -163,6 +163,8 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
             "IX_Media_CitationId_Sha256" => MediaExists(),
             "IX_Repositories_Name" => RepositoryExists(),
             "IX_Holdings_SourceId_RepositoryId" => HoldingExists(),
+            "IX_CitationLinks_CitationId_FactId" => FactAlreadyCited(),
+            "IX_CitationLinks_CitationId_RelationshipId" => RelationshipAlreadyCited(),
             _ => null,
         };
 

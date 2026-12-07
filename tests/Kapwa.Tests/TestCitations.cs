@@ -148,7 +148,7 @@ public static class TestCitations
                 client,
                 "create_conclusion",
                 $$$"""
-                {"kind": "fact", "fact": {"type": "birth", "dateAsWritten": "about 1891", "date": "abt 1891",
+                {"kind": "fact", "fact": {"type": "birth", "date": "abt 1891",
                   "participants": [{"personId": "{{{groomId}}}", "role": "child"}]}}
                 """,
                 ct)).GetProperty("id").GetGuid();

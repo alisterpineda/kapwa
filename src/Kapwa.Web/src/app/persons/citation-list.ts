@@ -6,15 +6,16 @@ import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { RowMenu } from '../edit/row-menu';
 import { EditService } from '../core/edit.service';
 import { CitationLinkView } from '../core/models';
-import { CitationLinkDialog, CitationLinkText } from '../edit/citation-link-dialog';
-import { confirmThen, openEditDialog } from '../edit/open-dialog';
+import { confirmThen } from '../edit/open-dialog';
 
-/** A change the server has saved to a citation link: its new words, or its removal. */
-export type CitationLinkChange = { linkId: string } & ({ removed: true } | ({ removed: false } & CitationLinkText));
+/** A citation link the server has removed. */
+export interface CitationLinkChange {
+  linkId: string;
+}
 
 /**
  * The citation links of a fact or relationship, each linking to its place on the citation page. When `editable`, each
- * link can be edited or removed, and `changed` fires with the change once the server has saved it.
+ * link can be removed, and `changed` fires with the removal once the server has saved it.
  */
 @Component({
   selector: 'app-citation-list',
@@ -28,12 +29,6 @@ export type CitationLinkChange = { linkId: string } & ({ removed: true } | ({ re
             <a class="hover:underline" [routerLink]="['/citations', c.citationId]" [fragment]="'link-' + c.citationLinkId">
               {{ c.untrusted.sourceTitle }}
             </a>
-            @if (c.untrusted.quote) {
-              <i>"{{ c.untrusted.quote }}"</i>
-            }
-            @if (c.untrusted.note) {
-              <span class="text-muted-foreground">{{ c.untrusted.note }}</span>
-            }
             </div>
             @if (editable()) {
               <app-row-menu label="Actions for this citation link" [menu]="linkMenu" [data]="{ $implicit: c }" />
@@ -47,7 +42,6 @@ export type CitationLinkChange = { linkId: string } & ({ removed: true } | ({ re
     }
     <ng-template #linkMenu let-c>
       <hlm-dropdown-menu class="min-w-40">
-        <button hlmDropdownMenuItem type="button" (triggered)="edit(c)">Edit quote</button>
         <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="remove(c)">Remove citation link</button>
       </hlm-dropdown-menu>
     </ng-template>
@@ -64,15 +58,6 @@ export class CitationList {
   /** What went wrong with the last remove, which has no dialog to say it in. */
   protected readonly message = signal<string | null>(null);
 
-  protected edit(link: CitationLinkView): void {
-    openEditDialog<CitationLinkText>(
-      this.dialogs,
-      CitationLinkDialog,
-      { linkId: link.citationLinkId, quote: link.untrusted.quote, note: link.untrusted.note },
-      (text) => this.changed.emit({ linkId: link.citationLinkId, removed: false, ...text }),
-    );
-  }
-
   protected remove(link: CitationLinkView): void {
     this.message.set(null);
     confirmThen(
@@ -83,7 +68,7 @@ export class CitationList {
         confirmLabel: 'Remove',
       },
       () => this.edits.deleteCitationLink(link.citationLinkId),
-      () => this.changed.emit({ linkId: link.citationLinkId, removed: true }),
+      () => this.changed.emit({ linkId: link.citationLinkId }),
       (message) => this.message.set(message),
     );
   }

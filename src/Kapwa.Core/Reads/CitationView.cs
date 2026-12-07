@@ -12,7 +12,7 @@ public sealed record CitationNameView(Guid Id, int Position, UntrustedCitationNa
 
 public sealed record UntrustedCitationNameText(string? NameAsWritten, string? Description);
 
-public sealed record CitedConclusionView(Guid CitationLinkId, int Position, string TargetType, Guid TargetId, string? ConclusionType, bool TargetDeleted, IReadOnlyList<RelatedPersonView> Persons, UntrustedCitationLinkText Untrusted, CitedFactView? Fact = null, CitedRelationshipView? Relationship = null, int CitedByCount = 0);
+public sealed record CitedConclusionView(Guid CitationLinkId, int Position, string TargetType, Guid TargetId, string? ConclusionType, bool TargetDeleted, IReadOnlyList<RelatedPersonView> Persons, CitedFactView? Fact = null, CitedRelationshipView? Relationship = null, int CitedByCount = 0);
 
 public sealed record CitedFactView(UntrustedFactText Untrusted, IReadOnlyList<FactParticipantView> Participants, DateView? Date, PlaceView? Place);
 

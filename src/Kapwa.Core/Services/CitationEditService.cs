@@ -101,7 +101,7 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
         }
 
         int position = await EvidenceService.NextLinkPositionAsync(db, citationId, fact: true, ct);
-        operations.Add(new CreateCitationLinkOperation(LinkRef, new RecordRef(citationId, null), position, fact, null, cited.Quote, cited.Note, created));
+        operations.Add(new CreateCitationLinkOperation(LinkRef, new RecordRef(citationId, null), position, fact, null, created));
         BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
         return new AddedCitedConclusion(
             cited.FactId ?? batch.Results.First(r => r.Ref == FactRef).RecordId,
@@ -142,7 +142,7 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
         }
 
         int position = await EvidenceService.NextLinkPositionAsync(db, citationId, fact: false, ct);
-        operations.Add(new CreateCitationLinkOperation(LinkRef, new RecordRef(citationId, null), position, null, relationship, cited.Quote, cited.Note, created));
+        operations.Add(new CreateCitationLinkOperation(LinkRef, new RecordRef(citationId, null), position, null, relationship, created));
         BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
         return new AddedCitedConclusion(
             existing?.Id ?? batch.Results.First(r => r.Ref == RelationshipRef).RecordId,

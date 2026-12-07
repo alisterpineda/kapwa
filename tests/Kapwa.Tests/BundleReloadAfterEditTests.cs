@@ -84,9 +84,6 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
             (await GetAsync($"/api/persons/{Citation.Persons[reference]}")).GetProperty("facts").EnumerateArray()
                 .Single(f => f.GetProperty("id").GetGuid() == factId);
 
-        public async Task<JsonElement> CiteAsync(Guid citationLinkId) =>
-            (await CitationAsync()).GetProperty("cites").EnumerateArray().Single(c => c.GetProperty("citationLinkId").GetGuid() == citationLinkId);
-
         public async ValueTask DisposeAsync()
         {
             web.Dispose();
@@ -106,9 +103,7 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
     private static object FactWithDate(string date) => new
     {
         value = (string?)null,
-        dateAsWritten = date,
         date,
-        placeAsWritten = "natural y vecino de este pueblo",
         placeId = (Guid?)null,
     };
 
@@ -117,18 +112,18 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using Arranged citation = await Arranged.LoadMarriageAsync(postgres, ct);
-        Guid groomResidence = citation.FactId(7);
+        Guid groomResidence = citation.FactId(5);
         await citation.SendOkAsync(HttpMethod.Put, $"/api/facts/{groomResidence}", FactWithDate("18 Nov 1914"));
 
         JsonObject request = citation.Request();
-        request["facts"]![7]!["date"] = "1914-11-20";
-        request["facts"]![8]!["date"] = "1914-11-19";
+        request["facts"]![5]!["date"] = "1914-11-20";
+        request["facts"]![6]!["date"] = "1914-11-19";
         JsonElement again = await citation.ReloadAsync(request);
 
         Assert.Equal([("fact", groomResidence, "edited_by_hand")], Skipped(again));
         JsonElement groom = await citation.FactOfPersonAsync("groom", groomResidence);
         Assert.Equal("1914-11-18", groom.GetProperty("date").GetProperty("sortDate").GetString());
-        JsonElement bride = await citation.FactOfPersonAsync("bride", citation.FactId(8));
+        JsonElement bride = await citation.FactOfPersonAsync("bride", citation.FactId(6));
         Assert.Equal("1914-11-19", bride.GetProperty("date").GetProperty("sortDate").GetString());
     }
 
@@ -197,12 +192,10 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_reload_keeps_a_hand_edited_citation_and_quote()
+    public async Task A_reload_keeps_a_hand_edited_citation()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using Arranged citation = await Arranged.LoadMarriageAsync(postgres, ct);
-        Guid brideResidenceLink = citation.FactLinkId(8);
-        Guid groomResidenceLink = citation.FactLinkId(7);
         await citation.SendOkAsync(HttpMethod.Put, $"/api/citations/{citation.Citation.CitationId}", new
         {
             citation = new
@@ -216,20 +209,13 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
                 notes = "Checked by hand.",
             },
         });
-        await citation.SendOkAsync(HttpMethod.Put, $"/api/citation-links/{brideResidenceLink}", new { quote = "quoted by hand", note = (string?)null });
 
         JsonObject request = citation.Request();
         request["citation"]!["notes"] = "Changed in the bundle.";
-        request["facts"]![8]!["quote"] = "changed in the bundle";
-        request["facts"]![7]!["quote"] = "also changed in the bundle";
         JsonElement again = await citation.ReloadAsync(request);
 
-        Assert.Equal(
-            new[] { ("citation", citation.Citation.CitationId, "edited_by_hand"), ("citation_link", brideResidenceLink, "edited_by_hand") }.Order(),
-            Skipped(again));
+        Assert.Equal([("citation", citation.Citation.CitationId, "edited_by_hand")], Skipped(again));
         Assert.Equal("Checked by hand.", (await citation.CitationAsync()).GetProperty("untrusted").GetProperty("notes").GetString());
-        Assert.Equal("quoted by hand", (await citation.CiteAsync(brideResidenceLink)).GetProperty("untrusted").GetProperty("quote").GetString());
-        Assert.Equal("also changed in the bundle", (await citation.CiteAsync(groomResidenceLink)).GetProperty("untrusted").GetProperty("quote").GetString());
     }
 
     [Fact]
@@ -237,43 +223,42 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using Arranged citation = await Arranged.LoadMarriageAsync(postgres, ct);
-        Guid groomResidence = citation.FactId(7);
+        Guid groomResidence = citation.FactId(5);
         await citation.SendOkAsync(HttpMethod.Put, $"/api/facts/{groomResidence}", FactWithDate("18 Nov 1914"));
 
         JsonObject request = citation.Request();
-        request["facts"]![6]!["quote"] = "soltera, de edad";
+        request["facts"]![4]!["factNotes"] = "soltera, de edad";
         JsonElement again = await citation.ReloadAsync(request);
 
         Assert.Equal([("fact", groomResidence, "edited_by_hand")], Skipped(again));
-        Assert.Equal("soltera, de edad", (await citation.CiteAsync(citation.FactLinkId(6))).GetProperty("untrusted").GetProperty("quote").GetString());
+        Assert.Equal("soltera, de edad", (await citation.ReadAsync(db => db.Facts.AsNoTracking().SingleAsync(f => f.Id == citation.FactId(4), ct))).Notes);
     }
 
     [Fact]
-    public async Task A_reload_skips_an_item_that_points_at_a_skipped_one_and_keeps_later_positions()
+    public async Task A_reload_skips_an_item_whose_link_was_removed_by_hand_and_keeps_later_positions()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using Arranged citation = await Arranged.LoadMarriageAsync(postgres, ct);
         Guid removedLink = citation.FactLinkId(1);
-        Guid pointingLink = citation.FactLinkId(2);
-        CitationLink pointingBefore = await citation.ReadAsync(db => db.CitationLinks.AsNoTracking().SingleAsync(l => l.Id == pointingLink, ct));
+        Guid nextLink = citation.FactLinkId(2);
+        CitationLink nextBefore = await citation.ReadAsync(db => db.CitationLinks.AsNoTracking().SingleAsync(l => l.Id == nextLink, ct));
         await citation.SendOkAsync(HttpMethod.Delete, $"/api/citation-links/{removedLink}");
         long links = await citation.Db.CountAsync("""SELECT count(*) FROM "CitationLinks" """, ct);
 
         JsonObject request = citation.Request();
-        request["facts"]![13]!["quote"] = "Cura Párroco, cura de este pueblo";
+        request["facts"]![11]!["factNotes"] = "Cura Párroco, cura de este pueblo";
         JsonElement again = await citation.ReloadAsync(request);
 
         Assert.Equal([("citation_link", removedLink, "deleted_by_hand")], Skipped(again));
         Assert.Equal(links, await citation.Db.CountAsync("""SELECT count(*) FROM "CitationLinks" """, ct));
         CitationLink removed = await citation.ReadAsync(db => db.CitationLinks.IgnoreQueryFilters([QueryFilterNames.SoftDelete]).AsNoTracking().SingleAsync(l => l.Id == removedLink, ct));
         Assert.NotNull(removed.DeletedAt);
-        CitationLink pointingAfter = await citation.ReadAsync(db => db.CitationLinks.AsNoTracking().SingleAsync(l => l.Id == pointingLink, ct));
-        Assert.Equal(pointingBefore.Version, pointingAfter.Version);
-        Assert.Equal(pointingBefore.Quote, pointingAfter.Quote);
-        Assert.Equal(pointingBefore.Position, pointingAfter.Position);
-        CitationLink last = await citation.ReadAsync(db => db.CitationLinks.AsNoTracking().SingleAsync(l => l.Id == citation.FactLinkId(13), ct));
-        Assert.Equal("Cura Párroco, cura de este pueblo", last.Quote);
-        Assert.Equal(13, last.Position);
+        CitationLink nextAfter = await citation.ReadAsync(db => db.CitationLinks.AsNoTracking().SingleAsync(l => l.Id == nextLink, ct));
+        Assert.Equal(nextBefore.Version, nextAfter.Version);
+        Assert.Equal(nextBefore.Position, nextAfter.Position);
+        CitationLink last = await citation.ReadAsync(db => db.CitationLinks.AsNoTracking().SingleAsync(l => l.Id == citation.FactLinkId(11), ct));
+        Assert.Equal("Cura Párroco, cura de este pueblo", (await citation.ReadAsync(db => db.Facts.AsNoTracking().SingleAsync(f => f.Id == citation.FactId(11), ct))).Notes);
+        Assert.Equal(11, last.Position);
     }
 
     [Fact]

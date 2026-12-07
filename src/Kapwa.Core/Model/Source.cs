@@ -1,6 +1,6 @@
 namespace Kapwa.Core.Model;
 
-public class Source : TreeRecord, IDated
+public class Source : TreeRecord, IRecordDated
 {
     public required string Title { get; set; }
 

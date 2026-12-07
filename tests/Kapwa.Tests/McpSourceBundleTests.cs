@@ -48,7 +48,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
                 {"ref": "gp", "description": "madrina"}
               ],
               "facts": [
-                {"type": "{{{factType}}}", "dateAsWritten": "1 de mayo", "participants": [
+                {"type": "{{{factType}}}", "date": "1890", "participants": [
                   {"name": "{{{factName}}}", "role": "{{{secondRole}}}"}
                 ]}
               ],
@@ -421,8 +421,8 @@ public class McpSourceBundleTests(PostgresFixture postgres)
             CitationBundle(
                 "1",
                 """[{"ref": "ana", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}, {"ref": "rosa", "nameAsWritten": "Rosa", "person": {"nameAsWritten": "Rosa"}}]""",
-                """[{"type": "baptism", "dateAsWritten": "1 de mayo", "participants": [{"name": "ana", "role": "child"}], "quote": "bautizó"}]""",
-                """[{"kind": "parent_child", "from": "rosa", "to": "ana", "quote": "hija de"}]"""),
+                """[{"type": "baptism", "date": "1890", "participants": [{"name": "ana", "role": "child"}]}]""",
+                """[{"kind": "parent_child", "from": "rosa", "to": "ana"}]"""),
             ct);
 
         Guid citationId = result.GetProperty("citationId").GetGuid();
@@ -436,7 +436,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
             Fact fact = await db.Facts.SingleAsync(ct);
             Assert.Equal(factId, fact.Id);
             Assert.Equal("baptism", fact.Type);
-            Assert.Equal("1 de mayo", fact.DateAsWritten);
+            Assert.Equal("1890", fact.Date);
             Assert.Single(await db.FactParticipants.Where(p => p.FactId == fact.Id).ToListAsync(ct));
             Relationship relationship = await db.Relationships.SingleAsync(ct);
             Assert.Equal(relationshipId, relationship.Id);
@@ -447,8 +447,8 @@ public class McpSourceBundleTests(PostgresFixture postgres)
             Assert.Equal(2, links.Count);
             Assert.All(links, l => Assert.Equal(citationId, l.CitationId));
             Assert.All(links, l => Assert.True(l.CreatedTarget));
-            Assert.Equal("bautizó", links.Single(l => l.FactId == factId).Quote);
-            Assert.Equal("hija de", links.Single(l => l.RelationshipId == relationshipId).Quote);
+            Assert.Single(links, l => l.FactId == factId);
+            Assert.Single(links, l => l.RelationshipId == relationshipId);
             return 0;
         });
     }
@@ -462,6 +462,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
+        Guid loon = await McpTestClient.CreatePlaceAsync(client, "Loon", null, ct);
         Guid birth = (await McpTestClient.CallOkAsync(
             client,
             "create_conclusion",
@@ -475,26 +476,21 @@ public class McpSourceBundleTests(PostgresFixture postgres)
                 "1",
                 $$$"""[{"ref": "ana", "personId": "{{{ana}}}"}]""",
                 $$$"""
-                [
-                  {"ref": "b", "factId": "{{{birth}}}", "date": "1890", "dateAsWritten": "1890", "placeAsWritten": "Loon"},
-                  {"sameAs": "b", "value": "x"}
-                ]
+                [{"factId": "{{{birth}}}", "date": "1890", "placeId": "{{{loon}}}", "value": "x"}]
                 """),
             ct);
 
-        Assert.Equal([birth, birth], result.GetProperty("facts").EnumerateArray().Select(f => f.GetProperty("factId").GetGuid()));
+        Assert.Equal([birth], result.GetProperty("facts").EnumerateArray().Select(f => f.GetProperty("factId").GetGuid()));
         Assert.All(result.GetProperty("facts").EnumerateArray(), f => Assert.False(f.GetProperty("created").GetBoolean()));
         await InTreeAsync(factory, async db =>
         {
             Fact fact = await db.Facts.SingleAsync(ct);
             Assert.Equal("abt 1891", fact.Date);
-            Assert.Null(fact.DateAsWritten);
-            Assert.Equal("Loon", fact.PlaceAsWritten);
+            Assert.Equal(loon, fact.PlaceId);
             Assert.Equal("x", fact.Value);
-            List<CitationLink> links = await db.CitationLinks.ToListAsync(ct);
-            Assert.Equal(2, links.Count);
-            Assert.All(links, l => Assert.Equal(birth, l.FactId));
-            Assert.All(links, l => Assert.False(l.CreatedTarget));
+            CitationLink link = await db.CitationLinks.SingleAsync(ct);
+            Assert.Equal(birth, link.FactId);
+            Assert.False(link.CreatedTarget);
             return 0;
         });
     }
@@ -568,13 +564,18 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         await RefusedAsync($$$"""[{"type": "baptism", "factId": "{{{Guid.NewGuid()}}}", "participants": [{"name": "ana", "role": "child"}]}]""", "invalid_fact", "7");
         await RefusedAsync("""[{"type": "baptism"}]""", "invalid_participants", "8");
         await RefusedAsync("""[{"value": "x"}]""", "invalid_fact", "9");
-        await RefusedAsync($$$"""[{"ref": "b", "type": "baptism", "participants": [{"name": "ana", "role": "child"}]}, {"factId": "{{{Guid.NewGuid()}}}", "sameAs": "b"}]""", "invalid_fact", "10");
+        Guid twice = Guid.NewGuid();
+        await RefusedAsync($$$"""[{"factId": "{{{twice}}}"}, {"factId": "{{{twice}}}"}]""", "already_cited", "10");
         await RefusedAsync($$$"""[{"factId": "{{{Guid.NewGuid()}}}"}]""", "record_not_found", "11");
-        await RefusedAsync("""[{"sameAs": "later"}, {"ref": "later", "type": "baptism", "participants": [{"name": "ana", "role": "child"}]}]""", "unknown_ref", "12");
+        await McpTestClient.AssertRefusedAsync(
+            client,
+            "add_source_bundle",
+            CitationBundle("12", names, "[]", """[{"kind": "parent_child", "from": "luis", "to": "ana"}, {"kind": "parent_child", "from": "luis", "to": "ana"}]"""),
+            "already_cited",
+            ct);
+        Assert.Equal(before, await testDb.CountRecordRowsAsync(ct, withAudit: true));
         await RefusedAsync("""[null]""", "invalid_bundle", "13");
         await RefusedAsync("""[{"type": "baptism", "participants": [null]}]""", "invalid_participants", "14");
-        await RefusedAsync("""[{"ref": "", "type": "baptism", "participants": [{"name": "ana", "role": "child"}]}]""", "invalid_text", "15");
-        await RefusedAsync("""[{"ref": "b", "type": "baptism", "participants": [{"name": "ana", "role": "child"}]}, {"ref": "b", "type": "baptism", "participants": [{"name": "luis", "role": "child"}]}]""", "duplicate_ref", "16");
         await RefusedAsync("""[{"type": "wedding", "participants": [{"name": "ana", "role": "child"}]}]""", "unknown_type", "17");
         await RefusedAsync("""[{"type": "baptism", "participants": [{"name": "ana", "role": "mayor"}]}]""", "unknown_role", "18");
 
@@ -617,7 +618,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
               "source": {"title": "Register P"},
               "citation": {"film": "F", "imageNumber": "{{{imageNumber}}}", "entryNumber": "1"},
               "names": [{"ref": "z", "nameAsWritten": "Zeta", "personId": "{{{zeta}}}"}],
-              "facts": [{"factId": "{{{factId}}}", "factNotes": "{{{notes}}}", "quote": "nacio"}]
+              "facts": [{"factId": "{{{factId}}}", "factNotes": "{{{notes}}}"}]
             }
             """,
             ct);

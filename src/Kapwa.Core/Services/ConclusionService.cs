@@ -123,7 +123,7 @@ public class ConclusionService(BatchExecutor executor)
     internal static IEnumerable<BatchOperation> FactOperations(NewFact fact, string factRef, int order) =>
         FactOperations(
             new CreateFactOperation(
-                factRef, fact.Type, fact.Value, fact.DateAsWritten, fact.PlaceAsWritten, fact.Date,
+                factRef, fact.Type, fact.Value, fact.Date,
                 fact.PlaceId is { } placeId ? new RecordRef(placeId, null) : null, order, fact.Notes),
             fact.Participants.Select(p => (new RecordRef(p.PersonId, null), p.Role, p.RoleAsWritten)));
 

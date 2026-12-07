@@ -39,9 +39,6 @@ import { chipName, chipText, longLocator } from './person-lines';
           @if (recorded(); as date) {
             <p class="text-muted-foreground">{{ date }}</p>
           }
-          @if (quote()) {
-            <q class="quote block">{{ quote() }}</q>
-          }
           @if (backsLine(); as line) {
             <p class="backs">{{ line }}</p>
           }
@@ -63,8 +60,6 @@ export class CitationChip {
   readonly locator = input<CitationLocatorView | null | undefined>(null);
   readonly sourceTitle = input<string | null | undefined>(null);
   readonly recordEvent = input<string | null | undefined>(null);
-  /** The words the link quotes from the citation. */
-  readonly quote = input<string | null | undefined>(null);
   /** How many conclusions on the page the citation backs, or null where the page has no such count. */
   readonly backs = input<number | null | undefined>(null);
 

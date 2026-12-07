@@ -33,17 +33,14 @@ public class RestCitationSaveTests(PostgresFixture postgres)
             {
                 type = "baptism",
                 participants = new[] { new { name = "child", role = "child" } },
-                dateAsWritten = "14 Oct 1917",
                 date,
-                placeAsWritten = "esta Iglesia",
-                quote = "bauticé",
             },
-            new { type = "residence", participants = new[] { new { name = "father", role = "subject" } }, placeAsWritten = "Jandig", quote = "vecino de Jandig" },
+            new { type = "residence", participants = new[] { new { name = "father", role = "subject" } } },
         },
         relationships = new object[]
         {
-            new { kind = "parent_child", from = "father", to = "child", relationshipType = "step", quote = "hijo de Antonio" },
-            new { kind = "parent_child", from = "mother", to = "child", quote = "y de Josefa" },
+            new { kind = "parent_child", from = "father", to = "child", relationshipType = "step" },
+            new { kind = "parent_child", from = "mother", to = "child" },
         },
     };
 
@@ -93,12 +90,9 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         Assert.Equal(2, facts.Length);
         Assert.Equal(2, relationships.Length);
         JsonElement baptism = Assert.Single(facts, f => f.GetProperty("conclusionType").GetString() == "baptism");
-        Assert.Equal("14 Oct 1917", baptism.GetProperty("fact").GetProperty("untrusted").GetProperty("dateAsWritten").GetString());
         Assert.Equal("1917-10-14", baptism.GetProperty("fact").GetProperty("date").GetProperty("normalized").GetString());
-        Assert.Equal("bauticé", baptism.GetProperty("untrusted").GetProperty("quote").GetString());
         Assert.Equal(childId, Assert.Single(baptism.GetProperty("fact").GetProperty("participants").EnumerateArray()).GetProperty("personId").GetGuid());
-        JsonElement residence = Assert.Single(facts, f => f.GetProperty("conclusionType").GetString() == "residence");
-        Assert.Equal("Jandig", residence.GetProperty("fact").GetProperty("untrusted").GetProperty("placeAsWritten").GetString());
+        Assert.Single(facts, f => f.GetProperty("conclusionType").GetString() == "residence");
 
         JsonElement fatherPerson = await WebTestClient.GetOkAsync(web, $"/api/persons/{father}", ct);
         JsonElement fatherLink = Assert.Single(fatherPerson.GetProperty("relationships").EnumerateArray());
@@ -150,9 +144,9 @@ public class RestCitationSaveTests(PostgresFixture postgres)
             relationships,
         };
 
-        object Line(string quote) => new { kind = "parent_child", from = "father", to = "child", relationshipType = "birth", quote };
+        object Line() => new { kind = "parent_child", from = "father", to = "child", relationshipType = "birth" };
 
-        HttpResponseMessage saved = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", Body("1", Line("hijo de Antonio")), ct);
+        HttpResponseMessage saved = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", Body("1", Line()), ct);
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
         Guid citationId = (await saved.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("citationId").GetGuid();
 
@@ -164,15 +158,15 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         JsonElement cite = Assert.Single((await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct)).GetProperty("cites").EnumerateArray());
         Assert.Equal("adopted", cite.GetProperty("relationship").GetProperty("relationshipType").GetString());
 
-        // Two lines for one pair in one request add two citations and no relationship.
-        HttpResponseMessage twice = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", Body("2", Line("uno"), Line("dos")), ct);
-        Assert.Equal(HttpStatusCode.OK, twice.StatusCode);
+        // A citation states a relationship once: two lines for one pair are refused and write nothing.
+        HttpResponseMessage twice = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", Body("2", Line(), Line()), ct);
+        Assert.Equal(HttpStatusCode.BadRequest, twice.StatusCode);
+        Assert.Equal("already_cited", (await twice.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
         JsonElement after = await WebTestClient.GetOkAsync(web, $"/api/persons/{father}", ct);
         JsonElement same = Assert.Single(after.GetProperty("relationships").EnumerateArray());
-        Assert.Equal("adopted", same.GetProperty("relationshipType").GetString());
-        Assert.Equal(3, same.GetProperty("citations").GetArrayLength());
+        Assert.Equal(1, same.GetProperty("citations").GetArrayLength());
 
-        // Two lines for a pair the tree does not hold make one relationship.
+        // So are two lines for a pair the tree does not hold.
         Guid other = await McpTestClient.CreatePersonAsync(client, "Josefa Cruz", ct);
         HttpResponseMessage fresh = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", new
         {
@@ -185,13 +179,13 @@ public class RestCitationSaveTests(PostgresFixture postgres)
             },
             relationships = new object[]
             {
-                new { kind = "parent_child", from = "mother", to = "child", quote = "uno" },
-                new { kind = "parent_child", from = "mother", to = "child", quote = "dos" },
+                new { kind = "parent_child", from = "mother", to = "child" },
+                new { kind = "parent_child", from = "mother", to = "child" },
             },
         }, ct);
-        Assert.Equal(HttpStatusCode.OK, fresh.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, fresh.StatusCode);
         JsonElement mother = await WebTestClient.GetOkAsync(web, $"/api/persons/{other}", ct);
-        Assert.Equal(2, Assert.Single(mother.GetProperty("relationships").EnumerateArray()).GetProperty("citations").GetArrayLength());
+        Assert.Empty(mother.GetProperty("relationships").EnumerateArray());
     }
 
     [Fact]
@@ -218,7 +212,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
                     sourceId,
                     citation,
                     names = new object[] { new { @ref = "father", nameAsWritten = "Antonio", personId = father } },
-                    facts = new object[] { new { type = "residence", participants = new[] { new { name = "father", role = "subject" } }, placeAsWritten = $"Jandig {entryNumber}", quote = "vecino" } },
+                    facts = new object[] { new { type = "residence", participants = new[] { new { name = "father", role = "subject" } } } },
                 },
                 ct);
             Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
@@ -238,7 +232,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         AssertSourceSpan(readB.GetProperty("recordDate"));
 
         JsonElement person = await WebTestClient.GetOkAsync(web, $"/api/persons/{father}", ct);
-        JsonElement factB = person.GetProperty("facts").EnumerateArray().First(f => f.GetProperty("untrusted").GetProperty("placeAsWritten").GetString() == "Jandig B");
+        JsonElement factB = person.GetProperty("facts").EnumerateArray().First(f => f.GetProperty("citations").EnumerateArray().Any(c => c.GetProperty("citationId").GetGuid() == b));
         AssertSourceSpan(factB.GetProperty("citations")[0].GetProperty("recordDate"));
         JsonElement namedInB = person.GetProperty("namedIn").EnumerateArray().First(n => n.GetProperty("citationId").GetGuid() == b);
         AssertSourceSpan(namedInB.GetProperty("recordDate"));
@@ -308,9 +302,9 @@ public class RestCitationSaveTests(PostgresFixture postgres)
             },
             facts = new object[]
             {
-                new { type = "birth", participants = new[] { new { name = "a", role = "child" } }, dateAsWritten = "1890", date = "1890", quote = "nacio" },
+                new { type = "birth", participants = new[] { new { name = "a", role = "child" } }, date = "1890" },
             },
-            relationships = new object[] { new { kind = "parent_child", from = "c", to = "a", quote = "hijo de Josefa" } },
+            relationships = new object[] { new { kind = "parent_child", from = "c", to = "a" } },
         }, ct);
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
         Guid citationId = (await saved.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("citationId").GetGuid();
@@ -347,7 +341,6 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/facts/{citation.BirthId}", new
         {
             value = (string?)null,
-            dateAsWritten = "1890",
             date = "1890",
             notes = "The register is clear on the year.",
         }, ct)).StatusCode);
@@ -361,14 +354,14 @@ public class RestCitationSaveTests(PostgresFixture postgres)
             },
             facts = new object[]
             {
-                new { citationLinkId = citation.BirthLink, value = (string?)null, dateAsWritten = "abt 1891", date = "abt 1891", quote = "nacio" },
+                new { citationLinkId = citation.BirthLink, value = (string?)null, date = "abt 1891" },
             },
         }, ct);
         Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
 
         JsonElement birth = (await WebTestClient.GetOkAsync(web, $"/api/persons/{first}", ct)).GetProperty("facts").EnumerateArray()
             .Single(f => f.GetProperty("id").GetGuid() == citation.BirthId);
-        Assert.Equal("abt 1891", birth.GetProperty("untrusted").GetProperty("dateAsWritten").GetString());
+        Assert.Equal("abt 1891", birth.GetProperty("date").GetProperty("normalized").GetString());
         Assert.Equal("The register is clear on the year.", birth.GetProperty("untrusted").GetProperty("notes").GetString());
     }
 
@@ -395,8 +388,8 @@ public class RestCitationSaveTests(PostgresFixture postgres)
             },
             facts = new object[]
             {
-                new { citationLinkId = citation.BirthLink, value = (string?)null, dateAsWritten = "abt 1890", date = "abt 1890", quote = "nacido" },
-                new { type = "residence", participants = new[] { new { name = "b", role = "subject" } }, placeAsWritten = "Jandig", quote = "vecino" },
+                new { citationLinkId = citation.BirthLink, value = (string?)null, date = "abt 1890" },
+                new { type = "residence", participants = new[] { new { name = "b", role = "subject" } } },
             },
             remove = new { nameIds = new[] { citation.NameIds[2] } },
         }, ct);
@@ -413,14 +406,10 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         JsonElement[] cites = read.GetProperty("cites").EnumerateArray().ToArray();
         Assert.Equal(3, cites.Length);
         JsonElement birth = Assert.Single(cites, c => c.GetProperty("conclusionType").GetString() == "birth");
-        Assert.Equal("nacido", birth.GetProperty("untrusted").GetProperty("quote").GetString());
-        Assert.Equal("abt 1890", birth.GetProperty("fact").GetProperty("untrusted").GetProperty("dateAsWritten").GetString());
         Assert.Equal("abt 1890", birth.GetProperty("fact").GetProperty("date").GetProperty("normalized").GetString());
-        JsonElement residence = Assert.Single(cites, c => c.GetProperty("conclusionType").GetString() == "residence");
-        Assert.Equal("Jandig", residence.GetProperty("fact").GetProperty("untrusted").GetProperty("placeAsWritten").GetString());
+        Assert.Single(cites, c => c.GetProperty("conclusionType").GetString() == "residence");
         JsonElement relationship = Assert.Single(cites, c => c.GetProperty("targetType").GetString() != "fact");
         Assert.Equal(citation.RelationshipLink, relationship.GetProperty("citationLinkId").GetGuid());
-        Assert.Equal("hijo de Josefa", relationship.GetProperty("untrusted").GetProperty("quote").GetString());
 
         using IServiceScope scope = factory.Services.CreateScope();
         KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
@@ -496,7 +485,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
             source = new { title = "Loon. Burials" },
             citation = Locators("9"),
             names = new object[] { new { @ref = "a", nameAsWritten = "Vicente", personId = first } },
-            facts = new object[] { new { factId = citation.BirthId, quote = "tambien" } },
+            facts = new object[] { new { factId = citation.BirthId } },
         }, ct);
         Assert.Equal(HttpStatusCode.OK, citing.StatusCode);
 
@@ -510,7 +499,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_fact_the_citation_cites_twice_goes_once()
+    public async Task A_fact_the_citation_already_cites_is_refused_unless_its_line_is_removed_in_the_same_save()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -522,33 +511,30 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         Guid second = await McpTestClient.CreatePersonAsync(client, "Josefa Cruz", ct);
         StoredCitation citation = await PostBaseCitationAsync(web, first, second, "1", ct);
 
-        HttpResponseMessage added = await PutAsync(web, citation.CitationId, new
+        async Task<Guid[]> BirthLinksAsync() =>
+            (await WebTestClient.GetOkAsync(web, $"/api/citations/{citation.CitationId}", ct)).GetProperty("cites").EnumerateArray()
+                .Where(c => c.GetProperty("targetId").GetGuid() == citation.BirthId)
+                .Select(c => c.GetProperty("citationLinkId").GetGuid())
+                .ToArray();
+
+        HttpResponseMessage again = await PutAsync(web, citation.CitationId, new
         {
             citation = Locators("1"),
-            facts = new object[] { new { factId = citation.BirthId, quote = "otra vez" } },
+            facts = new object[] { new { factId = citation.BirthId } },
         }, ct);
-        Assert.Equal(HttpStatusCode.NoContent, added.StatusCode);
-        JsonElement read = await WebTestClient.GetOkAsync(web, $"/api/citations/{citation.CitationId}", ct);
-        Guid[] links = read.GetProperty("cites").EnumerateArray().Where(c => c.GetProperty("targetId").GetGuid() == citation.BirthId)
-            .Select(c => c.GetProperty("citationLinkId").GetGuid()).ToArray();
-        Assert.Equal(2, links.Length);
+        Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
+        Assert.Equal("already_cited", (await again.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        Assert.Equal([citation.BirthLink], await BirthLinksAsync());
 
-        HttpResponseMessage partial = await PutAsync(web, citation.CitationId, new { citation = Locators("1"), remove = new { citationLinkIdsWithConclusion = new[] { links[0] } } }, ct);
-        Assert.Equal(HttpStatusCode.BadRequest, partial.StatusCode);
-        Assert.Equal("invalid_value", (await partial.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
-        JsonElement unchanged = await WebTestClient.GetOkAsync(web, $"/api/citations/{citation.CitationId}", ct);
-        Assert.Equal(2, unchanged.GetProperty("cites").EnumerateArray().Count(c => c.GetProperty("targetId").GetGuid() == citation.BirthId));
-
-        HttpResponseMessage both = await PutAsync(web, citation.CitationId, new
+        HttpResponseMessage moved = await PutAsync(web, citation.CitationId, new
         {
             citation = Locators("1"),
-            remove = new { citationLinkIds = new[] { links[1] }, citationLinkIdsWithConclusion = new[] { links[0] } },
+            facts = new object[] { new { factId = citation.BirthId } },
+            remove = new { citationLinkIds = new[] { citation.BirthLink } },
         }, ct);
-        Assert.Equal(HttpStatusCode.NoContent, both.StatusCode);
-        JsonElement person = await WebTestClient.GetOkAsync(web, $"/api/persons/{first}", ct);
-        Assert.DoesNotContain(person.GetProperty("facts").EnumerateArray(), f => f.GetProperty("type").GetString() == "birth");
-        JsonElement after = await WebTestClient.GetOkAsync(web, $"/api/citations/{citation.CitationId}", ct);
-        Assert.DoesNotContain(after.GetProperty("cites").EnumerateArray(), c => c.GetProperty("targetId").GetGuid() == citation.BirthId);
+        Assert.Equal(HttpStatusCode.NoContent, moved.StatusCode);
+        Guid newLink = Assert.Single(await BirthLinksAsync());
+        Assert.NotEqual(citation.BirthLink, newLink);
     }
 
     [Fact]

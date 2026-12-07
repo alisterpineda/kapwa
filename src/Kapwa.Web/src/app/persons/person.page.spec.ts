@@ -15,7 +15,7 @@ function link(id: string, citationId: string, overrides: Partial<CitationLinkVie
     citationLinkId: id,
     citationId,
     sourceId: `src-${citationId}`,
-    untrusted: { quote: null, note: null, sourceTitle: `Libro ${citationId}`, ...overrides },
+    untrusted: { sourceTitle: `Libro ${citationId}`, ...overrides },
   };
 }
 
@@ -39,14 +39,14 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
         id: 'f1',
         type: 'baptism',
         kind: 'event',
-        untrusted: { value: null, dateAsWritten: '3 Mar 1917', placeAsWritten: 'Manila', notes: null },
+        untrusted: { value: null, notes: null },
         participants: [
           { personId: 'p1', role: 'child', sex: 'male', untrusted: { roleAsWritten: 'bautizado', nameAsWritten: 'Juan Cruz' } },
         ],
         order: 0,
         unsourced: false,
         citations: [
-          link('l1', 'cit1', { quote: 'bautizado ayer', note: 'page 2' }),
+          link('l1', 'cit1'),
           link('l2', 'cit4'),
         ],
       },
@@ -54,7 +54,7 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
         id: 'f2',
         type: 'birth',
         kind: 'event',
-        untrusted: { value: null, dateAsWritten: null, placeAsWritten: null, notes: null },
+        untrusted: { value: null, notes: null },
         participants: [],
         order: 1,
         unsourced: true,
@@ -100,17 +100,18 @@ function fact(
   kind: 'event' | 'state',
   overrides: Partial<PersonView['facts'][number]> & {
     value?: string | null;
-    dateAsWritten?: string | null;
-    placeAsWritten?: string | null;
+    /** The name of the fact's place record, whose ID is made from it. */
+    placeName?: string;
     notes?: string | null;
   } = {},
 ): PersonView['facts'][number] {
-  const { value = null, dateAsWritten = null, placeAsWritten = null, notes = null, ...rest } = overrides;
+  const { value = null, placeName, notes = null, ...rest } = overrides;
   return {
     id,
     type,
     kind,
-    untrusted: { value, dateAsWritten, placeAsWritten, notes },
+    untrusted: { value, notes },
+    ...(placeName ? { place: { id: `pl-${placeName}`, parentPlaceId: null, untrusted: { name: placeName } } } : {}),
     participants: [],
     order: 0,
     unsourced: true,
@@ -290,7 +291,7 @@ describe('PersonPage', () => {
     const el = await open(
       person({
         livingStatus: 'deceased',
-        facts: [fact('b1', 'birth', 'event', { dateAsWritten: 'c. 1890s' }), fact('d1', 'death', 'event', { dateAsWritten: 'illegible' })],
+        facts: [fact('b1', 'birth', 'event'), fact('d1', 'death', 'event')],
         relationships: [],
       }),
     );
@@ -338,7 +339,7 @@ describe('PersonPage', () => {
 
   it("opens a card with the citation's details when a chip is focused", async () => {
     const marriage: CitationLinkView = {
-      ...link('l1', 'c1', { sourceTitle: 'Libro m', quote: 'nagpakasal sila' }),
+      ...link('l1', 'c1', { sourceTitle: 'Libro m' }),
       recordEvent: 'marriage',
       recordDate: dated('1914-11-17', '1914-11-17'),
       locator: {
@@ -346,7 +347,7 @@ describe('PersonPage', () => {
         untrusted: { book: null, folio: '153', entryNumber: '85', film: null, imageNumber: null, url: null },
       },
     };
-    const again = { ...marriage, citationLinkId: 'l2', untrusted: { ...marriage.untrusted, quote: null } };
+    const again = { ...marriage, citationLinkId: 'l2' };
     const el = await open(
       person({
         facts: [
@@ -370,7 +371,6 @@ describe('PersonPage', () => {
       expect(words).toContain('Libro m');
       expect(words).toContain('folio 153, entry 85');
       expect(words).toContain('17 November 1914');
-      expect(words).toContain('nagpakasal sila');
       expect(words).toContain('Backs 2 conclusions on this page');
       const open = Array.from(shown.querySelectorAll('a')).find((a) => textOf(a) === 'Open citation')!;
       expect(open.getAttribute('href')).toBe('/citations/c1#link-l1');
@@ -428,17 +428,15 @@ describe('PersonPage', () => {
     expect(textOf(el.querySelector('app-family-rail')!)).not.toContain('unsourced');
   });
 
-  it('shows each fact and relationship with the citations it cites and their quoted words', async () => {
+  it('shows each fact and relationship with the citations it cites', async () => {
     const el = await open(person());
     const fact = el.querySelector('#fact-f1')!;
     expect(hrefs(fact)).toContain('/citations/cit1#link-l1');
     expect(hrefs(fact)).toContain('/citations/cit4#link-l2');
-    expect(Array.from(fact.querySelectorAll('.quote')).map(textOf)).toEqual(['bautizado ayer']);
     expect(Array.from(fact.querySelectorAll('app-citation-chip a')).map((a) => a.getAttribute('aria-label'))).toEqual([
       'citation, Libro cit1',
       'citation, Libro cit4',
     ]);
-    expect(fact.textContent).toContain('page 2');
     expect(fact.textContent).not.toContain('unsourced');
     openEvidence(el.querySelector('#relationship-r1')!);
     expect(hrefs(el.querySelector('#relationship-r1')!)).toContain('/citations/cit2#link-l3');
@@ -456,7 +454,7 @@ describe('PersonPage', () => {
     const facts = [
       fact('s0', 'burial', 'event'),
       fact('s2', 'residence', 'state', {
-        placeAsWritten: 'Maribojoc',
+        placeName: 'Maribojoc',
         unsourced: false,
         citations: [recorded('l2', 'cit2', '1914-11-17'), recorded('l3', 'cit3', '1917-10-14')],
       }),
@@ -506,8 +504,8 @@ describe('PersonPage', () => {
       marriage('m1', 'a1', 'Aleja', '1914-11-17', '1914-11-17'),
       marriage('m2', 'a1', 'Aleja', '1914-11-18', '1914-11-18'),
       marriage('m3', 'r1', 'Rosa', '1925', '1925-01-01'),
-      fact('s1', 'residence', 'state', { placeAsWritten: 'Maribojoc' }),
-      fact('s2', 'residence', 'state', { placeAsWritten: 'Cebu' }),
+      fact('s1', 'residence', 'state', { placeName: 'Maribojoc' }),
+      fact('s2', 'residence', 'state', { placeName: 'Cebu' }),
     ];
     const el = await open(person({ facts }));
 
@@ -533,9 +531,9 @@ describe('PersonPage', () => {
     await pendingRequest(http, url);
   });
 
-  it('shows each quote before its citation chip, three until more are asked for', async () => {
-    const quoted = (n: number): CitationLinkView => ({
-      ...link(`q${n}`, `c${n}`, { quote: n === 1 ? 'hijo de' : `words ${n}`, sourceTitle: `Libro ${n}` }),
+  it('shows three citation chips until more are asked for', async () => {
+    const cited = (n: number): CitationLinkView => ({
+      ...link(`q${n}`, `c${n}`, { sourceTitle: `Libro ${n}` }),
       recordDate: n === 1 ? dated('1914-11-17', '1914-11-17') : undefined,
       locator:
         n === 1
@@ -543,20 +541,17 @@ describe('PersonPage', () => {
           : undefined,
     });
     const el = await open(
-      person({ facts: [fact('f1', 'birth', 'event', { unsourced: false, citations: [1, 2, 3, 4, 5].map(quoted) })] }),
+      person({ facts: [fact('f1', 'birth', 'event', { unsourced: false, citations: [1, 2, 3, 4, 5].map(cited) })] }),
     );
     const row = el.querySelector('#fact-f1')!;
-    const quotes = () => Array.from(row.querySelectorAll('.quote'));
-    expect(quotes().length).toBe(3);
-    expect(textOf(quotes()[0].firstElementChild ?? quotes()[0])).toContain('hijo de');
-    const chip = quotes()[0].nextElementSibling!;
-    expect(chip.tagName).toBe('APP-CITATION-CHIP');
-    expect(textOf(chip)).toBe('1914 · f. 153, no. 85');
+    const chips = () => Array.from(row.querySelectorAll('ul.citations > li[data-link] > app-citation-chip'));
+    expect(chips().length).toBe(3);
+    expect(textOf(chips()[0])).toBe('1914 · f. 153, no. 85');
     const more = findButton(row, '+2 more')!;
     expect(more).toBeDefined();
     more.click();
     TestBed.tick();
-    expect(quotes().length).toBe(5);
+    expect(chips().length).toBe(5);
     expect(findButton(row, '+2 more')).toBeUndefined();
   });
 
@@ -647,10 +642,10 @@ describe('PersonPage', () => {
       // The person is its only participant, as every write leaves a fact that is not a marriage.
       const childBirth = fact('pb', 'birth', 'event', {
         date: dated('1919-03-02', '1919-03-02'),
-        placeAsWritten: 'Maribojoc',
+        placeName: 'Maribojoc',
         participants: [participant('p1', 'parent', 'Antonio Alagon')],
         unsourced: false,
-        citations: [link('l9', 'c19', { quote: 'hija de Antonio' })],
+        citations: [link('l9', 'c19')],
       });
       const el = await open({ ...shown, facts: [...shown.facts, childBirth] });
       const ids = () => Array.from(el.querySelectorAll('section.life article.life-row')).map((r) => r.id);
@@ -661,7 +656,7 @@ describe('PersonPage', () => {
       expect(row.querySelector('.alternative')).toBeNull();
       expect(el.querySelector('#fact-b1 .alternative')).toBeNull();
       expect(row.querySelector('button.row-action')!.getAttribute('aria-label')).toBe('Edit Birth of a child, 1919');
-      expect(row.textContent).toContain('hija de Antonio');
+      expect(row.querySelector('app-citation-chip a[href="/citations/c19#link-l9"]')).not.toBeNull();
       expect(findButton(el, 'Family events (2)')).toBeDefined();
 
       findButton(el, 'Family events (2)')!.click();
@@ -760,7 +755,7 @@ describe('PersonPage', () => {
           },
         ],
         facts: [
-          fact('f8', 'marital_status', 'state', { value: 'single', dateAsWritten: '1914' }),
+          fact('f8', 'marital_status', 'state', { value: 'single', date: dated('1914', '1914-01-01') }),
           fact('f9', 'baptism', 'event'),
         ],
         relationships: [relationship('r9', 'child', { id: 'p2', name: 'Luis Cruz', sex: 'male' })],
@@ -876,15 +871,15 @@ describe('PersonPage', () => {
     const birth = fact('b1', 'birth', 'event', {
       date: { normalized: 'abt 1891', sortDate: '1891-01-01', qualifier: 'about', calendar: 'gregorian' },
       unsourced: false,
-      citations: [{ ...link('l1', 'c14', { quote: 'veintitres años de edad' }), ...recordOf1914 }],
+      citations: [{ ...link('l1', 'c14'), ...recordOf1914 }],
     });
     const residence = fact('s1', 'residence', 'state', {
-      placeAsWritten: 'Maribojoc',
+      placeName: 'Maribojoc',
       unsourced: false,
       citations: [link('l2', 'cu')],
     });
     const father = relationship('r1', 'child', { id: 'p2', name: 'Agustin Alagon', sex: 'male' }, {
-      citations: [{ ...link('l3', 'c14', { quote: 'hijo de' }), ...recordOf1914 }],
+      citations: [{ ...link('l3', 'c14'), ...recordOf1914 }],
     });
     const named = (id: string, citationId: string, name: string, description: string | null) => ({
       citationNameId: id,
@@ -914,9 +909,7 @@ describe('PersonPage', () => {
       '17 November 1914',
       'Libro c14',
       'Birth: about 1891',
-      'veintitres años de edad',
       'Son of Agustin Alagon',
-      'hijo de',
       'Writes the name as “Antonio Alagon”, described as “soltero”',
     ]) {
       expect(card).toContain(said);
@@ -1052,7 +1045,7 @@ describe('PersonPage', () => {
         ],
         relationships: [
           tie('r1', 'child', agustin, {
-            citations: [link('l1', 'cit1', { quote: 'hijo de' }), link('l2', 'cit1'), link('l3', 'cit2')],
+            citations: [link('l1', 'cit1'), link('l2', 'cit1'), link('l3', 'cit2')],
           }),
           tie('r2', 'child', tomasa),
           tie('r3', 'child', rosa, { status: 'disproven' }),
@@ -1076,7 +1069,7 @@ describe('PersonPage', () => {
     expect(textOf(father)).toContain('Father: Agustin Alagon');
     expect(textOf(father)).toContain('1870 – 1930');
     expect(textOf(father)).toContain('2 citations');
-    expect(father.querySelector('.quote')).toBeNull();
+    expect(father.querySelector('app-citation-chip')).toBeNull();
     expect(father.querySelector('button.row-action')!.getAttribute('aria-label')).toBe('Edit relationship with Agustin Alagon');
 
     const rosaRow = rail.querySelector('#relationship-r3')!;
@@ -1108,7 +1101,6 @@ describe('PersonPage', () => {
     toggle.click();
     TestBed.tick();
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(Array.from(father.querySelectorAll('.quote')).map(textOf)).toEqual(['hijo de']);
     expect(father.querySelectorAll('app-citation-chip').length).toBe(3);
   });
 
@@ -1204,11 +1196,11 @@ describe('PersonPage', () => {
   it('words a state as of its date and an event by its date', async () => {
     const facts = [
       fact('s1', 'marital_status', 'state', { value: 'single', date: dated('1914-11-17', '1914-11-17') }),
-      fact('s2', 'residence', 'state', { placeAsWritten: 'Maribojoc', date: dated('1914-11-17', '1914-11-17') }),
-      fact('s3', 'occupation', 'state', { value: 'Fiscal', placeAsWritten: 'Jandig', date: dated('1914', '1914-01-01') }),
+      fact('s2', 'residence', 'state', { placeName: 'Maribojoc', date: dated('1914-11-17', '1914-11-17') }),
+      fact('s3', 'occupation', 'state', { value: 'Fiscal', placeName: 'Jandig', date: dated('1914', '1914-01-01') }),
       fact('e1', 'death', 'event', { value: 'fiebre', date: dated('abt 1950', '1950-01-01') }),
       fact('e2', 'baptism', 'event', { date: dated('1917-10-14', '1917-10-14') }),
-      fact('e3', 'birth', 'event', { dateAsWritten: 'hacia 1891' }),
+      fact('e3', 'birth', 'event'),
     ];
     const el = await open(person({ facts }));
     const text = (id: string) => (el.querySelector(`#fact-${id}`)!.textContent ?? '').replace(/\s+/g, ' ');
@@ -1219,7 +1211,7 @@ describe('PersonPage', () => {
     expect(text('e1')).toContain('Death: about 1950, fiebre');
     expect(text('e1')).not.toContain('as of');
     expect(text('e2')).toContain('Baptism: 14 October 1917');
-    expect(text('e3')).toContain('Birth: hacia 1891');
+    expect(text('e3')).toContain('Birth');
 
     const order = Array.from(el.querySelectorAll('.life-row')).map((a) => a.id);
     expect(order).toEqual(['fact-s3', 'fact-s1', 'fact-s2', 'fact-e2', 'fact-e1', 'fact-e3']);
@@ -1261,7 +1253,7 @@ describe('PersonPage', () => {
     const facts = [
       fact('e1', 'baptism', 'event', { place, date: dated('1914-11-17', '1914-11-17') }),
       fact('s1', 'residence', 'state', { place, date: dated('1914', '1914-01-01') }),
-      fact('e2', 'burial', 'event', { placeAsWritten: 'Jandig' }),
+      fact('e2', 'burial', 'event'),
     ];
     const el = await open(person({ facts }));
     const text = (e: Element) => (e.textContent ?? '').replace(/\s+/g, ' ');
@@ -1271,7 +1263,7 @@ describe('PersonPage', () => {
     }
     expect(text(el.querySelector('#fact-e1 .life-line')!)).toContain('Baptism: 17 November 1914, Maribojoc');
     expect(el.querySelector('#fact-e2 a[href^="/places/"]')).toBeNull();
-    expect(text(el.querySelector('#fact-e2 .life-line')!)).toContain('Burial: Jandig');
+    expect(text(el.querySelector('#fact-e2 .life-line')!)).toContain('Burial');
   });
 
   it('keeps two places of one name on separate lines', async () => {
@@ -1305,7 +1297,7 @@ describe('PersonPage', () => {
         citations: [recorded('l1', 'cit1', '1917-10-14'), recorded('l2', 'cit2', '1914-11-17')],
       }),
       fact('r1', 'residence', 'state', {
-        placeAsWritten: 'Jandig',
+        placeName: 'Jandig',
         date: dated('1900', '1900-01-01'),
         unsourced: false,
         citations: [recorded('l3', 'cit3', '1917-10-14')],
@@ -1345,8 +1337,8 @@ describe('PersonPage', () => {
   it('gives every state fact its own line', async () => {
     const citation = (id: string, citationId: string) => link(id, citationId);
     const facts = [
-      fact('s1', 'residence', 'state', { placeAsWritten: 'Maribojoc', unsourced: false, citations: [citation('l1', 'cit1')] }),
-      fact('s2', 'residence', 'state', { placeAsWritten: 'Maribojoc', unsourced: false, citations: [citation('l2', 'cit2')] }),
+      fact('s1', 'residence', 'state', { placeName: 'Maribojoc', unsourced: false, citations: [citation('l1', 'cit1')] }),
+      fact('s2', 'residence', 'state', { placeName: 'Maribojoc', unsourced: false, citations: [citation('l2', 'cit2')] }),
     ];
     const el = await open(person({ facts }));
     const articles = Array.from(el.querySelectorAll('.life-row'));
@@ -1571,7 +1563,7 @@ describe('PersonPage', () => {
       dialog().querySelector<HTMLElement>('[role="option"]')!.click();
       TestBed.tick();
       expect(dialog().textContent).not.toContain('shows as uncited');
-      type('app-citation-chooser textarea', 'hijo legítimo');
+      expect(dialog().querySelector('app-citation-chooser textarea')).toBeNull();
       statusButton('Challenged').click();
       TestBed.tick();
       saveIn('app-relative-dialog').click();
@@ -1581,7 +1573,7 @@ describe('PersonPage', () => {
         personId: 'p2',
         relationshipType: 'birth',
         status: 'challenged',
-        citation: { citationId: 'c1', quote: 'hijo legítimo' },
+        citation: { citationId: 'c1' },
       });
       post.flush({ relationshipId: 'r9', personId: 'p2' });
       const reload = await pendingRequest(http, url);
@@ -1636,7 +1628,6 @@ describe('PersonPage', () => {
           facts: [
             fact('f1', 'residence', 'event', {
               value: 'Calle Real',
-              dateAsWritten: '1914',
               date: dated('1914', '1914-01-01'),
               place: place('pl1', 'Manila'),
             }),
@@ -1664,9 +1655,7 @@ describe('PersonPage', () => {
       expect(put.request.method).toBe('PUT');
       expect(put.request.body).toEqual({
         value: 'Calle Real',
-        dateAsWritten: '1914',
         date: '17 Nov 1914',
-        placeAsWritten: null,
         placeId: 'pl2',
         notes: null,
       });
@@ -1676,7 +1665,7 @@ describe('PersonPage', () => {
 
     it('sends a blank date as null', async () => {
       const el = await open(
-        person({ facts: [fact('f1', 'residence', 'event', { dateAsWritten: '1914', date: dated('1914', '1914-01-01') })] }),
+        person({ facts: [fact('f1', 'residence', 'event', { date: dated('1914', '1914-01-01') })] }),
       );
       rowAction(el.querySelector('#fact-f1')!).click();
       await settle(el);
@@ -1704,11 +1693,10 @@ describe('PersonPage', () => {
 
       it("shows only the boxes a fact's type uses", async () => {
         const el = await open(
-          person({ facts: [fact('f1', 'birth', 'event', { dateAsWritten: '1914', date: dated('1914', '1914-01-01') })] }),
+          person({ facts: [fact('f1', 'birth', 'event', { date: dated('1914', '1914-01-01') })] }),
         );
         rowAction(el.querySelector('#fact-f1')!).click();
         await settle(el);
-        expect(inDialog('fact-date-as-written')).not.toBeNull();
         expect(inDialog('fact-date')).not.toBeNull();
         expect(inDialog('fact-value')).toBeNull();
       });
@@ -1719,7 +1707,7 @@ describe('PersonPage', () => {
         await settle(el);
         expect(inDialog('fact-value')!.value).toBe('labrador');
         expect(document.body.querySelector('app-fact-dialog label[for="fact-value"]')!.textContent).toBe('Occupation');
-        expect(inDialog('fact-place-as-written')).toBeNull();
+        expect(document.body.querySelector('app-fact-dialog app-place-picker')).toBeNull();
       });
 
       it('shows a box the fact holds something in, so it can be cleared', async () => {
@@ -1764,43 +1752,6 @@ describe('PersonPage', () => {
       http.expectNone(url);
 
       buttonIn(document.body.querySelector('app-fact-dialog')!, 'Cancel').click();
-      (await pendingRequest(http, url)).flush(person());
-      await closed();
-    });
-
-    it('edits the quoted words of a citation link and sends a blank note as null', async () => {
-      const el = await open(person());
-      rowAction(el.querySelector('#fact-f1')!).click();
-      await settle(el);
-      menuItem(document.body.querySelector('app-fact-dialog [data-link="l1"]')!, 'Edit quote')!.click();
-      await dialogDrawn('app-citation-link-dialog');
-      expect(document.body.querySelector('app-citation-link-dialog')!.textContent).toContain('Edit citation link');
-      expect(document.body.querySelector<HTMLInputElement>('#citation-link-quote')!.value).toBe('bautizado ayer');
-      type('#citation-link-note', '');
-      saveIn('app-citation-link-dialog').click();
-      const put = http.expectOne('/api/citation-links/l1');
-      expect(put.request.body).toEqual({ quote: 'bautizado ayer', note: null });
-    });
-
-    it("shows a citation link's new words in the fact's dialog, keeps what is typed in it, and loads the page again once it is closed", async () => {
-      const el = await open(person());
-      rowAction(el.querySelector('#fact-f1')!).click();
-      await settle(el);
-      type('#fact-date', '17 Nov 1914');
-      menuItem(document.body.querySelector('app-fact-dialog [data-link="l1"]')!, 'Edit quote')!.click();
-      await dialogDrawn('app-citation-link-dialog');
-      type('#citation-link-quote', 'bautizado hoy');
-      saveIn('app-citation-link-dialog').click();
-      http.expectOne('/api/citation-links/l1').flush(null, noContent);
-      await vi.waitFor(() => {
-        TestBed.tick();
-        expect(document.body.querySelector('app-citation-link-dialog')).toBeNull();
-        expect(document.body.querySelector('app-fact-dialog [data-link="l1"]')!.textContent).toContain('"bautizado hoy"');
-      });
-      expect(document.body.querySelector<HTMLInputElement>('#fact-date')!.value).toBe('17 Nov 1914');
-      http.expectNone(url);
-
-      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       (await pendingRequest(http, url)).flush(person());
       await closed();
     });
@@ -1881,7 +1832,7 @@ describe('PersonPage', () => {
       const el = await open(
         person({
           relationships: [
-            relationship('r1', 'parent', { id: 'p2', name: 'Luis Cruz', sex: 'male' }, { citations: [link('l3', 'cit2'), link('l4', 'cit5', { quote: 'hijo de' })] }),
+            relationship('r1', 'parent', { id: 'p2', name: 'Luis Cruz', sex: 'male' }, { citations: [link('l3', 'cit2'), link('l4', 'cit5')] }),
           ],
         }),
       );
@@ -2016,7 +1967,7 @@ describe('PersonPage', () => {
     });
 
     it("keeps the dialog open with the server's message when a fact edit is refused", async () => {
-      const el = await open(person({ facts: [fact('f1', 'residence', 'event', { dateAsWritten: '1914' })] }));
+      const el = await open(person({ facts: [fact('f1', 'residence', 'event', { date: dated('1914', '1914-01-01') })] }));
       rowAction(el.querySelector('#fact-f1')!).click();
       await settle(el);
       saveIn('app-fact-dialog').click();

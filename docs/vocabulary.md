@@ -1,6 +1,6 @@
 # Vocabulary
 
-Every fixed term list in Kapwa is a set of lowercase snake_case strings. The same strings are stored in the database, written to audit rows and exchanged over MCP. There is one list of fact types and one of participant roles, shared by facts and relationships. The record's own word (father, mother, padrino, Fiscal and the like) is kept as written: in `roleAsWritten` beside the fixed role, in a name's description on the citation's list, or in the quoted words of a citation link.
+Every fixed term list in Kapwa is a set of lowercase snake_case strings. The same strings are stored in the database, written to audit rows and exchanged over MCP. There is one list of fact types and one of participant roles, shared by facts and relationships. The record's own word (father, mother, padrino, Fiscal and the like) is kept as written: in `roleAsWritten` beside the fixed role, or in a name's description on the citation's list.
 
 The lists are defined in code in `Vocabulary` (`src/Kapwa.Core/Vocabulary.cs`), and a test fails when this document and the code differ.
 
@@ -146,7 +146,7 @@ These are working words, not stored terms. The documents use each in one sense o
 | Holding | One source held at one repository, with a note saying what is held there and an optional URL that links to that repository's copy of the source. A source lists each repository that holds it through a holding. |
 | Citation | One item in a source, such as a baptism or a marriage in a register, with where it is found and the date the record was made. It lists the names it writes and is what a fact or relationship cites. |
 | Citation name | One name a citation writes: the spelling, a description in the citation's own words, and an optional link to a person. |
-| Citation link | The tie from a fact or relationship to a citation it rests on, with the quoted words and an optional note. |
+| Citation link | The tie from a fact or relationship to a citation it rests on. It carries no words of its own: the citation is one entry, with its image. |
 | Bundle | What is sent for one citation in a single `add_source_bundle` call: the source with its holdings, the citation with its names, and the facts and relationships it states. |
 | Batch | One write the server applies in a single transaction, all or nothing. Its rows share a batch ID in the audit table. It is the only unit the server records, shows or reverts. |
 | The tree | Everything an instance holds: its people, places, sources and citations. An instance holds one tree. It is a plain word, not a record: it has no ID and no name. |
@@ -158,11 +158,11 @@ These are working words, not stored terms. The documents use each in one sense o
 
 The server stores what it is given and computes none of the following. They are the rules for whoever loads a citation, whether a person or an agent.
 
-1. "Natural y vecino" (native and resident) gives the person a residence fact, with the place as written. It also adds a second citation link to the person's birth fact, quoting the same words, and that birth fact gains the place if it had none.
-2. A stated age backs a birth year. An age is never stored as a fact or a value. The loader subtracts it from the year of the citation's record date and cites it on the person's birth fact, quoting the age. When the person has no birth fact, the loader writes one dated "about" that year. When the person already has one whose date does not disagree, the citation link is added to it and its date is left alone.
+1. "Natural y vecino" (native and resident) gives the person a residence fact at that place. It also cites the person's birth fact, which gains the place if it had none.
+2. A stated age backs a birth year. An age is never stored as a fact or a value. The loader subtracts it from the year of the citation's record date, puts the age in the citation's notes, and cites the citation on the person's birth fact. The age goes on the citation because a birth fact cited by several records keeps its notes as first written. When the person has no birth fact, the loader writes one dated "about" that year. When the person already has one whose date does not disagree, the citation link is added to it and its date is left alone.
 3. A state (legitimacy, residence, marital status or occupation) keeps a date only when the record gives one of its own. Otherwise it has no date, and reads as of the record dates of the citations it cites. A state is one fact, and each record that states it cites it. A different value or place is a new fact.
 4. Every name goes on the citation's list. The people the facts and relationships are about are linked to a person, and the person is created if missing. Other names are linked only when a clear match is already in the tree. When the loader cannot tell whether a name is someone already in the tree, it leaves the name unlinked, writes no facts or relationships for that person, and says so in the citation's notes.
-5. When a citation states something the tree already holds, the loader cites the existing row and creates nothing. For a fact, the loader points at it with `factId`, or with `sameAs` for a fact earlier in the same bundle; this is done for an event whose date and place do not disagree, and for a state with the same value and place, and a pointed-at fact only has its blanks filled. For a relationship, the server reuses a live one from the same parent to the same child on its own. A fact can cite the same citation twice, with different quoted words.
+5. When a citation states something the tree already holds, the loader cites the existing row and creates nothing. For a fact, the loader points at it with `factId`; this is done for an event whose date and place do not disagree, and for a state with the same value and place, and a pointed-at fact only has its blanks filled. For a relationship, the server reuses a live one from the same parent to the same child on its own. A citation cites a fact or a relationship once: a second link to the same one is refused with `already_cited`, so what else the record says about it goes on the same item.
 
 ## Example: Maribojoc baptism, entry number 461, 1917
 
@@ -189,21 +189,21 @@ The four names without a link are the godfather, the priest who baptised and the
 
 The citation states six facts, each citing it:
 
-- `baptism` with Eleuterio Alagon as `child`, `roleAsWritten` "niño", dated 14 October 1917 ("catorce de Octubre de mil novecientos diez y siete"), place as written "esta Iglesia de mi cargo, Maribojoc, Provincia de Bohol, Diócesis de Cebú", quoting "con mi licencia bautizó solemnemente". It holds only the child.
-- `birth` with Eleuterio Alagon as `child`, dated 9 October 1917 ("nueve de Octubre de mil novecientos diez y siete").
-- `legitimacy`, a state, with Eleuterio Alagon as `child`, value "hijo legítimo y de legítimo matrimonio", quoting the same words. It has no date of its own, so it reads as of the citation's date, 14 October 1917.
-- `residence` with Antonio Alagon as `subject`, place Jandig, place as written "barrio de Jandig, Municipio de Maribojoc, Provincia de Bohol", quoting those words.
-- `residence` with Aleja Ramasola as `subject`, the same place and quoted words.
-- `occupation` with Geronimo Sofranco as `subject`, value "Cura Párroco", quoting "Cura Párroco de Maribojoc".
+- `baptism` with Eleuterio Alagon as `child`, `roleAsWritten` "niño", dated 14 October 1917. It holds only the child.
+- `birth` with Eleuterio Alagon as `child`, dated 9 October 1917.
+- `legitimacy`, a state, with Eleuterio Alagon as `child`, value "hijo legítimo y de legítimo matrimonio". It has no date of its own, so it reads as of the citation's date, 14 October 1917.
+- `residence` with Antonio Alagon as `subject`, place Jandig.
+- `residence` with Aleja Ramasola as `subject`, the same place.
+- `occupation` with Geronimo Sofranco as `subject`, value "Cura Párroco".
 
 The citation states six relationships, each a `parent_child` citing it:
 
-- Antonio Alagon to Eleuterio Alagon, quoting "hijo legítimo".
-- Aleja Ramasola to Eleuterio Alagon, quoting "hijo legítimo".
-- Agustin Alagon to Antonio Alagon, quoting "Abuelos paternos".
-- Tomasa Molina to Antonio Alagon, quoting "Abuelos paternos".
-- Fulgencio Ramasola to Aleja Ramasola, quoting "y maternos".
-- Fermina Faviosa to Aleja Ramasola, quoting "y maternos".
+- Antonio Alagon to Eleuterio Alagon.
+- Aleja Ramasola to Eleuterio Alagon.
+- Agustin Alagon to Antonio Alagon, from "Abuelos paternos".
+- Tomasa Molina to Antonio Alagon, from "Abuelos paternos".
+- Fulgencio Ramasola to Aleja Ramasola, from "y maternos".
+- Fermina Faviosa to Aleja Ramasola, from "y maternos".
 
 The marriage citation below states the last four of these relationships as well. Each is one row that cites both citations. The six people shared by the two citations are Antonio Alagon, Aleja Ramasola, Agustin Alagon, Tomasa Molina, Fulgencio Ramasola and Fermina Faviosa, and each is one person found by FamilySearch ID. Geronimo Sofranco is the seventh shared person. The signature and the name of the maternal grandmother are uncertain at the zoom used and are stored as read.
 
@@ -227,24 +227,22 @@ The citation lists nine names. Seven are linked to a person:
 
 The citation states these facts, each citing it. The groom's profile already holds an unsourced birth fact, "about 1891", from FamilySearch.
 
-- `marriage` with Antonio Alagon and Aleja Ramasola as `spouse`, dated 17 November 1914, place Maribojoc, place as written "esta Iglesia de mi cargo, pueblo de Maribojoc", quoting "casé por palabras de presente y velé".
-- The groom's existing `birth` fact, cited with the quoted words "veintitres años de edad". Its date is left alone.
-- The same birth fact cited a second time, quoting "natural y vecino de este pueblo". It gains the place Maribojoc, with place as written "natural y vecino de este pueblo".
-- `birth` with Aleja Ramasola as `child`, created by this citation, dated about 1893, quoting "veintiun años de edad".
-- The bride's birth fact cited a second time, quoting "natural y vecina de este mismo pueblo". It gains the place Maribojoc, with place as written "natural y vecina de este mismo pueblo".
-- `marital_status` with Antonio Alagon as `subject`, value `single`, quoting "soltero".
-- `marital_status` with Aleja Ramasola as `subject`, value `single`, quoting "soltera".
-- `residence` with Antonio Alagon as `subject`, place Maribojoc, place as written "natural y vecino de este pueblo", quoting those words.
-- `residence` with Aleja Ramasola as `subject`, place Maribojoc, place as written "natural y vecina de este mismo pueblo", quoting those words.
-- `residence`, place Jandig, place as written "del Barrio de Jandig", quoting those words, once for each of Agustin Alagon, Tomasa Molina, Fulgencio Ramasola and Fermina Faviosa as `subject`.
-- The priest's `occupation` fact, "Cura Párroco", created by the baptism citation, is cited here instead of a new fact being made, quoting "Cura Párroco de este pueblo de Maribojoc". It reads as of both citations' dates.
+- `marriage` with Antonio Alagon and Aleja Ramasola as `spouse`, dated 17 November 1914, place Maribojoc.
+- The groom's existing `birth` fact, cited for his stated age, "veintitres años de edad", and his birthplace, "natural y vecino de este pueblo". Its date is left alone, and it gains the place Maribojoc.
+- `birth` with Aleja Ramasola as `child`, created by this citation, dated about 1893 from her stated age, "veintiun años de edad", at Maribojoc from "natural y vecina de este mismo pueblo".
+- `marital_status` with Antonio Alagon as `subject`, value `single`.
+- `marital_status` with Aleja Ramasola as `subject`, value `single`.
+- `residence` with Antonio Alagon as `subject`, place Maribojoc.
+- `residence` with Aleja Ramasola as `subject`, place Maribojoc.
+- `residence`, place Jandig, once for each of Agustin Alagon, Tomasa Molina, Fulgencio Ramasola and Fermina Faviosa as `subject`.
+- The priest's `occupation` fact, "Cura Párroco", created by the baptism citation, is cited here instead of a new fact being made. It reads as of both citations' dates.
 
 The citation states four relationships, each citing it:
 
-- `parent_child` from Agustin Alagon to Antonio Alagon, quoting "hijo de".
-- `parent_child` from Tomasa Molina to Antonio Alagon, quoting "hijo de".
-- `parent_child` from Fulgencio Ramasola to Aleja Ramasola, quoting "hija de".
-- `parent_child` from Fermina Faviosa to Aleja Ramasola, quoting "hija de".
+- `parent_child` from Agustin Alagon to Antonio Alagon.
+- `parent_child` from Tomasa Molina to Antonio Alagon.
+- `parent_child` from Fulgencio Ramasola to Aleja Ramasola.
+- `parent_child` from Fermina Faviosa to Aleja Ramasola.
 
 The four parent-to-child relationships are the ones the baptism citation states too, so each is one row citing both citations. The loader finds them by the people alone and the server reuses them. Eleuterio's baptism citation also gives each of the two parents a residence from "barrio de Jandig", and this citation gives Antonio and Aleja one from "natural y vecino de este pueblo", Antonio and Aleja each have two residence facts because the places differ, Jandig from the baptism citation and Maribojoc from this one, each read as of its own citation's date.
 

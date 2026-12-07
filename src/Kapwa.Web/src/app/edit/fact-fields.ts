@@ -10,16 +10,12 @@ import { PickedPlace, PlacePicker } from './place-picker';
 /** The boxes that hold a fact's value, date and place. */
 export function factFieldsForm(): FormGroup<{
   value: FormControl<string>;
-  dateAsWritten: FormControl<string>;
   date: FormControl<string>;
-  placeAsWritten: FormControl<string>;
   notes: FormControl<string>;
 }> {
   return new FormGroup({
     value: new FormControl('', { nonNullable: true }),
-    dateAsWritten: new FormControl('', { nonNullable: true }),
     date: new FormControl('', { nonNullable: true }),
-    placeAsWritten: new FormControl('', { nonNullable: true }),
     notes: new FormControl('', { nonNullable: true }),
   });
 }
@@ -45,22 +41,10 @@ export function factFieldsForm(): FormGroup<{
           }
         </div>
       }
-      @if (shows('dateAsWritten')) {
-        <div class="grid gap-2">
-          <label hlmLabel for="fact-date-as-written">Date as written</label>
-          <input hlmInput id="fact-date-as-written" type="text" formControlName="dateAsWritten" />
-        </div>
-      }
       @if (shows('date')) {
         <div class="grid gap-2">
           <label hlmLabel for="fact-date">Date</label>
           <input hlmInput id="fact-date" type="text" formControlName="date" />
-        </div>
-      }
-      @if (shows('placeAsWritten')) {
-        <div class="grid gap-2">
-          <label hlmLabel for="fact-place-as-written">Place as written</label>
-          <input hlmInput id="fact-place-as-written" type="text" formControlName="placeAsWritten" />
         </div>
       }
       @if (shows('place')) {

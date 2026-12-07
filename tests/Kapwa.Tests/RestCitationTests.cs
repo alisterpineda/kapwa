@@ -48,7 +48,7 @@ public class RestCitationTests(PostgresFixture postgres)
         }
 
         JsonElement[] cites = body.GetProperty("cites").EnumerateArray().ToArray();
-        Assert.Equal(14, cites.Count(c => c.GetProperty("targetType").GetString() == "fact"));
+        Assert.Equal(12, cites.Count(c => c.GetProperty("targetType").GetString() == "fact"));
         Assert.Equal(4, cites.Count(c => c.GetProperty("targetType").GetString() == "relationship"));
         Assert.Contains("amonestaciones", body.GetProperty("untrusted").GetProperty("notes").GetString());
 

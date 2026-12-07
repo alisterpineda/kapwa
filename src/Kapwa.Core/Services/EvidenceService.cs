@@ -145,38 +145,27 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             throw new BatchRejectedException("invalid_bundle", "A fact must not be null.");
         }
 
-        HashSet<string> factRefs = new(StringComparer.Ordinal);
+        HashSet<Guid> pointedAt = [];
         for (int index = 0; index < facts.Count; index++)
         {
             NewCitationFact fact = facts[index];
-            if (fact.Ref is not null)
-            {
-                CheckRefText(fact.Ref, "fact");
-            }
-
-            bool pointing = fact.FactId is not null || fact.SameAs is not null;
+            bool pointing = fact.FactId is not null;
             bool described = fact.Type is not null || fact.Participants is not null;
-            if (pointing == described || (fact.FactId is not null && fact.SameAs is not null))
+            if (pointing == described)
             {
                 throw new BatchRejectedException(
                     "invalid_fact",
-                    $"Fact {index} must either describe a new fact with a type and participants, or point at an existing one with exactly one of factId and sameAs.");
+                    $"Fact {index} must either describe a new fact with a type and participants, or point at an existing one with factId.");
             }
 
-            if (fact.SameAs is not null && !factRefs.Contains(fact.SameAs))
+            if (fact.FactId is { } factId && !pointedAt.Add(factId))
             {
-                throw new BatchRejectedException("unknown_ref", $"Fact {index} points at {fact.SameAs}, which is not the ref of an earlier fact.");
+                throw new BatchRejectedException("already_cited", $"Fact {index} points at a fact an earlier item already cites. A citation cites a fact once.");
             }
 
             if (described)
             {
                 ValidateNewFact(fact, index, nameRefs);
-            }
-
-            // Added last, so a fact cannot point at itself with sameAs.
-            if (fact.Ref is not null)
-            {
-                AddRef(factRefs, fact.Ref, "fact");
             }
         }
     }
@@ -228,9 +217,17 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             throw new BatchRejectedException("invalid_bundle", "A relationship must not be null.");
         }
 
+        HashSet<(string?, string?)> pairs = [];
         foreach (NewCitationRelationship relationship in relationships)
         {
             CheckRelationshipKind(relationship.Kind);
+            if (!pairs.Add((relationship.From, relationship.To)))
+            {
+                throw new BatchRejectedException(
+                    "already_cited",
+                    $"Two relationships go from {relationship.From} to {relationship.To}. A citation cites a relationship once.");
+            }
+
             foreach (string? name in new[] { relationship.From, relationship.To })
             {
                 if (name is null || !nameRefs.Contains(name))
@@ -543,18 +540,18 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     }
 
     // What a fact says besides its type and its people.
-    private sealed record FactDetails(string? Value, string? DateAsWritten, string? Date, string? PlaceAsWritten, Guid? PlaceId, string? Notes = null)
+    private sealed record FactDetails(string? Value, string? Date, Guid? PlaceId, string? Notes = null)
     {
-        public static FactDetails Of(NewCitationFact item) => new(item.Value, item.DateAsWritten, item.Date, item.PlaceAsWritten, item.PlaceId, item.FactNotes);
+        public static FactDetails Of(NewCitationFact item) => new(item.Value, item.Date, item.PlaceId, item.FactNotes);
 
-        public static FactDetails Of(Fact fact) => new(fact.Value, fact.DateAsWritten, fact.Date, fact.PlaceAsWritten, fact.PlaceId, fact.Notes);
+        public static FactDetails Of(Fact fact) => new(fact.Value, fact.Date, fact.PlaceId, fact.Notes);
 
         public RecordRef? Place => PlaceId is { } placeId ? new RecordRef(placeId, null) : null;
     }
 
     // The facts and relationships of the bundle, each with a link to the citation. An item whose position already has a link keeps
-    // it: the link's quote and note are updated, the fact or relationship it created is updated where the bundle differs, and one
-    // it only cites is left alone beyond filling blanks. An item with no link at its position gets a new one.
+    // it: the fact or relationship it created is updated where the bundle differs, and one it only cites is left alone beyond
+    // filling blanks. An item with no link at its position gets a new one.
     private async Task AddFactAndRelationshipOperationsAsync(
         SourceBundle bundle,
         RecordRef citation,
@@ -583,20 +580,14 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         RecordRef PersonOf(string name) =>
             namePeople[name] ?? throw new BatchRejectedException("participant_not_linked", $"The name {name} is not linked to a person.");
 
-        Dictionary<string, SkippedRow> skippedRefs = new(StringComparer.Ordinal);
-        void SkipFact(int index, NewCitationFact item, SkippedRow reason)
+        void SkipFact(int index, SkippedRow reason)
         {
             edits.Skip(reason);
             edits.SkippedFacts.Add(index);
-            if (item.Ref is not null)
-            {
-                skippedRefs[item.Ref] = reason;
-            }
         }
 
         List<FactPlan> plans = [];
         Dictionary<RecordRef, FactPlan> plansByTarget = [];
-        Dictionary<string, FactPlan> plansByRef = new(StringComparer.Ordinal);
         Dictionary<(RecordRef Person, string Type), int> highestOrder = [];
         List<(int Position, FactPlan Plan, NewCitationFact Item, bool Created, CitationLink? Link)> factItems = [];
         IReadOnlyList<NewCitationFact> facts = bundle.Facts ?? [];
@@ -607,24 +598,22 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             bool created = item.Type is not null;
             factLinks.TryGetValue(index, out CitationLink? factLink);
 
-            // An item whose stored link was removed or made in the browser, one about a name that stands for nobody, and one that
-            // points at a skipped item is skipped whole and keeps its position.
-            SkippedRow? skipped = LinkReason(factLink)
-                ?? NameReason((item.Participants ?? []).Select(p => p.Name))
-                ?? (item.SameAs is { } target && skippedRefs.TryGetValue(target, out SkippedRow? targetRow) ? targetRow : null);
+            // An item whose stored link was removed or made in the browser, and one about a name that stands for nobody, is
+            // skipped whole and keeps its position.
+            SkippedRow? skipped = LinkReason(factLink) ?? NameReason((item.Participants ?? []).Select(p => p.Name));
             if (skipped is not null)
             {
-                SkipFact(index, item, skipped);
+                SkipFact(index, skipped);
                 continue;
             }
 
             if (factLink is not null)
             {
                 SkippedRow? editedName = EditedNameReason((item.Participants ?? []).Select(p => p.Name));
-                FactPlan? storedPlan = await StoredFactPlanAsync(factLink, item, index, PersonOf, editedName is not null, plans, plansByTarget, plansByRef, edits, ct);
+                FactPlan? storedPlan = await StoredFactPlanAsync(factLink, item, index, PersonOf, editedName is not null, plans, plansByTarget, edits, ct);
                 if (storedPlan is null)
                 {
-                    SkipFact(index, item, editedName!);
+                    SkipFact(index, editedName!);
                     continue;
                 }
 
@@ -653,13 +642,8 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             }
             else
             {
-                plan = item.SameAs is { } sameAs ? plansByRef[sameAs] : await ExistingFactPlanAsync(item.FactId!.Value, plans, plansByTarget, edits, ct);
+                plan = await ExistingFactPlanAsync(item.FactId!.Value, plans, plansByTarget, edits, ct);
                 ApplyUnlessEdited(plan, edits, () => FillBlanks(plan, item));
-            }
-
-            if (item.Ref is not null)
-            {
-                plansByRef[item.Ref] = plan;
             }
 
             factItems.Add((index, plan, item, created, factLink));
@@ -671,7 +655,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             {
                 string reference = plan.Target.Ref!;
                 operations.Add(new CreateFactOperation(
-                    reference, plan.Type!, plan.Details.Value, plan.Details.DateAsWritten, plan.Details.PlaceAsWritten, plan.Details.Date, plan.Details.Place, plan.Order, plan.Details.Notes));
+                    reference, plan.Type!, plan.Details.Value, plan.Details.Date, plan.Details.Place, plan.Order, plan.Details.Notes));
                 for (int position = 0; position < plan.Participants.Count; position++)
                 {
                     operations.Add(new CreateFactParticipantOperation(
@@ -681,7 +665,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             else if (plan.Changed)
             {
                 operations.Add(new UpdateFactOperation(
-                    null, plan.Target, plan.Details.Value, plan.Details.DateAsWritten, plan.Details.PlaceAsWritten, plan.Details.Date, plan.Details.Place, plan.Details.Notes));
+                    null, plan.Target, plan.Details.Value, plan.Details.Date, plan.Details.Place, plan.Details.Notes));
             }
         }
 
@@ -770,33 +754,14 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             relationshipItems.Add((index, target!.Value, item, created, null));
         }
 
-        void AddLink(int position, RecordRef? fact, RecordRef? relationship, string? quote, string? note, bool created, CitationLink? link)
+        foreach ((int position, FactPlan plan, _, bool created, _) in factItems.Where(i => i.Link is null))
         {
-            if (link is null)
-            {
-                operations.Add(new CreateCitationLinkOperation(null, citation, position, fact, relationship, quote, note, created));
-            }
-            else if (link.Quote != quote || link.Note != note)
-            {
-                if (edits.Edited(BatchExecutor.CitationLinkRecordType, link.Id))
-                {
-                    edits.Skip(new SkippedRow(BatchExecutor.CitationLinkRecordType, link.Id, HandEdits.EditedByHand));
-                }
-                else
-                {
-                    operations.Add(new UpdateCitationLinkOperation(null, new RecordRef(link.Id, null), quote, note));
-                }
-            }
+            operations.Add(new CreateCitationLinkOperation(null, citation, position, plan.Target, null, created));
         }
 
-        foreach ((int position, FactPlan plan, NewCitationFact item, bool created, CitationLink? link) in factItems)
+        foreach ((int position, RecordRef target, _, bool created, _) in relationshipItems.Where(i => i.Link is null))
         {
-            AddLink(position, plan.Target, null, item.Quote, item.Note, created, link);
-        }
-
-        foreach ((int position, RecordRef target, NewCitationRelationship item, bool created, CitationLink? link) in relationshipItems)
-        {
-            AddLink(position, null, target, item.Quote, item.Note, created, link);
+            operations.Add(new CreateCitationLinkOperation(null, citation, position, null, target, created));
         }
     }
 
@@ -821,20 +786,16 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         }
     }
 
-    // A pointing item fills what the fact leaves blank, a date or a place with its as-written text together, and changes nothing else.
+    // A pointing item fills what the fact leaves blank, a value, a date or a place, and changes nothing else.
     private static void FillBlanks(FactPlan plan, NewCitationFact item)
     {
         FactDetails stored = plan.Details;
         bool fillValue = string.IsNullOrEmpty(stored.Value) && !string.IsNullOrEmpty(item.Value);
-        bool fillDate = string.IsNullOrEmpty(stored.DateAsWritten) && string.IsNullOrEmpty(stored.Date)
-            && (!string.IsNullOrEmpty(item.DateAsWritten) || !string.IsNullOrEmpty(item.Date));
-        bool fillPlace = string.IsNullOrEmpty(stored.PlaceAsWritten) && stored.PlaceId is null
-            && (!string.IsNullOrEmpty(item.PlaceAsWritten) || item.PlaceId is not null);
+        bool fillDate = string.IsNullOrEmpty(stored.Date) && !string.IsNullOrEmpty(item.Date);
+        bool fillPlace = stored.PlaceId is null && item.PlaceId is not null;
         plan.Set(new FactDetails(
             fillValue ? item.Value : stored.Value,
-            fillDate ? item.DateAsWritten : stored.DateAsWritten,
             fillDate ? item.Date : stored.Date,
-            fillPlace ? item.PlaceAsWritten : stored.PlaceAsWritten,
             fillPlace ? item.PlaceId : stored.PlaceId,
             string.IsNullOrEmpty(stored.Notes) && !string.IsNullOrEmpty(item.FactNotes) ? item.FactNotes : stored.Notes));
     }
@@ -851,9 +812,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         FactDetails stored = plan.Details;
         plan.Set(new FactDetails(
             item.Value ?? stored.Value,
-            item.DateAsWritten ?? stored.DateAsWritten,
             item.Date ?? stored.Date,
-            item.PlaceAsWritten ?? stored.PlaceAsWritten,
             item.PlaceId ?? stored.PlaceId,
             item.FactNotes ?? stored.Notes));
     }
@@ -869,7 +828,6 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         bool aboutAnEditedName,
         List<FactPlan> plans,
         Dictionary<RecordRef, FactPlan> plansByTarget,
-        Dictionary<string, FactPlan> plansByRef,
         HandEdits edits,
         CancellationToken ct)
     {
@@ -893,9 +851,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         }
         else
         {
-            same = item.FactId is { } pointedAt
-                ? pointedAt == factId
-                : plansByRef[item.SameAs!].Target.Id == factId;
+            same = item.FactId == factId;
         }
 
         if (!same)

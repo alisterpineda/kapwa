@@ -89,7 +89,7 @@ export interface FactView {
   id: string;
   type: string;
   kind: 'event' | 'state';
-  untrusted: { value: string | null; dateAsWritten: string | null; placeAsWritten: string | null; notes: string | null };
+  untrusted: { value: string | null; notes: string | null };
   participants: FactParticipantView[];
   date?: DateView | null;
   place?: PlaceView | null;
@@ -106,7 +106,7 @@ export interface CitationLinkView {
   locator?: CitationLocatorView | null;
   /** The fact type of the citation's first cited event (baptism, birth, marriage, death or burial), if any. */
   recordEvent?: string | null;
-  untrusted: { quote: string | null; note: string | null; sourceTitle: string | null };
+  untrusted: { sourceTitle: string | null };
 }
 
 export interface NamedInCitationView {
@@ -193,14 +193,13 @@ export interface CitedConclusionView {
   conclusionType: string | null;
   targetDeleted: boolean;
   persons: RelatedPersonView[];
-  untrusted: { quote: string | null; note: string | null; sourceTitle: string | null };
   fact?: CitedFactView | null;
   relationship?: CitedRelationshipView | null;
   citedByCount?: number;
 }
 
 export interface CitedFactView {
-  untrusted: { value: string | null; dateAsWritten: string | null; placeAsWritten: string | null };
+  untrusted: { value: string | null };
   participants: { personId: string; role: string; untrusted: { roleAsWritten: string | null; nameAsWritten: string | null } }[];
   date: DateView | null;
   place: PlaceView | null;
@@ -319,7 +318,7 @@ export interface NewRelative {
   person?: NewPerson;
   relationshipType?: string;
   status?: string;
-  citation?: { citationId: string; quote: string | null };
+  citation?: { citationId: string };
 }
 
 /** A repository a source is held at, given by name: the live repository of that name is used, or one is made. */
@@ -404,19 +403,14 @@ export interface CitationSaveFact {
   participants?: CitationSaveParticipant[];
   factId?: string;
   value?: string;
-  dateAsWritten?: string;
   date?: string;
-  placeAsWritten?: string;
   placeId?: string;
-  quote?: string;
 }
 
 export interface CitationSaveRelationship {
-  citationLinkId?: string;
   from?: string;
   to?: string;
   relationshipType?: string;
-  quote?: string;
 }
 
 export interface CitationSaveRemovals {
@@ -433,9 +427,7 @@ export interface SavedCitation {
 /** What a fact is edited to. A field left null is cleared. */
 export interface FactEdit {
   value: string | null;
-  dateAsWritten: string | null;
   date: string | null;
-  placeAsWritten: string | null;
   placeId: string | null;
   notes: string | null;
 }
@@ -501,9 +493,7 @@ export interface NewFact {
   type: string;
   participants: NewFactParticipant[];
   value?: string;
-  dateAsWritten?: string;
   date?: string;
-  placeAsWritten?: string;
   placeId?: string;
 }
 
@@ -511,8 +501,6 @@ export interface NewFact {
 export interface NewCitedFact {
   fact?: NewFact;
   factId?: string;
-  quote?: string;
-  note?: string;
 }
 
 /** A relationship the citation states. For a parent and child, `fromPersonId` is the parent. */
@@ -521,6 +509,4 @@ export interface NewCitedRelationship {
   toPersonId: string;
   relationshipType?: string;
   status?: string;
-  quote?: string;
-  note?: string;
 }

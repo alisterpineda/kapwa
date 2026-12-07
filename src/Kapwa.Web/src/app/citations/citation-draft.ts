@@ -51,6 +51,7 @@ export function readDraft(key: string): CitationDraft | null {
     withRelationshipNotes(draft?.form);
     withCitedPersons(draft?.form);
     withoutCouples(draft?.form);
+    withoutQuotes(draft?.form);
     if (draft && typeof draft.savedAt === 'number' && hasFormShape(draft.form)) {
       return { form: draft.form, savedAt: draft.savedAt };
     }
@@ -137,6 +138,31 @@ function withoutCouples(form: unknown): void {
   if (Array.isArray(kept['storedRelationships'])) {
     kept['storedRelationships'] = kept['storedRelationships'].filter((item) => !(typeof item === 'object' && item !== null && (item as Record<string, unknown>)['kind'] === 'couple'));
   }
+}
+
+/**
+ * A draft kept when lines had quotes, and fact lines a date and a place as written, loses those fields, so a line compares
+ * equal to the same line as read.
+ */
+function withoutQuotes(form: unknown): void {
+  if (typeof form !== 'object' || form === null) {
+    return;
+  }
+  const kept = form as Record<string, unknown>;
+  const drop = (part: string, fields: string[]) => {
+    if (Array.isArray(kept[part])) {
+      for (const item of kept[part]) {
+        if (typeof item === 'object' && item !== null) {
+          for (const field of fields) {
+            delete (item as Record<string, unknown>)[field];
+          }
+        }
+      }
+    }
+  };
+  drop('facts', ['quote', 'dateAsWritten', 'placeAsWritten']);
+  drop('families', ['quote']);
+  drop('storedRelationships', ['quote']);
 }
 
 /**

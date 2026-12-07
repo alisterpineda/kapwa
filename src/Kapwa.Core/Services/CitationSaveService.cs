@@ -26,7 +26,7 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
         (IReadOnlyList<CitationSaveName> names, IReadOnlyList<CitationSaveFact> facts, IReadOnlyList<CitationSaveRelationship> relationships) = ItemsOf(save);
         Dictionary<string, RecordRef?> namePeople = CheckNames(names, null);
         CheckFacts(facts, namePeople, null);
-        CheckRelationships(relationships, namePeople, null);
+        CheckRelationships(relationships, namePeople);
 
         List<BatchOperation> operations = [];
         RecordRef citationReference = await CitationEditService.AddCitationOperationsAsync(db, save.SourceId, save.Source, save.Citation, operations, ct);
@@ -55,7 +55,7 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
         StoredCitation stored = await LoadStoredAsync(citationId, ct);
         Dictionary<string, RecordRef?> namePeople = CheckNames(names, stored);
         CheckFacts(facts, namePeople, stored);
-        CheckRelationships(relationships, namePeople, stored);
+        CheckRelationships(relationships, namePeople);
         Removals removals = await CheckRemovalsAsync(citationId, save.Remove, names, facts, relationships, stored, ct);
 
         List<BatchOperation> operations = [];
@@ -76,7 +76,14 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
 
         int nextName = await EvidenceService.NextNamePositionAsync(db, citationId, ct);
         AddNameOperations(names, citationReference, namePeople, stored, nextName, operations);
-        AddStoredLineOperations(facts, relationships, stored, operations);
+        AddStoredLineOperations(facts, stored, operations);
+
+        // Links removed on their own go before new lines, so a new line may cite what a removed one cited.
+        foreach (Guid linkId in removals.LinkIds)
+        {
+            operations.Add(new DeleteRecordOperation(null, BatchExecutor.CitationLinkRecordType, new RecordRef(linkId, null)));
+        }
+
         int nextFact = await EvidenceService.NextLinkPositionAsync(db, citationId, fact: true, ct);
         int nextRelationship = await EvidenceService.NextLinkPositionAsync(db, citationId, fact: false, ct);
         await AddFactOperationsAsync(facts, citationReference, namePeople, nextFact, operations, ct);
@@ -95,11 +102,6 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
         foreach (Guid relationshipId in removals.Relationships)
         {
             operations.AddRange(await ConclusionEditService.RelationshipDeleteOperationsAsync(db, relationshipId, ct));
-        }
-
-        foreach (Guid linkId in removals.LinkIds)
-        {
-            operations.Add(new DeleteRecordOperation(null, BatchExecutor.CitationLinkRecordType, new RecordRef(linkId, null)));
         }
 
         if (operations.Count > 0)
@@ -219,8 +221,7 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
         }
 
         if (names.Any(n => n.Id is { } id && nameIds.Contains(id))
-            || facts.Any(f => f.CitationLinkId is { } id && allLinkIds.Contains(id))
-            || relationships.Any(r => r.CitationLinkId is { } id && allLinkIds.Contains(id)))
+            || facts.Any(f => f.CitationLinkId is { } id && allLinkIds.Contains(id)))
         {
             throw new BatchRejectedException("invalid_value", "A row cannot be both kept in the request and listed for removal.");
         }
@@ -267,35 +268,19 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
     private static Task<bool> CitedElsewhereAsync(IQueryable<CitationLink> targetLinks, Guid citationId, CancellationToken ct) =>
         targetLinks.AnyAsync(l => l.CitationId != citationId, ct);
 
-    // A changed quote on a stored line, and a changed value, date or place on the fact a stored fact line cites.
-    private static void AddStoredLineOperations(
-        IReadOnlyList<CitationSaveFact> facts, IReadOnlyList<CitationSaveRelationship> relationships, StoredCitation stored, List<BatchOperation> operations)
+    // A changed value, date or place on the fact a stored fact line cites.
+    private static void AddStoredLineOperations(IReadOnlyList<CitationSaveFact> facts, StoredCitation stored, List<BatchOperation> operations)
     {
         foreach (CitationSaveFact item in facts.Where(f => f.CitationLinkId is not null))
         {
             CitationLink link = stored.Links[item.CitationLinkId!.Value];
-            if (link.Quote != item.Quote)
-            {
-                operations.Add(new UpdateCitationLinkOperation(null, new RecordRef(link.Id, null), item.Quote, link.Note));
-            }
-
             if (stored.Facts.TryGetValue(link.FactId!.Value, out Fact? fact)
-                && (fact.Value != item.Value || fact.DateAsWritten != item.DateAsWritten || fact.Date != item.Date
-                    || fact.PlaceAsWritten != item.PlaceAsWritten || fact.PlaceId != item.PlaceId))
+                && (fact.Value != item.Value || fact.Date != item.Date || fact.PlaceId != item.PlaceId))
             {
                 operations.Add(new UpdateFactOperation(
-                    null, new RecordRef(fact.Id, null), item.Value, item.DateAsWritten, item.PlaceAsWritten, item.Date,
+                    null, new RecordRef(fact.Id, null), item.Value, item.Date,
                     item.PlaceId is { } placeId ? new RecordRef(placeId, null) : null,
                     fact.Notes));
-            }
-        }
-
-        foreach (CitationSaveRelationship item in relationships.Where(r => r.CitationLinkId is not null))
-        {
-            CitationLink link = stored.Links[item.CitationLinkId!.Value];
-            if (link.Quote != item.Quote)
-            {
-                operations.Add(new UpdateCitationLinkOperation(null, new RecordRef(link.Id, null), item.Quote, link.Note));
             }
         }
     }
@@ -409,31 +394,10 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
         }
     }
 
-    private static void CheckRelationships(IReadOnlyList<CitationSaveRelationship> relationships, Dictionary<string, RecordRef?> namePeople, StoredCitation? stored)
+    private static void CheckRelationships(IReadOnlyList<CitationSaveRelationship> relationships, Dictionary<string, RecordRef?> namePeople)
     {
-        HashSet<Guid> seen = [];
         foreach (CitationSaveRelationship relationship in relationships)
         {
-            if (relationship.CitationLinkId is { } linkId)
-            {
-                if (stored is null)
-                {
-                    throw new BatchRejectedException("invalid_value", "A new citation has no stored relationships.");
-                }
-
-                if (!stored.Links.TryGetValue(linkId, out CitationLink? link) || link.RelationshipId is null)
-                {
-                    throw new BatchRejectedException("record_not_found", "A relationship line is not a relationship line of this citation.");
-                }
-
-                if (!seen.Add(linkId))
-                {
-                    throw new BatchRejectedException("invalid_value", "A stored line is given more than once.");
-                }
-
-                continue;
-            }
-
             EvidenceService.CheckRelationshipKind(relationship.Kind);
             if (PersonOf(relationship.From, namePeople) == PersonOf(relationship.To, namePeople))
             {
@@ -518,7 +482,7 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
                 highestOrder[(people[0], type)] = order;
                 target = new RecordRef(null, $"fact:{index}");
                 operations.Add(new CreateFactOperation(
-                    target.Ref, type, fact.Value, fact.DateAsWritten, fact.PlaceAsWritten, fact.Date,
+                    target.Ref, type, fact.Value, fact.Date,
                     fact.PlaceId is { } placeId ? new RecordRef(placeId, null) : null, order));
                 for (int participant = 0; participant < fact.Participants!.Count; participant++)
                 {
@@ -530,7 +494,7 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
                 target = new RecordRef(fact.FactId, null);
             }
 
-            operations.Add(new CreateCitationLinkOperation(null, citation, position++, target, null, fact.Quote, null, created));
+            operations.Add(new CreateCitationLinkOperation(null, citation, position++, target, null, created));
         }
     }
 
@@ -542,11 +506,6 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
         for (int index = 0; index < relationships.Count; index++)
         {
             CitationSaveRelationship item = relationships[index];
-            if (item.CitationLinkId is not null)
-            {
-                continue;
-            }
-
             RecordRef from = PersonOf(item.From, namePeople);
             RecordRef to = PersonOf(item.To, namePeople);
             RecordRef? target = made
@@ -571,7 +530,7 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
                 made.Add((from, to, target.Value));
             }
 
-            operations.Add(new CreateCitationLinkOperation(null, citation, position++, null, target, item.Quote, null, created));
+            operations.Add(new CreateCitationLinkOperation(null, citation, position++, null, target, created));
         }
     }
 

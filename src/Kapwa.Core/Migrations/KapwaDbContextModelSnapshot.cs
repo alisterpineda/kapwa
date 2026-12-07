@@ -224,16 +224,8 @@ namespace Kapwa.Core.Migrations
                     b.Property<Guid?>("FactId")
                         .HasColumnType("uuid");
 
-                    b.Property<string>("Note")
-                        .HasMaxLength(4000)
-                        .HasColumnType("character varying(4000)");
-
                     b.Property<int>("Position")
                         .HasColumnType("integer");
-
-                    b.Property<string>("Quote")
-                        .HasMaxLength(4000)
-                        .HasColumnType("character varying(4000)");
 
                     b.Property<Guid?>("RelationshipId")
                         .HasColumnType("uuid");
@@ -251,6 +243,14 @@ namespace Kapwa.Core.Migrations
                     b.HasIndex("FactId");
 
                     b.HasIndex("RelationshipId");
+
+                    b.HasIndex("CitationId", "FactId")
+                        .IsUnique()
+                        .HasFilter("\"DeletedAt\" IS NULL AND \"FactId\" IS NOT NULL");
+
+                    b.HasIndex("CitationId", "RelationshipId")
+                        .IsUnique()
+                        .HasFilter("\"DeletedAt\" IS NULL AND \"RelationshipId\" IS NOT NULL");
 
                     b.ToTable("CitationLinks", t =>
                         {
@@ -368,10 +368,6 @@ namespace Kapwa.Core.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
-                    b.Property<string>("DateAsWritten")
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
-
                     b.Property<string>("DateQualifier")
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
@@ -384,10 +380,6 @@ namespace Kapwa.Core.Migrations
 
                     b.Property<int>("Order")
                         .HasColumnType("integer");
-
-                    b.Property<string>("PlaceAsWritten")
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
 
                     b.Property<Guid?>("PlaceId")
                         .HasColumnType("uuid");

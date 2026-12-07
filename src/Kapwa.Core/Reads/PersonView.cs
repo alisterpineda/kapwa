@@ -28,7 +28,7 @@ public sealed record UntrustedPlaceName(string Name);
 
 public sealed record DateView(string Normalized, DateOnly SortDate, DateOnly? SortDateEnd, string Qualifier, string Calendar);
 
-public sealed record UntrustedFactText(string? Value, string? DateAsWritten, string? PlaceAsWritten, string? Notes);
+public sealed record UntrustedFactText(string? Value, string? Notes);
 
 public sealed record FactParticipantView(Guid PersonId, string Role, string? Sex, UntrustedParticipantText Untrusted, LifeDatesView? Life = null);
 
@@ -44,7 +44,7 @@ public sealed record LifeDatesView(DateView? Birth, DateView? Death);
 
 public sealed record CitationLinkView(Guid CitationLinkId, Guid CitationId, Guid SourceId, UntrustedCitationLinkText Untrusted, DateView? RecordDate = null, CitationLocatorView? Locator = null, string? RecordEvent = null);
 
-public sealed record UntrustedCitationLinkText(string? Quote, string? Note, string? SourceTitle);
+public sealed record UntrustedCitationLinkText(string SourceTitle);
 
 public sealed record NamedInCitationView(Guid CitationNameId, Guid CitationId, Guid SourceId, UntrustedCitationName Untrusted, DateView? RecordDate = null, CitationLocatorView? Locator = null, string? RecordEvent = null);
 

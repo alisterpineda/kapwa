@@ -29,19 +29,19 @@
     {"ref": "signer", "nameAsWritten": "Geronimo Sofranco", "description": "Cura Párroco de Maribojoc", "person": {"nameAsWritten": "Geronimo Sofranco", "sex": "male", "livingStatus": "deceased"}}
   ],
   "facts": [
-    {"type": "baptism", "participants": [{"name": "child", "role": "child", "roleAsWritten": "niño"}], "dateAsWritten": "catorce de Octubre de mil novecientos diez y siete", "date": "1917-10-14", "placeAsWritten": "esta Iglesia de mi cargo, Maribojoc, Provincia de Bohol, Diócesis de Cebú", "quote": "con mi licencia bautizó solemnemente"},
-    {"type": "birth", "participants": [{"name": "child", "role": "child"}], "dateAsWritten": "nueve de Octubre de mil novecientos diez y siete", "date": "1917-10-09"},
-    {"type": "legitimacy", "participants": [{"name": "child", "role": "child"}], "value": "hijo legítimo y de legítimo matrimonio", "quote": "hijo legítimo y de legítimo matrimonio"},
-    {"type": "residence", "participants": [{"name": "father", "role": "subject"}], "placeAsWritten": "barrio de Jandig, Municipio de Maribojoc, Provincia de Bohol", "$place": "Jandig", "quote": "barrio de Jandig, Municipio de Maribojoc, Provincia de Bohol"},
-    {"type": "residence", "participants": [{"name": "mother", "role": "subject"}], "placeAsWritten": "barrio de Jandig, Municipio de Maribojoc, Provincia de Bohol", "$place": "Jandig", "quote": "barrio de Jandig, Municipio de Maribojoc, Provincia de Bohol"},
-    {"type": "occupation", "participants": [{"name": "signer", "role": "subject"}], "value": "Cura Párroco", "quote": "Cura Párroco de Maribojoc"}
+    {"type": "baptism", "participants": [{"name": "child", "role": "child", "roleAsWritten": "niño"}], "date": "1917-10-14"},
+    {"type": "birth", "participants": [{"name": "child", "role": "child"}], "date": "1917-10-09"},
+    {"type": "legitimacy", "participants": [{"name": "child", "role": "child"}], "value": "hijo legítimo y de legítimo matrimonio"},
+    {"type": "residence", "participants": [{"name": "father", "role": "subject"}], "$place": "Jandig"},
+    {"type": "residence", "participants": [{"name": "mother", "role": "subject"}], "$place": "Jandig"},
+    {"type": "occupation", "participants": [{"name": "signer", "role": "subject"}], "value": "Cura Párroco"}
   ],
   "relationships": [
-    {"kind": "parent_child", "from": "father", "to": "child", "quote": "hijo legítimo"},
-    {"kind": "parent_child", "from": "mother", "to": "child", "quote": "hijo legítimo"},
-    {"kind": "parent_child", "from": "paternalGrandfather", "to": "father", "quote": "Abuelos paternos"},
-    {"kind": "parent_child", "from": "paternalGrandmother", "to": "father", "quote": "Abuelos paternos"},
-    {"kind": "parent_child", "from": "maternalGrandfather", "to": "mother", "quote": "y maternos"},
-    {"kind": "parent_child", "from": "maternalGrandmother", "to": "mother", "quote": "y maternos"}
+    {"kind": "parent_child", "from": "father", "to": "child"},
+    {"kind": "parent_child", "from": "mother", "to": "child"},
+    {"kind": "parent_child", "from": "paternalGrandfather", "to": "father"},
+    {"kind": "parent_child", "from": "paternalGrandmother", "to": "father"},
+    {"kind": "parent_child", "from": "maternalGrandfather", "to": "mother"},
+    {"kind": "parent_child", "from": "maternalGrandmother", "to": "mother"}
   ]
 }

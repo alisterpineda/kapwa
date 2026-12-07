@@ -94,8 +94,8 @@ public class ConclusionBatchTests(PostgresFixture postgres)
                     new CreateFactOperation("f", "birth", null, null, null),
                     new CreateFactParticipantOperation(null, new RecordRef(null, "f"), new RecordRef(null, "p2"), "child", null),
                     new CreateRelationshipOperation("r", new RecordRef(null, "p1"), new RecordRef(null, "p2"), "birth", "proven"),
-                    new CreateCitationLinkOperation("lf", new RecordRef(null, "c"), 0, new RecordRef(null, "f"), null, "born at the house", null, true),
-                    new CreateCitationLinkOperation("lr", new RecordRef(null, "c"), 1, null, new RecordRef(null, "r"), "son of", "stated", false),
+                    new CreateCitationLinkOperation("lf", new RecordRef(null, "c"), 0, new RecordRef(null, "f"), null, true),
+                    new CreateCitationLinkOperation("lr", new RecordRef(null, "c"), 1, null, new RecordRef(null, "r"), false),
                 ]),
             ct);
 
@@ -109,9 +109,9 @@ public class ConclusionBatchTests(PostgresFixture postgres)
         await using (KapwaDbContext read = database.CreateDbContext())
         {
             CitationLink factLink = await read.CitationLinks.SingleAsync(l => l.Id == factLinkId, ct);
-            Assert.Equal((citationId, 0, factId, (Guid?)null, "born at the house", null, true), (factLink.CitationId, factLink.Position, factLink.FactId, factLink.RelationshipId, factLink.Quote, factLink.Note, factLink.CreatedTarget));
+            Assert.Equal((citationId, 0, factId, (Guid?)null, true), (factLink.CitationId, factLink.Position, factLink.FactId, factLink.RelationshipId, factLink.CreatedTarget));
             CitationLink relationshipLink = await read.CitationLinks.SingleAsync(l => l.Id == relationshipLinkId, ct);
-            Assert.Equal((relationshipId, (Guid?)null, "son of", "stated", false), (relationshipLink.RelationshipId, relationshipLink.FactId, relationshipLink.Quote, relationshipLink.Note, relationshipLink.CreatedTarget));
+            Assert.Equal((relationshipId, (Guid?)null, false), (relationshipLink.RelationshipId, relationshipLink.FactId, relationshipLink.CreatedTarget));
 
             List<AuditEntry> linked = await read.AuditEntries.Where(a => a.BatchId == first.BatchId && a.RecordType == "citation_link").ToListAsync(ct);
             Assert.Equal(2, linked.Count);
@@ -122,34 +122,32 @@ public class ConclusionBatchTests(PostgresFixture postgres)
             actor,
             new BatchRequest(
                 [
-                    new UpdateFactOperation(null, new RecordRef(factId, null), null, null, "Loon"),
+                    new UpdateFactOperation(null, new RecordRef(factId, null), null, "1890"),
                     new UpdateRelationshipOperation(null, new RecordRef(relationshipId, null), "birth", "challenged"),
-                    new UpdateCitationLinkOperation(null, new RecordRef(factLinkId, null), "born in the house", null),
                 ]),
             ct);
-        Assert.Equal(["fact", "relationship", "citation_link"], second.Results.Select(r => r.RecordType));
+        Assert.Equal(["fact", "relationship"], second.Results.Select(r => r.RecordType));
         Assert.All(second.Results, r => Assert.Equal(2, r.Version));
 
         await using (KapwaDbContext read = database.CreateDbContext())
         {
-            Assert.Equal("Loon", (await read.Facts.SingleAsync(ct)).PlaceAsWritten);
+            Assert.Equal("1890", (await read.Facts.SingleAsync(ct)).Date);
             Assert.Equal("challenged", (await read.Relationships.SingleAsync(ct)).Status);
-            Assert.Equal("born in the house", (await read.CitationLinks.SingleAsync(l => l.Id == factLinkId, ct)).Quote);
 
             List<AuditEntry> audit = await read.AuditEntries.Where(a => a.BatchId == second.BatchId).OrderBy(a => a.Sequence).ToListAsync(ct);
             Assert.All(audit, a => Assert.Equal(AuditOperationType.Update, a.OperationType));
-            Assert.Contains("\"placeAsWritten\": null", audit[0].Before);
-            Assert.Contains("Loon", audit[0].After);
+            Assert.Contains("\"date\": null", audit[0].Before);
+            Assert.Contains("1890", audit[0].After);
             Assert.Contains("proven", audit[1].Before);
             Assert.Contains("challenged", audit[1].After);
-            Assert.Contains("born at the house", audit[2].Before);
-            Assert.Contains("born in the house", audit[2].After);
         }
 
         Task Refuse(BatchOperation operation, string code) => BatchAssert.RejectedAsync(executor, actor, [operation], code, ct);
 
-        await Refuse(new CreateCitationLinkOperation(null, new RecordRef(citationId, null), 2, new RecordRef(factId, null), new RecordRef(relationshipId, null), null, null, false), "invalid_value");
-        await Refuse(new CreateCitationLinkOperation(null, new RecordRef(citationId, null), 2, null, null, null, null, false), "invalid_value");
+        await Refuse(new CreateCitationLinkOperation(null, new RecordRef(citationId, null), 2, new RecordRef(factId, null), new RecordRef(relationshipId, null), false), "invalid_value");
+        await Refuse(new CreateCitationLinkOperation(null, new RecordRef(citationId, null), 2, null, null, false), "invalid_value");
+        await Refuse(new CreateCitationLinkOperation(null, new RecordRef(citationId, null), 2, new RecordRef(factId, null), null, false), "already_cited");
+        await Refuse(new CreateCitationLinkOperation(null, new RecordRef(citationId, null), 2, null, new RecordRef(relationshipId, null), false), "already_cited");
         await Refuse(new UpdateRelationshipOperation(null, new RecordRef(relationshipId, null), "sibling", "proven"), "invalid_value");
         await Refuse(new UpdateRelationshipOperation(null, new RecordRef(relationshipId, null), "birth", null), "invalid_value");
 

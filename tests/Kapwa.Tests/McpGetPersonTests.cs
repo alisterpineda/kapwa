@@ -12,7 +12,7 @@ namespace Kapwa.Tests;
 public class McpGetPersonTests(PostgresFixture postgres)
 {
     private static readonly string[] RecordTextNames =
-        ["nameAsWritten", "roleAsWritten", "dateAsWritten", "placeAsWritten", "value", "informant", "sourceTitle", "notes"];
+        ["nameAsWritten", "roleAsWritten", "dateAsWritten", "value", "informant", "sourceTitle", "notes"];
 
     private static async Task<JsonElement> GetPersonAsync(McpClient client, Guid personId, CancellationToken ct) =>
         await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{personId}}}"}""", ct);
@@ -119,11 +119,11 @@ public class McpGetPersonTests(PostgresFixture postgres)
                 {"ref": "gp", "nameAsWritten": "Rosa", "description": "madrina", "person": {"nameAsWritten": "Rosa"}}
               ],
               "facts": [
-                {"type": "baptism", "dateAsWritten": "1 de mayo", "placeAsWritten": "Iglesia X",
-                  "participants": [{"name": "kid", "role": "child", "roleAsWritten": "hija"}], "quote": "bautizó"},
-                {"type": "occupation", "value": "solemnemente", "participants": [{"name": "kid", "role": "subject"}], "quote": "labradora"}
+                {"type": "baptism", "date": "1890", "factNotes": "bautizó",
+                  "participants": [{"name": "kid", "role": "child", "roleAsWritten": "hija"}]},
+                {"type": "occupation", "value": "solemnemente", "participants": [{"name": "kid", "role": "subject"}]}
               ],
-              "relationships": [{"kind": "parent_child", "from": "dad", "to": "kid", "quote": "hija de"}]
+              "relationships": [{"kind": "parent_child", "from": "dad", "to": "kid"}]
             }
             """,
             ct);
@@ -151,13 +151,16 @@ public class McpGetPersonTests(PostgresFixture postgres)
         Assert.Equal(3, facts.Length);
         JsonElement baptism = Assert.Single(facts, f => f.GetProperty("type").GetString() == "baptism");
         JsonElement fact = baptism.GetProperty("untrusted");
-        Assert.Equal((false, "1 de mayo", "Iglesia X"), (fact.TryGetProperty("value", out _), fact.GetProperty("dateAsWritten").GetString(), fact.GetProperty("placeAsWritten").GetString()));
+        Assert.Equal((false, "bautizó"), (fact.TryGetProperty("value", out _), fact.GetProperty("notes").GetString()));
+        Assert.False(fact.TryGetProperty("dateAsWritten", out _));
+        Assert.Equal("1890", baptism.GetProperty("date").GetProperty("normalized").GetString());
         JsonElement occupation = Assert.Single(facts, f => f.GetProperty("type").GetString() == "occupation");
         Assert.Equal("solemnemente", occupation.GetProperty("untrusted").GetProperty("value").GetString());
         JsonElement participant = Assert.Single(baptism.GetProperty("participants").EnumerateArray());
         Assert.Equal((ana, "child", "hija", "Ana"), (participant.GetProperty("personId").GetGuid(), participant.GetProperty("role").GetString(), participant.GetProperty("untrusted").GetProperty("roleAsWritten").GetString(), participant.GetProperty("untrusted").GetProperty("nameAsWritten").GetString()));
         JsonElement citation = Assert.Single(baptism.GetProperty("citations").EnumerateArray());
-        Assert.Equal((citationId, sourceId, "bautizó", "Register A"), (citation.GetProperty("citationId").GetGuid(), citation.GetProperty("sourceId").GetGuid(), citation.GetProperty("untrusted").GetProperty("quote").GetString(), citation.GetProperty("untrusted").GetProperty("sourceTitle").GetString()));
+        Assert.Equal((citationId, sourceId, "Register A"), (citation.GetProperty("citationId").GetGuid(), citation.GetProperty("sourceId").GetGuid(), citation.GetProperty("untrusted").GetProperty("sourceTitle").GetString()));
+        Assert.False(citation.GetProperty("untrusted").TryGetProperty("quote", out _));
         Assert.False(baptism.GetProperty("unsourced").GetBoolean());
         JsonElement birth = Assert.Single(facts, f => f.GetProperty("type").GetString() == "birth");
         Assert.Empty(birth.GetProperty("citations").EnumerateArray());
@@ -167,7 +170,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
         Assert.Equal("child", relationship.GetProperty("role").GetString());
         Assert.Equal(luis, relationship.GetProperty("otherPerson").GetProperty("personId").GetGuid());
         Assert.Equal("Luis", relationship.GetProperty("otherPerson").GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
-        Assert.Equal("hija de", Assert.Single(relationship.GetProperty("citations").EnumerateArray()).GetProperty("untrusted").GetProperty("quote").GetString());
+        Assert.Equal(citationId, Assert.Single(relationship.GetProperty("citations").EnumerateArray()).GetProperty("citationId").GetGuid());
 
         JsonElement namedIn = Assert.Single(anaView.GetProperty("namedIn").EnumerateArray());
         Assert.Equal(bundle.GetProperty("names")[0].GetProperty("id").GetGuid(), namedIn.GetProperty("citationNameId").GetGuid());
@@ -328,8 +331,8 @@ public class McpGetPersonTests(PostgresFixture postgres)
                 {"ref": "ana", "nameAsWritten": "Ana", "description": "niña", "personId": "{{{ana}}}"},
                 {"ref": "rosa", "nameAsWritten": "Rosa", "person": {"nameAsWritten": "Rosa"}}
               ],
-              "facts": [{"type": "baptism", "participants": [{"name": "ana", "role": "child"}], "quote": "bautizó"}],
-              "relationships": [{"kind": "parent_child", "from": "rosa", "to": "ana", "quote": "hija de"}]
+              "facts": [{"type": "baptism", "participants": [{"name": "ana", "role": "child"}]}],
+              "relationships": [{"kind": "parent_child", "from": "rosa", "to": "ana"}]
             }
             """,
             ct);
@@ -342,7 +345,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
               "source": {"title": "Register B"},
               "citation": {"film": "F", "imageNumber": "2", "entryNumber": "1"},
               "names": [{"ref": "ana", "nameAsWritten": "Anna", "description": "soltera", "personId": "{{{ana}}}"}],
-              "facts": [{"factId": "{{{baptismId}}}", "quote": "bautizada", "note": "later copy"}]
+              "facts": [{"factId": "{{{baptismId}}}"}]
             }
             """,
             ct);
@@ -358,9 +361,8 @@ public class McpGetPersonTests(PostgresFixture postgres)
         JsonElement[] cites = baptism.GetProperty("citations").EnumerateArray().ToArray();
         Assert.Equal(2, cites.Length);
         Assert.Equal(
-            [("bautizó", null, "Register A"), ("bautizada", "later copy", "Register B")],
-            cites.Select(c => (c.GetProperty("untrusted").GetProperty("quote").GetString(), (c.GetProperty("untrusted").TryGetProperty("note", out JsonElement note) ? note.GetString() : null), c.GetProperty("untrusted").GetProperty("sourceTitle").GetString()))
-                .OrderBy(c => c.Item3, StringComparer.Ordinal).ToArray());
+            ["Register A", "Register B"],
+            cites.Select(c => c.GetProperty("untrusted").GetProperty("sourceTitle").GetString()).Order(StringComparer.Ordinal).ToArray());
         Assert.Contains(first.GetProperty("citationId").GetGuid(), cites.Select(c => c.GetProperty("citationId").GetGuid()));
         Assert.Contains(second.GetProperty("citationId").GetGuid(), cites.Select(c => c.GetProperty("citationId").GetGuid()));
         Assert.False(baptism.GetProperty("unsourced").GetBoolean());
@@ -371,7 +373,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
 
         JsonElement relationship = Assert.Single(view.GetProperty("relationships").EnumerateArray());
         JsonElement relationshipCite = Assert.Single(relationship.GetProperty("citations").EnumerateArray());
-        Assert.Equal("hija de", relationshipCite.GetProperty("untrusted").GetProperty("quote").GetString());
+        Assert.Equal(first.GetProperty("citationId").GetGuid(), relationshipCite.GetProperty("citationId").GetGuid());
         Assert.False(relationship.GetProperty("unsourced").GetBoolean());
 
         JsonElement[] citations = view.GetProperty("namedIn").EnumerateArray().ToArray();

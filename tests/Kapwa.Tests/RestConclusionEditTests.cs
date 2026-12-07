@@ -64,7 +64,7 @@ public class RestConclusionEditTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_fact_a_relationship_and_a_citation_link_are_edited_and_removed_and_the_rest_of_the_citation_stands()
+    public async Task A_fact_and_a_relationship_are_edited_a_citation_link_is_removed_and_the_rest_of_the_citation_stands()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -91,16 +91,13 @@ public class RestConclusionEditTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, $"/api/facts/{residenceId}", new
         {
             value = (string?)null,
-            dateAsWritten = "18 Nov 1914",
             date = "18 Nov 1914",
-            placeAsWritten = "Dolores",
             placeId = dolores,
         })).StatusCode);
         JsonElement edited = FactOfType(await PersonAsync(groom), "residence");
         Assert.Equal(residenceId, edited.GetProperty("id").GetGuid());
         Assert.Equal(new DateOnly(1914, 11, 18).ToString("yyyy-MM-dd"), edited.GetProperty("date").GetProperty("sortDate").GetString());
         Assert.Equal(dolores, edited.GetProperty("place").GetProperty("id").GetGuid());
-        Assert.Equal("18 Nov 1914", edited.GetProperty("untrusted").GetProperty("dateAsWritten").GetString());
         Assert.False(edited.GetProperty("unsourced").GetBoolean());
         Assert.Single(edited.GetProperty("citations").EnumerateArray());
 
@@ -122,22 +119,18 @@ public class RestConclusionEditTests(PostgresFixture postgres)
             .Single(r => r.GetProperty("id").GetGuid() == parentChildId);
         Assert.Equal("challenged", challenged.GetProperty("status").GetString());
 
-        // A citation link's quote changes.
+        // A citation link carries no words, so there is nothing to change on it.
         Guid linkId = challenged.GetProperty("citations").EnumerateArray().Single().GetProperty("citationLinkId").GetGuid();
-        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, $"/api/citation-links/{linkId}", new { quote = "hijo legitimo de", note = "checked" })).StatusCode);
-        JsonElement changed = (await CitationAsync()).GetProperty("cites").EnumerateArray().Single(c => c.GetProperty("citationLinkId").GetGuid() == linkId);
-        Assert.Equal("hijo legitimo de", changed.GetProperty("untrusted").GetProperty("quote").GetString());
-        Assert.Equal("checked", changed.GetProperty("untrusted").GetProperty("note").GetString());
+        Assert.False((await SendAsync(HttpMethod.Put, $"/api/citation-links/{linkId}", new { quote = "hijo legitimo de" })).IsSuccessStatusCode);
 
-        // One of the birth fact's two citation links goes and the fact keeps the other.
+        // The birth fact's citation link goes and the fact stays, now uncited.
         JsonElement birth = FactOfType(await PersonAsync(groom), "birth");
         Guid birthId = birth.GetProperty("id").GetGuid();
-        JsonElement[] birthLinks = birth.GetProperty("citations").EnumerateArray().ToArray();
-        Assert.True(birthLinks.Length >= 2);
-        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/citation-links/{birthLinks[0].GetProperty("citationLinkId").GetGuid()}")).StatusCode);
+        JsonElement birthLink = Assert.Single(birth.GetProperty("citations").EnumerateArray());
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/citation-links/{birthLink.GetProperty("citationLinkId").GetGuid()}")).StatusCode);
         JsonElement birthAfter = (await PersonAsync(groom)).GetProperty("facts").EnumerateArray().Single(f => f.GetProperty("id").GetGuid() == birthId);
-        Assert.Equal(birthLinks.Length - 1, birthAfter.GetProperty("citations").GetArrayLength());
-        Assert.False(birthAfter.GetProperty("unsourced").GetBoolean());
+        Assert.Empty(birthAfter.GetProperty("citations").EnumerateArray());
+        Assert.True(birthAfter.GetProperty("unsourced").GetBoolean());
 
         // The marriage fact goes from both spouses and from the citation, and the parent-child relationship stays.
         Guid marriageId = FactOfType(await PersonAsync(groom), "marriage").GetProperty("id").GetGuid();

@@ -127,7 +127,7 @@ public class RestPlaceTests(PostgresFixture postgres)
                 [
                     new CreatePersonOperation("child", "female", "unknown"),
                     new CreatePersonOperation("parent", "male", "unknown"),
-                    new CreateFactOperation("baptism", "baptism", null, null, null, Place: new RecordRef(maribojoc, null)),
+                    new CreateFactOperation("baptism", "baptism", null, null, Place: new RecordRef(maribojoc, null)),
                     new CreateFactParticipantOperation(null, new RecordRef(null, "baptism"), new RecordRef(null, "child"), "child", null),
                     new CreateFactParticipantOperation(null, new RecordRef(null, "baptism"), new RecordRef(null, "parent"), "parent", null),
                 ]),

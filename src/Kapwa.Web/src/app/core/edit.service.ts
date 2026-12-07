@@ -169,10 +169,6 @@ export class EditService {
     );
   }
 
-  updateCitationLink(linkId: string, link: { quote: string | null; note: string | null }): Observable<void> {
-    return this.http.put<void>(`/api/citation-links/${linkId}`, link);
-  }
-
   deleteCitationLink(linkId: string): Observable<void> {
     return this.http.delete<void>(`/api/citation-links/${linkId}`);
   }

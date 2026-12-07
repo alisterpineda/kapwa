@@ -1,5 +1,17 @@
 import { CitationView, CitedConclusionView } from '../core/models';
-import { FactLine, NameRow, emptyFact, emptyName, factGroups, formFromCitation, namesSummary } from './citation-form';
+import {
+  FactLine,
+  NameRow,
+  alreadyCitedFactMessage,
+  emptyFact,
+  emptyForm,
+  emptyName,
+  factGroups,
+  factKey,
+  formFromCitation,
+  namesSummary,
+  problems,
+} from './citation-form';
 
 function name(key: number, nameAsWritten: string, link: NameRow['link'], removed = false): NameRow {
   return { ...emptyName(key), nameAsWritten, link, personId: link === 'person' ? `p${key}` : null, removed };
@@ -101,8 +113,7 @@ describe('citation form', () => {
       conclusionType: 'birth',
       targetDeleted: false,
       persons: [{ personId: 'p1', sex: null, untrusted: { nameAsWritten: null } }],
-      untrusted: { quote: null, note: null, sourceTitle: null },
-      fact: { untrusted: { value: null, dateAsWritten: null, placeAsWritten: null }, participants: [], date: null, place: null },
+      fact: { untrusted: { value: null }, participants: [], date: null, place: null },
     };
     const view = {
       id: 'c1',
@@ -118,5 +129,17 @@ describe('citation form', () => {
     } as unknown as CitationView;
     const form = formFromCitation(view);
     expect(factGroups(form.facts, form.names).map((group) => group.heading)).toEqual(['Unnamed person']);
+  });
+
+  it('refuses a new line that points at a fact another line still cites, and lets it once that line is removed', () => {
+    const names = [name(0, 'Antonio Alagon', 'person')];
+    const stored: FactLine = { ...emptyFact(0, 'birth'), citationLinkId: 'l1', targetId: 'f1', citedByCount: 1 };
+    const fresh: FactLine = { ...emptyFact(1, 'birth'), people: [0], existingFactId: 'f1' };
+    const form = { ...emptyForm(), names, facts: [stored, fresh] };
+    expect(problems(form)[factKey(fresh)]).toBe(alreadyCitedFactMessage);
+    expect(problems(form)[factKey(stored)]).toBeUndefined();
+
+    const removed = { ...form, facts: [{ ...stored, removal: 'asking' as const }, fresh] };
+    expect(problems(removed)[factKey(fresh)]).toBeUndefined();
   });
 });

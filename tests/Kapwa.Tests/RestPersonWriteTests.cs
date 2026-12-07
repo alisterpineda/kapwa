@@ -88,10 +88,10 @@ public class RestPersonWriteTests(PostgresFixture postgres)
             return await scope.ServiceProvider.GetRequiredService<KapwaDbContext>().AuditEntries.LongCountAsync(ct);
         }
 
-        async Task<Guid> AddFactAsync(string type, string dateAsWritten, Guid personId, string role, int order)
+        async Task<Guid> AddFactAsync(string type, string date, Guid personId, string role, int order)
         {
             JsonElement made = await McpTestClient.CallOkAsync(client, "create_conclusion", $$$"""
-                {"kind": "fact", "fact": {"type": "{{{type}}}", "dateAsWritten": "{{{dateAsWritten}}}", "order": {{{order}}}, "participants": [{"personId": "{{{personId}}}", "role": "{{{role}}}"}]}}
+                {"kind": "fact", "fact": {"type": "{{{type}}}", "date": "{{{date}}}", "order": {{{order}}}, "participants": [{"personId": "{{{personId}}}", "role": "{{{role}}}"}]}}
                 """, ct);
             return made.GetProperty("id").GetGuid();
         }

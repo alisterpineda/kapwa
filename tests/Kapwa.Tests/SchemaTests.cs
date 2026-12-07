@@ -309,7 +309,7 @@ public class SchemaTests(PostgresFixture postgres)
             await db.SaveChangesAsync(ct);
         }
 
-        CitationLink factLink = new() { CitationId = linkCitation.Id, Position = 0, FactId = baptism.Id, Quote = "bautizado", CreatedAt = now };
+        CitationLink factLink = new() { CitationId = linkCitation.Id, Position = 0, FactId = baptism.Id, CreatedAt = now };
         CitationLink bothLink = new() { CitationId = linkCitation.Id, Position = 1, FactId = baptism.Id, RelationshipId = relationship.Id, CreatedAt = now };
         CitationLink neitherLink = new() { CitationId = linkCitation.Id, Position = 2, CreatedAt = now };
         foreach (CitationLink invalid in new[] { bothLink, neitherLink })
@@ -627,7 +627,7 @@ public class SchemaTests(PostgresFixture postgres)
 
         await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
         {
-            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+            await db.GetService<IMigrator>().MigrateAsync("20261205154702_DropCoupleRelationships", ct);
         }
 
         string SharedMarriage(Guid first, Guid second) =>
@@ -804,6 +804,144 @@ public class SchemaTests(PostgresFixture postgres)
         Assert.Equal(["-/-/-"], await FactDate(residenceYQ));
         Assert.Equal(1, await testDb.CountAsync($"""SELECT count(*) FROM "Facts" WHERE "Id" = '{residenceYQ}' AND "DeletedAt" IS NULL""", ct));
         Assert.Equal(1, await testDb.CountAsync($"""SELECT count(*) FROM "Facts" WHERE "Id" = '{residenceZQ}' AND "DeletedAt" IS NULL""", ct));
+    }
+
+    [Fact]
+    public async Task Quotes_and_a_fact_s_words_as_written_move_into_the_notes_when_the_database_is_migrated()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        Guid source = Guid.CreateVersion7();
+        Guid early = Guid.CreateVersion7();
+        Guid late = Guid.CreateVersion7();
+        Guid gone = Guid.CreateVersion7();
+        Guid child = Guid.CreateVersion7();
+        Guid parent = Guid.CreateVersion7();
+        Guid baptism = Guid.CreateVersion7();
+        Guid birth = Guid.CreateVersion7();
+        Guid plain = Guid.CreateVersion7();
+        Guid relationship = Guid.CreateVersion7();
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20261205163534_MoveStateDatesToCitations", ct);
+        }
+
+        string Person(Guid id) => $"""INSERT INTO "Persons" ("Id", "Sex", "LivingStatus", "CreatedAt") VALUES ('{id}', 'unknown', 'unknown', now());""";
+        string Citation(Guid id, string entry, string? sortDate) =>
+            $"""INSERT INTO "Citations" ("Id", "SourceId", "EntryNumber", "SortDate", "CreatedAt") VALUES ('{id}', '{source}', {(entry == "" ? "NULL" : $"'{entry}'")}, {(sortDate is null ? "NULL" : $"'{sortDate}'")}, now());""";
+        string Fact(Guid id, string? dateAsWritten, string? placeAsWritten, string? notes) =>
+            $"""INSERT INTO "Facts" ("Id", "Type", "DateAsWritten", "PlaceAsWritten", "Notes", "Calendar", "Order", "CreatedAt") VALUES ('{id}', 'birth', {Text(dateAsWritten)}, {Text(placeAsWritten)}, {Text(notes)}, 'gregorian', 0, now());""";
+        int position = 0;
+        string Link(Guid citation, Guid? fact, Guid? relationship, string? quote, string? note, bool deleted = false) =>
+            $"""INSERT INTO "CitationLinks" ("Id", "CitationId", "Position", "FactId", "RelationshipId", "Quote", "Note", "CreatedTarget", "CreatedAt", "DeletedAt") VALUES ('{Guid.CreateVersion7()}', '{citation}', {position++}, {Id(fact)}, {Id(relationship)}, {Text(quote)}, {Text(note)}, false, now(), {(deleted ? "now()" : "NULL")});""";
+        static string Text(string? text) => text is null ? "NULL" : $"'{text}'";
+        static string Id(Guid? id) => id is null ? "NULL" : $"'{id}'";
+
+        string sql = string.Join(
+            "\n",
+            new[]
+            {
+                Person(child), Person(parent),
+                $"""INSERT INTO "Sources" ("Id", "Title", "SearchText", "CreatedAt") VALUES ('{source}', 'Bautismos', 'bautismos', now());""",
+                Citation(late, "12", "1920-01-01"), Citation(early, "", "1910-01-01"), Citation(gone, "3", null),
+                Fact(baptism, "nueve de Octubre", "esta Iglesia", "reasoning"),
+                Fact(birth, null, null, null),
+                Fact(plain, null, null, "kept"),
+                $"""INSERT INTO "Relationships" ("Id", "FromPersonId", "ToPersonId", "RelationshipType", "Status", "Order", "CreatedAt") VALUES ('{relationship}', '{parent}', '{child}', 'birth', 'proven', 0, now());""",
+                Link(late, baptism, null, "bautizó", "checked"),
+                Link(early, baptism, null, null, "later copy"),
+                Link(gone, baptism, null, "removed", null, deleted: true),
+                Link(late, birth, null, "", null),
+                Link(late, plain, null, null, null),
+                Link(late, null, relationship, "hijo de", null),
+            });
+        await testDb.ExecuteAsync(sql, ct);
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+        }
+
+        Task<List<string>> Notes(string table, Guid id) => testDb.QueryStringsAsync($"""SELECT coalesce("Notes", '-') FROM "{table}" WHERE "Id" = '{id}'""", ct);
+
+        Assert.Equal(
+            ["reasoning\n\nDate as written: nueve de Octubre\nPlace as written: esta Iglesia\nNote on Bautismos: later copy\nQuoted in Bautismos, no. 12: \"bautizó\" (checked)"],
+            await Notes("Facts", baptism));
+        Assert.Equal(["-"], await Notes("Facts", birth));
+        Assert.Equal(["kept"], await Notes("Facts", plain));
+        Assert.Equal(["Quoted in Bautismos, no. 12: \"hijo de\""], await Notes("Relationships", relationship));
+
+        // The changed notes are audited as made in the browser, so loading the citation again leaves them.
+        Assert.Equal(
+            new[] { $"fact/{baptism}/2/00000000-0000-0000-0000-000000000000", $"relationship/{relationship}/2/00000000-0000-0000-0000-000000000000" }.Order(StringComparer.Ordinal).ToList(),
+            (await testDb.QueryStringsAsync("""SELECT "RecordType" || '/' || "RecordId"::text || '/' || "VersionAfter"::text || '/' || "ClientId"::text FROM "AuditEntries" WHERE "OperationType" = 'Update'""", ct)).Order(StringComparer.Ordinal).ToList());
+        Assert.Equal(["2"], await testDb.QueryStringsAsync($"""SELECT "Version"::text FROM "Facts" WHERE "Id" = '{baptism}'""", ct));
+        Assert.Equal(["1"], await testDb.QueryStringsAsync($"""SELECT "Version"::text FROM "Facts" WHERE "Id" = '{plain}'""", ct));
+        Assert.Empty(await testDb.QueryStringsAsync(
+            """SELECT column_name FROM information_schema.columns WHERE (table_name = 'CitationLinks' AND column_name IN ('Quote', 'Note')) OR (table_name = 'Facts' AND column_name IN ('DateAsWritten', 'PlaceAsWritten'))""",
+            ct));
+    }
+
+    [Fact]
+    public async Task A_citation_that_cites_a_conclusion_twice_keeps_one_link_when_the_database_is_migrated()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        Guid source = Guid.CreateVersion7();
+        Guid citation = Guid.CreateVersion7();
+        Guid other = Guid.CreateVersion7();
+        Guid child = Guid.CreateVersion7();
+        Guid parent = Guid.CreateVersion7();
+        Guid birth = Guid.CreateVersion7();
+        Guid relationship = Guid.CreateVersion7();
+        Guid first = Guid.CreateVersion7();
+        Guid second = Guid.CreateVersion7();
+        Guid gone = Guid.CreateVersion7();
+        Guid elsewhere = Guid.CreateVersion7();
+        Guid tie = Guid.CreateVersion7();
+        Guid tieAgain = Guid.CreateVersion7();
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20261207154927_DropQuotesAndFactAsWritten", ct);
+        }
+
+        string Person(Guid id) => $"""INSERT INTO "Persons" ("Id", "Sex", "LivingStatus", "CreatedAt") VALUES ('{id}', 'unknown', 'unknown', now());""";
+        string Citation(Guid id, string entry) => $"""INSERT INTO "Citations" ("Id", "SourceId", "EntryNumber", "CreatedAt") VALUES ('{id}', '{source}', '{entry}', now());""";
+        string Link(Guid id, Guid of, int position, Guid? fact, Guid? relationship, bool deleted = false) =>
+            $"""INSERT INTO "CitationLinks" ("Id", "CitationId", "Position", "FactId", "RelationshipId", "CreatedTarget", "CreatedAt", "DeletedAt") VALUES ('{id}', '{of}', {position}, {(fact is null ? "NULL" : $"'{fact}'")}, {(relationship is null ? "NULL" : $"'{relationship}'")}, false, now(), {(deleted ? "now()" : "NULL")});""";
+
+        string sql = string.Join(
+            "\n",
+            new[]
+            {
+                Person(child), Person(parent),
+                $"""INSERT INTO "Sources" ("Id", "Title", "SearchText", "CreatedAt") VALUES ('{source}', 'Bautismos', 'bautismos', now());""",
+                Citation(citation, "1"), Citation(other, "2"),
+                $"""INSERT INTO "Facts" ("Id", "Type", "Calendar", "Order", "CreatedAt") VALUES ('{birth}', 'birth', 'gregorian', 0, now());""",
+                $"""INSERT INTO "Relationships" ("Id", "FromPersonId", "ToPersonId", "RelationshipType", "Status", "Order", "CreatedAt") VALUES ('{relationship}', '{parent}', '{child}', 'birth', 'proven', 0, now());""",
+                Link(second, citation, 2, birth, null),
+                Link(first, citation, 1, birth, null),
+                Link(gone, citation, 0, birth, null, deleted: true),
+                Link(elsewhere, other, 0, birth, null),
+                Link(tie, citation, 0, null, relationship),
+                Link(tieAgain, citation, 1, null, relationship),
+            });
+        await testDb.ExecuteAsync(sql, ct);
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20261207160601_CiteEachConclusionOnce", ct);
+        }
+
+        Assert.Equal(
+            new[] { first, elsewhere, tie }.Select(id => id.ToString()).Order(StringComparer.Ordinal).ToList(),
+            (await testDb.QueryStringsAsync("""SELECT "Id"::text FROM "CitationLinks" WHERE "DeletedAt" IS NULL""", ct)).Order(StringComparer.Ordinal).ToList());
+        Assert.Equal(3, await testDb.CountAsync("""SELECT count(*) FROM "CitationLinks" WHERE "DeletedAt" IS NOT NULL""", ct));
+        await Assert.ThrowsAnyAsync<Exception>(() => testDb.ExecuteAsync(Link(Guid.CreateVersion7(), citation, 3, birth, null), ct));
     }
 
     [Fact]

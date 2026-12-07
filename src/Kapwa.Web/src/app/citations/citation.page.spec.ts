@@ -458,9 +458,8 @@ describe('CitationPage', () => {
   it('a fact line shows only the boxes its type uses', () => {
     press('Baptism');
     let labels = boxLabels(factLine(0));
-    for (const text of ['Date, in the page\'s words', 'Date, as you read it', 'Place, in the page\'s words', 'Quote']) {
-      expect(labels).toContain(text);
-    }
+    expect(labels).toContain('Date');
+    expect(labels).not.toContain('Quote');
     expect(labels).not.toContain('Value');
     expect(factLine(0).querySelector('app-typeahead')).not.toBeNull();
 
@@ -468,13 +467,11 @@ describe('CitationPage', () => {
     labels = boxLabels(factLine(0));
     expect(labels).toContain('Legitimacy');
     expect(labels).toContain('Date');
-    expect(labels).not.toContain('Date, as you read it');
     expect(factLine(0).querySelector('app-typeahead')).toBeNull();
-    expect(labels).not.toContain('Place, in the page\'s words');
 
     press('Death');
     expect(boxLabels(factLine(0))).toContain('Cause');
-    expect(boxLabels(factLine(0))).toContain('Date, as you read it');
+    expect(boxLabels(factLine(0))).toContain('Date');
   });
 
   it('labels the value box with what the type\'s value is', () => {
@@ -495,20 +492,20 @@ describe('CitationPage', () => {
     press('Residence');
     tick(factLine(0), 'Eleuterio Alagon');
     tick(factLine(0), 'Maria Lopez');
-    typeLabelled(factLine(0), "Place, in the page's words", 'barrio de Jandig');
+    typeLabelled(factLine(0), 'Date', '1917');
 
     press('Marriage');
     const selects = factLine(0).querySelectorAll<HTMLSelectElement>('[data-who] select');
     expect(selects.length).toBe(2);
     choose(selects[0], '0');
     choose(selects[1], '1');
-    typeLabelled(factLine(0), 'Date, as you read it', '1914-02-03');
+    typeLabelled(factLine(0), 'Date', '1914-02-03');
 
     press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.body.facts).toEqual([
-      { type: 'residence', participants: [{ name: 'n0', role: 'subject' }], placeAsWritten: 'barrio de Jandig' },
-      { type: 'residence', participants: [{ name: 'n1', role: 'subject' }], placeAsWritten: 'barrio de Jandig' },
+      { type: 'residence', participants: [{ name: 'n0', role: 'subject' }], date: '1917' },
+      { type: 'residence', participants: [{ name: 'n1', role: 'subject' }], date: '1917' },
       {
         type: 'marriage',
         participants: [
@@ -546,10 +543,10 @@ describe('CitationPage', () => {
     await newPerson(0, 'Eleuterio Alagon');
     press('Birth');
     tick(factLine(0), 'Eleuterio Alagon');
-    typeLabelled(factLine(0), 'Date, as you read it', '1917-10-14');
+    typeLabelled(factLine(0), 'Date', '1917-10-14');
     expect(factLine(0).textContent).toContain('Shown as 14 October 1917');
 
-    typeLabelled(factLine(0), 'Date, as you read it', '31 Feb 1900');
+    typeLabelled(factLine(0), 'Date', '31 Feb 1900');
     expect(factLine(0).textContent).toContain('Use a date like 1917-10-14, 1917-10, 1917, 14 Oct 1917 or abt 1917.');
     press('Save citation');
     http.expectNone('/api/citations');
@@ -625,7 +622,8 @@ describe('CitationPage', () => {
           id: 'f1',
           type: 'birth',
           kind: 'event',
-          untrusted: { value: null, dateAsWritten: 'about 1891', placeAsWritten: null },
+          untrusted: { value: null },
+          date: { normalized: 'abt 1891', sortDate: '1891-01-01', qualifier: 'about', calendar: 'gregorian' },
           participants: [],
           order: 0,
           unsourced: false,
@@ -635,7 +633,8 @@ describe('CitationPage', () => {
           id: 'f2',
           type: 'death',
           kind: 'event',
-          untrusted: { value: null, dateAsWritten: '1950', placeAsWritten: null },
+          untrusted: { value: null },
+          date: { normalized: '1950', sortDate: '1950-01-01', qualifier: 'exact', calendar: 'gregorian' },
           participants: [],
           order: 1,
           unsourced: false,
@@ -646,21 +645,19 @@ describe('CitationPage', () => {
     harness.detectChanges();
     const line = factLine(0);
     expect(line.textContent).toContain('A new fact');
-    expect(line.textContent).toContain('Same as: about 1891');
+    expect(line.textContent).toContain('Same as: abt 1891');
     expect(line.textContent).not.toContain('1950');
     const same = Array.from(line.querySelectorAll<HTMLInputElement>('input[type="radio"]'))[1];
     same.click();
     harness.detectChanges();
-    expect(boxLabels(line)).not.toContain('Date, in the page\'s words');
-    expect(boxLabels(line)).not.toContain('Date, as you read it');
-    expect(boxLabels(line)).not.toContain('Place, in the page\'s words');
-    typeLabelled(line, 'Quote', 'nació en 1891');
+    expect(boxLabels(line)).not.toContain('Date');
 
-    // A second line for the same person asks nothing more of the server.
+    // A second line for the same person asks nothing more of the server, and does not offer the fact the first line cites:
+    // a citation cites a fact once.
     press('Birth');
     tick(factLine(0), 'Antonio Alagon');
     http.expectNone('/api/persons/p1');
-    expect(factLine(0).textContent).toContain('Same as: about 1891');
+    expect(factLine(0).textContent).not.toContain('Same as: abt 1891');
   });
 
   it('a cited fact is let go when its name stops being that person', async () => {
@@ -684,7 +681,8 @@ describe('CitationPage', () => {
           id: 'f1',
           type: 'birth',
           kind: 'event',
-          untrusted: { value: null, dateAsWritten: 'about 1891', placeAsWritten: null },
+          untrusted: { value: null },
+          date: { normalized: 'abt 1891', sortDate: '1891-01-01', qualifier: 'about', calendar: 'gregorian' },
           participants: [],
           order: 0,
           unsourced: false,
@@ -695,11 +693,11 @@ describe('CitationPage', () => {
     harness.detectChanges();
     factLine(0).querySelectorAll<HTMLInputElement>('input[type="radio"]')[1].click();
     harness.detectChanges();
-    expect(boxLabels(factLine(0))).not.toContain('Date, as you read it');
+    expect(boxLabels(factLine(0))).not.toContain('Date');
 
     changeLink(0);
     chooseLink(0, 'Add to tree');
-    expect(boxLabels(factLine(0))).toContain('Date, as you read it');
+    expect(boxLabels(factLine(0))).toContain('Date');
     press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.body.facts).toEqual([{ type: 'birth', participants: [{ name: 'n0', role: 'child' }] }]);
@@ -707,7 +705,7 @@ describe('CitationPage', () => {
     await opened('c9');
   });
 
-  it('saves a cited fact by its ID with the typed quote', async () => {
+  it('saves a cited fact by its ID', async () => {
     await chooseFoundSource();
     typeLocators();
     await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
@@ -728,7 +726,8 @@ describe('CitationPage', () => {
           id: 'f1',
           type: 'birth',
           kind: 'event',
-          untrusted: { value: null, dateAsWritten: 'about 1891', placeAsWritten: null },
+          untrusted: { value: null },
+          date: { normalized: 'abt 1891', sortDate: '1891-01-01', qualifier: 'about', calendar: 'gregorian' },
           participants: [],
           order: 0,
           unsourced: false,
@@ -737,13 +736,12 @@ describe('CitationPage', () => {
       ],
     });
     harness.detectChanges();
-    typeLabelled(factLine(0), 'Date, as you read it', '1891');
+    typeLabelled(factLine(0), 'Date', '1891');
     factLine(0).querySelectorAll<HTMLInputElement>('input[type="radio"]')[1].click();
     harness.detectChanges();
-    typeLabelled(factLine(0), 'Quote', 'nació en 1891');
     press('Save citation');
     const post = http.expectOne('/api/citations');
-    expect(post.request.body.facts).toEqual([{ factId: 'f1', quote: 'nació en 1891' }]);
+    expect(post.request.body.facts).toEqual([{ factId: 'f1' }]);
     post.flush({ citationId: 'c9', sourceId: 's1' });
     await opened('c9');
   });
@@ -786,7 +784,7 @@ describe('CitationPage', () => {
     expect(type.value).toBe('birth');
     expect(type.options[0].textContent?.trim()).toBe('By birth');
     choose(type, 'step');
-    typeLabelled(line, 'Quote', 'hijo legítimo');
+    expect(boxLabels(line)).not.toContain('Quote');
 
     harness.detectChanges();
     expect(root.textContent).toContain('3 names · 0 facts · 2 relationships');
@@ -794,8 +792,8 @@ describe('CitationPage', () => {
     press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.body.relationships).toEqual([
-      { from: 'n1', to: 'n0', relationshipType: 'step', quote: 'hijo legítimo' },
-      { from: 'n2', to: 'n0', relationshipType: 'step', quote: 'hijo legítimo' },
+      { from: 'n1', to: 'n0', relationshipType: 'step' },
+      { from: 'n2', to: 'n0', relationshipType: 'step' },
     ]);
     post.flush({ citationId: 'c9', sourceId: 's1' });
     await opened('c9');
@@ -882,6 +880,23 @@ describe('CitationPage', () => {
     press('Save citation');
     http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
     await opened('c9');
+  });
+
+  it('two family lines for the same parent and child block saving', async () => {
+    await chooseFoundSource();
+    typeLocators();
+    await newPerson(0, 'Eleuterio Alagon');
+    await newPerson(1, 'Maria Lopez');
+
+    for (let line = 0; line < 2; line++) {
+      press('Parents of …');
+      choose(familyLine(0).querySelector<HTMLSelectElement>('[data-child] select')!, '0');
+      choose(familyLine(0).querySelectorAll<HTMLSelectElement>('[data-parent] select')[0], '1');
+    }
+    press('Save citation');
+    http.expectNone('/api/citations');
+    expect(root.querySelectorAll('[data-family-line]').length).toBe(2);
+    expect(root.textContent).toContain("This citation already states that a parent here is this child's parent.");
   });
 
   describe('starting the next citation', () => {
@@ -1040,9 +1055,8 @@ describe('CitationPage on an existing citation', () => {
           conclusionType: 'baptism',
           targetDeleted: false,
           persons: [alagon],
-          untrusted: { quote: 'bautice a', note: null, sourceTitle: null },
           fact: {
-            untrusted: { value: null, dateAsWritten: 'catorce de Octubre de mil novecientos diez y siete', placeAsWritten: null },
+            untrusted: { value: null },
             participants: [{ personId: 'p1', role: 'child', untrusted: { roleAsWritten: null, nameAsWritten: 'Eleuterio' } }],
             date: { normalized: '1917-10-14', sortDate: '1917-10-14', qualifier: 'exact', calendar: 'gregorian' },
             place: { id: 'pl1', untrusted: { name: 'Jandig' } },
@@ -1057,9 +1071,8 @@ describe('CitationPage on an existing citation', () => {
           conclusionType: 'legitimacy',
           targetDeleted: false,
           persons: [alagon],
-          untrusted: { quote: null, note: null, sourceTitle: null },
           fact: {
-            untrusted: { value: 'legitimate', dateAsWritten: null, placeAsWritten: 'barrio de Jandig' },
+            untrusted: { value: 'legitimate' },
             participants: [{ personId: 'p1', role: 'child', untrusted: { roleAsWritten: null, nameAsWritten: 'Eleuterio' } }],
             date: null,
             place: null,
@@ -1074,7 +1087,6 @@ describe('CitationPage on an existing citation', () => {
           conclusionType: null,
           targetDeleted: true,
           persons: [],
-          untrusted: { quote: null, note: null, sourceTitle: null },
           citedByCount: 0,
         },
       ],
@@ -1358,7 +1370,7 @@ describe('CitationPage on an existing citation', () => {
     expect('source' in body || 'sourceId' in body).toBe(false);
     expect(body.citation.folio).toBe('85');
     expect(body.facts).toEqual([
-      { citationLinkId: 'l1', value: undefined, dateAsWritten: 'catorce de Octubre de mil novecientos diez y siete', date: '1917-10-15', placeId: 'pl1', quote: 'bautice a' },
+      { citationLinkId: 'l1', value: undefined, date: '1917-10-15', placeId: 'pl1' },
     ].map((fact) => JSON.parse(JSON.stringify(fact))));
     expect(body.names.map((n: { id: string }) => n.id)).toEqual(['n1', 'n2']);
     expect(body.names[0].personId).toBe('p1');
@@ -1444,10 +1456,9 @@ describe('CitationPage on an existing citation', () => {
   it('shows what a stored line holds, and a cite of a deleted fact as a line to remove', async () => {
     await open();
     const legitimacy = root.querySelector<HTMLElement>('#link-l2')!;
-    expect(legitimacy.querySelector('#fact-1-place-written')).toBeNull();
+    expect(legitimacy.querySelector('#fact-1-value')).toBeNull();
     pressEdit(legitimacy);
-    expect(legitimacy.querySelector<HTMLInputElement>('#fact-1-place-written')!.value).toBe('barrio de Jandig');
-    expect(legitimacy.querySelector('#fact-1-value')).not.toBeNull();
+    expect(legitimacy.querySelector<HTMLInputElement>('#fact-1-value')!.value).toBe('legitimate');
 
     const deleted = root.querySelector<HTMLElement>('#link-l3')!;
     expect(deleted.textContent).toContain('Cites a deleted fact');
@@ -1475,7 +1486,6 @@ describe('CitationPage on an existing citation', () => {
       conclusionType: 'parent_child',
       targetDeleted: false,
       persons: [from, to],
-      untrusted: { quote: index < 2 ? 'hijo legítimo' : null, note: null, sourceTitle: null },
       relationship: { relationshipType: types[index], status: 'proven', untrusted: { notes } },
       citedByCount: counts[index],
     });
@@ -1497,7 +1507,7 @@ describe('CitationPage on an existing citation', () => {
   it('lists stored facts under the people they are about, each on one line with its edit button', async () => {
     const antonio = person('p2', 'Antonio Alagon');
     const aleja = person('p3', 'Aleja Ramasola');
-    const cite = (link: string, type: string, position: number, persons: (typeof antonio)[], quote: string | null) => ({
+    const cite = (link: string, type: string, position: number, persons: (typeof antonio)[]) => ({
       citationLinkId: link,
       position,
       targetType: 'fact',
@@ -1505,9 +1515,8 @@ describe('CitationPage on an existing citation', () => {
       conclusionType: type,
       targetDeleted: false,
       persons,
-      untrusted: { quote, note: null, sourceTitle: null },
       fact: {
-        untrusted: { value: null, dateAsWritten: null, placeAsWritten: null },
+        untrusted: { value: null },
         participants: persons.map((p) => ({ personId: p.personId, role: 'subject', untrusted: { roleAsWritten: null, nameAsWritten: null } })),
         date: null,
         place: null,
@@ -1522,9 +1531,9 @@ describe('CitationPage on an existing citation', () => {
         { id: 'n2', position: 1, untrusted: { nameAsWritten: 'Aleja Ramasola', description: null }, person: aleja },
       ],
       cites: [
-        cite('l1', 'marriage', 0, [antonio, aleja], null),
-        cite('l2', 'residence', 1, [aleja], null),
-        cite('l3', 'birth', 2, [antonio], 'nacio'),
+        cite('l1', 'marriage', 0, [antonio, aleja]),
+        cite('l2', 'residence', 1, [aleja]),
+        cite('l3', 'birth', 2, [antonio]),
       ],
     });
     const section = root.querySelector<HTMLElement>('app-fact-lines')!;
@@ -1538,10 +1547,10 @@ describe('CitationPage on an existing citation', () => {
     expect(birth.querySelector('input')).toBeNull();
     birth.querySelector<HTMLButtonElement>('button[aria-label="Edit Birth of Antonio Alagon"]')!.click();
     harness.detectChanges();
-    expect(birth.querySelector('#fact-2-quote')).not.toBeNull();
+    expect(birth.querySelector('#fact-2-date')).not.toBeNull();
     expect(findButton(birth, 'Close')).toBeDefined();
     expect(birth.textContent).not.toContain('Changed');
-    type('#fact-2-quote', 'nació');
+    type('#fact-2-date', '1890');
     expect(birth.textContent).toContain('Changed · not saved yet');
     expect(openRowMenu(birth).map((item) => item.textContent?.trim())).toEqual(['Remove']);
   });
@@ -1643,17 +1652,8 @@ describe('CitationPage on an existing citation', () => {
       expect(root.querySelector('#link-l4')).not.toBeNull();
       expect(root.querySelector('#link-l5')).not.toBeNull();
       expect(root.querySelector('#link-l6')).not.toBeNull();
-
-      const quote = lines[0].querySelector<HTMLInputElement>('input')!;
-      quote.value = 'el hijo';
-      quote.dispatchEvent(new Event('input'));
-      harness.detectChanges();
-      press('Save changes');
-      const body = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT').request.body;
-      expect(body.relationships).toEqual([
-        { citationLinkId: 'l4', quote: 'el hijo' },
-        { citationLinkId: 'l5', quote: 'el hijo' },
-      ]);
+      expect(lines[0].querySelector('input')).toBeNull();
+      expect(lines[1].querySelector('input')).toBeNull();
     });
 
     it('sends its notes back when edited from the citation', async () => {

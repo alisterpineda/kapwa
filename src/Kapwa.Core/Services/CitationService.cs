@@ -83,7 +83,6 @@ public class CitationService(KapwaDbContext db, IReadProjection projection)
 
         CitedConclusionView CitedView(CitationLink link)
         {
-            UntrustedCitationLinkText text = new(link.Quote, link.Note, null);
             if (link.FactId is { } factId)
             {
                 return citedFacts.TryGetValue(factId, out Fact? fact)
@@ -95,17 +94,16 @@ public class CitationService(KapwaDbContext db, IReadProjection projection)
                         fact.Type,
                         false,
                         citedParticipants.Where(p => p.FactId == factId).Select(p => NamedPerson(p.PersonId)).ToList(),
-                        text,
                         ReadQueries.ViewFact(fact, citedParticipants, namedPersonNames, namedPersonSexes, citedPlaces),
                         null,
                         factCitedBy.GetValueOrDefault(factId))
-                    : new CitedConclusionView(link.Id, link.Position, Vocabulary.Fact, factId, null, true, [], text);
+                    : new CitedConclusionView(link.Id, link.Position, Vocabulary.Fact, factId, null, true, []);
             }
 
             Guid relationshipId = link.RelationshipId!.Value;
             return citedRelationships.TryGetValue(relationshipId, out Relationship? relationship)
-                ? new CitedConclusionView(link.Id, link.Position, Vocabulary.Relationship, relationshipId, Vocabulary.ParentChild, false, [NamedPerson(relationship.FromPersonId), NamedPerson(relationship.ToPersonId)], text, null, new CitedRelationshipView(relationship.RelationshipType, relationship.Status, new UntrustedRelationshipText(relationship.Notes)), relationshipCitedBy.GetValueOrDefault(relationshipId))
-                : new CitedConclusionView(link.Id, link.Position, Vocabulary.Relationship, relationshipId, null, true, [], text);
+                ? new CitedConclusionView(link.Id, link.Position, Vocabulary.Relationship, relationshipId, Vocabulary.ParentChild, false, [NamedPerson(relationship.FromPersonId), NamedPerson(relationship.ToPersonId)], null, new CitedRelationshipView(relationship.RelationshipType, relationship.Status, new UntrustedRelationshipText(relationship.Notes)), relationshipCitedBy.GetValueOrDefault(relationshipId))
+                : new CitedConclusionView(link.Id, link.Position, Vocabulary.Relationship, relationshipId, null, true, []);
         }
 
         List<CitedConclusionView> cites = citationLinks.Where(l => l.FactId != null).Select(CitedView)

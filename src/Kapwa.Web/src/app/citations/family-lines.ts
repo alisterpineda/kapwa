@@ -1,6 +1,5 @@
 import { Component, ElementRef, Injector, computed, inject, input, output } from '@angular/core';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
@@ -32,7 +31,7 @@ import { RemovedMarker } from './removed-marker';
 /** The family lines the citation states, one line each. */
 @Component({
   selector: 'app-family-lines',
-  imports: [RemovalPrompt, RemovedMarker, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports],
+  imports: [RemovalPrompt, RemovedMarker, HlmButton, HlmLabel, HlmNativeSelectImports],
   template: `
     <div class="grid gap-4">
       <div class="flex flex-wrap items-center gap-2">
@@ -105,17 +104,6 @@ import { RemovedMarker } from './removed-marker';
           } @else {
             <p class="text-muted-foreground text-sm">New</p>
           }
-
-          <div class="grid gap-2">
-            <label hlmLabel [for]="id('family', line.key, 'quote')">Quote</label>
-            <input
-              hlmInput
-              type="text"
-              [id]="id('family', line.key, 'quote')"
-              [value]="line.quote"
-              (input)="setFamily(line, { quote: typed($event) })"
-            />
-          </div>
         </div>
       }
 
@@ -144,14 +132,6 @@ import { RemovedMarker } from './removed-marker';
           @if (asking(line.parents); as count) {
             <app-removal-prompt [text]="promptText(count)" (answered)="answer(line.parents, $event)" />
           }
-          @if (!gone) {
-            @for (box of quoteBoxes(line.parents); track box.label) {
-              <div class="grid gap-2">
-                <label hlmLabel [for]="'quote-' + box.rels[0].citationLinkId">{{ box.label }}</label>
-                <input hlmInput type="text" [id]="'quote-' + box.rels[0].citationLinkId" [value]="box.rels[0].quote" (input)="setQuote(box.rels, typed($event))" />
-              </div>
-            }
-          }
         </div>
       }
 
@@ -167,8 +147,6 @@ export class FamilyLines {
   readonly shown = input<Problems>({});
   /** The relationships the stored citation states, shown as lines that have no type to choose. */
   readonly stored = input<StoredRelationship[]>([]);
-  /** The stored relationships with a quote typed. */
-  readonly storedChanged = output<StoredRelationship[]>();
   /** The user removing stored lines, answering what to do with what only this citation supports, or bringing them back. */
   readonly removal = output<RemovalChange>();
   /** A stored relationship's type or status was saved, so the citation's read has changed. */
@@ -230,18 +208,6 @@ export class FamilyLines {
     return parts.join(' · ');
   }
 
-  /** One quote box for a line whose relationships agree on their quote, else one box for each. */
-  protected quoteBoxes(relationships: StoredRelationship[]): { label: string; rels: StoredRelationship[] }[] {
-    return relationships.every((r) => r.quote === relationships[0].quote)
-      ? [{ label: 'Quote', rels: relationships }]
-      : relationships.map((r) => ({ label: `Quote, ${r.from.name}`, rels: [r] }));
-  }
-
-  protected setQuote(relationships: StoredRelationship[], quote: string): void {
-    const links = new Set(relationships.map((r) => r.citationLinkId));
-    this.storedChanged.emit(this.stored().map((r) => (links.has(r.citationLinkId) ? { ...r, quote } : r)));
-  }
-
   protected editRelationship(relationship: StoredRelationship): void {
     openEditDialog(
       this.dialogs,
@@ -262,10 +228,6 @@ export class FamilyLines {
 
   protected id(kind: string, key: number, box: string): string {
     return `${kind}-${key}-${box}`;
-  }
-
-  protected typed(event: Event): string {
-    return (event.target as HTMLInputElement).value;
   }
 
   protected pick(value: string | null | undefined): number {

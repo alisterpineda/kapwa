@@ -173,7 +173,7 @@ public class RestRelativeTests(PostgresFixture postgres)
             relation = "parent",
             person = new { nameAsWritten = "Pedro Alagon" },
             status = "challenged",
-            citation = new { citationId = baptism.CitationId, quote = "hijo legítimo" },
+            citation = new { citationId = baptism.CitationId },
         });
         Assert.Equal(HttpStatusCode.OK, added.StatusCode);
         Guid relationshipId = (await added.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("relationshipId").GetGuid();
@@ -185,7 +185,7 @@ public class RestRelativeTests(PostgresFixture postgres)
         Assert.Equal(baptism.CitationId, link.GetProperty("citationId").GetGuid());
         JsonElement cite = (await WebTestClient.GetOkAsync(web, $"/api/citations/{baptism.CitationId}", ct)).GetProperty("cites").EnumerateArray()
             .Single(c => c.GetProperty("citationLinkId").GetGuid() == link.GetProperty("citationLinkId").GetGuid());
-        Assert.Equal("hijo legítimo", cite.GetProperty("untrusted").GetProperty("quote").GetString());
+        Assert.Equal(relationshipId, cite.GetProperty("targetId").GetGuid());
 
         using IServiceScope scope = factory.Services.CreateScope();
         KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();

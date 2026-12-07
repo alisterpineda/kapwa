@@ -89,12 +89,18 @@ public class LostRaceTests(PostgresFixture postgres)
             "Holdings",
             new CreateHoldingOperation(null, Id(sourceId), Id(parish)),
             "holding_exists");
+        await LosesAsync(
+            new CitationLink { CitationId = Made("cit"), Position = 0, FactId = Made("fact") },
+            "CitationLinks",
+            new CreateCitationLinkOperation(null, Id(Made("cit")), 0, Id(Made("fact")), null, false),
+            "already_cited");
 
         await using KapwaDbContext read = database.CreateDbContext();
         Assert.Equal(2, await read.Citations.CountAsync(ct));
         Assert.Equal(1, await read.ExternalIds.CountAsync(ct));
         Assert.Equal(2, await read.Repositories.CountAsync(ct));
         Assert.Equal(1, await read.Holdings.CountAsync(ct));
+        Assert.Equal(1, await read.CitationLinks.CountAsync(ct));
         // The refused writes left no audit rows: only the setup batches are recorded.
         Assert.Equal(0, await read.AuditEntries.CountAsync(a => a.BatchId != made.BatchId && a.BatchId != repositoryMade.BatchId, ct));
     }

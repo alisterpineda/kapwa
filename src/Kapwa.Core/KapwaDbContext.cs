@@ -87,7 +87,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         ConfigureTreeRecord<Source>(modelBuilder, source =>
         {
             source.Property(s => s.Title).HasMaxLength(TextLimits.Short);
-            ConfigureDated(source);
+            ConfigureRecordDated(source);
         });
 
         ConfigureTreeRecord<Citation>(modelBuilder, citation =>
@@ -99,7 +99,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             citation.Property(c => c.Film).HasMaxLength(TextLimits.Short);
             citation.Property(c => c.ImageNumber).HasMaxLength(TextLimits.Short);
             citation.Property(c => c.Url).HasMaxLength(TextLimits.Short);
-            ConfigureDated(citation);
+            ConfigureRecordDated(citation);
             citation.HasOne<Source>().WithMany().HasForeignKey(c => c.SourceId).OnDelete(DeleteBehavior.Restrict);
             citation
                 .HasIndex(c => new { c.SourceId, c.Film, c.ImageNumber, c.EntryNumber })
@@ -118,13 +118,15 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
         ConfigureTreeRecord<CitationLink>(modelBuilder, link =>
         {
-            link.Property(l => l.Quote).HasMaxLength(TextLimits.Long);
-            link.Property(l => l.Note).HasMaxLength(TextLimits.Long);
             link.HasOne<Citation>().WithMany().HasForeignKey(l => l.CitationId).OnDelete(DeleteBehavior.Restrict);
             link.HasOne<Fact>().WithMany().HasForeignKey(l => l.FactId).OnDelete(DeleteBehavior.Restrict);
             link.HasOne<Relationship>().WithMany().HasForeignKey(l => l.RelationshipId).OnDelete(DeleteBehavior.Restrict);
+            link.HasIndex(l => l.CitationId);
             link.HasIndex(l => l.FactId);
             link.HasIndex(l => l.RelationshipId);
+            // A citation cites a fact or a relationship once.
+            link.HasIndex(l => new { l.CitationId, l.FactId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"FactId\" IS NOT NULL");
+            link.HasIndex(l => new { l.CitationId, l.RelationshipId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"RelationshipId\" IS NOT NULL");
             link.ToTable(t => t.HasCheckConstraint("CK_CitationLinks_OneTarget", "(\"FactId\" IS NULL) <> (\"RelationshipId\" IS NULL)"));
         });
 
@@ -144,7 +146,6 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         {
             fact.Property(f => f.Type).HasMaxLength(TextLimits.Short);
             fact.Property(f => f.Value).HasMaxLength(TextLimits.Long);
-            fact.Property(f => f.PlaceAsWritten).HasMaxLength(TextLimits.Short);
             ConfigureDated(fact);
             fact.HasOne<Place>().WithMany().HasForeignKey(f => f.PlaceId).OnDelete(DeleteBehavior.Restrict);
         });
@@ -224,10 +225,17 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
     private static void ConfigureDated<T>(EntityTypeBuilder<T> entity)
         where T : class, IDated
     {
-        entity.Property(e => e.DateAsWritten).HasMaxLength(TextLimits.Short);
         entity.Property(e => e.Date).HasMaxLength(TextLimits.Short);
         entity.Property(e => e.DateQualifier).HasMaxLength(TextLimits.Short);
         entity.Property(e => e.Calendar).HasMaxLength(TextLimits.Short).HasDefaultValue(Vocabulary.Gregorian);
+    }
+
+    // The columns of a date that also keeps the record's own words for it.
+    private static void ConfigureRecordDated<T>(EntityTypeBuilder<T> entity)
+        where T : class, IRecordDated
+    {
+        entity.Property(e => e.DateAsWritten).HasMaxLength(TextLimits.Short);
+        ConfigureDated(entity);
     }
 
     private void ConfigureTreeRecord<T>(ModelBuilder modelBuilder, Action<EntityTypeBuilder<T>>? configure = null)

@@ -117,7 +117,7 @@ internal static class ReadQueries
     public static CitedFactView ViewFact(
         Fact fact, IEnumerable<FactParticipant> participants, Dictionary<Guid, string?> firstNames, Dictionary<Guid, string> sexes, Dictionary<Guid, Place> places) =>
         new(
-            new UntrustedFactText(fact.Value, fact.DateAsWritten, fact.PlaceAsWritten, fact.Notes),
+            new UntrustedFactText(fact.Value, fact.Notes),
             participants
                 .Where(p => p.FactId == fact.Id)
                 .Select(p => new FactParticipantView(p.PersonId, p.Role, sexes.GetValueOrDefault(p.PersonId), new UntrustedParticipantText(p.RoleAsWritten, firstNames.GetValueOrDefault(p.PersonId))))
@@ -184,7 +184,7 @@ internal static class ReadQueries
             .Select(l =>
             {
                 (Citation citation, Source source) = cited[l.CitationId];
-                return new CitationLinkView(l.Id, citation.Id, source.Id, new UntrustedCitationLinkText(l.Quote, l.Note, source.Title), RecordDate(citation, source), ViewLocator(citation), recordEvents.GetValueOrDefault(citation.Id));
+                return new CitationLinkView(l.Id, citation.Id, source.Id, new UntrustedCitationLinkText(source.Title), RecordDate(citation, source), ViewLocator(citation), recordEvents.GetValueOrDefault(citation.Id));
             })
             .ToList();
 

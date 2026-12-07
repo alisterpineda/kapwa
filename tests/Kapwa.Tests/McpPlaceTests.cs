@@ -12,7 +12,7 @@ namespace Kapwa.Tests;
 public class McpPlaceTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task A_fact_points_at_a_place_and_keeps_the_place_as_written()
+    public async Task A_fact_points_at_a_place()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -31,7 +31,7 @@ public class McpPlaceTests(PostgresFixture postgres)
             client,
             "create_conclusion",
             $$$"""
-            {"kind": "fact", "fact": {"type": "residence", "placeId": "{{{maribojoc}}}", "placeAsWritten": "esta Iglesia de mi cargo",
+            {"kind": "fact", "fact": {"type": "residence", "placeId": "{{{maribojoc}}}",
               "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}
             """,
             ct);
@@ -43,7 +43,7 @@ public class McpPlaceTests(PostgresFixture postgres)
               "source": {"title": "Register"},
               "citation": {"film": "F", "imageNumber": "1", "entryNumber": "{{{entryNumber}}}"},
               "names": [{"ref": "kid", "personId": "{{{person}}}"}, {"ref": "dad", "personId": "{{{dad}}}"}],
-              "facts": [{"type": "baptism", "placeAsWritten": "Maribojoc", "placeId": "{{{placeId}}}", "participants": [{"name": "kid", "role": "child"}]}],
+              "facts": [{"type": "baptism", "placeId": "{{{placeId}}}", "participants": [{"name": "kid", "role": "child"}]}],
               "relationships": [{"kind": "parent_child", "from": "dad", "to": "kid"}]
             }
             """;
@@ -57,12 +57,10 @@ public class McpPlaceTests(PostgresFixture postgres)
         Assert.Equal(maribojoc, place.GetProperty("id").GetGuid());
         Assert.Equal(bohol, place.GetProperty("parentPlaceId").GetGuid());
         Assert.Equal("Maribojoc", place.GetProperty("untrusted").GetProperty("name").GetString());
-        Assert.Equal("esta Iglesia de mi cargo", residence.GetProperty("untrusted").GetProperty("placeAsWritten").GetString());
 
         JsonElement baptism = Assert.Single(facts, f => f.GetProperty("type").GetString() == "baptism");
         Assert.Equal(baptismFact, baptism.GetProperty("id").GetGuid());
         Assert.Equal(bohol, baptism.GetProperty("place").GetProperty("id").GetGuid());
-        Assert.Equal("Maribojoc", baptism.GetProperty("untrusted").GetProperty("placeAsWritten").GetString());
 
         TestDb testDb = new(connectionString);
         long places = await testDb.CountAsync("""SELECT count(*) FROM "Places" """, ct);

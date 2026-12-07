@@ -7,7 +7,7 @@ import { formatDate } from '../core/dates';
 import { FamilyEvents } from '../core/family-events';
 import { RecordRef } from '../core/record-ref';
 import { CitationLinkView, FactView, PersonView } from '../core/models';
-import { QuotedLinks } from './quoted-links';
+import { LinkChips } from './link-chips';
 import { factLine, conclusionsCiting, factTitle, familyEventKin, familyEventsOf, familyEventVerb, LifeRow, lifeRows, LinePiece, OwnLifeRow, otherParticipants, ownRole, preferredFact, relatedName } from './person-lines';
 
 /** How many citation links of a conclusion show before "+N more" is pressed. */
@@ -20,7 +20,7 @@ const linksShown = 3;
  */
 @Component({
   selector: 'app-life-list',
-  imports: [NgTemplateOutlet, RouterLink, HlmBadge, HlmButton, RecordRef, QuotedLinks],
+  imports: [NgTemplateOutlet, RouterLink, HlmBadge, HlmButton, RecordRef, LinkChips],
   template: `
     <section class="life">
       <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -112,7 +112,7 @@ const linksShown = 3;
         <button hlmBtn type="button" variant="ghost" size="sm" class="row-action" [attr.aria-label]="editLabel(row)" (click)="edit.emit(row.fact)">Edit</button>
       </div>
       @if (row.fact.citations.length > 0) {
-        <app-quoted-links class="mt-1 text-sm" [links]="shownLinks(row.fact)" [backing]="backing()" />
+        <app-link-chips class="mt-1" [links]="shownLinks(row.fact)" [backing]="backing()" />
         @if (hiddenCount(row.fact); as hidden) {
           <button type="button" class="more mt-1 text-sm text-muted-foreground hover:underline" (click)="expand(row.fact.id)">+{{ hidden }} more</button>
         }

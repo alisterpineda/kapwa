@@ -31,7 +31,7 @@ public class McpDateTests(PostgresFixture postgres)
               "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
               "names": [{"ref": "kid", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}],
               "facts": [
-                {"type": "baptism", "dateAsWritten": "catorce de Octubre", "date": "abt 1917-10", "participants": [
+                {"type": "baptism", "date": "abt 1917-10", "participants": [
                   {"name": "kid", "role": "child"}
                 ]}
               ]
@@ -43,7 +43,6 @@ public class McpDateTests(PostgresFixture postgres)
         JsonElement view = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{person}}}"}""", ct);
         JsonElement baptism = Assert.Single(view.GetProperty("facts").EnumerateArray());
         AssertDate(baptism.GetProperty("date"), "abt 1917-10", "1917-10-01", null, "about");
-        Assert.Equal("catorce de Octubre", baptism.GetProperty("untrusted").GetProperty("dateAsWritten").GetString());
 
         await McpTestClient.CallOkAsync(
             client,

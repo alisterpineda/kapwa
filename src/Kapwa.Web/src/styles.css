@@ -106,12 +106,6 @@
   white-space: pre-line;
 }
 
-/* The record's own words, set apart from the page's text. */
-.quote {
-  font-family: ui-serif, Georgia, 'Times New Roman', serif;
-  font-style: italic;
-}
-
 /* A conclusion's Edit button shows on hover or focus where the device can hover, and always elsewhere. */
 @media (hover: hover) {
   .row-action {

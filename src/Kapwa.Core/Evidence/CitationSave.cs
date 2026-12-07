@@ -22,13 +22,10 @@ public sealed record CitationSaveFact(
     IReadOnlyList<CitationSaveParticipant>? Participants,
     Guid? FactId,
     string? Value,
-    string? DateAsWritten,
     string? Date,
-    string? PlaceAsWritten,
-    Guid? PlaceId,
-    string? Quote);
+    Guid? PlaceId);
 
-public sealed record CitationSaveRelationship(Guid? CitationLinkId, string? Kind, string? From, string? To, string? RelationshipType, string? Quote);
+public sealed record CitationSaveRelationship(string? Kind, string? From, string? To, string? RelationshipType);
 
 public sealed record CitationSaveRemovals(IReadOnlyList<Guid>? NameIds, IReadOnlyList<Guid>? CitationLinkIds, IReadOnlyList<Guid>? CitationLinkIdsWithConclusion);
 

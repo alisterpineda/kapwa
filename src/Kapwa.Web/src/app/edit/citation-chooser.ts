@@ -2,7 +2,6 @@ import { Component, ElementRef, OnDestroy, computed, inject, signal } from '@ang
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
-import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { ApiService } from '../core/api.service';
 import { citationLocator } from '../core/locator';
 import { CitationListItem } from '../core/models';
@@ -13,12 +12,11 @@ let nextId = 0;
 
 /**
  * Chooses the citation a new tie is cited by: a search box that finds citations by source title or by a name they
- * write, then the one chosen with a box for its quote. It sends no write; the dialog around it asks for `value()`
- * when the user saves.
+ * write, then the one chosen. It sends no write; the dialog around it asks for `value()` when the user saves.
  */
 @Component({
   selector: 'app-citation-chooser',
-  imports: [HlmButton, HlmInput, HlmLabel, HlmTextarea],
+  imports: [HlmButton, HlmInput, HlmLabel],
   host: { class: 'relative block', '(focusout)': 'onFocusOut($event)' },
   template: `
     <div class="grid gap-3">
@@ -37,10 +35,6 @@ let nextId = 0;
             </div>
             <button hlmBtn type="button" variant="outline" size="sm" (click)="remove()">Remove</button>
           </div>
-        </div>
-        <div class="grid gap-2">
-          <label hlmLabel [for]="quoteId">Quote</label>
-          <textarea hlmTextarea [id]="quoteId" rows="2" [value]="quote()" (input)="quote.set($any($event.target).value)"></textarea>
         </div>
       } @else {
         <div class="grid gap-2">
@@ -105,7 +99,6 @@ export class CitationChooser implements OnDestroy {
   private readonly number = nextId++;
   protected readonly inputId = `citation-chooser-${this.number}`;
   protected readonly listId = `${this.inputId}-list`;
-  protected readonly quoteId = `${this.inputId}-quote`;
 
   private readonly api = inject(ApiService);
   private readonly search = new TypedSearch<CitationListItem>((q) => this.api.citations(q, 8));
@@ -116,20 +109,15 @@ export class CitationChooser implements OnDestroy {
   protected readonly failed = this.search.failed;
   protected readonly active = this.list.active;
   protected readonly chosen = signal<CitationListItem | null>(null);
-  protected readonly quote = signal('');
 
   protected readonly locator = citationLocator;
   protected readonly open = computed(() => this.list.shown() && this.hits() !== null);
   protected readonly activeId = computed(() => (this.open() && this.active() >= 0 ? this.optionId(this.active()) : null));
 
-  /** The citation chosen and its quote, a blank quote being null, or null while none is chosen. */
-  value(): { citationId: string; quote: string | null } | null {
+  /** The citation chosen, or null while none is chosen. */
+  value(): { citationId: string } | null {
     const citation = this.chosen();
-    if (!citation) {
-      return null;
-    }
-    const quote = this.quote().trim();
-    return { citationId: citation.citationId, quote: quote === '' ? null : quote };
+    return citation ? { citationId: citation.citationId } : null;
   }
 
   ngOnDestroy(): void {
@@ -168,7 +156,6 @@ export class CitationChooser implements OnDestroy {
 
   protected remove(): void {
     this.chosen.set(null);
-    this.quote.set('');
     this.text.set('');
     this.search.clear();
   }

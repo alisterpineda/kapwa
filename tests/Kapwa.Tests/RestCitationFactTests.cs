@@ -60,7 +60,7 @@ public class RestCitationFactTests(PostgresFixture postgres)
 
         // The father already holds an unsourced birth and an unsourced parent relationship to the child.
         JsonElement birth = await McpTestClient.CallOkAsync(client, "create_conclusion", $$$"""
-            {"kind": "fact", "fact": {"type": "birth", "dateAsWritten": "abt 1891", "participants": [{"personId": "{{{father}}}", "role": "child"}]}}
+            {"kind": "fact", "fact": {"type": "birth", "date": "abt 1891", "participants": [{"personId": "{{{father}}}", "role": "child"}]}}
             """, ct);
         Guid birthId = birth.GetProperty("id").GetGuid();
         JsonElement fatherLink = await McpTestClient.CallOkAsync(client, "create_conclusion", $$$"""
@@ -68,17 +68,15 @@ public class RestCitationFactTests(PostgresFixture postgres)
             """, ct);
         Guid fatherLinkId = fatherLink.GetProperty("id").GetGuid();
 
-        // A new fact is written and cited with the record's words.
+        // A new fact is written and cited.
         HttpResponseMessage baptism = await SendAsync(HttpMethod.Post, $"/api/citations/{citationId}/facts", new
         {
             fact = new
             {
                 type = "baptism",
                 participants = new[] { new { personId = child, role = "child" } },
-                dateAsWritten = "14 Oct 1917",
                 date = "14 Oct 1917",
             },
-            quote = "bautizó solemnemente",
         });
         Assert.Equal(HttpStatusCode.OK, baptism.StatusCode);
         JsonElement baptismBody = await BodyAsync(baptism);
@@ -89,21 +87,23 @@ public class RestCitationFactTests(PostgresFixture postgres)
         Assert.False(onChild.GetProperty("unsourced").GetBoolean());
         JsonElement cited = Assert.Single(onChild.GetProperty("citations").EnumerateArray());
         Assert.Equal(citationId, cited.GetProperty("citationId").GetGuid());
-        Assert.Equal("bautizó solemnemente", cited.GetProperty("untrusted").GetProperty("quote").GetString());
         Assert.Equal(baptismBody.GetProperty("citationLinkId").GetGuid(), cited.GetProperty("citationLinkId").GetGuid());
         JsonElement onCitation = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
         Assert.Contains(baptismId, onCitation.GetProperty("cites").EnumerateArray().Select(c => c.GetProperty("targetId").GetGuid()));
 
         // An existing fact is cited and left as it was.
-        HttpResponseMessage citeBirth = await SendAsync(HttpMethod.Post, $"/api/citations/{citationId}/facts", new { factId = birthId, quote = "veintitres años de edad" });
+        HttpResponseMessage citeBirth = await SendAsync(HttpMethod.Post, $"/api/citations/{citationId}/facts", new { factId = birthId });
         Assert.Equal(HttpStatusCode.OK, citeBirth.StatusCode);
         JsonElement citeBirthBody = await BodyAsync(citeBirth);
         Assert.False(citeBirthBody.GetProperty("created").GetBoolean());
         Assert.Equal(birthId, citeBirthBody.GetProperty("factId").GetGuid());
         JsonElement fatherBirth = Assert.Single(FactsOfType(await PersonAsync(father), "birth"));
-        Assert.Equal("abt 1891", fatherBirth.GetProperty("untrusted").GetProperty("dateAsWritten").GetString());
+        Assert.Equal("abt 1891", fatherBirth.GetProperty("date").GetProperty("normalized").GetString());
         Assert.False(fatherBirth.GetProperty("unsourced").GetBoolean());
-        Assert.Equal("veintitres años de edad", Assert.Single(fatherBirth.GetProperty("citations").EnumerateArray()).GetProperty("untrusted").GetProperty("quote").GetString());
+        Assert.Equal(citationId, Assert.Single(fatherBirth.GetProperty("citations").EnumerateArray()).GetProperty("citationId").GetGuid());
+
+        // A citation cites a fact once.
+        await AssertRefusedAsync(await SendAsync(HttpMethod.Post, $"/api/citations/{citationId}/facts", new { factId = birthId }), "already_cited");
 
         // A relationship the tree already holds gains the citation and is not written twice.
         HttpResponseMessage existing = await SendAsync(HttpMethod.Post, $"/api/citations/{citationId}/relationships", new
@@ -111,7 +111,6 @@ public class RestCitationFactTests(PostgresFixture postgres)
             kind = "parent_child",
             fromPersonId = father,
             toPersonId = child,
-            quote = "hijo de Antonio",
         });
         Assert.Equal(HttpStatusCode.OK, existing.StatusCode);
         JsonElement existingBody = await BodyAsync(existing);
@@ -128,7 +127,6 @@ public class RestCitationFactTests(PostgresFixture postgres)
             kind = "parent_child",
             fromPersonId = mother,
             toPersonId = child,
-            note = "named second",
         });
         Assert.Equal(HttpStatusCode.OK, motherLink.StatusCode);
         Assert.True((await BodyAsync(motherLink)).GetProperty("created").GetBoolean());
@@ -144,7 +142,7 @@ public class RestCitationFactTests(PostgresFixture postgres)
             fact = new { type = "residence", participants = new[] { new { personId = father, role = "subject" } } },
             factId = birthId,
         }), "invalid_value");
-        await AssertRefusedAsync(await SendAsync(HttpMethod.Post, $"/api/citations/{citationId}/facts", new { quote = "nothing to cite" }), "invalid_value");
+        await AssertRefusedAsync(await SendAsync(HttpMethod.Post, $"/api/citations/{citationId}/facts", new { }), "invalid_value");
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Post, $"/api/citations/{Guid.NewGuid()}/facts", new { factId = birthId })).StatusCode);
 
         // Two facts of one type for one person take the next order each time.

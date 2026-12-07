@@ -29,7 +29,6 @@ import {
   NameRow,
   RemovalChange,
   SourceChoice,
-  StoredRelationship,
   deletionCounts,
   emptyForm,
   formFromCitation,
@@ -335,10 +334,6 @@ export class CitationPage {
 
   protected changeRemoval(change: RemovalChange): void {
     this.form.update((form) => withRemoval(form, change));
-  }
-
-  protected setStored(storedRelationships: StoredRelationship[]): void {
-    this.form.update((form) => ({ ...form, storedRelationships }));
   }
 
   /** Takes the relationships' new types, statuses and counts, and only those. */

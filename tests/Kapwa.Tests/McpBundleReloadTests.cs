@@ -303,17 +303,11 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         ["NewCitationName.PersonId"] = (b, existing) => b["names"]![2]!["personId"] = existing.Person.ToString(),
         ["NewCitationName.Person"] = (b, _) => b["names"]![3]!["person"] = new JsonObject { ["nameAsWritten"] = "Maria" },
         ["NewCitationFact.Value"] = (b, _) => b["facts"]![0]!["value"] = "2",
-        ["NewCitationFact.DateAsWritten"] = (b, _) => b["facts"]![0]!["dateAsWritten"] = "en 1918",
         ["NewCitationFact.Date"] = (b, _) => b["facts"]![0]!["date"] = "1918",
-        ["NewCitationFact.PlaceAsWritten"] = (b, _) => b["facts"]![0]!["placeAsWritten"] = "otra iglesia",
         ["NewCitationFact.PlaceId"] = (b, existing) => b["facts"]![0]!["placeId"] = existing.OtherPlace.ToString(),
-        ["NewCitationFact.Quote"] = (b, _) => b["facts"]![0]!["quote"] = "bautizo",
-        ["NewCitationFact.Note"] = (b, _) => b["facts"]![0]!["note"] = "otra nota",
         ["NewCitationFact.FactNotes"] = (b, _) => b["facts"]![0]!["factNotes"] = "otras razones",
         ["NewCitationRelationship.RelationshipType"] = (b, _) => b["relationships"]![0]!["relationshipType"] = "adopted",
         ["NewCitationRelationship.Status"] = (b, _) => b["relationships"]![0]!["status"] = "challenged",
-        ["NewCitationRelationship.Quote"] = (b, _) => b["relationships"]![0]!["quote"] = "hijo de",
-        ["NewCitationRelationship.Note"] = (b, _) => b["relationships"]![0]!["note"] = "otra nota",
         ["NewCitationRelationship.RelationshipNotes"] = (b, _) => b["relationships"]![0]!["relationshipNotes"] = "otras razones",
     };
 
@@ -330,9 +324,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         ["NewCitationFact.Type"] = "a different type is not the stored fact, so the load is refused and writes nothing",
         ["NewCitationFact.Participants"] = "compared through the properties of each participant",
         ["NewCitationFact.Order"] = "set when the fact is created; a re-load ignores a change to it",
-        ["NewCitationFact.Ref"] = "names a fact within the bundle and is not stored",
         ["NewCitationFact.FactId"] = "a factId other than the stored one is not the stored fact, so the load is refused and writes nothing",
-        ["NewCitationFact.SameAs"] = "points at an earlier item of the bundle; one that is not the stored fact is refused and writes nothing",
         ["NewCitationFactParticipant.Name"] = "other people are not the stored fact, so the load is refused and writes nothing",
         ["NewCitationFactParticipant.Role"] = "set when the participant is created; a re-load ignores a change to it",
         ["NewCitationFactParticipant.RoleAsWritten"] = "set when the participant is created; a re-load ignores a change to it",
@@ -381,11 +373,11 @@ public class McpBundleReloadTests(PostgresFixture postgres)
                 {"ref": "b", "nameAsWritten": "Luis", "person": {"nameAsWritten": "Luis"}},
                 {"ref": "c", "nameAsWritten": "Pedro"},
                 {"ref": "d", "nameAsWritten": "Maria"}],
-              "facts": [{"type": "death", "value": "1", "dateAsWritten": "en 1917", "date": "1917", "placeAsWritten": "esta iglesia",
+              "facts": [{"type": "death", "value": "1", "date": "1917",
                 "placeId": "{{{place}}}", "participants": [{"name": "a", "role": "subject", "roleAsWritten": "hija"}],
-                "quote": "bautizó", "note": "una nota", "factNotes": "razones"}],
+                "factNotes": "razones"}],
               "relationships": [{"kind": "parent_child", "from": "b", "to": "a", "relationshipType": "birth", "status": "proven",
-                "quote": "hija de", "note": "otra", "relationshipNotes": "razones"}]
+                "relationshipNotes": "razones"}]
             }
             """;
         await McpTestClient.CallOkAsync(client, "add_source_bundle", original, ct);
@@ -426,7 +418,6 @@ public class McpBundleReloadTests(PostgresFixture postgres)
             root["facts"] = new JsonArray(new JsonObject
             {
                 ["type"] = "residence",
-                ["placeAsWritten"] = "Jandig",
                 ["participants"] = new JsonArray(new JsonObject { ["name"] = "a", ["role"] = "subject" }),
             });
             return root.ToJsonString();
@@ -469,10 +460,10 @@ public class McpBundleReloadTests(PostgresFixture postgres)
                 {"ref": "pedro", "nameAsWritten": "Pedro"}
               ],
               "facts": [
-                {"type": "baptism", "date": "1917", "participants": [{"name": "ana", "role": "child"}], "quote": "bautizo"},
-                {"factId": "{{{{birth}}}}", "date": "1890", "placeAsWritten": "Loon", "quote": "nacio"}
+                {"type": "baptism", "date": "1917", "participants": [{"name": "ana", "role": "child"}]},
+                {"factId": "{{{{birth}}}}", "date": "1890"}
               ],
-              "relationships": [{"kind": "parent_child", "from": "luis", "to": "ana", "quote": "hijo de"}]
+              "relationships": [{"kind": "parent_child", "from": "luis", "to": "ana"}]
             }
             """)!.AsObject();
         edit?.Invoke(root);
@@ -614,7 +605,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
             {
                 root["names"]![1]!["description"] = "padrino de pila";
                 root["facts"]![0]!["date"] = "1918";
-                root["relationships"]![0]!["quote"] = "hijo legitimo de";
+                root["relationships"]![0]!["status"] = "challenged";
             }),
             ct);
 
@@ -623,15 +614,14 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         Assert.Equal(
             3,
             await testDb.CountAsync(
-                """SELECT count(*) FROM "AuditEntries" WHERE "BatchId" = @id AND "OperationType" = 'Update' AND "VersionAfter" = 2 AND "RecordType" IN ('citation_name', 'fact', 'citation_link')""",
+                """SELECT count(*) FROM "AuditEntries" WHERE "BatchId" = @id AND "OperationType" = 'Update' AND "VersionAfter" = 2 AND "RecordType" IN ('citation_name', 'fact', 'relationship')""",
                 ct,
                 ("id", batchId)));
         Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "CitationNames" WHERE "Version" = 2 AND "Description" = 'padrino de pila'""", ct));
         Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "CitationNames" WHERE "Version" = 1""", ct));
         Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Facts" WHERE "Type" = 'baptism' AND "Version" = 2 AND "Date" = '1918'""", ct));
-        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "CitationLinks" WHERE "Version" = 2 AND "Quote" = 'hijo legitimo de'""", ct));
-        Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "CitationLinks" WHERE "Version" = 1""", ct));
-        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Relationships" WHERE "Version" = 1""", ct));
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Relationships" WHERE "Version" = 2 AND "Status" = 'challenged'""", ct));
+        Assert.Equal(3, await testDb.CountAsync("""SELECT count(*) FROM "CitationLinks" WHERE "Version" = 1""", ct));
     }
 
     [Fact]
@@ -654,13 +644,12 @@ public class McpBundleReloadTests(PostgresFixture postgres)
             CitationJson(birth, root =>
             {
                 root["facts"]![1]!["date"] = "1889";
-                root["facts"]![1]!["placeAsWritten"] = "Elsewhere";
             }),
             ct);
 
         Assert.Null(BatchIdOf(result));
         Assert.Equal(counts, await testDb.CountRecordRowsAsync(ct, withAudit: true));
-        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Facts" WHERE "Type" = 'birth' AND "Date" = 'abt 1891' AND "PlaceAsWritten" = 'Loon' """, ct));
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Facts" WHERE "Type" = 'birth' AND "Date" = 'abt 1891' """, ct));
         Assert.Equal(version, await testDb.CountAsync("""SELECT "Version"::bigint FROM "Facts" WHERE "Type" = 'birth' """, ct));
     }
 

@@ -248,7 +248,11 @@ public partial class BatchExecutor
     // A dated row's audit values: its own, then the columns of its date.
     private static Dictionary<string, object?> WithDate(Dictionary<string, object?> values, IDated row)
     {
-        values["dateAsWritten"] = row.DateAsWritten;
+        if (row is IRecordDated recordDated)
+        {
+            values["dateAsWritten"] = recordDated.DateAsWritten;
+        }
+
         values["date"] = row.Date;
         values["sortDate"] = row.SortDate;
         values["sortDateEnd"] = row.SortDateEnd;

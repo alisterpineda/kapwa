@@ -91,7 +91,6 @@ import {
                                 [locator]="c.locator"
                                 [sourceTitle]="c.untrusted.sourceTitle"
                                 [recordEvent]="c.recordEvent"
-                                [quote]="c.untrusted.quote"
                               />
                             }
                           </span>

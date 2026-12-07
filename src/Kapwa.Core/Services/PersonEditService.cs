@@ -213,8 +213,7 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
         if (relative.Citation is { } citation)
         {
             int position = await EvidenceService.NextLinkPositionAsync(db, citation.CitationId, fact: false, ct);
-            string? quote = string.IsNullOrWhiteSpace(citation.Quote) ? null : citation.Quote.Trim();
-            operations.Add(new CreateCitationLinkOperation(LinkRef, new RecordRef(citation.CitationId, null), position, null, new RecordRef(null, RelationshipRef), quote, null, CreatedTarget: true));
+            operations.Add(new CreateCitationLinkOperation(LinkRef, new RecordRef(citation.CitationId, null), position, null, new RecordRef(null, RelationshipRef), CreatedTarget: true));
         }
 
         BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);

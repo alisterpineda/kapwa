@@ -7,8 +7,8 @@ import { factLine, longLocator, namingOnly, otherParticipants, ownRole, citation
 
 /**
  * The person's conclusions regrouped by the citations behind them: one card per citation they cite, by record date, with
- * how it writes the person's name and each conclusion it supports with its quoted words; then the citations that only
- * name the person, as a count that opens to the list.
+ * how it writes the person's name and each conclusion it supports; then the citations that only name the person, as a
+ * count that opens to the list.
  */
 @Component({
   selector: 'app-citations-view',
@@ -61,18 +61,6 @@ import { factLine, longLocator, namingOnly, otherParticipants, ownRole, citation
                       }
                     }
                   </div>
-                  @for (link of support.links; track link.citationLinkId) {
-                    @if (link.untrusted.quote || link.untrusted.note) {
-                      <p class="text-sm">
-                        @if (link.untrusted.quote) {
-                          <a class="hover:underline" [routerLink]="['/citations', link.citationId]" [fragment]="'link-' + link.citationLinkId"><q class="quote">{{ link.untrusted.quote }}</q></a>{{ ' ' }}
-                        }
-                        @if (link.untrusted.note) {
-                          <span class="text-muted-foreground">{{ link.untrusted.note }}</span>
-                        }
-                      </p>
-                    }
-                  }
                 </li>
               }
             </ul>

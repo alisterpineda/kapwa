@@ -246,27 +246,11 @@ function holds(line: FactLine, box: FactBox): boolean {
               </div>
             }
 
-            @if (uses(line, 'dateAsWritten') || uses(line, 'date')) {
+            @if (uses(line, 'date') || uses(line, 'place')) {
               <div class="grid gap-3 sm:grid-cols-2">
-                @if (uses(line, 'dateAsWritten')) {
-                  <div class="grid gap-2">
-                    <label hlmLabel [for]="id(line, 'date-written')"
-                      >Date, in the page's words</label
-                    >
-                    <input
-                      hlmInput
-                      type="text"
-                      [id]="id(line, 'date-written')"
-                      [value]="line.dateAsWritten"
-                      (input)="typeInto(line, 'dateAsWritten', $event)"
-                    />
-                  </div>
-                }
                 @if (uses(line, 'date')) {
                   <div class="grid gap-2">
-                    <label hlmLabel [for]="id(line, 'date')">{{
-                      uses(line, 'dateAsWritten') ? 'Date, as you read it' : 'Date'
-                    }}</label>
+                    <label hlmLabel [for]="id(line, 'date')">Date</label>
                     <input
                       hlmInput
                       type="text"
@@ -275,25 +259,6 @@ function holds(line: FactLine, box: FactBox): boolean {
                       (input)="typeInto(line, 'date', $event)"
                     />
                     <app-date-preview [date]="line.date" />
-                  </div>
-                }
-              </div>
-            }
-
-            @if (uses(line, 'placeAsWritten') || uses(line, 'place')) {
-              <div class="grid gap-3 sm:grid-cols-2">
-                @if (uses(line, 'placeAsWritten')) {
-                  <div class="grid gap-2">
-                    <label hlmLabel [for]="id(line, 'place-written')"
-                      >Place, in the page's words</label
-                    >
-                    <input
-                      hlmInput
-                      type="text"
-                      [id]="id(line, 'place-written')"
-                      [value]="line.placeAsWritten"
-                      (input)="typeInto(line, 'placeAsWritten', $event)"
-                    />
                   </div>
                 }
                 @if (uses(line, 'place')) {
@@ -324,19 +289,6 @@ function holds(line: FactLine, box: FactBox): boolean {
                 }
               </div>
             }
-          }
-
-          @if (!stored(line) || (isOpen(line) && line.removal === null)) {
-            <div class="grid gap-2">
-              <label hlmLabel [for]="id(line, 'quote')">Quote</label>
-              <input
-                hlmInput
-                type="text"
-                [id]="id(line, 'quote')"
-                [value]="line.quote"
-                (input)="typeInto(line, 'quote', $event)"
-              />
-            </div>
           }
         </div>
         }
@@ -403,11 +355,23 @@ export class FactLines {
     return factPeople(line.type) === 'pair';
   }
 
-  /** The facts of the line's type the person already has, or null when there is no one person to ask about. */
+  /**
+   * The person's facts of the line's type that the citation does not cite yet, since a citation cites a fact once, or null
+   * when there is no one person to ask about.
+   */
   protected offered(line: FactLine): FactView[] | null {
     const personId = this.personOf(line);
     const person = personId === null ? null : this.persons.read(personId)();
-    return person === null ? null : person.facts.filter((fact) => fact.type === line.type);
+    if (person === null) {
+      return null;
+    }
+    const cited = new Set(
+      this.facts()
+        .filter((other) => other.key !== line.key && other.removal === null)
+        .map((other) => (isStored(other) ? other.targetId : other.existingFactId))
+        .filter((id): id is string => id !== null),
+    );
+    return person.facts.filter((fact) => fact.type === line.type && !cited.has(fact.id));
   }
 
   protected people(): NameRow[] {
@@ -456,12 +420,11 @@ export class FactLines {
     });
   }
 
-  /** What a stored line says, in a line: its people, value, date in words, place and quote. */
+  /** What a stored line says, in a line: its people, value, date in words and place. */
   protected summary(line: FactLine): string {
-    const date = line.date.trim() !== '' ? (readableDate(line.date.trim()) ?? line.date) : line.dateAsWritten;
-    const parts = [citedNames(line).join(', '), line.value, date, line.placeName || line.placeAsWritten];
-    const text = parts.filter((part) => part.trim() !== '').join(' · ');
-    return line.quote.trim() !== '' ? `${text} "${line.quote}"` : text;
+    const date = line.date.trim() !== '' ? (readableDate(line.date.trim()) ?? line.date) : '';
+    const parts = [citedNames(line).join(', '), line.value, date, line.placeName];
+    return parts.filter((part) => part.trim() !== '').join(' · ');
   }
 
   protected add(type: string): void {
@@ -478,11 +441,7 @@ export class FactLines {
     this.changed.emit(this.facts().map((l) => (l.key === line.key ? { ...l, ...patch } : l)));
   }
 
-  protected typeInto(
-    line: FactLine,
-    box: 'value' | 'dateAsWritten' | 'date' | 'placeAsWritten' | 'quote',
-    event: Event,
-  ): void {
+  protected typeInto(line: FactLine, box: 'value' | 'date', event: Event): void {
     this.set(line, { [box]: (event.target as HTMLInputElement).value });
   }
 

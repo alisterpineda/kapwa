@@ -9,16 +9,16 @@ import { formatDate } from '../core/dates';
 import { kinWord, label } from '../core/labels';
 import { CitationLinkView, NewRelative, PersonView, RelationshipView } from '../core/models';
 import { RecordRef } from '../core/record-ref';
-import { QuotedLinks } from './quoted-links';
+import { LinkChips } from './link-chips';
 import { childGroups, conclusionsCiting, ChildGroup, distinctCitations, hasParent, lifeYears, relatedName, siblingRows, spouses } from './person-lines';
 
 /**
  * The person's family: parents, siblings, spouses and children, each with their life years. A tie row has its Edit
- * button and opens to the quotes of its citations and its notes; a spouse row opens to the marriage's.
+ * button and opens to the chips of its citations and its notes; a spouse row opens to the marriage's.
  */
 @Component({
   selector: 'app-family-rail',
-  imports: [NgTemplateOutlet, RouterLink, HlmBadge, HlmButton, HlmCardImports, HlmDropdownMenuImports, RecordRef, QuotedLinks],
+  imports: [NgTemplateOutlet, RouterLink, HlmBadge, HlmButton, HlmCardImports, HlmDropdownMenuImports, RecordRef, LinkChips],
   host: { class: 'block' },
   template: `
     <section hlmCard class="family mb-4">
@@ -153,7 +153,7 @@ import { childGroups, conclusionsCiting, ChildGroup, distinctCitations, hasParen
     <ng-template #panel let-links="links" let-notes="notes">
       <div class="evidence mt-1 text-sm">
         @if (links.length > 0) {
-          <app-quoted-links [links]="links" [backing]="backing()" />
+          <app-link-chips [links]="links" [backing]="backing()" />
         }
         @if (notes) {
           <p class="notes whitespace-pre-line text-muted-foreground">{{ notes }}</p>

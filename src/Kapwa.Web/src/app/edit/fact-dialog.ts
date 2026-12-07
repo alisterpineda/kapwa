@@ -27,15 +27,12 @@ export interface FactContext {
   /** What the fact is called in the dialog's title, as the page that opens it words it, such as "Baptism of a child". */
   title: string;
   value: string | null;
-  dateAsWritten: string | null;
   /** The date as the server words it, which is what the date box takes. */
   date: string | null;
-  placeAsWritten: string | null;
   place: { id: string; name: string } | null;
   notes: string | null;
   /**
-   * The fact's citation links. When given, the dialog lists them to be edited or removed, and offers to remove the
-   * fact.
+   * The fact's citation links. When given, the dialog lists them to be removed, and offers to remove the fact.
    */
   citations?: CitationLinkView[];
 }
@@ -47,9 +44,7 @@ export function factContext(fact: FactView, title: string): FactContext {
     type: fact.type,
     title,
     value: fact.untrusted.value,
-    dateAsWritten: fact.untrusted.dateAsWritten,
     date: fact.date?.normalized ?? null,
-    placeAsWritten: fact.untrusted.placeAsWritten,
     place: fact.place ? { id: fact.place.id, name: fact.place.untrusted.name } : null,
     notes: fact.untrusted.notes,
     citations: fact.citations,
@@ -109,9 +104,7 @@ export class FactDialog {
     const value = fact.value ?? '';
     this.form.setValue({
       value: fact.type === 'marital_status' && !maritalStatuses.includes(value) ? maritalStatuses[0] : value,
-      dateAsWritten: fact.dateAsWritten ?? '',
       date: fact.date ?? '',
-      placeAsWritten: fact.placeAsWritten ?? '',
       notes: fact.notes ?? '',
     });
     // The picker exists once the view is built.
@@ -122,9 +115,7 @@ export class FactDialog {
     const fact = this.context;
     const held: Record<FactBox, boolean> = {
       value: (fact.value ?? '').trim() !== '',
-      dateAsWritten: (fact.dateAsWritten ?? '').trim() !== '',
       date: (fact.date ?? '').trim() !== '',
-      placeAsWritten: (fact.placeAsWritten ?? '').trim() !== '',
       place: fact.place !== null,
     };
     return [...new Set([...factBoxes(fact.type), ...(Object.keys(held) as FactBox[]).filter((box) => held[box])])];
@@ -136,9 +127,7 @@ export class FactDialog {
     this.write.run(
       this.edits.updateFact(this.context.factId, {
         value: textOrNull(form.value),
-        dateAsWritten: textOrNull(form.dateAsWritten),
         date: textOrNull(form.date),
-        placeAsWritten: textOrNull(form.placeAsWritten),
         placeId: this.fields().placeId(),
         notes: textOrNull(form.notes),
       }),

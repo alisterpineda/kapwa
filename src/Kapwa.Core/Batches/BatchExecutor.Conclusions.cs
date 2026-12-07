@@ -48,17 +48,12 @@ public partial class BatchExecutor
                 CheckMember(fact.Type, Vocabulary.FactTypes, "unknown_type", "The fact type");
                 CheckText(fact.Value, TextLimits.Long);
                 CheckFactValue(fact.Type, fact.Value);
-
-                CheckText(fact.DateAsWritten, TextLimits.Short);
-                CheckText(fact.PlaceAsWritten, TextLimits.Short);
                 CheckDate(fact.Date);
                 CheckNotNegative(fact.Order, "The order");
                 CheckText(fact.Notes, TextLimits.Notes);
                 break;
             case UpdateFactOperation fact:
                 CheckText(fact.Value, TextLimits.Long);
-                CheckText(fact.DateAsWritten, TextLimits.Short);
-                CheckText(fact.PlaceAsWritten, TextLimits.Short);
                 CheckDate(fact.Date);
                 CheckText(fact.Notes, TextLimits.Notes);
                 break;
@@ -119,7 +114,6 @@ public partial class BatchExecutor
             {
                 ["type"] = fact.Type,
                 ["value"] = fact.Value,
-                ["placeAsWritten"] = fact.PlaceAsWritten,
                 ["placeId"] = fact.PlaceId,
                 ["order"] = fact.Order,
                 ["notes"] = fact.Notes,
@@ -238,8 +232,6 @@ public partial class BatchExecutor
                         CreatedAt = now,
                         Type = create.Type,
                         Value = create.Value,
-                        DateAsWritten = create.DateAsWritten,
-                        PlaceAsWritten = create.PlaceAsWritten,
                         PlaceId = placeId,
                         Order = create.Order,
                         Notes = create.Notes,
@@ -257,8 +249,6 @@ public partial class BatchExecutor
                     Guid? placeId = update.Place is { } placeReference ? await ResolveAsync<Place>(placeReference, state, ct) : null;
                     object before = FactValues(fact);
                     fact.Value = update.Value;
-                    fact.DateAsWritten = update.DateAsWritten;
-                    fact.PlaceAsWritten = update.PlaceAsWritten;
                     fact.PlaceId = placeId;
                     fact.Notes = update.Notes;
                     SetDate(fact, update.Date);

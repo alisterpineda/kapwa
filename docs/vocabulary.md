@@ -10,13 +10,15 @@ The lists are defined in code in `Vocabulary` (`src/Kapwa.Core/Vocabulary.cs`), 
 | --- | --- | --- |
 | `baptism` | A baptism a person took part in. | `event` |
 | `birth` | A birth. | `event` |
-| `legitimacy` | The legitimacy of a person's birth. | `state` |
+| `legitimacy` | The legitimacy of a person's birth; the value is free text. | `state` |
 | `marriage` | A marriage two people took part in. | `event` |
 | `residence` | Where a person lived. | `state` |
 | `marital_status` | A person's marital status; the value is one of the marital statuses. | `state` |
 | `occupation` | A person's occupation; the value is free text. | `state` |
 | `death` | A death; the value is the cause, when known. | `event` |
 | `burial` | A burial. | `event` |
+
+Only `legitimacy`, `marital_status`, `occupation` and `death` take a value; the server refuses a value on any other type.
 
 ## Fact kinds
 

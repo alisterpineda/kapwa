@@ -14,20 +14,20 @@ internal static class ParticipantRules
         }
     }
 
-    // A marriage has two participants, both spouses and not the same one twice; every other type has exactly one.
-    // whoOf gives the person a participant stands for.
+    // A type about a pair, such as a marriage, has two participants, both in the type's role and not the same one twice;
+    // every other type, an unknown one included, has exactly one. whoOf gives the person a participant stands for.
     public static void RequireParticipants<T, TWho>(
         IReadOnlyList<T> participants, Func<T, string> roleOf, Func<T, TWho> whoOf, string type, string subject)
     {
-        if (type == Vocabulary.Marriage)
+        if (Vocabulary.FactTypeDefinitionOf(type) is { People: Vocabulary.Pair, Role: var role })
         {
             if (participants.Count != 2
-                || participants.Any(p => roleOf(p) != Vocabulary.Spouse)
+                || participants.Any(p => roleOf(p) != role)
                 || EqualityComparer<TWho>.Default.Equals(whoOf(participants[0]), whoOf(participants[1])))
             {
                 throw new BatchRejectedException(
                     "invalid_participants",
-                    $"{subject} is a marriage, so it needs exactly two participants, both with the role spouse and not the same one twice.");
+                    $"{subject} is a {type}, so it needs exactly two participants, both with the role {role} and not the same one twice.");
             }
 
             return;

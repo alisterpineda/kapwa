@@ -1699,6 +1699,40 @@ describe('PersonPage', () => {
       expect(http.expectOne('/api/facts/f1').request.body.value).toBe('widowed');
     });
 
+    describe("a fact's boxes", () => {
+      const inDialog = (id: string) => document.body.querySelector<HTMLInputElement>(`app-fact-dialog #${id}`);
+
+      it("shows only the boxes a fact's type uses", async () => {
+        const el = await open(
+          person({ facts: [fact('f1', 'birth', 'event', { dateAsWritten: '1914', date: dated('1914', '1914-01-01') })] }),
+        );
+        rowAction(el.querySelector('#fact-f1')!).click();
+        await settle(el);
+        expect(inDialog('fact-date-as-written')).not.toBeNull();
+        expect(inDialog('fact-date')).not.toBeNull();
+        expect(inDialog('fact-value')).toBeNull();
+      });
+
+      it("labels an occupation's value and hides a box it does not use", async () => {
+        const el = await open(person({ facts: [fact('f1', 'occupation', 'state', { value: 'labrador' })] }));
+        rowAction(el.querySelector('#fact-f1')!).click();
+        await settle(el);
+        expect(inDialog('fact-value')!.value).toBe('labrador');
+        expect(document.body.querySelector('app-fact-dialog label[for="fact-value"]')!.textContent).toBe('Occupation');
+        expect(inDialog('fact-place-as-written')).toBeNull();
+      });
+
+      it('shows a box the fact holds something in, so it can be cleared', async () => {
+        const el = await open(person({ facts: [fact('f1', 'birth', 'event', { value: 'x' })] }));
+        rowAction(el.querySelector('#fact-f1')!).click();
+        await settle(el);
+        expect(inDialog('fact-value')!.value).toBe('x');
+        type('#fact-value', '');
+        saveIn('app-fact-dialog').click();
+        expect(http.expectOne('/api/facts/f1').request.body.value).toBeNull();
+      });
+    });
+
     const closed = (): Promise<void> =>
       vi.waitFor(() => {
         TestBed.tick();

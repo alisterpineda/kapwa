@@ -63,6 +63,33 @@ public partial class VocabularyTests
     }
 
     [Fact]
+    public void Each_fact_type_has_one_definition_that_the_type_lists_follow()
+    {
+        IReadOnlyList<FactTypeDefinition> definitions = Vocabulary.FactTypeDefinitions;
+
+        Assert.Equal(Vocabulary.FactTypes, definitions.Select(d => d.Type));
+        Assert.Equal(definitions.Where(d => d.Kind == Vocabulary.Event).Select(d => d.Type), Vocabulary.EventFactTypes);
+        Assert.Equal(definitions.Where(d => d.Kind == Vocabulary.State).Select(d => d.Type), Vocabulary.StateFactTypes);
+
+        FactTypeDefinition legitimacy = Vocabulary.FactTypeDefinitionOf(Vocabulary.Legitimacy)!;
+        Assert.Equal(Vocabulary.Child, legitimacy.Role);
+        Assert.Equal(Vocabulary.State, legitimacy.Kind);
+        Assert.Equal(Vocabulary.State, Vocabulary.FactKindOf(Vocabulary.Legitimacy));
+        Assert.Equal(Vocabulary.Event, Vocabulary.FactKindOf(Vocabulary.Burial));
+
+        Assert.False(Vocabulary.FactTypeDefinitionOf(Vocabulary.Birth)!.TakesValue);
+        Assert.False(Vocabulary.FactTypeDefinitionOf(Vocabulary.Residence)!.TakesValue);
+        Assert.All(
+            [Vocabulary.Death, Vocabulary.Legitimacy, Vocabulary.Occupation, Vocabulary.MaritalStatus],
+            type => Assert.True(Vocabulary.FactTypeDefinitionOf(type)!.TakesValue, $"{type} takes no value."));
+
+        Assert.Equal(Vocabulary.MaritalStatuses, Vocabulary.FactTypeDefinitionOf(Vocabulary.MaritalStatus)!.ValueTerms);
+        Assert.Equal([Vocabulary.Marriage], definitions.Where(d => d.People == Vocabulary.Pair).Select(d => d.Type));
+        Assert.Null(Vocabulary.FactTypeDefinitionOf("christening"));
+        Assert.Equal(Vocabulary.State, Vocabulary.FactKindOf("christening"));
+    }
+
+    [Fact]
     public void The_web_apps_lists_match_the_vocabulary()
     {
         Dictionary<string, IReadOnlyList<string>> expected = new()
@@ -86,6 +113,27 @@ public partial class VocabularyTests
         foreach ((string name, IReadOnlyList<string> terms) in expected)
         {
             Assert.True(terms.SequenceEqual(exported[name]), $"'{name}' lists [{string.Join(", ", exported[name])}], Vocabulary has [{string.Join(", ", terms)}].");
+        }
+    }
+
+    [Fact]
+    public void The_web_apps_fact_type_table_matches_the_vocabulary()
+    {
+        string[] expected = Vocabulary.FactTypeDefinitions
+            .Select(d => $"  {{ type: '{d.Type}', kind: '{d.Kind}', boxes: [{string.Join(", ", d.Boxes.Select(b => $"'{b}'"))}], "
+                + $"valueLabel: {(d.ValueLabel is null ? "null" : $"'{d.ValueLabel}'")}, people: '{d.People}', role: '{d.Role}' }},")
+            .ToArray();
+        string[] lines = File.ReadAllLines(Path.Combine(RepositoryRoot.Find(), "src", "Kapwa.Web", "src", "app", "core", "vocabulary.ts"));
+
+        int start = Array.IndexOf(lines, "export const factTypeDefinitions: readonly FactTypeDefinition[] = [");
+        Assert.True(start >= 0, "vocabulary.ts has no factTypeDefinitions table.");
+        string[] table = lines.Skip(start + 1).TakeWhile(line => line != "];").ToArray();
+
+        for (int i = 0; i < Math.Max(expected.Length, table.Length); i++)
+        {
+            string? want = i < expected.Length ? expected[i] : null;
+            string? have = i < table.Length ? table[i] : null;
+            Assert.True(want == have, $"factTypeDefinitions line {i + 1} is '{have}', Vocabulary has '{want}'.");
         }
     }
 

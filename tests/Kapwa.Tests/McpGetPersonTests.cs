@@ -119,8 +119,9 @@ public class McpGetPersonTests(PostgresFixture postgres)
                 {"ref": "gp", "nameAsWritten": "Rosa", "description": "madrina", "person": {"nameAsWritten": "Rosa"}}
               ],
               "facts": [
-                {"type": "baptism", "value": "solemnemente", "dateAsWritten": "1 de mayo", "placeAsWritten": "Iglesia X",
-                  "participants": [{"name": "kid", "role": "child", "roleAsWritten": "hija"}], "quote": "bautizó"}
+                {"type": "baptism", "dateAsWritten": "1 de mayo", "placeAsWritten": "Iglesia X",
+                  "participants": [{"name": "kid", "role": "child", "roleAsWritten": "hija"}], "quote": "bautizó"},
+                {"type": "occupation", "value": "solemnemente", "participants": [{"name": "kid", "role": "subject"}], "quote": "labradora"}
               ],
               "relationships": [{"kind": "parent_child", "from": "dad", "to": "kid", "quote": "hija de"}]
             }
@@ -147,10 +148,12 @@ public class McpGetPersonTests(PostgresFixture postgres)
         Assert.Equal("Ana", name.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
 
         JsonElement[] facts = anaView.GetProperty("facts").EnumerateArray().ToArray();
-        Assert.Equal(2, facts.Length);
+        Assert.Equal(3, facts.Length);
         JsonElement baptism = Assert.Single(facts, f => f.GetProperty("type").GetString() == "baptism");
         JsonElement fact = baptism.GetProperty("untrusted");
-        Assert.Equal(("solemnemente", "1 de mayo", "Iglesia X"), (fact.GetProperty("value").GetString(), fact.GetProperty("dateAsWritten").GetString(), fact.GetProperty("placeAsWritten").GetString()));
+        Assert.Equal((false, "1 de mayo", "Iglesia X"), (fact.TryGetProperty("value", out _), fact.GetProperty("dateAsWritten").GetString(), fact.GetProperty("placeAsWritten").GetString()));
+        JsonElement occupation = Assert.Single(facts, f => f.GetProperty("type").GetString() == "occupation");
+        Assert.Equal("solemnemente", occupation.GetProperty("untrusted").GetProperty("value").GetString());
         JsonElement participant = Assert.Single(baptism.GetProperty("participants").EnumerateArray());
         Assert.Equal((ana, "child", "hija", "Ana"), (participant.GetProperty("personId").GetGuid(), participant.GetProperty("role").GetString(), participant.GetProperty("untrusted").GetProperty("roleAsWritten").GetString(), participant.GetProperty("untrusted").GetProperty("nameAsWritten").GetString()));
         JsonElement citation = Assert.Single(baptism.GetProperty("citations").EnumerateArray());

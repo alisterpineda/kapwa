@@ -73,9 +73,9 @@ public class McpBundleReloadTests(PostgresFixture postgres)
             [
                 new JsonObject
                 {
-                    ["type"] = "baptism",
+                    ["type"] = "death",
                     ["value"] = FirstFactValue,
-                    ["participants"] = new JsonArray(new JsonObject { ["name"] = "a", ["role"] = "child" }),
+                    ["participants"] = new JsonArray(new JsonObject { ["name"] = "a", ["role"] = "subject" }),
                 },
             ];
             if (SecondFact)
@@ -381,8 +381,8 @@ public class McpBundleReloadTests(PostgresFixture postgres)
                 {"ref": "b", "nameAsWritten": "Luis", "person": {"nameAsWritten": "Luis"}},
                 {"ref": "c", "nameAsWritten": "Pedro"},
                 {"ref": "d", "nameAsWritten": "Maria"}],
-              "facts": [{"type": "baptism", "value": "1", "dateAsWritten": "en 1917", "date": "1917", "placeAsWritten": "esta iglesia",
-                "placeId": "{{{place}}}", "participants": [{"name": "a", "role": "child", "roleAsWritten": "hija"}],
+              "facts": [{"type": "death", "value": "1", "dateAsWritten": "en 1917", "date": "1917", "placeAsWritten": "esta iglesia",
+                "placeId": "{{{place}}}", "participants": [{"name": "a", "role": "subject", "roleAsWritten": "hija"}],
                 "quote": "bautizó", "note": "una nota", "factNotes": "razones"}],
               "relationships": [{"kind": "parent_child", "from": "b", "to": "a", "relationshipType": "birth", "status": "proven",
                 "quote": "hija de", "note": "otra", "relationshipNotes": "razones"}]
@@ -491,6 +491,22 @@ public class McpBundleReloadTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_bundle_that_gives_a_value_to_a_birth_it_points_at_is_refused()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid birth = await CreateBirthAsync(client, ct);
+
+        await McpTestClient.AssertRefusedAsync(
+            client, "add_source_bundle", CitationJson(birth, root => root["facts"]![1]!["value"] = "x"), "invalid_value", ct);
+
+        Assert.Equal(0, await new TestDb(connectionString).CountAsync("""SELECT count(*) FROM "Facts" WHERE "Id" = @id AND "Value" IS NOT NULL""", ct, ("id", birth)));
+    }
+
+    [Fact]
     public async Task A_bundle_writes_notes_on_what_it_creates_and_a_reload_keeps_notes_it_does_not_give()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -503,7 +519,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         {
             JsonObject fact = new()
             {
-                ["type"] = "residence",
+                ["type"] = "occupation",
                 ["value"] = value,
                 ["participants"] = new JsonArray(new JsonObject { ["name"] = "a", ["role"] = "subject" }),
             };

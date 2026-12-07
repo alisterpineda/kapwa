@@ -41,41 +41,49 @@ export const folioSides: readonly string[] = ['recto', 'verso'];
 /** The boxes of a fact that a type uses. */
 export type FactBox = 'value' | 'dateAsWritten' | 'date' | 'placeAsWritten' | 'place';
 
+/** One fact type: its kind, the boxes it uses, what its value is called, whether it is about each person or a pair, and the part a person plays. */
+export interface FactTypeDefinition {
+  type: string;
+  kind: 'event' | 'state';
+  boxes: readonly FactBox[];
+  valueLabel: string | null;
+  people: 'each' | 'pair';
+  role: string;
+}
+
+/** One definition per fact type, in the server's order. A test fails when it differs from the server's. */
+export const factTypeDefinitions: readonly FactTypeDefinition[] = [
+  { type: 'baptism', kind: 'event', boxes: ['dateAsWritten', 'date', 'placeAsWritten', 'place'], valueLabel: null, people: 'each', role: 'child' },
+  { type: 'birth', kind: 'event', boxes: ['dateAsWritten', 'date', 'placeAsWritten', 'place'], valueLabel: null, people: 'each', role: 'child' },
+  { type: 'legitimacy', kind: 'state', boxes: ['value', 'date'], valueLabel: 'Legitimacy', people: 'each', role: 'child' },
+  { type: 'marriage', kind: 'event', boxes: ['dateAsWritten', 'date', 'placeAsWritten', 'place'], valueLabel: null, people: 'pair', role: 'spouse' },
+  { type: 'residence', kind: 'state', boxes: ['placeAsWritten', 'place', 'date'], valueLabel: null, people: 'each', role: 'subject' },
+  { type: 'marital_status', kind: 'state', boxes: ['value', 'date'], valueLabel: 'Status', people: 'each', role: 'subject' },
+  { type: 'occupation', kind: 'state', boxes: ['value', 'date'], valueLabel: 'Occupation', people: 'each', role: 'subject' },
+  { type: 'death', kind: 'event', boxes: ['value', 'dateAsWritten', 'date', 'placeAsWritten', 'place'], valueLabel: 'Cause', people: 'each', role: 'subject' },
+  { type: 'burial', kind: 'event', boxes: ['dateAsWritten', 'date', 'placeAsWritten', 'place'], valueLabel: null, people: 'each', role: 'subject' },
+];
+
+function definitionOf(type: string): FactTypeDefinition | undefined {
+  return factTypeDefinitions.find((definition) => definition.type === type);
+}
+
 /** Which of a fact's boxes a type of fact uses. */
 export function factBoxes(type: string): readonly FactBox[] {
-  switch (type) {
-    case 'baptism':
-    case 'birth':
-    case 'marriage':
-    case 'burial':
-      return ['dateAsWritten', 'date', 'placeAsWritten', 'place'];
-    case 'death':
-      return ['value', 'dateAsWritten', 'date', 'placeAsWritten', 'place'];
-    case 'residence':
-      return ['placeAsWritten', 'place', 'date'];
-    case 'legitimacy':
-    case 'occupation':
-    case 'marital_status':
-      return ['value', 'date'];
-    default:
-      return [];
-  }
+  return definitionOf(type)?.boxes ?? [];
 }
 
 /** Whether a fact of this type is about each of its people alone, or about a pair of them together. */
 export function factPeople(type: string): 'each' | 'pair' {
-  return type === 'marriage' ? 'pair' : 'each';
+  return definitionOf(type)?.people ?? 'each';
 }
 
 /** What the value box of a fact of this type is called. */
 export function valueLabel(type: string): string {
-  return type === 'death' ? 'Cause' : type === 'marital_status' ? 'Status' : 'Value';
+  return definitionOf(type)?.valueLabel ?? 'Value';
 }
 
 /** The part a person plays in a fact of this type. */
 export function roleFor(type: string): string {
-  if (type === 'birth' || type === 'baptism' || type === 'legitimacy') {
-    return 'child';
-  }
-  return type === 'marriage' ? 'spouse' : 'subject';
+  return definitionOf(type)?.role ?? 'subject';
 }

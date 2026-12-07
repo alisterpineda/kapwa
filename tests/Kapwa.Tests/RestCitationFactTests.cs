@@ -152,11 +152,11 @@ public class RestCitationFactTests(PostgresFixture postgres)
         {
             Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Post, $"/api/citations/{citationId}/facts", new
             {
-                fact = new { type = "residence", participants = new[] { new { personId = father, role = "subject" } }, value = $"house {i}" },
+                fact = new { type = "occupation", participants = new[] { new { personId = father, role = "subject" } }, value = $"house {i}" },
             })).StatusCode);
         }
 
-        Assert.Equal([0, 1], FactsOfType(await PersonAsync(father), "residence").Select(f => f.GetProperty("order").GetInt32()).Order());
+        Assert.Equal([0, 1], FactsOfType(await PersonAsync(father), "occupation").Select(f => f.GetProperty("order").GetInt32()).Order());
     }
 
     [Fact]

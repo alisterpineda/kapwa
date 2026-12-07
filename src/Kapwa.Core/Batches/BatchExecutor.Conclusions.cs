@@ -47,10 +47,7 @@ public partial class BatchExecutor
             case CreateFactOperation fact:
                 CheckMember(fact.Type, Vocabulary.FactTypes, "unknown_type", "The fact type");
                 CheckText(fact.Value, TextLimits.Long);
-                if (fact.Type == Vocabulary.MaritalStatus)
-                {
-                    CheckMember(fact.Value ?? string.Empty, Vocabulary.MaritalStatuses, "invalid_value", "The marital status");
-                }
+                CheckFactValue(fact.Type, fact.Value);
 
                 CheckText(fact.DateAsWritten, TextLimits.Short);
                 CheckText(fact.PlaceAsWritten, TextLimits.Short);
@@ -93,6 +90,27 @@ public partial class BatchExecutor
         }
 
         CheckMember(status, Vocabulary.RelationshipStatuses, "invalid_value", "The relationship status");
+    }
+
+    // A type that takes no value refuses one; a type with fixed terms accepts only those.
+    private static void CheckFactValue(string type, string? value)
+    {
+        FactTypeDefinition? definition = Vocabulary.FactTypeDefinitionOf(type);
+        string name = type.Replace('_', ' ');
+        if (definition is { TakesValue: false })
+        {
+            if (!string.IsNullOrEmpty(value))
+            {
+                throw new BatchRejectedException("invalid_value", $"A {name} fact takes no value.");
+            }
+
+            return;
+        }
+
+        if (definition?.ValueTerms is { } terms)
+        {
+            CheckMember(value ?? string.Empty, terms, "invalid_value", $"The {name}");
+        }
     }
 
     private static object FactValues(Fact fact) =>
@@ -234,10 +252,7 @@ public partial class BatchExecutor
             case UpdateFactOperation update:
                 {
                     Fact fact = await LoadAsync<Fact>(update.Fact, state, ct);
-                    if (fact.Type == Vocabulary.MaritalStatus)
-                    {
-                        CheckMember(update.Value ?? string.Empty, Vocabulary.MaritalStatuses, "invalid_value", "The marital status");
-                    }
+                    CheckFactValue(fact.Type, update.Value);
 
                     Guid? placeId = update.Place is { } placeReference ? await ResolveAsync<Place>(placeReference, state, ct) : null;
                     object before = FactValues(fact);

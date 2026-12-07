@@ -70,7 +70,7 @@ public class McpSourceModelTests(PostgresFixture postgres)
                 client,
                 "create_conclusion",
                 $$$"""
-                {"kind": "fact", "fact": {"type": "residence", "value": "order {{{order}}}", "order": {{{order}}},
+                {"kind": "fact", "fact": {"type": "occupation", "value": "order {{{order}}}", "order": {{{order}}},
                   "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}
                 """,
                 ct);
@@ -102,12 +102,12 @@ public class McpSourceModelTests(PostgresFixture postgres)
             client,
             "create_conclusion",
             $$$"""
-            {"kind": "fact", "fact": {"type": "residence", "order": -1,
+            {"kind": "fact", "fact": {"type": "occupation", "order": -1,
               "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}
             """,
             ct);
         Assert.True(negative.IsError);
         Assert.StartsWith("invalid_value", McpTestClient.Text(negative));
-        Assert.Equal(3, await testDb.CountAsync("""SELECT count(*) FROM "Facts" WHERE "Type" = 'residence' """, ct));
+        Assert.Equal(3, await testDb.CountAsync("""SELECT count(*) FROM "Facts" WHERE "Type" = 'occupation' """, ct));
     }
 }

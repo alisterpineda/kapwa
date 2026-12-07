@@ -187,6 +187,35 @@ public class McpConclusionTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_fact_takes_a_value_only_when_its_type_has_one()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid personId = await McpTestClient.CreatePersonAsync(client, "Ana Cruz", ct);
+
+        string FactJson(string type, string role, string? value)
+        {
+            string valueJson = value is null ? "" : $$$""", "value": "{{{value}}}" """;
+            return $$$"""
+                {"kind": "fact", "fact": {"type": "{{{type}}}"{{{valueJson}}},
+                  "participants": [{"personId": "{{{personId}}}", "role": "{{{role}}}"}]}}
+                """;
+        }
+
+        await McpTestClient.AssertRefusedAsync(client, "create_conclusion", FactJson("birth", "child", "x"), "invalid_value", ct);
+        await McpTestClient.AssertRefusedAsync(client, "create_conclusion", FactJson("residence", "subject", "Calle Real"), "invalid_value", ct);
+        await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("birth", "child", null), ct);
+        await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("occupation", "subject", "labrador"), ct);
+        await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("legitimacy", "child", "hijo legítimo"), ct);
+        await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("death", "subject", "fiebre"), ct);
+        await McpTestClient.AssertRefusedAsync(client, "create_conclusion", FactJson("marital_status", "subject", "soltero"), "invalid_value", ct);
+        await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("marital_status", "subject", "widowed"), ct);
+    }
+
+    [Fact]
     public async Task A_death_fact_keeps_its_cause_as_its_value_and_a_burial_fact_is_read_back()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

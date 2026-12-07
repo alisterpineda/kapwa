@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using Kapwa.Core;
 using Kapwa.Core.Model;
 
 using ModelContextProtocol.Client;
@@ -88,6 +89,23 @@ public class McpToolsTests(PostgresFixture postgres)
         {
             Assert.True(properties.TryGetProperty(property, out _), property);
         }
+    }
+
+    [Fact]
+    public async Task The_fact_descriptions_name_the_types_that_take_a_value()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
+
+        string[] types = [.. Vocabulary.FactTypeDefinitions.Where(d => d.TakesValue).Select(d => d.Type)];
+        string sentence = $"Only a {string.Join(", ", types[..^1])} or {types[^1]} fact takes a value";
+        Assert.Contains(sentence, Assert.Single(tools, t => t.Name == "add_source_bundle").Description, StringComparison.Ordinal);
+        Assert.Contains(sentence, JsonSerializer.Serialize(Assert.Single(tools, t => t.Name == "create_conclusion").ProtocolTool.InputSchema), StringComparison.Ordinal);
     }
 
     [Fact]

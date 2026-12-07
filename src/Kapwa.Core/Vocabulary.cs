@@ -73,15 +73,44 @@ public static class Vocabulary
 
     public const string Relationship = "relationship";
 
-    public static IReadOnlyList<string> FactTypes { get; } = [Baptism, Birth, Legitimacy, Marriage, Residence, MaritalStatus, Occupation, Death, Burial];
+    // The boxes a fact type uses, named as the web app names them.
+    public const string ValueBox = "value";
 
-    public static IReadOnlyList<string> EventFactTypes { get; } = [Baptism, Birth, Marriage, Death, Burial];
+    // Whether a fact type is about each person on its own, or about a pair of people together.
+    public const string Each = "each";
 
-    public static IReadOnlyList<string> StateFactTypes { get; } = [Legitimacy, Residence, MaritalStatus, Occupation];
+    public const string Pair = "pair";
 
     public static IReadOnlyList<string> FactKinds { get; } = [Event, State];
 
     public static IReadOnlyList<string> MaritalStatuses { get; } = ["single", "married", "widowed", "separated", "divorced"];
+
+    private static readonly string[] EventBoxes = ["dateAsWritten", "date", "placeAsWritten", "place"];
+
+    private static readonly string[] ValueAndDateBoxes = [ValueBox, "date"];
+
+    // One definition per fact type: the one place to add a fact type. The type lists below are read from it, in this order.
+    public static IReadOnlyList<FactTypeDefinition> FactTypeDefinitions { get; } =
+    [
+        new(Baptism, Event, EventBoxes, null, null, Each, Child),
+        new(Birth, Event, EventBoxes, null, null, Each, Child),
+        new(Legitimacy, State, ValueAndDateBoxes, "Legitimacy", null, Each, Child),
+        new(Marriage, Event, EventBoxes, null, null, Pair, Spouse),
+        new(Residence, State, ["placeAsWritten", "place", "date"], null, null, Each, Subject),
+        new(MaritalStatus, State, ValueAndDateBoxes, "Status", MaritalStatuses, Each, Subject),
+        new(Occupation, State, ValueAndDateBoxes, "Occupation", null, Each, Subject),
+        new(Death, Event, [ValueBox, .. EventBoxes], "Cause", null, Each, Subject),
+        new(Burial, Event, EventBoxes, null, null, Each, Subject),
+    ];
+
+    public static IReadOnlyList<string> FactTypes { get; } = [.. FactTypeDefinitions.Select(d => d.Type)];
+
+    public static IReadOnlyList<string> EventFactTypes { get; } = [.. FactTypeDefinitions.Where(d => d.Kind == Event).Select(d => d.Type)];
+
+    public static IReadOnlyList<string> StateFactTypes { get; } = [.. FactTypeDefinitions.Where(d => d.Kind == State).Select(d => d.Type)];
+
+    // The definition of a fact type, or null for a type the vocabulary does not hold.
+    public static FactTypeDefinition? FactTypeDefinitionOf(string type) => FactTypeDefinitions.FirstOrDefault(d => d.Type == type);
 
     // The type and the status a relationship takes when whoever creates it gives none.
     public const string DefaultRelationshipType = Birth;
@@ -89,7 +118,7 @@ public static class Vocabulary
     public const string DefaultRelationshipStatus = Proven;
 
     // Whether a fact type records something that happened (event) or something that held for a while (state).
-    public static string FactKindOf(string type) => EventFactTypes.Contains(type) ? Event : State;
+    public static string FactKindOf(string type) => FactTypeDefinitionOf(type)?.Kind ?? State;
 
     public static IReadOnlyList<string> Roles { get; } = [Child, Parent, Spouse, Subject];
 
@@ -118,4 +147,12 @@ public static class Vocabulary
     public static IReadOnlyList<string> ExternalIdSystems { get; } = ["familysearch"];
 
     public static IReadOnlyList<string> SearchKinds { get; } = ["person", "place", "source", "repository"];
+}
+
+// What a fact type is: its kind, the boxes it uses, what its value is called and the terms it takes (null for free text),
+// whether it is about each person or a pair, and the role a person takes in it.
+public sealed record FactTypeDefinition(
+    string Type, string Kind, IReadOnlyList<string> Boxes, string? ValueLabel, IReadOnlyList<string>? ValueTerms, string People, string Role)
+{
+    public bool TakesValue => Boxes.Contains(Vocabulary.ValueBox);
 }

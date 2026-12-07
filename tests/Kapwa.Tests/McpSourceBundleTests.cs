@@ -465,7 +465,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Guid birth = (await McpTestClient.CallOkAsync(
             client,
             "create_conclusion",
-            $$$"""{"kind": "fact", "fact": {"type": "birth", "date": "abt 1891", "participants": [{"personId": "{{{ana}}}", "role": "child"}]}}""",
+            $$$"""{"kind": "fact", "fact": {"type": "death", "date": "abt 1891", "participants": [{"personId": "{{{ana}}}", "role": "subject"}]}}""",
             ct)).GetProperty("id").GetGuid();
 
         JsonElement result = await McpTestClient.CallOkAsync(

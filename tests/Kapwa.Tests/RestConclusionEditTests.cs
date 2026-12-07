@@ -163,4 +163,29 @@ public class RestConclusionEditTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Delete, $"/api/relationships/{Guid.NewGuid()}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Delete, $"/api/citation-links/{Guid.NewGuid()}")).StatusCode);
     }
+
+    [Fact]
+    public async Task A_fact_update_refuses_a_value_its_type_does_not_take()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        Guid person = await McpTestClient.CreatePersonAsync(client, "Ana Cruz", ct);
+        Guid birth = await McpTestClient.AddFactAsync(client, "birth", "child", person, null, ct);
+        Guid occupation = await McpTestClient.AddFactAsync(client, "occupation", "subject", person, null, ct);
+        Task<HttpResponseMessage> PutAsync(Guid id, object body) => WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/facts/{id}", body, ct);
+
+        HttpResponseMessage refused = await PutAsync(birth, new { value = "x" });
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("invalid_value", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        JsonElement stored = (await WebTestClient.GetOkAsync(web, $"/api/persons/{person}", ct)).GetProperty("facts").EnumerateArray()
+            .Single(f => f.GetProperty("id").GetGuid() == birth);
+        Assert.Equal(JsonValueKind.Null, stored.GetProperty("untrusted").GetProperty("value").ValueKind);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(birth, new { value = (string?)null, date = "1890" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(occupation, new { value = "carpintero" })).StatusCode);
+    }
 }

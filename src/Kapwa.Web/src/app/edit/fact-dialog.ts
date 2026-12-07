@@ -6,7 +6,7 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports, HlmDialogService } from '@spartan-ng/helm/dialog';
 import { EditService } from '../core/edit.service';
 import { CitationLinkView, FactView } from '../core/models';
-import { maritalStatuses } from '../core/vocabulary';
+import { FactBox, factBoxes, maritalStatuses } from '../core/vocabulary';
 import { ConfirmContext } from './confirm-dialog';
 import { DialogCitations } from './dialog-citations';
 import { FactFields, factFieldsForm } from './fact-fields';
@@ -70,7 +70,7 @@ export function factContext(fact: FactView, title: string): FactContext {
       <h2 hlmDialogTitle>Edit {{ context.title.toLowerCase() }}</h2>
     </hlm-dialog-header>
     <form class="grid gap-6" novalidate [formGroup]="form" (submit)="save($event)">
-      <app-fact-fields [form]="form" [type]="context.type" />
+      <app-fact-fields [form]="form" [type]="context.type" [boxes]="boxes" />
       @if (context.citations; as citations) {
         <app-dialog-citations [citations]="citations" (changed)="context.savedWhileOpen?.()" />
       }
@@ -97,6 +97,8 @@ export class FactDialog {
   private readonly fields = viewChild.required(FactFields);
 
   protected readonly form = factFieldsForm();
+  /** The boxes the fact's type uses, and any it already holds something in, so that it can be cleared. */
+  protected readonly boxes: readonly FactBox[] = this.shownBoxes();
 
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
@@ -114,6 +116,18 @@ export class FactDialog {
     });
     // The picker exists once the view is built.
     afterNextRender(() => this.fields().setPlace(fact.place));
+  }
+
+  private shownBoxes(): readonly FactBox[] {
+    const fact = this.context;
+    const held: Record<FactBox, boolean> = {
+      value: (fact.value ?? '').trim() !== '',
+      dateAsWritten: (fact.dateAsWritten ?? '').trim() !== '',
+      date: (fact.date ?? '').trim() !== '',
+      placeAsWritten: (fact.placeAsWritten ?? '').trim() !== '',
+      place: fact.place !== null,
+    };
+    return [...new Set([...factBoxes(fact.type), ...(Object.keys(held) as FactBox[]).filter((box) => held[box])])];
   }
 
   protected save(event: Event): void {

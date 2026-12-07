@@ -466,7 +466,7 @@ describe('CitationPage', () => {
 
     press('Legitimacy');
     labels = boxLabels(factLine(0));
-    expect(labels).toContain('Value');
+    expect(labels).toContain('Legitimacy');
     expect(labels).toContain('Date');
     expect(labels).not.toContain('Date, as you read it');
     expect(factLine(0).querySelector('app-typeahead')).toBeNull();
@@ -475,6 +475,15 @@ describe('CitationPage', () => {
     press('Death');
     expect(boxLabels(factLine(0))).toContain('Cause');
     expect(boxLabels(factLine(0))).toContain('Date, as you read it');
+  });
+
+  it('labels the value box with what the type\'s value is', () => {
+    for (const [button, label] of [['Occupation', 'Occupation'], ['Legitimacy', 'Legitimacy'], ['Death', 'Cause'], ['Marital status', 'Status']]) {
+      press(button);
+      const labels = boxLabels(factLine(0));
+      expect(labels).toContain(label);
+      expect(labels).not.toContain('Value');
+    }
   });
 
   it('a fact for two people is saved as one fact each, and a marriage as one fact for both', async () => {

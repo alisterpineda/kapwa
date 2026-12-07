@@ -7,6 +7,7 @@ import { formatDate } from '../core/dates';
 import { FamilyEvents } from '../core/family-events';
 import { RecordRef } from '../core/record-ref';
 import { CitationLinkView, FactView, PersonView } from '../core/models';
+import { ClampedNotes } from './clamped-notes';
 import { LinkChips } from './link-chips';
 import { factLine, conclusionsCiting, factTitle, familyEventKin, familyEventsOf, familyEventVerb, LifeRow, lifeRows, LinePiece, OwnLifeRow, otherParticipants, ownRole, preferredFact, relatedName } from './person-lines';
 
@@ -20,7 +21,7 @@ const linksShown = 3;
  */
 @Component({
   selector: 'app-life-list',
-  imports: [NgTemplateOutlet, RouterLink, HlmBadge, HlmButton, RecordRef, LinkChips],
+  imports: [NgTemplateOutlet, RouterLink, HlmBadge, HlmButton, RecordRef, LinkChips, ClampedNotes],
   template: `
     <section class="life">
       @if (familyEventCount() > 0) {
@@ -117,7 +118,7 @@ const linksShown = 3;
         }
       }
       @if (row.fact.untrusted.notes) {
-        <p class="notes whitespace-pre-line text-muted-foreground">{{ row.fact.untrusted.notes }}</p>
+        <app-clamped-notes class="mt-1" [notes]="row.fact.untrusted.notes" />
       }
     </ng-template>
   `,

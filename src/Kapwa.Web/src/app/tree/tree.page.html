@@ -1,102 +1,106 @@
 @switch (state().status) {
   @case ('missing') {
-    <p>No such person.</p>
+    <p class="p-4 md:p-6">No such person.</p>
   }
   @case ('failed') {
-    <app-load-failed />
+    <div class="p-4 md:p-6"><app-load-failed /></div>
   }
   @case ('ready') {
     @if (ready(); as tree) {
-      <div class="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h1 class="text-2xl font-semibold">Tree of <a [routerLink]="['/persons', tree.pedigree.rootPersonId]">{{ rootName() }}</a></h1>
-          <p class="text-muted-foreground"><app-record-ref recordType="person" [recordId]="tree.pedigree.rootPersonId" /></p>
-        </div>
-        <div class="flex items-center gap-1" role="toolbar" aria-label="View">
-          <button type="button" hlmBtn variant="outline" size="icon" aria-label="Zoom out" (click)="zoomOut()"><ng-icon name="lucideMinus" aria-hidden="true" /></button>
-          <span class="w-12 text-center text-sm tabular-nums text-muted-foreground" aria-live="polite">{{ zoomPercent() }}%</span>
-          <button type="button" hlmBtn variant="outline" size="icon" aria-label="Zoom in" (click)="zoomIn()"><ng-icon name="lucidePlus" aria-hidden="true" /></button>
-          <button type="button" hlmBtn variant="outline" size="icon" aria-label="Fit the tree" (click)="fit()"><ng-icon name="lucideMaximize" aria-hidden="true" /></button>
-          <button type="button" hlmBtn variant="outline" size="icon" [attr.aria-label]="'Centre on ' + rootName()" (click)="centreOnRoot()"><ng-icon name="lucideLocateFixed" aria-hidden="true" /></button>
-        </div>
-      </div>
-      @if (layout(); as chart) {
-        <div
-          class="tree-viewport mt-4 h-[calc(100vh-13rem)] min-h-80 rounded-lg border bg-muted/30 focus-visible:outline-2 focus-visible:outline-ring"
-          appPanZoom
-          tabindex="0"
-          aria-label="Family tree. Drag to pan; use + and − to zoom and 0 to fit."
-        >
-          <div appPanZoomContent [width]="chart.width" [height]="chart.height">
-            <svg class="pointer-events-none absolute inset-0" [attr.width]="chart.width" [attr.height]="chart.height" aria-hidden="true">
-              @for (link of chart.links; track link.key) {
-                <path [attr.d]="link.path" fill="none" class="stroke-muted-foreground/50" stroke-width="1" />
-              }
-            </svg>
-            @for (node of chart.nodes; track node.key) {
-              @switch (node.kind) {
-                @case ('person') {
-                  <div
-                    class="tree-node absolute"
-                    [attr.data-key]="node.key"
-                    [attr.data-slot]="node.slot?.number"
-                    [style.left.px]="node.x"
-                    [style.top.px]="node.y"
-                    [style.width.px]="node.width"
-                    [style.height.px]="node.height"
-                  >
-                    <app-tree-box [node]="node" (reroot)="reroot($event)" />
-                    @for (t of node.toggles; track t.direction) {
-                      <button
-                        type="button"
-                        class="tree-toggle absolute top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full border bg-background text-muted-foreground shadow-sm hover:text-foreground"
-                        [class.-right-3]="t.direction === 'up'"
-                        [class.-left-3]="t.direction === 'down'"
-                        [class.text-destructive]="toggleState(node, t) === 'failed'"
-                        [class.animate-pulse]="toggleState(node, t) === 'loading'"
-                        [attr.data-direction]="t.direction"
-                        [attr.aria-expanded]="t.open"
-                        [attr.aria-label]="toggleLabel(node, t)"
-                        [attr.title]="toggleLabel(node, t)"
-                        (click)="toggle(node, t)"
-                      >
-                        <ng-icon [name]="(t.direction === 'up') !== t.open ? 'lucideChevronRight' : 'lucideChevronLeft'" size="14" aria-hidden="true" />
-                      </button>
-                    }
-                  </div>
-                }
-                @case ('add') {
-                  <div
-                    class="tree-node absolute"
-                    [attr.data-key]="node.key"
-                    [attr.data-slot]="node.action.slot"
-                    [style.left.px]="node.x"
-                    [style.top.px]="node.y"
-                    [style.width.px]="node.width"
-                    [style.height.px]="node.height"
-                  >
-                    <button type="button" hlmBtn variant="outline" size="sm" class="h-full w-full whitespace-normal border-dashed text-muted-foreground" (click)="add(node.action)">
-                      {{ node.action.label }}
-                    </button>
-                  </div>
-                }
-                @case ('unrecorded') {
-                  <div
-                    class="tree-node tree-unrecorded absolute flex items-center justify-center rounded-lg border border-dashed px-3"
-                    [attr.data-key]="node.key"
-                    [style.left.px]="node.x"
-                    [style.top.px]="node.y"
-                    [style.width.px]="node.width"
-                    [style.height.px]="node.height"
-                  >
-                    <span class="text-xs text-muted-foreground">Other parent not recorded</span>
-                  </div>
-                }
-              }
-            }
+      <!-- The tree fills the window under the app's header; the title and the view's buttons float over its top. -->
+      <div class="relative h-[calc(100svh-3.5rem)] min-h-80 overflow-hidden">
+        <div #overlay class="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-2 p-3 md:p-4">
+          <div class="pointer-events-auto min-w-0 rounded-lg border bg-background/90 px-3 py-2 shadow-sm backdrop-blur-sm">
+            <h1 class="text-xl font-semibold">Tree of <a [routerLink]="['/persons', tree.pedigree.rootPersonId]">{{ rootName() }}</a></h1>
+            <p class="text-sm text-muted-foreground"><app-record-ref recordType="person" [recordId]="tree.pedigree.rootPersonId" /></p>
+          </div>
+          <div class="pointer-events-auto flex items-center gap-1 rounded-lg border bg-background/90 p-1 shadow-sm backdrop-blur-sm" role="toolbar" aria-label="View">
+            <button type="button" hlmBtn variant="ghost" size="icon" aria-label="Zoom out" (click)="zoomOut()"><ng-icon name="lucideMinus" aria-hidden="true" /></button>
+            <span class="w-12 text-center text-sm tabular-nums text-muted-foreground" aria-live="polite">{{ zoomPercent() }}%</span>
+            <button type="button" hlmBtn variant="ghost" size="icon" aria-label="Zoom in" (click)="zoomIn()"><ng-icon name="lucidePlus" aria-hidden="true" /></button>
+            <button type="button" hlmBtn variant="ghost" size="icon" aria-label="Fit the tree" (click)="fit()"><ng-icon name="lucideMaximize" aria-hidden="true" /></button>
+            <button type="button" hlmBtn variant="ghost" size="icon" [attr.aria-label]="'Centre on ' + rootName()" (click)="centreOnRoot()"><ng-icon name="lucideLocateFixed" aria-hidden="true" /></button>
           </div>
         </div>
-      }
+        @if (layout(); as chart) {
+          <div
+            class="tree-viewport absolute inset-0 bg-muted/30 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            appPanZoom
+            [insetTop]="overlayHeight()"
+            tabindex="0"
+            aria-label="Family tree. Drag to pan; use + and − to zoom and 0 to fit."
+          >
+            <div appPanZoomContent [width]="chart.width" [height]="chart.height">
+              <svg class="pointer-events-none absolute inset-0" [attr.width]="chart.width" [attr.height]="chart.height" aria-hidden="true">
+                @for (link of chart.links; track link.key) {
+                  <path [attr.d]="link.path" fill="none" class="stroke-muted-foreground/50" stroke-width="1" />
+                }
+              </svg>
+              @for (node of chart.nodes; track node.key) {
+                @switch (node.kind) {
+                  @case ('person') {
+                    <div
+                      class="tree-node absolute"
+                      [attr.data-key]="node.key"
+                      [attr.data-slot]="node.slot?.number"
+                      [style.left.px]="node.x"
+                      [style.top.px]="node.y"
+                      [style.width.px]="node.width"
+                      [style.height.px]="node.height"
+                    >
+                      <app-tree-box [node]="node" (reroot)="reroot($event)" />
+                      @for (t of node.toggles; track t.direction) {
+                        <button
+                          type="button"
+                          class="tree-toggle absolute top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full border bg-background text-muted-foreground shadow-sm hover:text-foreground"
+                          [class.-right-3]="t.direction === 'up'"
+                          [class.-left-3]="t.direction === 'down'"
+                          [class.text-destructive]="toggleState(node, t) === 'failed'"
+                          [class.animate-pulse]="toggleState(node, t) === 'loading'"
+                          [attr.data-direction]="t.direction"
+                          [attr.aria-expanded]="t.open"
+                          [attr.aria-label]="toggleLabel(node, t)"
+                          [attr.title]="toggleLabel(node, t)"
+                          (click)="toggle(node, t)"
+                        >
+                          <ng-icon [name]="(t.direction === 'up') !== t.open ? 'lucideChevronRight' : 'lucideChevronLeft'" size="14" aria-hidden="true" />
+                        </button>
+                      }
+                    </div>
+                  }
+                  @case ('add') {
+                    <div
+                      class="tree-node absolute"
+                      [attr.data-key]="node.key"
+                      [attr.data-slot]="node.action.slot"
+                      [style.left.px]="node.x"
+                      [style.top.px]="node.y"
+                      [style.width.px]="node.width"
+                      [style.height.px]="node.height"
+                    >
+                      <button type="button" hlmBtn variant="outline" size="sm" class="h-full w-full whitespace-normal border-dashed text-muted-foreground" (click)="add(node.action)">
+                        {{ node.action.label }}
+                      </button>
+                    </div>
+                  }
+                  @case ('unrecorded') {
+                    <div
+                      class="tree-node tree-unrecorded absolute flex items-center justify-center rounded-lg border border-dashed px-3"
+                      [attr.data-key]="node.key"
+                      [style.left.px]="node.x"
+                      [style.top.px]="node.y"
+                      [style.width.px]="node.width"
+                      [style.height.px]="node.height"
+                    >
+                      <span class="text-xs text-muted-foreground">Other parent not recorded</span>
+                    </div>
+                  }
+                }
+              }
+            </div>
+          </div>
+        }
+      </div>
     }
   }
 }

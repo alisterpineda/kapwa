@@ -1,4 +1,4 @@
-import { Component, Injector, afterNextRender, computed, effect, inject, untracked, viewChild } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -43,7 +43,7 @@ type ToggleState = 'closed' | 'open' | 'loading' | 'failed';
   imports: [LoadFailed, RouterLink, RecordRef, HlmButton, NgIcon, PanZoom, PanZoomContent, TreeBox],
   providers: [provideIcons({ lucideChevronLeft, lucideChevronRight, lucidePlus, lucideMinus, lucideMaximize, lucideLocateFixed })],
   templateUrl: './tree.page.html',
-  host: { class: 'flex flex-col p-4 md:p-6' },
+  host: { class: 'block' },
 })
 export class TreePage {
   private readonly api = inject(ApiService);
@@ -94,11 +94,23 @@ export class TreePage {
   });
 
   private readonly panZoom = viewChild(PanZoom);
+  private readonly overlay = viewChild<ElementRef<HTMLElement>>('overlay');
+  /** The height of the title and buttons floating over the tree, which the tree can scroll out from under. */
+  protected readonly overlayHeight = signal(0);
   /** The root the view was last centred on, so reading more of the same tree leaves the view where it is. */
   private centred: string | null = null;
 
   constructor() {
     namePageWhenLoaded(this.state, 'personId', () => this.rootName());
+    effect((onCleanup) => {
+      const overlay = this.overlay()?.nativeElement;
+      if (!overlay || typeof ResizeObserver === 'undefined') {
+        return;
+      }
+      const observer = new ResizeObserver(() => this.overlayHeight.set(overlay.offsetHeight));
+      observer.observe(overlay);
+      onCleanup(() => observer.disconnect());
+    });
     effect(() => {
       const up = this.up();
       const down = this.down();

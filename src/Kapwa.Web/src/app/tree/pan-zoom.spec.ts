@@ -1,11 +1,11 @@
-import { Component, viewChild } from '@angular/core';
+import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { PanZoom, PanZoomContent, maxZoom, minZoom } from './pan-zoom';
 
 @Component({
   imports: [PanZoom, PanZoomContent],
   template: `
-    <div class="viewport" appPanZoom tabindex="0">
+    <div class="viewport" appPanZoom [insetTop]="inset()" tabindex="0">
       <div class="content" appPanZoomContent [width]="2000" [height]="1000">
         <button type="button">A box</button>
       </div>
@@ -14,6 +14,7 @@ import { PanZoom, PanZoomContent, maxZoom, minZoom } from './pan-zoom';
 })
 class Host {
   readonly panZoom = viewChild.required(PanZoom);
+  readonly inset = signal(0);
 }
 
 /** Gives an element the scroll state and size jsdom has no layout for. */
@@ -79,6 +80,23 @@ describe('PanZoom', () => {
     panZoom.centreOn(1000, 500);
     expect(viewport.scrollLeft).toBe(600);
     expect(viewport.scrollTop).toBe(300);
+  });
+
+  it('leaves room for what covers its top, and centres in the part below it', () => {
+    const { fixture, viewport, panZoom } = create();
+    viewport.scrollTop = 200;
+    fixture.componentInstance.inset.set(100);
+    fixture.detectChanges();
+    expect(viewport.style.paddingTop).toBe('100px');
+    // The centre of the uncovered part moves down by 50 and the content by 100, so the view follows by 50.
+    expect(viewport.scrollTop).toBe(250);
+
+    // 400 high less the 100 covered leaves 300, so the centre is 150 below the inset.
+    panZoom.centreOn(1000, 500);
+    expect(viewport.scrollTop).toBe(350);
+    // Zooming without a pointer keeps that centre: content y 500 lands at 100 + 750, scrolled up by 600 to 250.
+    panZoom.zoomTo(1.5);
+    expect(viewport.scrollTop).toBe(600);
   });
 
   it('pans on a drag past the threshold over empty space, never from a button', () => {

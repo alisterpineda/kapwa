@@ -71,7 +71,7 @@ describe('PanZoom', () => {
   it('keeps the point under the anchor in place, fits the content, and centres on a point', () => {
     const { viewport, panZoom } = create();
     // The 600 of padding, three quarters of 800, puts the content 200 past the centre.
-    panZoom.centreOn(300, 0);
+    panZoom.centreOn({ x: 300, y: 0 });
     expect(viewport.scrollLeft).toBe(500);
     panZoom.zoomTo(1.5, { x: 200, y: 0 });
     // The content point under x = 200 was 100; at 1.5 it is at 150, so the view scrolls to 150 - 200 + 600.
@@ -80,14 +80,14 @@ describe('PanZoom', () => {
     panZoom.fit();
     expect(panZoom.zoom()).toBeCloseTo(0.38);
     panZoom.zoomTo(1);
-    panZoom.centreOn(1000, 500);
+    panZoom.centreOn({ x: 1000, y: 500 });
     expect(viewport.scrollLeft).toBe(1200);
     expect(viewport.scrollTop).toBe(600);
   });
 
   it('pads the content by three quarters of the uncovered part on every side, below what covers its top, and keeps the view when that changes', () => {
     const { fixture, viewport, spacer, content, panZoom } = create();
-    panZoom.centreOn(1000, 500);
+    panZoom.centreOn({ x: 1000, y: 500 });
     // Scrolled to the start, the content's left edge is at 600: a quarter of the way in from the right.
     expect(spacer.parentElement).toBe(viewport);
     expect(spacer.style.padding).toBe('300px 600px');
@@ -111,7 +111,7 @@ describe('PanZoom', () => {
 
   it('adds up moves of a fraction of a pixel rather than rounding each away', () => {
     const { fixture, viewport, panZoom } = create();
-    panZoom.centreOn(1000, 500);
+    panZoom.centreOn({ x: 1000, y: 500 });
     // 500 past the start, which is 100 further from the top than the centre: a quarter of the 400 high.
     expect(viewport.scrollTop).toBe(600);
     // Each pixel of inset takes a quarter of a pixel off that, which the browser would round away on its own.

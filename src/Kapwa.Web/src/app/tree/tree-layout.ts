@@ -15,6 +15,11 @@ const rowGap = 16;
 const columnGap = 48;
 const padding = 32;
 
+/** The key of the root's or an ancestor's box, by their slot. */
+export function ancestorKey(slot: number): string {
+  return slot === 1 ? 'root' : `up:${slot}`;
+}
+
 /** How far apart two generations sit, on either side of the root. */
 const ancestorPitch = boxWidth + columnGap;
 
@@ -160,7 +165,7 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
   const root: PersonNode = {
     kind: 'person',
     side: 'root',
-    key: 'root',
+    key: ancestorKey(1),
     person: rootSlot,
     slot: rootSlot,
     name: ancestorName(rootSlot, undefined),
@@ -187,7 +192,7 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
       ancestors.push({
         kind: 'person',
         side: 'up',
-        key: `up:${datum.slot.number}`,
+        key: ancestorKey(datum.slot.number),
         person: datum.slot,
         slot: datum.slot,
         name: ancestorName(datum.slot, child),

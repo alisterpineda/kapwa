@@ -24,7 +24,7 @@ export class PanZoomContent {
   readonly element: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 }
 
-interface Point {
+export interface Point {
   x: number;
   y: number;
 }
@@ -112,16 +112,13 @@ export class PanZoom {
    */
   zoomTo(zoom: number, anchor?: Point): void {
     this.applyFrame();
-    const { start, centre } = this.frame();
-    const before = this.current();
+    const at = anchor ?? this.frame().centre;
+    const content = this.contentPoint(at);
     const after = clamp(zoom);
-    const at = anchor ?? centre;
-    const scroll = this.scroll();
-    const content = { x: (scroll.x + at.x - start.x) / before, y: (scroll.y + at.y - start.y) / before };
     this.current.set(after);
     // Applied now as well as by the effect, so the scroll below lands on the new size.
     this.content().element.style.zoom = String(after);
-    this.scrollTo({ x: start.x + content.x * after - at.x, y: start.y + content.y * after - at.y });
+    this.placeAt(content, at);
   }
 
   /** Zooms so the whole content fits the uncovered part of the viewport, and centres it there. */
@@ -129,15 +126,36 @@ export class PanZoom {
     const { width, height } = this.size();
     const fitting = Math.min(this.host.clientWidth / width, this.visibleHeight() / height) * 0.95;
     this.zoomTo(Math.min(1, fitting));
-    this.centreOn(width / 2, height / 2);
+    this.centreOn({ x: width / 2, y: height / 2 });
   }
 
-  /** Scrolls so the content point (x, y), in CSS pixels before zoom, sits at the centre of the uncovered part. */
-  centreOn(x: number, y: number): void {
-    this.applyFrame();
-    const { start, centre } = this.frame();
+  /** Scrolls so the content point `point`, in CSS pixels before zoom, sits at the centre of the uncovered part. */
+  centreOn(point: Point): void {
+    this.placeAt(point, this.frame().centre);
+  }
+
+  /** The content point, in CSS pixels before zoom, at `at` in the viewport now: the inverse of `viewportPoint`. */
+  private contentPoint(at: Point): Point {
+    const { start } = this.frame();
+    const scroll = this.scroll();
     const zoom = this.current();
-    this.scrollTo({ x: start.x + x * zoom - centre.x, y: start.y + y * zoom - centre.y });
+    return { x: (scroll.x + at.x - start.x) / zoom, y: (scroll.y + at.y - start.y) / zoom };
+  }
+
+  /** Where the content point `point`, in CSS pixels before zoom, is in the viewport now, from its top left. */
+  viewportPoint(point: Point): Point {
+    const { start } = this.frame();
+    const scroll = this.scroll();
+    const zoom = this.current();
+    return { x: start.x + point.x * zoom - scroll.x, y: start.y + point.y * zoom - scroll.y };
+  }
+
+  /** Scrolls so the content point `point`, in CSS pixels before zoom, sits at `at` in the viewport. */
+  placeAt(point: Point, at: Point): void {
+    this.applyFrame();
+    const { start } = this.frame();
+    const zoom = this.current();
+    this.scrollTo({ x: start.x + point.x * zoom - at.x, y: start.y + point.y * zoom - at.y });
   }
 
   /** The frame for the viewport's size and inset now: the slack of the uncovered part on each side, the inset above. */

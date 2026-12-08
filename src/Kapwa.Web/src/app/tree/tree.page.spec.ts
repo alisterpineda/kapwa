@@ -200,6 +200,70 @@ describe('TreePage', () => {
     expect(url()).toBe('/persons/w1/tree');
   });
 
+  /**
+   * Gives the tree's viewport the 800 by 400 size and the scroll jsdom has no layout for, scrolled far from the start.
+   * Returns where a box's centre is in it, at zoom 1 with nothing over its top, the content starting three quarters
+   * of the viewport in.
+   */
+  function giveViewport(el: HTMLElement): (box: HTMLElement) => { x: number; y: number } {
+    const viewport = el.querySelector<HTMLElement>('.tree-viewport')!;
+    let left = 2000;
+    let top = 2000;
+    Object.defineProperties(viewport, {
+      clientWidth: { value: 800, configurable: true },
+      clientHeight: { value: 400, configurable: true },
+      scrollLeft: { get: () => left, set: (v: number) => (left = v), configurable: true },
+      scrollTop: { get: () => top, set: (v: number) => (top = v), configurable: true },
+    });
+    return (box) => ({
+      x: 600 + parseFloat(box.style.left) + parseFloat(box.style.width) / 2 - left,
+      y: 300 + parseFloat(box.style.top) + parseFloat(box.style.height) / 2 - top,
+    });
+  }
+
+  it('centres the root once the branches the URL opens have arrived', async () => {
+    const harness = await RouterTestingHarness.create('/persons/p1/tree?up=p8');
+    await answerRoot();
+    const el = harness.routeNativeElement as HTMLElement;
+    await vi.waitFor(() => {
+      harness.detectChanges();
+      expect(el.querySelector('.tree-viewport')).not.toBeNull();
+    });
+    const inView = giveViewport(el);
+    (await pendingRequest(http, '/api/persons/p8/pedigree?generations=3')).flush({
+      rootPersonId: 'p8',
+      slots: [slot(1, 'p8', 'Great Grandfather'), slot(2, 'p16', 'Second Great Grandfather')],
+    });
+    await settle(harness);
+    expect(atSlot(el, '16')).not.toBeNull();
+    expect(inView(node(el, 'root')!)).toEqual({ x: 400, y: 200 });
+  });
+
+  it('keeps the box whose branch opens or closes where it was in the view', async () => {
+    const { harness, el } = await open();
+    const inViewport = giveViewport(el);
+    const box = () => node(el, 'up:8')!;
+    const inView = () => inViewport(box());
+    const before = inView();
+    const placed = box().style.top;
+
+    toggle(el, 'up:8', 'up').click();
+    (await pendingRequest(http, '/api/persons/p8/pedigree?generations=3')).flush({
+      rootPersonId: 'p8',
+      slots: [slot(1, 'p8', 'Great Grandfather'), slot(2, 'p16', 'Second Great Grandfather'), slot(3, 'p17', 'Second Great Grandmother')],
+    });
+    await settle(harness);
+    expect(atSlot(el, '16')).not.toBeNull();
+    expect(box().style.top).not.toBe(placed);
+    expect(inView()).toEqual(before);
+
+    toggle(el, 'up:8', 'up').click();
+    await settle(harness);
+    expect(atSlot(el, '16')).toBeNull();
+    expect(box().style.top).toBe(placed);
+    expect(inView()).toEqual(before);
+  });
+
   it('opens and closes a branch upward, keeping it in the URL', async () => {
     const { harness, el } = await open();
     const button = toggle(el, 'up:8', 'up');

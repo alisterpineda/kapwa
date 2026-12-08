@@ -14,7 +14,7 @@ import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load'
 import { openEditDialog } from '../edit/open-dialog';
 import { relatedName } from '../persons/person-lines';
 import { RelativeDialog } from '../persons/relative-dialog';
-import { PanZoom, PanZoomContent } from './pan-zoom';
+import { PanZoom, PanZoomContent, Point } from './pan-zoom';
 import { TreeBox } from './tree-box';
 import {
   TreeCharts,
@@ -28,7 +28,7 @@ import {
   rootAncestorGenerations,
   rootDescendantGenerations,
 } from './tree-data';
-import { PersonNode, Toggle, layoutTree } from './tree-layout';
+import { PersonNode, Toggle, TreeLayout, ancestorKey, layoutTree } from './tree-layout';
 import { AddAction } from './tree-lines';
 
 /** What a toggle beside a box is doing: closed, open, reading the branch, or failed to read it. */
@@ -99,6 +99,13 @@ export class TreePage {
   protected readonly overlayHeight = signal(0);
   /** The root the view was last centred on, so reading more of the same tree leaves the view where it is. */
   private centred: string | null = null;
+  /**
+   * The box the view holds still when the tree is laid out again: the last one whose branch was opened or closed or
+   * that a parent was added to, else the root.
+   */
+  private held = ancestorKey(1);
+  /** The layout drawn before the one now, to find where the held box was. */
+  private drawn: TreeLayout | null = null;
 
   constructor() {
     namePageWhenLoaded(this.state, 'personId', () => this.rootName());
@@ -116,18 +123,37 @@ export class TreePage {
       const down = this.down();
       untracked(() => this.charts.want(up, down));
     });
+    // Centres a root on the view the first time its tree is drawn in full, and from then on holds the held box still
+    // each time the tree is laid out again.
     effect(() => {
       const layout = this.layout();
       const panZoom = this.panZoom();
       const rootId = this.ready()?.pedigree.rootPersonId ?? null;
-      // Wait for the branches the URL opens, which move the root as they arrive.
-      if (!layout || !panZoom || rootId === this.centred || this.charts.pending().size > 0) {
+      const before = this.drawn;
+      this.drawn = layout;
+      if (!layout || !panZoom || !rootId) {
+        this.held = ancestorKey(1);
         return;
       }
-      this.centred = rootId;
-      afterNextRender(() => panZoom.centreOn(layout.root.x + layout.root.width / 2, layout.root.y + layout.root.height / 2), {
-        injector: this.injector,
-      });
+      if (rootId !== this.centred) {
+        // Wait for the branches the URL opens, which move the root as they arrive.
+        if (this.charts.pending().size > 0) {
+          return;
+        }
+        this.centred = rootId;
+        this.held = ancestorKey(1);
+        afterNextRender(() => panZoom.centreOn(centreOf(layout, ancestorKey(1))!), { injector: this.injector });
+        return;
+      }
+      if (!before || before === layout) {
+        return;
+      }
+      // Laying out again moves every box, so the held one goes back to where it was in the viewport. The view still
+      // shows the old layout here, so that is where its box is now.
+      const key = centreOf(before, this.held) && centreOf(layout, this.held) ? this.held : ancestorKey(1);
+      const at = panZoom.viewportPoint(centreOf(before, key)!);
+      const after = centreOf(layout, key)!;
+      afterNextRender(() => panZoom.placeAt(after, at), { injector: this.injector });
     });
     this.saved.subscribe(() => this.charts.refresh(this.up(), this.down()));
   }
@@ -157,6 +183,7 @@ export class TreePage {
   }
 
   protected toggle(node: PersonNode, toggle: Toggle): void {
+    this.held = node.key;
     const id = node.person.personId;
     if (this.toggleState(node, toggle) === 'failed') {
       this.charts.retry(toggle.direction, id);
@@ -197,7 +224,7 @@ export class TreePage {
   protected centreOnRoot(): void {
     const layout = this.layout();
     if (layout) {
-      this.panZoom()?.centreOn(layout.root.x + layout.root.width / 2, layout.root.y + layout.root.height / 2);
+      this.panZoom()?.centreOn(centreOf(layout, ancestorKey(1))!);
     }
   }
 
@@ -206,6 +233,7 @@ export class TreePage {
     // the person's ancestors too.
     const slots = this.slots();
     const child = Math.floor(action.slot / 2);
+    this.held = ancestorKey(child);
     const atEdge = !!slots && !parentsRead(child, slots, this.charts.ancestors(), new Set(this.up()));
     openEditDialog(
       this.dialogs,
@@ -219,4 +247,10 @@ export class TreePage {
       },
     );
   }
+}
+
+/** The centre of the box with `key` in `layout`, or null when it has none. */
+function centreOf(layout: TreeLayout, key: string): Point | null {
+  const node = layout.nodes.find((n) => n.key === key);
+  return node ? { x: node.x + node.width / 2, y: node.y + node.height / 2 } : null;
 }

@@ -232,7 +232,7 @@ describe('PersonPage', () => {
     harness.detectChanges();
   }
 
-  it('says when the person lived, where they were born, whose child they were, whom they married and whose parent they were', async () => {
+  it('says when and where the person was born and whose child they were, leaving spouses and children to the family rail', async () => {
     const birth = fact('b1', 'birth', 'event', {
       date: { normalized: 'abt 1891', sortDate: '1891-01-01', qualifier: 'about', calendar: 'gregorian' },
       place: { id: 'pl1', untrusted: { name: 'Maribojoc' } },
@@ -259,19 +259,20 @@ describe('PersonPage', () => {
       }),
     );
     const header = el.querySelector('app-person-header')!;
-    expect(textOf(header.querySelector('.life-line')!)).toBe('Born about 1891');
-    expect(textOf(header.querySelector('.identity')!)).toBe(
-      'Born in Maribojoc · son of Agustin Alagon and Tomasa Molina · married Aleja Ramasola, 1914 · father of Eleuterio Alagon, Maria Alagon, Jose Alagon and 1 more',
-    );
+    expect(textOf(header.querySelector('.life-line')!)).toBe('Born about 1891 in Maribojoc');
+    expect(textOf(header.querySelector('.identity')!)).toBe('Son of Agustin Alagon and Tomasa Molina');
   });
 
   it.each([
     ['both dates', ['b1', 'd1'], /^\S.* – \S.*1930$/],
     ['a birth alone', ['b1'], /^Born .*1891$/],
     ['a death alone', ['d1'], /^Died .*1930$/],
+    ['a birthplace alone', ['b2'], /^Born in Maribojoc$/],
+    ['a death and an undated birthplace', ['b2', 'd1'], /^Died .*1930$/],
   ])('gives both life dates, or names the one it has (%s)', async (_, ids, line) => {
     const facts = [
       fact('b1', 'birth', 'event', { date: dated('1891-03-03', '1891-03-03') }),
+      fact('b2', 'birth', 'event', { place: { id: 'pl1', untrusted: { name: 'Maribojoc' } } }),
       fact('d1', 'death', 'event', { date: dated('1930-06-12', '1930-06-12') }),
     ].filter((f) => ids.includes(f.id));
     const el = await open(person({ facts, relationships: [] }));
@@ -298,7 +299,7 @@ describe('PersonPage', () => {
     expect(el.querySelector('app-person-header .life-line')).toBeNull();
   });
 
-  it('starts the identity line with a capital when it opens the header', async () => {
+  it('leaves out the identity line when no parent is known, however many children and spouses there are', async () => {
     const el = await open(
       person({
         sex: 'female',
@@ -306,7 +307,7 @@ describe('PersonPage', () => {
         relationships: [relationship('r1', 'parent', { id: 'c1', name: 'Aleja Ramasola', sex: 'female' })],
       }),
     );
-    expect(textOf(el.querySelector('app-person-header .identity')!)).toBe('Mother of Aleja Ramasola');
+    expect(el.querySelector('app-person-header .identity')).toBeNull();
   });
 
   it('links a FamilySearch ID to its FamilySearch page', async () => {
@@ -520,8 +521,6 @@ describe('PersonPage', () => {
     expect(el.querySelector('#fact-m2 .life-year')).toBeNull();
     expect(textOf(el.querySelector('app-person-header .life-line')!)).toBe('Born about 1891');
     expect(textOf(el.querySelector('#fact-m1 .life-year .age')!)).toBe('age ~23');
-    const married = el.querySelector('app-person-header')!.textContent!;
-    expect(married.match(/married/gi)?.length).toBe(2);
 
     findButton(el.querySelector('#fact-b2')!, 'Make preferred')!.click();
     const put = http.expectOne('/api/persons/p1/fact-order');

@@ -1,14 +1,14 @@
 import { Component, computed, input } from '@angular/core';
 import { label, livingLabel, sexLabel } from '../core/labels';
 import { PersonView } from '../core/models';
-import { familySearchUrl, identityParts, lifeLine } from './person-lines';
+import { familySearchUrl, identityLine, lifeLine } from './person-lines';
 
-/** What the page says first about a person: when they lived, if any life date is known, who they were, their sex, living status and external IDs. */
+/** What the page says first about a person: when they lived and where they were born, whose child they were, their sex, living status and external IDs. */
 @Component({
   selector: 'app-person-header',
   template: `
     @if (life(); as text) {
-      <p class="life-line text-lg">{{ text }}</p>
+      <p class="life-line">{{ text }}</p>
     }
     @if (identity(); as text) {
       <p class="identity">{{ text }}</p>
@@ -26,9 +26,5 @@ export class PersonHeader {
   protected readonly familySearchUrl = familySearchUrl;
 
   protected readonly life = computed(() => lifeLine(this.person()));
-  /** Who the person was, its first letter in upper case: it may open the header when no life dates are known. */
-  protected readonly identity = computed(() => {
-    const text = identityParts(this.person()).join(' · ');
-    return text.charAt(0).toUpperCase() + text.slice(1);
-  });
+  protected readonly identity = computed(() => identityLine(this.person()));
 }

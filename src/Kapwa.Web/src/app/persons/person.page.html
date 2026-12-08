@@ -7,15 +7,17 @@
   }
   @case ('ready') {
     @if (readyPerson(); as person) {
-      <header class="mb-4 space-y-1">
-        <h1 class="text-2xl font-semibold">{{ personName(person) }}</h1>
-        <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
+      <header class="mb-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div class="min-w-0 space-y-1">
+          <h1 class="text-2xl font-semibold">{{ personName(person) }}</h1>
+          <app-person-header class="block space-y-1" [person]="person" />
+        </div>
+        <p class="flex flex-wrap items-center gap-2 text-muted-foreground">
           <a hlmBtn variant="outline" size="sm" [routerLink]="['/persons', person.id, 'pedigree']">Pedigree</a>
           <button hlmBtn type="button" variant="outline" size="sm" (click)="editDetails(person)">Edit</button>
           <app-row-menu [label]="'More actions for ' + personName(person)" [menu]="personMenu" [data]="{ $implicit: person }" />
           <app-record-ref recordType="person" [recordId]="person.id" />
         </p>
-        <app-person-header class="block space-y-1" [person]="person" />
       </header>
       @if (actionMessage(); as text) {
         <div hlmAlert variant="destructive" role="alert" class="mb-4">{{ text }}</div>

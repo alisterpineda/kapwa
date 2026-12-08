@@ -116,18 +116,25 @@ export function factPlace(fact: FactView): string | null {
 
 /**
  * The preferred birth's and death's dates: "<birth> – <death>" with both, "Born <birth>" or "Died <death>" with one,
- * null with neither. A date known only as written counts as missing.
+ * null with neither. A date known only as written counts as missing. When the death is not dated, the birthplace
+ * follows the birth, as "Born <birth> in <place>", or stands alone as "Born in <place>" when the birth is not dated
+ * either.
  */
 export function lifeLine(person: PersonView): string | null {
-  const born = normalizedDateText(preferredFact(person, 'birth'));
+  const birth = preferredFact(person, 'birth');
+  const born = normalizedDateText(birth);
   const died = normalizedDateText(preferredFact(person, 'death'));
   if (born && died) {
     return capitalized(`${born} – ${died}`);
   }
-  if (born) {
-    return `Born ${born}`;
+  if (died) {
+    return `Died ${died}`;
   }
-  return died ? `Died ${died}` : null;
+  const place = birth ? factPlace(birth) : null;
+  if (!born && !place) {
+    return null;
+  }
+  return ['Born', born, place ? `in ${place}` : null].filter((part) => part !== null).join(' ');
 }
 
 /** The text with its first letter in upper case. */
@@ -145,45 +152,13 @@ export function yearOf(date: DateView): string {
   return date.sortDate.slice(0, 4);
 }
 
-/** Names joined by ", " with " and " before the last; with more than three, the first three then " and N more". */
-function nameList(names: string[]): string {
-  if (names.length > 3) {
-    return `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
-  }
-  if (names.length <= 1) {
-    return names.join('');
-  }
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
-
 /**
- * Who the person was, in parts to join with " · ": where they were born, whose child they were, each marriage with
- * its year, and whose parent they were. A part with nothing to say is left out.
+ * Whose child the person was, as "Son of <father> and <mother>", or null when no parent is known. The family rail
+ * beside it lists spouses and children, so they are left out here.
  */
-export function identityParts(person: PersonView): string[] {
-  const parts: string[] = [];
-  const birth = preferredFact(person, 'birth');
-  const place = birth ? factPlace(birth) : null;
-  if (place) {
-    parts.push(`Born in ${place}`);
-  }
+export function identityLine(person: PersonView): string | null {
   const parents = identityParents(person);
-  if (parents.length > 0) {
-    parts.push(`${kinWord('child', person.sex).toLowerCase()} of ${parents.map(relatedName).join(' and ')}`);
-  }
-  const marriages = withAlternatives(person).filter((e) => isOwnMarriage(person, e.fact));
-  for (const { fact: marriage } of marriages) {
-    const spouses = marriage.participants.filter((p) => p.personId !== person.id).map(relatedName);
-    const year = marriage.date ? `, ${yearOf(marriage.date)}` : '';
-    parts.push(`married${spouses.length > 0 ? ` ${spouses.join(' and ')}` : ''}${year}`);
-  }
-  const children = person.relationships
-    .filter((r) => r.role === 'parent' && r.status !== 'disproven')
-    .map((r) => relatedName(r.otherPerson));
-  if (children.length > 0) {
-    parts.push(`${kinWord('parent', person.sex).toLowerCase()} of ${nameList(children)}`);
-  }
-  return parts;
+  return parents.length > 0 ? `${kinWord('child', person.sex)} of ${parents.map(relatedName).join(' and ')}` : null;
 }
 
 /** The address of a FamilySearch person ID's page. */

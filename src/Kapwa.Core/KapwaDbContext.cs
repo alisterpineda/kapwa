@@ -232,7 +232,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             media.HasOne<Citation>().WithMany().HasForeignKey(m => m.CitationId).OnDelete(DeleteBehavior.Restrict);
             media.HasOne<CitationHolding>().WithMany().HasForeignKey(m => m.CitationHoldingId).OnDelete(DeleteBehavior.Restrict);
             media.HasIndex(m => m.CitationHoldingId);
-            media.HasIndex(m => new { m.CitationId, m.Sha256 })
+            media.HasIndex(m => new { m.CitationHoldingId, m.Sha256 })
                 .IsUnique()
                 .HasFilter("\"DeletedAt\" IS NULL");
         });

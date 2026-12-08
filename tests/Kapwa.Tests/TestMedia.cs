@@ -16,7 +16,7 @@ public static class TestMedia
             $$$"""
             {
               "source": {"title": "Register"},
-              "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
+              "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1", "repositories": [{"repositoryName": "Register Archive"}]},
               "names": [{"ref": "a"}]
             }
             """,

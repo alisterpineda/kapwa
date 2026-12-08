@@ -130,6 +130,20 @@ export interface CitationLocatorView {
     film: string | null;
     imageNumber: string | null;
     url: string | null;
+    locator?: string | null;
+  };
+  repositories?: CitationHoldingView[];
+}
+
+export interface CitationHoldingView {
+  id: string;
+  holdingId: string;
+  repositoryId: string;
+  untrusted: {
+    repositoryName: string;
+    locator: string | null;
+    url: string | null;
+    holdingUrl: string | null;
   };
 }
 
@@ -171,7 +185,9 @@ export interface CitationView {
     url: string | null;
     notes: string | null;
     dateAsWritten: string | null;
+    locator?: string | null;
   };
+  repositories?: CitationHoldingView[];
   media: MediaView[];
   externalIds: ExternalIdView[];
   names: CitationNameView[];
@@ -214,6 +230,7 @@ export interface CitedRelationshipView {
 export interface MediaView {
   mediaId: string;
   citationId: string;
+  citationHoldingId?: string | null;
   contentType: string;
   byteSize: number;
   sha256: string;
@@ -268,6 +285,7 @@ export interface CitationListItem {
     imageNumber: string | null;
     /** The first few names the citation writes, in its order. */
     names: string[];
+    locator?: string | null;
   };
 }
 

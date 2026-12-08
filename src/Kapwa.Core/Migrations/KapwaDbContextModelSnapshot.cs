@@ -619,7 +619,9 @@ namespace Kapwa.Core.Migrations
 
                     b.HasIndex("CitationHoldingId");
 
-                    b.HasIndex("CitationId", "Sha256")
+                    b.HasIndex("CitationId");
+
+                    b.HasIndex("CitationHoldingId", "Sha256")
                         .IsUnique()
                         .HasFilter("\"DeletedAt\" IS NULL");
 

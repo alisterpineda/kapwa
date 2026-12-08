@@ -307,7 +307,7 @@ public partial class BatchExecutor
             citation);
 
     private static object MediaValues(MediaItem media) =>
-        new { citationId = media.CitationId, contentType = media.ContentType, byteSize = media.ByteSize, sha256 = media.Sha256 };
+        new { citationId = media.CitationId, citationHoldingId = media.CitationHoldingId, contentType = media.ContentType, byteSize = media.ByteSize, sha256 = media.Sha256 };
 
     private static object CitationNameValues(CitationName citationName) =>
         new { citationId = citationName.CitationId, position = citationName.Position, nameAsWritten = citationName.NameAsWritten, description = citationName.Description, personId = citationName.PersonId };
@@ -319,8 +319,9 @@ public partial class BatchExecutor
         {
             case CreateMediaOperation create:
                 {
-                    Guid citationId = await ResolveAsync<Citation>(create.Citation, state, ct);
-                    if (await db.Media.AnyAsync(m => m.CitationId == citationId && m.Sha256 == create.Sha256, ct))
+                    CitationHolding copy = await LoadAsync<CitationHolding>(create.CitationHolding, state, ct);
+                    Guid citationId = copy.CitationId;
+                    if (await db.Media.AnyAsync(m => m.CitationHoldingId == copy.Id && m.Sha256 == create.Sha256, ct))
                     {
                         throw MediaExists();
                     }
@@ -329,13 +330,14 @@ public partial class BatchExecutor
                     {
                         CreatedAt = now,
                         CitationId = citationId,
+                        CitationHoldingId = copy.Id,
                         ContentType = create.ContentType,
                         ByteSize = create.ByteSize,
                         Sha256 = create.Sha256,
                         Caption = create.Caption,
                     };
                     db.Media.Add(media);
-                    return Created(MediaRecordType, media.Id, new { citationId, contentType = media.ContentType, byteSize = media.ByteSize, sha256 = media.Sha256, caption = media.Caption });
+                    return Created(MediaRecordType, media.Id, new { citationId, citationHoldingId = copy.Id, contentType = media.ContentType, byteSize = media.ByteSize, sha256 = media.Sha256, caption = media.Caption });
                 }
 
             case CreateRepositoryOperation create:

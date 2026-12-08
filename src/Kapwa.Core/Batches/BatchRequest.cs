@@ -173,9 +173,9 @@ public sealed record CreateExternalIdOperation(string? Ref, string RecordType, R
     internal override IReadOnlyList<RecordRef> References => [Record];
 }
 
-public sealed record CreateMediaOperation(string? Ref, RecordRef Citation, string ContentType, long ByteSize, string Sha256, string? Caption) : BatchOperation(Ref)
+public sealed record CreateMediaOperation(string? Ref, RecordRef CitationHolding, string ContentType, long ByteSize, string Sha256, string? Caption) : BatchOperation(Ref)
 {
-    internal override IReadOnlyList<RecordRef> References => [Citation];
+    internal override IReadOnlyList<RecordRef> References => [CitationHolding];
 }
 
 public readonly record struct RecordRef(Guid? Id, string? Ref);

@@ -3,6 +3,7 @@ using System.Text.Json;
 using Kapwa.Core;
 using Kapwa.Core.Batches;
 using Kapwa.Core.Evidence;
+using Kapwa.Core.ExternalIds;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
@@ -74,6 +75,56 @@ public class CitationReadTests(PostgresFixture postgres)
         Assert.True(deleted.TargetDeleted);
         Assert.Null(deleted.ConclusionType);
         Assert.Empty(deleted.Persons);
+    }
+
+    [Fact]
+    public async Task A_citation_reads_with_its_locator_and_each_copy_with_its_repository_and_holding_link()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        string id = Guid.NewGuid().ToString("N");
+        await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync($"owner-{id}", ct);
+        Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        SourceBundle bundle = new(
+            null,
+            new NewSource($"Libro-{id}", Holdings: [new NewHolding($"Parish B-{id}", Url: "https://parish.example/b")]),
+            new NewCitation(
+                ExternalId: new NewExternalId("familysearch", $"1:1:READ-{id}"),
+                Locator: "f. 153v, no. 85",
+                Repositories:
+                [
+                    new NewCitationRepository($"Parish B-{id}", Locator: "p. 4"),
+                    new NewCitationRepository($"Archive A-{id}", Url: "https://archive.example/85"),
+                ]),
+            Names: [new NewCitationName("ana", "Ana", Person: new NewCitationPerson("Ana"))]);
+        SourceBundleResult result = await scope.ServiceProvider.GetRequiredService<EvidenceService>().AddSourceBundleAsync(actor, bundle, null, ct);
+
+        CitationView view = (await scope.ServiceProvider.GetRequiredService<CitationService>().GetAsync(actor, result.CitationId, ct))!;
+
+        Assert.Equal("f. 153v, no. 85", view.Untrusted.Locator);
+        Assert.Equal(
+            [($"Archive A-{id}", null, "https://archive.example/85", null), ($"Parish B-{id}", "p. 4", null, "https://parish.example/b")],
+            view.Repositories.Select(r => (r.Untrusted.RepositoryName, r.Untrusted.Locator, r.Untrusted.Url, r.Untrusted.HoldingUrl)).ToArray());
+        Assert.All(view.Repositories, r =>
+        {
+            Assert.NotEqual(Guid.Empty, r.Id);
+            Assert.NotEqual(Guid.Empty, r.HoldingId);
+            Assert.NotEqual(Guid.Empty, r.RepositoryId);
+        });
+        Assert.Equal(view.Source.Holdings.Single(h => h.Untrusted.RepositoryName == $"Parish B-{id}").Id, view.Repositories[1].HoldingId);
+        Assert.Equal(view.Source.Holdings.Single(h => h.Untrusted.RepositoryName == $"Parish B-{id}").RepositoryId, view.Repositories[1].RepositoryId);
+
+        CitationListItem listed = (await scope.ServiceProvider.GetRequiredService<BrowseService>().CitationsAsync(actor, $"Libro-{id}", 10, ct)).Results.Single();
+        Assert.Equal("f. 153v, no. 85", listed.Untrusted.Locator);
+
+        PersonView person = (await scope.ServiceProvider.GetRequiredService<PersonService>().GetAsync(actor, result.Names[0].PersonId!.Value, ct))!;
+        CitationLocatorView named = Assert.Single(person.NamedIn).Locator!;
+        Assert.Equal("f. 153v, no. 85", named.Untrusted.Locator);
+        Assert.Equal(
+            [($"Archive A-{id}", null, "https://archive.example/85", null), ($"Parish B-{id}", "p. 4", null, "https://parish.example/b")],
+            named.Repositories.Select(r => (r.Untrusted.RepositoryName, r.Untrusted.Locator, r.Untrusted.Url, r.Untrusted.HoldingUrl)).ToArray());
     }
 
     [Fact]

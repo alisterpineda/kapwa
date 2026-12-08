@@ -26,7 +26,7 @@ public class CitationService(KapwaDbContext db, IReadProjection projection)
             .Where(m => m.CitationId == citationId)
             .OrderBy(m => m.Id)
             .ToListAsync(ct))
-            .Select(m => new MediaView(m.Id, m.CitationId, m.ContentType, m.ByteSize, m.Sha256, new UntrustedCaption(m.Caption)))
+            .Select(m => new MediaView(m.Id, m.CitationId, m.CitationHoldingId, m.ContentType, m.ByteSize, m.Sha256, new UntrustedCaption(m.Caption)))
             .ToList();
         List<ExternalIdView> externalIds = await db.ExternalIds.AsNoTracking()
             .Where(e => e.RecordType == BatchExecutor.CitationRecordType && e.RecordId == citationId)
@@ -118,7 +118,8 @@ public class CitationService(KapwaDbContext db, IReadProjection projection)
             citation.AccessDate,
             ReadQueries.ViewDate(citation),
             ReadQueries.RecordDate(citation, source),
-            new UntrustedCitationText(citation.Book, citation.Folio, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.Notes, citation.DateAsWritten),
+            new UntrustedCitationText(citation.Book, citation.Folio, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.Notes, citation.DateAsWritten, citation.Locator),
+            (await ReadQueries.CopiesAsync(db, [citationId], ct))[citationId].ToList(),
             media,
             externalIds,
             nameViews,

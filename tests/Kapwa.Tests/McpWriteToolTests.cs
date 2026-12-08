@@ -139,7 +139,7 @@ public class McpWriteToolTests(PostgresFixture postgres)
         {
           "source": {"title": "{{{title}}}"},
           {{{(bothSourceAndId ? $"\"sourceId\": \"{Guid.NewGuid()}\"," : string.Empty)}}}
-          "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
+          "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1", "repositories": [{"repositoryName": "Register Archive"}]},
           "names": [{"ref": "kid", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}],
           "facts": [{"type": "birth", "participants": [{"name": "kid", "role": "child"}]}],
           "idempotencyKey": "{{{key}}}"

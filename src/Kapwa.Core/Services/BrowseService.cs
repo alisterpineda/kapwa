@@ -92,7 +92,8 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
                 citation.EntryNumber,
                 citation.Film,
                 citation.ImageNumber,
-                namesByCitation[citation.Id].Take(NamesPerCitation).ToList()));
+                namesByCitation[citation.Id].Take(NamesPerCitation).ToList(),
+                citation.Locator));
 
     // The persons added last, each with their preferred name.
     public Task<SearchResult> RecentPersonsAsync(Actor actor, int limit, CancellationToken ct) =>

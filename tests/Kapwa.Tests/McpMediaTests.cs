@@ -98,6 +98,92 @@ public class McpMediaTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Attach_media_stores_an_image_on_the_copy_named_or_the_only_one_and_refuses_a_citation_with_none()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        async Task<Guid> LoadAsync(string key, string repositories) =>
+            (await McpTestClient.CallOkAsync(
+                client,
+                "add_source_bundle",
+                $$$"""
+                {
+                  "source": {"title": "Register {{{key}}}"},
+                  "citation": {"externalId": {"system": "familysearch", "value": "1:1:{{{key}}}"}, "repositories": [{{{repositories}}}]},
+                  "names": [{"ref": "a"}]
+                }
+                """,
+                ct)).GetProperty("citationId").GetGuid();
+
+        static string Args(Guid citation, byte[] bytes, string? repositoryName = null) =>
+            JsonSerializer.Serialize(new { citationId = citation, data = Convert.ToBase64String(bytes), repositoryName });
+
+        async Task<JsonElement> ReadAsync(Guid citation) => await WebTestClient.GetOkAsync(web, $"/api/citations/{citation}", ct);
+
+        static Guid CopyAt(JsonElement citation, string repository) =>
+            citation.GetProperty("repositories").EnumerateArray()
+                .Single(r => r.GetProperty("untrusted").GetProperty("repositoryName").GetString() == repository)
+                .GetProperty("id").GetGuid();
+
+        // One copy: an image sent without a repository lands on it.
+        Guid single = await LoadAsync("ONE", """{"repositoryName": "Only Archive", "url": "https://only.example/1"}""");
+        JsonElement stored = await McpTestClient.CallOkAsync(client, "attach_media", Args(single, TestMedia.Png()), ct);
+        JsonElement oneRead = await ReadAsync(single);
+        JsonElement oneMedia = Assert.Single(oneRead.GetProperty("media").EnumerateArray());
+        Assert.Equal(stored.GetProperty("mediaId").GetGuid(), oneMedia.GetProperty("mediaId").GetGuid());
+        Assert.Equal(CopyAt(oneRead, "Only Archive"), oneMedia.GetProperty("citationHoldingId").GetGuid());
+
+        // Two copies: the repository must be named, and the image is kept once per copy.
+        Guid two = await LoadAsync(
+            "TWO",
+            """{"repositoryName": "Archive A", "url": "https://a.example/2"}, {"repositoryName": "Parish B", "url": "https://b.example/2"}""");
+        byte[] png = TestMedia.Png(40);
+        await McpTestClient.AssertRefusedAsync(client, "attach_media", Args(two, png), "repository_required", ct);
+        JsonElement onParish = await McpTestClient.CallOkAsync(client, "attach_media", Args(two, png, "Parish B"), ct);
+        Assert.True(onParish.GetProperty("created").GetBoolean());
+        JsonElement repeated = await McpTestClient.CallOkAsync(client, "attach_media", Args(two, png, "Parish B"), ct);
+        Assert.False(repeated.GetProperty("created").GetBoolean());
+        Assert.Equal(onParish.GetProperty("mediaId").GetGuid(), repeated.GetProperty("mediaId").GetGuid());
+        JsonElement onArchive = await McpTestClient.CallOkAsync(client, "attach_media", Args(two, png, "Archive A"), ct);
+        Assert.True(onArchive.GetProperty("created").GetBoolean());
+        Assert.NotEqual(onParish.GetProperty("mediaId").GetGuid(), onArchive.GetProperty("mediaId").GetGuid());
+        await McpTestClient.AssertRefusedAsync(client, "attach_media", Args(two, png, "Nowhere"), "record_not_found", ct);
+
+        JsonElement twoRead = await ReadAsync(two);
+        Dictionary<Guid, Guid> copyOf = twoRead.GetProperty("media").EnumerateArray()
+            .ToDictionary(m => m.GetProperty("mediaId").GetGuid(), m => m.GetProperty("citationHoldingId").GetGuid());
+        Assert.Equal(2, copyOf.Count);
+        Assert.Equal(CopyAt(twoRead, "Parish B"), copyOf[onParish.GetProperty("mediaId").GetGuid()]);
+        Assert.Equal(CopyAt(twoRead, "Archive A"), copyOf[onArchive.GetProperty("mediaId").GetGuid()]);
+
+        // A retry with the same key but another repository is a different call.
+        string Keyed(string repository) => JsonSerializer.Serialize(
+            new { citationId = two, data = Convert.ToBase64String(TestMedia.Png(48)), repositoryName = repository, idempotencyKey = "attach-copy" });
+        await McpTestClient.CallOkAsync(client, "attach_media", Keyed("Parish B"), ct);
+        await McpTestClient.AssertRefusedAsync(client, "attach_media", Keyed("Archive A"), "idempotency_conflict", ct);
+
+        // No copy: nothing to attach to.
+        Guid none = (await McpTestClient.CallOkAsync(
+            client,
+            "add_source_bundle",
+            """
+            {
+              "source": {"title": "Register NONE"},
+              "citation": {"externalId": {"system": "familysearch", "value": "1:1:NONE"}},
+              "names": [{"ref": "a"}]
+            }
+            """,
+            ct)).GetProperty("citationId").GetGuid();
+        await McpTestClient.AssertRefusedAsync(client, "attach_media", Args(none, png), "repository_required", ct);
+        Assert.Empty((await ReadAsync(none)).GetProperty("media").EnumerateArray());
+    }
+
+    [Fact]
     public async Task Attach_media_replays_by_idempotency_key()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

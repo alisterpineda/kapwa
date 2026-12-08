@@ -160,7 +160,7 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
         {
             "IX_Citations_SourceId_Film_ImageNumber_EntryNumber" => CitationExists(),
             "IX_ExternalIds_System_Value" => ExternalIdExists(),
-            "IX_Media_CitationId_Sha256" => MediaExists(),
+            "IX_Media_CitationHoldingId_Sha256" => MediaExists(),
             "IX_Repositories_Name" => RepositoryExists(),
             "IX_Holdings_SourceId_RepositoryId" => HoldingExists(),
             "IX_CitationHoldings_CitationId_HoldingId" => CitationHoldingExists(),

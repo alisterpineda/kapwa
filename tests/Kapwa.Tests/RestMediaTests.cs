@@ -108,6 +108,40 @@ public class RestMediaTests(PostgresFixture postgres)
         }
     }
 
+    [Fact]
+    public async Task An_image_is_uploaded_to_the_copy_named_by_its_id_when_the_citation_has_several()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        Guid citationId = (await McpTestClient.CallOkAsync(
+            client,
+            "add_source_bundle",
+            """
+            {
+              "source": {"title": "Register Two Copies"},
+              "citation": {"externalId": {"system": "familysearch", "value": "1:1:UPLOAD"}, "repositories": [{"repositoryName": "Archive A"}, {"repositoryName": "Parish B"}]},
+              "names": [{"ref": "a"}]
+            }
+            """,
+            ct)).GetProperty("citationId").GetGuid();
+        JsonElement before = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
+        Guid parish = before.GetProperty("repositories").EnumerateArray()
+            .Single(r => r.GetProperty("untrusted").GetProperty("repositoryName").GetString() == "Parish B").GetProperty("id").GetGuid();
+
+        HttpResponseMessage unnamed = await SendBytesAsync(web, $"/api/citations/{citationId}/media", TestMedia.Png(), "image/png", true, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, unnamed.StatusCode);
+        Assert.Equal("repository_required", (await unnamed.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+
+        HttpResponseMessage named = await SendBytesAsync(web, $"/api/citations/{citationId}/media?citationHoldingId={parish}", TestMedia.Png(), "image/png", true, ct);
+        Assert.Equal(HttpStatusCode.OK, named.StatusCode);
+        JsonElement after = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
+        Assert.Equal(parish, Assert.Single(after.GetProperty("media").EnumerateArray()).GetProperty("citationHoldingId").GetGuid());
+    }
+
     // Sends the bytes as the page does: the file is the request body and the antiforgery token goes in the header.
     private static Task<HttpResponseMessage> SendBytesAsync(
         HttpClient web, string url, byte[] bytes, string contentType, bool withToken, CancellationToken ct)

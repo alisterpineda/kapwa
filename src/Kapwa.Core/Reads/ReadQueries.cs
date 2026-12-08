@@ -95,9 +95,25 @@ internal static class ReadQueries
         return born is null && died is null ? null : new LifeDatesView(born, died);
     }
 
-    // Where in its source a citation's record is: its folio side, and the book, folio, entry number, film, image number and URL as written.
-    public static CitationLocatorView ViewLocator(Citation citation) =>
-        new(citation.FolioSide, new UntrustedLocatorText(citation.Book, citation.Folio, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url));
+    // Where in its source a citation's record is: its folio side, the book, folio, entry number, film, image number and URL as written, its place in the source, and its copies.
+    public static CitationLocatorView ViewLocator(Citation citation, ILookup<Guid, CitationHoldingView> copies) =>
+        new(citation.FolioSide, new UntrustedLocatorText(citation.Book, citation.Folio, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.Locator), copies[citation.Id].ToList());
+
+    // The live copies of these citations at their repositories, by citation, ordered by repository name then ID.
+    public static async Task<ILookup<Guid, CitationHoldingView>> CopiesAsync(KapwaDbContext db, Guid[] citationIds, CancellationToken ct)
+    {
+        var rows = await (
+            from c in db.CitationHoldings.AsNoTracking()
+            join h in db.Holdings.AsNoTracking() on c.HoldingId equals h.Id
+            join r in db.Repositories.AsNoTracking() on h.RepositoryId equals r.Id
+            where citationIds.Contains(c.CitationId)
+            orderby r.Name, c.Id
+            select new { c.CitationId, c.Id, c.HoldingId, h.RepositoryId, RepositoryName = r.Name, c.Locator, c.Url, HoldingUrl = h.Url })
+            .ToListAsync(ct);
+        return rows.ToLookup(
+            x => x.CitationId,
+            x => new CitationHoldingView(x.Id, x.HoldingId, x.RepositoryId, new UntrustedCitationHoldingText(x.RepositoryName, x.Locator, x.Url, x.HoldingUrl)));
+    }
 
     // The relationships that give these parents a child and are not disproven, by order then ID.
     public static IQueryable<Relationship> ChildRelationships(KapwaDbContext db, Guid[] parentIds) =>
@@ -155,6 +171,7 @@ internal static class ReadQueries
         Guid[] citationIds = links.Select(l => l.CitationId).Distinct().ToArray();
         Dictionary<Guid, (Citation Citation, Source Source)> cited = await CitationsWithSourcesAsync(db, citationIds, ct);
         Dictionary<Guid, string> recordEvents = await RecordEventsAsync(db, citationIds, ct);
+        ILookup<Guid, CitationHoldingView> copies = await CopiesAsync(db, citationIds, ct);
 
         Guid[] placeIds = facts.Where(f => f.PlaceId is not null).Select(f => f.PlaceId!.Value).Distinct().ToArray();
         Dictionary<Guid, Place> places = await db.Places.AsNoTracking()
@@ -165,7 +182,7 @@ internal static class ReadQueries
             .Select(f =>
             {
                 CitedFactView said = ViewFact(f, participants, firstNames, sexes, places);
-                List<CitationLinkView> citations = ViewCitationLinks(links.Where(l => l.FactId == f.Id), cited, recordEvents);
+                List<CitationLinkView> citations = ViewCitationLinks(links.Where(l => l.FactId == f.Id), cited, recordEvents, copies);
                 return new FactView(
                     f.Id,
                     f.Type,
@@ -183,7 +200,7 @@ internal static class ReadQueries
 
     // The views of these citation links whose citation and source are readable, by citation, then position, then ID.
     public static List<CitationLinkView> ViewCitationLinks(
-        IEnumerable<CitationLink> links, Dictionary<Guid, (Citation Citation, Source Source)> cited, Dictionary<Guid, string> recordEvents) =>
+        IEnumerable<CitationLink> links, Dictionary<Guid, (Citation Citation, Source Source)> cited, Dictionary<Guid, string> recordEvents, ILookup<Guid, CitationHoldingView> copies) =>
         links
             .Where(l => cited.ContainsKey(l.CitationId))
             .OrderBy(l => l.CitationId)
@@ -192,7 +209,7 @@ internal static class ReadQueries
             .Select(l =>
             {
                 (Citation citation, Source source) = cited[l.CitationId];
-                return new CitationLinkView(l.Id, citation.Id, source.Id, new UntrustedCitationLinkText(source.Title), RecordDate(citation, source), ViewLocator(citation), recordEvents.GetValueOrDefault(citation.Id));
+                return new CitationLinkView(l.Id, citation.Id, source.Id, new UntrustedCitationLinkText(source.Title), RecordDate(citation, source), ViewLocator(citation, copies), recordEvents.GetValueOrDefault(citation.Id));
             })
             .ToList();
 

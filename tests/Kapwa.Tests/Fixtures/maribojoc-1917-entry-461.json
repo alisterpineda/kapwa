@@ -12,7 +12,8 @@
     "imageNumber": "113",
     "url": "https://www.familysearch.org/ark:/61903/1:1:66KN-15FR",
     "accessDate": "2026-11-30",
-    "notes": "Printed number: 396, struck through. Margin name: Alagon, Eleuterio. Birth order: el segundo. Fees: P 0.30 to the cura, P 0.05 to the iglesia. Indexed as: Eleuterio Mayon."
+    "notes": "Printed number: 396, struck through. Margin name: Alagon, Eleuterio. Birth order: el segundo. Fees: P 0.30 to the cura, P 0.05 to the iglesia. Indexed as: Eleuterio Mayon.",
+    "repositories": [{"repositoryName": "FamilySearch", "locator": "film 007768837, image 113", "url": "https://www.familysearch.org/ark:/61903/1:1:66KN-15FR"}]
   },
   "names": [
     {"ref": "child", "nameAsWritten": "Eleuterio Alagon", "description": "niño", "person": {"nameAsWritten": "Eleuterio Alagon", "sex": "male", "livingStatus": "deceased"}},

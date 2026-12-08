@@ -18,14 +18,14 @@ public static class MediaEndpoints
     }
 
     private static Task<IResult> AttachAsync(
-        ClaimsPrincipal user, HttpRequest request, MediaService media, Guid citationId, string? caption, CancellationToken ct) =>
+        ClaimsPrincipal user, HttpRequest request, MediaService media, Guid citationId, string? caption, Guid? citationHoldingId, CancellationToken ct) =>
         RestResults.WriteAsync(async () =>
         {
             // One byte past the limit is enough to show the image is too large.
             byte[] buffer = new byte[MediaSniffer.MaxBytes + 1];
             int length = await request.Body.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, ct);
             MediaResult result = await media.AttachBytesAsync(
-                ActorClaims.ToWebActor(user), citationId, buffer.AsSpan(0, length).ToArray(), caption, null, null, ct);
+                ActorClaims.ToWebActor(user), citationId, buffer.AsSpan(0, length).ToArray(), caption, null, null, null, citationHoldingId, ct);
             return Results.Ok(new { id = result.MediaId, created = result.Created });
         });
 

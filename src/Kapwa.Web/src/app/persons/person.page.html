@@ -45,9 +45,9 @@
         <div class="rail min-w-0 xl:mt-12">
         <app-family-rail [person]="person" (edit)="editRelationship($event)" (add)="addRelative(person, $event)" />
 
-        <section hlmCard class="names mb-4">
+        <section hlmCard size="sm" class="names mb-4">
           <header hlmCardHeader class="flex items-center justify-between gap-2">
-            <h2 hlmCardTitle class="text-xl">Names</h2>
+            <h2 hlmCardTitle class="group-data-[size=sm]/card:text-base">Names</h2>
             <button hlmBtn type="button" variant="outline" size="sm" (click)="addName(person)">Add name</button>
           </header>
           <div hlmCardContent>

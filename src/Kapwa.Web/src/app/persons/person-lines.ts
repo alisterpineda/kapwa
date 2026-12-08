@@ -562,42 +562,43 @@ export function spouses(person: PersonView): SpouseRow[] {
     .flatMap((marriage) => otherParticipants(marriage, person.id).map((spouse) => ({ marriage, spouse })));
 }
 
-/** Children with the same other parents; the heading is "with" their names, the unrecorded line, or none. */
-export interface ChildGroup {
-  heading: 'with' | 'unrecorded' | 'none';
-  coParents: RelatedPersonView[];
-  /** True when the heading is "with" and the person shares no marriage fact with any of the co-parents. */
-  noMarriage: boolean;
-  rows: RelationshipView[];
-}
+/**
+ * One of the person's families as the rail lists them: a spouse with the children they share, other parents the
+ * person has no marriage with and their children, or the children whose other parent is not recorded.
+ */
+export type Family =
+  | { kind: 'marriage'; marriage: FactView; spouse: FactView['participants'][number]; children: RelationshipView[] }
+  | { kind: 'coParents'; coParents: RelatedPersonView[]; noMarriage: boolean; children: RelationshipView[] }
+  | { kind: 'unrecorded'; children: RelationshipView[] };
 
 /**
- * The person's children's ties in groups by who else is a parent of the child, in the order each group's first row
- * comes. Rows with no other parent come last; when no row has one, all the rows are one group with no heading.
+ * The person's families: each spouse by the marriage's date, with the children whose one other parent is that spouse;
+ * then the children of each other set of co-parents, in the order each set's first child comes; then the children
+ * with no other parent recorded. A set of co-parents is marked as having no marriage when the person married none of
+ * them.
  */
-export function childGroups(person: PersonView, rows: RelationshipView[]): ChildGroup[] {
-  const groups = new Map<string, ChildGroup>();
-  for (const row of rows) {
+export function families(person: PersonView, children: RelationshipView[]): Family[] {
+  const byCoParents = new Map<string, { coParents: RelatedPersonView[]; rows: RelationshipView[] }>();
+  for (const row of children) {
     const coParents = [...row.coParents].sort((a, b) => a.personId.localeCompare(b.personId));
     const key = coParents.map((p) => p.personId).join(',');
-    const group = groups.get(key) ?? { heading: 'none', coParents, noMarriage: false, rows: [] };
+    const group = byCoParents.get(key) ?? { coParents, rows: [] };
     group.rows.push(row);
-    groups.set(key, group);
+    byCoParents.set(key, group);
   }
-  const all = [...groups.values()];
-  const recorded = all.filter((g) => g.coParents.length > 0);
-  const unrecorded = all.filter((g) => g.coParents.length === 0);
-  if (recorded.length === 0) {
-    return unrecorded;
-  }
-  const married = new Set(
-    person.facts
-      .filter((f) => isOwnMarriage(person, f))
-      .flatMap((f) => otherParticipants(f, person.id).map((p) => p.personId)),
-  );
+  const marriages = spouses(person).map(({ marriage, spouse }): Family => {
+    const shared = byCoParents.get(spouse.personId);
+    byCoParents.delete(spouse.personId);
+    return { kind: 'marriage', marriage, spouse, children: shared?.rows ?? [] };
+  });
+  const married = new Set(marriages.map((f) => (f.kind === 'marriage' ? f.spouse.personId : '')));
+  const groups = [...byCoParents.values()];
   return [
-    ...recorded.map((g): ChildGroup => ({ ...g, heading: 'with', noMarriage: !g.coParents.some((p) => married.has(p.personId)) })),
-    ...unrecorded.map((g): ChildGroup => ({ ...g, heading: 'unrecorded' })),
+    ...marriages,
+    ...groups
+      .filter((g) => g.coParents.length > 0)
+      .map((g): Family => ({ kind: 'coParents', coParents: g.coParents, noMarriage: !g.coParents.some((p) => married.has(p.personId)), children: g.rows })),
+    ...groups.filter((g) => g.coParents.length === 0).map((g): Family => ({ kind: 'unrecorded', children: g.rows })),
   ];
 }
 

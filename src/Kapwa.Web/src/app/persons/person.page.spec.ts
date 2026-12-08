@@ -709,11 +709,14 @@ describe('PersonPage', () => {
     expect(menus).toEqual([]);
   });
 
-  it('lays the person out as Life, then a rail of Family and Names, with 20px section titles', async () => {
+  it('lays the person out as Life, then a rail of Family and Names, with 16px card titles', async () => {
     const el = await open(person());
     const titles = Array.from(el.querySelectorAll('h2')).map((h) => h.textContent?.trim());
     expect(titles).toEqual(['Family', 'Names']);
-    expect(Array.from(el.querySelectorAll('h2')).every((h) => h.classList.contains('text-xl'))).toBe(true);
+    // The rail's cards are the small size, whose title would otherwise drop to 14px.
+    expect(Array.from(el.querySelectorAll('section[hlmCard]')).every((c) => c.getAttribute('data-size') === 'sm')).toBe(true);
+    expect(Array.from(el.querySelectorAll('h2')).every((h) => h.classList.contains('group-data-[size=sm]/card:text-base'))).toBe(true);
+    expect(Array.from(el.querySelectorAll('h2')).some((h) => h.classList.contains('group-data-[size=sm]/card:text-sm'))).toBe(false);
     const grid = el.querySelector('.rail')!.parentElement!;
     expect(grid.className).toContain('xl:grid-cols-[minmax(0,1fr)_20rem]');
     expect(grid.children[0].querySelector('app-life-list')).not.toBeNull();
@@ -1019,7 +1022,7 @@ describe('PersonPage', () => {
     expect(el.querySelector('.life-row')).toBeNull();
   });
 
-  it("shows the family with life years, siblings, children by other parent and each tie's evidence on request", async () => {
+  it("shows the family with life years, siblings, each spouse with the children they share and each tie's evidence on request", async () => {
     const life = (birth?: string, death?: string): LifeDatesView => ({
       birth: birth ? dated(birth, `${birth}-01-01`)! : null,
       death: death ? dated(death, `${death}-01-01`)! : null,
@@ -1069,35 +1072,33 @@ describe('PersonPage', () => {
     );
     const rail = el.querySelector('app-family-rail')!;
     const father = rail.querySelector('#relationship-r1')!;
-    expect(textOf(father)).toContain('Father: Agustin Alagon');
-    expect(textOf(father)).toContain('1870 – 1930');
-    expect(textOf(father)).toContain('2 citations');
+    expect(textOf(father)).toContain('Agustin Alagon 1870 – 1930 Father · 2 citations');
     expect(father.querySelector('app-citation-chip')).toBeNull();
     expect(father.querySelector('button.row-action')!.getAttribute('aria-label')).toBe('Edit relationship with Agustin Alagon');
 
     const rosaRow = rail.querySelector('#relationship-r3')!;
     expect(textOf(rosaRow.querySelector('s')!)).toBe('Rosa Cruz');
-    expect(textOf(rosaRow)).toContain('disproven');
+    expect(textOf(rosaRow)).toContain('Mother · disproven');
 
     const siblings = Array.from(rail.querySelectorAll('section')).find((g) => g.querySelector('h3')?.textContent?.trim() === 'Siblings')!;
     const rows = Array.from(siblings.querySelectorAll('article')).map(textOf);
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toContain('Brother: Ben Alagon');
-    expect(rows[0]).toContain('1895 – 1960');
-    expect(rows[0]).not.toContain('through');
-    expect(rows[1]).toContain('Sister: Carla Alagon');
-    expect(rows[1]).toContain('through Agustin Alagon');
-    expect(rows[1]).toContain('(step)');
+    expect(rows[0]).toBe('Ben Alagon 1895 – 1960 Brother');
+    expect(rows[1]).toBe('Carla Alagon Sister · through Agustin Alagon · step');
 
-    const spouse = Array.from(rail.querySelectorAll('section')).find((g) => g.querySelector('h3')?.textContent?.trim() === 'Spouses')!;
-    expect(textOf(spouse)).toContain('Wife: Aleja Ramasola · m. 17 November 1914');
-    expect(textOf(spouse)).toContain('b. 1892');
+    const families = Array.from(rail.querySelectorAll('section')).find((g) => g.querySelector('h3')?.textContent?.trim() === 'Spouses and children')!;
+    const units = Array.from(families.querySelectorAll('.family-unit'));
+    expect(units).toHaveLength(2);
+    const spouse = units[0].querySelector('article.spouse-row')!;
+    expect(textOf(spouse)).toBe('Aleja Ramasola b. 1892 Wife · m. 17 November 1914');
     expect(spouse.querySelector('button.row-action')).toBeNull();
+    expect(Array.from(units[0].querySelectorAll('.children article')).map((a) => a.id)).toEqual(['relationship-r4']);
+    expect(textOf(rail.querySelector('#relationship-r4')!)).toContain('Ana Cruz b. 1915 Daughter');
 
-    const withLines = Array.from(rail.querySelectorAll('p.with')).map(textOf);
-    expect(withLines).toEqual(['With Aleja Ramasola', 'With Rosa Cruz · no marriage recorded']);
-    expect(textOf(rail.querySelector('#relationship-r4')!)).toContain('b. 1915');
-    expect(textOf(rail.querySelector('#relationship-r5')!)).toContain('d. 1930');
+    expect(textOf(units[1].querySelector('.co-parents a')!)).toBe('Rosa Cruz');
+    expect(textOf(units[1].querySelector('.co-parents .meta')!)).toBe('Other parent · no marriage recorded');
+    expect(Array.from(units[1].querySelectorAll('.children article')).map((a) => a.id)).toEqual(['relationship-r5']);
+    expect(textOf(rail.querySelector('#relationship-r5')!)).toContain('Ben Cruz d. 1930 Son');
 
     const toggle = father.querySelector<HTMLButtonElement>('button.evidence-toggle')!;
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
@@ -1123,11 +1124,11 @@ describe('PersonPage', () => {
     const group = (heading: string) => groups.find((g) => g.querySelector('h3')?.textContent?.trim() === heading)!;
     const text = (e: Element) => (e.textContent ?? '').replace(/\s+/g, ' ');
 
-    expect(text(group('Parents'))).toContain('Father: Agustin Alagon');
-    expect(text(group('Parents'))).toContain('Mother: Tomasa Molina (adopted)');
-    expect(text(group('Parents'))).toContain('Challenged');
-    expect(text(group('Spouses'))).toContain('Wife: Aleja Ramasola');
-    expect(text(group('Children'))).toContain('Child: Eleuterio Alagon');
+    expect(text(group('Parents'))).toContain('Agustin Alagon Father ');
+    expect(text(group('Parents'))).toContain('Tomasa Molina Mother · adopted Challenged');
+    expect(text(group('Spouses and children'))).toContain('Aleja Ramasola Wife');
+    expect(text(family.querySelector('.unrecorded')!)).toBe('Other parent not recorded');
+    expect(text(el.querySelector('#relationship-r4')!)).toContain('Eleuterio Alagon Child');
     const agustin = text(el.querySelector('#relationship-r1')!);
     expect(agustin).not.toContain('(birth)');
     expect(agustin).not.toContain('Proven');
@@ -1152,7 +1153,7 @@ describe('PersonPage', () => {
     );
     const spouses = Array.from(el.querySelectorAll('section.family section')).find((g) => g.querySelector('h3')?.textContent?.trim() === 'Spouses')!;
     const lines = Array.from(spouses.querySelectorAll('article')).map(textOf);
-    expect(lines).toEqual(['Wife: Aleja Ramasola', 'Spouse: Pat Cruz']);
+    expect(lines).toEqual(['Aleja Ramasola Wife', 'Pat Cruz Spouse']);
     expect(hrefs(spouses)).toEqual(['/persons/p7', '/persons/p8']);
     expect(el.querySelector('section.family')!.textContent).not.toContain('none yet');
 
@@ -1176,10 +1177,15 @@ describe('PersonPage', () => {
       }),
     );
     const children = el.querySelector('section.family section')!;
-    const parts = Array.from(children.querySelectorAll('p.with, article')).map((e) => text(e).split(':')[0].trim());
-    expect(parts).toEqual(['With Aleja Ramasola · no marriage recorded', 'Son', 'Son', 'With Maria Lopez · no marriage recorded', 'Son', 'Other parent not recorded', 'Son']);
-    expect(Array.from(children.querySelectorAll('p.with, article')).map((e) => (e.tagName === 'ARTICLE' ? e.id : text(e)))).toEqual([
-      'With Aleja Ramasola · no marriage recorded', 'relationship-r1', 'relationship-r2', 'With Maria Lopez · no marriage recorded', 'relationship-r4', 'Other parent not recorded', 'relationship-r3',
+    expect(text(children.querySelector('h3')!)).toBe('Children');
+    const units = Array.from(children.querySelectorAll('.family-unit')).map((unit) => [
+      Array.from(unit.querySelectorAll('.co-parents a, .co-parents .meta, .unrecorded')).map(text).join(' / '),
+      ...Array.from(unit.querySelectorAll('.children article')).map((a) => a.id),
+    ]);
+    expect(units).toEqual([
+      ['Aleja Ramasola / Other parent · no marriage recorded', 'relationship-r1', 'relationship-r2'],
+      ['Maria Lopez / Other parent · no marriage recorded', 'relationship-r4'],
+      ['Other parent not recorded', 'relationship-r3'],
     ]);
   });
 
@@ -1187,7 +1193,7 @@ describe('PersonPage', () => {
     const child = (id: string, name: string) => relationship(id, 'parent', { id: `c-${id}`, name, sex: 'male' });
     const plain = await open(person({ relationships: [child('r1', 'Ana'), child('r2', 'Ben')] }));
     expect(plain.querySelectorAll('section.family article').length).toBe(2);
-    expect(plain.querySelector('section.family')!.textContent).not.toContain('With');
+    expect(plain.querySelector('section.family .family-unit')).toBeNull();
     expect(plain.querySelector('section.family')!.textContent).not.toContain('Other parent not recorded');
   });
 

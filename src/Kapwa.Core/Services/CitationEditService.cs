@@ -29,12 +29,18 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
             throw new BatchRejectedException("invalid_value", "Give either an existing source or a new source, with the citation, not both and not neither.");
         }
 
+        if (citation.Repositories?.Any(r => r?.Id is not null) == true)
+        {
+            throw new BatchRejectedException("invalid_value", "A new citation has no stored repositories.");
+        }
+
         RecordRef source;
+        Dictionary<RepositoryKey, RecordRef> holdingsByRepository = [];
         if (newSource is not null)
         {
             operations.Add(new CreateSourceOperation(SourceRef, newSource.Title, newSource.Notes, newSource.DateAsWritten, newSource.Date));
             source = new RecordRef(null, SourceRef);
-            await HoldingOperations.AddAsync(db, source, newSource.Holdings, false, operations, ct);
+            await HoldingOperations.AddAsync(db, source, newSource.Holdings, false, operations, ct, holdingsByRepository);
         }
         else
         {
@@ -44,8 +50,9 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
         operations.Add(new CreateCitationOperation(
             CitationRef, source, citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber,
             citation.Film, citation.ImageNumber, citation.Url, citation.AccessDate,
-            citation.ExternalId is not null, citation.Notes, citation.DateAsWritten, citation.Date));
+            citation.ExternalId is not null, citation.Notes, citation.DateAsWritten, citation.Date, citation.Locator));
         RecordRef reference = new(null, CitationRef);
+        await CitationHoldingOperations.AddAsync(db, source, reference, null, citation.Repositories, holdingsByRepository, null, operations, ct);
         if (citation.ExternalId is { } externalId)
         {
             operations.Add(new CreateExternalIdOperation(null, BatchExecutor.CitationRecordType, reference, externalId.System, externalId.Value));

@@ -219,54 +219,27 @@ export function compareSortText(x: string | null | undefined, y: string | null |
   return x ? -1 : y ? 1 : 0;
 }
 
-/** Where a citation is, short: "bk. 2, f. 153r, no. 85", else its image, else its film, else "citation". */
+/** Where a citation is in its source: its "where in the source" text, else "citation". */
 export function shortLocator(locator: CitationLocatorView | null | undefined): string {
-  const text = locator?.untrusted;
-  const parts = [
-    text?.book ? `bk. ${text.book}` : null,
-    text?.folio ? `f. ${text.folio}${sideLetter(locator?.folioSide)}` : null,
-    text?.entryNumber ? `no. ${text.entryNumber}` : null,
-  ].filter((p): p is string => p !== null);
-  if (parts.length > 0) {
-    return parts.join(', ');
-  }
-  if (text?.imageNumber) {
-    return `image ${text.imageNumber}`;
-  }
-  return text?.film ? `film ${text.film}` : 'citation';
+  return longLocator(locator) || 'citation';
 }
 
-function sideLetter(side: string | null | undefined): string {
-  return side === 'recto' ? 'r' : side === 'verso' ? 'v' : '';
-}
-
-/** Where a citation is, in words: "book 2, folio 153 recto, entry 85, film 007768840, image 263", for what it has. */
+/** Where a citation is in its source, as written: its "where in the source" text, or an empty string when it has none. */
 export function longLocator(locator: CitationLocatorView | null | undefined): string {
-  const text = locator?.untrusted;
-  const side = locator?.folioSide === 'recto' || locator?.folioSide === 'verso' ? ` ${locator.folioSide}` : '';
-  return [
-    text?.book ? `book ${text.book}` : null,
-    text?.folio ? `folio ${text.folio}${side}` : null,
-    text?.entryNumber ? `entry ${text.entryNumber}` : null,
-    text?.film ? `film ${text.film}` : null,
-    text?.imageNumber ? `image ${text.imageNumber}` : null,
-  ]
-    .filter((p): p is string => p !== null)
-    .join(', ');
+  return locator?.untrusted.locator?.trim() ?? '';
 }
 
 /**
- * What a citation chip says: "<Event> <year> · <where>", as "Marriage 1914 · no. 85". Where is the entry number when
- * the citation has one, else its short locator. The year is left out when there is no record date, and the event when
- * there is none (then "<year> · <short locator>").
+ * What a citation chip says: "<Event> <year> · <where>", as "Marriage 1914 · f. 153, no. 85". Where is the citation's
+ * "where in the source", else "citation". The year is left out when there is no record date, and the event when there
+ * is none; with neither, the chip is the where alone.
  */
 export function chipText(
   recordDate: DateView | null | undefined,
   locator: CitationLocatorView | null | undefined,
   recordEvent?: string | null,
 ): string {
-  const entryNumber = locator?.untrusted.entryNumber;
-  const where = recordEvent && entryNumber ? `no. ${entryNumber}` : shortLocator(locator);
+  const where = shortLocator(locator);
   const when = [recordEvent ? label(recordEvent) : null, recordDate ? yearOf(recordDate) : null]
     .filter((p): p is string => p !== null)
     .join(' ');

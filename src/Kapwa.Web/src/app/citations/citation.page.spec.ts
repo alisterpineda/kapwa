@@ -5,7 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
 import { splitKey } from './citation.page';
-import { emptyFact, emptyForm, emptyName, formFromCitation } from './citation-form';
+import { emptyFact, emptyForm, emptyName, emptyRepositoryRow, formFromCitation } from './citation-form';
 import { CitationView, HoldingView } from '../core/models';
 import { commandItems, dialogDrawn, findButton, menuItem, noContent, openMenuFrom, openPopoverFrom, openRowMenu } from '../testing/dialog';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
@@ -102,9 +102,34 @@ describe('CitationPage', () => {
   });
 
   function typeLocators(): void {
-    type('#citation-film', '1234');
-    type('#citation-image-number', '57');
-    type('#citation-entry-number', '112');
+    type('#citation-locator', 'f. 84, no. 461');
+  }
+
+  /** Adds a row to the Repositories list and gives the number of rows there are. */
+  function addRepositoryRow(): number {
+    press('Add repository');
+    return root.querySelectorAll('[data-repository-row]').length;
+  }
+
+  /** The Repository box of the row, which is the only search box of a row. */
+  function repositoryBox(index: number): HTMLInputElement {
+    return root.querySelectorAll<HTMLElement>('[data-repository-row]')[index].querySelector<HTMLInputElement>('input[role="combobox"]')!;
+  }
+
+  function typeRepository(index: number, text: string): void {
+    const box = repositoryBox(index);
+    box.value = text;
+    box.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+  }
+
+  /** Picks the first repository the search for `text` finds in the row, which is named `name`. */
+  async function pickRepository(index: number, text: string, name: string): Promise<void> {
+    typeRepository(index, text);
+    await answerRepositorySearch(http, text, [name]);
+    harness.detectChanges();
+    root.querySelectorAll<HTMLElement>('[data-repository-row]')[index].querySelector<HTMLElement>('[role="option"]')!.click();
+    harness.detectChanges();
   }
 
   function drop(file: File): void {
@@ -138,6 +163,8 @@ describe('CitationPage', () => {
   it('saves a new citation in one request, then its image, then opens it', async () => {
     await chooseFoundSource();
     typeLocators();
+    addRepositoryRow();
+    await pickRepository(0, 'Family', 'FamilySearch');
     const file = new File([new Uint8Array([1, 2, 3])], 'page.png', { type: 'image/png' });
     drop(file);
     press('Save citation');
@@ -145,8 +172,10 @@ describe('CitationPage', () => {
     expect(post.request.method).toBe('POST');
     expect(post.request.body.sourceId).toBe('s1');
     expect('source' in post.request.body).toBe(false);
-    expect(post.request.body.citation).toEqual({ film: '1234', imageNumber: '57', entryNumber: '112' });
+    expect(post.request.body.citation).toEqual({ locator: 'f. 84, no. 461', repositories: [{ repositoryId: 'r0' }] });
     post.flush({ citationId: 'c9', sourceId: 's1' });
+    // With one row the server takes the only copy, so the upload names none and nothing more is read.
+    http.expectNone('/api/citations/c9');
     const upload = http.expectOne('/api/citations/c9/media');
     expect(upload.request.method).toBe('POST');
     expect(upload.request.body).toBe(file);
@@ -158,21 +187,9 @@ describe('CitationPage', () => {
     type('input[role="combobox"]', title);
     root.querySelector<HTMLElement>('[role="option"]')!.click();
     harness.detectChanges();
-    press('More details');
   }
 
-  function repositoryBox(): HTMLInputElement {
-    return root.querySelectorAll<HTMLInputElement>('input[role="combobox"]')[1];
-  }
-
-  function typeRepository(text: string): void {
-    const box = repositoryBox();
-    box.value = text;
-    box.dispatchEvent(new Event('input'));
-    harness.detectChanges();
-  }
-
-  it('a new source sends its title and notes', async () => {
+  it('a new source sends its title and notes, and no holding of its own', async () => {
     await chooseNewSource('Libro de bautismos');
     type('#citation-source-notes', 'Damaged cover');
     typeLocators();
@@ -185,65 +202,48 @@ describe('CitationPage', () => {
     await opened('c9');
   });
 
-  it('a new source sends the repository picked and its note as one holding', async () => {
+  it('a repository picked in a row is saved with its place in that copy and its link, and a new source takes it as a holding on the server', async () => {
     await chooseNewSource('Libro de bautismos');
-    typeRepository('Family');
-    await answerRepositorySearch(http, 'Family', ['FamilySearch']);
-    harness.detectChanges();
-    root.querySelectorAll<HTMLElement>('[role="option"]')[0].click();
-    harness.detectChanges();
-    type('#citation-holding-note', 'film 1');
+    addRepositoryRow();
+    await pickRepository(0, 'Family', 'FamilySearch');
+    type('#repository-0-locator', 'film 1, image 4');
+    type('#repository-0-url', 'https://example.org/catalog/1');
     typeLocators();
     press('Save citation');
     const post = http.expectOne('/api/citations');
-    expect(post.request.body.source).toEqual({
-      title: 'Libro de bautismos',
-      holdings: [{ repositoryName: 'FamilySearch', note: 'film 1' }],
-    });
+    expect(post.request.body.source).toEqual({ title: 'Libro de bautismos' });
+    expect(post.request.body.citation.repositories).toEqual([
+      { repositoryId: 'r0', locator: 'film 1, image 4', url: 'https://example.org/catalog/1' },
+    ]);
     post.flush({ citationId: 'c9', sourceId: 's2' });
     await opened('c9');
   });
 
-  it('a new source sends the repository link as its holding\'s url', async () => {
+  it('a row sends a new repository by the name typed, and rows can be removed', async () => {
     await chooseNewSource('Libro de bautismos');
-    typeRepository('Family');
-    await answerRepositorySearch(http, 'Family', ['FamilySearch']);
-    harness.detectChanges();
-    root.querySelectorAll<HTMLElement>('[role="option"]')[0].click();
-    harness.detectChanges();
-    type('#citation-holding-note', 'film 1');
-    type('#citation-holding-url', 'https://example.org/catalog/1');
-    typeLocators();
-    press('Save citation');
-    const post = http.expectOne('/api/citations');
-    expect(post.request.body.source).toEqual({
-      title: 'Libro de bautismos',
-      holdings: [{ repositoryName: 'FamilySearch', note: 'film 1', url: 'https://example.org/catalog/1' }],
-    });
-    post.flush({ citationId: 'c9', sourceId: 's2' });
-    await opened('c9');
-  });
-
-  it('a new source sends a new repository by the name typed', async () => {
-    await chooseNewSource('Libro de bautismos');
-    typeRepository('Parish archive');
+    addRepositoryRow();
+    addRepositoryRow();
+    typeRepository(1, 'Parish archive');
     await answerRepositorySearch(http, 'Parish archive', []);
     harness.detectChanges();
-    const options = root.querySelectorAll<HTMLElement>('[role="option"]');
+    const options = root.querySelectorAll<HTMLElement>('[data-repository-row]')[1].querySelectorAll<HTMLElement>('[role="option"]');
     expect(options[options.length - 1].textContent).toContain('New repository');
     options[options.length - 1].click();
     harness.detectChanges();
-    typeLocators();
+    findButton(root.querySelectorAll<HTMLElement>('[data-repository-row]')[0], 'Remove')!.click();
+    harness.detectChanges();
+    expect(root.querySelectorAll('[data-repository-row]').length).toBe(1);
     press('Save citation');
     const post = http.expectOne('/api/citations');
-    expect(post.request.body.source).toEqual({ title: 'Libro de bautismos', holdings: [{ repositoryName: 'Parish archive' }] });
+    expect(post.request.body.citation.repositories).toEqual([{ repositoryName: 'Parish archive' }]);
     post.flush({ citationId: 'c9', sourceId: 's2' });
     await opened('c9');
   });
 
-  it('a new source with a repository typed but not chosen says to choose one', async () => {
+  it('a row with a repository typed but not chosen says to choose one', async () => {
     await chooseNewSource('Libro de bautismos');
-    typeRepository('Parish archive');
+    addRepositoryRow();
+    typeRepository(0, 'Parish archive');
     typeLocators();
     press('Save citation');
     http.match((r) => r.url === '/api/search');
@@ -251,14 +251,78 @@ describe('CitationPage', () => {
     expect(root.textContent).toContain('Choose a repository or add a new one.');
   });
 
-  it('counts a chosen image as an unsaved change', () => {
+  it('sends a new citation\'s image to the copy of the repository picked in the image panel', async () => {
+    await chooseFoundSource();
+    typeLocators();
+    addRepositoryRow();
+    await pickRepository(0, 'Family', 'FamilySearch');
+    addRepositoryRow();
+    typeRepository(1, 'Parish archive');
+    await answerRepositorySearch(http, 'Parish archive', []);
+    harness.detectChanges();
+    const options = root.querySelectorAll<HTMLElement>('[data-repository-row]')[1].querySelectorAll<HTMLElement>('[role="option"]');
+    options[options.length - 1].click();
+    harness.detectChanges();
+    const file = new File([new Uint8Array([1, 2, 3])], 'page.png', { type: 'image/png' });
+    drop(file);
+    const select = root.querySelector<HTMLSelectElement>('#image-repository')!;
+    expect(Array.from(select.options).map((o) => o.textContent!.trim())).toEqual(['Choose a repository', 'FamilySearch', 'Parish archive']);
+
+    // Saving without saying which copy the image is of keeps the form as it is.
+    press('Save citation');
+    http.expectNone('/api/citations');
+    expect(root.textContent).toContain('Choose the repository the image is from.');
+
+    select.value = select.options[2].value;
+    select.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    press('Save citation');
+    http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
+    const copy = (id: string, repositoryId: string, repositoryName: string) => ({
+      id,
+      holdingId: 'hd-' + id,
+      repositoryId,
+      untrusted: { repositoryName, locator: null, url: null, holdingUrl: null },
+    });
+    const read = await pendingRequest(http, '/api/citations/c9');
+    // A repository whose name differs only in case is another repository, so its copy is not the one picked.
+    read.flush({
+      ...formlessCitation('c9'),
+      repositories: [copy('h1', 'r0', 'FamilySearch'), copy('h3', 'r8', 'PARISH ARCHIVE'), copy('h2', 'r7', 'Parish archive')],
+    });
+    const upload = await pendingRequest(http, '/api/citations/c9/media?citationHoldingId=h2');
+    expect(upload.request.body).toBe(file);
+    upload.flush({ id: 'm1', created: true });
+    await opened('c9');
+  });
+
+  /** The parts of a stored citation the page needs to find a copy by repository. */
+  function formlessCitation(id: string): Record<string, unknown> {
+    return { id, repositories: [], media: [] };
+  }
+
+  it('counts a chosen image as an unsaved change', async () => {
+    await pickCopy();
     const status = root.querySelector<HTMLElement>('[data-save-bar] [role="status"]')!;
-    expect(status.textContent!.trim()).toBe('');
     drop(new File(['x'], 'page.png', { type: 'image/png' }));
+    // With the row taken out the form is as it began, so only the image is unsaved.
+    press('Remove', root.querySelector<HTMLElement>('[data-repository-row]')!);
     expect(status.textContent!.trim()).toBe('Unsaved changes');
   });
 
-  it('shows a dropped image before saving and refuses a text file', () => {
+  async function pickCopy(): Promise<void> {
+    addRepositoryRow();
+    await pickRepository(0, 'Family', 'FamilySearch');
+  }
+
+  it('says to add a repository before an image, and takes none without one', () => {
+    expect(root.textContent).toContain('Add a repository to attach an image');
+    drop(new File(['x'], 'page.png', { type: 'image/png' }));
+    expect(root.querySelector('img')).toBeNull();
+  });
+
+  it('shows a dropped image before saving and refuses a text file', async () => {
+    await pickCopy();
     drop(new File(['x'], 'page.png', { type: 'image/png' }));
     expect(root.querySelector<HTMLImageElement>('img')!.getAttribute('src')).toContain('blob:');
     http.expectNone(() => true);
@@ -268,26 +332,29 @@ describe('CitationPage', () => {
     http.expectNone(() => true);
   });
 
-  it('shows only the locator boxes that matter until more details is opened', () => {
-    expect(root.querySelector('#citation-film')).not.toBeNull();
-    expect(root.querySelector('#citation-folio')).not.toBeNull();
-    const more = root.querySelector<HTMLElement>('hlm-collapsible-content')!;
-    expect(more.getAttribute('data-state')).toBe('closed');
-    expect(more.querySelector('#citation-book')).not.toBeNull();
-    expect(more.querySelector('#citation-record-id')).not.toBeNull();
-    press('More details');
-    expect(more.getAttribute('data-state')).toBe('open');
-    for (const id of ['#citation-book', '#citation-url', '#citation-access-date', '#citation-record-id', '#citation-notes']) {
-      expect(more.querySelector(id)).not.toBeNull();
+  it('holds where in the source, the record date, the repositories and the notes, with no more details', () => {
+    expect(root.querySelector('#citation-locator')).not.toBeNull();
+    expect(root.querySelector('#citation-date')).not.toBeNull();
+    expect(root.querySelector('[data-repositories]')).not.toBeNull();
+    expect(root.querySelector('#citation-notes')).not.toBeNull();
+    for (const gone of ['#citation-film', '#citation-folio', '#citation-entry-number', '#citation-book', '#citation-url', '#citation-access-date', '#citation-record-id', '#citation-date-as-written']) {
+      expect(root.querySelector(gone)).toBeNull();
     }
-    expect(root.querySelector('#citation-holding-note')).toBeNull();
+    expect(root.querySelector('hlm-collapsible-content')).toBeNull();
+    expect(findButton(root, 'More details')).toBeUndefined();
+    expect(root.querySelectorAll('[data-repository-row]').length).toBe(0);
+    expect(addRepositoryRow()).toBe(1);
+    const row = root.querySelector<HTMLElement>('[data-repository-row]')!;
+    expect(row.querySelector('input[role="combobox"]')).not.toBeNull();
+    expect(row.querySelector('label[for="repository-0-locator"]')!.textContent).toContain('Where in this copy');
+    expect(row.querySelector('label[for="repository-0-url"]')!.textContent).toContain('Link');
   });
 
-  it('does not save without a source or a way to find the citation', () => {
+  it('does not save without a source, and asks for no place in it', () => {
     press('Save citation');
     http.expectNone(() => true);
     expect(root.textContent).toContain('Choose a source or add a new one.');
-    expect(root.textContent).toContain('Give a FamilySearch record ID, or all of film, image number and entry number.');
+    expect(root.textContent).not.toContain('record ID');
   });
 
   it('a save the server refuses shows why and keeps what was typed', async () => {
@@ -300,7 +367,7 @@ describe('CitationPage', () => {
     await harness.fixture.whenStable();
     harness.detectChanges();
     expect(root.textContent).toContain('This citation is already in the tree.');
-    expect(root.querySelector<HTMLInputElement>('#citation-film')!.value).toBe('1234');
+    expect(root.querySelector<HTMLInputElement>('#citation-locator')!.value).toBe('f. 84, no. 461');
     expect(findButton(root, 'Save citation')!.disabled).toBe(false);
   });
 
@@ -659,23 +726,21 @@ describe('CitationPage', () => {
   it('saves the record date with the citation and blocks one it cannot read', async () => {
     await chooseFoundSource();
     typeLocators();
-    type('#citation-date-as-written', 'catorce de Octubre');
     type('#citation-date', '1917-10-14');
     expect(root.textContent).toContain('Shown as 14 October 1917');
     press('Save citation');
     const post = http.expectOne('/api/citations');
-    expect(post.request.body.citation.dateAsWritten).toBe('catorce de Octubre');
     expect(post.request.body.citation.date).toBe('1917-10-14');
+    expect('dateAsWritten' in post.request.body.citation).toBe(false);
     post.flush({ citationId: 'c9', sourceId: 's1' });
     await opened('c9');
   });
 
-  it('sends no record date when both boxes are blank', async () => {
+  it('sends no record date when its box is blank', async () => {
     await chooseFoundSource();
     typeLocators();
     press('Save citation');
     const post = http.expectOne('/api/citations');
-    expect('dateAsWritten' in post.request.body.citation).toBe(false);
     expect('date' in post.request.body.citation).toBe(false);
     post.flush({ citationId: 'c9', sourceId: 's1' });
     await opened('c9');
@@ -999,14 +1064,13 @@ describe('CitationPage', () => {
   describe('starting the next citation', () => {
     beforeEach(() => vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined));
 
-    async function fillRegister(entryNumber: string): Promise<void> {
+    async function fillRegister(locator: string): Promise<void> {
       await chooseFoundSource();
-      press('More details');
-      type('#citation-book', '2');
-      type('#citation-film', '007768837');
-      type('#citation-folio', '84');
-      type('#citation-image-number', '113');
-      type('#citation-entry-number', entryNumber);
+      type('#citation-locator', locator);
+      addRepositoryRow();
+      await pickRepository(0, 'Family', 'FamilySearch');
+      type('#repository-0-locator', 'film 007768837, image 113');
+      type('#repository-0-url', 'https://example.org/ark/1');
       await typeName(0, 'Eleuterio Alagon', []);
     }
 
@@ -1015,29 +1079,32 @@ describe('CitationPage', () => {
       harness.detectChanges();
     }
 
-    it('keeps the register and moves the number on', async () => {
-      await fillRegister('461');
+    it('raises the place in the source by one and keeps the repositories, without their links', async () => {
+      await fillRegister('bk. 2, f. 84, no. 461');
       press('Save and start the next citation');
       const post = http.expectOne('/api/citations');
       expect(post.request.body.names.length).toBe(1);
+      expect(post.request.body.citation.repositories).toEqual([
+        { repositoryId: 'r0', locator: 'film 007768837, image 113', url: 'https://example.org/ark/1' },
+      ]);
       post.flush({ citationId: 'c9', sourceId: 's1' });
       await settle();
 
       expect(TestBed.inject(Router).url).toBe('/citations/new');
       expect(root.querySelector<HTMLInputElement>('input[role="combobox"]')!.value).toBe('Maribojoc baptisms');
-      expect(root.querySelector<HTMLInputElement>('#citation-film')!.value).toBe('007768837');
-      expect(root.querySelector<HTMLInputElement>('#citation-folio')!.value).toBe('84');
-      expect(root.querySelector<HTMLInputElement>('#citation-book')!.value).toBe('2');
-      expect(root.querySelector<HTMLInputElement>('#citation-image-number')!.value).toBe('113');
-      expect(root.querySelector<HTMLInputElement>('#citation-entry-number')!.value).toBe('462');
+      expect(root.querySelector<HTMLInputElement>('#citation-locator')!.value).toBe('bk. 2, f. 84, no. 462');
+      expect(root.querySelectorAll('[data-repository-row]').length).toBe(1);
+      expect(repositoryBox(0).value).toBe('FamilySearch');
+      expect(root.querySelector<HTMLInputElement>('#repository-0-locator')!.value).toBe('film 007768837, image 113');
+      expect(root.querySelector<HTMLInputElement>('#repository-0-url')!.value).toBe('');
       expect(root.querySelectorAll<HTMLInputElement>('[data-name-box]').length).toBe(1);
       expect(nameRow(0).querySelector<HTMLInputElement>('[data-name-box]')!.value).toBe('');
 
-      type('#citation-entry-number', '463');
       press('Save and start the next citation');
       const next = http.expectOne('/api/citations');
       expect(next.request.body.sourceId).toBe('s1');
-      expect(next.request.body.citation.entryNumber).toBe('463');
+      expect(next.request.body.citation.locator).toBe('bk. 2, f. 84, no. 462');
+      expect(next.request.body.citation.repositories).toEqual([{ repositoryId: 'r0', locator: 'film 007768837, image 113' }]);
       expect(next.request.body.names).toEqual([]);
       next.flush({ citationId: 'c10', sourceId: 's1' });
       await settle();
@@ -1063,23 +1130,6 @@ describe('CitationPage', () => {
       http.expectOne('/api/persons/p1').flush(person);
     });
 
-    it('leaves the entry number empty when it was not all digits', async () => {
-      await fillRegister('461-A');
-      press('Save and start the next citation');
-      http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
-      await settle();
-      expect(root.querySelector<HTMLInputElement>('#citation-entry-number')!.value).toBe('');
-      expect(root.querySelector<HTMLInputElement>('#citation-film')!.value).toBe('007768837');
-    });
-
-    it('keeps the width of a number written with leading zeros', async () => {
-      await fillRegister('0099');
-      press('Save and start the next citation');
-      http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
-      await settle();
-      expect(root.querySelector<HTMLInputElement>('#citation-entry-number')!.value).toBe('0100');
-    });
-
     it('chooses a source made by the save by its new ID', async () => {
       type('input[role="combobox"]', 'Libro de bautismos');
       root.querySelector<HTMLElement>('[role="option"]')!.click();
@@ -1090,7 +1140,7 @@ describe('CitationPage', () => {
       await settle();
       expect(root.querySelector<HTMLInputElement>('input[role="combobox"]')!.value).toBe('Libro de bautismos');
       expect(root.textContent).not.toContain('is made when you save');
-      type('#citation-entry-number', '113');
+      type('#citation-locator', 'no. 113');
       press('Save and start the next citation');
       const body = http.expectOne('/api/citations').request.body;
       expect(body.sourceId).toBe('s2');
@@ -1098,7 +1148,7 @@ describe('CitationPage', () => {
     });
 
     it('moves on and says so when the image did not save', async () => {
-      await fillRegister('461');
+      await fillRegister('no. 461');
       drop(new File([new Uint8Array([1])], 'page.png', { type: 'image/png' }));
       press('Save and start the next citation');
       http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
@@ -1106,14 +1156,14 @@ describe('CitationPage', () => {
       await settle();
 
       expect(TestBed.inject(Router).url).toBe('/citations/new');
-      expect(root.querySelector<HTMLInputElement>('#citation-entry-number')!.value).toBe('462');
-      expect(root.textContent).toContain('Entry 461 was saved, but its image was not.');
+      expect(root.querySelector<HTMLInputElement>('#citation-locator')!.value).toBe('no. 462');
+      expect(root.textContent).toContain('Citation no. 461 was saved, but its image was not.');
       expect(root.querySelector<HTMLAnchorElement>('a[href="/citations/c9"]')).not.toBeNull();
       expect(root.querySelector('img')).toBeNull();
     });
 
     it('does not send the image of the last citation with the next one', async () => {
-      await fillRegister('461');
+      await fillRegister('no. 461');
       drop(new File([new Uint8Array([1])], 'page.png', { type: 'image/png' }));
       press('Save and start the next citation');
       http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
@@ -1136,7 +1186,8 @@ describe('CitationPage on an existing citation', () => {
       source: { id: 's1', holdings: [], untrusted: { title: 'Libro de bautismos', notes: null, dateAsWritten: null } },
       folioSide: null,
       accessDate: null,
-      untrusted: { book: null, folio: '84', entryNumber: '461', film: '007768837', imageNumber: '113', url: null, notes: null, dateAsWritten: null },
+      untrusted: { book: null, folio: null, entryNumber: null, film: null, imageNumber: null, url: null, notes: null, dateAsWritten: null, locator: 'f. 84, no. 461' },
+      repositories: [],
       media: [{ mediaId: 'm1', citationId: 'c1', contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { caption: null } }],
       externalIds: [],
       names: [
@@ -1235,7 +1286,7 @@ describe('CitationPage on an existing citation', () => {
     expect(isOpen('relationships')).toBe(true);
     const where = root.querySelector<HTMLElement>('[data-section="where"]')!;
     expect(where.querySelector('h2')!.textContent).toContain('Where it is');
-    expect(where.querySelector('[data-summary]')!.textContent).toBe('Folio 84 · Entry 461 · Film 007768837 · Image 113');
+    expect(where.querySelector('[data-summary]')!.textContent).toBe('f. 84, no. 461');
 
     // Open, its fields are right below, so the summary steps aside until it folds again.
     const trigger = where.querySelector<HTMLButtonElement>('button[brnAccordionTrigger]')!;
@@ -1243,15 +1294,15 @@ describe('CitationPage on an existing citation', () => {
     await settle();
     expect(isOpen('where')).toBe(true);
     expect(where.querySelector('[data-summary]')).toBeNull();
-    type('#citation-folio', '85');
+    type('#citation-locator', 'f. 85, no. 461');
     trigger.click();
     await settle();
-    expect(where.querySelector('[data-summary]')!.textContent).toBe('Folio 85 · Entry 461 · Film 007768837 · Image 113');
+    expect(where.querySelector('[data-summary]')!.textContent).toBe('f. 85, no. 461');
   });
 
   it('opens and flags a folded section when a save finds something to fix in it', async () => {
     await open();
-    type('#citation-film', '');
+    type('#citation-date', 'sometime');
     expect(isOpen('where')).toBe(false);
     press('Save changes');
     expect(isOpen('where')).toBe(true);
@@ -1265,7 +1316,7 @@ describe('CitationPage on an existing citation', () => {
     root.querySelector<HTMLButtonElement>('[data-section="where"] button[brnAccordionTrigger]')!.click();
     root.querySelector<HTMLButtonElement>('[data-section="facts"] button[brnAccordionTrigger]')!.click();
     await settle();
-    type('#citation-folio', '85');
+    type('#citation-locator', 'f. 85, no. 461');
     press('Save changes');
     http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT').flush(null, noContent);
     (await pendingRequest(http, '/api/citations/c1')).flush(stored());
@@ -1281,7 +1332,7 @@ describe('CitationPage on an existing citation', () => {
     expect(findButton(bar, 'Discard changes')!.disabled).toBe(true);
     expect(findButton(bar, 'Save changes')!.disabled).toBe(true);
 
-    type('#citation-folio', '85');
+    type('#citation-locator', 'f. 85, no. 461');
     expect(bar.querySelector('[role="status"]')!.textContent!.trim()).toBe('Unsaved changes');
     expect(findButton(bar, 'Discard changes')!.disabled).toBe(false);
     expect(findButton(bar, 'Save changes')!.disabled).toBe(false);
@@ -1463,33 +1514,80 @@ describe('CitationPage on an existing citation', () => {
     }
   });
 
-  describe('its source\'s holding links', () => {
-    const parish = { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: null, url: null } };
-    const familySearch = { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null, url: 'https://example.org/catalog/1' } };
+  it('restores a draft over the copies stored now, so saving it removes none added since', async () => {
+    const copy = (id: string, repositoryId: string, name: string, url: string | null) => ({
+      id,
+      holdingId: `hd-${id}`,
+      repositoryId,
+      untrusted: { repositoryName: name, locator: null, url, holdingUrl: null },
+    });
+    const base = stored();
+    const kept = formFromCitation({ ...base, repositories: [copy('h1', 'r1', 'FamilySearch', 'https://example.org/ark/1')] });
+    const draft = {
+      ...kept,
+      locator: {
+        ...kept.locator,
+        repositories: [
+          { ...kept.locator.repositories[0], url: 'https://example.org/ark/2' },
+          { ...emptyRepositoryRow(1), repositoryName: 'Diocese C', chosen: true },
+        ],
+      },
+    };
+    window.localStorage.setItem('kapwa.citationDraft.c1', JSON.stringify({ savedAt: 1, form: draft }));
+    try {
+      await open('', {
+        ...base,
+        repositories: [copy('h1', 'r1', 'FamilySearch', 'https://example.org/ark/1'), copy('h2', 'r2', 'Parish B', null)],
+        media: [{ ...base.media[0], citationHoldingId: 'h2' }],
+      });
+      press('Restore');
+      harness.detectChanges();
+      expect(root.querySelectorAll('[data-repository-row]').length).toBe(3);
 
-    function withHoldings(holdings: HoldingView[], url: string | null): CitationView {
-      const base = stored();
-      return { ...base, source: { ...base.source, holdings }, untrusted: { ...base.untrusted, url } };
+      press('Save changes');
+      const put = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
+      expect(put.request.body.citation.repositories).toEqual([
+        { id: 'h1', repositoryId: 'r1', url: 'https://example.org/ark/2' },
+        { id: 'h2', repositoryId: 'r2' },
+        { repositoryName: 'Diocese C' },
+      ]);
+      put.flush(null, noContent);
+      await pendingRequest(http, '/api/citations/c1');
+    } finally {
+      window.localStorage.clear();
     }
+  });
 
-    it('a citation with no link lists the links of its source\'s holdings', async () => {
-      await open('', withHoldings([parish, familySearch], null));
-      const items = root.querySelectorAll<HTMLElement>('[data-source-links] li');
-      expect(items.length).toBe(1);
-      expect(items[0].textContent).toContain('FamilySearch');
-      expect(items[0].querySelector('a[href="/repositories/r2"]')).not.toBeNull();
-      const anchor = items[0].querySelector<HTMLAnchorElement>('app-web-link a')!;
-      expect(anchor.getAttribute('href')).toBe('https://example.org/catalog/1');
+  describe('its copies under the source title', () => {
+    const copy = (id: string, repositoryId: string, name: string, url: string | null, holdingUrl: string | null) => ({
+      id,
+      holdingId: `hd-${id}`,
+      repositoryId,
+      untrusted: { repositoryName: name, locator: null, url, holdingUrl },
     });
 
-    it('a citation with a link of its own does not list its source\'s holding links', async () => {
-      await open('', withHoldings([parish, familySearch], 'https://example.org/image/5'));
-      expect(root.querySelector('[data-source-links]')).toBeNull();
+    it('lists each copy with its own link, or its holding\'s link when it has none', async () => {
+      const base = stored();
+      await open('', {
+        ...base,
+        repositories: [
+          copy('h1', 'r1', 'FamilySearch', 'https://example.org/image/5', 'https://example.org/catalog/1'),
+          copy('h2', 'r2', 'Parish', null, 'https://example.org/catalog/2'),
+          copy('h3', 'r3', 'Diocese', null, null),
+        ],
+      });
+      const items = root.querySelectorAll<HTMLElement>('[data-copies] li');
+      expect(items.length).toBe(3);
+      expect(items[0].querySelector('a[href="/repositories/r1"]')!.textContent).toContain('FamilySearch');
+      expect(items[0].querySelector('app-web-link a')!.getAttribute('href')).toBe('https://example.org/image/5');
+      expect(items[1].querySelector('app-web-link a')!.getAttribute('href')).toBe('https://example.org/catalog/2');
+      expect(items[2].querySelector('a[href="/repositories/r3"]')).not.toBeNull();
+      expect(items[2].querySelector('app-web-link a')).toBeNull();
     });
 
-    it('a citation lists no holding links when no holding has one', async () => {
-      await open('', withHoldings([parish], null));
-      expect(root.querySelector('[data-source-links]')).toBeNull();
+    it('lists nothing when the citation has no copy', async () => {
+      await open();
+      expect(root.querySelector('[data-copies]')).toBeNull();
     });
   });
 
@@ -1503,7 +1601,7 @@ describe('CitationPage on an existing citation', () => {
 
   it("links the source title to the source's page when it is the heading", async () => {
     const base = stored();
-    await open('', { ...base, untrusted: { ...base.untrusted, entryNumber: null, folio: null } });
+    await open('', { ...base, untrusted: { ...base.untrusted, locator: null } });
     const link = root.querySelector<HTMLAnchorElement>('h1 [data-source-link]')!;
     expect(link.textContent!.trim()).toBe('Libro de bautismos');
     expect(link.getAttribute('href')).toBe('/sources/s1');
@@ -1511,7 +1609,7 @@ describe('CitationPage on an existing citation', () => {
 
   it('opens filled and saves only what changed', async () => {
     await open();
-    expect(root.querySelector('h1')!.textContent).toContain('Entry 461, folio 84');
+    expect(root.querySelector('h1')!.textContent).toContain('f. 84, no. 461');
     expect(root.textContent).toContain('Libro de bautismos');
     expect(root.querySelector<HTMLInputElement>('#name-0')!.value).toBe('Eleuterio Alagon');
     expect(root.querySelector<HTMLInputElement>('#name-1')!.value).toBe('Vicente Pantillana');
@@ -1521,7 +1619,7 @@ describe('CitationPage on an existing citation', () => {
 
     pressEdit(baptism);
     type('#fact-0-date', '1917-10-15');
-    type('#citation-folio', '85');
+    type('#citation-locator', 'f. 85, no. 461');
     expect(baptism.textContent).toContain('Changed · not saved yet');
     expect(root.querySelector('#link-l2')!.textContent).not.toContain('Changed');
     expect(saveChanges().disabled).toBe(false);
@@ -1531,7 +1629,8 @@ describe('CitationPage on an existing citation', () => {
     expect(put.request.method).toBe('PUT');
     const body = put.request.body;
     expect('source' in body || 'sourceId' in body).toBe(false);
-    expect(body.citation.folio).toBe('85');
+    expect(body.citation.locator).toBe('f. 85, no. 461');
+    expect('repositories' in body.citation).toBe(false);
     expect(body.facts).toEqual([
       { citationLinkId: 'l1', value: undefined, date: '1917-10-15', placeId: 'pl1' },
     ].map((fact) => JSON.parse(JSON.stringify(fact))));
@@ -1544,17 +1643,81 @@ describe('CitationPage on an existing citation', () => {
     expect(saveChanges().disabled).toBe(true);
     root.querySelector('form')!.dispatchEvent(new Event('submit'));
     http.expectNone((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
-    reload.flush(stored({ untrusted: { ...stored().untrusted, folio: '85' } }));
+    reload.flush(stored({ untrusted: { ...stored().untrusted, locator: 'f. 85, no. 461' } }));
     await settle();
     expect(saveChanges().disabled).toBe(true);
 
-    type('#citation-folio', '86');
+    type('#citation-locator', 'f. 86, no. 461');
     press('Save changes');
     const second = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
-    expect(second.request.body.citation.folio).toBe('86');
+    expect(second.request.body.citation.locator).toBe('f. 86, no. 461');
     expect('facts' in second.request.body && second.request.body.facts.length).toBeFalsy();
     second.flush(null, noContent);
     (await pendingRequest(http, '/api/citations/c1')).flush(stored());
+  });
+
+  it('edits the place in the source and the repository rows, and asks before removing a copy with images', async () => {
+    const base = stored();
+    const familySearch = {
+      id: 'h1',
+      holdingId: 'hd1',
+      repositoryId: 'r1',
+      untrusted: { repositoryName: 'FamilySearch', locator: 'film 7, image 12', url: 'https://example.org/ark/1', holdingUrl: 'https://example.org/familysearch' },
+    };
+    const parish = {
+      id: 'h2',
+      holdingId: 'hd2',
+      repositoryId: 'r2',
+      untrusted: { repositoryName: 'Parish B', locator: null, url: null, holdingUrl: 'https://example.org/parish' },
+    };
+    const image = (mediaId: string) => ({ ...base.media[0], mediaId, citationHoldingId: 'h1' });
+    await open('', {
+      ...base,
+      untrusted: { ...base.untrusted, locator: 'f. 84, no. 461' },
+      repositories: [familySearch, parish],
+      media: [image('m1'), image('m2')],
+    });
+    expect(root.querySelector<HTMLInputElement>('#citation-locator')!.value).toBe('f. 84, no. 461');
+    for (const gone of ['#citation-film', '#citation-record-id', '#citation-url', '#citation-access-date', '#citation-book']) {
+      expect(root.querySelector(gone)).toBeNull();
+    }
+    expect(findButton(root, 'More details')).toBeUndefined();
+
+    const copies = root.querySelectorAll<HTMLElement>('[data-copies] li');
+    expect(copies.length).toBe(2);
+    expect(copies[0].querySelector('a[href="/repositories/r1"]')!.textContent).toContain('FamilySearch');
+    expect(copies[0].querySelector('app-web-link a')!.getAttribute('href')).toBe('https://example.org/ark/1');
+    expect(copies[1].querySelector('a[href="/repositories/r2"]')!.textContent).toContain('Parish B');
+    expect(copies[1].querySelector('app-web-link a')!.getAttribute('href')).toBe('https://example.org/parish');
+
+    const rows = () => root.querySelectorAll<HTMLElement>('[data-repository-row]');
+    expect(rows().length).toBe(2);
+    expect(rows()[0].querySelector('input[role="combobox"]')).toBeNull();
+    expect(rows()[0].textContent).toContain('FamilySearch');
+    expect(root.querySelector<HTMLInputElement>('#repository-0-locator')!.value).toBe('film 7, image 12');
+    expect(root.querySelector<HTMLInputElement>('#repository-0-url')!.value).toBe('https://example.org/ark/1');
+
+    type('#citation-locator', 'f. 85, no. 461');
+    type('#repository-1-locator', 'image 4');
+    findButton(rows()[0], 'Remove')!.click();
+    harness.detectChanges();
+    await dialogDrawn('app-confirm-dialog');
+    const prompt = (document.body.querySelector('app-confirm-dialog')!.textContent ?? '').replace(/\s+/g, ' ');
+    expect(prompt).toContain('FamilySearch');
+    expect(prompt).toContain('2 images');
+    expect(rows().length).toBe(2);
+    findButton(document.body.querySelector('app-confirm-dialog')!, 'Remove')!.click();
+    await vi.waitFor(() => {
+      harness.detectChanges();
+      expect(rows().length).toBe(1);
+    });
+
+    press('Save changes');
+    const put = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
+    expect(put.request.body.citation.locator).toBe('f. 85, no. 461');
+    expect(put.request.body.citation.repositories).toEqual([{ id: 'h2', repositoryId: 'r2', locator: 'image 4' }]);
+    put.flush(null, noContent);
+    await pendingRequest(http, '/api/citations/c1');
   });
 
   it("says the source's date under a stored citation that has none", async () => {
@@ -1565,10 +1728,9 @@ describe('CitationPage on an existing citation', () => {
     http.verify();
     TestBed.resetTestingModule();
     const own = { normalized: '1917-10-14', sortDate: '1917-10-14', qualifier: 'exact', calendar: 'gregorian' };
-    await open('', stored({ source: dated, date: own, untrusted: { ...stored().untrusted, dateAsWritten: 'catorce de Octubre' } }));
+    await open('', stored({ source: dated, date: own }));
     expect(root.textContent).not.toContain('The source is dated');
     expect(root.querySelector<HTMLInputElement>('#citation-date')!.value).toBe('1917-10-14');
-    expect(root.querySelector<HTMLInputElement>('#citation-date-as-written')!.value).toBe('catorce de Octubre');
   });
 
   it('says why beside a closed line whose date cannot be read', async () => {
@@ -1580,23 +1742,6 @@ describe('CitationPage on an existing citation', () => {
     press('Save changes');
     http.expectNone((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
     expect(baptism.querySelector('[role="alert"]')!.textContent).toContain('Use a date like');
-  });
-
-  it('chooses the side of the folio with one press, and clears it with another', async () => {
-    await open();
-    const side = root.querySelector<HTMLElement>('[data-side]')!;
-    expect(side.getAttribute('aria-labelledby')).toBe('citation-side-label');
-    press('Verso', side);
-    expect(findButton(side, 'Verso')!.getAttribute('data-state')).toBe('on');
-    press('Save changes');
-    const put = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
-    expect(put.request.body.citation.folioSide).toBe('verso');
-    put.flush(null, noContent);
-    (await pendingRequest(http, '/api/citations/c1')).flush({ ...stored(), folioSide: 'verso' });
-    await settle();
-    press('Verso', side);
-    expect(findButton(side, 'Verso')!.getAttribute('data-state')).toBe('off');
-    expect(root.querySelector('[data-save-bar] [role="status"]')!.textContent!.trim()).toBe('Unsaved changes');
   });
 
   it('names the parent and child on the button that edits a stored relationship', async () => {
@@ -1618,7 +1763,7 @@ describe('CitationPage on an existing citation', () => {
   });
 
   it('uploads an image added to a saved citation at once and keeps unsaved edits', async () => {
-    await open('?imageFailed=1');
+    await open('?imageFailed=1', stored({ repositories: [{ id: 'h1', holdingId: 'hd1', repositoryId: 'r1', untrusted: { repositoryName: 'FamilySearch', locator: null, url: null, holdingUrl: null } }] }));
     const sentence = 'The citation was saved, but its image was not. Add it again in the image panel.';
     expect(root.textContent).toContain(sentence);
     type('#name-1', 'Someone else');
@@ -1627,7 +1772,7 @@ describe('CitationPage on an existing citation', () => {
     const drop = new Event('drop', { bubbles: true, cancelable: true });
     Object.defineProperty(drop, 'dataTransfer', { value: { files: [file] } });
     area.dispatchEvent(drop);
-    const upload = http.expectOne('/api/citations/c1/media');
+    const upload = http.expectOne('/api/citations/c1/media?citationHoldingId=h1');
     expect(upload.request.method).toBe('POST');
     expect(upload.request.body).toBe(file);
     upload.flush({ id: 'm2', created: true });
@@ -1639,6 +1784,96 @@ describe('CitationPage on an existing citation', () => {
     });
     expect(root.querySelector<HTMLInputElement>('#name-1')!.value).toBe('Someone else');
     expect(root.textContent).toContain('1 of 2');
+  });
+
+  it('uploads an image to the repository picked, and to the only one without asking', async () => {
+    const copy = (id: string, name: string) => ({
+      id,
+      holdingId: 'hd-' + id,
+      repositoryId: 'r-' + id,
+      untrusted: { repositoryName: name, locator: null, url: null, holdingUrl: null },
+    });
+    const withCopies = (copies: ReturnType<typeof copy>[], holdingId: string | null = null) => {
+      const media = { mediaId: 'm1', citationId: 'c1', citationHoldingId: holdingId, contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { caption: null } };
+      return stored({ repositories: copies, media: [media] });
+    };
+    const dropped = (file: File) => {
+      const drop = new Event('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(drop, 'dataTransfer', { value: { files: [file] } });
+      root.querySelector<HTMLElement>('[data-drop-area]')!.dispatchEvent(drop);
+      harness.detectChanges();
+    };
+    const file = new File([new Uint8Array([1, 2, 3])], 'page.png', { type: 'image/png' });
+
+    // Two copies: the image waits for a repository, and the viewer says which repository the shown image is from.
+    await open('', withCopies([copy('h1', 'FamilySearch'), copy('h2', 'Parish B')], 'h2'));
+    expect(root.querySelector('[data-image-repository]')!.textContent).toContain('Parish B');
+    dropped(file);
+    http.expectNone((r) => r.url.startsWith('/api/citations/c1/media'));
+    const select = root.querySelector<HTMLSelectElement>('#image-repository')!;
+    select.value = 'h2';
+    select.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    const upload = http.expectOne('/api/citations/c1/media?citationHoldingId=h2');
+    expect(upload.request.method).toBe('POST');
+    expect(upload.request.body).toBe(file);
+    upload.flush({ id: 'm2', created: true });
+    (await pendingRequest(http, '/api/citations/c1')).flush(withCopies([copy('h1', 'FamilySearch'), copy('h2', 'Parish B')], 'h2'));
+
+    // One copy: no question.
+    http.verify();
+    TestBed.resetTestingModule();
+    await open('', withCopies([copy('h1', 'FamilySearch')]));
+    expect(root.querySelector('#image-repository')).toBeNull();
+    dropped(file);
+    http.expectOne('/api/citations/c1/media?citationHoldingId=h1').flush({ id: 'm2', created: true });
+    (await pendingRequest(http, '/api/citations/c1')).flush(withCopies([copy('h1', 'FamilySearch')]));
+
+    // No copy: it says to add a repository, and takes nothing.
+    http.verify();
+    TestBed.resetTestingModule();
+    await open('', withCopies([]));
+    expect(root.textContent).toContain('Add a repository to attach an image');
+    dropped(file);
+    http.expectNone((r) => r.url.startsWith('/api/citations/c1/media'));
+  });
+
+  it('asks before removing a copy that took an image since the citation was read, and takes no image on a removed copy', async () => {
+    const familySearch = {
+      id: 'h1',
+      holdingId: 'hd-h1',
+      repositoryId: 'r1',
+      untrusted: { repositoryName: 'FamilySearch', locator: null, url: null, holdingUrl: null },
+    };
+    const image = { mediaId: 'm2', citationId: 'c1', citationHoldingId: 'h1', contentType: 'image/png', byteSize: 3, sha256: 'y', untrusted: { caption: null } };
+    const dropped = () => {
+      const drop = new Event('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(drop, 'dataTransfer', { value: { files: [new File([new Uint8Array([1, 2, 3])], 'page.png', { type: 'image/png' })] } });
+      root.querySelector<HTMLElement>('[data-drop-area]')!.dispatchEvent(drop);
+      harness.detectChanges();
+    };
+    await open('', stored({ repositories: [familySearch], media: [] }));
+    dropped();
+    http.expectOne('/api/citations/c1/media?citationHoldingId=h1').flush({ id: 'm2', created: true });
+    (await pendingRequest(http, '/api/citations/c1')).flush(stored({ repositories: [familySearch], media: [image] }));
+    await settle();
+
+    const row = root.querySelector<HTMLElement>('[data-repository-row]')!;
+    findButton(row, 'Remove')!.click();
+    harness.detectChanges();
+    await dialogDrawn('app-confirm-dialog');
+    expect((document.body.querySelector('app-confirm-dialog')!.textContent ?? '').replace(/\s+/g, ' ')).toContain('1 image');
+    findButton(document.body.querySelector('app-confirm-dialog')!, 'Remove')!.click();
+    await vi.waitFor(() => {
+      harness.detectChanges();
+      expect(root.querySelectorAll('[data-repository-row]').length).toBe(0);
+    });
+
+    // Until the save, the image still shows with its repository's name.
+    expect(root.querySelector('[data-image-repository]')!.textContent).toContain('FamilySearch');
+    expect(root.textContent).toContain('Add a repository to attach an image');
+    dropped();
+    http.expectNone((r) => r.url.startsWith('/api/citations/c1/media'));
   });
 
   it('shows what a stored line holds, and a cite of a deleted fact as a line to remove', async () => {
@@ -1922,7 +2157,7 @@ describe('CitationPage on an existing citation', () => {
 
     it('deleting a citation asks what to do with what only it supports', async () => {
       await open('', related());
-      type('#citation-folio', '90');
+      type('#citation-locator', 'f. 90, no. 461');
       citationMenuItem('Delete citation').click();
       await dialogDrawn('app-delete-citation-dialog');
       const text = (dialog().textContent ?? '').replace(/\s+/g, ' ');
@@ -2062,7 +2297,8 @@ describe('CitationPage draft', () => {
       source: { id: 's1', holdings: [], untrusted: { title: 'Libro de bautismos', notes: null, dateAsWritten: null } },
       folioSide: null,
       accessDate: null,
-      untrusted: { book: null, folio: '84', entryNumber: '461', film: '007768837', imageNumber: '113', url: null, notes: null, dateAsWritten: null },
+      untrusted: { book: null, folio: null, entryNumber: null, film: null, imageNumber: null, url: null, notes: null, dateAsWritten: null, locator: 'f. 84, no. 461' },
+      repositories: [],
       media: [],
       externalIds: [],
       names: [{ id: `n-${id}`, position: 0, untrusted: { nameAsWritten: `Name of ${id}`, description: null }, person: null }],
@@ -2181,48 +2417,92 @@ describe('CitationPage draft', () => {
     expect(root.querySelector<HTMLInputElement>('#name-0')!.value).toBe('Typed on a');
   });
 
-  it('a draft kept with a repository name opens with it chosen', async () => {
+  const repositoryBox = (index: number) =>
+    root.querySelectorAll<HTMLElement>('[data-repository-row]')[index].querySelector<HTMLInputElement>('input[role="combobox"]')!;
+
+  /** A draft as kept when the form had book, folio, film and the like, and a new source's repository, note and link. */
+  const oldLocator = {
+    book: '2',
+    folio: '84',
+    folioSide: 'verso',
+    entryNumber: '461',
+    film: '007768837',
+    imageNumber: '113',
+    dateAsWritten: 'catorce de Octubre',
+    date: '1917-10-14',
+    url: 'https://example.org/image/5',
+    accessDate: '2026-12-01',
+    recordId: '',
+    notes: 'Faded',
+  };
+  const oldSource = {
+    mode: 'new',
+    id: null,
+    title: 'Libro de bautismos',
+    repositoryName: 'Old archive',
+    repositoryChosen: true,
+    holdingNote: 'film 2',
+    holdingUrl: '',
+    notes: '',
+  };
+
+  async function keepOldDraft(locator: object, source: object = oldSource): Promise<void> {
     await go('/');
     http.match(() => true);
-    const { repositoryChosen: _chosen, holdingNote: _note, holdingUrl: _url, ...source } = {
-      ...emptyForm().source,
-      mode: 'new' as const,
-      title: 'Libro de bautismos',
-      repositoryName: 'Old archive',
-    };
-    window.localStorage.setItem('kapwa.citationDraft.new', JSON.stringify({ savedAt: 1, form: { ...emptyForm(), source } }));
+    const { repositories: _repositories, ...blank } = emptyForm().locator;
+    const form = { ...emptyForm(), source, locator: { ...blank, ...locator } };
+    window.localStorage.setItem('kapwa.citationDraft.new', JSON.stringify({ savedAt: 1, form }));
     await go('/citations/new');
     expect(noticeShown()).toBe(true);
     press('Restore');
-    type('#citation-film', '1234');
-    type('#citation-image-number', '57');
-    type('#citation-entry-number', '112');
+  }
+
+  it('opens a draft kept in the old shape with its place in the source as text and a FamilySearch row', async () => {
+    await keepOldDraft(oldLocator);
+    expect(root.querySelector<HTMLInputElement>('#citation-locator')!.value).toBe('bk. 2, f. 84v, no. 461');
+    expect(root.querySelector<HTMLInputElement>('#citation-date')!.value).toBe('1917-10-14');
+    expect(root.querySelector<HTMLTextAreaElement>('#citation-notes')!.value).toBe('Faded\n\nAccessed: 2026-12-01\nDate as written: catorce de Octubre');
+    expect(root.querySelectorAll('[data-repository-row]').length).toBe(2);
+    expect(repositoryBox(0).value).toBe('Old archive');
+    expect(repositoryBox(1).value).toBe('FamilySearch');
+    expect(root.querySelector<HTMLInputElement>('#repository-1-locator')!.value).toBe('film 007768837, image 113');
+    expect(root.querySelector<HTMLInputElement>('#repository-1-url')!.value).toBe('https://example.org/image/5');
+
     press('Save citation');
     const post = http.expectOne('/api/citations');
-    expect(post.request.body.source).toEqual({ title: 'Libro de bautismos', holdings: [{ repositoryName: 'Old archive' }] });
+    expect(post.request.body.source).toEqual({ title: 'Libro de bautismos' });
+    expect(post.request.body.citation).toEqual({
+      locator: 'bk. 2, f. 84v, no. 461',
+      date: '1917-10-14',
+      notes: 'Faded\n\nAccessed: 2026-12-01\nDate as written: catorce de Octubre',
+      repositories: [
+        { repositoryName: 'Old archive' },
+        { repositoryName: 'FamilySearch', locator: 'film 007768837, image 113', url: 'https://example.org/image/5' },
+      ],
+    });
   });
 
-  it('a draft kept before the repository link opens with its holding', async () => {
-    await go('/');
-    http.match(() => true);
-    const { holdingUrl: _url, ...source } = {
-      ...emptyForm().source,
-      mode: 'new' as const,
-      title: 'Libro de bautismos',
-      repositoryName: 'Old archive',
-      repositoryChosen: true,
-      holdingNote: 'film 2',
-    };
-    window.localStorage.setItem('kapwa.citationDraft.new', JSON.stringify({ savedAt: 1, form: { ...emptyForm(), source } }));
-    await go('/citations/new');
-    expect(noticeShown()).toBe(true);
-    press('Restore');
-    type('#citation-film', '1234');
-    type('#citation-image-number', '57');
-    type('#citation-entry-number', '112');
+  it('opens an old draft\'s record ID as the FamilySearch row\'s link, a side with no folio as recto or verso, and no row when it had nothing for one', async () => {
+    const source = { ...oldSource, repositoryName: '', repositoryChosen: false };
+    await keepOldDraft({ ...oldLocator, book: '', folio: '', folioSide: 'recto', film: '', imageNumber: '', url: '', recordId: 'ABCD-123' }, source);
+    expect(root.querySelector<HTMLInputElement>('#citation-locator')!.value).toBe('recto, no. 461');
+    expect(root.querySelectorAll('[data-repository-row]').length).toBe(1);
+    expect(repositoryBox(0).value).toBe('FamilySearch');
+    expect(root.querySelector<HTMLInputElement>('#repository-0-locator')!.value).toBe('');
+    expect(root.querySelector<HTMLInputElement>('#repository-0-url')!.value).toBe('https://www.familysearch.org/ark:/61903/ABCD-123');
+
+    await keepOldDraft({ ...oldLocator, film: '', imageNumber: '', url: '' }, source);
+    expect(root.querySelectorAll('[data-repository-row]').length).toBe(0);
+  });
+
+  it('opens a draft kept before a new source had a holding with its repository as a chosen row', async () => {
+    const { repositoryChosen: _chosen, holdingNote: _note, holdingUrl: _url, ...kept } = oldSource;
+    await keepOldDraft({ ...oldLocator, film: '', imageNumber: '', url: '' }, kept);
+    expect(root.querySelectorAll('[data-repository-row]').length).toBe(1);
+    expect(repositoryBox(0).value).toBe('Old archive');
     press('Save citation');
     const post = http.expectOne('/api/citations');
-    expect(post.request.body.source).toEqual({ title: 'Libro de bautismos', holdings: [{ repositoryName: 'Old archive', note: 'film 2' }] });
+    expect(post.request.body.citation.repositories).toEqual([{ repositoryName: 'Old archive' }]);
   });
 
   it('does not offer a draft kept by a screen whose form had other parts', async () => {
@@ -2234,7 +2514,7 @@ describe('CitationPage draft', () => {
   });
 
   it('does not offer a draft whose parts lack a field the form has now', async () => {
-    const { recordId: _recordId, ...locator } = emptyForm().locator;
+    const { date: _date, ...locator } = emptyForm().locator;
     const old = [
       { ...emptyForm(), names: [{ key: 0, id: null, nameAsWritten: 'Old' }] },
       { ...emptyForm(), locator },
@@ -2259,15 +2539,9 @@ describe('CitationPage draft', () => {
   });
 
   it('offers a draft kept before the record date', async () => {
-    await go('/');
-    http.match(() => true);
-    const { dateAsWritten: _written, date: _date, ...locator } = emptyForm().locator;
-    const form = { ...emptyForm(), locator: { ...locator, film: '1234' }, names: [{ ...emptyName(0), nameAsWritten: 'Kept' }] };
-    window.localStorage.setItem('kapwa.citationDraft.new', JSON.stringify({ savedAt: 1, form }));
-    await go('/citations/new');
-    expect(noticeShown()).toBe(true);
-    press('Restore');
-    expect(root.querySelector<HTMLInputElement>('#citation-film')!.value).toBe('1234');
+    const { dateAsWritten: _written, date: _date, ...locator } = oldLocator;
+    await keepOldDraft(locator, { ...oldSource, repositoryName: '', repositoryChosen: false });
+    expect(root.querySelector<HTMLInputElement>('#repository-0-locator')!.value).toBe('film 007768837, image 113');
     expect(root.querySelector<HTMLInputElement>('#citation-date')!.value).toBe('');
   });
 
@@ -2289,7 +2563,7 @@ describe('CitationPage draft', () => {
     await go('/');
     http.match(() => true);
     const couple = { citationLinkId: 'l1', relationshipId: 'r1', kind: 'couple', from: { personId: 'p1', name: 'A' }, to: { personId: 'p2', name: 'B' }, relationshipType: 'marriage', status: null, notes: '', quote: '', citedByCount: 1, removal: null };
-    const source = { ...emptyForm().source, mode: 'new' as const, title: 'Libro de bautismos', repositoryName: 'Old archive', repositoryChosen: true };
+    const source = { ...emptyForm().source, mode: 'new' as const, title: 'Libro de bautismos' };
     const form = { ...emptyForm(), source, names: [{ ...emptyName(0), nameAsWritten: 'Kept' }], couples: [{ key: 0, people: [-1, -1], quote: '' }], storedRelationships: [couple] };
     window.localStorage.setItem('kapwa.citationDraft.new', JSON.stringify({ savedAt: 1, form }));
     await go('/citations/new');
@@ -2297,9 +2571,7 @@ describe('CitationPage draft', () => {
     press('Restore');
     expect(root.textContent).not.toContain('Married couple');
     expect(root.querySelector('[data-family-line]')).toBeNull();
-    type('#citation-film', '1234');
-    type('#citation-image-number', '57');
-    type('#citation-entry-number', '112');
+    type('#citation-locator', 'f. 1');
     press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.body.relationships ?? []).toEqual([]);
@@ -2340,9 +2612,7 @@ describe('CitationPage draft', () => {
     type('input[role="combobox"]', 'Libro');
     root.querySelector<HTMLElement>('[role="option"]')!.click();
     harness.detectChanges();
-    type('#citation-film', '1234');
-    type('#citation-image-number', '57');
-    type('#citation-entry-number', '112');
+    type('#citation-locator', 'f. 1');
     press('Save citation');
     http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
     await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));

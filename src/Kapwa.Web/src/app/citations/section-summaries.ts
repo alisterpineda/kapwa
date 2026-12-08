@@ -30,23 +30,14 @@ function counted(count: number, one: string, many: string): string {
 }
 
 /**
- * Where the citation is, in one line: for a new citation its source first, then the folio and its side,
- * the entry number, the film, the image, the date and the FamilySearch record ID, each one it has.
+ * Where the citation is, in one line: for a new citation its source first, then where in the source, the record date and
+ * the names of its repositories, each one it has.
  */
 export function whereSummary(form: CitationForm, withSource: boolean): string {
   const l = form.locator;
   const text = (value: string) => value.trim();
-  const date = text(l.date) === '' ? text(l.dateAsWritten) : (readableDate(text(l.date)) ?? text(l.date));
-  const folio = text(l.folio) === '' ? '' : [`Folio ${text(l.folio)}`, l.folioSide].filter(Boolean).join(' ');
-  const parts = [
-    withSource ? text(form.source.title) : '',
-    folio,
-    text(l.entryNumber) && `Entry ${text(l.entryNumber)}`,
-    text(l.film) && `Film ${text(l.film)}`,
-    text(l.imageNumber) && `Image ${text(l.imageNumber)}`,
-    date,
-    text(l.recordId) && `FamilySearch ${text(l.recordId)}`,
-  ];
+  const date = text(l.date) === '' ? '' : (readableDate(text(l.date)) ?? text(l.date));
+  const parts = [withSource ? text(form.source.title) : '', text(l.locator), date, ...l.repositories.map((row) => text(row.repositoryName))];
   return parts.filter((part) => part !== '').join(' · ');
 }
 

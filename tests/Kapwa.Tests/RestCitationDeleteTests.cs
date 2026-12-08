@@ -36,9 +36,7 @@ public class RestCitationDeleteTests(PostgresFixture postgres)
         LoadedCitation marriage = await TestCitations.LoadMarriageAsync(client, ct);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
-        ByteArrayContent image = new(TestMedia.Png());
-        image.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
-        HttpResponseMessage attached = await WebTestClient.SendAsync(web, HttpMethod.Post, $"/api/citations/{baptism.CitationId}/media", image, true, ct);
+        HttpResponseMessage attached = await WebTestClient.SendBytesAsync(web, $"/api/citations/{baptism.CitationId}/media", TestMedia.Png(), "image/png", true, ct);
         Assert.Equal(HttpStatusCode.OK, attached.StatusCode);
         Guid mediaId = (await attached.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
 

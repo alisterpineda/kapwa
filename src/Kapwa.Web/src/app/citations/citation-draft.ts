@@ -1,5 +1,5 @@
 import { readPreference, removePreference, writePreference } from '../core/preferences';
-import { CitationForm, emptyFact, emptyFamily, emptyForm, emptyMatch, emptyName, emptyStoredRelationship } from './citation-form';
+import { CitationForm, emptyFact, emptyFamily, emptyForm, emptyMatch, emptyName, emptyRepositoryRow, emptyStoredRelationship } from './citation-form';
 
 /** What was typed on the screen and left unsaved, with when it was kept. */
 export interface CitationDraft {
@@ -46,8 +46,7 @@ export function readDraft(key: string): CitationDraft | null {
   }
   try {
     const draft = JSON.parse(text) as Partial<CitationDraft> | null;
-    withHolding(draft?.form);
-    withRecordDate(draft?.form);
+    withRepositoryRows(draft?.form);
     withRelationshipNotes(draft?.form);
     withCitedPersons(draft?.form);
     withoutCouples(draft?.form);
@@ -61,34 +60,80 @@ export function readDraft(key: string): CitationDraft | null {
   }
 }
 
-/** A draft kept before a new source had a holding gets its repository name as the repository chosen, so saving it reuses or makes that repository as before. */
-function withHolding(form: unknown): void {
-  const source = typeof form === 'object' && form !== null ? (form as Record<string, unknown>)['source'] : null;
-  if (typeof source !== 'object' || source === null) {
-    return;
-  }
-  const kept = source as Record<string, unknown>;
-  if (!('repositoryChosen' in kept) && !('holdingNote' in kept)) {
-    kept['repositoryChosen'] = typeof kept['repositoryName'] === 'string' && kept['repositoryName'].trim() !== '';
-    kept['holdingNote'] = '';
-  }
-  if (!('holdingUrl' in kept)) {
-    kept['holdingUrl'] = '';
-  }
+/** The text of a field of a kept object, trimmed, or an empty string when it is not text. */
+function trimmedText(kept: Record<string, unknown>, field: string): string {
+  const value = kept[field];
+  return typeof value === 'string' ? value.trim() : '';
 }
 
-/** A draft kept before a citation had a record date gets blank record date boxes. */
-function withRecordDate(form: unknown): void {
-  const locator = typeof form === 'object' && form !== null ? (form as Record<string, unknown>)['locator'] : null;
-  if (typeof locator !== 'object' || locator === null) {
+/** The place in the register an old draft's book, folio, side and entry number made, as one line: `bk. 2, f. 84v, no. 461`. */
+function placeInSource(old: Record<string, unknown>): string {
+  const folio = trimmedText(old, 'folio');
+  const side = trimmedText(old, 'folioSide');
+  const sideLetter = side === 'recto' ? 'r' : side === 'verso' ? 'v' : '';
+  const parts = [
+    trimmedText(old, 'book') && `bk. ${trimmedText(old, 'book')}`,
+    folio ? `f. ${folio}${sideLetter}` : side,
+    trimmedText(old, 'entryNumber') && `no. ${trimmedText(old, 'entryNumber')}`,
+  ];
+  return parts.filter((part) => part !== '').join(', ');
+}
+
+/**
+ * A draft kept when the form had book, folio, film and the like, and a repository on a new source, gets what it typed as
+ * the form has it now: the place in the source as one line, and each repository as a row. An old draft's film, image
+ * number and link, or FamilySearch record ID, go into a FamilySearch row; a new source's repository into a row of its
+ * own; the access date and the record date in the page's words, which have no box now, into the notes.
+ */
+function withRepositoryRows(form: unknown): void {
+  const kept = typeof form === 'object' && form !== null ? (form as Record<string, unknown>) : null;
+  const locator = kept?.['locator'];
+  if (kept === null || typeof locator !== 'object' || locator === null || 'repositories' in locator) {
     return;
   }
-  const kept = locator as Record<string, unknown>;
-  for (const field of ['dateAsWritten', 'date']) {
-    if (!(field in kept)) {
-      kept[field] = '';
+  const old = locator as Record<string, unknown>;
+  const rows: unknown[] = [];
+  const row = (fields: object) => rows.push({ ...emptyRepositoryRow(rows.length), ...fields });
+
+  const source = typeof kept['source'] === 'object' && kept['source'] !== null ? (kept['source'] as Record<string, unknown>) : null;
+  if (source !== null) {
+    const name = trimmedText(source, 'repositoryName');
+    // A draft kept before a new source had a holding had its name chosen as it stood.
+    const chosen = 'repositoryChosen' in source ? source['repositoryChosen'] === true : !('holdingNote' in source);
+    if (source['mode'] === 'new' && name !== '' && chosen) {
+      row({ repositoryName: name, chosen: true });
+    }
+    for (const field of ['repositoryName', 'repositoryChosen', 'holdingNote', 'holdingUrl']) {
+      delete source[field];
     }
   }
+
+  const copyPlace = [trimmedText(old, 'film') && `film ${trimmedText(old, 'film')}`, trimmedText(old, 'imageNumber') && `image ${trimmedText(old, 'imageNumber')}`]
+    .filter((part) => part !== '')
+    .join(', ');
+  const recordId = trimmedText(old, 'recordId');
+  const link = recordId ? `https://www.familysearch.org/ark:/61903/${recordId}` : trimmedText(old, 'url');
+  if (copyPlace !== '' || link !== '') {
+    const at = rows.findIndex((item) => (item as { repositoryName: string }).repositoryName === 'FamilySearch');
+    const copy = { repositoryName: 'FamilySearch', chosen: true, locator: copyPlace, url: link };
+    if (at >= 0) {
+      rows[at] = { ...(rows[at] as object), ...copy };
+    } else {
+      row(copy);
+    }
+  }
+
+  const added = [
+    trimmedText(old, 'accessDate') && `Accessed: ${trimmedText(old, 'accessDate')}`,
+    trimmedText(old, 'dateAsWritten') && `Date as written: ${trimmedText(old, 'dateAsWritten')}`,
+  ].filter((part) => part !== '');
+  const notes = [trimmedText(old, 'notes'), added.join('\n')].filter((part) => part !== '');
+  kept['locator'] = {
+    locator: placeInSource(old),
+    date: typeof old['date'] === 'string' ? old['date'] : '',
+    notes: notes.join('\n\n'),
+    repositories: rows,
+  };
 }
 
 /** A draft kept before a relationship had notes gets blank notes on each of its stored relationships. */
@@ -183,6 +228,7 @@ function hasFormShape(kept: unknown): kept is CitationForm {
     ) &&
     sameShape(form['source'], blank.source) &&
     sameShape(form['locator'], blank.locator) &&
+    (form['locator'] as { repositories: unknown[] }).repositories.every((row) => sameShape(row, emptyRepositoryRow(0))) &&
     everyItem('names', emptyName(0), { match: emptyMatch() }) &&
     everyItem('facts', emptyFact(0, 'birth')) &&
     everyItem('families', emptyFamily(0)) &&

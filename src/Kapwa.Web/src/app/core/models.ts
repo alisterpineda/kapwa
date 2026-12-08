@@ -398,20 +398,25 @@ export interface NewSource {
   holdings?: NewHolding[];
 }
 
-/** The locator fields of a citation. A field left blank is left out. */
-export interface NewCitationFields {
-  book?: string;
-  folio?: string;
-  folioSide?: string;
-  entryNumber?: string;
-  film?: string;
-  imageNumber?: string;
-  dateAsWritten?: string;
-  date?: string;
+/** A row of a citation's Repositories list as saved: a stored copy by its `id`, or a new one by a repository ID or name. */
+export interface CitationRepositoryRow {
+  /** The ID of the stored copy the row stands for; left out for a new one. */
+  id?: string;
+  /** The repository, when it is one in the tree. A stored copy names its own. */
+  repositoryId?: string;
+  /** The name of a repository to find or make, when `repositoryId` is not given. */
+  repositoryName?: string;
+  locator?: string;
   url?: string;
-  accessDate?: string;
+}
+
+/** The fields of a citation the form writes. A field left blank is left out. */
+export interface NewCitationFields {
+  locator?: string;
+  date?: string;
   notes?: string;
-  externalId?: { system: string; value: string };
+  /** The citation's copies. Left out, a stored citation's copies stay as they are; given, they become exactly this list. */
+  repositories?: CitationRepositoryRow[];
 }
 
 /** A citation name's spelling and description. */

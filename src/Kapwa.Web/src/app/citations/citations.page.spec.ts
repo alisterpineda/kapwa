@@ -27,9 +27,9 @@ describe('CitationsPage', () => {
   const citation = (citationId: string, sourceTitle: string, names: string[] = []) => ({
     citationId,
     sourceId: 's1',
-    folioSide: 'recto',
+    folioSide: null,
     createdAt: '2026-12-01T00:00:00Z',
-    untrusted: { sourceTitle, book: null, folio: '88', entryNumber: '45', film: null, imageNumber: null, names },
+    untrusted: { sourceTitle, book: null, folio: null, entryNumber: null, film: null, imageNumber: null, names, locator: 'f. 88, no. 45' },
   });
 
   const titles = () => Array.from(root.querySelectorAll('.citations a')).map((a) => a.textContent!.trim());
@@ -46,7 +46,7 @@ describe('CitationsPage', () => {
     expect(Array.from(root.querySelectorAll('.citations th')).map((th) => th.textContent!.trim())).toEqual(['Source', 'Where', 'Names']);
     expect(Array.from(root.querySelectorAll('.citations tbody td')).map((td) => td.textContent!.trim())).toEqual([
       'Maribojoc baptisms',
-      'folio 88 (recto) · entry 45',
+      'f. 88, no. 45',
       'Juan Alagon, Aleja Ramasola',
     ]);
     expect(root.textContent).toContain('There are more citations than shown. Search to find the others.');

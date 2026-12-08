@@ -26,6 +26,14 @@ function distance(a: { x: number; y: number }, b: { x: number; y: number }): num
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
+/** A copy of the citation, which an image can be of. */
+export interface ImageCopy {
+  /** The copy's ID, which an image names as its `citationHoldingId`. */
+  id: string;
+  /** The name of the copy's repository. */
+  name: string;
+}
+
 /**
  * One image at a time from a citation's media, with zoom, pan and stepping. Its toolbar is one row, and what is put
  * inside the element goes at the row's end, so the page's own buttons for the image share it.
@@ -100,6 +108,9 @@ function distance(a: { x: number; y: number }, b: { x: number; y: number }): num
                 Hold ⌘ or Ctrl and scroll to zoom
               </p>
             }
+            @if (repository(); as name) {
+              <p class="mt-1 text-sm text-muted-foreground" data-image-repository>{{ name }}</p>
+            }
             @if (current()?.untrusted?.caption; as caption) {
               <figcaption class="mt-1 text-sm text-muted-foreground">{{ caption }}</figcaption>
             }
@@ -111,6 +122,8 @@ function distance(a: { x: number; y: number }, b: { x: number; y: number }): num
 })
 export class ImageViewer {
   readonly media = input<MediaView[]>([]);
+  /** The citation's copies, which name the repository each stored image is of. */
+  readonly copies = input<ImageCopy[]>([]);
   /** An image held in the browser and not yet saved, shown in place of the stored ones. */
   readonly localUrl = input<string | null>(null);
   /** Whether, below the wide layout, the image and its controls are folded away, leaving only what was put inside. */
@@ -122,6 +135,11 @@ export class ImageViewer {
   protected readonly x = signal(0);
   protected readonly y = signal(0);
   protected readonly current = computed(() => this.media()[this.index()] ?? null);
+  /** The repository of the shown stored image's copy; none for an image held in the browser or one that sits on no copy. */
+  protected readonly repository = computed(() => {
+    const holding = this.localUrl() === null ? this.current()?.citationHoldingId : null;
+    return holding ? (this.copies().find((copy) => copy.id === holding)?.name ?? null) : null;
+  });
   protected readonly hasImage = computed(() => this.localUrl() !== null || this.media().length > 0);
   protected readonly src = computed(() => {
     const local = this.localUrl();

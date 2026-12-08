@@ -35,7 +35,7 @@ export class CitationsPage {
   protected readonly list = new RecentOrSearch<CitationListResult>((q) => this.api.citations(q, citationsListed));
   protected readonly columns: ListColumn<CitationListItem>[] = [
     { id: 'source', header: 'Source', cell: ({ row }) => recordLink(['/citations', row.original.citationId], row.original.untrusted.sourceTitle) },
-    { id: 'locator', header: 'Where', cell: ({ row }) => citationLocator(row.original) },
+    { id: 'locator', header: 'Where', cell: ({ row }) => citationLocator(row.original) ?? '' },
     { id: 'names', header: 'Names', cell: ({ row }) => row.original.untrusted.names.join(', ') },
   ];
   protected readonly rowId = (citation: CitationListItem) => citation.citationId;

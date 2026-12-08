@@ -6,10 +6,14 @@ import {
   emptyFact,
   emptyForm,
   emptyName,
+  emptyRepositoryRow,
   factGroups,
   factKey,
   formFromCitation,
+  noRepositoryMessage,
+  nextCitationForm,
   problems,
+  toSaveRequest,
 } from './citation-form';
 
 function name(key: number, nameAsWritten: string, link: NameRow['link'], removed = false): NameRow {
@@ -102,11 +106,9 @@ describe('citation form', () => {
       id: 'c1',
       version: 1,
       source: { id: 's1', untrusted: { title: 'Baptisms' } },
-      folioSide: null,
-      accessDate: null,
-      untrusted: { book: null, folio: null, entryNumber: null, film: null, imageNumber: null, url: null, notes: null, dateAsWritten: null },
+      untrusted: { locator: null, notes: null },
+      repositories: [],
       media: [],
-      externalIds: [],
       names: [],
       cites: [cite],
     } as unknown as CitationView;
@@ -124,5 +126,103 @@ describe('citation form', () => {
 
     const removed = { ...form, facts: [{ ...stored, removal: 'asking' as const }, fresh] };
     expect(problems(removed)[factKey(fresh)]).toBeUndefined();
+  });
+
+  it('has no problem with no place in the source and no repository rows, and blocks a repository typed but not chosen', () => {
+    const base = { ...emptyForm(), source: { ...emptyForm().source, mode: 'existing' as const, id: 's1', title: 'Libro' } };
+    expect(problems(base)).toEqual({});
+    const typed = { ...emptyRepositoryRow(0), repositoryName: 'Parish arch' };
+    const withRow = (row: typeof typed) => ({ ...base, locator: { ...base.locator, repositories: [row] } });
+    expect(problems(withRow(typed))['repositories']).toBe(noRepositoryMessage);
+    expect(problems(withRow({ ...typed, chosen: true }))).toEqual({});
+    expect(problems(withRow(emptyRepositoryRow(0)))).toEqual({});
+  });
+
+  it('saves the place in the source and each repository row, and a new source without holdings of its own', () => {
+    const form = {
+      ...emptyForm(),
+      source: { ...emptyForm().source, mode: 'new' as const, title: 'Libro de bautismos', notes: 'Damaged' },
+      locator: {
+        ...emptyForm().locator,
+        locator: ' f. 84, no. 461 ',
+        repositories: [
+          { ...emptyRepositoryRow(0), repositoryId: 'r1', repositoryName: 'FamilySearch', chosen: true, locator: 'film 7, image 12', url: 'https://example.org/1' },
+          { ...emptyRepositoryRow(1), repositoryName: 'Parish B', chosen: true },
+          { ...emptyRepositoryRow(2), repositoryName: 'typed only' },
+          emptyRepositoryRow(3),
+        ],
+      },
+    };
+    const request = toSaveRequest(form);
+    expect(request.source).toEqual({ title: 'Libro de bautismos', notes: 'Damaged' });
+    expect(request.citation).toEqual({
+      locator: 'f. 84, no. 461',
+      repositories: [
+        { repositoryId: 'r1', locator: 'film 7, image 12', url: 'https://example.org/1' },
+        { repositoryName: 'Parish B' },
+      ],
+    });
+  });
+
+  it('sends the copies of a stored citation only when its rows changed, each stored copy by its ID', () => {
+    const view = {
+      id: 'c1',
+      version: 1,
+      source: { id: 's1', untrusted: { title: 'Baptisms' } },
+      untrusted: { locator: 'f. 84', notes: null },
+      repositories: [
+        { id: 'h1', holdingId: 'hd1', repositoryId: 'r1', untrusted: { repositoryName: 'FamilySearch', locator: 'image 3', url: null, holdingUrl: null } },
+        { id: 'h2', holdingId: 'hd2', repositoryId: 'r2', untrusted: { repositoryName: 'Parish B', locator: null, url: null, holdingUrl: null } },
+      ],
+      media: [{ mediaId: 'm1', citationHoldingId: 'h1' }, { mediaId: 'm2', citationHoldingId: 'h1' }, { mediaId: 'm3', citationHoldingId: null }],
+      names: [],
+      cites: [],
+    } as unknown as CitationView;
+    const loaded = formFromCitation(view);
+    expect(loaded.locator.repositories.map((row) => [row.id, row.imageCount])).toEqual([['h1', 2], ['h2', 0]]);
+    expect(toSaveRequest(loaded, loaded).citation).toEqual({ locator: 'f. 84' });
+
+    const [first, second] = loaded.locator.repositories;
+    const changed = { ...loaded, locator: { ...loaded.locator, repositories: [{ ...second, locator: 'image 9' }] } };
+    expect(first.imageCount).toBe(2);
+    expect(toSaveRequest(changed, loaded).citation.repositories).toEqual([{ id: 'h2', repositoryId: 'r2', locator: 'image 9' }]);
+  });
+
+  it('the next citation raises the last number of the place in the source and keeps the rows without their links', () => {
+    const saved = (locator: string) => ({
+      ...emptyForm(),
+      source: { ...emptyForm().source, mode: 'new' as const, title: 'Libro' },
+      locator: {
+        ...emptyForm().locator,
+        locator,
+        date: '1917-10-14',
+        notes: 'Faded',
+        repositories: [
+          {
+            ...emptyRepositoryRow(3),
+            id: 'h1',
+            repositoryId: 'r1',
+            repositoryName: 'FamilySearch',
+            chosen: true,
+            locator: 'film 7, image 12',
+            url: 'https://example.org/1',
+            imageCount: 1,
+          },
+        ],
+      },
+    });
+
+    expect(nextCitationForm(saved('bk. 2, f. 9v, no. 099'), 's2').locator.locator).toBe('bk. 2, f. 9v, no. 100');
+    expect(nextCitationForm(saved('f. 23'), 's2').locator.locator).toBe('f. 24');
+    expect(nextCitationForm(saved('Libro primero'), 's2').locator.locator).toBe('Libro primero');
+
+    const next = nextCitationForm(saved('f. 84, no. 461'), 's2');
+    expect(next.source).toMatchObject({ mode: 'existing', id: 's2', title: 'Libro' });
+    expect(next.locator).toEqual({
+      locator: 'f. 84, no. 462',
+      date: '',
+      notes: '',
+      repositories: [{ ...emptyRepositoryRow(0), repositoryId: 'r1', repositoryName: 'FamilySearch', chosen: true, locator: 'film 7, image 12' }],
+    });
   });
 });

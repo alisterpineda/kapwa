@@ -1,4 +1,4 @@
-import { CitationForm, NameRow, StoredRelationship, emptyFact, emptyFamily, emptyForm, emptyName } from './citation-form';
+import { CitationForm, NameRow, StoredRelationship, emptyFact, emptyFamily, emptyForm, emptyName, emptyRepositoryRow } from './citation-form';
 import { factsSummary, nameCounts, relationshipsSummary, sectionOf, sectionsWith, whereSummary } from './section-summaries';
 
 function name(key: number, nameAsWritten: string, link: NameRow['link'], removed = false): NameRow {
@@ -28,13 +28,14 @@ describe('section summaries', () => {
   });
 
   it('puts where a citation is in one line, the source first only when asked', () => {
-    const form = withLocator(
-      { folio: '153', folioSide: 'verso', entryNumber: '85', film: '007768840', imageNumber: '263', date: '1914-11-17' },
-      'Maribojoc marriages',
-    );
-    expect(whereSummary(form, false)).toBe('Folio 153 verso · Entry 85 · Film 007768840 · Image 263 · 17 November 1914');
-    expect(whereSummary(form, true)).toMatch(/^Maribojoc marriages · Folio 153 verso/);
-    expect(whereSummary(withLocator({ dateAsWritten: 'a 3 de mayo', recordId: 'ABCD-123' }), false)).toBe('a 3 de mayo · FamilySearch ABCD-123');
+    const rows = [
+      { ...emptyRepositoryRow(0), repositoryName: 'FamilySearch', chosen: true },
+      { ...emptyRepositoryRow(1), repositoryName: 'Parish B', chosen: true },
+      emptyRepositoryRow(2),
+    ];
+    const form = withLocator({ locator: 'bk. 2, f. 153v, no. 85', date: '1914-11-17', repositories: rows }, 'Maribojoc marriages');
+    expect(whereSummary(form, false)).toBe('bk. 2, f. 153v, no. 85 · 17 November 1914 · FamilySearch · Parish B');
+    expect(whereSummary(form, true)).toMatch(/^Maribojoc marriages · bk\. 2, f\. 153v, no\. 85 · /);
     expect(whereSummary(withLocator({ date: 'not a date' }), false)).toBe('not a date');
     expect(whereSummary(emptyForm(), false)).toBe('');
   });

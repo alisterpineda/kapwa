@@ -67,6 +67,15 @@ public static class WebTestClient
         return await web.SendAsync(request, ct);
     }
 
+    // Sends the bytes as the page does: the file is the request body and the antiforgery token goes in the header.
+    public static Task<HttpResponseMessage> SendBytesAsync(
+        HttpClient web, string url, byte[] bytes, string contentType, bool withToken, CancellationToken ct)
+    {
+        ByteArrayContent content = new(bytes);
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        return SendAsync(web, HttpMethod.Post, url, content, withToken, ct);
+    }
+
     // The value a response sets for the named cookie, as sent, without its attributes.
     public static string SetCookieValue(HttpResponseMessage response, string name) =>
         response.Headers.GetValues("Set-Cookie")

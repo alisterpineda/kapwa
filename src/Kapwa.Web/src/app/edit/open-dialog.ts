@@ -91,7 +91,8 @@ export function confirmRemovalIn(
   askToConfirm(dialogs, context, () => write.run(action(), () => ref.close(true)));
 }
 
-function askToConfirm(dialogs: HlmDialogService, context: ConfirmContext, confirmed: () => void): void {
+/** Opens the confirmation and runs confirmed when the user confirms. */
+export function askToConfirm(dialogs: HlmDialogService, context: ConfirmContext, confirmed: () => void): void {
   dialogs
     .open<boolean>(ConfirmDialog, { contentClass: `sm:max-w-md ${dialogFits}`, context })
     .closed$.subscribe((answer) => {

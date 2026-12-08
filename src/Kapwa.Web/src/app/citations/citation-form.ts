@@ -1,5 +1,6 @@
 import { readableDate } from '../core/dates';
 import {
+  CitationRepositoryRow,
   CitationView,
   CitedConclusionView,
   CitationSaveFact,
@@ -15,8 +16,6 @@ import { unnamedPersonName } from '../core/labels';
 import { factBoxes, factPeople, roleFor, startingValue } from '../core/vocabulary';
 import { textOrNull } from '../edit/save-state';
 
-const externalIdSystem = 'familysearch';
-
 /** Which source the citation is under: none yet, one found in the tree, or a new one described on the form. */
 export interface SourceChoice {
   mode: 'none' | 'existing' | 'new';
@@ -24,33 +23,47 @@ export interface SourceChoice {
   id: string | null;
   /** What the source box holds: the title of the chosen or new source, or the text searched for. */
   title: string;
-  /** The name in the repository box of a new source. */
-  repositoryName: string;
-  /** Whether that name was picked from the stored repositories or offered as a new one, not only typed. */
-  repositoryChosen: boolean;
-  /** The note on the new source's holding. */
-  holdingNote: string;
-  /** The link on the new source's holding. */
-  holdingUrl: string;
   notes: string;
 }
 
-/** The locator boxes as typed. */
+/** A row of the Repositories list as typed: a repository the source is held at, with this citation's place in that copy and its link. */
+export interface RepositoryRow {
+  /** Tells the row apart from the others while rows come and go. */
+  key: number;
+  /** The ID of the stored copy the row stands for, or null for a row written in this form. */
+  id: string | null;
+  /** The ID of the repository, when it was picked from the stored ones. */
+  repositoryId: string | null;
+  /** The repository's name: the text typed, or the name of the stored or chosen repository. */
+  repositoryName: string;
+  /** Whether the name was picked from the stored repositories or offered as a new one, not only typed. */
+  chosen: boolean;
+  /** Where in this copy the citation is. */
+  locator: string;
+  url: string;
+  /** How many images the stored copy holds. */
+  imageCount: number;
+}
+
+/** A row with every field blank. */
+export function emptyRepositoryRow(key: number): RepositoryRow {
+  return { key, id: null, repositoryId: null, repositoryName: '', chosen: false, locator: '', url: '', imageCount: 0 };
+}
+
+/** Whether a row names a repository: a stored copy, or a repository chosen or typed as new. Only such a row is saved as a copy. */
+export function namesRepository(row: RepositoryRow): boolean {
+  return row.id !== null || (row.chosen && row.repositoryName.trim() !== '');
+}
+
+/** The "Where it is" boxes as typed. */
 export interface LocatorForm {
-  book: string;
-  folio: string;
-  folioSide: string;
-  entryNumber: string;
-  film: string;
-  imageNumber: string;
-  /** The date of the record, in the page's words. */
-  dateAsWritten: string;
+  /** Where in the source the citation is, in one line of free text. */
+  locator: string;
   /** The date of the record, as the date grammar reads it. */
   date: string;
-  url: string;
-  accessDate: string;
-  recordId: string;
   notes: string;
+  /** The repositories whose copy of the record was read. */
+  repositories: RepositoryRow[];
 }
 
 /** The people in the tree whose name is the same text as the one typed in a row. */
@@ -378,21 +391,8 @@ export interface CitationForm {
 
 export function emptyForm(): CitationForm {
   return {
-    source: { mode: 'none', id: null, title: '', repositoryName: '', repositoryChosen: false, holdingNote: '', holdingUrl: '', notes: '' },
-    locator: {
-      book: '',
-      folio: '',
-      folioSide: '',
-      entryNumber: '',
-      film: '',
-      imageNumber: '',
-      dateAsWritten: '',
-      date: '',
-      url: '',
-      accessDate: '',
-      recordId: '',
-      notes: '',
-    },
+    source: { mode: 'none', id: null, title: '', notes: '' },
+    locator: { locator: '', date: '', notes: '', repositories: [] },
     names: [emptyName(0)],
     facts: [],
     families: [],
@@ -400,23 +400,34 @@ export function emptyForm(): CitationForm {
   };
 }
 
-/** The entry number after this one: one higher when it is all digits, keeping its width, and empty otherwise. */
-export function nextEntryNumber(entryNumber: string): string {
-  const text = entryNumber.trim();
-  return /^\d+$/.test(text) ? (BigInt(text) + 1n).toString().padStart(text.length, '0') : '';
+/**
+ * The place in the source of the next citation: the last run of digits raised by one, keeping its width
+ * (`no. 099` becomes `no. 100`), or the text as it is when it has no digits.
+ */
+export function nextLocator(text: string): string {
+  const match = /(\d+)(\D*)$/.exec(text);
+  if (!match) {
+    return text;
+  }
+  const digits = match[1];
+  const raised = (BigInt(digits) + 1n).toString().padStart(digits.length, '0');
+  return text.slice(0, match.index) + raised + match[2];
 }
 
 /**
  * The form for the citation after one just saved: the same source (chosen by the ID the save returned, so a source the
- * save made is now an existing one), book, film, folio, side and image number, the next entry number, and nothing else.
+ * save made is now an existing one), the place in the source raised by one, each repository with its place in that
+ * copy but not its link, and nothing else.
  */
 export function nextCitationForm(saved: CitationForm, sourceId: string): CitationForm {
   const blank = emptyForm();
-  const { book, folio, folioSide, film, imageNumber, entryNumber } = saved.locator;
+  const repositories = saved.locator.repositories
+    .filter(namesRepository)
+    .map((row, key) => ({ ...emptyRepositoryRow(key), repositoryId: row.repositoryId, repositoryName: row.repositoryName, chosen: true, locator: row.locator }));
   return {
     ...blank,
     source: { ...blank.source, mode: 'existing', id: sourceId, title: saved.source.title },
-    locator: { ...blank.locator, book, folio, folioSide, film, imageNumber, entryNumber: nextEntryNumber(entryNumber) },
+    locator: { ...blank.locator, locator: nextLocator(saved.locator.locator), repositories },
   };
 }
 
@@ -424,6 +435,8 @@ export function nextCitationForm(saved: CitationForm, sourceId: string): Citatio
 export type Problems = Record<string, string>;
 
 export const noSourceMessage = 'Choose a source or add a new one.';
+export const noImageRepositoryMessage = 'Add a repository to attach an image.';
+export const pickImageRepositoryMessage = 'Choose the repository the image is from.';
 export const noRepositoryMessage = 'Choose a repository or add a new one.';
 export const nameNeededMessage = 'Type the name, or clear this row.';
 export const nameUnansweredMessage = 'Answer whether this is the same person.';
@@ -435,22 +448,16 @@ export const samePersonTwiceMessage = 'A person cannot be on one line twice.';
 export const alreadyCitedFactMessage = 'This citation already cites that fact on another line.';
 export const alreadyStatedMessage = 'This citation already states that a parent here is this child\'s parent.';
 export const nameInUseMessage = 'A fact or relationship below still uses this name.';
-export const noLocatorMessage = 'Give a FamilySearch record ID, or all of film, image number and entry number.';
 
 export function problems(form: CitationForm): Problems {
   const found: Problems = {};
   if (form.source.mode === 'none' || (form.source.mode === 'new' && textOrNull(form.source.title) === null)) {
     found['source'] = noSourceMessage;
   }
-  if (form.source.mode === 'new' && textOrNull(form.source.repositoryName) !== null && !form.source.repositoryChosen) {
-    found['repository'] = noRepositoryMessage;
+  if (form.locator.repositories.some((row) => row.id === null && textOrNull(row.repositoryName) !== null && !row.chosen)) {
+    found['repositories'] = noRepositoryMessage;
   }
   const l = form.locator;
-  const hasRecordId = textOrNull(l.recordId) !== null;
-  const hasPlace = [l.film, l.imageNumber, l.entryNumber].every((text) => textOrNull(text) !== null);
-  if (!hasRecordId && !hasPlace) {
-    found['locator'] = noLocatorMessage;
-  }
   if (textOrNull(l.date) !== null && readableDate(l.date.trim()) === null) {
     found['recordDate'] = dateFormsMessage;
   }
@@ -649,39 +656,52 @@ function saveRelationships(form: CitationForm, refs: Map<number, string>): Citat
 }
 
 function newSource(source: SourceChoice): NewSource {
-  const repositoryName = source.repositoryChosen ? textOrNull(source.repositoryName) : null;
-  const note = textOrNull(source.holdingNote);
-  const url = textOrNull(source.holdingUrl);
   const notes = textOrNull(source.notes);
-  return {
-    title: source.title.trim(),
-    ...(notes ? { notes } : {}),
-    ...(repositoryName ? { holdings: [{ repositoryName, ...(note ? { note } : {}), ...(url ? { url } : {}) }] } : {}),
-  };
+  return { title: source.title.trim(), ...(notes ? { notes } : {}) };
 }
 
-function citationFields(locator: LocatorForm, stored: boolean): NewCitationFields {
+/** The rows as a save lists them: each stored copy by its ID and repository, each new one by the repository chosen; blank rows are left out. */
+function savedRepositories(rows: RepositoryRow[]): CitationRepositoryRow[] {
+  return rows
+    .filter(namesRepository)
+    .map((row) => {
+      const saved: CitationRepositoryRow = {};
+      if (row.id !== null) {
+        saved.id = row.id;
+      }
+      if (row.repositoryId !== null) {
+        saved.repositoryId = row.repositoryId;
+      } else {
+        saved.repositoryName = row.repositoryName.trim();
+      }
+      const locator = textOrNull(row.locator);
+      const url = textOrNull(row.url);
+      if (locator !== null) {
+        saved.locator = locator;
+      }
+      if (url !== null) {
+        saved.url = url;
+      }
+      return saved;
+    });
+}
+
+/** The fields of the citation a save writes; the list of copies is sent for a new citation with any, and for a stored one only when it changed. */
+function citationFields(locator: LocatorForm, loaded: LocatorForm | null): NewCitationFields {
   const fields: NewCitationFields = {};
-  const set = <K extends Exclude<keyof NewCitationFields, 'externalId'>>(key: K, text: string): void => {
-    const value = textOrNull(text);
+  const set = <K extends 'locator' | 'date' | 'notes'>(key: K): void => {
+    const value = textOrNull(locator[key]);
     if (value !== null) {
       fields[key] = value;
     }
   };
-  set('book', locator.book);
-  set('folio', locator.folio);
-  set('folioSide', locator.folioSide);
-  set('entryNumber', locator.entryNumber);
-  set('film', locator.film);
-  set('imageNumber', locator.imageNumber);
-  set('dateAsWritten', locator.dateAsWritten);
-  set('date', locator.date);
-  set('url', locator.url);
-  set('accessDate', locator.accessDate);
-  set('notes', locator.notes);
-  const recordId = textOrNull(locator.recordId);
-  if (recordId !== null && !stored) {
-    fields.externalId = { system: externalIdSystem, value: recordId };
+  set('locator');
+  set('date');
+  set('notes');
+  const repositories = savedRepositories(locator.repositories);
+  const before = loaded === null ? [] : savedRepositories(loaded.repositories);
+  if (JSON.stringify(repositories) !== JSON.stringify(before)) {
+    fields.repositories = repositories;
   }
   return fields;
 }
@@ -786,7 +806,7 @@ export function toSaveRequest(form: CitationForm, loaded: CitationForm | null = 
   const source = form.source;
   const refs = nameRefs(form.names);
   const request: CitationSaveRequest = {
-    citation: citationFields(form.locator, loaded !== null),
+    citation: citationFields(form.locator, loaded?.locator ?? null),
     names: saveNames(form.names, refs),
     facts: saveFacts(form, refs, loaded),
     relationships: saveRelationships(form, refs),
@@ -875,10 +895,30 @@ export function withCitedPersonsFrom(form: CitationForm, read: CitationForm): Ci
   return { ...form, facts: form.facts.map((line) => (isStored(line) ? { ...line, citedPersons: persons.get(line.citationLinkId) ?? line.citedPersons } : line)) };
 }
 
+/**
+ * The form with the repository rows of the citation as it is stored now, each with the draft's place in that copy and
+ * link where the draft kept the row, then the draft's new rows. A copy added since the draft was kept stays, and so does
+ * one the draft left out, so saving a draft never removes a copy unasked. A new row at a repository the citation already
+ * has is left out.
+ */
+export function withStoredRepositoriesFrom(form: CitationForm, read: CitationForm): CitationForm {
+  const drafted = new Map(form.locator.repositories.filter((row) => row.id !== null).map((row) => [row.id, row]));
+  const stored = read.locator.repositories.map((row) => {
+    const kept = drafted.get(row.id);
+    return kept ? { ...row, locator: kept.locator, url: kept.url } : row;
+  });
+  const held = new Set<string>(stored.flatMap((row) => [row.repositoryId ?? '', row.repositoryName.trim()]).filter((value) => value !== ''));
+  const storedKeys = new Set(stored.map((row) => row.key));
+  let key = Math.max(nextKey(stored), nextKey(form.locator.repositories));
+  const added = form.locator.repositories
+    .filter((row) => row.id === null && !held.has(row.repositoryId ?? '') && !held.has(row.repositoryName.trim()))
+    .map((row) => (storedKeys.has(row.key) ? { ...row, key: key++ } : row));
+  return { ...form, locator: { ...form.locator, repositories: [...stored, ...added] } };
+}
+
 /** The form that shows a stored citation as it was read. */
 export function formFromCitation(view: CitationView): CitationForm {
   const blank = emptyForm();
-  const recordId = view.externalIds.find((id) => id.system === externalIdSystem)?.untrusted.value ?? '';
   const names: NameRow[] = [...view.names]
     .sort((a, b) => a.position - b.position)
     .map((name, key) => ({
@@ -899,32 +939,22 @@ export function formFromCitation(view: CitationView): CitationForm {
     .filter((cite) => cite.targetType === 'relationship' && !cite.targetDeleted && cite.relationship)
     .map(storedRelationship);
   const text = view.untrusted;
+  const repositories = (view.repositories ?? []).map(
+    (copy, key): RepositoryRow => ({
+      key,
+      id: copy.id,
+      repositoryId: copy.repositoryId,
+      repositoryName: copy.untrusted.repositoryName,
+      chosen: true,
+      locator: copy.untrusted.locator ?? '',
+      url: copy.untrusted.url ?? '',
+      imageCount: view.media.filter((item) => item.citationHoldingId === copy.id).length,
+    }),
+  );
   return {
     ...blank,
-    source: {
-      mode: 'existing',
-      id: view.source.id,
-      title: view.source.untrusted.title,
-      repositoryName: '',
-      repositoryChosen: false,
-      holdingNote: '',
-      holdingUrl: '',
-      notes: view.source.untrusted.notes ?? '',
-    },
-    locator: {
-      book: text.book ?? '',
-      folio: text.folio ?? '',
-      folioSide: view.folioSide ?? '',
-      entryNumber: text.entryNumber ?? '',
-      film: text.film ?? '',
-      imageNumber: text.imageNumber ?? '',
-      dateAsWritten: text.dateAsWritten ?? '',
-      date: view.date?.normalized ?? '',
-      url: text.url ?? '',
-      accessDate: view.accessDate ?? '',
-      recordId,
-      notes: text.notes ?? '',
-    },
+    source: { mode: 'existing', id: view.source.id, title: view.source.untrusted.title, notes: view.source.untrusted.notes ?? '' },
+    locator: { locator: text.locator ?? '', date: view.date?.normalized ?? '', notes: text.notes ?? '', repositories },
     names: withTrailingEmptyName(names),
     facts,
     storedRelationships,

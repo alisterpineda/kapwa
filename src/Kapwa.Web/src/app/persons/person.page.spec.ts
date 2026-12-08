@@ -320,20 +320,20 @@ describe('PersonPage', () => {
     expect(textOf(el.querySelector('app-person-header .meta')!)).toBe('Male · Deceased · FamilySearch ABCD-123');
   });
 
-  it('names each citation chip by its record event and entry number', async () => {
+  it('names each citation chip by its record event and the place in the source', async () => {
     const marriage: CitationLinkView = {
       ...link('l1', 'c1', { sourceTitle: 'Libro m' }),
       recordEvent: 'marriage',
       recordDate: dated('1914-11-17', '1914-11-17'),
       locator: {
         folioSide: null,
-        untrusted: { book: null, folio: '153', entryNumber: '85', film: null, imageNumber: null, url: null },
+        untrusted: { book: null, folio: null, entryNumber: null, film: null, imageNumber: null, url: null, locator: 'f. 153, no. 85' },
       },
     };
     const el = await open(person({ facts: [fact('f1', 'marriage', 'event', { citations: [marriage] })], relationships: [] }));
     const chip = el.querySelector('app-life-list app-citation-chip a')!;
-    expect(textOf(chip)).toBe('Marriage 1914 · no. 85');
-    expect(chip.getAttribute('aria-label')!.startsWith('Marriage 1914 · no. 85, ')).toBe(true);
+    expect(textOf(chip)).toBe('Marriage 1914 · f. 153, no. 85');
+    expect(chip.getAttribute('aria-label')!.startsWith('Marriage 1914 · f. 153, no. 85, ')).toBe(true);
     expect(chip.querySelector('svg')).not.toBeNull();
     expect(chip.getAttribute('href')).toBe('/citations/c1#link-l1');
   });
@@ -345,7 +345,7 @@ describe('PersonPage', () => {
       recordDate: dated('1914-11-17', '1914-11-17'),
       locator: {
         folioSide: null,
-        untrusted: { book: null, folio: '153', entryNumber: '85', film: null, imageNumber: null, url: null },
+        untrusted: { book: null, folio: null, entryNumber: null, film: null, imageNumber: null, url: null, locator: 'f. 153, no. 85' },
       },
     };
     const again = { ...marriage, citationLinkId: 'l2' };
@@ -370,7 +370,7 @@ describe('PersonPage', () => {
       expect(shown).not.toBeNull();
       const words = textOf(shown);
       expect(words).toContain('Libro m');
-      expect(words).toContain('folio 153, entry 85');
+      expect(words).toContain('f. 153, no. 85');
       expect(words).toContain('17 November 1914');
       expect(words).toContain('Backs 2 conclusions on this page');
       const open = Array.from(shown.querySelectorAll('a')).find((a) => textOf(a) === 'Open citation')!;
@@ -536,7 +536,7 @@ describe('PersonPage', () => {
       recordDate: n === 1 ? dated('1914-11-17', '1914-11-17') : undefined,
       locator:
         n === 1
-          ? { folioSide: null, untrusted: { book: null, folio: '153', entryNumber: '85', film: null, imageNumber: null, url: null } }
+          ? { folioSide: null, untrusted: { book: null, folio: null, entryNumber: null, film: null, imageNumber: null, url: null, locator: 'f. 153, no. 85' } }
           : undefined,
     });
     const el = await open(
@@ -1537,7 +1537,7 @@ describe('PersonPage', () => {
             sourceId: 's1',
             folioSide: null,
             createdAt: '2026-01-01T00:00:00Z',
-            untrusted: { sourceTitle: 'Maribojoc baptisms', book: null, folio: null, entryNumber: '12', film: null, imageNumber: null, names: ['Juan Alag'] },
+            untrusted: { sourceTitle: 'Maribojoc baptisms', book: null, folio: null, entryNumber: null, film: null, imageNumber: null, names: ['Juan Alag'], locator: 'no. 12' },
           },
         ],
       });
@@ -1804,7 +1804,7 @@ describe('PersonPage', () => {
               sourceId: 's1',
               folioSide: null,
               createdAt: '2026-01-01T00:00:00Z',
-              untrusted: { sourceTitle: 'Maribojoc baptisms', book: null, folio: null, entryNumber: '12', film: null, imageNumber: null, names: ['Juan Alag'] },
+              untrusted: { sourceTitle: 'Maribojoc baptisms', book: null, folio: null, entryNumber: null, film: null, imageNumber: null, names: ['Juan Alag'], locator: 'no. 12' },
             },
           ],
         });

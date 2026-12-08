@@ -69,10 +69,20 @@ export class EditService {
     return this.http.delete<void>(`/api/citations/${citationId}`, { params: { conclusions } });
   }
 
-  /** Sends the image itself as the request body, with its own type, and the caption in the query string. */
-  uploadMedia(citationId: string, file: Blob, caption?: string): Observable<{ id: string; created: boolean }> {
+  /**
+   * Sends the image itself as the request body, with its own type, the caption in the query string, and the copy it is
+   * of; the server takes the citation's only copy when none is named.
+   */
+  uploadMedia(citationId: string, file: Blob, caption?: string, citationHoldingId?: string): Observable<{ id: string; created: boolean }> {
+    const params: Record<string, string> = {};
+    if (caption) {
+      params['caption'] = caption;
+    }
+    if (citationHoldingId) {
+      params['citationHoldingId'] = citationHoldingId;
+    }
     return this.http.post<{ id: string; created: boolean }>(`/api/citations/${citationId}/media`, file, {
-      params: caption ? { caption } : {},
+      params,
       headers: file.type ? { 'Content-Type': file.type } : {},
     });
   }

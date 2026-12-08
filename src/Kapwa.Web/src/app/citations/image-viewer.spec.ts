@@ -9,16 +9,18 @@ function media(id: string, caption: string | null = null): MediaView {
 
 @Component({
   imports: [ImageViewer],
-  template: '<app-image-viewer [media]="media" />',
+  template: '<app-image-viewer [media]="media" [copies]="copies" />',
 })
 class Host {
   media: MediaView[] = [];
+  copies: { id: string; name: string }[] = [];
 }
 
 describe('ImageViewer', () => {
-  async function render(items: MediaView[]) {
+  async function render(items: MediaView[], copies: { id: string; name: string }[] = []) {
     const fixture = TestBed.createComponent(Host);
     fixture.componentInstance.media = items;
+    fixture.componentInstance.copies = copies;
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
     const settle = async () => {
@@ -51,6 +53,20 @@ describe('ImageViewer', () => {
     expect(v.el.textContent).toContain('2 of 2');
     expect(v.button('Next').disabled).toBe(true);
     expect(v.button('Previous').disabled).toBe(false);
+  });
+
+  it('labels each image with the repository of its copy, and leaves an image of no copy unlabelled', async () => {
+    const onCopy = (id: string, holding: string | null): MediaView => ({ ...media(id), citationHoldingId: holding });
+    const v = await render([onCopy('m1', 'h1'), onCopy('m2', 'h2'), onCopy('m3', null)], [
+      { id: 'h1', name: 'FamilySearch' },
+      { id: 'h2', name: 'Parish B' },
+    ]);
+    const label = () => v.el.querySelector('[data-image-repository]')?.textContent?.trim() ?? null;
+    expect(label()).toBe('FamilySearch');
+    await v.click('Next');
+    expect(label()).toBe('Parish B');
+    await v.click('Next');
+    expect(label()).toBeNull();
   });
 
   it('draws its controls as SpartanNG buttons', async () => {

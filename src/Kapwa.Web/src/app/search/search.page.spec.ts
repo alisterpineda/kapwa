@@ -34,12 +34,11 @@ function citation(
   sourceTitle: string,
   names: string[] = [],
   overrides: Partial<CitationListItem['untrusted']> = {},
-  folioSide: string | null = null,
 ): CitationListItem {
   return {
     citationId,
     sourceId: 's1',
-    folioSide,
+    folioSide: null,
     createdAt: '2026-12-01T00:00:00Z',
     untrusted: { sourceTitle, book: null, folio: null, entryNumber: null, film: null, imageNumber: null, names, ...overrides },
   };
@@ -180,7 +179,7 @@ describe('SearchPage', () => {
       'alag',
       citations(
         [
-          citation('c1', 'Libro de bautismos', ['Eleuterio Alagon', 'Agustin Alagon'], { entryNumber: '461', folio: '84', imageNumber: '113' }, 'recto'),
+          citation('c1', 'Libro de bautismos', ['Eleuterio Alagon', 'Agustin Alagon'], { locator: 'f. 84, no. 461' }),
           citation('c2', 'Libro de casamientos'),
         ],
         true,
@@ -192,7 +191,7 @@ describe('SearchPage', () => {
     const rows = Array.from(page.querySelectorAll('.citations li'));
     expect(rows.map((row) => row.querySelector('a')?.getAttribute('href'))).toEqual(['/citations/c1', '/citations/c2']);
     expect(rows[0].querySelector('a')?.textContent).toContain('Libro de bautismos');
-    expect(rows[0].querySelector('.locator')?.textContent).toBe('folio 84 (recto) · entry 461 · image 113');
+    expect(rows[0].querySelector('.locator')?.textContent).toBe('f. 84, no. 461');
     expect(rows[0].querySelector('.names')?.textContent).toBe('Eleuterio Alagon, Agustin Alagon');
     expect(rows[1].querySelector('.locator')).toBeNull();
     expect(rows[1].querySelector('.names')).toBeNull();

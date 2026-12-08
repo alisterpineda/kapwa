@@ -66,7 +66,7 @@ public class RestMediaTests(PostgresFixture postgres)
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
         Task<HttpResponseMessage> UploadAsync(Guid citation, byte[] bytes, string contentType, string query = "", bool withToken = true) =>
-            SendBytesAsync(web, $"/api/citations/{citation}/media{query}", bytes, contentType, withToken, ct);
+            WebTestClient.SendBytesAsync(web, $"/api/citations/{citation}/media{query}", bytes, contentType, withToken, ct);
 
         byte[] png = TestMedia.Png();
         HttpResponseMessage first = await UploadAsync(citationId, png, "image/png", "?caption=folio%20153");
@@ -132,23 +132,14 @@ public class RestMediaTests(PostgresFixture postgres)
         Guid parish = before.GetProperty("repositories").EnumerateArray()
             .Single(r => r.GetProperty("untrusted").GetProperty("repositoryName").GetString() == "Parish B").GetProperty("id").GetGuid();
 
-        HttpResponseMessage unnamed = await SendBytesAsync(web, $"/api/citations/{citationId}/media", TestMedia.Png(), "image/png", true, ct);
+        HttpResponseMessage unnamed = await WebTestClient.SendBytesAsync(web, $"/api/citations/{citationId}/media", TestMedia.Png(), "image/png", true, ct);
         Assert.Equal(HttpStatusCode.BadRequest, unnamed.StatusCode);
         Assert.Equal("repository_required", (await unnamed.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
 
-        HttpResponseMessage named = await SendBytesAsync(web, $"/api/citations/{citationId}/media?citationHoldingId={parish}", TestMedia.Png(), "image/png", true, ct);
+        HttpResponseMessage named = await WebTestClient.SendBytesAsync(web, $"/api/citations/{citationId}/media?citationHoldingId={parish}", TestMedia.Png(), "image/png", true, ct);
         Assert.Equal(HttpStatusCode.OK, named.StatusCode);
         JsonElement after = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
         Assert.Equal(parish, Assert.Single(after.GetProperty("media").EnumerateArray()).GetProperty("citationHoldingId").GetGuid());
-    }
-
-    // Sends the bytes as the page does: the file is the request body and the antiforgery token goes in the header.
-    private static Task<HttpResponseMessage> SendBytesAsync(
-        HttpClient web, string url, byte[] bytes, string contentType, bool withToken, CancellationToken ct)
-    {
-        ByteArrayContent content = new(bytes);
-        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
-        return WebTestClient.SendAsync(web, HttpMethod.Post, url, content, withToken, ct);
     }
 
     private static async Task AssertNotFoundAsync(HttpClient web, string url, CancellationToken ct)

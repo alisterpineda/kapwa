@@ -28,9 +28,9 @@ function source(overrides: Partial<SourcePageView> = {}): SourcePageView {
     untrusted: { title: 'Maribojoc baptisms', notes: 'Bound volume', dateAsWritten: null },
     holdings: [{ id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Diocese of Tagbilaran', note: 'Shelf 4', url: null } }],
     citations: [
-      citation('c9', { folio: '10', entryNumber: '12' }, ['Ana Reyes', 'Jose Reyes']),
+      citation('c9', { locator: 'f. 10, no. 12' }, ['Ana Reyes', 'Jose Reyes']),
       citation('c2', {}),
-      citation('c5', { folio: '9', entryNumber: '3' }),
+      citation('c5', { locator: 'f. 9, no. 3' }),
     ],
     ...overrides,
   };
@@ -70,7 +70,7 @@ describe('SourcePage', () => {
     expect(el.textContent).toContain('3 citations');
     const links = Array.from(el.querySelectorAll('.citations a'));
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['/citations/c9', '/citations/c2', '/citations/c5']);
-    expect(links.map((a) => a.textContent!.trim())).toEqual(['folio 10 · entry 12', 'No locator', 'folio 9 · entry 3']);
+    expect(links.map((a) => a.textContent!.trim())).toEqual(['f. 10, no. 12', 'No locator', 'f. 9, no. 3']);
     expect(el.querySelector('.citations li .names')!.textContent!.trim()).toBe('Ana Reyes, Jose Reyes');
   });
 

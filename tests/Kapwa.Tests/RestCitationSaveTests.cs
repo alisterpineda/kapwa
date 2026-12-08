@@ -366,7 +366,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_save_that_changes_the_citation_keeps_its_place_in_the_source()
+    public async Task A_save_that_changes_the_citation_writes_its_place_in_the_source_and_keeps_the_old_locators_it_leaves_out()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -380,17 +380,19 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         using (IServiceScope scope = factory.Services.CreateScope())
         {
             KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
-            await db.Citations.Where(c => c.Id == citation.CitationId).ExecuteUpdateAsync(c => c.SetProperty(x => x.Locator, "f. 84, no. 1"), ct);
+            await db.Citations.Where(c => c.Id == citation.CitationId).ExecuteUpdateAsync(c => c.SetProperty(x => x.Locator, "f. 84, no. 1").SetProperty(x => x.Folio, "84").SetProperty(x => x.Film, "007"), ct);
         }
 
-        HttpResponseMessage put = await PutAsync(web, citation.CitationId, new { citation = new { film = "007", imageNumber = "12", entryNumber = "1", notes = "Checked again." } }, ct);
+        HttpResponseMessage put = await PutAsync(web, citation.CitationId, new { citation = new { notes = "Checked again.", locator = "f. 84, no. 2" } }, ct);
         Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
 
         using (IServiceScope scope = factory.Services.CreateScope())
         {
             Citation saved = await scope.ServiceProvider.GetRequiredService<KapwaDbContext>().Citations.SingleAsync(c => c.Id == citation.CitationId, ct);
             Assert.Equal("Checked again.", saved.Notes);
-            Assert.Equal("f. 84, no. 1", saved.Locator);
+            Assert.Equal("f. 84, no. 2", saved.Locator);
+            Assert.Equal("84", saved.Folio);
+            Assert.Equal("007", saved.Film);
         }
     }
 
@@ -629,6 +631,107 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         Assert.Equal(
             "https://example.org/catalog/9",
             citation.GetProperty("source").GetProperty("holdings")[0].GetProperty("untrusted").GetProperty("url").GetString());
+    }
+
+    [Fact]
+    public async Task A_citation_saved_whole_creates_updates_and_removes_its_copies_and_a_removed_copy_takes_its_images()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        // A stored repository, held by another source.
+        Assert.Equal(HttpStatusCode.OK, (await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", new
+        {
+            source = new { title = "Register Archive", holdings = new[] { new { repositoryName = "Archive A" } } },
+            citation = new { locator = "no. 1" },
+        }, ct)).StatusCode);
+
+        HttpResponseMessage saved = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", new
+        {
+            source = new { title = "Register Copies" },
+            citation = new
+            {
+                locator = "f. 84, no. 461",
+                repositories = new object[]
+                {
+                    new { repositoryName = "Archive A", locator = "image 1", url = "https://archive.example/1" },
+                    new { repositoryName = "Parish B", locator = "page 9" },
+                },
+            },
+        }, ct);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        JsonElement body = await saved.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Guid citationId = body.GetProperty("citationId").GetGuid();
+        Guid sourceId = body.GetProperty("sourceId").GetGuid();
+
+        JsonElement created = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
+        JsonElement[] copies = created.GetProperty("repositories").EnumerateArray().ToArray();
+        Assert.Equal(["Archive A", "Parish B"], copies.Select(c => c.GetProperty("untrusted").GetProperty("repositoryName").GetString()));
+        Assert.Equal("image 1", copies[0].GetProperty("untrusted").GetProperty("locator").GetString());
+        Assert.Equal("https://archive.example/1", copies[0].GetProperty("untrusted").GetProperty("url").GetString());
+        Assert.Equal(JsonValueKind.Null, copies[1].GetProperty("untrusted").GetProperty("url").ValueKind);
+        Assert.Equal(2, (await WebTestClient.GetOkAsync(web, $"/api/sources/{sourceId}", ct)).GetProperty("holdings").GetArrayLength());
+        Assert.Equal(2, await CountAsync(factory, db => db.Repositories, ct));
+        Guid archiveCopy = copies[0].GetProperty("id").GetGuid();
+        Guid archiveRepository = copies[0].GetProperty("repositoryId").GetGuid();
+        Guid parishCopy = copies[1].GetProperty("id").GetGuid();
+        Guid parishRepository = copies[1].GetProperty("repositoryId").GetGuid();
+
+        HttpResponseMessage upload = await WebTestClient.SendBytesAsync(web, $"/api/citations/{citationId}/media?citationHoldingId={parishCopy}", TestMedia.Png(), "image/png", true, ct);
+        Assert.Equal(HttpStatusCode.OK, upload.StatusCode);
+        Guid imageId = (await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct)).GetProperty("media")[0].GetProperty("mediaId").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await web.GetAsync($"/api/media/{imageId}", ct)).StatusCode);
+
+        // A copy that is not the citation's, and a changed repository on a stored copy, are refused and write nothing.
+        int copyRows = await CountAsync(factory, db => db.CitationHoldings, ct);
+        HttpResponseMessage stranger = await PutAsync(web, citationId, new
+        {
+            citation = new { locator = "f. 84, no. 461", repositories = new object[] { new { id = Guid.NewGuid(), repositoryId = archiveRepository } } },
+        }, ct);
+        Assert.Equal(HttpStatusCode.NotFound, stranger.StatusCode);
+        Assert.Equal("record_not_found", (await stranger.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        HttpResponseMessage moved = await PutAsync(web, citationId, new
+        {
+            citation = new { locator = "f. 84, no. 461", repositories = new object[] { new { id = archiveCopy, repositoryId = parishRepository } } },
+        }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, moved.StatusCode);
+        Assert.Equal("invalid_value", (await moved.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        Assert.Equal(copyRows, await CountAsync(factory, db => db.CitationHoldings.Where(c => c.DeletedAt == null), ct));
+
+        // Changes the archive copy's link, drops the parish copy with its image and adds a third copy.
+        HttpResponseMessage put = await PutAsync(web, citationId, new
+        {
+            citation = new
+            {
+                locator = "f. 84, no. 461",
+                repositories = new object[]
+                {
+                    new { id = archiveCopy, repositoryId = archiveRepository, locator = "image 1", url = "https://archive.example/changed" },
+                    new { repositoryName = "Diocese C", locator = "folio 3" },
+                },
+            },
+        }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
+
+        JsonElement updated = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
+        JsonElement[] after = updated.GetProperty("repositories").EnumerateArray().ToArray();
+        Assert.Equal(["Archive A", "Diocese C"], after.Select(c => c.GetProperty("untrusted").GetProperty("repositoryName").GetString()));
+        Assert.Equal(archiveCopy, after[0].GetProperty("id").GetGuid());
+        Assert.Equal("https://archive.example/changed", after[0].GetProperty("untrusted").GetProperty("url").GetString());
+        Assert.Equal("folio 3", after[1].GetProperty("untrusted").GetProperty("locator").GetString());
+        Assert.Empty(updated.GetProperty("media").EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync($"/api/media/{imageId}", ct)).StatusCode);
+
+        // A save that gives no repositories leaves the copies as they were and still writes a changed locator.
+        HttpResponseMessage relocated = await PutAsync(web, citationId, new { citation = new { locator = "f. 85, no. 462" } }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, relocated.StatusCode);
+        JsonElement last = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
+        Assert.Equal("f. 85, no. 462", last.GetProperty("untrusted").GetProperty("locator").GetString());
+        Assert.Equal(2, last.GetProperty("repositories").GetArrayLength());
+        Assert.Equal("https://archive.example/changed", last.GetProperty("repositories")[0].GetProperty("untrusted").GetProperty("url").GetString());
     }
 
     [Fact]

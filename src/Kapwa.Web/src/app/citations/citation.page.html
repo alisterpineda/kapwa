@@ -25,12 +25,12 @@
               <a class="hover:underline" data-source-link [routerLink]="['/sources', loaded().source.id]">{{ loaded().source.title }}</a>
             </p>
           }
-          @if (sourceLinks().length > 0) {
-            <ul class="flex flex-wrap gap-x-3" data-source-links>
-              @for (holding of sourceLinks(); track holding.id) {
+          @if (copies().length > 0) {
+            <ul class="flex flex-wrap gap-x-3" data-copies>
+              @for (copy of copies(); track copy.id) {
                 <li>
-                  <a class="hover:underline" [routerLink]="['/repositories', holding.repositoryId]">{{ holding.untrusted.repositoryName }}</a>
-                  <app-web-link class="ml-1" [url]="holding.untrusted.url" />
+                  <a class="hover:underline" [routerLink]="['/repositories', copy.repositoryId]">{{ copy.untrusted.repositoryName }}</a>
+                  <app-web-link class="ml-1" [url]="copy.untrusted.url || copy.untrusted.holdingUrl" />
                 </li>
               }
             </ul>
@@ -61,7 +61,7 @@
 
   <hlm-resizable-group class="min-h-0 flex-1 max-lg:flex-col" (layoutChange)="keepSplit($event)">
     <hlm-resizable-panel class="flex flex-col p-4 max-lg:flex-none! max-lg:overflow-visible! md:px-6" [defaultSize]="split[0]" [minSize]="25">
-      <app-image-panel class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" [holds]="!existing()" [media]="media()" [busy]="uploading()" (chosen)="imageChosen($event)" />
+      <app-image-panel class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" [holds]="!existing()" [media]="media()" [targets]="imageTargets()" [labels]="imageLabels()" [(target)]="imageTarget" [busy]="uploading()" (chosen)="imageChosen($event)" />
       @if (uploadMessage(); as text) {
         <p class="text-destructive mt-2 text-sm" role="alert">{{ text }}</p>
       }
@@ -85,7 +85,7 @@
       }
       @if (imageNotSaved(); as saved) {
         <span class="text-destructive text-sm" role="alert">
-          {{ saved.entryNumber ? 'Entry ' + saved.entryNumber : 'The citation' }} was saved, but its image was not.
+          {{ saved.locator ? 'Citation ' + saved.locator : 'The citation' }} was saved, but its image was not.
           <a class="underline" [routerLink]="['/citations', saved.citationId]">Open it</a>
         </span>
       }
@@ -124,132 +124,73 @@
             </div>
             }
 
-            <!-- Where on the film, then where on the page, then when: the order the page is read in. -->
-            <div class="grid gap-4 sm:grid-cols-3">
+            @if (form().source.mode === 'new') {
               <div class="grid gap-2">
-                <label hlmLabel for="citation-film">Film</label>
-                <input hlmInput id="citation-film" type="text" [value]="form().locator.film" (input)="setLocator('film', $event)" />
+                <label hlmLabel for="citation-source-notes">Source notes</label>
+                <textarea hlmInput id="citation-source-notes" rows="3" [value]="form().source.notes" (input)="setSourceNotes($event)"></textarea>
               </div>
-              <div class="grid gap-2">
-                <label hlmLabel for="citation-image-number">Image number</label>
-                <input hlmInput id="citation-image-number" type="text" [value]="form().locator.imageNumber" (input)="setLocator('imageNumber', $event)" />
-              </div>
-              <div class="grid gap-2">
-                <label hlmLabel for="citation-entry-number">Entry number</label>
-                <input hlmInput id="citation-entry-number" type="text" [value]="form().locator.entryNumber" (input)="setLocator('entryNumber', $event)" />
-              </div>
-              <div class="grid gap-2">
-                <label hlmLabel for="citation-folio">Folio</label>
-                <input hlmInput id="citation-folio" type="text" [value]="form().locator.folio" (input)="setLocator('folio', $event)" />
-              </div>
-              <div class="grid content-start gap-2">
-                <span hlmLabel id="citation-side-label">Side</span>
-                <div
-                  hlmToggleGroup
-                  type="single"
-                  variant="outline"
-                  aria-labelledby="citation-side-label"
-                  data-side
-                  [nullable]="true"
-                  [value]="form().locator.folioSide || null"
-                  (valueChange)="setSide($event)"
-                >
-                  @for (side of sides; track side) {
-                    <button hlmToggleGroupItem type="button" [value]="side">{{ label(side) }}</button>
-                  }
-                </div>
-              </div>
+            }
+
+            <div class="grid gap-2">
+              <label hlmLabel for="citation-locator">Where in the source</label>
+              <input hlmInput id="citation-locator" type="text" [value]="form().locator.locator" (input)="setLocator('locator', $event)" />
             </div>
-            <div class="grid gap-4 sm:grid-cols-2">
-              <div class="grid content-start gap-2">
-                <label hlmLabel for="citation-date">Record date</label>
-                <input hlmInput id="citation-date" type="text" [value]="form().locator.date" (input)="setLocator('date', $event)" />
-                <app-date-preview [date]="form().locator.date" />
-              </div>
-              <div class="grid content-start gap-2">
-                <label hlmLabel for="citation-date-as-written">Record date, in the page's words</label>
-                <input hlmInput id="citation-date-as-written" type="text" [value]="form().locator.dateAsWritten" (input)="setLocator('dateAsWritten', $event)" />
-              </div>
-              @if (existing() && form().locator.date.trim() === '' && form().locator.dateAsWritten.trim() === '') {
+            <div class="grid content-start gap-2">
+              <label hlmLabel for="citation-date">Record date</label>
+              <input hlmInput id="citation-date" type="text" [value]="form().locator.date" (input)="setLocator('date', $event)" />
+              <app-date-preview [date]="form().locator.date" />
+              @if (existing() && form().locator.date.trim() === '') {
                 @if (sourceDate().date; as dated) {
-                  <p class="text-muted-foreground text-sm sm:col-span-2">The source is dated {{ formatDate(dated) }}</p>
+                  <p class="text-muted-foreground text-sm">The source is dated {{ formatDate(dated) }}</p>
                 }
               }
             </div>
-            @if (shownProblems()['locator']; as text) {
-              <p class="text-destructive text-sm" role="alert">{{ text }}</p>
-            }
 
-            <hlm-collapsible class="grid gap-4" [expanded]="moreDetails()" (expandedChange)="moreDetails.set($event)">
-              <div>
-                <button hlmCollapsibleTrigger hlmBtn variant="ghost" size="sm" type="button">
-                  More details
-                  <ng-icon name="lucideChevronDown" class="transition-transform" [class.rotate-180]="moreDetails()" />
-                </button>
-              </div>
-              <hlm-collapsible-content class="grid gap-4">
-                <div class="grid gap-4 sm:grid-cols-2">
-                  <div class="grid gap-2">
-                    <label hlmLabel for="citation-book">Book</label>
-                    <input hlmInput id="citation-book" type="text" [value]="form().locator.book" (input)="setLocator('book', $event)" />
-                  </div>
-                  <div class="grid gap-2">
-                    <label hlmLabel for="citation-url">Link</label>
-                    <input hlmInput id="citation-url" type="text" [value]="form().locator.url" (input)="setLocator('url', $event)" />
-                  </div>
-                  <div class="grid gap-2">
-                    <label hlmLabel for="citation-access-date">Access date</label>
-                    <input hlmInput id="citation-access-date" type="date" [value]="form().locator.accessDate" (input)="setLocator('accessDate', $event)" />
-                  </div>
-                  @if (existing()) {
-                    @if (form().locator.recordId) {
-                      <div class="grid gap-2">
-                        <span class="text-sm font-medium">FamilySearch record ID</span>
-                        <span class="text-sm" data-record-id>{{ form().locator.recordId }}</span>
-                      </div>
-                    }
+            <div class="grid gap-3" data-repositories>
+              <span hlmLabel>Repositories</span>
+              @for (row of form().locator.repositories; track row.key) {
+                <div class="grid gap-3 rounded-md border p-3" data-repository-row>
+                  @if (row.id !== null) {
+                    <p class="text-sm font-medium" data-repository-name>{{ row.repositoryName }}</p>
                   } @else {
-                    <div class="grid gap-2">
-                      <label hlmLabel for="citation-record-id">FamilySearch record ID</label>
-                      <input hlmInput id="citation-record-id" type="text" [value]="form().locator.recordId" (input)="setLocator('recordId', $event)" />
-                    </div>
-                  }
-                </div>
-                <div class="grid gap-2">
-                  <label hlmLabel for="citation-notes">Notes</label>
-                  <textarea hlmInput id="citation-notes" rows="3" [value]="form().locator.notes" (input)="setLocator('notes', $event)"></textarea>
-                </div>
-                @if (form().source.mode === 'new') {
-                  <div class="grid gap-2">
                     <app-typeahead
                       kind="repository"
                       label="Repository"
                       placeholder="Search repositories by name"
                       extra="New repository"
-                      [text]="form().source.repositoryName"
-                      (typed)="typedRepository($event)"
-                      (picked)="pickedRepository($event)"
-                      (extraPicked)="newRepository($event)"
+                      [text]="row.repositoryName"
+                      (typed)="typedRepository(row.key, $event)"
+                      (picked)="pickedRepository(row.key, $event)"
+                      (extraPicked)="newRepository(row.key, $event)"
                     />
-                    @if (shownProblems()['repository']; as text) {
-                      <p class="text-destructive text-sm" role="alert">{{ text }}</p>
-                    }
+                  }
+                  <div class="grid gap-4 sm:grid-cols-2">
+                    <div class="grid gap-2">
+                      <label hlmLabel [for]="'repository-' + row.key + '-locator'">Where in this copy</label>
+                      <input hlmInput type="text" [id]="'repository-' + row.key + '-locator'" [value]="row.locator" (input)="setRepositoryText(row.key, 'locator', $event)" />
+                    </div>
+                    <div class="grid gap-2">
+                      <label hlmLabel [for]="'repository-' + row.key + '-url'">Link</label>
+                      <input hlmInput type="text" [id]="'repository-' + row.key + '-url'" [value]="row.url" (input)="setRepositoryText(row.key, 'url', $event)" />
+                    </div>
                   </div>
-                  <div class="grid gap-2">
-                    <label hlmLabel for="citation-holding-note">Repository note</label>
-                    <input hlmInput id="citation-holding-note" type="text" [value]="form().source.holdingNote" (input)="setSourceText('holdingNote', $event)" />
+                  <div>
+                    <button hlmBtn type="button" variant="outline" size="sm" [attr.aria-label]="'Remove ' + (row.repositoryName || 'repository')" (click)="removeRepository(row)">Remove</button>
                   </div>
-                  <div class="grid gap-2">
-                    <label hlmLabel for="citation-holding-url">Repository link</label>
-                    <input hlmInput id="citation-holding-url" type="text" [value]="form().source.holdingUrl" (input)="setSourceText('holdingUrl', $event)" />
-                  </div>
-                  <div class="grid gap-2">
-                    <label hlmLabel for="citation-source-notes">Source notes</label>
-                    <textarea hlmInput id="citation-source-notes" rows="3" [value]="form().source.notes" (input)="setSourceText('notes', $event)"></textarea>
-                  </div>
-                }
-              </hlm-collapsible-content>
-            </hlm-collapsible>
+                </div>
+              }
+              @if (shownProblems()['repositories']; as text) {
+                <p class="text-destructive text-sm" role="alert">{{ text }}</p>
+              }
+              <div>
+                <button hlmBtn type="button" variant="outline" size="sm" (click)="addRepository()">Add repository</button>
+              </div>
+            </div>
+
+            <div class="grid gap-2">
+              <label hlmLabel for="citation-notes">Notes</label>
+              <textarea hlmInput id="citation-notes" rows="3" [value]="form().locator.notes" (input)="setLocator('notes', $event)"></textarea>
+            </div>
           </hlm-accordion-content>
         </div>
         <div hlmAccordionItem data-section="names" [isOpened]="opened().names" (openedChange)="setOpened('names', $event)">

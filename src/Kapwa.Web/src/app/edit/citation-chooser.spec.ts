@@ -4,13 +4,13 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { CitationListItem } from '../core/models';
 import { CitationChooser } from './citation-chooser';
 
-function item(id: string, title: string, entryNumber: string, names: string[]): CitationListItem {
+function item(id: string, title: string, locator: string, names: string[]): CitationListItem {
   return {
     citationId: id,
     sourceId: `s-${id}`,
     folioSide: null,
     createdAt: '2026-01-01T00:00:00Z',
-    untrusted: { sourceTitle: title, book: null, folio: null, entryNumber, film: null, imageNumber: null, names },
+    untrusted: { sourceTitle: title, book: null, folio: null, entryNumber: null, film: null, imageNumber: null, names, locator },
   };
 }
 
@@ -37,14 +37,14 @@ describe('CitationChooser', () => {
     vi.advanceTimersByTime(250);
     http.expectOne('/api/citations?q=Maribojoc&limit=8').flush({
       truncated: false,
-      results: [item('c1', 'Maribojoc baptisms', '12', ['Juan Alag']), item('c2', 'Maribojoc marriages', '45', ['Maria Cruz', 'Jose Lopez'])],
+      results: [item('c1', 'Maribojoc baptisms', 'no. 12', ['Juan Alag']), item('c2', 'Maribojoc marriages', 'no. 45', ['Maria Cruz', 'Jose Lopez'])],
     });
     fixture.detectChanges();
 
     const options = Array.from(el.querySelectorAll<HTMLElement>('[role="option"]'));
     expect(options.length).toBe(2);
-    expect(options[0].textContent).toContain('Maribojoc baptisms · entry 12');
-    expect(options[1].textContent).toContain('Maribojoc marriages · entry 45');
+    expect(options[0].textContent).toContain('Maribojoc baptisms · no. 12');
+    expect(options[1].textContent).toContain('Maribojoc marriages · no. 45');
     expect(options[1].textContent).toContain('Maria Cruz');
 
     options[1].click();

@@ -94,9 +94,9 @@ const linksShown = 3;
           <app-record-ref class="block" recordType="fact" [recordId]="row.fact.id" />
         </div>
         @if (alternative) {
-          <button hlmBtn type="button" variant="outline" size="sm" (click)="makePreferred.emit(row.fact)">Make preferred</button>
+          <button hlmBtn type="button" variant="outline" size="sm" class="-my-1" (click)="makePreferred.emit(row.fact)">Make preferred</button>
         }
-        <button hlmBtn type="button" variant="ghost" size="sm" class="row-action" [attr.aria-label]="editLabel(row)" (click)="edit.emit(row.fact)">Edit</button>
+        <button hlmBtn type="button" variant="ghost" size="sm" class="row-action -my-1" [attr.aria-label]="editLabel(row)" (click)="edit.emit(row.fact)">Edit</button>
       </div>
       @if (row.fact.citations.length > 0) {
         <app-link-chips class="mt-1" [links]="shownLinks(row.fact)" [backing]="backing()" />

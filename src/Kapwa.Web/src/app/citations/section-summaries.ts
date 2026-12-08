@@ -30,8 +30,8 @@ function counted(count: number, one: string, many: string): string {
 }
 
 /**
- * Where the citation is, in one line: for a new citation its source first, then the folio and its side, the entry, the
- * film, the image, the date and the FamilySearch record ID, each one it has.
+ * Where the citation is, in one line: for a new citation its source first, then the folio and its side,
+ * the entry number, the film, the image, the date and the FamilySearch record ID, each one it has.
  */
 export function whereSummary(form: CitationForm, withSource: boolean): string {
   const l = form.locator;

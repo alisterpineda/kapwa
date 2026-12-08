@@ -28,7 +28,7 @@ import {
   rootAncestorGenerations,
   rootDescendantGenerations,
 } from './tree-data';
-import { FamilyNode, PersonNode, Toggle, layoutTree } from './tree-layout';
+import { PersonNode, Toggle, layoutTree } from './tree-layout';
 import { AddAction } from './tree-lines';
 
 /** What a toggle beside a box is doing: closed, open, reading the branch, or failed to read it. */
@@ -46,7 +46,6 @@ type ToggleState = 'closed' | 'open' | 'loading' | 'failed';
   host: { class: 'flex flex-col p-4 md:p-6' },
 })
 export class TreePage {
-  protected readonly unnamedPersonName = unnamedPersonName;
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -163,10 +162,6 @@ export class TreePage {
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
-  }
-
-  protected familyNames(node: FamilyNode): string {
-    return node.family.coParents.map((p) => relatedName(p)).join(' and ');
   }
 
   protected reroot(personId: string): void {

@@ -43,6 +43,14 @@ export function descendantName(person: TreePersonView, parent: TreePersonView): 
   return `Child of ${relatedName(parent)}: ${nameWithYears(person)}`;
 }
 
+/**
+ * A partner's accessible name, saying whose partner they are: "Spouse of Eleuterio Alagon: Test Wife One, b. about
+ * 1890" for a marriage, "Co-parent with Eleuterio Alagon: …" for another parent of the person's children.
+ */
+export function partnerName(partner: TreePersonView, person: TreePersonView, marriage: boolean): string {
+  return `${marriage ? 'Spouse of' : 'Co-parent with'} ${relatedName(person)}: ${nameWithYears(partner)}`;
+}
+
 /** The box's last line: the birthplace and how many of the person's conclusions are cited. */
 export function countsLine(person: TreePersonView): string {
   const conclusions = person.conclusions ?? 0;

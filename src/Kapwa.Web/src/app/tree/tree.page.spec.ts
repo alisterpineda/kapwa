@@ -136,15 +136,65 @@ describe('TreePage', () => {
     expect(link?.getAttribute('href')).toBe('/persons/p2');
   });
 
-  it('draws descendants left of the root, each family naming the other parent', async () => {
-    const { el } = await open();
-    const families = Array.from(el.querySelectorAll('.tree-family')).map((f) => f.textContent?.replace(/\s+/g, ' ').trim());
-    expect(families).toEqual(['with First Wife', 'Other parent not recorded']);
-    expect(el.querySelector('.tree-family a')?.getAttribute('href')).toBe('/persons/w1');
+  it("shows a partner's name and years only, marking a marriage", async () => {
+    const harness = await RouterTestingHarness.create('/persons/p1/tree');
+    await answerRoot('p1', 'Root Name', {
+      pedigree: pedigree('p1', 'Root Name'),
+      descendants: {
+        rootPersonId: 'p1',
+        root: descendant('p1', [
+          {
+            kind: 'marriage',
+            coParents: [
+              {
+                personId: 'w1',
+                sex: 'female',
+                untrusted: { nameAsWritten: 'First Wife' },
+                life: { birth: { normalized: '1895', sortDate: '1895-01-01', qualifier: 'exact', calendar: 'gregorian' }, death: null },
+                conclusions: 2,
+                cited: 1,
+              },
+            ],
+            children: [descendant('c1', [], false, 'Child One')],
+          },
+          { kind: 'coParents', coParents: [{ personId: 'm2', sex: 'female', untrusted: { nameAsWritten: 'Other Mother' } }], children: [descendant('c2', [], false, 'Child Two')] },
+        ], false, 'Root Name'),
+      },
+    });
+    await settle(harness);
+    const el = harness.routeNativeElement as HTMLElement;
+
+    const wife = node(el, 'partner:0.0.0')!;
+    const wifeBox = wife.querySelector<HTMLElement>('.tree-box')!;
+    expect(wifeBox.textContent).toContain('First Wife');
+    expect(wifeBox.textContent).toContain('b. 1895');
+    expect(wifeBox.textContent).toContain('m.');
+    expect(wifeBox.classList.contains('border-l-rose-700')).toBe(true);
+    expect(wifeBox.textContent).not.toContain('cited');
+    expect(wifeBox.textContent).not.toContain('No conclusions yet');
+    const coParent = node(el, 'partner:0.1.0')!.querySelector<HTMLElement>('.tree-box')!;
+    expect(coParent.textContent).toContain('Other Mother');
+    expect(coParent.textContent).not.toContain('m.');
+    expect(coParent.textContent).not.toContain('No conclusions yet');
+    expect(parseFloat(wife.style.height)).toBeLessThan(parseFloat(node(el, 'root')!.style.height));
+  });
+
+  it("draws each family's other parent as a box under the person", async () => {
+    const { harness, el } = await open();
+    const wife = node(el, 'partner:0.0.0')!;
+    expect(wife.querySelector('app-tree-box button')?.getAttribute('aria-label')).toBe('Spouse of Root Name: First Wife');
+    expect(wife.querySelector('a[aria-label^="Open"]')?.getAttribute('href')).toBe('/persons/w1');
+    expect(node(el, 'unrecorded:0.1')?.textContent?.trim()).toBe('Other parent not recorded');
+    expect(el.querySelector('.tree-family')).toBeNull();
     const child = node(el, 'down:0.0.0')!;
     expect(child.querySelector('app-tree-box button')?.getAttribute('aria-label')).toBe('Child of Root Name: Child One');
     expect(parseFloat(child.style.left)).toBeLessThan(parseFloat(node(el, 'root')!.style.left));
     expect(node(el, 'down:0.1.0')!.querySelector('.tree-toggle')).toBeNull();
+
+    wife.querySelector<HTMLButtonElement>('app-tree-box button')!.click();
+    await answerRoot('w1', 'First Wife');
+    await settle(harness);
+    expect(url()).toBe('/persons/w1/tree');
   });
 
   it('opens and closes a branch upward, keeping it in the URL', async () => {

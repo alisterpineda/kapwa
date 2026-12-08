@@ -1,21 +1,23 @@
-import { hierarchy, tree } from 'd3-hierarchy';
+import { HierarchyPointNode, hierarchy, tree } from 'd3-hierarchy';
 import { DescendantView, DescentFamilyView, PedigreeSlotView, TreePersonView } from '../core/models';
 import { canExpandUp } from './tree-data';
-import { AddAction, addActionsFor, ancestorName, descendantName } from './tree-lines';
+import { AddAction, addActionsFor, ancestorName, descendantName, partnerName } from './tree-lines';
 
 /** The sizes the layout places in, in CSS pixels before zoom. */
 export const boxWidth = 256;
 export const boxHeight = 88;
 export const addHeight = 40;
-export const familyWidth = 176;
-export const familyHeight = 32;
+/** A partner's box, and the dashed box of an other parent not recorded, stacked under a descendant or the root. */
+export const partnerHeight = 64;
+/** The space between the boxes of one person's stack. */
+const stackGap = 8;
+/** The space between siblings, doubled between cousins. */
 const rowGap = 16;
 const columnGap = 48;
 const padding = 32;
 
-/** How far apart two generations of ancestors sit, and two generations of descendants with a family between them. */
+/** How far apart two generations sit, on either side of the root. */
 const ancestorPitch = boxWidth + columnGap;
-const descendantPitch = boxWidth + familyWidth + 2 * columnGap;
 
 /** A toggle that shows or hides more of the tree beside a box. */
 export interface Toggle {
@@ -32,16 +34,18 @@ interface Placed {
   height: number;
 }
 
-/** A person's box. `slot` is set for the root and ancestors, `parent` for descendants. */
+/** A person's box. `slot` is set for the root and ancestors; `marriage` for a partner. */
 export interface PersonNode extends Placed {
   kind: 'person';
-  side: 'root' | 'up' | 'down';
+  side: 'root' | 'up' | 'down' | 'partner';
   person: TreePersonView;
   slot?: PedigreeSlotView;
   /** The box's accessible name. */
   name: string;
   moreParents: number;
   toggles: Toggle[];
+  /** Whether a partner is the person's spouse, rather than another parent of their children. */
+  marriage?: boolean;
 }
 
 export interface AddNode extends Placed {
@@ -49,16 +53,18 @@ export interface AddNode extends Placed {
   action: AddAction;
 }
 
-/** The co-parent or parents a descendant's children share, between the descendant and the children. */
-export interface FamilyNode extends Placed {
-  kind: 'family';
-  family: DescentFamilyView;
+/** The slot of a family whose other parent is not recorded, below the person, with the family's children joined to it. */
+export interface UnrecordedNode extends Placed {
+  kind: 'unrecorded';
 }
 
-export type TreeNode = PersonNode | AddNode | FamilyNode;
+export type TreeNode = PersonNode | AddNode | UnrecordedNode;
 
 export interface TreeLayout {
-  /** Every node in reading order: the root, the ancestors by slot, then the descendants depth first. */
+  /**
+   * Every node in reading order: the root, the ancestors by slot, then the root's partners and the descendants depth
+   * first, each person followed by their partners.
+   */
   nodes: TreeNode[];
   /** The connectors, as SVG path data. */
   links: { key: string; path: string }[];
@@ -69,9 +75,8 @@ export interface TreeLayout {
 }
 
 type UpDatum = { kind: 'person'; slot: PedigreeSlotView } | { kind: 'add'; action: AddAction };
-type DownDatum =
-  | { kind: 'person'; node: DescendantView; parent: TreePersonView | null; path: string }
-  | { kind: 'family'; family: DescentFamilyView; parent: TreePersonView; path: string };
+/** A descendant and the stack of partners under them; `family` is the index of their parent's family they belong to. */
+type DownDatum = { node: DescendantView; parent: TreePersonView | null; path: string; family: number };
 
 /** A link from the right middle of one node to the left middle of another, bending halfway across the gap. */
 function elbow(fromX: number, fromY: number, toX: number, toY: number): string {
@@ -79,10 +84,26 @@ function elbow(fromX: number, fromY: number, toX: number, toY: number): string {
   return `M${fromX},${fromY}H${middle}V${toY}H${toX}`;
 }
 
+/** The boxes in a family's slot under the person: one per co-parent, or one dashed box (`null`) when none is recorded. */
+function partnerSlot(family: DescentFamilyView): (TreePersonView | null)[] {
+  return family.coParents.length > 0 ? family.coParents : [null];
+}
+
+/** How many boxes stand under a person, across all their families' slots. */
+function partnerCount(node: DescendantView): number {
+  return node.families.reduce((count, family) => count + partnerSlot(family).length, 0);
+}
+
+/** The height of a person's stack: their box with their partners' boxes under it. */
+function stackHeight(node: DescendantView): number {
+  return boxHeight + partnerCount(node) * (partnerHeight + stackGap);
+}
+
 /**
  * Places the root's ancestors to its right, each father above his child's mother, and its descendants to its left,
- * each person's families in a narrow column between them and their children. Both sides are laid out as tidy trees,
- * so a branch opened deep on one side does not spread the rest of the tree apart.
+ * one generation per column on both sides. Under the root and each descendant stand their partners, one box per
+ * family's other parent (a dashed one where it is not recorded), and each family's children hang from that box. Both
+ * sides are laid out as tidy trees, so a branch opened deep on one side does not spread the rest of the tree apart.
  */
 export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descendants: DescendantView): TreeLayout {
   const rootSlot = slots.get(1);
@@ -113,15 +134,16 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
     .nodeSize([boxHeight + rowGap, ancestorPitch])
     .separation((a, b) => (a.parent === b.parent ? 1 : 1.25))(hierarchy<UpDatum>({ kind: 'person', slot: rootSlot }, upChildren));
 
-  // Descendants: person, then each of their families, then the family's children.
+  // Descendants: one hierarchy node per person's whole stack, its children every family's children in family order.
+  // Separation is in pixels, so neighbouring stacks of any height stay apart.
   const downChildren = (datum: DownDatum): DownDatum[] =>
-    datum.kind === 'person'
-      ? datum.node.families.map((family, i) => ({ kind: 'family', family, parent: datum.node.person, path: `${datum.path}.${i}` }))
-      : datum.family.children.map((node, i) => ({ kind: 'person', node, parent: datum.parent, path: `${datum.path}.${i}` }));
+    datum.node.families.flatMap((family, f) =>
+      family.children.map((node, i) => ({ node, parent: datum.node.person, path: `${datum.path}.${f}.${i}`, family: f })),
+    );
   const down = tree<DownDatum>()
-    .nodeSize([boxHeight + rowGap, 1])
-    .separation((a, b) => (a.parent === b.parent ? 1 : 1.25))(
-      hierarchy<DownDatum>({ kind: 'person', node: descendants, parent: null, path: '0' }, downChildren),
+    .nodeSize([1, ancestorPitch])
+    .separation((a, b) => (stackHeight(a.data.node) + stackHeight(b.data.node)) / 2 + (a.parent === b.parent ? rowGap : 2 * rowGap))(
+      hierarchy<DownDatum>({ node: descendants, parent: null, path: '0', family: 0 }, downChildren),
     );
 
   const nodes: TreeNode[] = [];
@@ -186,48 +208,64 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
   const slotOf = (node: TreeNode) => (node.kind === 'person' ? node.slot!.number : node.kind === 'add' ? node.action.first : 0);
   nodes.push(...ancestors.sort((a, b) => slotOf(a) - slotOf(b)));
 
-  // Descendants, depth first. A person k generations down sits k pitches left of the root; their families sit in the
-  // gap to their left.
-  const personLeft = (generation: number) => -generation * descendantPitch - boxWidth / 2;
-  const familyLeft = (generation: number) => personLeft(generation) - columnGap - familyWidth;
+  // Descendants, depth first. d3 places each stack's centre at `x`; everything moves so the root's box, the top of its
+  // own stack, keeps its centre at 0. A person k generations down sits k pitches left of the root, their partners
+  // under them.
+  const shiftDown = -boxHeight / 2 - (down.x - stackHeight(descendants) / 2);
+  const stackTop = (node: HierarchyPointNode<DownDatum>) => node.x - stackHeight(node.data.node) / 2 + shiftDown;
+  /** The boxes under each person, by family, that the family's children are joined to. */
+  const slotsOf = new Map<HierarchyPointNode<DownDatum>, Placed[][]>();
   down.eachBefore((node) => {
-    if (node.depth === 0) {
-      return;
-    }
     const datum = node.data;
-    if (datum.kind === 'family') {
-      const generation = (node.depth - 1) / 2;
-      const left = familyLeft(generation);
+    const left = -node.depth * ancestorPitch - boxWidth / 2;
+    const top = stackTop(node);
+    const person = datum.node.person;
+    if (node.depth > 0) {
       nodes.push({
-        kind: 'family',
-        key: `family:${datum.path}`,
-        family: datum.family,
+        kind: 'person',
+        side: 'down',
+        key: `down:${datum.path}`,
+        person,
+        name: descendantName(person, datum.parent!),
+        moreParents: 0,
+        toggles: downToggles(datum.node),
         x: left,
-        y: centreY(node) - familyHeight / 2,
-        width: familyWidth,
-        height: familyHeight,
+        y: top,
+        width: boxWidth,
+        height: boxHeight,
       });
-      links.push({ key: `family:${datum.path}`, path: elbow(left + familyWidth, centreY(node), personLeft(generation), centreY(node.parent!)) });
-      return;
+      const slot = slotsOf.get(node.parent!)![datum.family];
+      slot.forEach((box, i) =>
+        links.push({
+          key: slot.length === 1 ? `down:${datum.path}` : `down:${datum.path}:${i}`,
+          path: elbow(left + boxWidth, top + boxHeight / 2, box.x, box.y + box.height / 2),
+        }),
+      );
     }
-    const generation = node.depth / 2;
-    const left = personLeft(generation);
-    const parent = datum.parent!;
-    nodes.push({
-      kind: 'person',
-      side: 'down',
-      key: `down:${datum.path}`,
-      person: datum.node.person,
-      name: descendantName(datum.node.person, parent),
-      moreParents: 0,
-      toggles: downToggles(datum.node),
-      x: left,
-      y: centreY(node) - boxHeight / 2,
-      width: boxWidth,
-      height: boxHeight,
+    let y = top + boxHeight + stackGap;
+    const slots: Placed[][] = datum.node.families.map((family, f) => {
+      const marriage = family.kind === 'marriage';
+      return partnerSlot(family).map((partner, i) => {
+        const place = { x: left, y, width: boxWidth, height: partnerHeight };
+        const box: PersonNode | UnrecordedNode = partner
+          ? {
+              kind: 'person',
+              side: 'partner',
+              key: `partner:${datum.path}.${f}.${i}`,
+              person: partner,
+              name: partnerName(partner, person, marriage),
+              moreParents: 0,
+              toggles: [],
+              marriage,
+              ...place,
+            }
+          : { kind: 'unrecorded', key: `unrecorded:${datum.path}.${f}`, ...place };
+        y += partnerHeight + stackGap;
+        nodes.push(box);
+        return box;
+      });
     });
-    const family = node.parent!;
-    links.push({ key: `down:${datum.path}`, path: elbow(left + boxWidth, centreY(node), familyLeft(generation - 1), centreY(family)) });
+    slotsOf.set(node, slots);
   });
 
   // Move everything so the chart starts at the padding.

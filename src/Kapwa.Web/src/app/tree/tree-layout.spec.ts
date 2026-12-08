@@ -1,6 +1,6 @@
 import { PedigreeSlotView } from '../core/models';
 import { descendant } from '../testing/tree';
-import { FamilyNode, PersonNode, TreeNode, layoutTree } from './tree-layout';
+import { PersonNode, TreeNode, layoutTree } from './tree-layout';
 
 function slot(number: number, sex = number % 2 === 0 ? 'male' : 'female', parentsBeyond = false): PedigreeSlotView {
   return { number, personId: `p${number}`, sex, moreParents: 0, untrusted: { nameAsWritten: `P${number}` }, parentsBeyond };
@@ -42,20 +42,38 @@ describe('layoutTree', () => {
     expect(box(nodes, 'up:3').toggles).toEqual([{ direction: 'up', open: false }]);
   });
 
-  it('puts descendants left of the root, with each family between parent and children', () => {
+  it("stacks each family's other parent under the person and hangs the children from it", () => {
+    const person = (personId: string) => ({ personId, sex: 'female', untrusted: { nameAsWritten: personId.toUpperCase() } });
     const root = descendant('p1', [
-      { kind: 'marriage', coParents: [{ personId: 'w', sex: 'female', untrusted: { nameAsWritten: 'W' } }], children: [descendant('a'), descendant('b', [], true)] },
-      { kind: 'unrecorded', coParents: [], children: [descendant('c')] },
+      { kind: 'marriage', coParents: [person('w1')], children: [descendant('a'), descendant('b', [], true)] },
+      { kind: 'coParents', coParents: [person('x'), person('y')], children: [descendant('c')] },
+      { kind: 'unrecorded', coParents: [], children: [descendant('d')] },
     ]);
-    const { nodes } = layoutTree(slots(1), root);
+    const { nodes, links } = layoutTree(slots(1, 2, 3), root);
     const rootBox = box(nodes, 'root');
-    const family = nodes.find((n) => n.key === 'family:0.0') as FamilyNode;
+    const stack = ['partner:0.0.0', 'partner:0.1.0', 'partner:0.1.1', 'unrecorded:0.2'].map((key) => nodes.find((n) => n.key === key)!);
+    let above: TreeNode = rootBox;
+    for (const n of stack) {
+      expect(n.x, n.key).toBe(rootBox.x);
+      expect(n.y, n.key).toBeGreaterThanOrEqual(above.y + above.height);
+      expect(n.height, n.key).toBeLessThan(rootBox.height);
+      above = n;
+    }
+    expect(stack.slice(0, 3).map((n) => (n as PersonNode).marriage)).toEqual([true, false, false]);
+    expect(stack[3].kind).toBe('unrecorded');
+
     const a = box(nodes, 'down:0.0.0');
-    expect(family.x + family.width).toBeLessThan(rootBox.x);
-    expect(a.x + a.width).toBeLessThan(family.x);
+    expect(rootBox.x - a.x).toBe(box(nodes, 'up:2').x - rootBox.x);
+    const ends = (key: string) => links.filter((l) => l.key === key || l.key.startsWith(`${key}:`)).map((l) => l.path.match(/H(-?[\d.]+)$/)![1] + ',' + l.path.match(/V(-?[\d.]+)H/)![1]);
+    const leftMiddle = (n: TreeNode) => `${n.x},${middle(n)}`;
+    expect(ends('down:0.0.0')).toEqual([leftMiddle(stack[0])]);
+    expect(ends('down:0.0.1')).toEqual([leftMiddle(stack[0])]);
+    expect(ends('down:0.1.0')).toEqual([leftMiddle(stack[1]), leftMiddle(stack[2])]);
+    expect(ends('down:0.2.0')).toEqual([leftMiddle(stack[3])]);
+
     expect(a.name).toBe('Child of p1: a');
+    expect(box(nodes, 'partner:0.0.0').name).toBe('Spouse of p1: W1');
     expect(box(nodes, 'down:0.0.1').toggles).toEqual([{ direction: 'down', open: false }]);
-    expect(middle(a)).toBeLessThan(middle(box(nodes, 'down:0.1.0')));
   });
 
   it('keeps every box apart when one branch is opened far deeper than the rest', () => {
@@ -66,6 +84,13 @@ describe('layoutTree', () => {
     const deepChildren = descendant('p1', [
       { kind: 'unrecorded', coParents: [], children: [descendant('a', [{ kind: 'unrecorded', coParents: [], children: [descendant('a1'), descendant('a2')] }]), descendant('b')] },
     ]);
+    const many = (id: string, marriages: number) =>
+      descendant(id, Array.from({ length: marriages }, (_, i) => ({
+        kind: 'marriage' as const,
+        coParents: [{ personId: `${id}w${i}`, sex: 'female', untrusted: { nameAsWritten: `${id}w${i}` } }],
+        children: [descendant(`${id}c${i}`)],
+      })));
+    deepChildren.families.push({ kind: 'unrecorded', coParents: [], children: [many('m3', 3), many('m2', 2)] });
     const { nodes, width, height } = layoutTree(slots(...numbers), deepChildren);
     for (let i = 0; i < nodes.length; i++) {
       for (let j = i + 1; j < nodes.length; j++) {
@@ -78,6 +103,6 @@ describe('layoutTree', () => {
   it('lists nodes as the page reads them: root, ancestors by slot, then descendants depth first', () => {
     const root = descendant('p1', [{ kind: 'unrecorded', coParents: [], children: [descendant('a')] }]);
     const { nodes } = layoutTree(slots(1, 3, 2), root);
-    expect(nodes.map((n) => n.key)).toEqual(['root', 'up:2', 'up:3', 'add:4-5', 'add:6-7', 'family:0.0', 'down:0.0.0']);
+    expect(nodes.map((n) => n.key)).toEqual(['root', 'up:2', 'up:3', 'add:4-5', 'add:6-7', 'unrecorded:0.0', 'down:0.0.0']);
   });
 });

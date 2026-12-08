@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DateView, PedigreeSlotView } from '../core/models';
-import { addActionsFor, ancestorName, countsLine, descendantName } from './tree-lines';
+import { addActionsFor, ancestorName, countsLine, descendantName, partnerName } from './tree-lines';
 
 function year(sortDate: string, qualifier = 'exact'): DateView {
   return { normalized: sortDate, sortDate, qualifier, calendar: 'gregorian' };
@@ -42,6 +42,14 @@ describe('tree lines', () => {
     expect(ancestorName({ ...father, sex: 'unknown' }, root)).toBe('Parent of Eleuterio Alagon: Antonio Alagon, b. about 1891');
     expect(ancestorName(mother, root)).toBe('Mother of Eleuterio Alagon: Aleja Ramasola');
     expect(descendantName(root, father)).toBe('Child of Antonio Alagon: Eleuterio Alagon, b. 1917');
+  });
+
+  it('names a partner as spouse when married and as co-parent otherwise', () => {
+    const person = family[0];
+    const wife = { personId: 'w1', sex: 'female', untrusted: { nameAsWritten: 'Test Wife One' }, life: { birth: year('1890-01-01', 'about'), death: null } };
+    expect(partnerName(wife, person, true)).toBe('Spouse of Eleuterio Alagon: Test Wife One, b. about 1890');
+    expect(partnerName(wife, person, false)).toBe('Co-parent with Eleuterio Alagon: Test Wife One, b. about 1890');
+    expect(partnerName({ personId: 'u', sex: 'unknown', untrusted: { nameAsWritten: null } }, person, true)).toBe('Spouse of Eleuterio Alagon: Unnamed person');
   });
 
   it('offers to add parents at every end of line, however deep', () => {

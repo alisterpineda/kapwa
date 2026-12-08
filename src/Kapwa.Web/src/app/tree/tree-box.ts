@@ -14,8 +14,8 @@ const sexEdges: Record<string, string> = {
 };
 
 /**
- * A person's box in the tree: the name, life years and how much is cited, with a link to their page. Clicking the box
- * puts the person at the root of the tree.
+ * A person's box in the tree: the name, life years and how much is cited, with a link to their page. A partner's box
+ * leaves out what is cited and marks a spouse "m.". Clicking the box puts the person at the root of the tree.
  */
 @Component({
   selector: 'app-tree-box',
@@ -38,7 +38,9 @@ const sexEdges: Record<string, string> = {
       >
         <span class="line-clamp-2 text-sm font-semibold leading-5 wrap-anywhere" [attr.title]="name()">{{ name() }}</span>
         <span class="text-xs leading-4 text-muted-foreground">{{ years() }}</span>
-        <span class="line-clamp-1 text-xs leading-4 text-muted-foreground">{{ counts() }}</span>
+        @if (node().side !== 'partner') {
+          <span class="line-clamp-1 text-xs leading-4 text-muted-foreground">{{ counts() }}</span>
+        }
       </button>
       <a
         class="absolute right-1 top-1 rounded p-1 text-muted-foreground hover:text-foreground"
@@ -49,6 +51,9 @@ const sexEdges: Record<string, string> = {
       </a>
       @if (node().moreParents > 0) {
         <a class="absolute bottom-1 right-2 text-xs underline" [routerLink]="['/persons', node().person.personId]">+{{ node().moreParents }} more</a>
+      }
+      @if (node().marriage) {
+        <span class="absolute bottom-1 right-2 text-xs text-muted-foreground">m.</span>
       }
     </div>
   `,

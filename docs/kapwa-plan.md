@@ -266,7 +266,7 @@ Estimated in revision 5, for an evidence view with promote. Not re-estimated.
 Added in revision 14. The pedigree of Phase 2 becomes the Tree view, at `/persons/:personId/tree`; the old pedigree address leads there.
 
 - Ancestors to the right of the person, four generations to start, each father above the mother. A person whose parents are recorded but not drawn has a toggle that shows two more generations above them: their parents and grandparents.
-- Descendants to the left, their children to start. Between a person and their children sits each family: the spouse, the other parents with no marriage, or "Other parent not recorded". A child with children of their own has a toggle that shows them.
+- Descendants to the left, their children to start, one column per generation as on the ancestors' side. Under the person and each descendant whose children are shown stand their partners in boxes, one for each family: the spouse marked "m.", the other parents with no marriage, or a dashed "Other parent not recorded". Each family's children hang from that box, one column to the left. A child with children of their own has a toggle that shows them.
 - The open branches are kept in the URL as the person IDs in `up` and `down`, so a reload, the back button and a shared link show the same tree.
 - Every visible end of line offers to add the missing parents, at any depth.
 - The chart pans by dragging and by scrolling, zooms with Ctrl or ⌘ and the wheel, with buttons and with keys, fits the window, and centres on the person.

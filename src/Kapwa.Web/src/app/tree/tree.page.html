@@ -80,25 +80,16 @@
                     </button>
                   </div>
                 }
-                @case ('family') {
+                @case ('unrecorded') {
                   <div
-                    class="tree-family absolute flex items-center justify-center rounded-full border bg-background px-3 text-xs text-muted-foreground"
+                    class="tree-node tree-unrecorded absolute flex items-center justify-center rounded-lg border border-dashed px-3"
                     [attr.data-key]="node.key"
                     [style.left.px]="node.x"
                     [style.top.px]="node.y"
                     [style.width.px]="node.width"
                     [style.height.px]="node.height"
                   >
-                    @if (node.family.kind === 'unrecorded') {
-                      <span>Other parent not recorded</span>
-                    } @else {
-                      <span class="truncate" [attr.title]="familyNames(node)">
-                        with
-                        @for (p of node.family.coParents; track p.personId; let last = $last) {
-                          <a class="underline" [routerLink]="['/persons', p.personId]">{{ p.untrusted.nameAsWritten ?? unnamedPersonName }}</a>{{ last ? '' : ' and ' }}
-                        }
-                      </span>
-                    }
+                    <span class="text-xs text-muted-foreground">Other parent not recorded</span>
                   </div>
                 }
               }

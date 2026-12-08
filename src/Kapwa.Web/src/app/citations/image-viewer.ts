@@ -1,7 +1,8 @@
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmTooltip } from '@spartan-ng/helm/tooltip';
 import { Component, computed, input, signal } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideMinus, lucidePlus } from '@ng-icons/lucide';
+import { lucideChevronLeft, lucideChevronRight, lucideMinus, lucidePlus } from '@ng-icons/lucide';
 import { mediaUrl } from '../core/api.service';
 import { MediaView } from '../core/models';
 
@@ -25,37 +26,49 @@ function distance(a: { x: number; y: number }, b: { x: number; y: number }): num
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-/** One image at a time from a citation's media, with zoom, pan and stepping. */
+/**
+ * One image at a time from a citation's media, with zoom, pan and stepping. Its toolbar is one row, and what is put
+ * inside the element goes at the row's end, so the page's own buttons for the image share it.
+ */
 @Component({
   selector: 'app-image-viewer',
-  imports: [HlmButton, NgIcon],
+  imports: [HlmButton, HlmTooltip, NgIcon],
   // From the wide layout the viewer fills the height its column leaves it, so a toolbar that wraps shrinks the frame
   // rather than pushing it below the window.
   host: { class: 'lg:flex lg:min-h-0 lg:flex-1 lg:flex-col' },
-  providers: [provideIcons({ lucideMinus, lucidePlus })],
+  providers: [provideIcons({ lucideChevronLeft, lucideChevronRight, lucideMinus, lucidePlus })],
   template: `
     @if (!hasImage()) {
       <p class="text-muted-foreground">No images attached.</p>
     } @else {
       <div class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-        <div class="mb-2 flex flex-wrap items-center gap-2">
-          @if (media().length > 1 && !localUrl()) {
-            <button hlmBtn variant="outline" size="sm" type="button" (click)="step(-1)" [disabled]="index() === 0">Previous</button>
-            <span class="text-sm text-muted-foreground">{{ index() + 1 }} of {{ media().length }}</span>
-            <button hlmBtn variant="outline" size="sm" type="button" (click)="step(1)" [disabled]="index() === media().length - 1">Next</button>
-          }
-          <button hlmBtn variant="outline" size="icon-sm" type="button" aria-label="Zoom out" (click)="zoom(1 / zoomStep)">
-            <ng-icon name="lucideMinus" />
-          </button>
-          <span class="min-w-12 text-center text-sm tabular-nums">{{ percent() }}</span>
-          <button hlmBtn variant="outline" size="icon-sm" type="button" aria-label="Zoom in" (click)="zoom(zoomStep)">
-            <ng-icon name="lucidePlus" />
-          </button>
-          <button hlmBtn variant="outline" size="sm" type="button" (click)="reset()">Fit</button>
-          <span class="hidden text-sm text-muted-foreground lg:inline">⌘ + scroll or pinch to zoom</span>
+        <div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div class="flex flex-wrap items-center gap-1" [class]="collapsed() ? 'max-lg:hidden' : ''">
+            @if (media().length > 1 && !localUrl()) {
+              <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Previous" hlmTooltip="Previous image" (click)="step(-1)" [disabled]="index() === 0">
+                <ng-icon name="lucideChevronLeft" />
+              </button>
+              <span class="text-muted-foreground px-1 text-sm tabular-nums">{{ index() + 1 }} of {{ media().length }}</span>
+              <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Next" hlmTooltip="Next image" (click)="step(1)" [disabled]="index() === media().length - 1">
+                <ng-icon name="lucideChevronRight" />
+              </button>
+              <div class="bg-border mx-2 h-5 w-px" aria-hidden="true"></div>
+            }
+            <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Zoom out" hlmTooltip="Zoom out, or ⌘ + scroll" (click)="zoom(1 / zoomStep)">
+              <ng-icon name="lucideMinus" />
+            </button>
+            <span class="min-w-12 text-center text-sm tabular-nums">{{ percent() }}</span>
+            <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Zoom in" hlmTooltip="Zoom in, or ⌘ + scroll" (click)="zoom(zoomStep)">
+              <ng-icon name="lucidePlus" />
+            </button>
+            <button hlmBtn variant="ghost" size="sm" type="button" (click)="reset()">Fit</button>
+          </div>
+          <div class="ml-auto flex flex-wrap items-center gap-2">
+            <ng-content />
+          </div>
         </div>
         @if (hasImage()) {
-          <figure class="relative m-0 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+          <figure class="relative m-0 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" [class]="collapsed() ? 'max-lg:hidden' : ''">
             <div
               aria-label="Citation image"
               tabindex="0"
@@ -100,6 +113,8 @@ export class ImageViewer {
   readonly media = input<MediaView[]>([]);
   /** An image held in the browser and not yet saved, shown in place of the stored ones. */
   readonly localUrl = input<string | null>(null);
+  /** Whether, below the wide layout, the image and its controls are folded away, leaving only what was put inside. */
+  readonly collapsed = input(false);
 
   protected readonly zoomStep = zoomStep;
   protected readonly index = signal(0);

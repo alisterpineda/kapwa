@@ -112,14 +112,6 @@ export function withTrailingEmptyName(rows: NameRow[]): NameRow[] {
   return [...rows, emptyName(nextKey(rows))];
 }
 
-/** How many names the citation writes, and how many of them are linked to no one: "12 names · 4 not linked". */
-export function namesSummary(rows: NameRow[]): string {
-  const named = rows.filter((row) => !row.removed && row.nameAsWritten.trim() !== '');
-  const unlinked = named.filter((row) => row.link === 'none').length;
-  const count = `${named.length} ${named.length === 1 ? 'name' : 'names'}`;
-  return unlinked > 0 ? `${count} · ${unlinked} not linked` : count;
-}
-
 /**
  * What the user did to a stored line: nothing, removed it and is being asked what becomes of the fact or relationships
  * only this citation supports, or removed it and chose to keep those uncited or to remove them too.

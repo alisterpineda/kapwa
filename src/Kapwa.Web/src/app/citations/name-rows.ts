@@ -1,4 +1,4 @@
-import { Component, EffectRef, ElementRef, Injector, OnDestroy, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, EffectRef, ElementRef, Injector, OnDestroy, effect, inject, input, output, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCheck } from '@ng-icons/lucide';
@@ -14,9 +14,9 @@ import { SearchHit } from '../core/models';
 import { sexes } from '../core/vocabulary';
 import { PickerSearch } from '../edit/picker-search';
 import { RowMenu } from '../edit/row-menu';
-import { NameMatch, NameRow, Problems, nameKey, namesSummary, withTrailingEmptyName } from './citation-form';
+import { NameMatch, NameRow, Problems, nameKey, withTrailingEmptyName } from './citation-form';
+import { PersonPicker } from './person-picker';
 import { RemovedMarker } from './removed-marker';
-import { Typeahead } from './typeahead';
 
 /** Unknown first, so a new person's sex is not guessed. */
 const sexChoices = ['unknown', ...sexes.filter((sex) => sex !== 'unknown')];
@@ -27,16 +27,15 @@ interface RowSearch {
 }
 
 /**
- * The names the citation writes, one row each. A row is a name only until the user links it to a person, finds one, or
- * adds it to the tree as a new person. The last row is always empty. Typing a name searches the tree for people
- * written the same way and asks whether the row is that person.
+ * The names the citation writes, one row each. A row is a name only until the user links it to a person or adds it to
+ * the tree as a new person, both from the one Link… control. The last row is always empty. Typing a name searches the
+ * tree for people written the same way and asks whether the row is that person.
  */
 @Component({
   selector: 'app-name-rows',
-  imports: [RouterLink, NgIcon, RemovedMarker, RowMenu, Typeahead, HlmBadge, HlmButton, HlmDropdownMenuImports, HlmInput, HlmNativeSelectImports],
+  imports: [RouterLink, NgIcon, PersonPicker, RemovedMarker, RowMenu, HlmBadge, HlmButton, HlmDropdownMenuImports, HlmInput, HlmNativeSelectImports],
   providers: [provideIcons({ lucideCheck })],
   template: `
-    <p class="text-muted-foreground text-right text-sm">{{ summary() }}</p>
     <div class="max-sm:overflow-x-auto">
       <table class="w-full text-sm">
         <thead>
@@ -49,7 +48,7 @@ interface RowSearch {
         </thead>
         <tbody>
           @for (row of names(); track row.key; let last = $last; let index = $index) {
-            <tr data-name-row class="align-top" [class]="tint(row, last)">
+            <tr data-name-row class="align-top">
               <td class="px-2 py-2">
                 <input
                   hlmInput
@@ -100,9 +99,7 @@ interface RowSearch {
                       }
                       @default {
                         <span hlmBadge variant="outline" class="border-amber-300 bg-amber-100 text-amber-900">Not linked</span>
-                        <button hlmBtn variant="outline" size="sm" type="button" [hlmDropdownMenuTrigger]="linkMenu" [hlmDropdownMenuTriggerData]="{ $implicit: row }">
-                          Link…
-                        </button>
+                        <app-person-picker [name]="row.nameAsWritten" (picked)="picked(row, $event)" (added)="addToTree(row)" />
                       }
                     }
                   </div>
@@ -115,7 +112,7 @@ interface RowSearch {
               </td>
             </tr>
             @if (hasExtra(row, last)) {
-              <tr data-name-extra [class]="tint(row, last)">
+              <tr data-name-extra>
                 <td colspan="4" class="px-2 pb-2">
                   <div class="grid gap-2">
                     @if (!last && row.removed) {
@@ -133,14 +130,6 @@ interface RowSearch {
                           }
                         </div>
                       }
-                      @if (finding().has(row.key)) {
-                        <div class="flex items-end gap-2">
-                          <div class="grow">
-                            <app-typeahead kind="person" label="Person in the tree" placeholder="Search people by name" (picked)="picked(row, $event)" />
-                          </div>
-                          <button hlmBtn variant="ghost" size="sm" type="button" (click)="stopFinding(row)">Never mind</button>
-                        </div>
-                      }
                     }
                     @if (shown()[nameKey(row)]; as text) {
                       <p class="text-destructive text-sm" role="alert">{{ text }}</p>
@@ -154,14 +143,6 @@ interface RowSearch {
       </table>
     </div>
 
-    <ng-template #linkMenu let-row>
-      <hlm-dropdown-menu class="min-w-40">
-        <button hlmDropdownMenuItem type="button" (triggered)="startFinding(row)">Find in the tree</button>
-        @if (row.nameAsWritten.trim() !== '') {
-          <button hlmDropdownMenuItem type="button" (triggered)="addToTree(row)">Add to tree</button>
-        }
-      </hlm-dropdown-menu>
-    </ng-template>
     <ng-template #rowMenu let-row>
       <hlm-dropdown-menu class="min-w-40">
         @if (row.link !== 'none') {
@@ -186,23 +167,13 @@ export class NameRows implements OnDestroy {
   protected readonly label = label;
   protected readonly sexes = sexChoices;
   protected readonly nameKey = nameKey;
-  protected readonly finding = signal<ReadonlySet<number>>(new Set());
-
-  protected summary(): string {
-    return namesSummary(this.names());
-  }
-
-  /** The tint of a name no one is linked to yet. */
-  protected tint(row: NameRow, last: boolean): string {
-    return !last && !row.removed && row.link === 'none' ? 'bg-amber-50 dark:bg-amber-950/40' : '';
-  }
 
   /** Whether the row has something to say under it: a question, a search, a removed marker or a message. */
   protected hasExtra(row: NameRow, last: boolean): boolean {
     if (this.shown()[nameKey(row)]) {
       return true;
     }
-    return !last && (row.removed || (row.link === 'none' && (row.match !== null || this.finding().has(row.key))));
+    return !last && (row.removed || (row.link === 'none' && row.match !== null));
   }
 
   private searches = new Map<number, RowSearch>();
@@ -264,27 +235,14 @@ export class NameRows implements OnDestroy {
     this.update(row, { link: 'none', personId: null, personName: '', sex: 'unknown', match: null });
   }
 
-  protected startFinding(row: NameRow): void {
-    this.dropSearch(row.key);
-    this.update(row, { match: null });
-    this.finding.update((keys) => new Set(keys).add(row.key));
-  }
-
-  protected stopFinding(row: NameRow): void {
-    this.finding.update((keys) => {
-      return new Set([...keys].filter((key) => key !== row.key));
-    });
-  }
-
   protected picked(row: NameRow, hit: SearchHit): void {
-    this.stopFinding(row);
+    this.dropSearch(row.key);
     this.update(row, { link: 'person', personId: hit.id, personName: hit.untrusted.nameAsWritten ?? row.nameAsWritten, match: null });
   }
 
   /** Drops a row written in this form; a stored row is marked, and goes when the citation is saved. */
   protected remove(row: NameRow): void {
     this.dropSearch(row.key);
-    this.stopFinding(row);
     if (row.id !== null) {
       this.update(row, { removed: true });
       return;

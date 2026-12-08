@@ -23,6 +23,23 @@ export function openMenuFrom(trigger: HTMLElement): HTMLButtonElement[] {
   return Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[hlmDropdownMenuItem]'));
 }
 
+/**
+ * Opens the popover the trigger opens, which is drawn in the page body, and gives the choices in its list, in order. A
+ * popover still closing from an earlier choice opens again in place, so only the trigger's own popover is read.
+ */
+export function openPopoverFrom(trigger: HTMLElement): HTMLButtonElement[] {
+  trigger.click();
+  TestBed.tick();
+  const id = trigger.getAttribute('aria-controls');
+  const popover = id ? document.getElementById(id) : null;
+  return Array.from((popover ?? document.body).querySelectorAll<HTMLButtonElement>('button[data-slot="command-item"]'));
+}
+
+/** The choices in the list of the popover that is open. */
+export function commandItems(): HTMLButtonElement[] {
+  return Array.from(document.body.querySelectorAll<HTMLButtonElement>('.cdk-overlay-container button[data-slot="command-item"]'));
+}
+
 /** The item with exactly this text in the row's menu, which it opens, or undefined when the menu has none. */
 export function menuItem(row: ParentNode, text: string): HTMLButtonElement | undefined {
   return openRowMenu(row).find((item) => item.textContent?.trim() === text);

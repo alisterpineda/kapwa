@@ -33,7 +33,13 @@
       "@spartan-ng/helm/native-select": ["./libs/spartan/native-select/src/index.ts"],
       "@spartan-ng/helm/table": ["./libs/spartan/table/src/index.ts"],
       "@spartan-ng/helm/hover-card": ["./libs/spartan/hover-card/src/index.ts"],
-      "@spartan-ng/helm/tabs": ["./libs/spartan/tabs/src/index.ts"]
+      "@spartan-ng/helm/tabs": ["./libs/spartan/tabs/src/index.ts"],
+      "@spartan-ng/helm/resizable": ["./libs/spartan/resizable/src/index.ts"],
+      "@spartan-ng/helm/accordion": ["./libs/spartan/accordion/src/index.ts"],
+      "@spartan-ng/helm/collapsible": ["./libs/spartan/collapsible/src/index.ts"],
+      "@spartan-ng/helm/popover": ["./libs/spartan/popover/src/index.ts"],
+      "@spartan-ng/helm/command": ["./libs/spartan/command/src/index.ts"],
+      "@spartan-ng/helm/input-group": ["./libs/spartan/input-group/src/index.ts"]
     }
   },
   "angularCompilerOptions": {

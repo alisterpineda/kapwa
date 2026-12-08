@@ -1,12 +1,15 @@
 import { Component, ElementRef, Injector, computed, effect, inject, input, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucidePencil } from '@ng-icons/lucide';
+import { lucidePencil, lucidePlus } from '@ng-icons/lucide';
+import { BrnDialogState } from '@spartan-ng/brain/dialog';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmCommandImports } from '@spartan-ng/helm/command';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
+import { HlmPopoverImports } from '@spartan-ng/helm/popover';
 import { readableDate } from '../core/dates';
 import { RowMenu } from '../edit/row-menu';
 import { DatePreview } from './date-preview';
@@ -47,17 +50,29 @@ function holds(line: FactLine, box: FactBox): boolean {
  */
 @Component({
   selector: 'app-fact-lines',
-  imports: [NgTemplateOutlet, DatePreview, RemovalPrompt, RemovedMarker, RowMenu, Typeahead, NgIcon, HlmButton, HlmDropdownMenuImports, HlmInput, HlmLabel, HlmNativeSelectImports],
-  providers: [provideIcons({ lucidePencil })],
+  imports: [NgTemplateOutlet, DatePreview, RemovalPrompt, RemovedMarker, RowMenu, Typeahead, NgIcon, HlmButton, HlmCommandImports, HlmDropdownMenuImports, HlmInput, HlmLabel, HlmNativeSelectImports, HlmPopoverImports],
+  providers: [provideIcons({ lucidePencil, lucidePlus })],
   template: `
     <div class="grid gap-4">
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="text-sm font-medium">Add a fact:</span>
-        @for (type of types; track type) {
-          <button hlmBtn variant="outline" size="sm" type="button" (click)="add(type)">
-            {{ label(type) }}
+      <!-- One button for every type of fact; its list narrows as the type is typed. -->
+      <div>
+        <hlm-popover align="start" sideOffset="4" [state]="adding()" (stateChanged)="adding.set($event)">
+          <button hlmBtn hlmPopoverTrigger variant="outline" size="sm" type="button" data-add-fact>
+            <ng-icon name="lucidePlus" />
+            Add fact
           </button>
-        }
+          <hlm-popover-content class="w-56 p-0" *hlmPopoverPortal="let ctx">
+            <hlm-command>
+              <hlm-command-input placeholder="Type of fact" />
+              <hlm-command-list aria-label="Types of fact" class="p-1">
+                @for (type of types; track type) {
+                  <button hlmCommandItem data-fact-type [value]="label(type)" (selected)="pickType(type)">{{ label(type) }}</button>
+                }
+                <div *hlmCommandEmptyState hlmCommandEmpty>No such type of fact.</div>
+              </hlm-command-list>
+            </hlm-command>
+          </hlm-popover-content>
+        </hlm-popover>
       </div>
 
       @for (line of newLines(); track line.key) {
@@ -326,6 +341,8 @@ export class FactLines {
   protected readonly statuses = maritalStatuses;
   /** The stored lines the user has opened to edit, by key. */
   protected readonly open = signal<ReadonlySet<number>>(new Set());
+  /** Whether the list of fact types is open. */
+  protected readonly adding = signal<BrnDialogState>('closed');
 
   /** The lines written in this form, the last added first, which are drawn right under the buttons that add them. */
   protected readonly newLines = computed(() => this.facts().filter((line) => !isStored(line)).reverse());
@@ -420,11 +437,20 @@ export class FactLines {
     });
   }
 
-  /** What a stored line says, in a line: its people, value, date in words and place. */
+  /**
+   * What a stored line says, in a line: its value, date in words and place. Its people are left out, since the heading
+   * the line sits under names them.
+   */
   protected summary(line: FactLine): string {
     const date = line.date.trim() !== '' ? (readableDate(line.date.trim()) ?? line.date) : '';
-    const parts = [citedNames(line).join(', '), line.value, date, line.placeName];
+    const parts = [line.value, date, line.placeName];
     return parts.filter((part) => part.trim() !== '').join(' · ');
+  }
+
+  /** Adds a line of the type chosen from the list, and closes the list. */
+  protected pickType(type: string): void {
+    this.adding.set('closed');
+    this.add(type);
   }
 
   protected add(type: string): void {

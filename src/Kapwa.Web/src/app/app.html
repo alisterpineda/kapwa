@@ -103,7 +103,12 @@
         <h1 class="text-lg font-semibold"><a routerLink="/">Kapwa</a></h1>
       }
     </header>
-    <div id="content" tabindex="-1" class="page-content mx-auto w-full max-w-5xl flex-1 scroll-mt-14 p-4 focus-visible:outline-none md:p-6">
+    <div
+      id="content"
+      tabindex="-1"
+      class="page-content mx-auto w-full flex-1 scroll-mt-14 focus-visible:outline-none"
+      [class]="wide() ? '' : 'max-w-5xl p-4 md:p-6'"
+    >
       <!-- Above the page, where it shows whether the sidebar is open, collapsed to its icons or closed. -->
       @if (signOutFailed()) {
         <p class="text-destructive mb-4 text-sm" role="alert">Could not sign out. Try again.</p>

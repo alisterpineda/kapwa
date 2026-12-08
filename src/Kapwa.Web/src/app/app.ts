@@ -60,11 +60,18 @@ export class App {
    * The route of the page that is open: its parameters, the first segment of its path, which names the sidebar item it is
    * under, and what it adds to the header's trail.
    */
-  private readonly page = signal<{ params: Params; section: string | undefined; trail: Trail | null }>({
+  private readonly page = signal<{ params: Params; section: string | undefined; trail: Trail | null; wide: boolean }>({
     params: {},
     section: undefined,
     trail: null,
+    wide: false,
   });
+
+  /**
+   * Whether the page is a workspace that uses the whole width beside the sidebar and sets its own margins, as a route
+   * says with `data.wide`; other pages keep to a column of reading width.
+   */
+  protected readonly wide = computed(() => this.page().wide);
 
   /** The sidebar's items: each kind of record, with the page that lists it. */
   protected readonly kinds = [
@@ -124,6 +131,7 @@ export class App {
       params: route.params,
       section: route.pathFromRoot.flatMap((r) => r.url)[0]?.path,
       trail: (route.data['trail'] as Trail | undefined) ?? null,
+      wide: route.data['wide'] === true,
     });
   }
 

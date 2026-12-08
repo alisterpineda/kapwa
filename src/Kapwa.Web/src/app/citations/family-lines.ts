@@ -1,4 +1,6 @@
 import { Component, ElementRef, Injector, computed, inject, input, output } from '@angular/core';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucidePencil, lucidePlus } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmLabel } from '@spartan-ng/helm/label';
@@ -31,12 +33,15 @@ import { RemovedMarker } from './removed-marker';
 /** The family lines the citation states, one line each. */
 @Component({
   selector: 'app-family-lines',
-  imports: [RemovalPrompt, RemovedMarker, HlmButton, HlmLabel, HlmNativeSelectImports],
+  imports: [NgIcon, RemovalPrompt, RemovedMarker, HlmButton, HlmLabel, HlmNativeSelectImports],
+  providers: [provideIcons({ lucidePencil, lucidePlus })],
   template: `
     <div class="grid gap-4">
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="text-sm font-medium">Add:</span>
-        <button hlmBtn variant="outline" size="sm" type="button" (click)="addFamily()">Parents of …</button>
+      <div>
+        <button hlmBtn variant="outline" size="sm" type="button" (click)="addFamily()">
+          <ng-icon name="lucidePlus" />
+          Add parents
+        </button>
       </div>
 
       @for (line of newFamilies(); track line.key) {
@@ -123,7 +128,17 @@ import { RemovedMarker } from './removed-marker';
               <div class="flex items-center gap-2 text-sm" [attr.id]="'link-' + parent.citationLinkId">
                 <span>{{ parent.from.name }}</span>
                 @if (!gone) {
-                  <button hlmBtn variant="ghost" size="sm" type="button" (click)="editRelationship(parent)">Edit relationship</button>
+                  <button
+                    hlmBtn
+                    variant="ghost"
+                    size="icon-sm"
+                    type="button"
+                    data-edit-relationship
+                    [attr.aria-label]="'Edit relationship of ' + parent.from.name + ' to ' + line.child.name"
+                    (click)="editRelationship(parent)"
+                  >
+                    <ng-icon name="lucidePencil" />
+                  </button>
                 }
               </div>
             }

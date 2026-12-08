@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, OnDestroy, computed, input, output, signal } from '@angular/core';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { ImageViewer } from '../citations/image-viewer';
@@ -7,44 +8,46 @@ const accepted = ['image/jpeg', 'image/png', 'image/webp'];
 
 /**
  * The image side of the citation screen: a drop area with a file picker while no image is held, and a preview of the
- * held image after. An image can be chosen, dropped on the panel or pasted from the clipboard. It sends nothing; the
+ * held image after, whose toolbar holds the picker's button. An image can be chosen, dropped on the panel or pasted from the clipboard. It sends nothing; the
  * page around it uploads what `chosen` reports.
  */
 @Component({
   selector: 'app-image-panel',
-  imports: [HlmButton, ImageViewer],
+  imports: [NgTemplateOutlet, HlmButton, ImageViewer],
   host: { '(document:paste)': 'onPaste($event)' },
   template: `
     <div data-drop-area class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" (dragover)="$event.preventDefault()" (drop)="onDrop($event)">
-      <div class="mb-2 flex items-center gap-3">
+      <input
+        #picker
+        class="hidden"
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        aria-label="Image file"
+        (change)="onPick($event)"
+      />
+      <ng-template #tools>
         <button hlmBtn variant="outline" size="sm" type="button" [disabled]="busy()" (click)="picker.click()">
           {{ previewUrl() ? 'Choose a different image' : media().length > 0 ? 'Add an image' : 'Choose an image' }}
         </button>
-        <input
-          #picker
-          class="hidden"
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          aria-label="Image file"
-          (change)="onPick($event)"
-        />
         @if (holdsImage()) {
           <button hlmBtn variant="outline" size="sm" type="button" class="lg:hidden" (click)="hidden.set(!hidden())">
             {{ hidden() ? 'Show scan' : 'Hide scan' }}
           </button>
         }
-      </div>
-      <div data-scan class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" [class]="holdsImage() && hidden() ? 'max-lg:hidden' : ''">
-        @if (previewUrl(); as url) {
-          <app-image-viewer [localUrl]="url" />
-        } @else if (media().length > 0) {
-          <app-image-viewer [media]="media()" />
-        } @else {
-          <div class="flex h-[40vh] flex-col items-center justify-center gap-3 border border-dashed border-border bg-muted p-6 text-center">
-            <p class="text-muted-foreground text-sm">Drop an image here, or paste one from the clipboard.</p>
-          </div>
-        }
-      </div>
+      </ng-template>
+      @if (holdsImage()) {
+        <!-- The viewer's toolbar takes the panel's buttons, so the image has one row of controls above it. -->
+        <app-image-viewer [localUrl]="previewUrl()" [media]="media()" [collapsed]="hidden()">
+          <ng-container [ngTemplateOutlet]="tools" />
+        </app-image-viewer>
+      } @else {
+        <div class="mb-2 flex items-center gap-2">
+          <ng-container [ngTemplateOutlet]="tools" />
+        </div>
+        <div class="bg-muted flex h-[40vh] flex-col items-center justify-center gap-3 border border-dashed border-border p-6 text-center lg:h-auto lg:min-h-0 lg:flex-1">
+          <p class="text-muted-foreground text-sm">Drop an image here, or paste one from the clipboard.</p>
+        </div>
+      }
       @if (message(); as text) {
         <p class="text-destructive mt-2 text-sm" role="alert">{{ text }}</p>
       }
@@ -63,7 +66,7 @@ export class ImagePanel implements OnDestroy {
 
   protected readonly previewUrl = signal<string | null>(null);
   protected readonly message = signal<string | null>(null);
-  /** Whether the scan is hidden on a narrow screen, to leave the form the room; from the wide layout it always shows. */
+  /** Whether the scan and its controls are hidden on a narrow screen, to leave the form the room; from the wide layout they always show. */
   protected readonly hidden = signal(false);
   protected readonly holdsImage = computed(() => this.previewUrl() !== null || this.media().length > 0);
 

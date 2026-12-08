@@ -1,11 +1,19 @@
-import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { HlmAccordionImports } from '@spartan-ng/helm/accordion';
+import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmCollapsibleImports } from '@spartan-ng/helm/collapsible';
+import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
+import { HlmResizableImports } from '@spartan-ng/helm/resizable';
+import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideChevronDown } from '@ng-icons/lucide';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Subject, catchError, finalize, map, of, switchMap } from 'rxjs';
 import { DatePreview } from '../citations/date-preview';
@@ -20,6 +28,7 @@ import { loadByRoute, namePageWhenLoaded, scrollToFragmentWhenReady } from '../c
 import { folioSides } from '../core/vocabulary';
 import { WebLink } from '../core/web-link';
 import { openEditDialog } from '../edit/open-dialog';
+import { RowMenu } from '../edit/row-menu';
 import { holdingInputs } from '../sources/holding-rows';
 import {
   CitationForm,
@@ -48,12 +57,62 @@ import { FactLines } from './fact-lines';
 import { FamilyLines } from './family-lines';
 import { ImagePanel } from './image-panel';
 import { NameRows } from './name-rows';
+import { Section, factsSummary, nameCounts, relationshipsSummary, sectionsWith, whereSummary } from './section-summaries';
 import { Typeahead } from './typeahead';
 
-/** The screen that enters a register citation, or changes a stored one: the image on the left, one form on the right. */
+/** Where the share of the width the user gave the scan and the form is kept, for every citation. */
+export const splitKey = 'kapwa.citationSplit';
+const defaultSplit = [50, 50];
+
+/** The split kept from an earlier visit, or the even one when none was kept or it cannot be read. */
+function readSplit(): number[] {
+  try {
+    const kept: unknown = JSON.parse(window.localStorage.getItem(splitKey) ?? 'null');
+    if (Array.isArray(kept) && kept.length === 2 && kept.every((size) => typeof size === 'number' && size > 0 && size < 100)) {
+      return kept;
+    }
+  } catch {
+    // Storage that is blocked or holds something else gives the even split.
+  }
+  return defaultSplit;
+}
+
+/** The sections open when a citation opens: all of them for a new one, all but where it is for a stored one. */
+function openSections(stored: boolean): Record<Section, boolean> {
+  return { where: !stored, names: true, facts: true, relationships: true };
+}
+
+/**
+ * The screen that enters a register citation, or changes a stored one: a bar with the citation's name and the save
+ * buttons, and under it the image on the left and one form on the right, with a handle between them that moves the split.
+ */
 @Component({
-  imports: [DatePipe, DatePreview, LoadFailed, RouterLink, FactLines, FamilyLines, ImagePanel, NameRows, Typeahead, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports, WebLink],
-  providers: [CitationPersons],
+  imports: [
+    DatePipe,
+    DatePreview,
+    LoadFailed,
+    RouterLink,
+    FactLines,
+    FamilyLines,
+    ImagePanel,
+    NameRows,
+    NgIcon,
+    NgTemplateOutlet,
+    RowMenu,
+    Typeahead,
+    HlmAccordionImports,
+    HlmBadge,
+    HlmButton,
+    HlmCollapsibleImports,
+    HlmDropdownMenuImports,
+    HlmInput,
+    HlmLabel,
+    HlmNativeSelectImports,
+    HlmResizableImports,
+    HlmToggleGroupImports,
+    WebLink,
+  ],
+  providers: [CitationPersons, provideIcons({ lucideChevronDown })],
   templateUrl: './citation.page.html',
 })
 export class CitationPage {
@@ -113,12 +172,27 @@ export class CitationPage {
     return entryNumber ? `Entry ${entryNumber}` : page ? `Folio ${page}` : this.loaded().source.title;
   });
   protected readonly moreDetails = signal(false);
+
+  /**
+   * Which sections are open. A new citation opens with all of them; a stored one with where it is folded away, since
+   * that is rarely what is changed.
+   */
+  protected readonly opened = signal<Record<Section, boolean>>(openSections(this.citationId() !== null));
+  /** The stored citation the open sections were set for. */
+  private sectionsFor: string | null = this.citationId();
+  protected readonly whereSummary = computed(() => whereSummary(this.form(), !this.existing()));
+  protected readonly nameCounts = computed(() => nameCounts(this.form().names));
+  protected readonly factsSummary = computed(() => factsSummary(this.form().facts));
+  protected readonly relationshipsSummary = computed(() => relationshipsSummary(this.form()));
   private readonly attempted = signal(false);
   /** A new citation's chosen image, held until the citation is saved. */
   private readonly file = signal<File | null>(null);
   /** Whether leaving now would lose anything: a change to the form, or a new citation's chosen image. */
   protected readonly unsaved = computed(() => this.changed() || this.file() !== null);
   private readonly imagePanel = viewChild.required(ImagePanel);
+  private readonly formPanel = viewChild.required('formPanel', { read: ElementRef<HTMLElement> });
+  /** The share of the width, in percent, the scan and the form opened with. */
+  protected readonly split = readSplit();
 
   /** The draft kept for this citation from an earlier visit, shown until it is restored or discarded. */
   protected readonly offered = signal<CitationDraft | null>(null);
@@ -236,6 +310,11 @@ export class CitationPage {
     this.round.update((n) => n + 1);
     this.form.set(form);
     this.loaded.set(form);
+    // Another citation opens as a stored one does; the same one read again after a save keeps the sections as they were.
+    if (this.sectionsFor !== view.id) {
+      this.sectionsFor = view.id;
+      this.opened.set(openSections(true));
+    }
     this.media.set(view.media);
     this.sourceHoldings.set(view.source.holdings);
     this.sourceDate.set(sourceDateOf(view.source));
@@ -250,7 +329,22 @@ export class CitationPage {
     this.forgetDraft();
   }
 
+  /** Keeps the split the user dragged to, for the next citation opened. */
+  protected keepSplit(sizes: number[]): void {
+    try {
+      window.localStorage.setItem(splitKey, JSON.stringify(sizes));
+    } catch {
+      // Without storage the split lasts as long as the screen.
+    }
+  }
+
   protected readonly shownProblems = computed(() => (this.attempted() ? problems(this.form()) : {}));
+  /** The sections that hold a problem being shown, which their headings flag. */
+  protected readonly troubled = computed(() => sectionsWith(Object.keys(this.shownProblems())));
+
+  protected setOpened(section: Section, open: boolean): void {
+    this.opened.update((opened) => ({ ...opened, [section]: open }));
+  }
 
   /** How many names, facts and relationships a save would send. */
   protected readonly counts = computed(() => {
@@ -378,6 +472,11 @@ export class CitationPage {
     this.form.update((form) => ({ ...form, locator: { ...form.locator, [key]: value ?? '' } }));
   }
 
+  /** The folio's side, or none when the chosen one is pressed again. */
+  protected setSide(value: unknown): void {
+    this.setLocatorValue('folioSide', typeof value === 'string' ? value : '');
+  }
+
   protected setSourceText(key: 'holdingNote' | 'holdingUrl' | 'notes', event: Event): void {
     this.setSource({ [key]: (event.target as HTMLInputElement | HTMLTextAreaElement).value });
   }
@@ -401,7 +500,17 @@ export class CitationPage {
     }
     this.attempted.set(true);
     const form = this.form();
-    if (Object.keys(problems(form)).length > 0) {
+    const found = Object.keys(problems(form));
+    if (found.length > 0) {
+      // A problem in a folded section would go unseen, so its section opens.
+      this.opened.update((opened) => {
+        const next = { ...opened };
+        sectionsWith(found).forEach((section) => (next[section] = true));
+        return next;
+      });
+      if (found.includes('repository')) {
+        this.moreDetails.set(true);
+      }
       return;
     }
     const id = this.citationId();
@@ -471,6 +580,8 @@ export class CitationPage {
     // The prefilled form is where the next citation starts, so it alone is not a change.
     this.loaded.set(next);
     this.imageNotSaved.set(imageFailed ? { citationId, entryNumber: saved.locator.entryNumber.trim() } : null);
+    // Below the wide layout the page scrolls; from it the form scrolls in its own panel.
     window.scrollTo(0, 0);
+    this.formPanel().nativeElement.scrollTop = 0;
   }
 }

@@ -10,7 +10,8 @@ import { PlacePage } from './places/place.page';
 import { RepositoryPage } from './repositories/repository.page';
 import { SourcePage } from './sources/source.page';
 
-// The citation screen and the list pages, which carry the table, load when first opened.
+// The citation screen and the list pages, which carry the table, load when first opened. The citation screen is a
+// workspace, the scan beside the form, so it takes the whole width.
 const citationPage = () => import('./citations/citation.page').then((m) => m.CitationPage);
 
 export const routes: Routes = [
@@ -48,13 +49,13 @@ export const routes: Routes = [
     path: 'citations/new',
     loadComponent: citationPage,
     canActivate: [sessionGuard],
-    data: { trail: { page: 'New citation' } satisfies Trail },
+    data: { trail: { page: 'New citation' } satisfies Trail, wide: true },
   },
   {
     path: 'citations/:citationId',
     loadComponent: citationPage,
     canActivate: [sessionGuard],
-    data: { trail: { record: 'citationId' } satisfies Trail },
+    data: { trail: { record: 'citationId' } satisfies Trail, wide: true },
   },
   {
     path: 'places',

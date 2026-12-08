@@ -1013,7 +1013,10 @@ describe('PersonPage', () => {
       cards.map((card) => [card.querySelector('h2')!.textContent!.trim(), card.textContent!.includes('none yet')]),
     );
     expect(said).toEqual({ Family: true, Names: false });
-    expect(el.querySelector('section.life')!.textContent).toContain('none yet');
+    // The Life list's gap lines already say what is missing, so it adds no "none yet" of its own.
+    const life = el.querySelector('section.life')!;
+    expect(life.textContent).not.toContain('none yet');
+    expect(Array.from(life.querySelectorAll('.gap')).map(textOf)).toEqual(['No birth recorded', 'No death or burial recorded']);
     expect(el.querySelector('.life-row')).toBeNull();
   });
 

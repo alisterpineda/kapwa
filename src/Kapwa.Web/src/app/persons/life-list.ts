@@ -37,9 +37,6 @@ const linksShown = 3;
         }
         <button hlmBtn type="button" variant="outline" size="sm" (click)="add.emit()">Add fact</button>
       </div>
-      @if (person().facts.length === 0) {
-        <p class="text-muted-foreground">none yet</p>
-      }
       <div class="divide-y divide-border">
         @for (row of rows(); track rowId(row)) {
           <article

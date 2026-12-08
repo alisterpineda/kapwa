@@ -20,6 +20,7 @@ public partial class BatchExecutor
     internal const string NamePartRecordType = "name_part";
     internal const string ExternalIdRecordType = "external_id";
     internal const string MediaRecordType = "media";
+    internal const string CitationHoldingRecordType = "citation_holding";
 
     // The record type each entity is audited and referenced as.
     private static readonly Dictionary<Type, string> RecordTypes = new()
@@ -28,6 +29,7 @@ public partial class BatchExecutor
         [typeof(Citation)] = CitationRecordType,
         [typeof(CitationName)] = CitationNameRecordType,
         [typeof(CitationLink)] = CitationLinkRecordType,
+        [typeof(CitationHolding)] = CitationHoldingRecordType,
         [typeof(Person)] = PersonRecordType,
         [typeof(PersonName)] = PersonNameRecordType,
         [typeof(Fact)] = FactRecordType,
@@ -137,6 +139,12 @@ public partial class BatchExecutor
             case UpdateHoldingOperation holding:
                 ValidateHolding(holding.Note, holding.Url);
                 break;
+            case CreateCitationHoldingOperation copy:
+                ValidateCitationHolding(copy.Locator, copy.Url);
+                break;
+            case UpdateCitationHoldingOperation copy:
+                ValidateCitationHolding(copy.Locator, copy.Url);
+                break;
             case CreateSourceOperation source:
                 ValidateSource(source.Title, source.Notes);
                 CheckRecordDate(source.DateAsWritten, source.Date);
@@ -146,11 +154,11 @@ public partial class BatchExecutor
                 CheckRecordDate(source.DateAsWritten, source.Date);
                 break;
             case CreateCitationOperation citation:
-                ValidateCitation(citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.HasExternalId, citation.Notes);
+                ValidateCitation(citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.HasExternalId, citation.Notes, citation.Locator);
                 CheckRecordDate(citation.DateAsWritten, citation.Date);
                 break;
             case UpdateCitationOperation citation:
-                ValidateCitation(citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.HasExternalId, citation.Notes);
+                ValidateCitation(citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.HasExternalId, citation.Notes, citation.Locator);
                 CheckRecordDate(citation.DateAsWritten, citation.Date);
                 break;
             case CreateCitationNameOperation citationName:
@@ -178,15 +186,22 @@ public partial class BatchExecutor
         CheckText(url, TextLimits.Short);
     }
 
+    internal static void ValidateCitationHolding(string? locator, string? url)
+    {
+        CheckText(locator, TextLimits.Short);
+        CheckText(url, TextLimits.Short);
+    }
+
     private static void ValidateSource(string title, string? notes)
     {
         CheckText(notes, TextLimits.Notes);
         CheckRequiredText(title, TextLimits.Short, "A source needs a title.");
     }
 
-    private static void ValidateCitation(string? book, string? folio, string? folioSide, string? entryNumber, string? film, string? imageNumber, string? url, bool hasExternalId, string? notes)
+    private static void ValidateCitation(string? book, string? folio, string? folioSide, string? entryNumber, string? film, string? imageNumber, string? url, bool hasExternalId, string? notes, string? locator)
     {
         CheckText(notes, TextLimits.Notes);
+        CheckText(locator, TextLimits.Short);
         foreach (string? text in new[] { book, folio, folioSide, entryNumber, film, imageNumber, url })
         {
             CheckText(text, TextLimits.Short);
@@ -270,6 +285,9 @@ public partial class BatchExecutor
     private static object HoldingValues(Holding holding) =>
         new { sourceId = holding.SourceId, repositoryId = holding.RepositoryId, note = holding.Note, url = holding.Url };
 
+    private static object CitationHoldingValues(CitationHolding copy) =>
+        new { citationId = copy.CitationId, holdingId = copy.HoldingId, locator = copy.Locator, url = copy.Url };
+
     private static object CitationValues(Citation citation) =>
         WithDate(
             new()
@@ -284,6 +302,7 @@ public partial class BatchExecutor
                 ["url"] = citation.Url,
                 ["accessDate"] = citation.AccessDate,
                 ["notes"] = citation.Notes,
+                ["locator"] = citation.Locator,
             },
             citation);
 
@@ -370,6 +389,35 @@ public partial class BatchExecutor
                     return Updated(HoldingRecordType, holding, before, HoldingValues(holding));
                 }
 
+            case CreateCitationHoldingOperation create:
+                {
+                    Guid citationId = await ResolveAsync<Citation>(create.Citation, state, ct);
+                    Guid holdingId = await ResolveAsync<Holding>(create.Holding, state, ct);
+                    Guid citationSourceId = await db.Citations.Where(c => c.Id == citationId).Select(c => c.SourceId).SingleAsync(ct);
+                    if (!await db.Holdings.AnyAsync(h => h.Id == holdingId && h.SourceId == citationSourceId, ct))
+                    {
+                        throw new BatchRejectedException("holding_not_of_source", "The repository does not hold the citation's source.");
+                    }
+
+                    if (await db.CitationHoldings.AnyAsync(c => c.CitationId == citationId && c.HoldingId == holdingId, ct))
+                    {
+                        throw CitationHoldingExists();
+                    }
+
+                    CitationHolding copy = new() { CreatedAt = now, CitationId = citationId, HoldingId = holdingId, Locator = create.Locator, Url = create.Url };
+                    db.CitationHoldings.Add(copy);
+                    return Created(CitationHoldingRecordType, copy.Id, CitationHoldingValues(copy));
+                }
+
+            case UpdateCitationHoldingOperation update:
+                {
+                    CitationHolding copy = await LoadAsync<CitationHolding>(update.CitationHolding, state, ct);
+                    object before = CitationHoldingValues(copy);
+                    copy.Locator = update.Locator;
+                    copy.Url = update.Url;
+                    return Updated(CitationHoldingRecordType, copy, before, CitationHoldingValues(copy));
+                }
+
             case CreateSourceOperation create:
                 {
                     Source source = new() { CreatedAt = now, Title = create.Title };
@@ -396,7 +444,7 @@ public partial class BatchExecutor
                     }
 
                     Citation citation = new() { CreatedAt = now, SourceId = sourceId };
-                    SetCitation(citation, create.Book, create.Folio, create.FolioSide, create.EntryNumber, create.Film, create.ImageNumber, create.Url, create.AccessDate, create.Notes, create.DateAsWritten, create.Date);
+                    SetCitation(citation, create.Book, create.Folio, create.FolioSide, create.EntryNumber, create.Film, create.ImageNumber, create.Url, create.AccessDate, create.Notes, create.DateAsWritten, create.Date, create.Locator);
                     db.Citations.Add(citation);
                     return Created(CitationRecordType, citation.Id, CitationValues(citation));
                 }
@@ -411,7 +459,7 @@ public partial class BatchExecutor
                     }
 
                     object before = CitationValues(citation);
-                    SetCitation(citation, update.Book, update.Folio, update.FolioSide, update.EntryNumber, update.Film, update.ImageNumber, update.Url, update.AccessDate, update.Notes, update.DateAsWritten, update.Date);
+                    SetCitation(citation, update.Book, update.Folio, update.FolioSide, update.EntryNumber, update.Film, update.ImageNumber, update.Url, update.AccessDate, update.Notes, update.DateAsWritten, update.Date, update.Locator);
                     return Updated(CitationRecordType, citation, before, CitationValues(citation));
                 }
 
@@ -475,9 +523,10 @@ public partial class BatchExecutor
         source.SearchText = TextNormalizer.Normalize(title);
     }
 
-    private static void SetCitation(Citation citation, string? book, string? folio, string? folioSide, string? entryNumber, string? film, string? imageNumber, string? url, DateOnly? accessDate, string? notes, string? dateAsWritten, string? date)
+    private static void SetCitation(Citation citation, string? book, string? folio, string? folioSide, string? entryNumber, string? film, string? imageNumber, string? url, DateOnly? accessDate, string? notes, string? dateAsWritten, string? date, string? locator)
     {
         citation.Notes = notes;
+        citation.Locator = locator;
         citation.Book = book;
         citation.Folio = folio;
         citation.FolioSide = folioSide;
@@ -514,6 +563,9 @@ public partial class BatchExecutor
 
     private static BatchRejectedException CitationNameAlreadyLinked() =>
         new("already_linked", "The citation name is already linked to a person.");
+
+    private static BatchRejectedException CitationHoldingExists() =>
+        new("citation_holding_exists", "The citation already lists this repository.");
 
     private static BatchRejectedException CitationExists() =>
         new("citation_exists", "The source already has a citation with this film, image number and entry number.");

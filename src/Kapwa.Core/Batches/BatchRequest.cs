@@ -9,6 +9,8 @@ public sealed record BatchRequest(IReadOnlyList<BatchOperation> Operations, stri
 [JsonDerivedType(typeof(UpdateRepositoryOperation), "repository.update")]
 [JsonDerivedType(typeof(CreateHoldingOperation), "holding.create")]
 [JsonDerivedType(typeof(UpdateHoldingOperation), "holding.update")]
+[JsonDerivedType(typeof(CreateCitationHoldingOperation), "citation_holding.create")]
+[JsonDerivedType(typeof(UpdateCitationHoldingOperation), "citation_holding.update")]
 [JsonDerivedType(typeof(CreateSourceOperation), "source.create")]
 [JsonDerivedType(typeof(CreateCitationOperation), "citation.create")]
 [JsonDerivedType(typeof(UpdateSourceOperation), "source.update")]
@@ -57,9 +59,19 @@ public sealed record UpdateHoldingOperation(string? Ref, RecordRef Holding, stri
     internal override IReadOnlyList<RecordRef> References => [Holding];
 }
 
+public sealed record CreateCitationHoldingOperation(string? Ref, RecordRef Citation, RecordRef Holding, string? Locator, string? Url) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [Citation, Holding];
+}
+
+public sealed record UpdateCitationHoldingOperation(string? Ref, RecordRef CitationHolding, string? Locator, string? Url) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [CitationHolding];
+}
+
 public sealed record CreateSourceOperation(string? Ref, string Title, string? Notes = null, string? DateAsWritten = null, string? Date = null) : BatchOperation(Ref);
 
-public sealed record CreateCitationOperation(string? Ref, RecordRef Source, string? Book, string? Folio, string? FolioSide, string? EntryNumber, string? Film, string? ImageNumber, string? Url, DateOnly? AccessDate, bool HasExternalId = false, string? Notes = null, string? DateAsWritten = null, string? Date = null) : BatchOperation(Ref)
+public sealed record CreateCitationOperation(string? Ref, RecordRef Source, string? Book, string? Folio, string? FolioSide, string? EntryNumber, string? Film, string? ImageNumber, string? Url, DateOnly? AccessDate, bool HasExternalId = false, string? Notes = null, string? DateAsWritten = null, string? Date = null, string? Locator = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Source];
 }
@@ -104,7 +116,7 @@ public sealed record UpdateSourceOperation(string? Ref, RecordRef Source, string
     internal override IReadOnlyList<RecordRef> References => [Source];
 }
 
-public sealed record UpdateCitationOperation(string? Ref, RecordRef Citation, string? Book, string? Folio, string? FolioSide, string? EntryNumber, string? Film, string? ImageNumber, string? Url, DateOnly? AccessDate, bool HasExternalId = false, string? Notes = null, string? DateAsWritten = null, string? Date = null) : BatchOperation(Ref)
+public sealed record UpdateCitationOperation(string? Ref, RecordRef Citation, string? Book, string? Folio, string? FolioSide, string? EntryNumber, string? Film, string? ImageNumber, string? Url, DateOnly? AccessDate, bool HasExternalId = false, string? Notes = null, string? DateAsWritten = null, string? Date = null, string? Locator = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Citation];
 }

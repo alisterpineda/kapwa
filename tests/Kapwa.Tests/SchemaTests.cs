@@ -140,6 +140,61 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_citation_lists_a_holding_once_while_live()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        Source source = new() { Title = "Source A", CreatedAt = now };
+        Citation citation = NewCitation(source, "5");
+        Repository archive = new() { Name = "Archive A", CreatedAt = now };
+        Repository parish = new() { Name = "Parish B", CreatedAt = now };
+        Holding archiveHolding = new() { SourceId = source.Id, RepositoryId = archive.Id, CreatedAt = now };
+        Holding parishHolding = new() { SourceId = source.Id, RepositoryId = parish.Id, CreatedAt = now };
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.Sources.Add(source);
+            db.Citations.Add(citation);
+            db.Repositories.AddRange(archive, parish);
+            db.Holdings.AddRange(archiveHolding, parishHolding);
+            await db.SaveChangesAsync(ct);
+        }
+
+        CitationHolding first = new() { CitationId = citation.Id, HoldingId = archiveHolding.Id, Locator = "image 3", CreatedAt = now };
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.CitationHoldings.Add(first);
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.CitationHoldings.Add(new() { CitationId = citation.Id, HoldingId = archiveHolding.Id, CreatedAt = now });
+            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
+        }
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            (await db.CitationHoldings.SingleAsync(h => h.Id == first.Id, ct)).DeletedAt = now;
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.CitationHoldings.Add(new() { CitationId = citation.Id, HoldingId = archiveHolding.Id, CreatedAt = now });
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.CitationHoldings.Add(new() { CitationId = citation.Id, HoldingId = parishHolding.Id, Url = "https://parish.example/5", CreatedAt = now });
+            await db.SaveChangesAsync(ct);
+            Assert.Equal(2, await db.CitationHoldings.CountAsync(ct));
+        }
+    }
+
+    [Fact]
     public async Task Evidence_rows_are_read_only_while_live()
     {
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
@@ -1087,6 +1142,7 @@ public class SchemaTests(PostgresFixture postgres)
                 "AspNetUserLogins",
                 "AspNetUserTokens",
                 "AuditEntries",
+                "CitationHoldings",
                 "CitationLinks",
                 "CitationNames",
                 "Citations",

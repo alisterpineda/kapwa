@@ -4,6 +4,8 @@ public class Citation : TreeRecord, IRecordDated
 {
     public Guid SourceId { get; set; }
 
+    public string? Locator { get; set; }
+
     public string? Book { get; set; }
 
     public string? Folio { get; set; }

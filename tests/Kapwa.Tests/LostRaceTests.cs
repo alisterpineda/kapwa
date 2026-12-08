@@ -89,6 +89,20 @@ public class LostRaceTests(PostgresFixture postgres)
             "Holdings",
             new CreateHoldingOperation(null, Id(sourceId), Id(parish)),
             "holding_exists");
+        BatchResult copyHoldingMade = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                [
+                    new CreateRepositoryOperation("r", "Chancery archive"),
+                    new CreateHoldingOperation("h", Id(sourceId), Ref("r")),
+                ]),
+            ct);
+        Guid chancery = copyHoldingMade.Results[1].RecordId;
+        await LosesAsync(
+            new CitationHolding { CitationId = Made("cit"), HoldingId = chancery },
+            "CitationHoldings",
+            new CreateCitationHoldingOperation(null, Id(Made("cit")), Id(chancery), null, null),
+            "citation_holding_exists");
         await LosesAsync(
             new CitationLink { CitationId = Made("cit"), Position = 0, FactId = Made("fact") },
             "CitationLinks",
@@ -98,11 +112,12 @@ public class LostRaceTests(PostgresFixture postgres)
         await using KapwaDbContext read = database.CreateDbContext();
         Assert.Equal(2, await read.Citations.CountAsync(ct));
         Assert.Equal(1, await read.ExternalIds.CountAsync(ct));
-        Assert.Equal(2, await read.Repositories.CountAsync(ct));
-        Assert.Equal(1, await read.Holdings.CountAsync(ct));
+        Assert.Equal(3, await read.Repositories.CountAsync(ct));
+        Assert.Equal(2, await read.Holdings.CountAsync(ct));
+        Assert.Equal(1, await read.CitationHoldings.CountAsync(ct));
         Assert.Equal(1, await read.CitationLinks.CountAsync(ct));
         // The refused writes left no audit rows: only the setup batches are recorded.
-        Assert.Equal(0, await read.AuditEntries.CountAsync(a => a.BatchId != made.BatchId && a.BatchId != repositoryMade.BatchId, ct));
+        Assert.Equal(0, await read.AuditEntries.CountAsync(a => a.BatchId != made.BatchId && a.BatchId != repositoryMade.BatchId && a.BatchId != copyHoldingMade.BatchId, ct));
     }
 
     [Fact]

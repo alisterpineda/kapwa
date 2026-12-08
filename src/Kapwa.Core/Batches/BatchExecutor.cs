@@ -36,9 +36,9 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
                 await RecordLocks.LockPlaceMovesAsync(db, ct);
             }
 
-            // A holding is written after a check that its pair is free, and a repository is deleted after a check that no holding names it,
-            // so batches that do either run one at a time, and each sees the holdings the one before it left.
-            if (request.Operations.Any(o => o is CreateHoldingOperation or DeleteRecordOperation { RecordType: RepositoryRecordType }))
+            // A holding is written after a check that its pair is free, a copy after a check that its holding is the citation's source's, and a repository
+            // or a holding is deleted after a check that nothing names it, so batches that do any of these run one at a time, and each sees the holdings the one before it left.
+            if (request.Operations.Any(o => o is CreateHoldingOperation or CreateCitationHoldingOperation or DeleteRecordOperation { RecordType: RepositoryRecordType or HoldingRecordType }))
             {
                 await RecordLocks.LockHoldingsAsync(db, ct);
             }
@@ -163,6 +163,7 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
             "IX_Media_CitationId_Sha256" => MediaExists(),
             "IX_Repositories_Name" => RepositoryExists(),
             "IX_Holdings_SourceId_RepositoryId" => HoldingExists(),
+            "IX_CitationHoldings_CitationId_HoldingId" => CitationHoldingExists(),
             "IX_CitationLinks_CitationId_FactId" => FactAlreadyCited(),
             "IX_CitationLinks_CitationId_RelationshipId" => RelationshipAlreadyCited(),
             _ => null,

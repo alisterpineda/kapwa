@@ -4,6 +4,8 @@ public class MediaItem : TreeRecord
 {
     public Guid CitationId { get; set; }
 
+    public Guid? CitationHoldingId { get; set; }
+
     public required string ContentType { get; set; }
 
     public long ByteSize { get; set; }

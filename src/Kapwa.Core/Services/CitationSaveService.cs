@@ -66,12 +66,13 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
             || citation.Url != locators.Url || citation.AccessDate != locators.AccessDate || citation.Notes != locators.Notes
             || citation.DateAsWritten != locators.DateAsWritten || citation.Date != locators.Date)
         {
-            // The record ID is not edited here: the stored row decides whether the citation has one.
+            // The record ID is not edited here: the stored row decides whether the citation has one. Nor is the place in the source,
+            // which this save does not take yet: the stored one is kept.
             bool hasExternalId = await db.ExternalIds.AnyAsync(e => e.RecordType == BatchExecutor.CitationRecordType && e.RecordId == citationId, ct);
             operations.Add(new UpdateCitationOperation(
                 null, citationReference, locators.Book, locators.Folio, locators.FolioSide, locators.EntryNumber,
                 locators.Film, locators.ImageNumber, locators.Url, locators.AccessDate, hasExternalId, locators.Notes,
-                locators.DateAsWritten, locators.Date));
+                locators.DateAsWritten, locators.Date, citation.Locator));
         }
 
         int nextName = await EvidenceService.NextNamePositionAsync(db, citationId, ct);

@@ -298,6 +298,8 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         ["NewCitation.DateAsWritten"] = (b, _) => b["citation"]!["dateAsWritten"] = "quince de Octubre",
         ["NewCitation.Date"] = (b, _) => b["citation"]!["date"] = "1917-10-15",
         ["NewCitation.Notes"] = (b, _) => b["citation"]!["notes"] = "Fee: 2",
+        ["NewCitation.Locator"] = (b, _) => b["citation"]!["locator"] = "f. 2",
+        ["NewCitation.Repositories"] = (b, _) => b["citation"]!["repositories"]![0]!["locator"] = "film 1, image 2",
         ["NewCitationName.NameAsWritten"] = (b, _) => b["names"]![0]!["nameAsWritten"] = "Anna",
         ["NewCitationName.Description"] = (b, _) => b["names"]![0]!["description"] = "otra",
         ["NewCitationName.PersonId"] = (b, existing) => b["names"]![2]!["personId"] = existing.Person.ToString(),
@@ -367,6 +369,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
                 "holdings": [{"repositoryName": "Diocesan archive", "note": "original"}]},
               "citation": {"dateAsWritten": "catorce de Octubre", "date": "1917-10-14", "book": "1", "folio": "1", "folioSide": "recto", "entryNumber": "1", "film": "F", "imageNumber": "1",
                 "url": "https://example.org/1", "accessDate": "2026-12-01",
+                "repositories": [{"repositoryName": "FamilySearch", "locator": "film 1, image 1", "url": "https://example.org/copy/1"}],
                 "externalId": {"system": "familysearch", "value": "1:1:TEST-1"}},
               "names": [
                 {"ref": "a", "nameAsWritten": "Ana", "description": "niña", "person": {"nameAsWritten": "Ana"}},

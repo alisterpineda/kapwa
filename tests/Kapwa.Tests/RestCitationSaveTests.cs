@@ -366,6 +366,35 @@ public class RestCitationSaveTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_save_that_changes_the_citation_keeps_its_place_in_the_source()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        Guid first = await McpTestClient.CreatePersonAsync(client, "Vicente Alagon", ct);
+        Guid second = await McpTestClient.CreatePersonAsync(client, "Josefa Cruz", ct);
+        StoredCitation citation = await PostBaseCitationAsync(web, first, second, "1", ct);
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            await db.Citations.Where(c => c.Id == citation.CitationId).ExecuteUpdateAsync(c => c.SetProperty(x => x.Locator, "f. 84, no. 1"), ct);
+        }
+
+        HttpResponseMessage put = await PutAsync(web, citation.CitationId, new { citation = new { film = "007", imageNumber = "12", entryNumber = "1", notes = "Checked again." } }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
+
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            Citation saved = await scope.ServiceProvider.GetRequiredService<KapwaDbContext>().Citations.SingleAsync(c => c.Id == citation.CitationId, ct);
+            Assert.Equal("Checked again.", saved.Notes);
+            Assert.Equal("f. 84, no. 1", saved.Locator);
+        }
+    }
+
+    [Fact]
     public async Task One_request_edits_adds_and_removes_and_leaves_the_rest()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

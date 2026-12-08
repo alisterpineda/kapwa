@@ -19,6 +19,8 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
     public DbSet<Citation> Citations => Set<Citation>();
 
+    public DbSet<CitationHolding> CitationHoldings => Set<CitationHolding>();
+
     public DbSet<CitationName> CitationNames => Set<CitationName>();
 
     public DbSet<CitationLink> CitationLinks => Set<CitationLink>();
@@ -92,6 +94,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
         ConfigureTreeRecord<Citation>(modelBuilder, citation =>
         {
+            citation.Property(c => c.Locator).HasMaxLength(TextLimits.Short);
             citation.Property(c => c.Book).HasMaxLength(TextLimits.Short);
             citation.Property(c => c.Folio).HasMaxLength(TextLimits.Short);
             citation.Property(c => c.FolioSide).HasMaxLength(TextLimits.Short);
@@ -105,6 +108,18 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
                 .HasIndex(c => new { c.SourceId, c.Film, c.ImageNumber, c.EntryNumber })
                 .IsUnique()
                 .HasFilter("\"DeletedAt\" IS NULL");
+        });
+
+        ConfigureTreeRecord<CitationHolding>(modelBuilder, copy =>
+        {
+            copy.Property(c => c.Locator).HasMaxLength(TextLimits.Short);
+            copy.Property(c => c.Url).HasMaxLength(TextLimits.Short);
+            copy.HasOne<Citation>().WithMany().HasForeignKey(c => c.CitationId).OnDelete(DeleteBehavior.Restrict);
+            copy.HasOne<Holding>().WithMany().HasForeignKey(c => c.HoldingId).OnDelete(DeleteBehavior.Restrict);
+            copy.HasIndex(c => new { c.CitationId, c.HoldingId })
+                .IsUnique()
+                .HasFilter("\"DeletedAt\" IS NULL");
+            copy.HasIndex(c => c.HoldingId);
         });
 
         ConfigureTreeRecord<CitationName>(modelBuilder, citationName =>
@@ -215,6 +230,8 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             media.Property(m => m.Sha256).HasMaxLength(64);
             media.Property(m => m.Caption).HasMaxLength(TextLimits.Long);
             media.HasOne<Citation>().WithMany().HasForeignKey(m => m.CitationId).OnDelete(DeleteBehavior.Restrict);
+            media.HasOne<CitationHolding>().WithMany().HasForeignKey(m => m.CitationHoldingId).OnDelete(DeleteBehavior.Restrict);
+            media.HasIndex(m => m.CitationHoldingId);
             media.HasIndex(m => new { m.CitationId, m.Sha256 })
                 .IsUnique()
                 .HasFilter("\"DeletedAt\" IS NULL");

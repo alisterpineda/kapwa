@@ -47,7 +47,8 @@ public partial class BatchExecutor
         [ExternalIdRecordType] = (e, r, s, ct) => e.DeleteAsync<ExternalId>(r, s, ExternalIdRecordType, ExternalIdValues, null, ct),
         [CitationRecordType] = (e, r, s, ct) => e.DeleteAsync<Citation>(r, s, CitationRecordType, CitationValues, e.CitationInUseAsync, ct),
         [MediaRecordType] = (e, r, s, ct) => e.DeleteAsync<MediaItem>(r, s, MediaRecordType, MediaValues, null, ct),
-        [HoldingRecordType] = (e, r, s, ct) => e.DeleteAsync<Holding>(r, s, HoldingRecordType, HoldingValues, null, ct),
+        [CitationHoldingRecordType] = (e, r, s, ct) => e.DeleteAsync<CitationHolding>(r, s, CitationHoldingRecordType, CitationHoldingValues, null, ct),
+        [HoldingRecordType] = (e, r, s, ct) => e.DeleteAsync<Holding>(r, s, HoldingRecordType, HoldingValues, e.HoldingInUseAsync, ct),
         [RepositoryRecordType] = (e, r, s, ct) => e.DeleteAsync<Repository>(r, s, RepositoryRecordType, RepositoryValues, e.RepositoryInUseAsync, ct),
     };
 
@@ -181,6 +182,7 @@ public partial class BatchExecutor
     [
         (CitationLinkRecordType, (db, citationId) => db.CitationLinks.Where(l => l.CitationId == citationId).Select(l => l.Id)),
         (CitationNameRecordType, (db, citationId) => db.CitationNames.Where(e => e.CitationId == citationId).Select(e => e.Id)),
+        (CitationHoldingRecordType, (db, citationId) => db.CitationHoldings.Where(c => c.CitationId == citationId).Select(c => c.Id)),
         (MediaRecordType, (db, citationId) => db.Media.Where(m => m.CitationId == citationId).Select(m => m.Id)),
         (ExternalIdRecordType, (db, citationId) => db.ExternalIds.Where(e => e.RecordType == CitationRecordType && e.RecordId == citationId).Select(e => e.Id)),
     ];
@@ -197,6 +199,9 @@ public partial class BatchExecutor
 
         return false;
     }
+
+    private Task<bool> HoldingInUseAsync(Holding holding) =>
+        db.CitationHoldings.AnyAsync(c => c.HoldingId == holding.Id);
 
     private Task<bool> RepositoryInUseAsync(Repository repository) =>
         db.Holdings.AnyAsync(h => h.RepositoryId == repository.Id);

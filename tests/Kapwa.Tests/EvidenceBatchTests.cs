@@ -528,6 +528,98 @@ public class EvidenceBatchTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_copy_is_written_on_a_holding_of_its_citation_s_source_and_audited()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
+        CitationSaveService saves = scope.ServiceProvider.GetRequiredService<CitationSaveService>();
+        string id = Guid.NewGuid().ToString("N");
+        Actor actor = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        static RecordRef Id(Guid value) => new(value, null);
+        static RecordRef Ref(string name) => new(null, name);
+
+        BatchResult made = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                [
+                    new CreateSourceOperation("s", $"Register {id}"),
+                    new CreateSourceOperation("other", $"Other register {id}"),
+                    new CreateRepositoryOperation("r", $"Parish archive {id}"),
+                    new CreateRepositoryOperation("r2", $"Diocesan archive {id}"),
+                    new CreateHoldingOperation("h", Ref("s"), Ref("r")),
+                    new CreateHoldingOperation("h2", Ref("s"), Ref("r2")),
+                    new CreateHoldingOperation("foreign", Ref("other"), Ref("r")),
+                    new CreateCitationOperation("c", Ref("s"), null, null, null, "1", "F", "1", null, null),
+                ]),
+            ct);
+        Guid Made(string name) => made.Results.Single(r => r.Ref == name).RecordId;
+        Guid citationId = Made("c");
+        Guid holdingId = Made("h");
+
+        BatchResult created = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest([new CreateCitationHoldingOperation(null, Id(citationId), Id(holdingId), "f. 4v", "https://parish.example/1")]),
+            ct);
+        Guid copyId = Assert.Single(created.Results).RecordId;
+        Assert.Equal("citation_holding", created.Results[0].RecordType);
+        Assert.Equal(1, created.Results[0].Version);
+
+        await BatchAssert.RejectedAsync(executor, actor, [new CreateCitationHoldingOperation(null, Id(citationId), Id(Made("foreign")), null, null)], "holding_not_of_source", ct);
+        await BatchAssert.RejectedAsync(executor, actor, [new CreateCitationHoldingOperation(null, Id(citationId), Id(holdingId), null, null)], "citation_holding_exists", ct);
+        await BatchAssert.RejectedAsync(executor, actor, [new CreateCitationHoldingOperation(null, Id(citationId), Id(Made("h2")), new string('x', 513), null)], "invalid_text", ct);
+        await BatchAssert.RejectedAsync(executor, actor, [new UpdateCitationHoldingOperation(null, Id(copyId), null, new string('x', 513))], "invalid_text", ct);
+
+        BatchResult updated = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest([new UpdateCitationHoldingOperation(null, Id(copyId), "f. 4v", "https://parish.example/2")]),
+            ct);
+        Assert.Equal(2, updated.Results[0].Version);
+
+        await using (KapwaDbContext read = database.CreateDbContext())
+        {
+            CitationHolding copy = await read.CitationHoldings.SingleAsync(c => c.Id == copyId, ct);
+            Assert.Equal(citationId, copy.CitationId);
+            Assert.Equal(holdingId, copy.HoldingId);
+            Assert.Equal("f. 4v", copy.Locator);
+            Assert.Equal("https://parish.example/2", copy.Url);
+
+            AuditEntry create = await read.AuditEntries.SingleAsync(a => a.BatchId == created.BatchId, ct);
+            Assert.Equal(AuditOperationType.Create, create.OperationType);
+            Assert.Equal("citation_holding", create.RecordType);
+            Assert.Equal(1, create.VersionAfter);
+            Assert.Contains("https://parish.example/1", create.After);
+
+            AuditEntry update = await read.AuditEntries.SingleAsync(a => a.BatchId == updated.BatchId, ct);
+            Assert.Equal(AuditOperationType.Update, update.OperationType);
+            Assert.Contains("https://parish.example/1", update.Before);
+            Assert.Contains("https://parish.example/2", update.After);
+            Assert.Contains("f. 4v", update.Before);
+            Assert.Contains("f. 4v", update.After);
+        }
+
+        await BatchAssert.RejectedAsync(executor, actor, [new DeleteRecordOperation(null, "citation", Id(citationId))], "record_in_use", ct);
+        await BatchAssert.RejectedAsync(executor, actor, [new DeleteRecordOperation(null, "holding", Id(holdingId))], "record_in_use", ct);
+
+        await saves.DeleteAsync(actor, citationId, false, ct);
+
+        await using (KapwaDbContext read = database.CreateDbContext())
+        {
+            Assert.False(await read.CitationHoldings.AnyAsync(c => c.Id == copyId, ct));
+            Assert.NotNull((await read.CitationHoldings.IgnoreQueryFilters().SingleAsync(c => c.Id == copyId, ct)).DeletedAt);
+            Assert.Equal(AuditOperationType.Delete, (await read.AuditEntries.SingleAsync(a => a.RecordType == "citation_holding" && a.RecordId == copyId && a.OperationType == AuditOperationType.Delete, ct)).OperationType);
+        }
+
+        BatchResult removed = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest([new DeleteRecordOperation(null, "holding", Id(holdingId))]),
+            ct);
+        Assert.Equal("holding", Assert.Single(removed.Results).RecordType);
+    }
+
+    [Fact]
     public async Task A_repository_is_deleted_only_once_no_source_lists_it()
     {
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();

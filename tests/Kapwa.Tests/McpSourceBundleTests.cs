@@ -1,7 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+using Kapwa.Api.Auth;
 using Kapwa.Core;
+using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
 
 using Microsoft.EntityFrameworkCore;
@@ -200,6 +202,123 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Assert.NotEqual(true, (await LoadAsync("""[{"repositoryName": "A", "note": "original", "url": "https://example.org/a2"}]""")).IsError);
         Assert.Equal([("A", "original", "https://example.org/a2"), ("B", null, null)], await HoldingsAsync());
         Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "Holdings" """, ct));
+    }
+
+    [Fact]
+    public async Task A_bundle_gives_its_citation_a_copy_at_each_repository_and_a_reload_adds_and_updates_but_never_removes()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        McpClientTool tool = Assert.Single(await client.ListToolsAsync(cancellationToken: ct), t => t.Name == "add_source_bundle");
+        Assert.Contains("repositories", tool.ProtocolTool.InputSchema.GetProperty("properties").GetProperty("citation").GetRawText(), StringComparison.Ordinal);
+
+        Guid parishId;
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            Repository parish = new() { Name = "Parish of Maribojoc", CreatedAt = DateTimeOffset.UtcNow };
+            db.Repositories.Add(parish);
+            await db.SaveChangesAsync(ct);
+            parishId = parish.Id;
+        }
+
+        Task<JsonElement> LoadAsync(string copies, string? citationLocator = "f. 3, no. 85") =>
+            McpTestClient.CallOkAsync(
+                client,
+                "add_source_bundle",
+                $$$"""
+                {
+                  "source": {"title": "Register Copies"},
+                  "citation": {"locator": {{{JsonSerializer.Serialize(citationLocator)}}}, "externalId": {"system": "familysearch", "value": "1:1:COPY-1"}, "repositories": {{{copies}}}},
+                  "names": [{"ref": "a", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}]
+                }
+                """,
+                ct);
+
+        const string familySearch = """{"repositoryName": "FamilySearch", "url": "https://fs.example/a"}""";
+        const string parishCopy = """{"repositoryName": "Parish of Maribojoc", "locator": "p. 12", "url": "https://parish.example/85"}""";
+
+        async Task<(string Repository, string? Locator, string? Url)[]> CopiesAsync()
+        {
+            using IServiceScope scope = factory.Services.CreateScope();
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            return (await db.CitationHoldings.AsNoTracking()
+                    .Join(db.Holdings, c => c.HoldingId, h => h.Id, (c, h) => new { c, h.RepositoryId })
+                    .Join(db.Repositories, x => x.RepositoryId, r => r.Id, (x, r) => new { r.Name, x.c.Locator, x.c.Url })
+                    .OrderBy(x => x.Name).ToListAsync(ct))
+                .Select(x => (x.Name, x.Locator, x.Url)).ToArray();
+        }
+
+        async Task<(string Repository, string? Note, string? Url)[]> HoldingsAsync()
+        {
+            using IServiceScope scope = factory.Services.CreateScope();
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            return (await db.Holdings.AsNoTracking()
+                    .Join(db.Repositories, h => h.RepositoryId, r => r.Id, (h, r) => new { r.Name, h.Note, h.Url }).OrderBy(x => x.Name).ToListAsync(ct))
+                .Select(h => (h.Name, h.Note, h.Url)).ToArray();
+        }
+
+        // The first load makes the missing repository, both holdings and both copies.
+        JsonElement first = await LoadAsync($"[{familySearch}, {parishCopy}]");
+        Assert.True(first.GetProperty("created").GetBoolean());
+        Assert.Equal([("FamilySearch", null, "https://fs.example/a"), ("Parish of Maribojoc", "p. 12", "https://parish.example/85")], await CopiesAsync());
+        Assert.Equal([("FamilySearch", null, null), ("Parish of Maribojoc", null, null)], await HoldingsAsync());
+        Assert.Equal(2, await new TestDb(connectionString).CountAsync("""SELECT count(*) FROM "Repositories" """, ct));
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            Assert.True(await db.Holdings.AnyAsync(h => h.RepositoryId == parishId, ct));
+        }
+
+        // A reload that leaves out FamilySearch, changes the parish text and adds the diocese updates one, keeps one and adds one.
+        const string parishChanged = """{"repositoryName": "Parish of Maribojoc", "locator": "p. 13", "url": "https://parish.example/85"}""";
+        const string diocese = """{"repositoryName": "Diocese of Tagbilaran", "locator": "reg. 4"}""";
+        JsonElement second = await LoadAsync($"[{parishChanged}, {diocese}]");
+        Assert.False(second.GetProperty("created").GetBoolean());
+        Assert.Equal(
+            [("Diocese of Tagbilaran", "reg. 4", null), ("FamilySearch", null, "https://fs.example/a"), ("Parish of Maribojoc", "p. 13", "https://parish.example/85")],
+            await CopiesAsync());
+        Assert.Equal(3, (await HoldingsAsync()).Length);
+
+        // The parish copy as it is and the diocese copy with a new link: one update.
+        const string dioceseLinked = """{"repositoryName": "Diocese of Tagbilaran", "locator": "reg. 4", "url": "https://diocese.example/2"}""";
+        JsonElement third = await LoadAsync($"[{parishChanged}, {dioceseLinked}]");
+        Assert.True(third.TryGetProperty("batchId", out JsonElement thirdBatch) && thirdBatch.ValueKind != JsonValueKind.Null);
+        Assert.Equal("https://diocese.example/2", (await CopiesAsync()).Single(c => c.Repository == "Diocese of Tagbilaran").Url);
+
+        // The same load again writes nothing.
+        JsonElement unchanged = await LoadAsync($"[{parishChanged}, {dioceseLinked}]");
+        Assert.True(!unchanged.TryGetProperty("batchId", out JsonElement unchangedBatch) || unchangedBatch.ValueKind == JsonValueKind.Null);
+
+        // The FamilySearch copy edited in the browser is left alone and listed under skipped.
+        Guid familySearchCopy;
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            familySearchCopy = await db.CitationHoldings.AsNoTracking()
+                .Join(db.Holdings, c => c.HoldingId, h => h.Id, (c, h) => new { c.Id, h.RepositoryId })
+                .Join(db.Repositories, x => x.RepositoryId, r => r.Id, (x, r) => new { x.Id, r.Name })
+                .Where(x => x.Name == "FamilySearch").Select(x => x.Id).SingleAsync(ct);
+            Actor owner = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
+            Actor web = ActorClaims.ToWebActor(ActorClaims.ToPrincipal(owner, "test"));
+            await scope.ServiceProvider.GetRequiredService<BatchExecutor>().ExecuteAsync(
+                web,
+                new BatchRequest([new UpdateCitationHoldingOperation(null, new RecordRef(familySearchCopy, null), null, "https://fs.example/edited")]),
+                ct);
+        }
+
+        const string familySearchB = """{"repositoryName": "FamilySearch", "url": "https://fs.example/b"}""";
+        JsonElement fourth = await LoadAsync($"[{parishChanged}, {dioceseLinked}, {familySearchB}]");
+        JsonElement skipped = Assert.Single(fourth.GetProperty("skipped").EnumerateArray());
+        Assert.Equal("citation_holding", skipped.GetProperty("recordType").GetString());
+        Assert.Equal(familySearchCopy, skipped.GetProperty("id").GetGuid());
+        Assert.Equal("edited_by_hand", skipped.GetProperty("reason").GetString());
+        Assert.Equal("https://fs.example/edited", (await CopiesAsync()).Single(c => c.Repository == "FamilySearch").Url);
+        Assert.Equal(3, (await CopiesAsync()).Length);
     }
 
     [Fact]

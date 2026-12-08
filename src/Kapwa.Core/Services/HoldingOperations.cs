@@ -5,6 +5,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
+// A repository as a copy or a holding names it: by its stored ID, or by the name of one that does not exist yet.
+internal readonly record struct RepositoryKey(Guid? Id, string? Name);
+
 // The operations that give a source its holdings, each given by the name of its repository.
 internal static class HoldingOperations
 {
@@ -32,9 +35,11 @@ internal static class HoldingOperations
         }
     }
 
-    // Adds the operations that give the source these holdings, and says whether it added any.
+    // Adds the operations that give the source these holdings, and says whether it added any. When a map is given, it gets each
+    // holding's stored ID or ref under its repository's ID, or under its name when the repository is made in the batch.
     internal static async Task<bool> AddAsync(
-        KapwaDbContext db, RecordRef source, IReadOnlyList<NewHolding>? holdings, bool removeMissing, List<BatchOperation> operations, CancellationToken ct)
+        KapwaDbContext db, RecordRef source, IReadOnlyList<NewHolding>? holdings, bool removeMissing, List<BatchOperation> operations, CancellationToken ct,
+        Dictionary<RepositoryKey, RecordRef>? holdingsByRepository = null)
     {
         Check(holdings);
         if (holdings is null)
@@ -52,9 +57,11 @@ internal static class HoldingOperations
         {
             NewHolding holding = holdings[index];
             RecordRef repository;
+            RepositoryKey key;
             if (await EvidenceService.FindRepositoryIdAsync(db, holding.RepositoryName, ct) is { } existingId)
             {
                 repository = new RecordRef(existingId, null);
+                key = new RepositoryKey(existingId, null);
                 named.Add(existingId);
             }
             else
@@ -62,16 +69,30 @@ internal static class HoldingOperations
                 string repositoryRef = $"repository{index}";
                 operations.Add(new CreateRepositoryOperation(repositoryRef, holding.RepositoryName));
                 repository = new RecordRef(null, repositoryRef);
+                key = new RepositoryKey(null, holding.RepositoryName);
             }
 
             var current = repository.Id is { } repositoryId ? stored.FirstOrDefault(h => h.RepositoryId == repositoryId) : null;
             if (current is null)
             {
-                operations.Add(new CreateHoldingOperation(null, source, repository, holding.Note, holding.Url));
+                string holdingRef = $"holding{index}";
+                operations.Add(new CreateHoldingOperation(holdingRef, source, repository, holding.Note, holding.Url));
+                if (holdingsByRepository is not null)
+                {
+                    holdingsByRepository[key] = new RecordRef(null, holdingRef);
+                }
             }
-            else if (current.Note != holding.Note || current.Url != holding.Url)
+            else
             {
-                operations.Add(new UpdateHoldingOperation(null, new RecordRef(current.Id, null), holding.Note, holding.Url));
+                if (holdingsByRepository is not null)
+                {
+                    holdingsByRepository[key] = new RecordRef(current.Id, null);
+                }
+
+                if (current.Note != holding.Note || current.Url != holding.Url)
+                {
+                    operations.Add(new UpdateHoldingOperation(null, new RecordRef(current.Id, null), holding.Note, holding.Url));
+                }
             }
         }
 

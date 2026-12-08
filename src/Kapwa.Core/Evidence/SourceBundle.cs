@@ -18,7 +18,10 @@ public sealed record NewSource(string Title, string? Notes = null, IReadOnlyList
 // A repository that holds a source, given by name, with a note on what it holds there.
 public sealed record NewHolding(string RepositoryName, string? Note = null, string? Url = null);
 
-public sealed record NewCitation(string? Book = null, string? Folio = null, string? FolioSide = null, string? EntryNumber = null, string? Film = null, string? ImageNumber = null, string? Url = null, DateOnly? AccessDate = null, NewExternalId? ExternalId = null, string? Notes = null, string? DateAsWritten = null, string? Date = null);
+public sealed record NewCitation(string? Book = null, string? Folio = null, string? FolioSide = null, string? EntryNumber = null, string? Film = null, string? ImageNumber = null, string? Url = null, DateOnly? AccessDate = null, NewExternalId? ExternalId = null, string? Notes = null, string? DateAsWritten = null, string? Date = null, string? Locator = null, IReadOnlyList<NewCitationRepository>? Repositories = null);
+
+// A copy of a citation's source at one repository, given by the repository's name or ID. Id names a stored copy and is only for the browser's save.
+public sealed record NewCitationRepository(string? RepositoryName = null, Guid? RepositoryId = null, string? Locator = null, string? Url = null, Guid? Id = null);
 
 public sealed record NewCitationName(string Ref, string? NameAsWritten = null, string? Description = null, Guid? PersonId = null, NewCitationPerson? Person = null);
 

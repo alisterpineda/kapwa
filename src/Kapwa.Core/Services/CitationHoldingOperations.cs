@@ -1,0 +1,153 @@
+using Kapwa.Core.Batches;
+using Kapwa.Core.Evidence;
+using Kapwa.Core.Reads;
+
+using Microsoft.EntityFrameworkCore;
+
+namespace Kapwa.Core.Services;
+
+// The operations that give a citation its copies, each given by the repository it was read at.
+internal static class CitationHoldingOperations
+{
+    // Checks the shape of the copies a citation is given: a repository by name or by ID, once, and texts within their limits.
+    internal static void Check(IReadOnlyList<NewCitationRepository>? copies, bool allowId)
+    {
+        if (copies is null)
+        {
+            return;
+        }
+
+        foreach (NewCitationRepository? copy in copies)
+        {
+            if (copy is null)
+            {
+                throw new BatchRejectedException("invalid_value", "A repository of a citation must not be null.");
+            }
+
+            if ((copy.RepositoryName is null) == (copy.RepositoryId is null))
+            {
+                throw new BatchRejectedException("invalid_value", "A repository of a citation gives exactly one of repositoryName and repositoryId.");
+            }
+
+            if (copy.RepositoryName is not null)
+            {
+                BatchExecutor.CheckRequiredText(copy.RepositoryName, TextLimits.Short, "A repository of a citation needs a name.");
+            }
+
+            if (copy.Id is not null && !allowId)
+            {
+                throw new BatchRejectedException("invalid_value", "A repository of a citation in a bundle takes no id.");
+            }
+
+            BatchExecutor.ValidateCitationHolding(copy.Locator, copy.Url);
+        }
+    }
+
+    // Adds the operations that give the citation these copies: one made for a repository the citation lacks, and an update for one
+    // whose text or link differs. None is removed. A repository the source does not hold gets a holding with no note and no link, and
+    // a repository that does not exist is made. holdingsByRepository holds the holdings the batch already makes or updates for the source;
+    // the source's stored holdings are read here.
+    // A bundle load passes its edits: a copy edited in the browser is left alone and listed, and when the source was edited in the
+    // browser no holding is added, so the copy that needs one is left out and the source is listed. A browser save passes none.
+    internal static async Task AddAsync(
+        KapwaDbContext db,
+        RecordRef source,
+        RecordRef citation,
+        Guid? storedCitationId,
+        IReadOnlyList<NewCitationRepository>? copies,
+        IReadOnlyDictionary<RepositoryKey, RecordRef> holdingsByRepository,
+        HandEdits? bundleEdits,
+        List<BatchOperation> operations,
+        CancellationToken ct)
+    {
+        Check(copies, allowId: bundleEdits is null);
+        if (copies is null || copies.Count == 0)
+        {
+            return;
+        }
+
+        Dictionary<RepositoryKey, RecordRef> holdings = [];
+        if (source.Id is { } sourceId)
+        {
+            foreach (var stored in await db.Holdings.AsNoTracking().Where(h => h.SourceId == sourceId).Select(h => new { h.Id, h.RepositoryId }).ToListAsync(ct))
+            {
+                holdings[new RepositoryKey(stored.RepositoryId, null)] = new RecordRef(stored.Id, null);
+            }
+        }
+
+        foreach ((RepositoryKey key, RecordRef given) in holdingsByRepository)
+        {
+            holdings[key] = given;
+        }
+
+        Dictionary<Guid, Model.CitationHolding> storedCopies = storedCitationId is { } citationId
+            ? await db.CitationHoldings.AsNoTracking().Where(c => c.CitationId == citationId).ToDictionaryAsync(c => c.HoldingId, ct)
+            : [];
+
+        HashSet<RepositoryKey> seen = [];
+        for (int index = 0; index < copies.Count; index++)
+        {
+            NewCitationRepository copy = copies[index];
+            Guid? repositoryId = copy.RepositoryId ?? await EvidenceService.FindRepositoryIdAsync(db, copy.RepositoryName!, ct);
+            RepositoryKey key = repositoryId is { } id ? new RepositoryKey(id, null) : new RepositoryKey(null, copy.RepositoryName);
+            if (!seen.Add(key))
+            {
+                throw new BatchRejectedException("invalid_value", "A citation lists a repository once.");
+            }
+
+            if (!holdings.TryGetValue(key, out RecordRef holding))
+            {
+                if (bundleEdits is not null && source.Id is { } heldSource)
+                {
+                    await bundleEdits.LoadAsync(BatchExecutor.SourceRecordType, [heldSource], ct);
+                    if (bundleEdits.Edited(BatchExecutor.SourceRecordType, heldSource))
+                    {
+                        bundleEdits.Skip(new SkippedRow(BatchExecutor.SourceRecordType, heldSource, HandEdits.EditedByHand));
+                        continue;
+                    }
+                }
+
+                RecordRef repository;
+                if (repositoryId is { } existingId)
+                {
+                    repository = new RecordRef(existingId, null);
+                }
+                else
+                {
+                    string repositoryRef = $"copyRepository{index}";
+                    operations.Add(new CreateRepositoryOperation(repositoryRef, copy.RepositoryName!));
+                    repository = new RecordRef(null, repositoryRef);
+                }
+
+                string holdingRef = $"copyHolding{index}";
+                operations.Add(new CreateHoldingOperation(holdingRef, source, repository));
+                holding = new RecordRef(null, holdingRef);
+                holdings[key] = holding;
+            }
+
+            if (holding.Id is { } holdingId && storedCopies.TryGetValue(holdingId, out Model.CitationHolding? storedCopy))
+            {
+                if (storedCopy.Locator == copy.Locator && storedCopy.Url == copy.Url)
+                {
+                    continue;
+                }
+
+                if (bundleEdits is not null)
+                {
+                    await bundleEdits.LoadAsync(BatchExecutor.CitationHoldingRecordType, [storedCopy.Id], ct);
+                    if (bundleEdits.Edited(BatchExecutor.CitationHoldingRecordType, storedCopy.Id))
+                    {
+                        bundleEdits.Skip(new SkippedRow(BatchExecutor.CitationHoldingRecordType, storedCopy.Id, HandEdits.EditedByHand));
+                        continue;
+                    }
+                }
+
+                operations.Add(new UpdateCitationHoldingOperation(null, new RecordRef(storedCopy.Id, null), copy.Locator, copy.Url));
+            }
+            else
+            {
+                operations.Add(new CreateCitationHoldingOperation(null, citation, holding, copy.Locator, copy.Url));
+            }
+        }
+    }
+}

@@ -51,6 +51,8 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             HoldingOperations.Check(newSource.Holdings);
         }
 
+        CitationHoldingOperations.Check(citation.Repositories, allowId: false);
+
         string fingerprint = JsonSerializer.Serialize(new { bundle });
         BatchResult? stored = await executor.FindReplayAsync(actor, idempotencyKey, fingerprint, ct);
 
@@ -273,13 +275,13 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     private async Task<List<BatchOperation>> NewBundleOperationsAsync(SourceBundle bundle, Source? existingSource, HandEdits edits, CancellationToken ct)
     {
         List<BatchOperation> operations = [];
-        RecordRef sourceReference = await AddSourceOperationsAsync(bundle, existingSource, operations, edits, ct);
+        (RecordRef sourceReference, Dictionary<RepositoryKey, RecordRef> sourceHoldings) = await AddSourceOperationsAsync(bundle, existingSource, operations, edits, ct);
 
         NewCitation citation = bundle.Citation;
         operations.Add(new CreateCitationOperation(
             CitationRef, sourceReference, citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber,
             citation.Film, citation.ImageNumber, citation.Url, citation.AccessDate,
-            citation.ExternalId is not null, citation.Notes, citation.DateAsWritten, citation.Date));
+            citation.ExternalId is not null, citation.Notes, citation.DateAsWritten, citation.Date, citation.Locator));
 
         RecordRef citationReference = new(null, CitationRef);
         if (citation.ExternalId is { } externalId)
@@ -287,6 +289,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             operations.Add(new CreateExternalIdOperation(null, BatchExecutor.CitationRecordType, citationReference, externalId.System, externalId.Value));
         }
 
+        await CitationHoldingOperations.AddAsync(db, sourceReference, citationReference, null, citation.Repositories, sourceHoldings, edits, operations, ct);
         Dictionary<string, RecordRef?> people = await AddNameOperationsAsync(bundle.Names, citationReference, operations, new Dictionary<int, CitationName>(), edits, ct);
         await AddFactAndRelationshipOperationsAsync(bundle, citationReference, people, operations, new Dictionary<int, CitationLink>(), new Dictionary<int, CitationLink>(), edits, ct);
         return operations;
@@ -297,7 +300,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     private async Task<List<BatchOperation>> ReloadOperationsAsync(SourceBundle bundle, Citation found, Source? existingSource, HandEdits edits, CancellationToken ct)
     {
         List<BatchOperation> operations = [];
-        await AddSourceOperationsAsync(bundle, existingSource, operations, edits, ct);
+        (RecordRef sourceReference, Dictionary<RepositoryKey, RecordRef> sourceHoldings) = await AddSourceOperationsAsync(bundle, existingSource, operations, edits, ct);
 
         NewCitation citation = bundle.Citation;
         List<ExternalId> externalIds = await db.ExternalIds.AsNoTracking()
@@ -314,7 +317,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         bool citationDiffers = found.Book != citation.Book || found.Folio != citation.Folio || found.FolioSide != citation.FolioSide
             || found.EntryNumber != citation.EntryNumber || found.Film != citation.Film || found.ImageNumber != citation.ImageNumber
             || found.Url != citation.Url || found.AccessDate != citation.AccessDate || found.Notes != citation.Notes
-            || found.DateAsWritten != citation.DateAsWritten || found.Date != citation.Date;
+            || found.DateAsWritten != citation.DateAsWritten || found.Date != citation.Date || found.Locator != citation.Locator;
         await edits.LoadAsync(BatchExecutor.CitationRecordType, [found.Id], ct);
         if (citationDiffers && edits.Edited(BatchExecutor.CitationRecordType, found.Id))
         {
@@ -326,13 +329,15 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
                 null, citationReference, citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber,
                 citation.Film, citation.ImageNumber, citation.Url, citation.AccessDate,
                 hasExternalId || citation.ExternalId is not null, citation.Notes,
-                citation.DateAsWritten, citation.Date));
+                citation.DateAsWritten, citation.Date, citation.Locator));
         }
 
         if (citation.ExternalId is { } externalId && !hasExternalId)
         {
             operations.Add(new CreateExternalIdOperation(null, BatchExecutor.CitationRecordType, citationReference, externalId.System, externalId.Value));
         }
+
+        await CitationHoldingOperations.AddAsync(db, sourceReference, citationReference, found.Id, citation.Repositories, sourceHoldings, edits, operations, ct);
 
         (Dictionary<int, CitationName> nameRows, Dictionary<int, CitationLink> factLinks, Dictionary<int, CitationLink> relationshipLinks) = await StoredCitationRowsAsync(found.Id, withDeleted: true, ct);
         await LoadCitationEditsAsync(edits, nameRows, factLinks, relationshipLinks, ct);
@@ -351,25 +356,28 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 
     // The source of a bundle: a new one is created with its holdings, and a live one with the title the bundle gives is updated when its
     // notes or dates differ and given the holdings it lacks, or has a note changed. No holding is removed. A source edited in the browser is left
-    // as it is with its holdings, and no repository is made for it. Returns the reference the citation uses.
-    private async Task<RecordRef> AddSourceOperationsAsync(SourceBundle bundle, Source? existingSource, List<BatchOperation> operations, HandEdits edits, CancellationToken ct)
+    // as it is with its holdings, and no repository is made for it. Returns the reference the citation uses, and the holdings the
+    // batch makes or updates for the source, by repository.
+    private async Task<(RecordRef Source, Dictionary<RepositoryKey, RecordRef> Holdings)> AddSourceOperationsAsync(
+        SourceBundle bundle, Source? existingSource, List<BatchOperation> operations, HandEdits edits, CancellationToken ct)
     {
+        Dictionary<RepositoryKey, RecordRef> holdingsByRepository = [];
         if (bundle.Source is not { } source)
         {
-            return new RecordRef(bundle.SourceId, null);
+            return (new RecordRef(bundle.SourceId, null), holdingsByRepository);
         }
 
         if (existingSource is null)
         {
             operations.Add(new CreateSourceOperation(SourceRef, source.Title, source.Notes, source.DateAsWritten, source.Date));
             RecordRef created = new(null, SourceRef);
-            await HoldingOperations.AddAsync(db, created, source.Holdings, removeMissing: false, operations, ct);
-            return created;
+            await HoldingOperations.AddAsync(db, created, source.Holdings, removeMissing: false, operations, ct, holdingsByRepository);
+            return (created, holdingsByRepository);
         }
 
         RecordRef existing = new(existingSource.Id, null);
         List<BatchOperation> holdingOperations = [];
-        await HoldingOperations.AddAsync(db, existing, source.Holdings, removeMissing: false, holdingOperations, ct);
+        await HoldingOperations.AddAsync(db, existing, source.Holdings, removeMissing: false, holdingOperations, ct, holdingsByRepository);
         bool sourceDiffers = existingSource.Notes != source.Notes || existingSource.DateAsWritten != source.DateAsWritten || existingSource.Date != source.Date;
         if (sourceDiffers || holdingOperations.Count > 0)
         {
@@ -377,7 +385,8 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             if (edits.Edited(BatchExecutor.SourceRecordType, existingSource.Id))
             {
                 edits.Skip(new SkippedRow(BatchExecutor.SourceRecordType, existingSource.Id, HandEdits.EditedByHand));
-                return existing;
+                holdingsByRepository.Clear();
+                return (existing, holdingsByRepository);
             }
 
             if (sourceDiffers)
@@ -388,7 +397,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             operations.AddRange(holdingOperations);
         }
 
-        return existing;
+        return (existing, holdingsByRepository);
     }
 
     // One citation name per item, at its position. A name's person is the one its personId gives, else the one that already

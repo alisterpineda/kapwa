@@ -173,6 +173,10 @@ namespace Kapwa.Core.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
+                    b.Property<string>("Locator")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
                     b.Property<string>("Notes")
                         .HasColumnType("text");
 
@@ -202,6 +206,48 @@ namespace Kapwa.Core.Migrations
                         .HasFilter("\"DeletedAt\" IS NULL");
 
                     b.ToTable("Citations");
+                });
+
+            modelBuilder.Entity("Kapwa.Core.Model.CitationHolding", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CitationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("HoldingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Locator")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<string>("Url")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HoldingId");
+
+                    b.HasIndex("CitationId", "HoldingId")
+                        .IsUnique()
+                        .HasFilter("\"DeletedAt\" IS NULL");
+
+                    b.ToTable("CitationHoldings");
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.CitationLink", b =>
@@ -541,6 +587,9 @@ namespace Kapwa.Core.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
+                    b.Property<Guid?>("CitationHoldingId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("CitationId")
                         .HasColumnType("uuid");
 
@@ -567,6 +616,8 @@ namespace Kapwa.Core.Migrations
                         .HasDefaultValue(1);
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CitationHoldingId");
 
                     b.HasIndex("CitationId", "Sha256")
                         .IsUnique()
@@ -1045,6 +1096,21 @@ namespace Kapwa.Core.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Kapwa.Core.Model.CitationHolding", b =>
+                {
+                    b.HasOne("Kapwa.Core.Model.Citation", null)
+                        .WithMany()
+                        .HasForeignKey("CitationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Kapwa.Core.Model.Holding", null)
+                        .WithMany()
+                        .HasForeignKey("HoldingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Kapwa.Core.Model.CitationLink", b =>
                 {
                     b.HasOne("Kapwa.Core.Model.Citation", null)
@@ -1118,6 +1184,11 @@ namespace Kapwa.Core.Migrations
 
             modelBuilder.Entity("Kapwa.Core.Model.MediaItem", b =>
                 {
+                    b.HasOne("Kapwa.Core.Model.CitationHolding", null)
+                        .WithMany()
+                        .HasForeignKey("CitationHoldingId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Kapwa.Core.Model.Citation", null)
                         .WithMany()
                         .HasForeignKey("CitationId")

@@ -17,15 +17,15 @@ class Host {
   readonly inset = signal(0);
 }
 
-/** Gives an element the scroll state and size jsdom has no layout for. */
+/** Gives an element the scroll state and size jsdom has no layout for, rounding the scroll position as browsers do. */
 function giveLayout(el: HTMLElement): void {
   let left = 0;
   let top = 0;
   Object.defineProperties(el, {
     clientWidth: { value: 800, configurable: true },
     clientHeight: { value: 400, configurable: true },
-    scrollLeft: { get: () => left, set: (v: number) => (left = Math.max(0, v)), configurable: true },
-    scrollTop: { get: () => top, set: (v: number) => (top = Math.max(0, v)), configurable: true },
+    scrollLeft: { get: () => left, set: (v: number) => (left = Math.max(0, Math.round(v))), configurable: true },
+    scrollTop: { get: () => top, set: (v: number) => (top = Math.max(0, Math.round(v))), configurable: true },
   });
 }
 
@@ -42,8 +42,9 @@ describe('PanZoom', () => {
     const el = fixture.nativeElement as HTMLElement;
     const viewport = el.querySelector<HTMLElement>('.viewport')!;
     const content = el.querySelector<HTMLElement>('.content')!;
+    const spacer = content.parentElement!;
     giveLayout(viewport);
-    return { fixture, viewport, content, panZoom: fixture.componentInstance.panZoom() };
+    return { fixture, viewport, spacer, content, panZoom: fixture.componentInstance.panZoom() };
   }
 
   it('sizes the content and zooms it in steps, within the bounds', () => {
@@ -69,34 +70,56 @@ describe('PanZoom', () => {
 
   it('keeps the point under the anchor in place, fits the content, and centres on a point', () => {
     const { viewport, panZoom } = create();
-    viewport.scrollLeft = 100;
+    // The 600 of padding, three quarters of 800, puts the content 200 past the centre.
+    panZoom.centreOn(300, 0);
+    expect(viewport.scrollLeft).toBe(500);
     panZoom.zoomTo(1.5, { x: 200, y: 0 });
-    // The content point under x = 200 was 300; at 1.5 it is at 450, so the view scrolls to 250.
-    expect(viewport.scrollLeft).toBe(250);
+    // The content point under x = 200 was 100; at 1.5 it is at 150, so the view scrolls to 150 - 200 + 600.
+    expect(viewport.scrollLeft).toBe(550);
 
     panZoom.fit();
     expect(panZoom.zoom()).toBeCloseTo(0.38);
     panZoom.zoomTo(1);
     panZoom.centreOn(1000, 500);
-    expect(viewport.scrollLeft).toBe(600);
-    expect(viewport.scrollTop).toBe(300);
+    expect(viewport.scrollLeft).toBe(1200);
+    expect(viewport.scrollTop).toBe(600);
   });
 
-  it('leaves room for what covers its top, and centres in the part below it', () => {
-    const { fixture, viewport, panZoom } = create();
-    viewport.scrollTop = 200;
+  it('pads the content by three quarters of the uncovered part on every side, below what covers its top, and keeps the view when that changes', () => {
+    const { fixture, viewport, spacer, content, panZoom } = create();
+    panZoom.centreOn(1000, 500);
+    // Scrolled to the start, the content's left edge is at 600: a quarter of the way in from the right.
+    expect(spacer.parentElement).toBe(viewport);
+    expect(spacer.style.padding).toBe('300px 600px');
+    // The spacer isn't zoomed, so zooming leaves its padding as it is.
+    panZoom.zoomTo(1.5);
+    expect(spacer.style.padding).toBe('300px 600px');
+    expect(content.style.zoom).toBe('1.5');
+    panZoom.zoomTo(1);
+
     fixture.componentInstance.inset.set(100);
     fixture.detectChanges();
-    expect(viewport.style.paddingTop).toBe('100px');
-    // The centre of the uncovered part moves down by 50 and the content by 100, so the view follows by 50.
-    expect(viewport.scrollTop).toBe(250);
+    // 400 high less the 100 covered leaves 300: 225 of padding below, and the inset and 225 above.
+    expect(spacer.style.padding).toBe('325px 600px 225px');
+    // The centre is now at 250 and the content starts at 325, so the view scrolls to 500 + 75 to keep y = 500 there.
+    expect(viewport.scrollTop).toBe(575);
 
-    // 400 high less the 100 covered leaves 300, so the centre is 150 below the inset.
-    panZoom.centreOn(1000, 500);
-    expect(viewport.scrollTop).toBe(350);
-    // Zooming without a pointer keeps that centre: content y 500 lands at 100 + 750, scrolled up by 600 to 250.
+    // Zooming without a pointer keeps that centre.
     panZoom.zoomTo(1.5);
+    expect(viewport.scrollTop).toBe(825);
+  });
+
+  it('adds up moves of a fraction of a pixel rather than rounding each away', () => {
+    const { fixture, viewport, panZoom } = create();
+    panZoom.centreOn(1000, 500);
+    // 500 past the start, which is 100 further from the top than the centre: a quarter of the 400 high.
     expect(viewport.scrollTop).toBe(600);
+    // Each pixel of inset takes a quarter of a pixel off that, which the browser would round away on its own.
+    for (let inset = 1; inset <= 8; inset++) {
+      fixture.componentInstance.inset.set(inset);
+      fixture.detectChanges();
+    }
+    expect(viewport.scrollTop).toBe(598);
   });
 
   it('pans on a drag past the threshold over empty space, never from a button', () => {

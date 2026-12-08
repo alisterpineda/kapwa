@@ -1,4 +1,4 @@
-import { Directive, ElementRef, contentChild, effect, inject, input, numberAttribute, signal } from '@angular/core';
+import { Component, DestroyRef, Directive, ElementRef, contentChild, effect, inject, input, numberAttribute, signal, viewChild } from '@angular/core';
 
 export const minZoom = 0.3;
 export const maxZoom = 1.5;
@@ -7,6 +7,9 @@ const zoomStep = 1.2;
 const dragThreshold = 4;
 /** What a drag never starts on, so its own clicks and text selection keep working. */
 const interactive = 'a, button, input, select, textarea, label, [role="button"], [contenteditable]';
+
+/** How much room the view has past each edge of the content, as a share of the uncovered part's width or height. */
+const slack = 0.75;
 
 const clamp = (zoom: number) => Math.min(maxZoom, Math.max(minZoom, zoom));
 
@@ -21,6 +24,18 @@ export class PanZoomContent {
   readonly element: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 }
 
+interface Point {
+  x: number;
+  y: number;
+}
+
+/** Where the content starts in the scrolled area, the room after it, and the uncovered part's centre in the viewport. */
+interface Frame {
+  start: Point;
+  end: Point;
+  centre: Point;
+}
+
 /**
  * A scrolling viewport that zooms its content with the CSS `zoom` property, so scrollbars, wheel and trackpad
  * scrolling, keyboard scrolling and bringing a focused element into view all stay the browser's own. A mouse drag on
@@ -28,12 +43,17 @@ export class PanZoomContent {
  * viewport focused, + and − zoom and 0 fits. Touch scrolls natively.
  *
  * `insetTop` is the height of anything laid over the top of the viewport: the content can scroll out from under it,
- * and fitting, centring and zooming without a pointer go by the part below it. When it changes, the view keeps the
- * centre of that part where it was.
+ * and fitting, centring and zooming without a pointer go by the part below it.
+ *
+ * The content sits in a spacer padded by three quarters of the uncovered part on every side, so the view can pan past
+ * the content's edges until they are a quarter of the way in from the far side, and any point of it can sit at the
+ * centre. The spacer isn't zoomed, so its padding is in plain pixels. A resize or a new inset keeps the view where it
+ * was.
  */
-@Directive({
+@Component({
   selector: '[appPanZoom]',
   exportAs: 'panZoom',
+  template: `<div #spacer style="display: inline-block; vertical-align: top"><ng-content /></div>`,
   host: {
     '[style.overflow]': '"auto"',
     '[class.cursor-grabbing]': 'dragging()',
@@ -47,12 +67,15 @@ export class PanZoomContent {
 })
 export class PanZoom {
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly spacer = viewChild.required<ElementRef<HTMLElement>>('spacer');
   private readonly content = contentChild.required(PanZoomContent);
   private readonly current = signal(1);
   /** The height, in CSS pixels, of what covers the top of the viewport. */
   readonly insetTop = input(0, { transform: numberAttribute });
-  /** The inset the viewport's padding holds now, so a change can move the view by the difference. */
-  private appliedInset = 0;
+  /** How far the scroll position is past the centred content point times the zoom, as the spacer was last padded. */
+  private appliedOffset: Point = { x: 0, y: 0 };
+  /** The scroll position last set, before the browser rounded it. */
+  private scrollSet: Point = { x: 0, y: 0 };
   private drag: { pointerId: number; x: number; y: number; left: number; top: number; moved: boolean } | null = null;
 
   /** The zoom now applied to the content. */
@@ -65,16 +88,14 @@ export class PanZoom {
       this.content().element.style.zoom = String(this.current());
     });
     effect(() => {
-      const inset = this.insetTop();
-      if (inset === this.appliedInset) {
-        return;
-      }
-      // The uncovered part's centre moves down by half the change, and the content by all of it.
-      const shift = (inset - this.appliedInset) / 2;
-      this.appliedInset = inset;
-      this.host.style.paddingTop = `${inset}px`;
-      this.host.scrollTop += shift;
+      this.insetTop();
+      this.applyFrame();
     });
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(() => this.applyFrame());
+      observer.observe(this.host);
+      inject(DestroyRef).onDestroy(() => observer.disconnect());
+    }
   }
 
   zoomIn(): void {
@@ -89,19 +110,18 @@ export class PanZoom {
    * Zooms to `zoom`, within the bounds, keeping the content under `anchor` (a point in the viewport, from its top
    * left) where it is: the centre of the uncovered part when none is given.
    */
-  zoomTo(zoom: number, anchor?: { x: number; y: number }): void {
+  zoomTo(zoom: number, anchor?: Point): void {
+    this.applyFrame();
+    const { start, centre } = this.frame();
     const before = this.current();
     const after = clamp(zoom);
-    const inset = this.insetTop();
-    const at = anchor ?? { x: this.host.clientWidth / 2, y: inset + this.visibleHeight() / 2 };
-    // The content starts below the inset, which the viewport keeps as padding.
-    const contentX = (this.host.scrollLeft + at.x) / before;
-    const contentY = (this.host.scrollTop + at.y - inset) / before;
+    const at = anchor ?? centre;
+    const scroll = this.scroll();
+    const content = { x: (scroll.x + at.x - start.x) / before, y: (scroll.y + at.y - start.y) / before };
     this.current.set(after);
     // Applied now as well as by the effect, so the scroll below lands on the new size.
     this.content().element.style.zoom = String(after);
-    this.host.scrollLeft = contentX * after - at.x;
-    this.host.scrollTop = contentY * after - at.y + inset;
+    this.scrollTo({ x: start.x + content.x * after - at.x, y: start.y + content.y * after - at.y });
   }
 
   /** Zooms so the whole content fits the uncovered part of the viewport, and centres it there. */
@@ -114,10 +134,50 @@ export class PanZoom {
 
   /** Scrolls so the content point (x, y), in CSS pixels before zoom, sits at the centre of the uncovered part. */
   centreOn(x: number, y: number): void {
+    this.applyFrame();
+    const { start, centre } = this.frame();
     const zoom = this.current();
-    this.host.scrollLeft = x * zoom - this.host.clientWidth / 2;
-    // The point is at inset + y × zoom in the scrolled area, and the centre half the uncovered height below the inset.
-    this.host.scrollTop = y * zoom - this.visibleHeight() / 2;
+    this.scrollTo({ x: start.x + x * zoom - centre.x, y: start.y + y * zoom - centre.y });
+  }
+
+  /** The frame for the viewport's size and inset now: the slack of the uncovered part on each side, the inset above. */
+  private frame(): Frame {
+    const width = this.host.clientWidth;
+    const height = this.visibleHeight();
+    const inset = this.insetTop();
+    const room = { x: width * slack, y: height * slack };
+    return { start: { x: room.x, y: inset + room.y }, end: room, centre: { x: width / 2, y: inset + height / 2 } };
+  }
+
+  /**
+   * Pads the spacer to the frame now, and moves the scroll by however much that changes how far the content starts
+   * past the centre, so the same content stays at the centre.
+   */
+  private applyFrame(): void {
+    const { start, end, centre } = this.frame();
+    this.spacer().nativeElement.style.padding = `${start.y}px ${end.x}px ${end.y}px ${start.x}px`;
+    const offset = { x: start.x - centre.x, y: start.y - centre.y };
+    if (offset.x !== this.appliedOffset.x || offset.y !== this.appliedOffset.y) {
+      const scroll = this.scroll();
+      this.scrollTo({ x: scroll.x + offset.x - this.appliedOffset.x, y: scroll.y + offset.y - this.appliedOffset.y });
+    }
+    this.appliedOffset = offset;
+  }
+
+  /**
+   * The scroll position, as last set when the browser's is that rounded, so moves by fractions of a pixel, such as
+   * each step of a resize, add up rather than each being rounded away.
+   */
+  private scroll(): Point {
+    const { scrollLeft, scrollTop } = this.host;
+    const set = this.scrollSet;
+    return Math.abs(scrollLeft - set.x) < 1 && Math.abs(scrollTop - set.y) < 1 ? set : { x: scrollLeft, y: scrollTop };
+  }
+
+  private scrollTo(scroll: Point): void {
+    this.host.scrollLeft = scroll.x;
+    this.host.scrollTop = scroll.y;
+    this.scrollSet = scroll;
   }
 
   /** The height of the viewport below what covers its top. */

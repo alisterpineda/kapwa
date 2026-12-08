@@ -28,10 +28,10 @@ const family: PedigreeSlotView[] = [
   slot(7, 'Fermina Faviosa', 'female'),
 ];
 
-/** The add actions of every slot, in slot order, as "label @ slots". */
+/** The add actions of every slot, in slot order, as "name @ slot". */
 function summary(slots: PedigreeSlotView[]): string[] {
   const byNumber = new Map(slots.map((s) => [s.number, s]));
-  return [...slots].sort((a, b) => a.number - b.number).flatMap((s) => addActionsFor(s, byNumber).map((a) => `${a.label} @ ${a.slot}`));
+  return [...slots].sort((a, b) => a.number - b.number).flatMap((s) => addActionsFor(s, byNumber).map((a) => `${a.name} @ ${a.slot}`));
 }
 
 describe('tree lines', () => {
@@ -52,21 +52,28 @@ describe('tree lines', () => {
     expect(partnerName({ personId: 'u', sex: 'unknown', untrusted: { nameAsWritten: null } }, person, true)).toBe('Spouse of Eleuterio Alagon: Unnamed person');
   });
 
-  it('offers to add parents at every end of line, however deep', () => {
+  it('offers to add a parent in every empty parent slot, however deep', () => {
     expect(summary(family)).toEqual([
-      'Add parents of Agustin Alagon @ 8-9',
-      'Add parents of Tomasa Mendez @ 10-11',
-      'Add parents of Fulgencio Ramasola @ 12-13',
-      'Add parents of Fermina Faviosa @ 14-15',
+      'Add father of Agustin Alagon @ 8',
+      'Add mother of Agustin Alagon @ 9',
+      'Add father of Tomasa Mendez @ 10',
+      'Add mother of Tomasa Mendez @ 11',
+      'Add father of Fulgencio Ramasola @ 12',
+      'Add mother of Fulgencio Ramasola @ 13',
+      'Add father of Fermina Faviosa @ 14',
+      'Add mother of Fermina Faviosa @ 15',
     ]);
-    expect(summary([...family, slot(8, 'Deep', 'male')])).toContain('Add parents of Deep @ 16-17');
-    expect(summary([...family, slot(8, 'Deep', 'male')])).toContain('Add mother @ 9');
-    expect(summary(family.filter((s) => ![3, 6, 7].includes(s.number)))).toEqual([
-      'Add mother @ 3',
-      'Add parents of Agustin Alagon @ 8-9',
-      'Add parents of Tomasa Mendez @ 10-11',
+    expect(summary([...family, slot(8, 'Deep', 'male')])).toEqual(
+      expect.arrayContaining(['Add father of Deep @ 16', 'Add mother of Deep @ 17', 'Add mother of Agustin Alagon @ 9']),
+    );
+    expect(summary(family.filter((s) => ![3, 6, 7].includes(s.number))).slice(0, 3)).toEqual([
+      'Add mother of Eleuterio Alagon @ 3',
+      'Add father of Agustin Alagon @ 8',
+      'Add mother of Agustin Alagon @ 9',
     ]);
-    expect(summary([family[0]])).toEqual(['Add parents of Eleuterio Alagon @ 2-3']);
+    const [mother] = addActionsFor(family[0], new Map([[1, family[0]], [2, family[1]]]));
+    expect(mother.label).toBe('Add mother');
+    expect(summary([family[0]])).toEqual(['Add father of Eleuterio Alagon @ 2', 'Add mother of Eleuterio Alagon @ 3']);
   });
 
   it('offers nothing where parents are recorded but not drawn yet', () => {

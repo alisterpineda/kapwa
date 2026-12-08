@@ -33,7 +33,7 @@
             <div appPanZoomContent [width]="chart.width" [height]="chart.height">
               <svg class="pointer-events-none absolute inset-0" [attr.width]="chart.width" [attr.height]="chart.height" aria-hidden="true">
                 @for (link of chart.links; track link.key) {
-                  <path [attr.d]="link.path" fill="none" class="stroke-muted-foreground/50" stroke-width="1" />
+                  <path [attr.d]="link.path" fill="none" class="stroke-muted-foreground/50" stroke-width="1" [attr.stroke-dasharray]="link.missing ? '4 4' : null" />
                 }
               </svg>
               @for (node of chart.nodes; track node.key) {
@@ -78,9 +78,24 @@
                       [style.width.px]="node.width"
                       [style.height.px]="node.height"
                     >
-                      <button type="button" hlmBtn variant="outline" size="sm" class="h-full w-full whitespace-normal border-dashed text-muted-foreground" (click)="add(node.action)">
-                        {{ node.action.label }}
-                      </button>
+                      <!-- Shaped like a person's box, its edge the colour of the parent's sex, but dashed and empty. -->
+                      <div
+                        class="tree-add h-full rounded-lg border border-l-4 border-dashed"
+                        [class.border-l-sky-700/50]="node.action.slot % 2 === 0"
+                        [class.border-l-rose-700/50]="node.action.slot % 2 === 1"
+                      >
+                        <button
+                          type="button"
+                          hlmBtn
+                          variant="ghost"
+                          class="h-full w-full gap-2 text-muted-foreground"
+                          [attr.aria-label]="node.action.name"
+                          (click)="add(node.action)"
+                        >
+                          <ng-icon name="lucideUserPlus" aria-hidden="true" />
+                          {{ node.action.label }}
+                        </button>
+                      </div>
                     </div>
                   }
                   @case ('unrecorded') {

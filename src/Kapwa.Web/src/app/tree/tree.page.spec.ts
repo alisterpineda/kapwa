@@ -91,10 +91,13 @@ describe('TreePage', () => {
       expect(atSlot(el, slotId)?.querySelector('app-tree-box button')?.textContent).toContain(name);
     }
     expect(atSlot(el, '2')!.querySelector('app-tree-box button')?.getAttribute('aria-label')).toBe('Father of Root Name: Father Name');
-    expect(atSlot(el, '6-7')?.textContent?.trim()).toBe('Add parents of Mother Name');
-    expect(atSlot(el, '10-11')?.textContent?.trim()).toBe('Add parents of Paternal Grandmother');
-    expect(atSlot(el, '18-19')?.textContent?.trim()).toBe('Add parents of Great Grandmother');
-    expect(atSlot(el, '16-17')).toBeNull();
+    expect(atSlot(el, '6')?.textContent?.trim()).toBe('Add father');
+    expect(atSlot(el, '7')?.textContent?.trim()).toBe('Add mother');
+    expect(atSlot(el, '6')!.querySelector('button')!.getAttribute('aria-label')).toBe('Add father of Mother Name');
+    expect(atSlot(el, '10')?.querySelector('button')?.getAttribute('aria-label')).toBe('Add father of Paternal Grandmother');
+    expect(atSlot(el, '19')?.querySelector('button')?.getAttribute('aria-label')).toBe('Add mother of Great Grandmother');
+    expect(atSlot(el, '16')).toBeNull();
+    expect(atSlot(el, '17')).toBeNull();
     const more = Array.from(atSlot(el, '3')!.querySelectorAll('a')).find((a) => a.textContent?.includes('more'));
     expect(more?.getAttribute('href')).toBe('/persons/p3');
   });
@@ -268,7 +271,7 @@ describe('TreePage', () => {
 
   it('adds a parent from an end of line and reads the whole tree again', async () => {
     const { el } = await open();
-    atSlot(el, '6-7')!.querySelector('button')!.click();
+    atSlot(el, '7')!.querySelector('button')!.click();
     await dialogDrawn('app-relative-dialog');
     const dialog = () => document.body.querySelector('app-relative-dialog')!;
     expect(dialog().querySelector('h2')!.textContent!.trim()).toBe('Add parent of Mother Name');
@@ -293,7 +296,7 @@ describe('TreePage', () => {
 
   it('opens the ancestors of a person at the edge of what was read, so parents added there are drawn', async () => {
     const { harness, el } = await open();
-    atSlot(el, '18-19')!.querySelector('button')!.click();
+    atSlot(el, '18')!.querySelector('button')!.click();
     await dialogDrawn('app-relative-dialog');
     const dialog = () => document.body.querySelector('app-relative-dialog')!;
     typeInto('#person-picker-search', 'luis');

@@ -2,7 +2,7 @@ import { Component, ElementRef, Injector, afterNextRender, computed, effect, inj
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideChevronLeft, lucideChevronRight, lucideLocateFixed, lucideMaximize, lucideMinus, lucidePlus } from '@ng-icons/lucide';
+import { lucideChevronLeft, lucideChevronRight, lucideLocateFixed, lucideMaximize, lucideMinus, lucidePlus, lucideUserPlus } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Subject, forkJoin } from 'rxjs';
@@ -41,7 +41,7 @@ type ToggleState = 'closed' | 'open' | 'loading' | 'failed';
  */
 @Component({
   imports: [LoadFailed, RouterLink, RecordRef, HlmButton, NgIcon, PanZoom, PanZoomContent, TreeBox],
-  providers: [provideIcons({ lucideChevronLeft, lucideChevronRight, lucidePlus, lucideMinus, lucideMaximize, lucideLocateFixed })],
+  providers: [provideIcons({ lucideChevronLeft, lucideChevronRight, lucidePlus, lucideMinus, lucideMaximize, lucideLocateFixed, lucideUserPlus })],
   templateUrl: './tree.page.html',
   host: { class: 'block' },
 })
@@ -205,7 +205,7 @@ export class TreePage {
     // At the last generation a chart read, the new parent would come back only as a closed toggle, so saving opens
     // the person's ancestors too.
     const slots = this.slots();
-    const child = Math.floor(action.first / 2);
+    const child = Math.floor(action.slot / 2);
     const atEdge = !!slots && !parentsRead(child, slots, this.charts.ancestors(), new Set(this.up()));
     openEditDialog(
       this.dialogs,

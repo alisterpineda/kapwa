@@ -2,18 +2,16 @@ import { PedigreeSlotView, TreePersonView } from '../core/models';
 import { unnamedPersonName } from '../core/labels';
 import { lifeYears, relatedName } from '../persons/person-lines';
 
-/** A place on the tree where a missing parent can be added, for the person in the box beside it. */
+/** A missing parent's place on the tree, where one can be added for the person in the box beside it. */
 export interface AddAction {
   personId: string;
   personName: string;
-  /** "Add parents of <name>", "Add father" or "Add mother". */
+  /** "Add father" or "Add mother", by the slot. */
   label: string;
-  /** The first slot number the action fills. */
-  first: number;
-  /** The last slot number it fills: the mother's when it adds both parents, else the same as `first`. */
-  last: number;
-  /** The slot numbers as the page marks the cell: "8-9" for both parents' slots, "3" for one. */
-  slot: string;
+  /** The accessible name, saying whose parent: "Add father of Eleuterio Alagon". */
+  name: string;
+  /** The slot number the parent would fill. */
+  slot: number;
 }
 
 /** A person's name with their life years: "Antonio Alagon, b. about 1891". */
@@ -62,26 +60,24 @@ export function countsLine(person: TreePersonView): string {
 }
 
 /**
- * Where the tree offers to add a parent of the person in `slot`, at any depth: one action over both parents' slots when
- * the person has no parent recorded, or one in the empty slot when only one parent is drawn. A person whose parents
- * are recorded but not drawn gets none: the toggle shows them.
+ * Where the tree offers to add a parent of the person in `slot`, at any depth: one action in each parent's slot that
+ * is empty. A person with no parent drawn whose parents are recorded gets none: the toggle shows them.
  */
 export function addActionsFor(slot: PedigreeSlotView, slots: ReadonlyMap<number, PedigreeSlotView>): AddAction[] {
   const father = slot.number * 2;
   const mother = father + 1;
   const hasFather = slots.has(father);
   const hasMother = slots.has(mother);
-  const base = { personId: slot.personId, personName: relatedName(slot) };
-  if (!hasFather && !hasMother) {
-    return slot.parentsBeyond
-      ? []
-      : [{ ...base, label: `Add parents of ${base.personName}`, first: father, last: mother, slot: `${father}-${mother}` }];
+  if (!hasFather && !hasMother && slot.parentsBeyond) {
+    return [];
   }
-  if (!hasFather) {
-    return [{ ...base, label: 'Add father', first: father, last: father, slot: `${father}` }];
-  }
-  if (!hasMother) {
-    return [{ ...base, label: 'Add mother', first: mother, last: mother, slot: `${mother}` }];
-  }
-  return [];
+  const personName = relatedName(slot);
+  const action = (label: string, number: number): AddAction => ({
+    personId: slot.personId,
+    personName,
+    label,
+    name: `${label} of ${personName}`,
+    slot: number,
+  });
+  return [...(hasFather ? [] : [action('Add father', father)]), ...(hasMother ? [] : [action('Add mother', mother)])];
 }

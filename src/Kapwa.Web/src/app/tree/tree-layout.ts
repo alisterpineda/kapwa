@@ -6,7 +6,6 @@ import { AddAction, addActionsFor, ancestorName, descendantName, partnerName } f
 /** The sizes the layout places in, in CSS pixels before zoom. */
 export const boxWidth = 256;
 export const boxHeight = 88;
-export const addHeight = 40;
 /** A partner's box, and the dashed box of an other parent not recorded, stacked under a descendant or the root. */
 export const partnerHeight = 64;
 /** The space between the boxes of one person's stack. */
@@ -48,6 +47,7 @@ export interface PersonNode extends Placed {
   marriage?: boolean;
 }
 
+/** A missing parent's place, as big as a person's box. */
 export interface AddNode extends Placed {
   kind: 'add';
   action: AddAction;
@@ -66,12 +66,18 @@ export interface TreeLayout {
    * first, each person followed by their partners.
    */
   nodes: TreeNode[];
-  /** The connectors, as SVG path data. */
-  links: { key: string; path: string }[];
+  /** The connectors, as SVG path data; `missing` for one to a missing parent's place. */
+  links: TreeLink[];
   width: number;
   height: number;
   /** The root box, to centre the view on. */
   root: PersonNode;
+}
+
+export interface TreeLink {
+  key: string;
+  path: string;
+  missing?: boolean;
 }
 
 type UpDatum = { kind: 'person'; slot: PedigreeSlotView } | { kind: 'add'; action: AddAction };
@@ -121,7 +127,7 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
     const adds = addActionsFor(datum.slot, slots);
     for (const parent of [n * 2, n * 2 + 1]) {
       const slot = slots.get(parent);
-      const add = adds.find((a) => a.first === parent);
+      const add = adds.find((a) => a.slot === parent);
       if (slot) {
         result.push({ kind: 'person', slot });
       } else if (add) {
@@ -147,7 +153,7 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
     );
 
   const nodes: TreeNode[] = [];
-  const links: { key: string; path: string }[] = [];
+  const links: TreeLink[] = [];
   const centreY = (node: { x: number }) => node.x;
 
   // The root, shared by both sides.
@@ -199,13 +205,14 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
         key: `add:${datum.action.slot}`,
         action: datum.action,
         x: left,
-        y: centreY(node) - addHeight / 2,
+        y: centreY(node) - boxHeight / 2,
         width: boxWidth,
-        height: addHeight,
+        height: boxHeight,
       });
+      links.push({ key: `add:${datum.action.slot}`, path: elbow(childRight, centreY(childNode), left, centreY(node)), missing: true });
     }
   }
-  const slotOf = (node: TreeNode) => (node.kind === 'person' ? node.slot!.number : node.kind === 'add' ? node.action.first : 0);
+  const slotOf = (node: TreeNode) => (node.kind === 'person' ? node.slot!.number : node.kind === 'add' ? node.action.slot : 0);
   nodes.push(...ancestors.sort((a, b) => slotOf(a) - slotOf(b)));
 
   // Descendants, depth first. d3 places each stack's centre at `x`; everything moves so the root's box, the top of its
@@ -279,7 +286,7 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
   }
   return {
     nodes,
-    links: links.map((l) => ({ key: l.key, path: shift(l.path, -minX, -minY) })),
+    links: links.map((l) => ({ ...l, path: shift(l.path, -minX, -minY) })),
     width: maxX - minX,
     height: maxY - minY,
     root,

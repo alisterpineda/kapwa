@@ -680,28 +680,30 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.OK, marriages.StatusCode);
         Assert.Equal(1, await CountAsync(factory, db => db.Repositories, ct));
 
-        // The natural key is kept, and a source is given one way or the other.
+        // A citation needs no key: the same record again, or one with no film, image number or record ID, is a new citation.
         int before = await CountAsync(factory, db => db.Citations, ct);
         HttpResponseMessage repeated = await SendAsync(HttpMethod.Post, "/api/citations", new
         {
             sourceId,
             citation = new { entryNumber = "3", film = "007", imageNumber = "12" },
         });
-        Assert.Equal(HttpStatusCode.BadRequest, repeated.StatusCode);
-        Assert.Equal("citation_exists", (await BodyAsync(repeated)).GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.OK, repeated.StatusCode);
         HttpResponseMessage keyless = await SendAsync(HttpMethod.Post, "/api/citations", new
         {
             sourceId,
             citation = new { film = "007", imageNumber = "12" },
         });
-        Assert.Equal(HttpStatusCode.BadRequest, keyless.StatusCode);
-        Assert.Equal("natural_key_required", (await BodyAsync(keyless)).GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.OK, keyless.StatusCode);
+        Assert.Equal(before + 2, await CountAsync(factory, db => db.Citations, ct));
+        before += 2;
+
+        // A source is given one way or the other.
         HttpResponseMessage neither = await SendAsync(HttpMethod.Post, "/api/citations", new { citation = new { entryNumber = "9", film = "1", imageNumber = "1" } });
         Assert.Equal(HttpStatusCode.BadRequest, neither.StatusCode);
         Assert.Equal("invalid_value", (await BodyAsync(neither)).GetProperty("code").GetString());
         Assert.Equal(before, await CountAsync(factory, db => db.Citations, ct));
 
-        // The citation is changed and keeps the entry number it repeats.
+        // The citation is changed and keeps its entry number.
         HttpResponseMessage edited = await SendAsync(HttpMethod.Put, $"/api/citations/{firstId}", new
         {
             citation = new { folio = "5", folioSide = "verso", entryNumber = "3", film = "007", imageNumber = "12", notes = "Checked again." },

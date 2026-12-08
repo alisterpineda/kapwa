@@ -158,7 +158,6 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
     private static BatchRejectedException? LostRace(string index) =>
         index switch
         {
-            "IX_Citations_SourceId_Film_ImageNumber_EntryNumber" => CitationExists(),
             "IX_ExternalIds_System_Value" => ExternalIdExists(),
             "IX_Media_CitationHoldingId_Sha256" => MediaExists(),
             "IX_Repositories_Name" => RepositoryExists(),

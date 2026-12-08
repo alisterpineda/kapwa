@@ -154,11 +154,11 @@ public partial class BatchExecutor
                 CheckRecordDate(source.DateAsWritten, source.Date);
                 break;
             case CreateCitationOperation citation:
-                ValidateCitation(citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.HasExternalId, citation.Notes, citation.Locator);
+                ValidateCitation(citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.Notes, citation.Locator);
                 CheckRecordDate(citation.DateAsWritten, citation.Date);
                 break;
             case UpdateCitationOperation citation:
-                ValidateCitation(citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.HasExternalId, citation.Notes, citation.Locator);
+                ValidateCitation(citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.Notes, citation.Locator);
                 CheckRecordDate(citation.DateAsWritten, citation.Date);
                 break;
             case CreateCitationNameOperation citationName:
@@ -198,7 +198,7 @@ public partial class BatchExecutor
         CheckRequiredText(title, TextLimits.Short, "A source needs a title.");
     }
 
-    private static void ValidateCitation(string? book, string? folio, string? folioSide, string? entryNumber, string? film, string? imageNumber, string? url, bool hasExternalId, string? notes, string? locator)
+    private static void ValidateCitation(string? book, string? folio, string? folioSide, string? entryNumber, string? film, string? imageNumber, string? url, string? notes, string? locator)
     {
         CheckText(notes, TextLimits.Notes);
         CheckText(locator, TextLimits.Short);
@@ -210,11 +210,6 @@ public partial class BatchExecutor
         if (folioSide is not null)
         {
             CheckMember(folioSide, Vocabulary.FolioSides, "invalid_value", "The folio side");
-        }
-
-        if (!hasExternalId && !HasAllLocators(film, imageNumber, entryNumber))
-        {
-            throw new BatchRejectedException("natural_key_required", "A citation needs an external ID, or a film, an image number and an entry number.");
         }
     }
 
@@ -439,12 +434,6 @@ public partial class BatchExecutor
             case CreateCitationOperation create:
                 {
                     Guid sourceId = await ResolveAsync<Source>(create.Source, state, ct);
-                    if (HasAllLocators(create.Film, create.ImageNumber, create.EntryNumber)
-                        && await CitationCollidesAsync(sourceId, create.Film, create.ImageNumber, create.EntryNumber, null, ct))
-                    {
-                        throw CitationExists();
-                    }
-
                     Citation citation = new() { CreatedAt = now, SourceId = sourceId };
                     SetCitation(citation, create.Book, create.Folio, create.FolioSide, create.EntryNumber, create.Film, create.ImageNumber, create.Url, create.AccessDate, create.Notes, create.DateAsWritten, create.Date, create.Locator);
                     db.Citations.Add(citation);
@@ -454,12 +443,6 @@ public partial class BatchExecutor
             case UpdateCitationOperation update:
                 {
                     Citation citation = await LoadAsync<Citation>(update.Citation, state, ct);
-                    if (HasAllLocators(update.Film, update.ImageNumber, update.EntryNumber)
-                        && await CitationCollidesAsync(citation.SourceId, update.Film, update.ImageNumber, update.EntryNumber, citation.Id, ct))
-                    {
-                        throw CitationExists();
-                    }
-
                     object before = CitationValues(citation);
                     SetCitation(citation, update.Book, update.Folio, update.FolioSide, update.EntryNumber, update.Film, update.ImageNumber, update.Url, update.AccessDate, update.Notes, update.DateAsWritten, update.Date, update.Locator);
                     return Updated(CitationRecordType, citation, before, CitationValues(citation));
@@ -541,18 +524,6 @@ public partial class BatchExecutor
         SetDate(citation, date);
     }
 
-    // Whether a citation names its place in a register: the three locators that are its natural key without an external ID.
-    internal static bool HasAllLocators(string? film, string? imageNumber, string? entryNumber) =>
-        !string.IsNullOrWhiteSpace(film) && !string.IsNullOrWhiteSpace(imageNumber) && !string.IsNullOrWhiteSpace(entryNumber);
-
-    // Whether another live citation of the source holds the same film, image number and entry number.
-    private Task<bool> CitationCollidesAsync(Guid sourceId, string? film, string? imageNumber, string? entryNumber, Guid? exceptId, CancellationToken ct) =>
-        CitationsAtLocators(db, sourceId, film, imageNumber, entryNumber).AnyAsync(c => c.Id != exceptId, ct);
-
-    // The live citations of a source at a film, image number and entry number: the natural key of a citation with no external ID.
-    internal static IQueryable<Citation> CitationsAtLocators(KapwaDbContext db, Guid sourceId, string? film, string? imageNumber, string? entryNumber) =>
-        db.Citations.Where(c => c.SourceId == sourceId && c.Film == film && c.ImageNumber == imageNumber && c.EntryNumber == entryNumber);
-
     private static Applied Created(string recordType, Guid id, object after) =>
         new(AuditOperationType.Create, recordType, id, 1, null, JsonSerializer.Serialize(after));
 
@@ -568,7 +539,4 @@ public partial class BatchExecutor
 
     private static BatchRejectedException CitationHoldingExists() =>
         new("citation_holding_exists", "The citation already lists this repository.");
-
-    private static BatchRejectedException CitationExists() =>
-        new("citation_exists", "The source already has a citation with this film, image number and entry number.");
 }

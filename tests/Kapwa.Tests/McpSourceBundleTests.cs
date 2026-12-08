@@ -119,7 +119,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
                 $$$"""
                 {
                   "source": {"title": "Register H", "holdings": {{{holdings}}}},
-                  "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
+                  "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1", "repositories": [{"repositoryName": "A", "url": "https://records.example/H"}]},
                   "names": [{"ref": "a", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}]
                 }
                 """,
@@ -176,7 +176,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
                 $$$"""
                 {
                   "source": {"title": "Register U", "holdings": {{{holdings}}}},
-                  "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
+                  "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1", "repositories": [{"repositoryName": "A", "url": "https://records.example/U"}]},
                   "names": [{"ref": "a", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}]
                 }
                 """,
@@ -418,7 +418,6 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Assert.Equal(sourceId, second.StructuredContent!.Value.GetProperty("sourceId").GetString());
 
         long[] before = await testDb.CountRecordRowsAsync(ct, withAudit: true);
-        await AssertRefusedAsync(Bundle(sourceId, imageNumber: "null", entryNumber: "\"14\""), "natural_key_required");
         await AssertRefusedAsync(Bundle(sourceId, entryNumber: "\"15\"", bothSources: true), "invalid_bundle");
         await AssertRefusedAsync(Bundle(entryNumber: "\"15\"", neitherSource: true), "invalid_bundle");
         await AssertRefusedAsync(Bundle(entryNumber: "\"15\"", sourceTitle: " "), "invalid_text");

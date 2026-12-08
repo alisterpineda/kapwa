@@ -238,13 +238,6 @@ public class SchemaTests(PostgresFixture postgres)
             Assert.Equal([name.Id], await db.CitationNames.IgnoreQueryFilters([QueryFilterNames.SoftDelete]).Select(n => n.Id).ToListAsync(ct));
         }
 
-        Citation duplicate = NewCitation(sourceA, "5");
-        await using (KapwaDbContext db = database.CreateDbContext())
-        {
-            db.Citations.Add(duplicate);
-            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
-        }
-
         Citation other = NewCitation(sourceA, "6");
         await using (KapwaDbContext db = database.CreateDbContext())
         {

@@ -201,9 +201,7 @@ namespace Kapwa.Core.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SourceId", "Film", "ImageNumber", "EntryNumber")
-                        .IsUnique()
-                        .HasFilter("\"DeletedAt\" IS NULL");
+                    b.HasIndex("SourceId");
 
                     b.ToTable("Citations");
                 });

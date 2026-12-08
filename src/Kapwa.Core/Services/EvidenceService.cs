@@ -61,14 +61,13 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         List<Source> titledSources = bundle.Source is { } titled
             ? await db.Sources.AsNoTracking().Where(s => s.Title == titled.Title).OrderBy(s => s.Id).ToListAsync(ct)
             : [];
-        IReadOnlyList<Guid> candidateSourceIds = bundle.SourceId is { } givenSourceId ? [givenSourceId] : titledSources.Select(s => s.Id).ToList();
 
-        Citation? found = await FindCitationAsync(citation, candidateSourceIds, ct);
+        Citation? found = await FindCitationAsync(citation, ct);
         Source? existingSource = titledSources.FirstOrDefault(s => s.Id == found?.SourceId) ?? titledSources.FirstOrDefault();
         HandEdits edits = new(db);
         if (found is not null && bundle.Source is not null && existingSource?.Id != found.SourceId)
         {
-            // A citation found by its external ID stays with its source when that source was edited in the browser, whatever title the bundle gives.
+            // A citation found by a copy's link stays with its source when that source was edited in the browser, whatever title the bundle gives.
             await edits.LoadAsync(BatchExecutor.SourceRecordType, [found.SourceId], ct);
             if (edits.Edited(BatchExecutor.SourceRecordType, found.SourceId))
             {
@@ -240,35 +239,38 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         }
     }
 
-    private async Task<Citation?> FindCitationAsync(NewCitation citation, IReadOnlyList<Guid> sourceIds, CancellationToken ct)
+    // The live citation with a live copy whose link is one of the bundle's copy links and whose "where in the source" is the bundle's,
+    // with both blank counting as equal. Citations hold the link and none holds this place: the load is refused. A bundle with no copy link
+    // finds nothing.
+    private async Task<Citation?> FindCitationAsync(NewCitation citation, CancellationToken ct)
     {
-        if (citation.ExternalId is { } externalId)
+        List<string> links = (citation.Repositories ?? [])
+            .Select(r => r.Url?.Trim())
+            .Where(url => !string.IsNullOrEmpty(url))
+            .Select(url => url!)
+            .Distinct()
+            .ToList();
+        if (links.Count == 0)
         {
-            Guid? citationId = await db.ExternalIds.AsNoTracking()
-                .Where(e => e.RecordType == BatchExecutor.CitationRecordType && e.System == externalId.System && e.Value == externalId.Value)
-                .Select(e => (Guid?)e.RecordId)
-                .FirstOrDefaultAsync(ct);
-            if (citationId is { } id && await db.Citations.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, ct) is { } byExternalId)
-            {
-                return byExternalId;
-            }
+            return null;
         }
 
-        if (BatchExecutor.HasAllLocators(citation.Film, citation.ImageNumber, citation.EntryNumber))
+        List<Citation> holders = await db.CitationHoldings.AsNoTracking()
+            .Where(h => h.Url != null && links.Contains(h.Url.Trim()))
+            .Join(db.Citations.AsNoTracking(), h => h.CitationId, c => c.Id, (h, c) => c)
+            .Distinct()
+            .OrderBy(c => c.Id)
+            .ToListAsync(ct);
+        if (holders.Count == 0)
         {
-            foreach (Guid sourceId in sourceIds)
-            {
-                Citation? atLocators = await BatchExecutor.CitationsAtLocators(db, sourceId, citation.Film, citation.ImageNumber, citation.EntryNumber).AsNoTracking()
-                    .OrderBy(c => c.Id)
-                    .FirstOrDefaultAsync(ct);
-                if (atLocators is not null)
-                {
-                    return atLocators;
-                }
-            }
+            return null;
         }
 
-        return null;
+        string place = citation.Locator?.Trim() ?? string.Empty;
+        return holders.FirstOrDefault(c => (c.Locator?.Trim() ?? string.Empty) == place)
+            ?? throw new BatchRejectedException(
+                "citation_exists",
+                $"A citation with a copy at this link is at a different place in the source: \"{holders[0].Locator}\", not \"{citation.Locator}\".");
     }
 
     // The operations that load a bundle whose citation is not in the tree yet.
@@ -307,11 +309,6 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             .Where(e => e.RecordType == BatchExecutor.CitationRecordType && e.RecordId == found.Id)
             .ToListAsync(ct);
         bool hasExternalId = externalIds.Count > 0;
-        if (citation.ExternalId is { } given && externalIds.Any(e => e.System == given.System && e.Value != given.Value))
-        {
-            // The citation was matched on its source and locators, but it is known under another external ID: the bundle is a different citation.
-            throw new BatchRejectedException("citation_exists", "The citation with this film, image number and entry number already has a different external ID.");
-        }
 
         RecordRef citationReference = new(found.Id, null);
         bool citationDiffers = found.Book != citation.Book || found.Folio != citation.Folio || found.FolioSide != citation.FolioSide

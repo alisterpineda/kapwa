@@ -231,12 +231,14 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         BatchOperation Citation(string citation, string? film = "F", string? image = "113", RecordRef? source = null) =>
             new CreateCitationOperation(null, source ?? new RecordRef(sourceId, null), null, null, null, citation, film, image, null, null);
 
-        await BatchAssert.RejectedAsync(executor, actor, [Citation("461")], "citation_exists", ct);
+        BatchResult repeated = await executor.ExecuteAsync(actor, new BatchRequest([Citation("461")]), ct);
+        Assert.Equal("citation", repeated.Results[0].RecordType);
 
         BatchResult other = await executor.ExecuteAsync(actor, new BatchRequest([Citation("462")]), ct);
         Assert.Equal("citation", other.Results[0].RecordType);
 
-        await BatchAssert.RejectedAsync(executor, actor, [Citation("464", film: null)], "natural_key_required", ct);
+        BatchResult keyless = await executor.ExecuteAsync(actor, new BatchRequest([Citation("464", film: null)]), ct);
+        Assert.Equal("citation", keyless.Results[0].RecordType);
         await BatchAssert.RejectedAsync(executor, actor, [Citation("465", source: new RecordRef(Guid.NewGuid(), null))], "record_not_found", ct);
 
         CreateCitationOperation named = new("c", new RecordRef(sourceId, null), null, null, null, "463", "F", "113", null, null);
@@ -256,7 +258,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         await using (KapwaDbContext read = database.CreateDbContext())
         {
             Assert.Equal(0, await read.Sources.CountAsync(s => s.Title == queued, ct));
-            Assert.Equal(2, await read.Citations.CountAsync(ct));
+            Assert.Equal(4, await read.Citations.CountAsync(ct));
         }
     }
 
@@ -323,9 +325,6 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             Assert.Contains("\"85\"", audit[1].After);
         }
 
-        Task Refuse(string code, params BatchOperation[] operations) =>
-            BatchAssert.RejectedAsync(executor, actor, operations, code, ct);
-
         // An update whose values equal the row's is still applied.
         BatchResult same = await executor.ExecuteAsync(
             actor,
@@ -333,10 +332,14 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             ct);
         Assert.Equal(3, Assert.Single(same.Results).Version);
 
-        await Refuse("citation_exists", new UpdateCitationOperation(null, Id(secondCitationId), null, null, null, "1", "F", "1", null, null));
+        BatchResult moved = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest([new UpdateCitationOperation(null, Id(secondCitationId), null, null, null, "1", "F", "1", null, null)]),
+            ct);
+        Assert.Equal(2, Assert.Single(moved.Results).Version);
 
         await using KapwaDbContext after = database.CreateDbContext();
-        Assert.Equal(1, (await after.Citations.SingleAsync(c => c.Id == secondCitationId, ct)).Version);
+        Assert.Equal(2, (await after.Citations.SingleAsync(c => c.Id == secondCitationId, ct)).Version);
     }
 
     [Fact]

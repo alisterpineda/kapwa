@@ -104,10 +104,6 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             citation.Property(c => c.Url).HasMaxLength(TextLimits.Short);
             ConfigureRecordDated(citation);
             citation.HasOne<Source>().WithMany().HasForeignKey(c => c.SourceId).OnDelete(DeleteBehavior.Restrict);
-            citation
-                .HasIndex(c => new { c.SourceId, c.Film, c.ImageNumber, c.EntryNumber })
-                .IsUnique()
-                .HasFilter("\"DeletedAt\" IS NULL");
         });
 
         ConfigureTreeRecord<CitationHolding>(modelBuilder, copy =>

@@ -67,11 +67,6 @@ public class LostRaceTests(PostgresFixture postgres)
         }
 
         await LosesAsync(
-            new Citation { SourceId = sourceId, Film = "F", ImageNumber = "1", EntryNumber = "2" },
-            "Citations",
-            new CreateCitationOperation(null, Id(sourceId), null, null, null, "2", "F", "1", null, null),
-            "citation_exists");
-        await LosesAsync(
             new ExternalId { RecordType = "person", RecordId = ana, System = "familysearch", Value = "PJJW-YBJ" },
             "ExternalIds",
             new CreateExternalIdOperation(null, "person", Id(ana), "familysearch", "PJJW-YBJ"),
@@ -110,7 +105,7 @@ public class LostRaceTests(PostgresFixture postgres)
             "already_cited");
 
         await using KapwaDbContext read = database.CreateDbContext();
-        Assert.Equal(2, await read.Citations.CountAsync(ct));
+        Assert.Equal(1, await read.Citations.CountAsync(ct));
         Assert.Equal(1, await read.ExternalIds.CountAsync(ct));
         Assert.Equal(3, await read.Repositories.CountAsync(ct));
         Assert.Equal(2, await read.Holdings.CountAsync(ct));
@@ -133,9 +128,6 @@ public class LostRaceTests(PostgresFixture postgres)
         string id = Guid.NewGuid().ToString("N");
         await users.CreateAsync($"owner-{id}", ct);
         Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
-        BatchResult made = await executor.ExecuteAsync(
-            actor, new BatchRequest([new CreateSourceOperation(null, $"Register {id}")]), ct);
-        Guid sourceId = made.Results[0].RecordId;
 
         // The first attempt runs on a context whose commit waits at a gate, so the retry starts while it is still in
         // flight and waits on the unique index named by the table.
@@ -160,12 +152,10 @@ public class LostRaceTests(PostgresFixture postgres)
             Assert.Equal(original.Results[0].RecordId, replayed.Results[0].RecordId);
         }
 
-        // The retry's citation runs into the first attempt's.
+        // The retry's repository runs into the first attempt's.
         await RetryReplaysAsync(
-            new BatchRequest(
-                [new CreateCitationOperation(null, new RecordRef(sourceId, null), null, null, null, "1", "F", "1", null, null)],
-                $"citation-{id}"),
-            "Citations");
+            new BatchRequest([new CreateRepositoryOperation(null, $"Archive {id}")], $"repository-{id}"),
+            "Repositories");
 
         // A person collides with nothing, so the retry only runs into the first attempt's record of the key itself.
         await RetryReplaysAsync(
@@ -173,7 +163,7 @@ public class LostRaceTests(PostgresFixture postgres)
             "IdempotencyRecords");
 
         await using KapwaDbContext read = database.CreateDbContext();
-        Assert.Equal(1, await read.Citations.CountAsync(ct));
+        Assert.Equal(1, await read.Repositories.CountAsync(ct));
         Assert.Equal(1, await read.Persons.CountAsync(ct));
     }
 

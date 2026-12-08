@@ -608,7 +608,7 @@ describe('PersonPage', () => {
         ],
       });
 
-    it('shows close family events greyed in Life and remembers when they are turned off', async () => {
+    it('shows close family events greyed in Life', async () => {
       const el = await open(withFamilyEvents());
       const rows = () => Array.from(el.querySelectorAll('section.life article.life-row'));
       expect(rows().map((r) => r.id)).toEqual(['fact-b1', 'family-fb', 'fact-s1', 'family-fd']);
@@ -619,24 +619,10 @@ describe('PersonPage', () => {
       expect(son.querySelector('a')!.getAttribute('href')).toBe('/persons/c1#fact-fb');
       expect(son.querySelector('button.row-action')).toBeNull();
       expect(textOf(el.querySelector('#family-fd .life-line')!)).toBe('Father Agustin Alagon died, 1930');
-
-      const toggle = findButton(el, 'Family events (2)')!;
-      expect(toggle.getAttribute('aria-pressed')).toBe('true');
-      toggle.click();
-      TestBed.tick();
-      expect(rows().map((r) => r.id)).toEqual(['fact-b1', 'fact-s1']);
-      expect(window.localStorage.getItem('kapwa.familyEvents')).toBe('0');
-      expect(findButton(el, 'Family events (2)')!.getAttribute('aria-pressed')).toBe('false');
+      expect(Array.from(el.querySelectorAll('button')).some((b) => textOf(b).startsWith('Family events'))).toBe(false);
     });
 
-    it('hides family events when the browser kept them turned off', async () => {
-      window.localStorage.setItem('kapwa.familyEvents', '0');
-      const el = await open(withFamilyEvents());
-      expect(el.querySelectorAll('.life-row.family').length).toBe(0);
-      expect(findButton(el, 'Family events (2)')!.getAttribute('aria-pressed')).toBe('false');
-    });
-
-    it("shows a fact the person is on only as a parent as a child's event, whatever the switch says", async () => {
+    it("shows a fact the person is on only as a parent as a child's event", async () => {
       const shown = withFamilyEvents();
       // The person is its only participant, as every write leaves a fact that is not a marriage.
       const childBirth = fact('pb', 'birth', 'event', {
@@ -656,11 +642,6 @@ describe('PersonPage', () => {
       expect(el.querySelector('#fact-b1 .alternative')).toBeNull();
       expect(row.querySelector('button.row-action')!.getAttribute('aria-label')).toBe('Edit Birth of a child, 1919');
       expect(row.querySelector('app-citation-chip a[href="/citations/c19#link-l9"]')).not.toBeNull();
-      expect(findButton(el, 'Family events (2)')).toBeDefined();
-
-      findButton(el, 'Family events (2)')!.click();
-      TestBed.tick();
-      expect(ids()).toEqual(['fact-b1', 'fact-s1', 'fact-pb']);
 
       await pressCitations(el);
       const card = el.querySelector('#citation-c19')!;
@@ -683,11 +664,6 @@ describe('PersonPage', () => {
       });
       const el = await open(person({ facts: [occupation] }));
       expect(textOf(el.querySelector('#fact-po .life-line')!)).toContain('Occupation: labrador');
-    });
-
-    it('offers no switch when the person has no family events', async () => {
-      const el = await open(person({ familyEvents: [] }));
-      expect(Array.from(el.querySelectorAll('button')).some((b) => textOf(b).startsWith('Family events'))).toBe(false);
     });
   });
 

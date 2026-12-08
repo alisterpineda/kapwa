@@ -1,15 +1,14 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, input, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { formatDate } from '../core/dates';
-import { FamilyEvents } from '../core/family-events';
 import { RecordRef } from '../core/record-ref';
 import { CitationLinkView, FactView, PersonView } from '../core/models';
 import { ClampedNotes } from './clamped-notes';
 import { LinkChips } from './link-chips';
-import { factLine, conclusionsCiting, factTitle, familyEventKin, familyEventsOf, familyEventVerb, LifeRow, lifeRows, LinePiece, OwnLifeRow, otherParticipants, ownRole, preferredFact, relatedName } from './person-lines';
+import { factLine, conclusionsCiting, factTitle, familyEventKin, familyEventVerb, LifeRow, lifeRows, LinePiece, OwnLifeRow, otherParticipants, ownRole, preferredFact, relatedName } from './person-lines';
 
 /** How many citation links of a conclusion show before "+N more" is pressed. */
 const linksShown = 3;
@@ -25,16 +24,6 @@ const linksShown = 3;
   template: `
     <section class="life">
       <div class="mb-2 flex justify-end gap-2">
-        @if (familyEventCount() > 0) {
-          <button
-            hlmBtn
-            type="button"
-            variant="outline"
-            size="sm"
-            [attr.aria-pressed]="familyEvents.shown()"
-            (click)="familyEvents.toggle()"
-          >Family events ({{ familyEventCount() }})</button>
-        }
         <button hlmBtn type="button" variant="outline" size="sm" (click)="add.emit()">Add fact</button>
       </div>
       <div class="divide-y divide-border">
@@ -122,8 +111,6 @@ const linksShown = 3;
   `,
 })
 export class LifeList {
-  protected readonly familyEvents = inject(FamilyEvents);
-
   readonly person = input.required<PersonView>();
   protected readonly backing = computed(() => conclusionsCiting(this.person()));
   readonly edit = output<FactView>();
@@ -135,9 +122,8 @@ export class LifeList {
   /** The facts whose links are all shown, not only the first three. */
   private readonly expanded = signal<ReadonlySet<string>>(new Set());
 
-  protected readonly rows = computed(() => lifeRows(this.person(), this.familyEvents.shown()));
+  protected readonly rows = computed(() => lifeRows(this.person()));
 
-  protected readonly familyEventCount = computed(() => familyEventsOf(this.person()).length);
   protected readonly noBirth = computed(() => !preferredFact(this.person(), 'birth'));
   protected readonly noDeath = computed(
     () =>

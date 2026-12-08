@@ -499,15 +499,13 @@ export function familyEventsOf(person: PersonView): FamilyEventView[] {
 
 /**
  * The rows of Life: every fact of the person that is not an alternative, a fact they are on only as a parent among
- * them, and their close family events when asked for, in one list by date, undated last; on the same date events and
+ * them, and their close family events, in one list by date, undated last; on the same date events and
  * family events come before states, events keep the server's order and states go by type label.
  */
-export function lifeRows(person: PersonView, showFamily: boolean): LifeRow[] {
+export function lifeRows(person: PersonView): LifeRow[] {
   const birth = preferredFact(person, 'birth');
   const rows: LifeRow[] = withAlternatives(person).map((grouped) => lifeRow(person, grouped, birth));
-  if (showFamily) {
-    rows.push(...familyEventsOf(person).map((event) => familyRow(person, event)));
-  }
+  rows.push(...familyEventsOf(person).map((event) => familyRow(person, event)));
   const isState = (row: LifeRow) => row.kind === 'own' && row.fact.kind === 'state';
   return rows.sort(
     (a, b) =>

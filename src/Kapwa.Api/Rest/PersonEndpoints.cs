@@ -1,6 +1,7 @@
 using System.Security.Claims;
 
 using Kapwa.Api.Auth;
+using Kapwa.Core.Batches;
 using Kapwa.Core.Conclusions;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
@@ -13,6 +14,7 @@ public static class PersonEndpoints
     {
         app.MapGet("/api/persons/{personId:guid}", GetAsync).RequireWebSession();
         app.MapGet("/api/persons/{personId:guid}/pedigree", GetPedigreeAsync).RequireWebSession();
+        app.MapGet("/api/persons/{personId:guid}/descendants", GetDescendantsAsync).RequireWebSession();
         app.MapPost("/api/persons", CreateAsync).RequireWebWrite();
         app.MapPut("/api/persons/{personId:guid}", UpdateAsync).RequireWebWrite();
         app.MapPost("/api/persons/{personId:guid}/names", AddNameAsync).RequireWebWrite();
@@ -106,9 +108,31 @@ public static class PersonEndpoints
         return view is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(view);
     }
 
-    private static async Task<IResult> GetPedigreeAsync(ClaimsPrincipal user, PedigreeService pedigrees, Guid personId, CancellationToken ct)
+    // The person's ancestors, the person counting as the first of the generations; 400 when generations is out of range.
+    private static async Task<IResult> GetPedigreeAsync(ClaimsPrincipal user, PedigreeService pedigrees, Guid personId, int? generations, CancellationToken ct)
     {
-        PedigreeView? view = await pedigrees.GetAsync(ActorClaims.ToWebActor(user), personId, ct);
-        return view is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(view);
+        try
+        {
+            PedigreeView? view = await pedigrees.GetAsync(ActorClaims.ToWebActor(user), personId, generations ?? PedigreeService.DefaultGenerations, ct);
+            return view is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(view);
+        }
+        catch (BatchRejectedException rejected)
+        {
+            return RestResults.Rejected(rejected);
+        }
+    }
+
+    // The person's descendants, generations down; 400 when generations is out of range.
+    private static async Task<IResult> GetDescendantsAsync(ClaimsPrincipal user, DescendantsService descendants, Guid personId, int? generations, CancellationToken ct)
+    {
+        try
+        {
+            DescendantsView? view = await descendants.GetAsync(ActorClaims.ToWebActor(user), personId, generations ?? DescendantsService.DefaultGenerations, ct);
+            return view is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(view);
+        }
+        catch (BatchRejectedException rejected)
+        {
+            return RestResults.Rejected(rejected);
+        }
     }
 }

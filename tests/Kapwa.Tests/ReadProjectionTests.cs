@@ -88,7 +88,7 @@ public class ReadProjectionTests(PostgresFixture postgres)
         Actor owner = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
         Guid personId = await TestTrees.AddPersonAsync(scope.ServiceProvider, owner, "Ana", "female", ct);
 
-        PedigreeView? view = await scope.ServiceProvider.GetRequiredService<PedigreeService>().GetAsync(owner, personId, ct);
+        PedigreeView? view = await scope.ServiceProvider.GetRequiredService<PedigreeService>().GetAsync(owner, personId, PedigreeService.DefaultGenerations, ct);
 
         Assert.Equal(owner, recorder.Actor);
         PedigreeView received = Assert.IsType<PedigreeView>(recorder.Received);

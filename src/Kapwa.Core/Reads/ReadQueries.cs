@@ -106,6 +106,14 @@ internal static class ReadQueries
             .OrderBy(r => r.Order)
             .ThenBy(r => r.Id);
 
+    // People in the order siblings and children are listed: by birth with the undated last, then by name, then by ID.
+    public static IOrderedEnumerable<T> OrderByBirth<T>(IEnumerable<T> people, Func<T, LifeDatesView?> life, Func<T, string?> name, Func<T, Guid> id) =>
+        people
+            .OrderBy(p => life(p)?.Birth is null ? 1 : 0)
+            .ThenBy(p => life(p)?.Birth?.SortDate)
+            .ThenBy(name, StringComparer.Ordinal)
+            .ThenBy(id);
+
     // The relationships that give these children a parent and are not disproven, by order then ID.
     public static IQueryable<Relationship> ParentRelationships(KapwaDbContext db, Guid[] childIds) =>
         db.Relationships.AsNoTracking()

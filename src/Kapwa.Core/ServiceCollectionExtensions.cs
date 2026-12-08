@@ -33,7 +33,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PlaceService>();
         services.AddScoped<RepositoryService>();
         services.AddScoped<CitationService>();
+        services.AddScoped<TreePeopleReader>();
         services.AddScoped<PedigreeService>();
+        services.AddScoped<DescendantsService>();
         services.AddScoped<ExternalIdService>();
         services.AddScoped<SearchService>();
         services.AddScoped<BrowseService>();

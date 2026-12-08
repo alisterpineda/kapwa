@@ -13,7 +13,7 @@
           <app-person-header class="block space-y-1" [person]="person" />
         </div>
         <p class="flex flex-wrap items-center gap-2 text-muted-foreground">
-          <a hlmBtn variant="outline" size="sm" [routerLink]="['/persons', person.id, 'pedigree']">Pedigree</a>
+          <a hlmBtn variant="outline" size="sm" [routerLink]="['/persons', person.id, 'tree']">Tree</a>
           <button hlmBtn type="button" variant="outline" size="sm" (click)="editDetails(person)">Edit</button>
           <app-row-menu [label]="'More actions for ' + personName(person)" [menu]="personMenu" [data]="{ $implicit: person }" />
           <app-record-ref recordType="person" [recordId]="person.id" />

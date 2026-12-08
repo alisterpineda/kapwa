@@ -117,11 +117,8 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
             .Select(g => new SiblingView(
                 RelatedPerson(g.Key),
                 g.Select(r => new SiblingTieView(RelatedPerson(r.FromPersonId), r.RelationshipType, r.Status)).ToList()))
-            .OrderBy(s => s.Person.Life?.Birth is null ? 1 : 0)
-            .ThenBy(s => s.Person.Life?.Birth?.SortDate)
-            .ThenBy(s => s.Person.Untrusted.NameAsWritten, StringComparer.Ordinal)
-            .ThenBy(s => s.Person.PersonId)
             .ToList();
+        siblings = [.. ReadQueries.OrderByBirth(siblings, s => s.Person.Life, s => s.Person.Untrusted.NameAsWritten, s => s.Person.PersonId)];
 
         // Each relative once, by the first relation that fits: child, then parent, then spouse.
         List<(Guid Id, string Relation)> relatives = [];

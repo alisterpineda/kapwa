@@ -291,11 +291,46 @@ export interface PedigreeSlotView {
   birthPlace?: { name: string } | null;
   conclusions?: number;
   cited?: number;
+  /** Set on a slot of the last generation read when the person has a parent the chart would draw. */
+  parentsBeyond?: boolean;
 }
 
 export interface PedigreeView {
   rootPersonId: string;
   slots: PedigreeSlotView[];
+}
+
+/** A person as a box in the tree shows them. */
+export interface TreePersonView {
+  personId: string;
+  sex: string;
+  untrusted: UntrustedName;
+  life?: LifeDatesView | null;
+  birthPlace?: { name: string } | null;
+  conclusions?: number;
+  cited?: number;
+}
+
+/**
+ * One of a person's families on the descendants side: a marriage (the spouse in `coParents`), other parents the person
+ * has no marriage with, or the children whose other parent is not recorded (`coParents` empty).
+ */
+export interface DescentFamilyView {
+  kind: 'marriage' | 'coParents' | 'unrecorded';
+  coParents: TreePersonView[];
+  children: DescendantView[];
+}
+
+/** A person on the descendants side; `childrenBeyond` is set on the last generation read when there are children. */
+export interface DescendantView {
+  person: TreePersonView;
+  families: DescentFamilyView[];
+  childrenBeyond: boolean;
+}
+
+export interface DescendantsView {
+  rootPersonId: string;
+  root: DescendantView;
 }
 
 /** The requests the app writes with. A text box or select the user left blank is left out, never sent empty. */

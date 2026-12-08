@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { CitationView, CitationListResult, PedigreeView, PersonView, PlacePageView, RepositoryPageView, SearchResult, SourcePageView } from './models';
+import { CitationView, CitationListResult, DescendantsView, PedigreeView, PersonView, PlacePageView, RepositoryPageView, SearchResult, SourcePageView } from './models';
 
 /** The address an image is loaded from; the browser fetches it itself, with the session cookie. */
 export function mediaUrl(mediaId: string): string {
@@ -16,8 +16,14 @@ export class ApiService {
     return this.http.get<PersonView>(`/api/persons/${personId}`);
   }
 
-  pedigree(personId: string): Observable<PedigreeView> {
-    return this.http.get<PedigreeView>(`/api/persons/${personId}/pedigree`);
+  pedigree(personId: string, generations?: number): Observable<PedigreeView> {
+    const query = generations === undefined ? '' : `?generations=${generations}`;
+    return this.http.get<PedigreeView>(`/api/persons/${personId}/pedigree${query}`);
+  }
+
+  descendants(personId: string, generations?: number): Observable<DescendantsView> {
+    const query = generations === undefined ? '' : `?generations=${generations}`;
+    return this.http.get<DescendantsView>(`/api/persons/${personId}/descendants${query}`);
   }
 
   citation(citationId: string): Observable<CitationView> {

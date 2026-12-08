@@ -3,7 +3,6 @@ import { Trail } from './core/trail';
 import { SignedOutPage } from './core/signed-out.page';
 import { sessionGuard } from './core/session.guard';
 import { SearchPage } from './search/search.page';
-import { PedigreePage } from './pedigree/pedigree.page';
 import { NewPersonPage } from './persons/new-person.page';
 import { PersonPage } from './persons/person.page';
 import { PlacePage } from './places/place.page';
@@ -35,11 +34,13 @@ export const routes: Routes = [
     data: { trail: { record: 'personId' } satisfies Trail },
   },
   {
-    path: 'persons/:personId/pedigree',
-    component: PedigreePage,
+    path: 'persons/:personId/tree',
+    loadComponent: () => import('./tree/tree.page').then((m) => m.TreePage),
     canActivate: [sessionGuard],
-    data: { trail: { record: 'personId', view: 'Pedigree' } satisfies Trail },
+    data: { trail: { record: 'personId', view: 'Tree' } satisfies Trail, wide: true },
   },
+  // The tree was the pedigree until it grew descendants; old links still work.
+  { path: 'persons/:personId/pedigree', redirectTo: 'persons/:personId/tree' },
   {
     path: 'citations',
     loadComponent: () => import('./citations/citations.page').then((m) => m.CitationsPage),

@@ -65,7 +65,7 @@ Only `legitimacy`, `marital_status`, `occupation` and `death` take a value; the 
 
 ## Relationship types
 
-A parent-child relationship says the parent stood as parent to the child, and its type says how. The pedigree, and any walk of ancestors or descendants, follows `birth` first, then `adopted`, then `unknown`, using the order only within one type, and never follows `step`, `foster` or `guardian`.
+A parent-child relationship says the parent stood as parent to the child, and its type says how. The Tree view, on both its ancestors and descendants sides, and any other walk of ancestors or descendants, follows `birth` first, then `adopted`, then `unknown`, using the order only within one type, and never follows `step`, `foster` or `guardian`.
 
 | Term | Meaning |
 | --- | --- |

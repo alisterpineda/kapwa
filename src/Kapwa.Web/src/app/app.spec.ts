@@ -94,12 +94,16 @@ describe('App', () => {
     expect(trail.textContent).not.toContain('Kapwa');
   });
 
-  it('leads from a pedigree back to the person and to People, and says when the person is not found', async () => {
+  it('leads from a tree back to the person and to People, and says when the person is not found', async () => {
     const fixture = TestBed.createComponent(App);
-    const root = await openTree('/persons/p1/pedigree', fixture);
-    (await pendingRequest(http, '/api/persons/p1/pedigree')).flush({
+    const root = await openTree('/persons/p1/tree', fixture);
+    (await pendingRequest(http, '/api/persons/p1/pedigree?generations=4')).flush({
       rootPersonId: 'p1',
       slots: [{ number: 1, personId: 'p1', sex: 'male', moreParents: 0, untrusted: { nameAsWritten: 'Antonio Alagon' } }],
+    });
+    (await pendingRequest(http, '/api/persons/p1/descendants?generations=1')).flush({
+      rootPersonId: 'p1',
+      root: { person: { personId: 'p1', sex: 'male', untrusted: { nameAsWritten: 'Antonio Alagon' } }, families: [], childrenBeyond: false },
     });
     await fixture.whenStable();
     fixture.detectChanges();
@@ -109,7 +113,7 @@ describe('App', () => {
       ['People', '/persons'],
       ['Antonio Alagon', '/persons/p1'],
     ]);
-    expect(trail.textContent).toContain('Pedigree');
+    expect(trail.textContent).toContain('Tree');
 
     await signedIn(TestBed.inject(Router).navigateByUrl('/persons/gone'), fixture);
     (await pendingRequest(http, '/api/persons/gone')).flush(

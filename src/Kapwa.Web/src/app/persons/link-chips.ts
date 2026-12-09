@@ -8,7 +8,7 @@ import { CitationChip } from './citation-chip';
   imports: [CitationChip],
   host: { class: 'block' },
   template: `
-    <ul class="citations flex flex-wrap gap-1">
+    <ul class="citations flex flex-wrap gap-1.5">
       @for (c of links(); track c.citationLinkId) {
         <li class="flex leading-none" [attr.data-link]="c.citationLinkId">
           <app-citation-chip

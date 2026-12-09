@@ -2,6 +2,7 @@ import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideFileText } from '@ng-icons/lucide';
+import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmHoverCardImports } from '@spartan-ng/helm/hover-card';
 import { formatDate } from '../core/dates';
 import { CitationLocatorView, DateView } from '../core/models';
@@ -13,20 +14,27 @@ import { chipName, chipText, longLocator } from './person-lines';
  */
 @Component({
   selector: 'app-citation-chip',
-  imports: [RouterLink, NgIcon, HlmHoverCardImports],
+  imports: [RouterLink, NgIcon, HlmBadge, HlmHoverCardImports],
   providers: [provideIcons({ lucideFileText })],
   template: `
     <hlm-hover-card>
       <a
+        hlmBadge
+        variant="outline"
         hlmHoverCardTrigger
         [showDelay]="300"
         [hideDelay]="100"
         [animationDelay]="0"
-        class="citation-chip inline-flex items-center gap-1 whitespace-nowrap rounded border border-input px-1.5 text-xs font-medium text-foreground hover:underline"
+        class="citation-chip bg-muted/40 no-underline [a]:hover:border-foreground/20 [a]:hover:bg-accent [a]:hover:text-accent-foreground"
         [routerLink]="['/citations', citationId()]"
         [fragment]="linkId() ? 'link-' + linkId() : undefined"
         [attr.aria-label]="name()"
-        ><ng-icon name="lucideFileText" size="12" aria-hidden="true" />{{ text() }}</a
+        ><ng-icon
+          name="lucideFileText"
+          data-icon="inline-start"
+          class="text-muted-foreground transition-colors group-hover/badge:text-foreground"
+          aria-hidden="true"
+        />{{ text() }}</a
       >
       <ng-template hlmHoverCardPortal>
         <div hlmHoverCardContent class="citation-card space-y-1">

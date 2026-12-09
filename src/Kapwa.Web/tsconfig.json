@@ -39,7 +39,8 @@
       "@spartan-ng/helm/collapsible": ["./libs/spartan/collapsible/src/index.ts"],
       "@spartan-ng/helm/popover": ["./libs/spartan/popover/src/index.ts"],
       "@spartan-ng/helm/command": ["./libs/spartan/command/src/index.ts"],
-      "@spartan-ng/helm/input-group": ["./libs/spartan/input-group/src/index.ts"]
+      "@spartan-ng/helm/input-group": ["./libs/spartan/input-group/src/index.ts"],
+      "@spartan-ng/helm/button-group": ["./libs/spartan/button-group/src/index.ts"]
     }
   },
   "angularCompilerOptions": {

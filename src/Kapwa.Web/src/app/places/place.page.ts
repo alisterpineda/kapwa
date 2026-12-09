@@ -77,7 +77,7 @@ import {
                       <td hlmTd class="whitespace-normal">{{ dateCellText(fact) }}</td>
                       <td hlmTd class="whitespace-normal">{{ label(fact.type) }}</td>
                       <td hlmTd class="whitespace-normal">
-                        @for (who of whoOf(fact); track $index; let last = $last) {<a class="hover:underline" [routerLink]="['/persons', who.personId]">{{ relatedName(who) }}</a>{{ last ? '' : ' & ' }}}
+                        @for (who of whoOf(fact); track $index; let last = $last) {<a class="no-underline hover:underline" [routerLink]="['/persons', who.personId]">{{ relatedName(who) }}</a>{{ last ? '' : ' & ' }}}
                       </td>
                       <td hlmTd class="whitespace-normal">
                         @let links = distinctCitationLinks(fact);
@@ -111,7 +111,7 @@ import {
             <ul class="children divide-y divide-border">
               @for (child of place.children; track child.id) {
                 <li class="py-1">
-                  <a class="hover:underline" [routerLink]="['/places', child.id]">{{ child.untrusted.name }}</a>
+                  <a class="no-underline hover:underline" [routerLink]="['/places', child.id]">{{ child.untrusted.name }}</a>
                   <span class="text-muted-foreground"> · {{ childCounts(child) }}</span>
                 </li>
               }

@@ -44,7 +44,7 @@ import { conclusionsCiting, distinctCitations, families, Family, hasParent, life
             <div>
               @for (row of siblings(); track row.sibling.personId) {
                 <article class="sibling-row py-1">
-                  <a [routerLink]="['/persons', row.sibling.personId]">{{ name(row.sibling) }}</a>
+                  <a class="no-underline hover:underline" [routerLink]="['/persons', row.sibling.personId]">{{ name(row.sibling) }}</a>
                   <ng-container *ngTemplateOutlet="years; context: { $implicit: row.sibling.life }" />
                   <div class="meta text-sm text-muted-foreground">
                     {{ siblingMeta(row) }}
@@ -104,7 +104,7 @@ import { conclusionsCiting, distinctCitations, families, Family, hasParent, life
       <article class="relationship-row py-1" [id]="'relationship-' + rel.id">
         <div class="flex items-start gap-2">
           <div class="min-w-0 flex-1">
-            <a [routerLink]="['/persons', rel.otherPerson.personId]">@if (rel.status === 'disproven') {<s>{{ name(rel.otherPerson) }}</s>} @else {{{ name(rel.otherPerson) }}}</a>
+            <a class="no-underline hover:underline" [routerLink]="['/persons', rel.otherPerson.personId]">@if (rel.status === 'disproven') {<s>{{ name(rel.otherPerson) }}</s>} @else {{{ name(rel.otherPerson) }}}</a>
             <ng-container *ngTemplateOutlet="years; context: { $implicit: rel.otherPerson.life }" />
             <div class="meta text-sm text-muted-foreground">
               {{ tieMeta(rel, kin) }}
@@ -130,7 +130,7 @@ import { conclusionsCiting, distinctCitations, families, Family, hasParent, life
 
     <ng-template #spouseRow let-family>
       <article class="spouse-row">
-        <a [routerLink]="['/persons', family.spouse.personId]">{{ name(family.spouse) }}</a>
+        <a class="no-underline hover:underline" [routerLink]="['/persons', family.spouse.personId]">{{ name(family.spouse) }}</a>
         <ng-container *ngTemplateOutlet="years; context: { $implicit: family.spouse.life }" />
         <div class="meta text-sm text-muted-foreground">
           {{ spouseMeta(family.marriage, family.spouse.sex) }}
@@ -147,7 +147,7 @@ import { conclusionsCiting, distinctCitations, families, Family, hasParent, life
     <ng-template #coParentsRow let-family>
       <div class="co-parents">
         @for (coParent of family.coParents; track coParent.personId; let first = $first) {
-          {{ first ? '' : ' and ' }}<a [routerLink]="['/persons', coParent.personId]">{{ name(coParent) }}</a>
+          {{ first ? '' : ' and ' }}<a class="no-underline hover:underline" [routerLink]="['/persons', coParent.personId]">{{ name(coParent) }}</a>
         }
         @if (family.coParents.length === 1) {
           <ng-container *ngTemplateOutlet="years; context: { $implicit: family.coParents[0].life }" />

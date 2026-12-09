@@ -26,7 +26,7 @@ export interface CitationLinkChange {
         @for (c of citations(); track c.citationLinkId) {
           <li class="flex items-start gap-2" [attr.data-link]="c.citationLinkId">
             <div class="min-w-0 flex-1">
-            <a class="hover:underline" [routerLink]="['/citations', c.citationId]" [fragment]="'link-' + c.citationLinkId">
+            <a class="no-underline hover:underline" [routerLink]="['/citations', c.citationId]" [fragment]="'link-' + c.citationLinkId">
               {{ c.untrusted.sourceTitle }}
             </a>
             </div>

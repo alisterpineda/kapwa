@@ -22,7 +22,7 @@ import { factLine, longLocator, namingOnly, otherParticipants, ownRole, citation
         @for (card of cards(); track card.citationId) {
           <article class="citation-card rounded-lg border border-border p-3" [id]="'citation-' + card.citationId">
             <h3 class="font-medium">
-              <a class="hover:underline" [routerLink]="['/citations', card.citationId]">{{ heading(card.recordDate?.normalized, card.sourceTitle) }}</a>
+              <a class="no-underline hover:underline" [routerLink]="['/citations', card.citationId]">{{ heading(card.recordDate?.normalized, card.sourceTitle) }}</a>
             </h3>
             @if (longLocator(card.locator); as where) {
               <p class="locator text-sm text-muted-foreground">{{ where }}</p>
@@ -77,7 +77,7 @@ import { factLine, longLocator, namingOnly, otherParticipants, ownRole, citation
           <ul class="named-in mt-1 divide-y divide-border">
             @for (citation of naming(); track citation.citationNameId) {
               <li class="py-1.5">
-                <a class="hover:underline" [routerLink]="['/citations', citation.citationId]">{{ citation.untrusted.nameAsWritten ?? 'name not transcribed' }}</a>
+                <a class="no-underline hover:underline" [routerLink]="['/citations', citation.citationId]">{{ citation.untrusted.nameAsWritten ?? 'name not transcribed' }}</a>
                 @if (citation.untrusted.description) {
                   <span>, {{ citation.untrusted.description }}</span>
                 }

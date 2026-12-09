@@ -10,7 +10,7 @@ import { CitationListItem as Citation } from '../core/models';
   host: { class: 'py-1.5' },
   template: `
     @let item = citation();
-    <a class="font-medium hover:underline" [routerLink]="['/citations', item.citationId]">{{ item.untrusted.sourceTitle }}</a>
+    <a class="font-medium no-underline hover:underline" [routerLink]="['/citations', item.citationId]">{{ item.untrusted.sourceTitle }}</a>
     @if (citationLocator(item); as where) {
       <div class="locator text-muted-foreground text-sm">{{ where }}</div>
     }

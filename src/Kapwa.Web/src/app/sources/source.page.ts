@@ -43,7 +43,7 @@ import { holdingInputs } from './holding-rows';
               <ul>
                 @for (holding of source.holdings; track holding.id) {
                   <li>
-                    <a class="hover:underline" [routerLink]="['/repositories', holding.repositoryId]">{{ holding.untrusted.repositoryName }}</a>
+                    <a class="no-underline hover:underline" [routerLink]="['/repositories', holding.repositoryId]">{{ holding.untrusted.repositoryName }}</a>
                     @if (holding.untrusted.note; as note) {
                       <span class="note ml-2 text-muted-foreground">{{ note }}</span>
                     }
@@ -62,7 +62,7 @@ import { holdingInputs } from './holding-rows';
             <ul class="citations divide-y divide-border">
               @for (citation of source.citations; track citation.citationId) {
                 <li class="py-1.5">
-                  <a class="font-medium hover:underline" [routerLink]="['/citations', citation.citationId]">{{ citationLocator(citation) || 'No locator' }}</a>
+                  <a class="font-medium no-underline hover:underline" [routerLink]="['/citations', citation.citationId]">{{ citationLocator(citation) || 'No locator' }}</a>
                   @if (citation.untrusted.names.length > 0) {
                     <div class="names text-sm">{{ citation.untrusted.names.join(', ') }}</div>
                   }

@@ -45,7 +45,7 @@ import { RepositoryDialog } from './repository-dialog';
             <ul class="sources divide-y divide-border">
               @for (source of repository.sources; track source.holdingId) {
                 <li class="py-1.5">
-                  <a class="font-medium hover:underline" [routerLink]="['/sources', source.sourceId]">{{ source.untrusted.title }}</a>
+                  <a class="font-medium no-underline hover:underline" [routerLink]="['/sources', source.sourceId]">{{ source.untrusted.title }}</a>
                   @if (source.untrusted.note; as note) {
                     <span class="note ml-2 text-muted-foreground">{{ note }}</span>
                   }

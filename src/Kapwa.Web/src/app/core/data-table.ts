@@ -13,7 +13,7 @@ export type ListColumn<T extends RowData> = ColumnDef<typeof features, T>;
 @Component({
   selector: 'app-record-link',
   imports: [RouterLink],
-  template: `<a class="font-medium hover:underline" [routerLink]="link()">{{ text() }}</a>`,
+  template: `<a class="font-medium no-underline hover:underline" [routerLink]="link()">{{ text() }}</a>`,
 })
 export class RecordLink {
   readonly link = input.required<string[]>();

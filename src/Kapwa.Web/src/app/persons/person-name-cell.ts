@@ -9,7 +9,7 @@ import { SearchHit } from '../core/models';
   imports: [RouterLink],
   template: `
     @let hit = person();
-    <a class="font-medium hover:underline" [routerLink]="['/persons', hit.id]">{{ hit.untrusted.nameAsWritten ?? unnamedPersonName }}</a>
+    <a class="font-medium no-underline hover:underline" [routerLink]="['/persons', hit.id]">{{ hit.untrusted.nameAsWritten ?? unnamedPersonName }}</a>
     @if (hit.untrusted.writtenAs) {
       <span class="written-as">, written <i>"{{ hit.untrusted.writtenAs }}"</i> in {{ hit.untrusted.writtenInSourceTitle }}</span>
     }

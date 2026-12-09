@@ -118,7 +118,7 @@ A parent-child relationship says the parent stood as parent to the child, and it
 
 | Term | Meaning |
 | --- | --- |
-| `familysearch` | An identifier from FamilySearch. |
+| `familysearch` | An identifier for a person from FamilySearch. |
 
 ## Search kinds
 
@@ -137,10 +137,10 @@ These are working words, not stored terms. The documents use each in one sense o
 |---|---|
 | Repository | An archive, church, library or website that holds sources. It can carry a URL for its own website. |
 | Holding | One source held at one repository, with a note saying what is held there and an optional URL that links to that repository's copy of the source. A source lists each repository that holds it through a holding. |
-| Citation | One item in a source, such as a baptism or a marriage in a register, with where it is found and the date the record was made. It lists the names it writes and is what a fact or relationship cites. |
+| Citation | One item in a source, such as a baptism or a marriage in a register, with where it sits in the source as one free-text line, the date the record was made, and the repositories whose copies of it were read (each with where in that copy it sits, an optional link that also identifies the citation on a reload, and its images). It lists the names it writes and is what a fact or relationship cites. |
 | Citation name | One name a citation writes: the spelling, a description in the citation's own words, and an optional link to a person. |
-| Citation link | The tie from a fact or relationship to a citation it rests on. It carries no words of its own: the citation is one entry, with its image. |
-| Bundle | What is sent for one citation in a single `add_source_bundle` call: the source with its holdings, the citation with its names, and the facts and relationships it states. |
+| Citation link | The tie from a fact or relationship to a citation it rests on. It carries no words of its own: the citation is one entry, with the images on its copies. |
+| Bundle | What is sent for one citation in a single `add_source_bundle` call: the source with its holdings, the citation with its repositories and names, and the facts and relationships it states. |
 | Batch | One write the server applies in a single transaction, all or nothing. Its rows share a batch ID in the audit table. It is the only unit the server records, shows or reverts. |
 | The tree | Everything an instance holds: its people, places, sources and citations. An instance holds one tree. It is a plain word, not a record: it has no ID and no name. |
 | To load a citation | To make the calls that put one citation into the tree. This is a verb only: there is no "a load". Loading one citation usually takes several batches: one for each person or place created first, then one for the bundle. Nothing stored ties those batches together. |
@@ -157,11 +157,11 @@ The server stores what it is given and computes none of the following. They are 
 4. Every name goes on the citation's list. The people the facts and relationships are about are linked to a person, and the person is created if missing. Other names are linked only when a clear match is already in the tree. When the loader cannot tell whether a name is someone already in the tree, it leaves the name unlinked, writes no facts or relationships for that person, and says so in the citation's notes.
 5. When a citation states something the tree already holds, the loader cites the existing row and creates nothing. For a fact, the loader points at it with `factId`; this is done for an event whose date and place do not disagree, and for a state with the same value and place, and a pointed-at fact only has its blanks filled. For a relationship, the server reuses a live one from the same parent to the same child on its own. A citation cites a fact or a relationship once: a second link to the same one is refused with `already_cited`, so what else the record says about it goes on the same item.
 
-## Example: Maribojoc baptism, entry number 461, 1917
+## Example: Maribojoc baptism, f. 84, no. 461, 1917
 
 The register is "Maribojoc. Baptism Records December 1915–October 1918". The source's notes hold what describes the whole register: "Parish: Maribojoc. Province: Bohol. Diocese: Cebú. Held by: FamilySearch. Item: 5."
 
-The citation is entry number 461 on folio 84, film 007768837, image 113, accessed 2026-11-30. Its date is 14 October 1917 ("catorce de Octubre de mil novecientos diez y siete"), the day the record was made. It records the baptism of Eleuterio Alagon on "catorce de Octubre de mil novecientos diez y siete" in "esta Iglesia de mi cargo, Maribojoc, Provincia de Bohol, Diócesis de Cebú". The parish priest who signs the citation is Geronimo Sofranco, "Cura Párroco de Maribojoc". He did not baptise the child, but his name is on the citation's list like every other. The citation's notes hold what it says that no fact or relationship holds: "Printed number: 396, struck through. Margin name: Alagon, Eleuterio. Birth order: el segundo. Fees: P 0.30 to the cura, P 0.05 to the iglesia. Indexed as: Eleuterio Mayon."
+Its "where in the source" is `f. 84, no. 461`, and its FamilySearch repository row holds "where in this copy" `film 007768837, image 113` linked to `https://www.familysearch.org/ark:/61903/1:1:66KN-15FR`. Its date is 14 October 1917, the day the record was made. It records the baptism of Eleuterio Alagon on "catorce de Octubre de mil novecientos diez y siete" in "esta Iglesia de mi cargo, Maribojoc, Provincia de Bohol, Diócesis de Cebú". The parish priest who signs the citation is Geronimo Sofranco, "Cura Párroco de Maribojoc". He did not baptise the child, but his name is on the citation's list like every other. The citation's notes hold what it says that no fact or relationship holds, along with when it was consulted and the date in the page's words: "Printed number: 396, struck through. Margin name: Alagon, Eleuterio. Birth order: el segundo. Fees: P 0.30 to the cura, P 0.05 to the iglesia. Indexed as: Eleuterio Mayon." plus `Accessed: 2026-11-30` and `Date as written: catorce de Octubre de mil novecientos diez y siete`.
 
 The citation lists twelve names. Each has the name as written and, where the citation gives one, a description. Eight are linked to a person:
 
@@ -200,11 +200,11 @@ The citation states six relationships, each a `parent_child` citing it:
 
 The marriage citation below states the last four of these relationships as well. Each is one row that cites both citations. The six people shared by the two citations are Antonio Alagon, Aleja Ramasola, Agustin Alagon, Tomasa Molina, Fulgencio Ramasola and Fermina Faviosa, and each is one person found by FamilySearch ID. Geronimo Sofranco is the seventh shared person. The signature and the name of the maternal grandmother are uncertain at the zoom used and are stored as read.
 
-## Example: Maribojoc marriage, entry number 85, 1914
+## Example: Maribojoc marriage, f. 153, no. 85, 1914
 
 The register is "Maribojoc Church. Religious Marriage Records 1902–1916", held by FamilySearch. The source's notes are "Parish: Maribojoc. Province: Bohol. Item: 5."
 
-The citation is entry number 85 on folio 153, film 007768840, image 263, accessed 2026-12-01, with FamilySearch record ID 1:1:X71N-VMRP. It records the marriage of Antonio Alagon and Aleja Ramasola on "diez y siete de Noviembre de mil novecientos catorce" (17 November 1914) in "esta Iglesia de mi cargo, pueblo de Maribojoc". Its date is 17 November 1914. They are the parents in the baptism citation above. The parish priest who signs the citation, Geronimo Sofranco, "Cura Párroco de este pueblo de Maribojoc", performed this marriage ("casé por palabras de presente y velé"). He is a name on this citation's list, linked to the same person as in the baptism citation. The citation's notes hold: "Margin names: Antonio Alagon con Aleja Ramasola. Fees: P 3.50 to the cura, M. Esp. P 0.25, P 0.40 to the iglesia. Banns: precedidas las tres amonestaciones y demas diligencias que previene el Santo Concilio de Trento y leyes civiles. Indexed as: Antonio Alagon; Aleja Ramasola; Agustin Alagon; Tomasa Molinson; Fulgencio Ramasola; Fermina Fanoga."
+Its "where in the source" is `f. 153, no. 85`, and its FamilySearch copy has "where in this copy" `film 007768840, image 263` linked to `https://www.familysearch.org/ark:/61903/1:1:X71N-VMRP`. Its date is 17 November 1914. It records the marriage of Antonio Alagon and Aleja Ramasola on "diez y siete de Noviembre de mil novecientos catorce" (17 November 1914) in "esta Iglesia de mi cargo, pueblo de Maribojoc". They are the parents in the baptism citation above. The parish priest who signs the citation, Geronimo Sofranco, "Cura Párroco de este pueblo de Maribojoc", performed this marriage ("casé por palabras de presente y velé"). He is a name on this citation's list, linked to the same person as in the baptism citation. The citation's notes hold: "Margin names: Antonio Alagon con Aleja Ramasola. Fees: P 3.50 to the cura, M. Esp. P 0.25, P 0.40 to the iglesia. Banns: precedidas las tres amonestaciones y demas diligencias que previene el Santo Concilio de Trento y leyes civiles. Indexed as: Antonio Alagon; Aleja Ramasola; Agustin Alagon; Tomasa Molinson; Fulgencio Ramasola; Fermina Fanoga." followed by the image link, `Accessed: 2026-12-01` and `Date as written: diez y siete de Noviembre de mil novecientos catorce`.
 
 The citation lists nine names. Seven are linked to a person:
 

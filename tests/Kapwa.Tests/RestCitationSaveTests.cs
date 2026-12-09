@@ -677,8 +677,9 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         Guid imageId = (await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct)).GetProperty("media")[0].GetProperty("mediaId").GetGuid();
         Assert.Equal(HttpStatusCode.OK, (await web.GetAsync($"/api/media/{imageId}", ct)).StatusCode);
 
-        // A copy that is not the citation's, and a changed repository on a stored copy, are refused and write nothing.
-        int copyRows = await CountAsync(factory, db => db.CitationHoldings, ct);
+        // A copy that is not the citation's, a changed repository on a stored copy, and invalid removals are refused and write nothing.
+        int copyRows = await CountAsync(factory, db => db.CitationHoldings.Where(c => c.DeletedAt == null), ct);
+        int mediaRows = await CountAsync(factory, db => db.Media.Where(m => m.DeletedAt == null), ct);
         HttpResponseMessage stranger = await PutAsync(web, citationId, new
         {
             citation = new { locator = "f. 84, no. 461", repositories = new object[] { new { id = Guid.NewGuid(), repositoryId = archiveRepository } } },
@@ -691,7 +692,70 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         }, ct);
         Assert.Equal(HttpStatusCode.BadRequest, moved.StatusCode);
         Assert.Equal("invalid_value", (await moved.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        HttpResponseMessage unknownRemoval = await PutAsync(web, citationId, new
+        {
+            citation = new { locator = "f. 84, no. 461" },
+            remove = new { citationHoldingIds = new[] { Guid.NewGuid() } },
+        }, ct);
+        Assert.Equal(HttpStatusCode.NotFound, unknownRemoval.StatusCode);
+        Assert.Equal("record_not_found", (await unknownRemoval.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        HttpResponseMessage duplicateRemoval = await PutAsync(web, citationId, new
+        {
+            citation = new { locator = "f. 84, no. 461" },
+            remove = new { citationHoldingIds = new[] { parishCopy, parishCopy } },
+        }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, duplicateRemoval.StatusCode);
+        Assert.Equal("invalid_value", (await duplicateRemoval.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        HttpResponseMessage keptAndRemoved = await PutAsync(web, citationId, new
+        {
+            citation = new
+            {
+                locator = "f. 84, no. 461",
+                repositories = new object[] { new { id = archiveCopy, repositoryId = archiveRepository, locator = "image 1", url = "https://archive.example/1" } },
+            },
+            remove = new { citationHoldingIds = new[] { archiveCopy } },
+        }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, keptAndRemoved.StatusCode);
+        Assert.Equal("invalid_value", (await keptAndRemoved.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
         Assert.Equal(copyRows, await CountAsync(factory, db => db.CitationHoldings.Where(c => c.DeletedAt == null), ct));
+        Assert.Equal(mediaRows, await CountAsync(factory, db => db.Media.Where(m => m.DeletedAt == null), ct));
+
+        // Omitting a stored copy from repositories without listing it under remove leaves it and its images untouched.
+        HttpResponseMessage omitted = await PutAsync(web, citationId, new
+        {
+            citation = new
+            {
+                locator = "f. 84, no. 461",
+                repositories = new object[]
+                {
+                    new { id = archiveCopy, repositoryId = archiveRepository, locator = "image 1", url = "https://archive.example/1" },
+                },
+            },
+        }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, omitted.StatusCode);
+        JsonElement afterOmitted = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
+        Assert.Equal(["Archive A", "Parish B"], afterOmitted.GetProperty("repositories").EnumerateArray().Select(c => c.GetProperty("untrusted").GetProperty("repositoryName").GetString()));
+        Assert.Single(afterOmitted.GetProperty("media").EnumerateArray());
+        Assert.Equal(HttpStatusCode.OK, (await web.GetAsync($"/api/media/{imageId}", ct)).StatusCode);
+
+        // Adding a new row (no id) for a repository the citation already holds without removing it is refused rather than overwriting the omitted copy.
+        HttpResponseMessage collidingNewRow = await PutAsync(web, citationId, new
+        {
+            citation = new
+            {
+                locator = "f. 84, no. 461",
+                repositories = new object[]
+                {
+                    new { id = archiveCopy, repositoryId = archiveRepository, locator = "image 1", url = "https://archive.example/1" },
+                    new { repositoryId = parishRepository, locator = "page 99", url = "https://overwrite.example/99" },
+                },
+            },
+        }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, collidingNewRow.StatusCode);
+        Assert.Equal("citation_holding_exists", (await collidingNewRow.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        JsonElement afterCollision = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
+        Assert.Equal("page 9", afterCollision.GetProperty("repositories")[1].GetProperty("untrusted").GetProperty("locator").GetString());
+        Assert.Equal(JsonValueKind.Null, afterCollision.GetProperty("repositories")[1].GetProperty("untrusted").GetProperty("url").ValueKind);
 
         // Changes the archive copy's link, drops the parish copy with its image and adds a third copy.
         HttpResponseMessage put = await PutAsync(web, citationId, new
@@ -705,6 +769,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
                     new { repositoryName = "Diocese C", locator = "folio 3" },
                 },
             },
+            remove = new { citationHoldingIds = new[] { parishCopy } },
         }, ct);
         Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
 
@@ -724,6 +789,21 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         Assert.Equal("f. 85, no. 462", last.GetProperty("untrusted").GetProperty("locator").GetString());
         Assert.Equal(2, last.GetProperty("repositories").GetArrayLength());
         Assert.Equal("https://archive.example/changed", last.GetProperty("repositories")[0].GetProperty("untrusted").GetProperty("url").GetString());
+
+        // Sending remove.citationHoldingIds without citation.repositories deletes the listed copy and its images.
+        Guid dioceseCopy = last.GetProperty("repositories")[1].GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await WebTestClient.SendBytesAsync(web, $"/api/citations/{citationId}/media?citationHoldingId={dioceseCopy}", TestMedia.Png(), "image/png", true, ct)).StatusCode);
+        Guid dioceseImageId = (await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct)).GetProperty("media")[0].GetProperty("mediaId").GetGuid();
+        HttpResponseMessage removedWithoutList = await PutAsync(web, citationId, new
+        {
+            citation = new { locator = "f. 85, no. 462" },
+            remove = new { citationHoldingIds = new[] { dioceseCopy } },
+        }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, removedWithoutList.StatusCode);
+        JsonElement remaining = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
+        Assert.Equal(["Archive A"], remaining.GetProperty("repositories").EnumerateArray().Select(c => c.GetProperty("untrusted").GetProperty("repositoryName").GetString()));
+        Assert.Empty(remaining.GetProperty("media").EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync($"/api/media/{dioceseImageId}", ct)).StatusCode);
     }
 
     [Fact]

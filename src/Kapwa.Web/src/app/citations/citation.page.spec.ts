@@ -1713,6 +1713,7 @@ describe('CitationPage on an existing citation', () => {
     const put = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
     expect(put.request.body.citation.locator).toBe('f. 85, no. 461');
     expect(put.request.body.citation.repositories).toEqual([{ id: 'h2', repositoryId: 'r2', locator: 'image 4' }]);
+    expect(put.request.body.remove).toEqual({ citationHoldingIds: ['h1'] });
     put.flush(null, noContent);
     await pendingRequest(http, '/api/citations/c1');
   });

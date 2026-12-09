@@ -392,7 +392,7 @@ export interface NewCitationFields {
   locator?: string;
   date?: string;
   notes?: string;
-  /** The citation's copies. Left out, a stored citation's copies stay as they are; given, they become exactly this list. */
+  /** The citation's copies to add or update. Left out, a stored citation's copies stay as they are; stored copies are removed only when listed under `remove.citationHoldingIds`. */
   repositories?: CitationRepositoryRow[];
 }
 
@@ -462,6 +462,7 @@ export interface CitationSaveRemovals {
   nameIds?: string[];
   citationLinkIds?: string[];
   citationLinkIdsWithConclusion?: string[];
+  citationHoldingIds?: string[];
 }
 
 export interface SavedCitation {

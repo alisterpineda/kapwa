@@ -27,6 +27,6 @@ public sealed record CitationSaveFact(
 
 public sealed record CitationSaveRelationship(string? Kind, string? From, string? To, string? RelationshipType);
 
-public sealed record CitationSaveRemovals(IReadOnlyList<Guid>? NameIds, IReadOnlyList<Guid>? CitationLinkIds, IReadOnlyList<Guid>? CitationLinkIdsWithConclusion);
+public sealed record CitationSaveRemovals(IReadOnlyList<Guid>? NameIds, IReadOnlyList<Guid>? CitationLinkIds, IReadOnlyList<Guid>? CitationLinkIdsWithConclusion, IReadOnlyList<Guid>? CitationHoldingIds = null);
 
 public sealed record SavedCitation(Guid CitationId, Guid SourceId);

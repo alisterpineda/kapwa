@@ -39,7 +39,7 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
         return new SavedCitation(citationId, sourceId);
     }
 
-    // Saves the changes to an existing citation as one batch. A stored name or line the request does not mention is left as it is;
+    // Saves the changes to an existing citation as one batch. A stored copy, name or line the request does not mention is left as it is;
     // a row goes only when the request lists it under Remove.
     public async Task UpdateAsync(Actor actor, Guid citationId, CitationSave save, CancellationToken ct)
     {
@@ -66,7 +66,7 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
             operations.Add(new UpdateCitationOperation(null, citationReference, given.Locator, given.Notes, given.Date));
         }
 
-        await CitationHoldingOperations.MatchAsync(db, citation, given.Repositories, operations, ct);
+        await CitationHoldingOperations.UpdateAsync(db, citation, given.Repositories, save.Remove?.CitationHoldingIds, operations, ct);
 
         int nextName = await EvidenceService.NextNamePositionAsync(db, citationId, ct);
         AddNameOperations(names, citationReference, namePeople, stored, nextName, operations);

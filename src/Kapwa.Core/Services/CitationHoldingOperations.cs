@@ -48,7 +48,8 @@ internal static class CitationHoldingOperations
     // a repository that does not exist is made. holdingsByRepository holds the holdings the batch already makes or updates for the source;
     // the source's stored holdings are read here. A stored copy named in removedCopies counts as gone, so a row at its repository makes a new one.
     // A bundle load passes its edits: a copy edited in the browser is left alone and listed, and when the source was edited in the
-    // browser no holding is added, so the copy that needs one is left out and the source is listed. A browser save passes none.
+    // browser no holding is added, so the copy that needs one is left out and the source is listed. A browser save passes none, and only updates
+    // a copy when the row names it by Id: a row with no Id always creates a copy, so an omitted live copy at that repository is never overwritten.
     internal static async Task AddAsync(
         KapwaDbContext db,
         RecordRef source,
@@ -127,7 +128,7 @@ internal static class CitationHoldingOperations
                 holdings[key] = holding;
             }
 
-            if (holding.Id is { } holdingId && storedCopies.TryGetValue(holdingId, out Model.CitationHolding? storedCopy))
+            if ((bundleEdits is not null || copy.Id is not null) && holding.Id is { } holdingId && storedCopies.TryGetValue(holdingId, out Model.CitationHolding? storedCopy))
             {
                 if (storedCopy.Locator == copy.Locator && storedCopy.Url == copy.Url)
                 {
@@ -152,45 +153,72 @@ internal static class CitationHoldingOperations
             }
         }
     }
-    // Makes a stored citation's copies match the browser's list. A listed ID must be a live copy of the citation, at the repository it
-    // already has; a live copy the list leaves out goes with its live images, each image before its copy; the rest is AddAsync's: a copy
-    // whose text or link differs is updated and a row with no ID is made. A null list leaves the copies as they are.
-    internal static async Task MatchAsync(
-        KapwaDbContext db, Model.Citation citation, IReadOnlyList<NewCitationRepository>? listed, List<BatchOperation> operations, CancellationToken ct)
+    // Updates a stored citation's copies from the browser's list and explicit removals. Each ID in removeCopyIds must be a live copy of the
+    // citation and goes with its live images, each image before its copy; a live copy left out of listed stays as it is. A listed ID must be a
+    // live copy of the citation not in removeCopyIds, at the repository it already has; the rest is AddAsync's: a copy whose text or link differs
+    // is updated and a row with no ID is made. Does nothing when listed is null and removeCopyIds is null or empty.
+    internal static async Task UpdateAsync(
+        KapwaDbContext db,
+        Model.Citation citation,
+        IReadOnlyList<NewCitationRepository>? listed,
+        IReadOnlyList<Guid>? removeCopyIds,
+        List<BatchOperation> operations,
+        CancellationToken ct)
     {
-        if (listed is null)
+        if (listed is null && (removeCopyIds is null || removeCopyIds.Count == 0))
         {
             return;
         }
 
-        Check(listed, allowId: true);
         Dictionary<Guid, Guid> storedRepositories = await db.CitationHoldings.AsNoTracking()
             .Where(c => c.CitationId == citation.Id)
             .Join(db.Holdings, c => c.HoldingId, h => h.Id, (c, h) => new { c.Id, h.RepositoryId })
             .ToDictionaryAsync(c => c.Id, c => c.RepositoryId, ct);
 
-        HashSet<Guid> kept = [];
-        foreach (NewCitationRepository row in listed)
+        HashSet<Guid> removed = [];
+        if (removeCopyIds is { Count: > 0 })
         {
-            if (row.Id is not { } copyId)
+            foreach (Guid copyId in removeCopyIds)
             {
-                continue;
-            }
+                if (!storedRepositories.ContainsKey(copyId))
+                {
+                    throw new BatchRejectedException("record_not_found", "A repository to remove is not a repository of this citation.");
+                }
 
-            if (!storedRepositories.TryGetValue(copyId, out Guid storedRepository))
-            {
-                throw new BatchRejectedException("record_not_found", "A repository to keep is not a repository of this citation.");
+                if (!removed.Add(copyId))
+                {
+                    throw new BatchRejectedException("invalid_value", "A repository is listed for removal more than once.");
+                }
             }
-
-            if (await RepositoryIdAsync(db, row, ct) != storedRepository)
-            {
-                throw new BatchRejectedException("invalid_value", "A stored repository of a citation cannot be changed; remove it and add another.");
-            }
-
-            kept.Add(copyId);
         }
 
-        HashSet<Guid> removed = [.. storedRepositories.Keys.Where(id => !kept.Contains(id))];
+        if (listed is not null)
+        {
+            Check(listed, allowId: true);
+            foreach (NewCitationRepository row in listed)
+            {
+                if (row.Id is not { } copyId)
+                {
+                    continue;
+                }
+
+                if (!storedRepositories.TryGetValue(copyId, out Guid storedRepository))
+                {
+                    throw new BatchRejectedException("record_not_found", "A repository to keep is not a repository of this citation.");
+                }
+
+                if (removed.Contains(copyId))
+                {
+                    throw new BatchRejectedException("invalid_value", "A repository cannot be both kept in the request and listed for removal.");
+                }
+
+                if (await RepositoryIdAsync(db, row, ct) != storedRepository)
+                {
+                    throw new BatchRejectedException("invalid_value", "A stored repository of a citation cannot be changed; remove it and add another.");
+                }
+            }
+        }
+
         foreach (Guid copyId in removed)
         {
             foreach (Guid mediaId in await db.Media.AsNoTracking().Where(m => m.CitationHoldingId == copyId).Select(m => m.Id).ToListAsync(ct))
@@ -201,8 +229,11 @@ internal static class CitationHoldingOperations
             operations.Add(new DeleteRecordOperation(null, BatchExecutor.CitationHoldingRecordType, new RecordRef(copyId, null)));
         }
 
-        RecordRef reference = new(citation.Id, null);
-        await AddAsync(db, new RecordRef(citation.SourceId, null), reference, citation.Id, listed, new Dictionary<RepositoryKey, RecordRef>(), null, operations, ct, removed);
+        if (listed is not null)
+        {
+            RecordRef reference = new(citation.Id, null);
+            await AddAsync(db, new RecordRef(citation.SourceId, null), reference, citation.Id, listed, new Dictionary<RepositoryKey, RecordRef>(), null, operations, ct, removed);
+        }
     }
 
     private static async Task<Guid?> RepositoryIdAsync(KapwaDbContext db, NewCitationRepository copy, CancellationToken ct) =>

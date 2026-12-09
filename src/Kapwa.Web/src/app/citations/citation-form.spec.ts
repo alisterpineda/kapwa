@@ -180,12 +180,16 @@ describe('citation form', () => {
     } as unknown as CitationView;
     const loaded = formFromCitation(view);
     expect(loaded.locator.repositories.map((row) => [row.id, row.imageCount])).toEqual([['h1', 2], ['h2', 0]]);
-    expect(toSaveRequest(loaded, loaded).citation).toEqual({ locator: 'f. 84' });
+    const unchanged = toSaveRequest(loaded, loaded);
+    expect(unchanged.citation).toEqual({ locator: 'f. 84' });
+    expect(unchanged.remove).toBeUndefined();
 
     const [first, second] = loaded.locator.repositories;
     const changed = { ...loaded, locator: { ...loaded.locator, repositories: [{ ...second, locator: 'image 9' }] } };
     expect(first.imageCount).toBe(2);
-    expect(toSaveRequest(changed, loaded).citation.repositories).toEqual([{ id: 'h2', repositoryId: 'r2', locator: 'image 9' }]);
+    const saved = toSaveRequest(changed, loaded);
+    expect(saved.citation.repositories).toEqual([{ id: 'h2', repositoryId: 'r2', locator: 'image 9' }]);
+    expect(saved.remove).toEqual({ citationHoldingIds: ['h1'] });
   });
 
   it('the next citation raises the last number of the place in the source and keeps the rows without their links', () => {

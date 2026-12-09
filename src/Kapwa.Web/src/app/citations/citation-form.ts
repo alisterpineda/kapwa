@@ -772,8 +772,8 @@ export function withRemoval(form: CitationForm, change: RemovalChange): Citation
   return next;
 }
 
-/** What the request removes, or null for nothing: the names removed, and the citations of the lines removed. */
-function removalsOf(form: CitationForm): CitationSaveRemovals | null {
+/** What the request removes, or null for nothing: the names removed, the citations of the lines removed, and the stored copies removed. */
+function removalsOf(form: CitationForm, loaded: CitationForm | null): CitationSaveRemovals | null {
   const removed = storedCites(form).filter((c) => c.removal !== null);
   const citationLinkIds: string[] = [];
   const citationLinkIdsWithConclusion: string[] = [];
@@ -790,10 +790,15 @@ function removalsOf(form: CitationForm): CitationSaveRemovals | null {
     }
   }
   const nameIds = form.names.filter((row) => row.removed && row.id !== null).map((row) => row.id ?? '');
+  const keptHoldingIds = new Set(form.locator.repositories.map((row) => row.id).filter((id): id is string => id !== null));
+  const citationHoldingIds = (loaded?.locator.repositories ?? [])
+    .map((row) => row.id)
+    .filter((id): id is string => id !== null && !keptHoldingIds.has(id));
   const found: CitationSaveRemovals = {
     ...(nameIds.length > 0 ? { nameIds } : {}),
     ...(citationLinkIds.length > 0 ? { citationLinkIds } : {}),
     ...(citationLinkIdsWithConclusion.length > 0 ? { citationLinkIdsWithConclusion } : {}),
+    ...(citationHoldingIds.length > 0 ? { citationHoldingIds } : {}),
   };
   return Object.keys(found).length > 0 ? found : null;
 }
@@ -814,7 +819,7 @@ export function toSaveRequest(form: CitationForm, loaded: CitationForm | null = 
   if (loaded === null) {
     Object.assign(request, source.mode === 'existing' && source.id ? { sourceId: source.id } : { source: newSource(source) });
   }
-  const remove = removalsOf(form);
+  const remove = removalsOf(form, loaded);
   if (remove !== null) {
     request.remove = remove;
   }

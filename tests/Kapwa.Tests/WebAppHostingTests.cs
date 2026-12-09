@@ -47,8 +47,12 @@ public class WebAppHostingTests(PostgresFixture postgres)
             Assert.NotEqual(HttpStatusCode.OK, posted.StatusCode);
             Assert.DoesNotContain(Marker, await posted.Content.ReadAsStringAsync(ct));
 
-            HttpResponseMessage setup = await client.PostAsync("/api/setup", null, ct);
-            Assert.True(setup.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.UnsupportedMediaType, $"Setup answered {setup.StatusCode}.");
+            HttpResponseMessage logout = await client.PostAsync("/api/auth/logout", null, ct);
+            Assert.Equal(HttpStatusCode.Unauthorized, logout.StatusCode);
+
+            HttpResponseMessage setup = await client.PostAsJsonAsync("/api/setup", new { }, ct);
+            Assert.Equal(HttpStatusCode.NotFound, setup.StatusCode);
+            Assert.Equal("not_found", (await setup.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
 
             HttpResponseMessage health = await client.GetAsync("/health", ct);
             Assert.Equal("Healthy", await health.Content.ReadAsStringAsync(ct));

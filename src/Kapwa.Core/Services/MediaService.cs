@@ -15,8 +15,6 @@ public class MediaService(KapwaDbContext db, BatchExecutor executor, IMediaStora
     public async Task<MediaResult> AttachAsync(
         Actor actor, Guid citationId, string data, string? caption, string? idempotencyKey, string? repositoryName, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
-
         if (data is null)
         {
             throw new BatchRejectedException("invalid_media", "The image data must be base64 text.");
@@ -39,7 +37,6 @@ public class MediaService(KapwaDbContext db, BatchExecutor executor, IMediaStora
     public async Task<MediaResult> AttachBytesAsync(
         Actor actor, Guid citationId, byte[] bytes, string? caption, string? idempotencyKey, string? fingerprint, string? repositoryName, Guid? citationHoldingId, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         BatchExecutor.CheckText(caption, TextLimits.Long);
 
         if (bytes.Length == 0)

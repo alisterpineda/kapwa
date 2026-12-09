@@ -21,7 +21,7 @@ public class McpConclusionTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid parent = await McpTestClient.CreatePersonAsync(client, "Luis Cruz", ct);
         Guid child = await McpTestClient.CreatePersonAsync(client, "Ana Cruz", ct);
@@ -47,7 +47,7 @@ public class McpConclusionTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
         async Task<CallToolResult> CallAsync(string json) =>
@@ -155,7 +155,7 @@ public class McpConclusionTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid anaId = await McpTestClient.CreatePersonAsync(client, "Ana Cruz", ct);
         Guid luisId = await McpTestClient.CreatePersonAsync(client, "Luis Cruz", ct);
@@ -192,7 +192,7 @@ public class McpConclusionTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid personId = await McpTestClient.CreatePersonAsync(client, "Ana Cruz", ct);
 
@@ -221,7 +221,7 @@ public class McpConclusionTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid personId = await McpTestClient.CreatePersonAsync(client, "Ana Cruz", ct);
 
@@ -258,28 +258,12 @@ public class McpConclusionTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Create_conclusion_with_a_read_only_token_is_refused_before_any_other_check()
-    {
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        string connectionString = await postgres.CreateEmptyDatabaseAsync();
-        await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadOnly);
-        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-
-        CallToolResult refused = await McpTestClient.CallJsonAsync(
-            client, "create_conclusion", $$$"""{"kind": "place"}""", ct);
-
-        Assert.True(refused.IsError);
-        Assert.StartsWith("forbidden_scope", McpTestClient.Text(refused));
-    }
-
-    [Fact]
     public async Task Create_conclusion_refuses_a_couple()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid luis = await McpTestClient.CreatePersonAsync(client, "Luis Cruz", ct);
         Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana Cruz", ct);

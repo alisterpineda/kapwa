@@ -27,7 +27,7 @@ public class AuditTests(PostgresFixture postgres)
 
         UserService users = scope.ServiceProvider.GetRequiredService<UserService>();
         await users.CreateAsync($"user-{id}", ct);
-        Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"user-{id}", ct, "audit-client");
+        Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, $"user-{id}", ct, "audit-client");
 
         BatchResult first = await executor.ExecuteAsync(
             actor,
@@ -60,7 +60,6 @@ public class AuditTests(PostgresFixture postgres)
         {
             Assert.Equal(actor.UserId, r.ActorUserId);
             Assert.Equal(actor.ClientId, r.ClientId);
-            Assert.Equal(actor.ClientName, r.ClientName);
             Assert.Equal("source", r.RecordType);
             Assert.Equal(sourceId, r.RecordId);
         });

@@ -18,7 +18,7 @@ public class McpBaptismCitationTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User owner) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         TestDb testDb = new(connectionString);
 

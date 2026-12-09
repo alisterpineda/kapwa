@@ -13,33 +13,36 @@ namespace Kapwa.Tests;
 public class McpToolsTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task Who_am_i_returns_the_token_user_client_and_scopes()
+    public async Task Who_am_i_returns_the_user_and_client()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
 
-        (string readToken, User readUser, AccessToken readRow) = await TestTokens.MintAsync(factory, TokenScope.ReadOnly, "agent-a");
-        await using (McpClient client = await McpTestClient.ConnectAsync(factory, readToken))
+        (string firstToken, User firstUser) = await TestTokens.MintAsync(factory, "agent-a");
+        await using (McpClient client = await McpTestClient.ConnectAsync(factory, firstToken))
         {
             CallToolResult result = await client.CallToolAsync("who_am_i", new Dictionary<string, object?>(), cancellationToken: ct);
             Assert.NotEqual(true, result.IsError);
             JsonElement content = result.StructuredContent!.Value;
-            Assert.Equal(readUser.Id, content.GetProperty("userId").GetGuid());
-            Assert.Equal(readUser.UserName, content.GetProperty("userName").GetString());
-            Assert.Equal(readRow.Id, content.GetProperty("clientId").GetGuid());
-            Assert.Equal("agent-a", content.GetProperty("clientName").GetString());
-            Assert.Equal(["read"], content.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()));
+            Assert.Equal(firstUser.Id, content.GetProperty("userId").GetGuid());
+            Assert.Equal(firstUser.UserName, content.GetProperty("userName").GetString());
+            Assert.Equal("agent-a", content.GetProperty("clientId").GetString());
+            Assert.False(content.TryGetProperty("clientName", out _));
+            Assert.False(content.TryGetProperty("scopes", out _));
         }
 
-        (string writeToken, User writeUser, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite, "agent-b");
-        await using (McpClient client = await McpTestClient.ConnectAsync(factory, writeToken))
+        (string secondToken, User secondUser) = await TestTokens.MintAsync(factory, "agent-b");
+        await using (McpClient client = await McpTestClient.ConnectAsync(factory, secondToken))
         {
             CallToolResult result = await client.CallToolAsync("who_am_i", new Dictionary<string, object?>(), cancellationToken: ct);
             Assert.NotEqual(true, result.IsError);
             JsonElement content = result.StructuredContent!.Value;
-            Assert.Equal(writeUser.Id, content.GetProperty("userId").GetGuid());
-            Assert.Equal(["read", "write"], content.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()));
+            Assert.Equal(secondUser.Id, content.GetProperty("userId").GetGuid());
+            Assert.Equal(secondUser.UserName, content.GetProperty("userName").GetString());
+            Assert.Equal("agent-b", content.GetProperty("clientId").GetString());
+            Assert.False(content.TryGetProperty("clientName", out _));
+            Assert.False(content.TryGetProperty("scopes", out _));
         }
     }
 
@@ -49,7 +52,7 @@ public class McpToolsTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
         IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
@@ -73,7 +76,7 @@ public class McpToolsTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
         IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
@@ -97,7 +100,7 @@ public class McpToolsTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
         IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
@@ -114,7 +117,7 @@ public class McpToolsTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
         IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);

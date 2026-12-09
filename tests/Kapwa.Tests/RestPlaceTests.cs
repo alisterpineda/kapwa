@@ -22,7 +22,7 @@ public class RestPlaceTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
@@ -99,7 +99,7 @@ public class RestPlaceTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
@@ -119,7 +119,7 @@ public class RestPlaceTests(PostgresFixture postgres)
         Guid onlyParent;
         using (IServiceScope scope = factory.Services.CreateScope())
         {
-            Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, user.UserName!, ct);
+            Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, user.UserName!, ct);
             BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
             BatchResult batch = await executor.ExecuteAsync(
                 actor,

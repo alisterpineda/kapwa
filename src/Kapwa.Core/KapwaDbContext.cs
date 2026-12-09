@@ -9,8 +9,6 @@ namespace Kapwa.Core;
 
 public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : IdentityUserContext<User, Guid>(options), IDataProtectionKeyContext
 {
-    public DbSet<AccessToken> AccessTokens => Set<AccessToken>();
-
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
@@ -64,7 +62,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         modelBuilder.Entity<AuditEntry>(audit =>
         {
             audit.Property(a => a.Id).ValueGeneratedNever();
-            audit.Property(a => a.ClientName).HasMaxLength(AccessToken.ClientNameMaxLength);
+            audit.Property(a => a.ClientId).HasMaxLength(Actor.ClientIdMaxLength);
             audit.Property(a => a.OperationType).HasConversion<string>();
             audit.HasIndex(a => a.BatchId);
             audit.HasIndex(a => new { a.RecordType, a.RecordId });
@@ -73,17 +71,9 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         modelBuilder.Entity<IdempotencyRecord>(record =>
         {
             record.Property(r => r.Id).ValueGeneratedNever();
+            record.Property(r => r.ClientId).HasMaxLength(Actor.ClientIdMaxLength);
             record.Property(r => r.RequestHash).HasMaxLength(64);
             record.HasIndex(r => new { r.UserId, r.ClientId, r.Key }).IsUnique();
-        });
-
-        modelBuilder.Entity<AccessToken>(token =>
-        {
-            token.Property(t => t.Id).ValueGeneratedNever();
-            token.Property(t => t.ClientName).HasMaxLength(AccessToken.ClientNameMaxLength);
-            token.Property(t => t.Scope).HasConversion<string>();
-            token.HasIndex(t => t.TokenHash).IsUnique();
-            token.HasOne<User>().WithMany().HasForeignKey(t => t.UserId);
         });
 
         ConfigureTreeRecord<Source>(modelBuilder, source =>

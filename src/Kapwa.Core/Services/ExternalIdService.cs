@@ -15,8 +15,6 @@ public class ExternalIdService(KapwaDbContext db, BatchExecutor executor, Conclu
     public async Task<FindOrCreatePersonResult> FindOrCreatePersonAsync(
         Actor actor, NewExternalId externalId, NewPerson person, string? idempotencyKey, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
-
         if (externalId is null || person is null)
         {
             throw new BatchRejectedException("invalid_value", "An external ID and a person are required.");

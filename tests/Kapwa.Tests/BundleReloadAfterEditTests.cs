@@ -43,7 +43,7 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
         {
             string connectionString = await postgres.CreateEmptyDatabaseAsync();
             KapwaApiFactory factory = new(connectionString);
-            (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+            (string token, User user) = await TestTokens.MintAsync(factory);
             McpClient client = await McpTestClient.ConnectAsync(factory, token);
             LoadedCitation citation = await TestCitations.LoadMarriageAsync(client, ct);
             HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);

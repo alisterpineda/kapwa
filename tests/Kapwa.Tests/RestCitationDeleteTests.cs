@@ -30,7 +30,7 @@ public class RestCitationDeleteTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         LoadedCitation baptism = await TestCitations.LoadBaptismAsync(client, ct);
         LoadedCitation marriage = await TestCitations.LoadMarriageAsync(client, ct);
@@ -96,7 +96,7 @@ public class RestCitationDeleteTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
         const string bundle = """
@@ -123,7 +123,7 @@ public class RestCitationDeleteTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
         const string arguments = """
@@ -145,7 +145,7 @@ public class RestCitationDeleteTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
         Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
@@ -166,7 +166,7 @@ public class RestCitationDeleteTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         LoadedCitation baptism = await TestCitations.LoadBaptismAsync(client, ct);
         LoadedCitation marriage = await TestCitations.LoadMarriageAsync(client, ct);

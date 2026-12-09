@@ -3,7 +3,6 @@ using Kapwa.Core.Model;
 using Kapwa.Core.Services;
 
 using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Kapwa.Api.Auth;
@@ -16,35 +15,21 @@ public sealed class ExternalLoginService(
 
     private const string ProviderDisplayName = "OpenID Connect";
 
-    // Null when the instance has no user yet: the first user comes from setup, which also issues their token.
-    public async Task<User?> ResolveAsync(string subject, string? preferredUserName, CancellationToken ct)
+    public async Task<User> ResolveAsync(string subject, string? preferredUserName, CancellationToken ct)
     {
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
         await RecordLocks.LockUserCreationAsync(db, ct);
-        User? user = await ResolveLockedAsync(subject, preferredUserName, ct);
+        User user = await ResolveLockedAsync(subject, preferredUserName);
         await transaction.CommitAsync(ct);
         return user;
     }
 
-    private async Task<User?> ResolveLockedAsync(string subject, string? preferredUserName, CancellationToken ct)
+    private async Task<User> ResolveLockedAsync(string subject, string? preferredUserName)
     {
         User? existing = await users.FindByLoginAsync(LoginProvider, subject);
         if (existing is not null)
         {
             return existing;
-        }
-
-        // The instance's only user, made by setup, takes over the first sign-in.
-        List<User> all = await db.Users.Take(2).ToListAsync(ct);
-        if (all.Count == 0)
-        {
-            return null;
-        }
-
-        if (all.Count == 1 && !await db.UserLogins.AnyAsync(l => l.UserId == all[0].Id, ct))
-        {
-            await AddLoginAsync(all[0], subject);
-            return all[0];
         }
 
         User user = new()

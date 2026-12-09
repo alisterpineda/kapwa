@@ -22,7 +22,7 @@ public class RestPersonWriteTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
         var ana = new
@@ -49,7 +49,7 @@ public class RestPersonWriteTests(PostgresFixture postgres)
             List<AuditEntry> rows = await db.AuditEntries.ToListAsync(ct);
             Assert.NotEmpty(rows);
             Assert.Single(rows.Select(r => r.BatchId).Distinct());
-            Assert.All(rows, r => Assert.Equal("web", r.ClientName));
+            Assert.All(rows, r => Assert.Equal("web", r.ClientId));
         }
 
         using HttpRequestMessage noToken = new(HttpMethod.Post, "/api/persons") { Content = JsonContent.Create(ana) };
@@ -76,7 +76,7 @@ public class RestPersonWriteTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
@@ -143,7 +143,7 @@ public class RestPersonWriteTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
         async Task<JsonElement> BodyAsync(HttpResponseMessage response) => await response.Content.ReadFromJsonAsync<JsonElement>(ct);

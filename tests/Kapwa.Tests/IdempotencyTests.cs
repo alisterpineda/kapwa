@@ -26,9 +26,9 @@ public class IdempotencyTests(PostgresFixture postgres)
 
         await users.CreateAsync($"owner-{id}", ct);
         await users.CreateAsync($"other-{id}", ct);
-        Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
-        Actor secondClient = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
-        Actor otherUser = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"other-{id}", ct);
+        Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        Actor secondClient = await TestActors.ForUserAsync(scope.ServiceProvider, $"owner-{id}", ct, "second-client");
+        Actor otherUser = await TestActors.ForUserAsync(scope.ServiceProvider, $"other-{id}", ct);
         Assert.NotEqual(actor.ClientId, secondClient.ClientId);
 
         BatchRequest createA = new([new CreateSourceOperation("s", $"A-{id}")], key);

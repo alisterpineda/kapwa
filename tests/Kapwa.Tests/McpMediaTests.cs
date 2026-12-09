@@ -23,10 +23,8 @@ public class McpMediaTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
-        (string readToken, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadOnly, userName: user.UserName);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        await using McpClient readClient = await McpTestClient.ConnectAsync(factory, readToken);
         Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
 
         string Args(Guid citation, byte[] bytes, string? caption = null) =>
@@ -90,7 +88,6 @@ public class McpMediaTests(PostgresFixture postgres)
         await RefusedAsync(client, Args64(citationId, ""), "invalid_media");
         await RefusedAsync(client, Args(citationId, TestMedia.Png(10_485_761 - TestMedia.PngSignature.Length)), "media_too_large");
         await RefusedAsync(client, Args(Guid.NewGuid(), png), "record_not_found");
-        await RefusedAsync(readClient, Args(citationId, TestMedia.Png(32)), "forbidden_scope");
 
         // The largest image that is accepted.
         JsonElement largest = await McpTestClient.CallOkAsync(client, "attach_media", Args(citationId, TestMedia.Png(10_485_760 - TestMedia.PngSignature.Length)), ct);
@@ -103,7 +100,7 @@ public class McpMediaTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
@@ -189,7 +186,7 @@ public class McpMediaTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
 
@@ -211,10 +208,8 @@ public class McpMediaTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
-        (string readToken, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadOnly, userName: user.UserName);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        await using McpClient readClient = await McpTestClient.ConnectAsync(factory, readToken);
         Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
 
         byte[] png = TestMedia.Png();
@@ -230,22 +225,19 @@ public class McpMediaTests(PostgresFixture postgres)
 
         static string Args(Guid media) => JsonSerializer.Serialize(new { mediaId = media });
 
-        foreach (McpClient who in new[] { client, readClient })
-        {
-            CallToolResult result = await McpTestClient.CallJsonAsync(who, "get_media", Args(mediaId), ct);
-            Assert.NotEqual(true, result.IsError);
-            ImageContentBlock image = Assert.Single(result.Content.OfType<ImageContentBlock>());
-            Assert.Equal("image/png", image.MimeType);
-            Assert.Equal(png, image.DecodedData.ToArray());
-            Assert.IsType<TextContentBlock>(result.Content[0]);
+        CallToolResult result = await McpTestClient.CallJsonAsync(client, "get_media", Args(mediaId), ct);
+        Assert.NotEqual(true, result.IsError);
+        ImageContentBlock image = Assert.Single(result.Content.OfType<ImageContentBlock>());
+        Assert.Equal("image/png", image.MimeType);
+        Assert.Equal(png, image.DecodedData.ToArray());
+        Assert.IsType<TextContentBlock>(result.Content[0]);
 
-            JsonElement structured = result.StructuredContent!.Value;
-            Assert.Equal(mediaId, structured.GetProperty("mediaId").GetGuid());
-            Assert.Equal(citationId, structured.GetProperty("citationId").GetGuid());
-            Assert.Equal(png.Length, structured.GetProperty("byteSize").GetInt64());
-            Assert.Equal(sha, structured.GetProperty("sha256").GetString());
-            Assert.Equal("folio 153", structured.GetProperty("untrusted").GetProperty("caption").GetString());
-        }
+        JsonElement structured = result.StructuredContent!.Value;
+        Assert.Equal(mediaId, structured.GetProperty("mediaId").GetGuid());
+        Assert.Equal(citationId, structured.GetProperty("citationId").GetGuid());
+        Assert.Equal(png.Length, structured.GetProperty("byteSize").GetInt64());
+        Assert.Equal(sha, structured.GetProperty("sha256").GetString());
+        Assert.Equal("folio 153", structured.GetProperty("untrusted").GetProperty("caption").GetString());
 
         await McpTestClient.AssertRefusedAsync(client, "get_media", Args(Guid.NewGuid()), "media_not_found", ct);
 

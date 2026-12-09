@@ -27,7 +27,7 @@ public class RestSourceTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
         (Guid firstId, Guid sourceA) = await SaveCitationAsync(
@@ -75,7 +75,7 @@ public class RestSourceTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
         (Guid citationId, Guid sourceId) = await SaveCitationAsync(
@@ -104,7 +104,7 @@ public class RestSourceTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
         // The register order, as the values to send; a shuffled order of adding follows below.
@@ -153,7 +153,7 @@ public class RestSourceTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
         (Guid c15a, Guid sourceId) = await SaveCitationAsync(web, new { title = "Register" }, new { locator = "no. 9", date = "1915-03-02" }, ct);
@@ -183,7 +183,7 @@ public class RestSourceTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
         Guid? sourceId = null;
@@ -205,7 +205,7 @@ public class RestSourceTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
         (Guid firstId, Guid sourceId) = await SaveCitationAsync(web, new { title = "Loon. Baptisms 1900", holdings = new[] { new { repositoryName = "FamilySearch" } } }, Locator("no. 1"), ct);
@@ -231,7 +231,7 @@ public class RestSourceTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
         Guid id = await WebTestClient.CreateAsync(
@@ -267,7 +267,7 @@ public class RestSourceTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
         Guid id = await WebTestClient.CreateAsync(web, "/api/sources", new { title = "Loon. Census" }, ct);
@@ -291,7 +291,7 @@ public class RestSourceTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
         Guid id = await WebTestClient.CreateAsync(
@@ -336,7 +336,7 @@ public class RestSourceTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
         Guid id = await WebTestClient.CreateAsync(

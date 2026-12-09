@@ -19,8 +19,6 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 
     public async Task<SourceBundleResult> AddSourceBundleAsync(Actor actor, SourceBundle bundle, string? idempotencyKey, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
-
         if ((bundle.SourceId is null) == (bundle.Source is null))
         {
             throw new BatchRejectedException("invalid_bundle", "Give exactly one of sourceId and source.");

@@ -64,7 +64,6 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
 
     public async Task<AddedCitationName> AddNameAsync(Actor actor, Guid citationId, string nameAsWritten, string? description, PersonChoice? person, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         await RequireCitationAsync(citationId, ct);
         List<BatchOperation> operations = [];
         RecordRef? personRef = await PersonOperationsAsync(person, operations, ct);
@@ -77,7 +76,6 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
 
     public async Task<AddedCitedConclusion> AddFactAsync(Actor actor, Guid citationId, NewCitedFact cited, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         if (cited is null || (cited.Fact is null) == (cited.FactId is null))
         {
             throw new BatchRejectedException("invalid_value", "Give either a new fact or the ID of a fact already in the tree, not both and not neither.");
@@ -111,7 +109,6 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
 
     public async Task<AddedCitedConclusion> AddRelationshipAsync(Actor actor, Guid citationId, NewCitedRelationship cited, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         if (cited is null)
         {
             throw new BatchRejectedException("invalid_value", "The relationship is missing.");
@@ -152,19 +149,16 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
 
     public async Task UpdateNameAsync(Actor actor, Guid citationNameId, string nameAsWritten, string? description, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         await executor.ExecuteAsync(actor, new BatchRequest([new UpdateCitationNameOperation(null, new RecordRef(citationNameId, null), nameAsWritten, description)], null), ct);
     }
 
     public async Task DeleteNameAsync(Actor actor, Guid citationNameId, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         await executor.ExecuteAsync(actor, new BatchRequest([new DeleteRecordOperation(null, BatchExecutor.CitationNameRecordType, new RecordRef(citationNameId, null))], null), ct);
     }
 
     public async Task<Guid> LinkNameAsync(Actor actor, Guid citationNameId, PersonChoice person, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         List<BatchOperation> operations = [];
         RecordRef personRef = await PersonOperationsAsync(person, operations, ct)
             ?? throw PersonChoiceRefused();
@@ -176,7 +170,6 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
 
     public async Task UnlinkNameAsync(Actor actor, Guid citationNameId, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         await executor.ExecuteAsync(actor, new BatchRequest([new UnlinkCitationNameOperation(null, new RecordRef(citationNameId, null))], null), ct);
     }
 

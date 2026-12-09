@@ -39,14 +39,14 @@ internal sealed class HandEdits(KapwaDbContext db)
             .Where(a => a.RecordType == recordType && wanted.Contains(a.RecordId))
             .Select(a => new { a.RecordId, a.ClientId, a.Timestamp, a.Id })
             .ToListAsync(ct);
-        ILookup<Guid, (Guid ClientId, DateTimeOffset Timestamp, Guid Id)> byRecord =
+        ILookup<Guid, (string ClientId, DateTimeOffset Timestamp, Guid Id)> byRecord =
             rows.ToLookup(r => r.RecordId, r => (r.ClientId, r.Timestamp, r.Id));
         foreach (Guid id in wanted)
         {
-            List<(Guid ClientId, DateTimeOffset Timestamp, Guid Id)> history = byRecord[id].OrderBy(r => r.Timestamp).ThenBy(r => r.Id).ToList();
+            List<(string ClientId, DateTimeOffset Timestamp, Guid Id)> history = byRecord[id].OrderBy(r => r.Timestamp).ThenBy(r => r.Id).ToList();
             known[(recordType, id)] = history.Count == 0
                 ? (false, false)
-                : (history[^1].ClientId == Actor.WebClientId, history[0].ClientId == Actor.WebClientId);
+                : (Actor.IsReservedClientId(history[^1].ClientId), Actor.IsReservedClientId(history[0].ClientId));
         }
     }
 

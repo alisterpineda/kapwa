@@ -27,7 +27,7 @@ public class PedigreeTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        Actor actor = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
+        Actor actor = await TestActors.CreateAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
         Guid g1 = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "G1", "male", ct);
         Guid g2 = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "G2", "male", ct);
         Guid g3 = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "G3", "male", ct);
@@ -57,7 +57,7 @@ public class PedigreeTests(PostgresFixture postgres)
         await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         IServiceProvider services = scope.ServiceProvider;
-        Actor actor = await TestActors.CreateReadWriteAsync(services, $"owner-{Guid.NewGuid():N}", ct);
+        Actor actor = await TestActors.CreateAsync(services, $"owner-{Guid.NewGuid():N}", ct);
         Guid root = await TestTrees.AddPersonAsync(services, actor, "Root", "male", ct);
         Guid father = await TestTrees.AddPersonAsync(services, actor, "Father", "male", ct);
         Guid mother = await TestTrees.AddPersonAsync(services, actor, "Mother", "female", ct);
@@ -90,7 +90,7 @@ public class PedigreeTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        Actor actor = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
+        Actor actor = await TestActors.CreateAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
         IServiceProvider services = scope.ServiceProvider;
         Guid child = await TestTrees.AddPersonAsync(services, actor, "Child", "female", ct);
         Guid d = await TestTrees.AddPersonAsync(services, actor, "D", "male", ct);
@@ -139,7 +139,7 @@ public class PedigreeTests(PostgresFixture postgres)
         await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         IServiceProvider services = scope.ServiceProvider;
-        Actor actor = await TestActors.CreateReadWriteAsync(services, $"owner-{Guid.NewGuid():N}", ct);
+        Actor actor = await TestActors.CreateAsync(services, $"owner-{Guid.NewGuid():N}", ct);
         Guid child = await TestTrees.AddPersonAsync(services, actor, "Child", "female", ct);
         Guid u = await TestTrees.AddPersonAsync(services, actor, "U", "unknown", ct);
         Guid other = await TestTrees.AddPersonAsync(services, actor, "Other", "female", ct);
@@ -171,7 +171,7 @@ public class PedigreeTests(PostgresFixture postgres)
         await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         IServiceProvider services = scope.ServiceProvider;
-        Actor actor = await TestActors.CreateReadWriteAsync(services, $"owner-{Guid.NewGuid():N}", ct);
+        Actor actor = await TestActors.CreateAsync(services, $"owner-{Guid.NewGuid():N}", ct);
         Guid first = await TestTrees.AddPersonAsync(services, actor, "First", "female", ct);
         Guid second = await TestTrees.AddPersonAsync(services, actor, "Second", "female", ct);
         Guid third = await TestTrees.AddPersonAsync(services, actor, "Third", "female", ct);
@@ -217,7 +217,7 @@ public class PedigreeTests(PostgresFixture postgres)
         await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         IServiceProvider services = scope.ServiceProvider;
-        Actor actor = await TestActors.CreateReadWriteAsync(services, $"owner-{Guid.NewGuid():N}", ct);
+        Actor actor = await TestActors.CreateAsync(services, $"owner-{Guid.NewGuid():N}", ct);
         Guid child = await TestTrees.AddPersonAsync(services, actor, "Child", "female", ct);
         Guid adoptiveFather = await TestTrees.AddPersonAsync(services, actor, "AdoptiveFather", "male", ct);
         Guid birthMother = await TestTrees.AddPersonAsync(services, actor, "BirthMother", "female", ct);
@@ -251,12 +251,12 @@ public class PedigreeTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite, userName: null);
-        (_, User stranger, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User owner) = await TestTokens.MintAsync(factory, userName: null);
+        (_, User stranger) = await TestTokens.MintAsync(factory);
         Guid personId;
         using (IServiceScope scope = factory.Services.CreateScope())
         {
-            Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, owner.UserName!, ct);
+            Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, owner.UserName!, ct);
             personId = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "Ana", "female", ct);
         }
 
@@ -293,7 +293,7 @@ public class PedigreeTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User owner) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         LoadedCitation baptism = await TestCitations.LoadBaptismAsync(client, ct);
         await TestCitations.LoadMarriageAsync(client, ct);
@@ -301,7 +301,7 @@ public class PedigreeTests(PostgresFixture postgres)
         Guid bare;
         using (IServiceScope scope = factory.Services.CreateScope())
         {
-            Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, owner.UserName!, ct);
+            Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, owner.UserName!, ct);
             bare = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "Bare", "male", ct);
         }
 

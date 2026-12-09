@@ -10,7 +10,7 @@ public class IdempotencyRecord
 
     public Guid UserId { get; set; }
 
-    public Guid ClientId { get; set; }
+    public required string ClientId { get; set; }
 
     public required string Key { get; set; }
 

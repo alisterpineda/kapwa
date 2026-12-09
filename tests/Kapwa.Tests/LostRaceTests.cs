@@ -28,7 +28,7 @@ public class LostRaceTests(PostgresFixture postgres)
         TestDb testDb = new(database.ConnectionString);
         string id = Guid.NewGuid().ToString("N");
         await users.CreateAsync($"owner-{id}", ct);
-        Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, $"owner-{id}", ct);
 
         static RecordRef Ref(string name) => new(null, name);
         static RecordRef Id(Guid value) => new(value, null);
@@ -127,7 +127,7 @@ public class LostRaceTests(PostgresFixture postgres)
         TestDb testDb = new(database.ConnectionString);
         string id = Guid.NewGuid().ToString("N");
         await users.CreateAsync($"owner-{id}", ct);
-        Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, $"owner-{id}", ct);
 
         // The first attempt runs on a context whose commit waits at a gate, so the retry starts while it is still in
         // flight and waits on the unique index named by the table.

@@ -50,7 +50,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
         Guid father = await McpTestClient.CreatePersonAsync(client, "Antonio Alagon", ct);
@@ -112,9 +112,9 @@ public class RestCitationSaveTests(PostgresFixture postgres)
             .Where(a => a.RecordId == citationId || a.RecordId == childId).ToListAsync(ct);
         Guid batchId = rows.Select(r => r.BatchId).Distinct().Single();
         List<AuditEntry> inBatch = await scope.ServiceProvider.GetRequiredService<KapwaDbContext>().AuditEntries.Where(a => a.BatchId == batchId).ToListAsync(ct);
-        Assert.All(inBatch, r => Assert.Equal("web", r.ClientName));
+        Assert.All(inBatch, r => Assert.Equal("web", r.ClientId));
         Assert.True(inBatch.Count > 10);
-        Assert.Equal(inBatch.Count, await scope.ServiceProvider.GetRequiredService<KapwaDbContext>().AuditEntries.CountAsync(a => a.ClientName == "web", ct));
+        Assert.Equal(inBatch.Count, await scope.ServiceProvider.GetRequiredService<KapwaDbContext>().AuditEntries.CountAsync(a => a.ClientId == "web", ct));
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
         Guid father = await McpTestClient.CreatePersonAsync(client, "Antonio Pantillana", ct);
@@ -194,7 +194,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
         Guid father = await McpTestClient.CreatePersonAsync(client, "Antonio Alagon", ct);
@@ -262,7 +262,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
         Guid father = await McpTestClient.CreatePersonAsync(client, "Antonio Alagon", ct);
@@ -330,7 +330,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
         Guid first = await McpTestClient.CreatePersonAsync(client, "Vicente Alagon", ct);
@@ -370,7 +370,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
         Guid first = await McpTestClient.CreatePersonAsync(client, "Vicente Alagon", ct);
@@ -394,7 +394,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
         Guid first = await McpTestClient.CreatePersonAsync(client, "Vicente Alagon", ct);
@@ -436,7 +436,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
 
         using IServiceScope scope = factory.Services.CreateScope();
         KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
-        List<AuditEntry> web2 = await db.AuditEntries.Where(a => a.ClientName == "web" && a.RecordId == citation.NameIds[1]).ToListAsync(ct);
+        List<AuditEntry> web2 = await db.AuditEntries.Where(a => a.ClientId == "web" && a.RecordId == citation.NameIds[1]).ToListAsync(ct);
         Assert.Equal(2, web2.Select(a => a.BatchId).Distinct().Count());
         Guid putBatch = web2.OrderBy(a => a.Id).Last().BatchId;
         Assert.True(await db.AuditEntries.CountAsync(a => a.BatchId == putBatch && a.RecordId == citation.BirthId, ct) > 0);
@@ -460,7 +460,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
         Guid first = await McpTestClient.CreatePersonAsync(client, "Vicente Alagon", ct);
@@ -496,7 +496,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
         Guid first = await McpTestClient.CreatePersonAsync(client, "Vicente Alagon", ct);
@@ -527,7 +527,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
         Guid first = await McpTestClient.CreatePersonAsync(client, "Vicente Alagon", ct);
@@ -566,7 +566,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
         Task<HttpResponseMessage> SaveAsync(object holdings, string locator) => WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", new
@@ -609,7 +609,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
         HttpResponseMessage saved = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", new
@@ -631,7 +631,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
         // A stored repository, held by another source.
@@ -812,7 +812,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
         Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, object? body) => WebTestClient.SendJsonAsync(web, method, url, body, ct);

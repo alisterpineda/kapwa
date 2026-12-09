@@ -14,18 +14,15 @@ namespace Kapwa.Tests;
 public class McpWriteToolTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task Every_write_tool_replays_by_idempotency_key_refuses_a_read_only_token_and_audits_one_batch()
+    public async Task Every_write_tool_replays_by_idempotency_key_and_audits_one_batch()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string writeToken, User user, AccessToken writeRow) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite, "writer");
-        (string readToken, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadOnly, userName: user.UserName);
+        (string writeToken, _) = await TestTokens.MintAsync(factory, "writer");
         await using McpClient writer = await McpTestClient.ConnectAsync(factory, writeToken);
-        await using McpClient reader = await McpTestClient.ConnectAsync(factory, readToken);
         TestDb testDb = new(connectionString);
 
-        Guid personId = default;
         Guid citationId = default;
         string pngData = Convert.ToBase64String([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, .. new byte[16]]);
         string jpegData = Convert.ToBase64String([0xFF, 0xD8, 0xFF, .. new byte[16]]);
@@ -61,11 +58,6 @@ public class McpWriteToolTests(PostgresFixture postgres)
             string key = $"key-{tool}-{Guid.NewGuid()}";
             long[] before = await testDb.CountRecordRowsAsync(ct);
 
-            CallToolResult refused = await McpTestClient.CallJsonAsync(reader, tool, original(key), ct);
-            Assert.True(refused.IsError);
-            Assert.StartsWith("forbidden_scope", McpTestClient.Text(refused));
-            Assert.Equal(before, await testDb.CountRecordRowsAsync(ct));
-
             CallToolResult first = await McpTestClient.CallJsonAsync(writer, tool, original(key), ct);
             Assert.NotEqual(true, first.IsError);
             JsonElement structured = first.StructuredContent!.Value;
@@ -89,49 +81,26 @@ public class McpWriteToolTests(PostgresFixture postgres)
             await using NpgsqlConnection connection = new(connectionString);
             await connection.OpenAsync(ct);
             await using NpgsqlCommand command = new(
-                """SELECT "VersionAfter", "ClientId", "ClientName" FROM "AuditEntries" WHERE "BatchId" = @batch""", connection);
+                """SELECT "VersionAfter", "ClientId" FROM "AuditEntries" WHERE "BatchId" = @batch""", connection);
             command.Parameters.AddWithValue("batch", batchId);
             await using NpgsqlDataReader rows = await command.ExecuteReaderAsync(ct);
             long audited = 0;
             while (await rows.ReadAsync(ct))
             {
                 Assert.Equal(1, rows.GetInt32(0));
-                Assert.Equal(writeRow.Id, rows.GetGuid(1));
-                Assert.Equal("writer", rows.GetString(2));
+                Assert.Equal("writer", rows.GetString(1));
                 audited++;
             }
 
             Assert.Equal(added, audited);
 
-            switch (i)
+            if (i == 0)
             {
-                case 0:
-                    citationId = structured.GetProperty("citationId").GetGuid();
-                    break;
-                case 1:
-                    personId = structured.GetProperty("id").GetGuid();
-                    break;
+                citationId = structured.GetProperty("citationId").GetGuid();
             }
         }
 
         Assert.Equal(4, batchIds.Distinct().Count());
-
-        foreach ((string tool, string json) in new[]
-        {
-            ("add_source_bundle", BundleJson("Register C", "k", bothSourceAndId: true)),
-            ("create_conclusion", $$$"""{"kind": "place"}"""),
-            ("find_or_create_person", $$$"""{"externalId": {"system": "familysearch", "value": "X"}, "person": {"nameAsWritten": "Ana"}}"""),
-            ("attach_media", $$$"""{"citationId": "{{{citationId}}}", "data": "{{{pngData}}}"}"""),
-        })
-        {
-            CallToolResult refused = await McpTestClient.CallJsonAsync(reader, tool, json, ct);
-            Assert.True(refused.IsError);
-            Assert.StartsWith("forbidden_scope", McpTestClient.Text(refused));
-        }
-
-        CallToolResult read = await McpTestClient.CallJsonAsync(
-            reader, "get_person", $$$"""{"personId": "{{{personId}}}"}""", ct);
-        Assert.NotEqual(true, read.IsError);
     }
 
     private static string BundleJson(string title, string key, bool bothSourceAndId = false) =>

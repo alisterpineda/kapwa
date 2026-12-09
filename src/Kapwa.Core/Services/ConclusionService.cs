@@ -15,8 +15,6 @@ public class ConclusionService(BatchExecutor executor)
 
     public async Task<CreateConclusionResult> CreateAsync(Actor actor, NewConclusion conclusion, string? idempotencyKey, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
-
         object?[] objects = [conclusion.Person, conclusion.Fact, conclusion.Relationship, conclusion.Place];
         object? matching = conclusion.Kind switch
         {

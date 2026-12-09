@@ -23,7 +23,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
         UserService users = scope.ServiceProvider.GetRequiredService<UserService>();
         string id = Guid.NewGuid().ToString("N");
         await users.CreateAsync($"owner-{id}", ct);
-        Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, $"owner-{id}", ct);
 
         BatchResult result = await executor.ExecuteAsync(
             actor,
@@ -81,7 +81,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         string id = Guid.NewGuid().ToString("N");
-        Actor actor = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        Actor actor = await TestActors.CreateAsync(scope.ServiceProvider, $"owner-{id}", ct);
 
         BatchResult first = await executor.ExecuteAsync(
             actor,
@@ -168,7 +168,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         string id = Guid.NewGuid().ToString("N");
-        Actor actor = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        Actor actor = await TestActors.CreateAsync(scope.ServiceProvider, $"owner-{id}", ct);
 
         BatchResult created = await executor.ExecuteAsync(
             actor,
@@ -249,8 +249,8 @@ public class ConclusionBatchTests(PostgresFixture postgres)
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         string id = Guid.NewGuid().ToString("N");
-        Actor first = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"first-{id}", ct);
-        Actor second = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"second-{id}", ct);
+        Actor first = await TestActors.CreateAsync(scope.ServiceProvider, $"first-{id}", ct);
+        Actor second = await TestActors.CreateAsync(scope.ServiceProvider, $"second-{id}", ct);
         Assert.NotEqual(first.UserId, second.UserId);
 
         Guid theirs = await TestTrees.AddPersonAsync(scope.ServiceProvider, first, "Ana", "female", ct);

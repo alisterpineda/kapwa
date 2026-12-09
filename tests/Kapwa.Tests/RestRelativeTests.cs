@@ -22,7 +22,7 @@ public class RestRelativeTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
         async Task<Guid> CreatePersonAsync(string name, string? sex = null)
@@ -80,7 +80,7 @@ public class RestRelativeTests(PostgresFixture postgres)
         using IServiceScope scope = factory.Services.CreateScope();
         KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
         List<AuditEntry> rows = await db.AuditEntries.Where(a => a.RecordId == jose || a.RecordType == "relationship").ToListAsync(ct);
-        Assert.All(rows, r => Assert.Equal("web", r.ClientName));
+        Assert.All(rows, r => Assert.Equal("web", r.ClientId));
         AuditEntry josesCreate = rows.Single(a => a.RecordId == jose && a.OperationType == AuditOperationType.Create);
         Assert.Contains(rows, a => a.RecordType == "relationship" && a.BatchId == josesCreate.BatchId);
     }
@@ -91,7 +91,7 @@ public class RestRelativeTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
         async Task<Guid> CreatePersonAsync(string name)
@@ -158,7 +158,7 @@ public class RestRelativeTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         LoadedCitation baptism = await TestCitations.LoadBaptismAsync(client, ct);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);

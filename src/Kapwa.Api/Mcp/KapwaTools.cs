@@ -22,7 +22,7 @@ namespace Kapwa.Api.Mcp;
 public class KapwaTools
 {
     [McpServerTool(Name = "who_am_i", ReadOnly = true, UseStructuredContent = true)]
-    [Description("Returns the user, client and scopes of the access token making this call.")]
+    [Description("Returns the user and client making this call.")]
     public WhoAmIResult WhoAmI(ClaimsPrincipal? user, IdentityService identity) =>
         identity.WhoAmI(ActorClaims.ToActor(user));
 

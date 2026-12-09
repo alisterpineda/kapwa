@@ -12,7 +12,6 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
 {
     public async Task<SavedCitation> CreateAsync(Actor actor, CitationSave save, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         if (save is null)
         {
             throw new BatchRejectedException("invalid_value", "The citation is required.");
@@ -43,7 +42,6 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
     // a row goes only when the request lists it under Remove.
     public async Task UpdateAsync(Actor actor, Guid citationId, CitationSave save, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         if (save is null || save.Citation is null || save.SourceId is not null || save.Source is not null)
         {
             throw new BatchRejectedException("invalid_value", "An existing citation keeps its source; give its locators, not a source.");
@@ -108,7 +106,6 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
     // The facts and relationships it cited stay uncited, or go too when only this citation cited them and removeConclusions is set.
     public async Task DeleteAsync(Actor actor, Guid citationId, bool removeConclusions, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         if (!await db.Citations.AnyAsync(c => c.Id == citationId, ct))
         {
             throw new BatchRejectedException("record_not_found", "The citation does not exist.");

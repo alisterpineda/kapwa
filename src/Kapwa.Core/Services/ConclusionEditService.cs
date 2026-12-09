@@ -9,7 +9,6 @@ public class ConclusionEditService(BatchExecutor executor, KapwaDbContext db)
 {
     public async Task UpdateFactAsync(Actor actor, Guid factId, FactEdit edit, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         await RunAsync(actor, [new UpdateFactOperation(
             null,
             new RecordRef(factId, null),
@@ -21,7 +20,6 @@ public class ConclusionEditService(BatchExecutor executor, KapwaDbContext db)
 
     public async Task DeleteFactAsync(Actor actor, Guid factId, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         if (!await db.Facts.AnyAsync(f => f.Id == factId, ct))
         {
             throw new BatchRejectedException("record_not_found", "The fact does not exist.");
@@ -33,13 +31,11 @@ public class ConclusionEditService(BatchExecutor executor, KapwaDbContext db)
 
     public async Task UpdateRelationshipAsync(Actor actor, Guid relationshipId, string relationshipType, string? status, string? notes, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         await RunAsync(actor, [new UpdateRelationshipOperation(null, new RecordRef(relationshipId, null), relationshipType, status, notes)], ct);
     }
 
     public async Task DeleteRelationshipAsync(Actor actor, Guid relationshipId, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         if (!await db.Relationships.AnyAsync(r => r.Id == relationshipId, ct))
         {
             throw new BatchRejectedException("record_not_found", "The relationship does not exist.");
@@ -51,7 +47,6 @@ public class ConclusionEditService(BatchExecutor executor, KapwaDbContext db)
 
     public async Task DeleteCitationLinkAsync(Actor actor, Guid linkId, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         await RunAsync(actor, [new DeleteRecordOperation(null, BatchExecutor.CitationLinkRecordType, new RecordRef(linkId, null))], ct);
     }
 

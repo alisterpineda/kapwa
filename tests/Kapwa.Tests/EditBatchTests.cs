@@ -22,7 +22,7 @@ public class EditBatchTests(PostgresFixture postgres)
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         SearchService search = scope.ServiceProvider.GetRequiredService<SearchService>();
-        Actor actor = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
+        Actor actor = await TestActors.CreateAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
 
         BatchResult created = await executor.ExecuteAsync(
             actor,
@@ -80,7 +80,7 @@ public class EditBatchTests(PostgresFixture postgres)
         await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
-        Actor actor = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
+        Actor actor = await TestActors.CreateAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
 
         BatchResult created = await executor.ExecuteAsync(
             actor,
@@ -143,7 +143,7 @@ public class EditBatchTests(PostgresFixture postgres)
         await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
-        Actor actor = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
+        Actor actor = await TestActors.CreateAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
 
         BatchResult created = await executor.ExecuteAsync(
             actor,

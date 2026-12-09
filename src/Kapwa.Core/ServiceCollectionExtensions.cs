@@ -16,8 +16,6 @@ public static class ServiceCollectionExtensions
         services.AddDbContext<KapwaDbContext>(options => options.UseNpgsql(connectionString));
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<UserService>();
-        services.AddScoped<TokenService>();
-        services.AddScoped<SetupService>();
         services.AddScoped<BatchExecutor>();
         services.TryAddScoped<IReadProjection, PassThroughReadProjection>();
         services.AddScoped<IdentityService>();

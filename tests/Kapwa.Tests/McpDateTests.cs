@@ -19,7 +19,7 @@ public class McpDateTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
         JsonElement bundle = await McpTestClient.CallOkAsync(

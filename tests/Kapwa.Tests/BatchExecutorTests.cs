@@ -152,7 +152,7 @@ public class BatchExecutorTests(PostgresFixture postgres)
     {
         UserService users = scope.ServiceProvider.GetRequiredService<UserService>();
         await users.CreateAsync(userName, ct);
-        return await TestActors.ReadWriteAsync(scope.ServiceProvider, userName, ct);
+        return await TestActors.ForUserAsync(scope.ServiceProvider, userName, ct);
     }
 
     private static async Task AssertRejectedAsync(BatchExecutor executor, Actor actor, BatchRequest request, string code, CancellationToken ct)

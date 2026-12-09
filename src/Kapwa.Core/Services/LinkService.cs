@@ -13,8 +13,6 @@ public class LinkService(KapwaDbContext db, BatchExecutor executor)
 {
     public async Task<LinkCitationNamesResult> LinkCitationNamesAsync(Actor actor, IReadOnlyList<NewCitationNameLink> links, string? idempotencyKey, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
-
         if (links is null || links.Count == 0)
         {
             throw new BatchRejectedException("empty_batch", "A batch needs at least one operation.");

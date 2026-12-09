@@ -18,7 +18,7 @@ public class RestBrowseListTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User owner) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         LoadedCitation baptism = await TestCitations.LoadBaptismAsync(client, ct);
         LoadedCitation marriage = await TestCitations.LoadMarriageAsync(client, ct);
@@ -56,7 +56,7 @@ public class RestBrowseListTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User owner) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid jose = await McpTestClient.CreatePersonAsync(client, "José Alagón", ct);
         Guid josefa = await McpTestClient.CreatePersonAsync(client, "Josefa Ramasola", ct);
@@ -85,7 +85,7 @@ public class RestBrowseListTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User owner) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid bohol = await McpTestClient.CreatePlaceAsync(client, "Bohol", null, ct);
         Guid maribojoc = await McpTestClient.CreatePlaceAsync(client, "Maribojoc", bohol, ct);
@@ -114,7 +114,7 @@ public class RestBrowseListTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User owner) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
 
         Task<Guid> CreateAsync(string name) => WebTestClient.CreateAsync(web, "/api/repositories", new { name }, ct);
@@ -150,7 +150,7 @@ public class RestBrowseListTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User owner) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         LoadedCitation baptism = await TestCitations.LoadBaptismAsync(client, ct);
         LoadedCitation marriage = await TestCitations.LoadMarriageAsync(client, ct);

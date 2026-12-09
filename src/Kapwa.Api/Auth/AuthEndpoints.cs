@@ -69,15 +69,9 @@ public static class AuthEndpoints
             return Results.Unauthorized();
         }
 
-        User? user = await externalLogins.ResolveAsync(
+        User user = await externalLogins.ResolveAsync(
             subject, external.Principal!.FindFirstValue("preferred_username"), context.RequestAborted);
         await context.SignOutAsync(IdentityConstants.ExternalScheme);
-        if (user is null)
-        {
-            return Results.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                detail: "Kapwa has no user yet. Create the first user with POST /api/setup, then sign in again.");
-        }
 
         await signIn.SignInAsync(user, isPersistent: true);
         return Results.Redirect(SafeReturnUrl(returnUrl, environment));

@@ -1,10 +1,14 @@
-using Kapwa.Core.Model;
-
 namespace Kapwa.Core;
 
-public record Actor(Guid UserId, string UserName, Guid ClientId, string ClientName, TokenScope Scope)
+public record Actor(Guid UserId, string UserName, string ClientId)
 {
-    public static readonly Guid WebClientId = Guid.Empty;
+    public const string WebClientId = "web";
 
-    public const string WebClientName = "web";
+    public const string MigrationClientId = "migration";
+
+    public const int ClientIdMaxLength = 256;
+
+    public static bool IsReservedClientId(string clientId) =>
+        string.Equals(clientId, WebClientId, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(clientId, MigrationClientId, StringComparison.OrdinalIgnoreCase);
 }

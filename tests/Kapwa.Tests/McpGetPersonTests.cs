@@ -57,7 +57,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User owner, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User owner) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         LoadedCitation baptism = await TestCitations.LoadBaptismAsync(client, ct);
         LoadedCitation marriage = await TestCitations.LoadMarriageAsync(client, ct);
@@ -99,11 +99,9 @@ public class McpGetPersonTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
-        (string readToken, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadOnly, userName: user.UserName);
-        (string otherToken, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadOnly);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        (string otherToken, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        await using McpClient readClient = await McpTestClient.ConnectAsync(factory, readToken);
         await using McpClient otherClient = await McpTestClient.ConnectAsync(factory, otherToken);
 
         JsonElement bundle = await McpTestClient.CallOkAsync(
@@ -140,7 +138,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
             $$$"""{"kind": "fact", "fact": {"type": "birth", "participants": [{"personId": "{{{ana}}}", "role": "child"}]}}""",
             ct);
 
-        JsonElement anaView = await GetPersonAsync(readClient, ana, ct);
+        JsonElement anaView = await GetPersonAsync(client, ana, ct);
         Assert.Equal(ana, anaView.GetProperty("id").GetGuid());
         Assert.True(anaView.TryGetProperty("sex", out _));
         Assert.True(anaView.TryGetProperty("livingStatus", out _));
@@ -180,18 +178,18 @@ public class McpGetPersonTests(PostgresFixture postgres)
 
         AssertRecordTextOnlyUnderUntrusted(anaView, false);
 
-        JsonElement luisView = await GetPersonAsync(readClient, luis, ct);
+        JsonElement luisView = await GetPersonAsync(client, luis, ct);
         JsonElement luisRelationship = Assert.Single(luisView.GetProperty("relationships").EnumerateArray());
         Assert.Equal("parent", luisRelationship.GetProperty("role").GetString());
         Assert.Equal(relationship.GetProperty("id").GetGuid(), luisRelationship.GetProperty("id").GetGuid());
         Assert.Empty(luisView.GetProperty("facts").EnumerateArray());
 
-        JsonElement rosaView = await GetPersonAsync(readClient, rosa, ct);
+        JsonElement rosaView = await GetPersonAsync(client, rosa, ct);
         Assert.Empty(rosaView.GetProperty("facts").EnumerateArray());
         Assert.Empty(rosaView.GetProperty("relationships").EnumerateArray());
         Assert.Equal("madrina", Assert.Single(rosaView.GetProperty("namedIn").EnumerateArray()).GetProperty("untrusted").GetProperty("description").GetString());
 
-        await AssertNotFoundAsync(readClient, Guid.NewGuid(), ct);
+        await AssertNotFoundAsync(client, Guid.NewGuid(), ct);
         Assert.Equal(ana, (await GetPersonAsync(otherClient, ana, ct)).GetProperty("id").GetGuid());
     }
 
@@ -201,7 +199,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
         async Task<Guid> PersonAsync(string name, string sex) =>
@@ -267,7 +265,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
         JsonElement bundle = await McpTestClient.CallOkAsync(
@@ -316,7 +314,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
 

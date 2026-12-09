@@ -2,18 +2,20 @@ using Kapwa.Api.Auth;
 using Kapwa.Api.Health;
 using Kapwa.Api.Mcp;
 using Kapwa.Api.Rest;
-using Kapwa.Api.Setup;
 using Kapwa.Core;
 using Kapwa.Core.Model;
 
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 using ModelContextProtocol.AspNetCore;
+using ModelContextProtocol.AspNetCore.Authentication;
+using ModelContextProtocol.Authentication;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
@@ -30,7 +32,7 @@ builder.Services.AddDataProtection().SetApplicationName("Kapwa").PersistKeysToDb
 
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 
-// An empty set of allowed characters turns the user-name character check off: /api/setup accepts any printable name.
+// An empty set of allowed characters turns the user-name character check off: User.IsValidUserName handles validation.
 builder.Services
     .AddIdentityCore<User>(o => o.User.AllowedUserNameCharacters = "")
     .AddEntityFrameworkStores<KapwaDbContext>()
@@ -45,7 +47,39 @@ authentication.AddIdentityCookies(cookies => cookies.ApplicationCookie!.Configur
     o.SlidingExpiration = true;
     o.ExpireTimeSpan = TimeSpan.FromDays(14);
 }));
-authentication.AddScheme<AuthenticationSchemeOptions, TokenAuthenticationHandler>(TokenAuthenticationHandler.SchemeName, null);
+
+// MCP OAuth is optional as a pair: with neither setting the API runs without /mcp or protected-resource metadata.
+string[] mcpAuthKeys = ["McpAuth:Authority", "McpAuth:Audience"];
+bool mcpAuthEnabled = mcpAuthKeys.Any(k => !string.IsNullOrWhiteSpace(builder.Configuration[k]));
+if (mcpAuthEnabled)
+{
+    string mcpAuthority = RequiredSetting(mcpAuthKeys[0]);
+    string mcpAudience = RequiredSetting(mcpAuthKeys[1]);
+    if (Actor.IsReservedClientId(mcpAudience))
+    {
+        throw new InvalidOperationException(
+            $"Configuration value '{mcpAuthKeys[1]}' cannot be '{mcpAudience}' because it is reserved.");
+    }
+
+    authentication
+        .AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, o =>
+        {
+            o.Authority = mcpAuthority;
+            o.Audience = mcpAudience;
+            o.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
+            o.MapInboundClaims = false;
+            o.ForwardChallenge = McpAuthenticationDefaults.AuthenticationScheme;
+            o.Events = new JwtBearerEvents
+            {
+                OnTokenValidated = McpTokenValidation.OnTokenValidatedAsync,
+            };
+        })
+        .AddMcp(o => o.ResourceMetadata = new ProtectedResourceMetadata
+        {
+            AuthorizationServers = [mcpAuthority],
+            BearerMethodsSupported = ["header"],
+        });
+}
 
 // The identity provider is optional as a set: with none of its settings the API runs without web sign-in.
 string[] oidcKeys = ["Oidc:Authority", "Oidc:ClientId", "Oidc:ClientSecret"];
@@ -116,7 +150,6 @@ app.Use(async (context, next) =>
 
 app.MapDefaultEndpoints();
 
-app.MapSetup();
 app.MapAuth();
 app.MapPersons();
 app.MapConclusions();
@@ -126,12 +159,20 @@ app.MapRepositories();
 app.MapSearch();
 app.MapMedia();
 
-app.MapMcp("/mcp").RequireAuthorization(p => p
-    .AddAuthenticationSchemes(TokenAuthenticationHandler.SchemeName)
-    .RequireAuthenticatedUser());
+if (mcpAuthEnabled)
+{
+    app.MapMcp("/mcp").RequireAuthorization(p => p
+        .AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme)
+        .RequireAuthenticatedUser());
+}
+else
+{
+    app.Map("/mcp", () => Results.NotFound()).AllowAnonymous().ExcludeFromDescription();
+    app.Map("/.well-known/oauth-protected-resource/{**rest}", () => Results.NotFound()).AllowAnonymous().ExcludeFromDescription();
+}
 
 // A miss under /api is a client error, not a page of the app. POST is left out here: a catch-all
-// for every method would answer body-less POSTs meant for endpoints such as /api/setup. PUT and
+// for every method would answer body-less POSTs meant for endpoints such as /api/auth/logout. PUT and
 // DELETE are included so a route that has been removed answers 404 and not 405.
 app.MapMethods("/api/{**rest}", [HttpMethods.Get, HttpMethods.Head, HttpMethods.Put, HttpMethods.Delete], () => RestResults.NotFound("not_found", "No such endpoint."))
     .AllowAnonymous()

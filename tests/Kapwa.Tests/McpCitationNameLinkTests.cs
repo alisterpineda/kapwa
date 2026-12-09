@@ -30,20 +30,14 @@ public class McpCitationNameLinkTests(PostgresFixture postgres)
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         TestDb testDb = new(connectionString);
         await using KapwaApiFactory factory = new(connectionString);
-        (string writeToken, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
-        (string readToken, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadOnly, userName: user.UserName);
+        (string writeToken, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, writeToken);
-        await using McpClient reader = await McpTestClient.ConnectAsync(factory, readToken);
         Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
         Guid rosa = await McpTestClient.CreatePersonAsync(client, "Rosa", ct);
 
         JsonElement bundle = await McpTestClient.CallOkAsync(client, "add_source_bundle", BundleJson(), ct);
         Guid first = bundle.GetProperty("names")[0].GetProperty("id").GetGuid();
         Guid second = bundle.GetProperty("names")[1].GetProperty("id").GetGuid();
-
-        CallToolResult forbidden = await McpTestClient.CallJsonAsync(reader, "link_citation_names", LinksJson(first, ana), ct);
-        Assert.True(forbidden.IsError);
-        Assert.StartsWith("forbidden_scope", McpTestClient.Text(forbidden));
 
         CallToolResult linked = await McpTestClient.CallJsonAsync(client, "link_citation_names", LinksJson(first, ana, "link-1"), ct);
         Assert.NotEqual(true, linked.IsError);

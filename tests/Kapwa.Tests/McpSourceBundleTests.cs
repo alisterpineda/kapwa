@@ -100,7 +100,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         TestDb testDb = new(connectionString);
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
         McpClientTool tool = Assert.Single(await client.ListToolsAsync(cancellationToken: ct), t => t.Name == "add_source_bundle");
@@ -160,7 +160,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         TestDb testDb = new(connectionString);
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
         McpClientTool tool = Assert.Single(await client.ListToolsAsync(cancellationToken: ct), t => t.Name == "add_source_bundle");
@@ -208,7 +208,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
         McpClientTool tool = Assert.Single(await client.ListToolsAsync(cancellationToken: ct), t => t.Name == "add_source_bundle");
@@ -301,7 +301,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
                 .Join(db.Holdings, c => c.HoldingId, h => h.Id, (c, h) => new { c.Id, h.RepositoryId })
                 .Join(db.Repositories, x => x.RepositoryId, r => r.Id, (x, r) => new { x.Id, r.Name })
                 .Where(x => x.Name == "FamilySearch").Select(x => x.Id).SingleAsync(ct);
-            Actor owner = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
+            Actor owner = await TestActors.CreateAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
             Actor web = ActorClaims.ToWebActor(ActorClaims.ToPrincipal(owner, "test"));
             await scope.ServiceProvider.GetRequiredService<BatchExecutor>().ExecuteAsync(
                 web,
@@ -325,7 +325,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
         JsonElement bundle = await McpTestClient.CallOkAsync(
@@ -354,7 +354,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
         CallToolResult result = await McpTestClient.CallJsonAsync(client, "add_source_bundle", Bundle(), ct);
@@ -396,7 +396,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         TestDb testDb = new(connectionString);
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
         CallToolResult first = await McpTestClient.CallJsonAsync(client, "add_source_bundle", Bundle(), ct);
@@ -461,7 +461,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         TestDb testDb = new(connectionString);
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
         long batchesBefore = await testDb.CountAsync("""SELECT count(DISTINCT "BatchId") FROM "AuditEntries" """, ct);
@@ -527,7 +527,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
         JsonElement result = await McpTestClient.CallOkAsync(
@@ -574,7 +574,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
         Guid loon = await McpTestClient.CreatePlaceAsync(client, "Loon", null, ct);
@@ -616,7 +616,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
         Guid rosa = await McpTestClient.CreatePersonAsync(client, "Rosa", ct);
@@ -657,7 +657,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         TestDb testDb = new(connectionString);
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
         Guid luis = await McpTestClient.CreatePersonAsync(client, "Luis", ct);
@@ -715,7 +715,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid zeta = await McpTestClient.CreatePersonAsync(client, "Zeta", ct);
         JsonElement birth = await McpTestClient.CallOkAsync(
@@ -753,28 +753,12 @@ public class McpSourceBundleTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Add_source_bundle_with_a_read_only_token_is_refused_before_any_other_check()
-    {
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        string connectionString = await postgres.CreateEmptyDatabaseAsync();
-        await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadOnly);
-        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-
-        CallToolResult refused = await McpTestClient.CallJsonAsync(
-            client, "add_source_bundle", Bundle(Guid.NewGuid().ToString(), bothSources: true), ct);
-
-        Assert.True(refused.IsError);
-        Assert.StartsWith("forbidden_scope", McpTestClient.Text(refused));
-    }
-
-    [Fact]
     public async Task A_couple_relationship_is_refused_and_a_relationship_needs_no_kind()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
         Guid rosa = await McpTestClient.CreatePersonAsync(client, "Rosa", ct);

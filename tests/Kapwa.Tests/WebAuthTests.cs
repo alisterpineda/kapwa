@@ -20,7 +20,7 @@ public class WebAuthTests(PostgresFixture postgres)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using KapwaApiFactory factory = new(postgres.ConnectionString);
-        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User user) = await TestTokens.MintAsync(factory);
 
         using HttpClient anonymous = WebTestClient.Anonymous(factory);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/auth/me", ct)).StatusCode);
@@ -42,7 +42,7 @@ public class WebAuthTests(PostgresFixture postgres)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using KapwaApiFactory factory = new(postgres.ConnectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user) = await TestTokens.MintAsync(factory);
 
         using HttpClient anonymous = WebTestClient.Anonymous(factory);
         using HttpRequestMessage withToken = new(HttpMethod.Get, "/api/auth/me");
@@ -64,7 +64,7 @@ public class WebAuthTests(PostgresFixture postgres)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using KapwaApiFactory factory = new(postgres.ConnectionString);
-        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User user) = await TestTokens.MintAsync(factory);
 
         using HttpClient anonymous = WebTestClient.Anonymous(factory);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsync("/api/auth/logout", null, ct)).StatusCode);
@@ -80,43 +80,63 @@ public class WebAuthTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task The_first_sign_in_adopts_the_only_user_and_another_subject_gets_a_new_user()
+    public async Task The_first_sign_in_on_an_empty_database_creates_a_user_and_same_subject_reuses_it()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         TestDb testDb = new(connectionString);
         await using KapwaApiFactory factory = new(connectionString);
 
-        using HttpClient setupClient = WebTestClient.Anonymous(factory);
-        HttpResponseMessage setup = await setupClient.PostAsJsonAsync("/api/setup", new { userName = "Ana Cruz", clientName = "c" }, ct);
-        Assert.Equal(HttpStatusCode.OK, setup.StatusCode);
-        Guid setupUserId = (await setup.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("userId").GetGuid();
-
-        using HttpClient anaClient = await WebTestClient.ExternallySignedInAsync(factory, "subject-a", "ana");
+        using HttpClient anaClient = await WebTestClient.ExternallySignedInAsync(factory, "subject-a", "Ana Cruz");
+        Assert.Equal(0, await testDb.CountUsersAsync(ct));
         HttpResponseMessage callback = await anaClient.GetAsync("/api/auth/callback?returnUrl=/trees", ct);
         Assert.Equal(HttpStatusCode.Found, callback.StatusCode);
         Assert.Equal("/trees", callback.Headers.Location!.OriginalString);
         JsonElement ana = await GetMeAsync(anaClient);
-        Assert.Equal(setupUserId, ana.GetProperty("userId").GetGuid());
+        Guid anaUserId = ana.GetProperty("userId").GetGuid();
         Assert.Equal("Ana Cruz", ana.GetProperty("userName").GetString());
+        Assert.Equal(1, await testDb.CountUsersAsync(ct));
 
-        using HttpClient bethClient = await WebTestClient.ExternallySignedInAsync(factory, "subject-b", "beth");
-        Assert.Equal(HttpStatusCode.Found, (await bethClient.GetAsync("/api/auth/callback", ct)).StatusCode);
-        JsonElement beth = await GetMeAsync(bethClient);
-        Assert.NotEqual(setupUserId, beth.GetProperty("userId").GetGuid());
-        Assert.Equal("beth", beth.GetProperty("userName").GetString());
-        Assert.Equal(2, await testDb.CountUsersAsync(ct));
+        using HttpClient againClient = await WebTestClient.ExternallySignedInAsync(factory, "subject-a", "Ana Cruz");
+        Assert.Equal(HttpStatusCode.Found, (await againClient.GetAsync("/api/auth/callback", ct)).StatusCode);
+        Assert.Equal(anaUserId, (await GetMeAsync(againClient)).GetProperty("userId").GetGuid());
+        Assert.Equal(1, await testDb.CountUsersAsync(ct));
 
-        using HttpClient clashClient = await WebTestClient.ExternallySignedInAsync(factory, "subject-c", "BETH");
+        using HttpClient clashClient = await WebTestClient.ExternallySignedInAsync(factory, "subject-b", "ana cruz");
         Assert.Equal(HttpStatusCode.Found, (await clashClient.GetAsync("/api/auth/callback", ct)).StatusCode);
         JsonElement clash = await GetMeAsync(clashClient);
-        Assert.NotEqual(beth.GetProperty("userId").GetGuid(), clash.GetProperty("userId").GetGuid());
+        Guid clashUserId = clash.GetProperty("userId").GetGuid();
+        Assert.NotEqual(anaUserId, clashUserId);
         Assert.StartsWith("oidc-", clash.GetProperty("userName").GetString());
+        Assert.Equal(2, await testDb.CountUsersAsync(ct));
 
-        using HttpClient againClient = await WebTestClient.ExternallySignedInAsync(factory, "subject-a", "ana");
-        Assert.Equal(HttpStatusCode.Found, (await againClient.GetAsync("/api/auth/callback", ct)).StatusCode);
-        Assert.Equal(setupUserId, (await GetMeAsync(againClient)).GetProperty("userId").GetGuid());
+        using HttpClient bethClient = await WebTestClient.ExternallySignedInAsync(factory, "subject-c", "Beth");
+        Assert.Equal(HttpStatusCode.Found, (await bethClient.GetAsync("/api/auth/callback", ct)).StatusCode);
+        JsonElement beth = await GetMeAsync(bethClient);
+        Assert.NotEqual(anaUserId, beth.GetProperty("userId").GetGuid());
+        Assert.NotEqual(clashUserId, beth.GetProperty("userId").GetGuid());
+        Assert.Equal("Beth", beth.GetProperty("userName").GetString());
         Assert.Equal(3, await testDb.CountUsersAsync(ct));
+
+        string raceConnectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb raceDb = new(raceConnectionString);
+        await using KapwaApiFactory raceFactory = new(raceConnectionString);
+        HttpClient[] raceClients = await Task.WhenAll(Enumerable.Range(0, 8)
+            .Select(_ => WebTestClient.ExternallySignedInAsync(raceFactory, "subject-race", "race")));
+        HttpResponseMessage[] raceCallbacks = await Task.WhenAll(raceClients.Select(c => c.GetAsync("/api/auth/callback", ct)));
+        Assert.All(raceCallbacks, r => Assert.Equal(HttpStatusCode.Found, r.StatusCode));
+
+        List<Guid> raceUserIds = [];
+        foreach (HttpClient client in raceClients)
+        {
+            HttpResponseMessage me = await client.GetAsync("/api/auth/me", ct);
+            Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+            raceUserIds.Add((await me.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("userId").GetGuid());
+            client.Dispose();
+        }
+
+        Assert.Single(raceUserIds.Distinct());
+        Assert.Equal(1, await raceDb.CountUsersAsync(ct));
 
         async Task<JsonElement> GetMeAsync(HttpClient client)
         {
@@ -134,8 +154,8 @@ public class WebAuthTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
 
         // Two users already exist, so no sign-in adopts anyone.
-        await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
-        await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await TestTokens.MintAsync(factory);
+        await TestTokens.MintAsync(factory);
 
         using HttpClient anonymous = WebTestClient.Anonymous(factory);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/auth/callback", ct)).StatusCode);
@@ -163,34 +183,12 @@ public class WebAuthTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_sign_in_before_setup_creates_no_user_and_leaves_setup_open()
+    public async Task Concurrent_sign_ins_for_distinct_subjects_create_distinct_users()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         TestDb testDb = new(connectionString);
         await using KapwaApiFactory factory = new(connectionString);
-
-        using HttpClient early = await WebTestClient.ExternallySignedInAsync(factory, "subject-early", "early");
-        Assert.Equal(HttpStatusCode.Conflict, (await early.GetAsync("/api/auth/callback", ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await early.GetAsync("/api/auth/me", ct)).StatusCode);
-        Assert.Equal(0, await testDb.CountUsersAsync(ct));
-
-        using HttpClient setupClient = WebTestClient.Anonymous(factory);
-        HttpResponseMessage setup = await setupClient.PostAsJsonAsync("/api/setup", new { userName = "owner", clientName = "c" }, ct);
-        Assert.Equal(HttpStatusCode.OK, setup.StatusCode);
-    }
-
-    [Fact]
-    public async Task Sign_ins_arriving_together_give_the_only_user_to_one_subject()
-    {
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        string connectionString = await postgres.CreateEmptyDatabaseAsync();
-        TestDb testDb = new(connectionString);
-        await using KapwaApiFactory factory = new(connectionString);
-
-        using HttpClient setupClient = WebTestClient.Anonymous(factory);
-        HttpResponseMessage setup = await setupClient.PostAsJsonAsync("/api/setup", new { userName = "owner", clientName = "c" }, ct);
-        Guid setupUserId = (await setup.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("userId").GetGuid();
 
         HttpClient[] clients = await Task.WhenAll(Enumerable.Range(0, 8)
             .Select(i => WebTestClient.ExternallySignedInAsync(factory, $"subject-{i}", $"name-{i}")));
@@ -205,7 +203,6 @@ public class WebAuthTests(PostgresFixture postgres)
             client.Dispose();
         }
 
-        Assert.Single(userIds, id => id == setupUserId);
         Assert.Equal(8, userIds.Distinct().Count());
         Assert.Equal(8, await testDb.CountUsersAsync(ct));
     }

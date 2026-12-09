@@ -62,7 +62,7 @@ public partial class RestReadOnlyTests(PostgresFixture postgres)
             Assert.Contains("GET", methods!);
         }
 
-        string[] ungated = ["api/auth/logout", "api/setup"];
+        string[] ungated = ["api/auth/logout"];
         foreach (RouteEndpoint endpoint in endpoints)
         {
             string route = endpoint.RoutePattern.RawText!.TrimStart('/');
@@ -76,7 +76,6 @@ public partial class RestReadOnlyTests(PostgresFixture postgres)
         }
 
         Assert.Equal(["POST"], methodsByRoute["api/auth/logout"]);
-        Assert.Equal(["POST"], methodsByRoute["api/setup"]);
     }
 
     [Fact]
@@ -85,7 +84,7 @@ public partial class RestReadOnlyTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
         foreach (string url in new[] { "/api/trees", $"/api/trees/{Guid.NewGuid()}/search?q=a" })
@@ -103,7 +102,7 @@ public partial class RestReadOnlyTests(PostgresFixture postgres)
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
         using IServiceScope scope = factory.Services.CreateScope();
-        Actor owner = await TestActors.CreateReadWriteAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
+        Actor owner = await TestActors.CreateAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
         Actor web = ActorClaims.ToWebActor(ActorClaims.ToPrincipal(owner, "test"));
         Assert.Equal(owner.UserId, web.UserId);
 
@@ -117,8 +116,7 @@ public partial class RestReadOnlyTests(PostgresFixture postgres)
         Assert.Single(rows.Select(r => r.BatchId).Distinct());
         Assert.All(rows, row =>
         {
-            Assert.Equal("web", row.ClientName);
-            Assert.Equal(Guid.Empty, row.ClientId);
+            Assert.Equal(Actor.WebClientId, row.ClientId);
             Assert.Equal(owner.UserId, row.ActorUserId);
         });
     }

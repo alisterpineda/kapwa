@@ -17,10 +17,8 @@ public class McpExternalIdTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
-        (string readToken, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadOnly, userName: user.UserName);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        await using McpClient reader = await McpTestClient.ConnectAsync(factory, readToken);
         TestDb testDb = new(connectionString);
 
         static string Call(string value, string name, string system = "familysearch", string? key = null) =>
@@ -65,8 +63,6 @@ public class McpExternalIdTests(PostgresFixture postgres)
         long persons = await testDb.CountAsync("""SELECT count(*) FROM "Persons" """, ct);
         await McpTestClient.AssertRefusedAsync(client, "find_or_create_person", Call("PJJW-NEW", "Ana", system: "ancestry"), "invalid_value", ct);
         await McpTestClient.AssertRefusedAsync(client, "find_or_create_person", Call("  ", "Ana"), "invalid_text", ct);
-        await McpTestClient.AssertRefusedAsync(reader, "find_or_create_person", Call("PJJW-YBJ", "Antonio Alagon"), "forbidden_scope", ct);
-        await McpTestClient.AssertRefusedAsync(reader, "find_or_create_person", Call("PJJW-NEW", "Ana"), "forbidden_scope", ct);
         Assert.Equal(externalIds, await testDb.CountAsync("""SELECT count(*) FROM "ExternalIds" """, ct));
         Assert.Equal(persons, await testDb.CountAsync("""SELECT count(*) FROM "Persons" """, ct));
     }

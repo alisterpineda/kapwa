@@ -26,7 +26,7 @@ public class ReadProjectionTests(PostgresFixture postgres)
             services => services.AddSingleton<IReadProjection>(recorder));
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         await new UserService(scope.ServiceProvider.GetRequiredService<KapwaDbContext>(), TimeProvider.System).CreateAsync($"owner-{id}", ct);
-        Actor owner = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        Actor owner = await TestActors.ForUserAsync(scope.ServiceProvider, $"owner-{id}", ct);
         ConclusionService conclusions = scope.ServiceProvider.GetRequiredService<ConclusionService>();
         CreateConclusionResult created = await conclusions.CreateAsync(
             owner, new NewConclusion("person", new NewPerson("Ana", "female"), null, null), null, ct);
@@ -53,7 +53,7 @@ public class ReadProjectionTests(PostgresFixture postgres)
             services => services.AddSingleton<IReadProjection>(recorder));
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         await new UserService(scope.ServiceProvider.GetRequiredService<KapwaDbContext>(), TimeProvider.System).CreateAsync($"owner-{id}", ct);
-        Actor owner = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        Actor owner = await TestActors.ForUserAsync(scope.ServiceProvider, $"owner-{id}", ct);
         BatchResult evidence = await scope.ServiceProvider.GetRequiredService<BatchExecutor>().ExecuteAsync(
             owner,
             new BatchRequest(
@@ -85,7 +85,7 @@ public class ReadProjectionTests(PostgresFixture postgres)
             services => services.AddSingleton<IReadProjection>(recorder));
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         await new UserService(scope.ServiceProvider.GetRequiredService<KapwaDbContext>(), TimeProvider.System).CreateAsync($"owner-{id}", ct);
-        Actor owner = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        Actor owner = await TestActors.ForUserAsync(scope.ServiceProvider, $"owner-{id}", ct);
         Guid personId = await TestTrees.AddPersonAsync(scope.ServiceProvider, owner, "Ana", "female", ct);
 
         PedigreeView? view = await scope.ServiceProvider.GetRequiredService<PedigreeService>().GetAsync(owner, personId, PedigreeService.DefaultGenerations, ct);
@@ -109,7 +109,7 @@ public class ReadProjectionTests(PostgresFixture postgres)
             services => services.AddSingleton<IReadProjection>(recorder));
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         await new UserService(scope.ServiceProvider.GetRequiredService<KapwaDbContext>(), TimeProvider.System).CreateAsync($"owner-{id}", ct);
-        Actor owner = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        Actor owner = await TestActors.ForUserAsync(scope.ServiceProvider, $"owner-{id}", ct);
         CreateConclusionResult created = await scope.ServiceProvider.GetRequiredService<ConclusionService>().CreateAsync(
             owner, new NewConclusion("person", new NewPerson("Ana", "female"), null, null), null, ct);
 

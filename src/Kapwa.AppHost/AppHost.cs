@@ -24,6 +24,8 @@ IResourceBuilder<Aspire.Hosting.Dotnet.DotnetProjectResource> api = builder.AddD
     .WithEnvironment("Oidc__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/kapwa"))
     .WithEnvironment("Oidc__ClientId", "kapwa-web")
     .WithEnvironment("Oidc__ClientSecret", "kapwa-dev-secret")
+    .WithEnvironment("McpAuth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/kapwa"))
+    .WithEnvironment("McpAuth__Audience", "kapwa-mcp")
     .WithHttpHealthCheck("/health");
 
 // The web app's dev server proxies /api and the sign-in callbacks to the API, so the browser sees one origin.

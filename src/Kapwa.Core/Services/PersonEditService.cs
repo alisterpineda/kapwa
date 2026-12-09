@@ -18,13 +18,11 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
 
     public async Task UpdateAsync(Actor actor, Guid personId, string sex, string livingStatus, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         await executor.ExecuteAsync(actor, Batch(new UpdatePersonOperation(null, new RecordRef(personId, null), sex, livingStatus)), ct);
     }
 
     public async Task<Guid> AddNameAsync(Actor actor, Guid personId, NewPersonName name, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         IReadOnlyList<NewNamePart> parts = ConclusionService.CheckedParts(name.NameParts);
         int order = (await db.PersonNames.Where(n => n.PersonId == personId).Select(n => (int?)n.Order).MaxAsync(ct)) + 1 ?? 0;
         List<BatchOperation> operations =
@@ -38,7 +36,6 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
 
     public async Task UpdateNameAsync(Actor actor, Guid nameId, NewPersonName name, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         IReadOnlyList<NewNamePart> parts = ConclusionService.CheckedParts(name.NameParts);
         PersonName stored = await db.PersonNames.FirstOrDefaultAsync(n => n.Id == nameId, ct)
             ?? throw new BatchRejectedException("record_not_found", "The name does not exist.");
@@ -62,7 +59,6 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
 
     public async Task DeleteNameAsync(Actor actor, Guid nameId, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         PersonName stored = await db.PersonNames.FirstOrDefaultAsync(n => n.Id == nameId, ct)
             ?? throw new BatchRejectedException("record_not_found", "The name does not exist.");
         List<BatchOperation> operations = await db.NameParts.Where(p => p.PersonNameId == nameId)
@@ -74,7 +70,6 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
 
     public async Task DeleteAsync(Actor actor, Guid personId, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
         {
             throw new BatchRejectedException("record_not_found", "The person does not exist.");
@@ -124,7 +119,6 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
     // A fact about one person, in the role its type gives them, optionally cited by an existing citation in the same batch.
     public async Task<AddedPersonFact> AddFactAsync(Actor actor, Guid personId, NewPersonFact fact, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         if (fact is null)
         {
             throw new BatchRejectedException("invalid_value", "The fact is missing.");
@@ -161,7 +155,6 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
 
     public async Task<AddedRelative> AddRelativeAsync(Actor actor, Guid personId, NewRelative relative, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         if (relative.Relation is not (Vocabulary.Parent or Vocabulary.Spouse or Vocabulary.Child))
         {
             throw new BatchRejectedException("invalid_value", "The relation must be parent, spouse or child.");
@@ -271,7 +264,6 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
 
     public async Task OrderNamesAsync(Actor actor, Guid personId, IReadOnlyList<Guid> nameIds, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         if (nameIds is null)
         {
             throw new BatchRejectedException("invalid_value", "The order must list the person's names.");
@@ -294,7 +286,6 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
 
     public async Task OrderFactsAsync(Actor actor, Guid personId, IReadOnlyList<Guid> factIds, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         if (factIds is null || factIds.Count == 0)
         {
             throw new BatchRejectedException("invalid_value", "The order must list the person's facts of one type.");

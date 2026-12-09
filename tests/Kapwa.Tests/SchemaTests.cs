@@ -1,6 +1,8 @@
 using Kapwa.Core;
 using Kapwa.Core.Batches;
+using Kapwa.Core.Evidence;
 using Kapwa.Core.Model;
+using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
 
 using Microsoft.AspNetCore.Identity;
@@ -943,8 +945,8 @@ public class SchemaTests(PostgresFixture postgres)
 
         // The changed notes are audited as made in the browser, so loading the citation again leaves them.
         Assert.Equal(
-            new[] { $"fact/{baptism}/2/00000000-0000-0000-0000-000000000000", $"relationship/{relationship}/2/00000000-0000-0000-0000-000000000000" }.Order(StringComparer.Ordinal).ToList(),
-            (await testDb.QueryStringsAsync("""SELECT "RecordType" || '/' || "RecordId"::text || '/' || "VersionAfter"::text || '/' || "ClientId"::text FROM "AuditEntries" WHERE "OperationType" = 'Update' AND "RecordType" IN ('fact', 'relationship')""", ct)).Order(StringComparer.Ordinal).ToList());
+            new[] { $"fact/{baptism}/2/migration", $"relationship/{relationship}/2/migration" }.Order(StringComparer.Ordinal).ToList(),
+            (await testDb.QueryStringsAsync("""SELECT "RecordType" || '/' || "RecordId"::text || '/' || "VersionAfter"::text || '/' || "ClientId" FROM "AuditEntries" WHERE "OperationType" = 'Update' AND "RecordType" IN ('fact', 'relationship')""", ct)).Order(StringComparer.Ordinal).ToList());
         Assert.Equal(["2"], await testDb.QueryStringsAsync($"""SELECT "Version"::text FROM "Facts" WHERE "Id" = '{baptism}'""", ct));
         Assert.Equal(["1"], await testDb.QueryStringsAsync($"""SELECT "Version"::text FROM "Facts" WHERE "Id" = '{plain}'""", ct));
         Assert.Empty(await testDb.QueryStringsAsync(
@@ -1096,7 +1098,7 @@ public class SchemaTests(PostgresFixture postgres)
 
         // Audit table has a migration row for each citation, repository, holding, copy, media row and external ID written.
         List<string> audits = await firstDb.QueryStringsAsync(
-            """SELECT "RecordType" || '/' || "RecordId"::text FROM "AuditEntries" WHERE "ClientName" = 'migration' ORDER BY "RecordType", "RecordId" """,
+            """SELECT "RecordType" || '/' || "RecordId"::text FROM "AuditEntries" WHERE "ClientId" = 'migration' ORDER BY "RecordType", "RecordId" """,
             ct);
         string[] expectedAudits =
         [
@@ -1119,7 +1121,7 @@ public class SchemaTests(PostgresFixture postgres)
         await using (AsyncServiceScope scope = provider.CreateAsyncScope())
         {
             BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
-            Actor actor = new(Guid.CreateVersion7(), "test-user", Guid.CreateVersion7(), "test", TokenScope.ReadWrite);
+            Actor actor = new(Guid.CreateVersion7(), "test-user", "test");
             BatchRejectedException rejected = await Assert.ThrowsAsync<BatchRejectedException>(() =>
                 executor.ExecuteAsync(
                     actor,
@@ -1193,7 +1195,7 @@ public class SchemaTests(PostgresFixture postgres)
         Assert.Equal([existingCopy.ToString()], await secondDb.QueryStringsAsync($"""SELECT "CitationHoldingId"::text FROM "Media" WHERE "Id" = '{mediaOnCopy}' AND "DeletedAt" IS NULL""", ct));
         Assert.Equal([existingCopy.ToString()], await secondDb.QueryStringsAsync($"""SELECT "CitationHoldingId"::text FROM "Media" WHERE "Id" = '{mediaUnlinked}' AND "DeletedAt" IS NULL""", ct));
         Assert.Equal([existingCopy.ToString()], await secondDb.QueryStringsAsync($"""SELECT "CitationHoldingId"::text FROM "Media" WHERE "Id" = '{mediaDup}' AND "DeletedAt" IS NOT NULL""", ct));
-        Assert.Equal(1, await secondDb.CountAsync($"""SELECT count(*) FROM "AuditEntries" WHERE "ClientName" = 'migration' AND "RecordType" = 'media' AND "RecordId" = '{mediaDup}'""", ct));
+        Assert.Equal(1, await secondDb.CountAsync($"""SELECT count(*) FROM "AuditEntries" WHERE "ClientId" = 'migration' AND "RecordType" = 'media' AND "RecordId" = '{mediaDup}'""", ct));
         Assert.Equal(
             ["Link: https://www.familysearch.org/ark:/61903/1:1:OLDREC\nLink: https://www.familysearch.org/ark:/61903/3:1:OLDIMG"],
             await secondDb.QueryStringsAsync($"""SELECT "Notes" FROM "Citations" WHERE "Id" = '{alreadyHasCopy}'""", ct));
@@ -1334,6 +1336,183 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Text_client_id_migration_carries_audit_and_idempotency_rows_forward_and_rolls_back()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20261209004412_MoveCitationsOntoCopies", ct);
+        }
+
+        Guid userId = Guid.CreateVersion7();
+        Guid patClientId = Guid.CreateVersion7();
+        Guid sourceId = Guid.CreateVersion7();
+        Guid repoId = Guid.CreateVersion7();
+        Guid holdingId = Guid.CreateVersion7();
+        Guid citationId = Guid.CreateVersion7();
+        Guid copyId = Guid.CreateVersion7();
+        Guid personId = Guid.CreateVersion7();
+        Guid personNameId = Guid.CreateVersion7();
+        Guid citationNameId = Guid.CreateVersion7();
+        Guid factId = Guid.CreateVersion7();
+        Guid participantId = Guid.CreateVersion7();
+        Guid linkId = Guid.CreateVersion7();
+        Guid batchId = Guid.CreateVersion7();
+        Guid patIdempotencyId = Guid.CreateVersion7();
+        Guid webIdempotencyId = Guid.CreateVersion7();
+
+        await testDb.ExecuteAsync(
+            """
+            INSERT INTO "Users" ("Id", "UserName", "NormalizedUserName", "AccessFailedCount", "EmailConfirmed", "LockoutEnabled", "PhoneNumberConfirmed", "TwoFactorEnabled", "CreatedAt")
+            VALUES (@userId, 'owner', 'OWNER', 0, false, false, false, false, now());
+
+            INSERT INTO "Sources" ("Id", "Title", "Notes", "SearchText", "CreatedAt")
+            VALUES (@sourceId, 'Registers', 'Browser source notes', 'registers', now());
+
+            INSERT INTO "Repositories" ("Id", "Name", "SearchText", "CreatedAt")
+            VALUES (@repoId, 'FamilySearch', 'familysearch', now());
+
+            INSERT INTO "Holdings" ("Id", "SourceId", "RepositoryId", "CreatedAt")
+            VALUES (@holdingId, @sourceId, @repoId, now());
+
+            INSERT INTO "Citations" ("Id", "SourceId", "Locator", "Notes", "CreatedAt")
+            VALUES (@citationId, @sourceId, 'no. 1', 'Old citation notes', now());
+
+            INSERT INTO "CitationHoldings" ("Id", "CitationId", "HoldingId", "Url", "CreatedAt")
+            VALUES (@copyId, @citationId, @holdingId, 'https://example.org/1', now());
+
+            INSERT INTO "Persons" ("Id", "Sex", "LivingStatus", "CreatedAt")
+            VALUES (@personId, 'female', 'unknown', now());
+
+            INSERT INTO "PersonNames" ("Id", "PersonId", "NameAsWritten", "SortKey", "SearchText", "Order", "CreatedAt")
+            VALUES (@personNameId, @personId, 'Ana', 'ana', 'ana', 0, now());
+
+            INSERT INTO "CitationNames" ("Id", "CitationId", "Position", "NameAsWritten", "SearchText", "PersonId", "CreatedAt")
+            VALUES (@citationNameId, @citationId, 0, 'Ana', 'ana', @personId, now());
+
+            INSERT INTO "Facts" ("Id", "Type", "Notes", "Calendar", "Order", "CreatedAt")
+            VALUES (@factId, 'baptism', 'Migrated note', 'gregorian', 0, now());
+
+            INSERT INTO "FactParticipants" ("Id", "FactId", "PersonId", "Role", "CreatedAt")
+            VALUES (@participantId, @factId, @personId, 'child', now());
+
+            INSERT INTO "CitationLinks" ("Id", "CitationId", "Position", "FactId", "CreatedTarget", "CreatedAt")
+            VALUES (@linkId, @citationId, 0, @factId, true, now());
+
+            INSERT INTO "AuditEntries" ("Id", "ActorUserId", "ClientId", "ClientName", "Timestamp", "OperationType", "BatchId", "Sequence", "RecordType", "RecordId", "VersionAfter")
+            VALUES
+                (@auditSource, @userId, '00000000-0000-0000-0000-000000000000', 'web', now(), 'Update', @batchId, 0, 'source', @sourceId, 1),
+                (@auditFact, '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000', 'migration', now(), 'Update', @batchId, 1, 'fact', @factId, 1),
+                (@auditCitation, @userId, @patClientId, 'pat-agent', now(), 'Create', @batchId, 2, 'citation', @citationId, 1),
+                (@auditName, @userId, @patClientId, 'pat-agent', now(), 'Create', @batchId, 3, 'citation_name', @citationNameId, 1);
+
+            INSERT INTO "IdempotencyRecords" ("Id", "UserId", "ClientId", "Key", "RequestHash", "Response", "CreatedAt")
+            VALUES
+                (@patIdempotencyId, @userId, @patClientId, 'pat-key', 'hash1', '{}'::jsonb, now()),
+                (@webIdempotencyId, @userId, '00000000-0000-0000-0000-000000000000', 'web-key', 'hash2', '{}'::jsonb, now());
+            """,
+            ct,
+            ("userId", userId),
+            ("patClientId", patClientId),
+            ("sourceId", sourceId),
+            ("repoId", repoId),
+            ("holdingId", holdingId),
+            ("citationId", citationId),
+            ("copyId", copyId),
+            ("personId", personId),
+            ("personNameId", personNameId),
+            ("citationNameId", citationNameId),
+            ("factId", factId),
+            ("participantId", participantId),
+            ("linkId", linkId),
+            ("batchId", batchId),
+            ("auditSource", Guid.CreateVersion7()),
+            ("auditFact", Guid.CreateVersion7()),
+            ("auditCitation", Guid.CreateVersion7()),
+            ("auditName", Guid.CreateVersion7()),
+            ("patIdempotencyId", patIdempotencyId),
+            ("webIdempotencyId", webIdempotencyId));
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+        }
+
+        Assert.Equal(0, await testDb.CountAsync(
+            """SELECT count(*) FROM information_schema.columns WHERE table_name = 'AuditEntries' AND column_name = 'ClientName'""",
+            ct));
+        Assert.Equal(2, await testDb.CountAsync(
+            """SELECT count(*) FROM information_schema.columns WHERE table_name IN ('AuditEntries', 'IdempotencyRecords') AND column_name = 'ClientId' AND data_type = 'character varying' AND character_maximum_length = 256""",
+            ct));
+        Assert.Equal(
+            new[] { $"{sourceId}/web", $"{factId}/migration", $"{citationId}/pat-agent", $"{citationNameId}/pat-agent" }.Order(StringComparer.Ordinal).ToList(),
+            (await testDb.QueryStringsAsync("""SELECT "RecordId"::text || '/' || "ClientId" FROM "AuditEntries" """, ct)).Order(StringComparer.Ordinal).ToList());
+        Assert.Equal(
+            new[] { $"pat-key/{patClientId}", "web-key/00000000-0000-0000-0000-000000000000" }.Order(StringComparer.Ordinal).ToList(),
+            (await testDb.QueryStringsAsync("""SELECT "Key" || '/' || "ClientId" FROM "IdempotencyRecords" """, ct)).Order(StringComparer.Ordinal).ToList());
+
+        await using (ServiceProvider provider = TestServices.Build(connectionString))
+        await using (AsyncServiceScope scope = provider.CreateAsyncScope())
+        {
+            Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, "owner", ct, "reloader");
+            EvidenceService evidence = scope.ServiceProvider.GetRequiredService<EvidenceService>();
+            SourceBundle bundle = new(
+                null,
+                new NewSource("Registers", Notes: "Bundle source notes"),
+                new NewCitation(
+                    Locator: "no. 1",
+                    Notes: "Updated citation notes",
+                    Repositories: [new NewCitationRepository("FamilySearch", Url: "https://example.org/1")]),
+                [new NewCitationName("ana", "Ana", PersonId: personId)],
+                [new NewCitationFact("baptism", [new NewCitationFactParticipant("ana", "child")], FactNotes: "Bundle fact notes")]);
+
+            SourceBundleResult reloaded = await evidence.AddSourceBundleAsync(actor, bundle, "reload-key", ct);
+
+            Assert.Contains(reloaded.Skipped, s => s.RecordType == "source" && s.Id == sourceId && s.Reason == "edited_by_hand");
+            Assert.Contains(reloaded.Skipped, s => s.RecordType == "fact" && s.Id == factId && s.Reason == "edited_by_hand");
+            Assert.Equal(["Browser source notes"], await testDb.QueryStringsAsync($"""SELECT "Notes" FROM "Sources" WHERE "Id" = '{sourceId}'""", ct));
+            Assert.Equal(["Migrated note"], await testDb.QueryStringsAsync($"""SELECT "Notes" FROM "Facts" WHERE "Id" = '{factId}'""", ct));
+            Assert.Equal(["Updated citation notes"], await testDb.QueryStringsAsync($"""SELECT "Notes" FROM "Citations" WHERE "Id" = '{citationId}'""", ct));
+        }
+
+        // Two distinct non-UUID text ClientIds sharing the same (UserId, Key) must roll back without colliding on the unique index.
+        await testDb.ExecuteAsync(
+            """
+            INSERT INTO "IdempotencyRecords" ("Id", "UserId", "ClientId", "Key", "RequestHash", "Response", "CreatedAt")
+            VALUES
+                (@idA, @userId, 'client-a', 'shared-key', 'hashA', '{}'::jsonb, now()),
+                (@idB, @userId, 'client-b', 'shared-key', 'hashB', '{}'::jsonb, now());
+            """,
+            ct,
+            ("idA", Guid.CreateVersion7()),
+            ("idB", Guid.CreateVersion7()),
+            ("userId", userId));
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20261209004412_MoveCitationsOntoCopies", ct);
+        }
+
+        Assert.Equal(2, await testDb.CountAsync(
+            """SELECT count(*) FROM information_schema.columns WHERE table_name IN ('AuditEntries', 'IdempotencyRecords') AND column_name = 'ClientId' AND data_type = 'uuid'""",
+            ct));
+        Assert.Equal(1, await testDb.CountAsync(
+            """SELECT count(*) FROM information_schema.columns WHERE table_name = 'AuditEntries' AND column_name = 'ClientName' AND data_type = 'character varying'""",
+            ct));
+        Assert.Equal(
+            ["web", "migration", "pat-agent", "pat-agent"],
+            await testDb.QueryStringsAsync(
+                $"""SELECT "ClientName" FROM "AuditEntries" WHERE "BatchId" = '{batchId}' ORDER BY "Sequence" """,
+                ct));
+        Assert.Equal(
+            [patClientId.ToString()],
+            await testDb.QueryStringsAsync($"""SELECT "ClientId"::text FROM "IdempotencyRecords" WHERE "Id" = '{patIdempotencyId}'""", ct));
+    }
+
+    [Fact]
     public async Task Schema_holds_exactly_the_expected_tables()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -1347,7 +1526,6 @@ public class SchemaTests(PostgresFixture postgres)
             ct);
         Assert.Equal(
             [
-                "AccessTokens",
                 "AspNetUserClaims",
                 "AspNetUserLogins",
                 "AspNetUserTokens",

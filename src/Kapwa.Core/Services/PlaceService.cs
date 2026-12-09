@@ -60,14 +60,12 @@ public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjec
 
     public async Task<Guid> CreateAsync(Actor actor, string name, Guid? parentPlaceId, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest([new CreatePlaceOperation(PlaceRef, name, ParentOf(parentPlaceId))], null), ct);
         return batch.Results.First(r => r.Ref == PlaceRef).RecordId;
     }
 
     public async Task UpdateAsync(Actor actor, Guid placeId, string name, Guid? parentPlaceId, CancellationToken ct)
     {
-        BatchExecutor.RequireWrite(actor);
         await executor.ExecuteAsync(actor, new BatchRequest([new UpdatePlaceOperation(null, new RecordRef(placeId, null), name, ParentOf(parentPlaceId))], null), ct);
     }
 

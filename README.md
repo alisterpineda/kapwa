@@ -35,27 +35,13 @@ With Docker running, start Postgres and the API from the repository root:
 docker compose up --build
 ```
 
-The API applies its database migrations at startup and then answers a health check at <http://localhost:8080/health> with `Healthy`. The web app is at <http://localhost:8080>; a compose instance has no web sign-in until the `Oidc` settings are given (see Web sign-in).
+The API applies its database migrations at startup and then answers a health check at <http://localhost:8080/health> with `Healthy`. The web app is at <http://localhost:8080>. Because `compose.yaml` starts no identity provider, a compose instance has neither web sign-in nor MCP access until the `Oidc` and `McpAuth` settings are given (see Web sign-in and MCP tools).
 
 Image files for `attach_media` are kept on local disk under `Media:Path` (environment variable `Media__Path`), which is required like the connection string and has no default. The AppHost sets it to `.data/media`, and `compose.yaml` sets it to a named volume at `/data/media`. Back it up with the database.
 
 The keys that sign the session cookie (ASP.NET Core's data protection keys) are kept in the database, in the `DataProtectionKeys` table, unencrypted. Sessions therefore outlast a replaced container, and the keys are backed up and restored with the database. A database backup holds keys that could forge a session, so keep it as safe as the database itself.
 
 The database credentials in `compose.yaml` (`kapwa` / `kapwa`) are for development only. Do not use them on an instance anyone else can reach.
-
-## First run
-
-A fresh instance has no users. Create the first user, and get their first token, with one call to the setup endpoint. Under Aspire, use the API's URL from the dashboard in place of `http://localhost:8080`, which is where compose serves it:
-
-```sh
-curl -X POST http://localhost:8080/api/setup \
-  -H 'Content-Type: application/json' \
-  -d '{"userName": "your-name", "clientName": "laptop", "expiresDays": 365}'
-```
-
-The response holds `userId`, `userName`, `clientId`, `token` and `expiresAt`. The read-write token is shown once and only a hash of it is stored, so copy it now. It lasts `expiresDays` days (default 365, from 1 to 3650). There is not yet a way to issue another token, so keep this one safe.
-
-Setup is open until its first use, and anyone who can reach a fresh instance can use it, so call it right after the first start. Once a user exists the endpoint answers 409 and creates nothing.
 
 ## Web app
 
@@ -78,7 +64,7 @@ The three are optional as a set. With none of them, as in `compose.yaml`, the AP
 
 A reverse proxy in front of Kapwa must send `X-Forwarded-Proto` and pass the browser's `Host` header through unchanged, so the redirect URI sent to the provider is built with the scheme and address the browser used. The image trusts `X-Forwarded-For` and `X-Forwarded-Proto`; it does not read `X-Forwarded-Host`.
 
-Create the first user with `/api/setup` (see First run) before anyone signs in: until a user exists, a sign-in is refused with 409 and creates nothing. The first person to sign in takes over the user that `/api/setup` created, when that is the instance's only user and has no sign-in of its own yet. Anyone who signs in after that gets a new user. Every signed-in user reads and writes everything the instance holds, so who may sign in is decided in the identity provider. A signed-in user can edit from the browser. Every write is one audited batch from the client "web", and it needs the antiforgery token that `GET /api/auth/me` issues, sent back in the `X-XSRF-TOKEN` header; without it the write is refused with 400 `antiforgery_failed`.
+Signing in through the identity provider creates a Kapwa user automatically on first login, linked to the provider's `sub` claim with no separate setup step. A repeat sign-in with the same `sub` opens the same user, and an MCP OAuth token from the same provider that carries the same `sub` resolves to that same user as well. Every signed-in user reads and writes everything the instance holds, so who may sign in is decided in the identity provider. A signed-in user can edit from the browser. Every write is one audited batch from the client "web", and it needs the antiforgery token that `GET /api/auth/me` issues, sent back in the `X-XSRF-TOKEN` header; without it the write is refused with 400 `antiforgery_failed`.
 
 ## Editing in the browser
 
@@ -99,9 +85,16 @@ A write the server rejects answers 400 with `{code, message}`, or 404 for `recor
 
 ## MCP tools
 
-AI tools connect to `/mcp` with a bearer token and get nine tools:
+AI tools connect to `/mcp` with an OAuth 2.1 bearer JWT from an identity provider. MCP OAuth is configured by an optional pair of settings:
 
-- `who_am_i` returns the user, client and scopes of the token making the call.
+- `McpAuth:Authority` (environment variable `McpAuth__Authority`) is the authorization server's issuer URL (for example `<keycloak>/realms/kapwa`).
+- `McpAuth:Audience` (`McpAuth__Audience`) is the expected `aud` claim for tokens issued to Kapwa (for example `kapwa-mcp`).
+
+Register a public OAuth client using PKCE (`S256`) with the provider so tokens carry the configured audience. When both settings are given, `GET /.well-known/oauth-protected-resource` (and `/.well-known/oauth-protected-resource/mcp`) publishes RFC 9728 protected-resource metadata pointing to the authorization server, and unauthenticated or invalid requests to `/mcp` answer 401 with a `WWW-Authenticate: Bearer resource_metadata="..."` header. The first valid token for a `sub` automatically creates a Kapwa user (sharing the user row with web sign-in when both emit the same `sub`). With neither setting, as in `compose.yaml`, the API starts without MCP OAuth and `/mcp` and `/.well-known/oauth-protected-resource` answer 404; with only one of them, the API refuses to start.
+
+Authenticated MCP clients get nine tools:
+
+- `who_am_i` returns the user (`userId`, `userName`) and `clientId` making the call.
 - `add_source_bundle` writes one citation of a source in one batch: the source, the citation, the names the citation lists, and the facts and relationships it states, each citing it once: a second link from one citation to the same fact or relationship is refused with `already_cited`. The source takes `dateAsWritten` and `date` (when the records were made) and the citation takes `date` (when this record was made; a citation with no `date` shows its source's). A new source may list its holdings, each a repository name, an optional note saying what that repository holds and an optional url linking to that repository's copy of the source; a name reuses the repository with exactly that name, and loading again adds a holding the source lacks and updates a note or a url that differs, but removes none. The citation takes optional `locator` ("where in the source" as one line of free text), optional `notes`, and optional `repositories` (each a `repositoryName`, optional `locator` for where in that copy it sits, and optional `url` for the record's own page or else the image or catalogue page; any missing repository or holding is added unless the source was edited in the browser). Loading again finds an existing citation only by a copy's trimmed, case-sensitive `url` (refusing with `citation_exists` if its "where in the source" differs or it belongs to another source; a bundle with no copy link creates a new citation), adds copies it lacks and updates a copy's `locator` or `url` that differs without removing any. A name can be linked to an existing person or to a new one, which the same call creates. A fact item takes `factNotes` and a relationship item `relationshipNotes`, the reasoning behind the conclusion.
 - `create_conclusion` creates one person, place, fact or parent-child relationship that cites no citation. A fact and a parent-child relationship take optional notes.
 - `link_citation_names` links names listed on citations to existing persons. A name takes one person, and a link cannot be undone or moved over MCP; a name can be unlinked in the browser.

@@ -1,7 +1,9 @@
+using Kapwa.Api.Auth;
 using Kapwa.Core;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
 
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -11,22 +13,37 @@ namespace Kapwa.Tests;
 
 public static class TestTokens
 {
-    public static async Task<(string Token, User User, AccessToken Row)> MintAsync(
+    public static async Task<(string Token, User User)> MintAsync(
         KapwaApiFactory factory,
-        TokenScope scope,
-        string clientName = "test-client",
+        string clientId = TestJwtIssuer.DefaultAudience,
         TimeSpan? lifetime = null,
         string? userName = null)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         using IServiceScope serviceScope = factory.Services.CreateScope();
         UserService users = serviceScope.ServiceProvider.GetRequiredService<UserService>();
-        TokenService tokens = serviceScope.ServiceProvider.GetRequiredService<TokenService>();
+        UserManager<User> userManager = serviceScope.ServiceProvider.GetRequiredService<UserManager<User>>();
 
         User user = userName is null
             ? await users.CreateAsync($"user-{Guid.NewGuid()}", ct)
             : await serviceScope.ServiceProvider.GetRequiredService<KapwaDbContext>().Users.SingleAsync(u => u.UserName == userName, ct);
-        (string token, AccessToken row) = await tokens.MintAsync(user.UserName!, clientName, scope, lifetime ?? TimeSpan.FromDays(1), ct);
-        return (token, user, row);
+
+        string subject = $"sub-{user.Id:N}";
+        if (await userManager.FindByLoginAsync(ExternalLoginService.LoginProvider, subject) is null)
+        {
+            IdentityResult added = await userManager.AddLoginAsync(
+                user, new UserLoginInfo(ExternalLoginService.LoginProvider, subject, "OpenID Connect"));
+            if (!added.Succeeded)
+            {
+                throw new InvalidOperationException(string.Join("; ", added.Errors.Select(e => e.Description)));
+            }
+        }
+
+        string token = factory.JwtIssuer.IssueToken(
+            subject: subject,
+            clientId: clientId,
+            preferredUserName: user.UserName,
+            lifetime: lifetime);
+        return (token, user);
     }
 }

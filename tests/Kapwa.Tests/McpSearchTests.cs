@@ -20,10 +20,8 @@ public class McpSearchTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
-        (string readToken, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadOnly, userName: user.UserName);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        await using McpClient readClient = await McpTestClient.ConnectAsync(factory, readToken);
 
         Guid jose = await McpTestClient.CreatePersonAsync(client, "José Cabanura", ct);
         Guid josefa = await McpTestClient.CreatePersonAsync(client, "Josefa Molmisa", ct);
@@ -81,8 +79,6 @@ public class McpSearchTests(PostgresFixture postgres)
         Assert.Single(Ids(limited));
         Assert.True(limited.GetProperty("truncated").GetBoolean());
 
-        Assert.Equal([jose, josefa], Ids(await SearchAsync(readClient, "person", "jose")));
-
         async Task AssertRefusedAsync(string kind, string query, string code, string extra = "") =>
             await McpTestClient.AssertRefusedAsync(
                 client,
@@ -104,7 +100,7 @@ public class McpSearchTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, _, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
         Guid tomasa = await McpTestClient.CreatePersonAsync(client, "Tomasa Molina", ct);

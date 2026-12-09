@@ -22,7 +22,7 @@ public class RestPersonDeleteTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         LoadedCitation citation = await TestCitations.LoadMarriageAsync(client, ct);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
@@ -79,7 +79,7 @@ public class RestPersonDeleteTests(PostgresFixture postgres)
 
         using IServiceScope scope = factory.Services.CreateScope();
         KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
-        List<AuditEntry> deletes = await db.AuditEntries.Where(a => a.ClientName == "web" && a.OperationType != AuditOperationType.Create).ToListAsync(ct);
+        List<AuditEntry> deletes = await db.AuditEntries.Where(a => a.ClientId == "web" && a.OperationType != AuditOperationType.Create).ToListAsync(ct);
         Assert.NotEmpty(deletes);
         Assert.Single(deletes.Select(a => a.BatchId).Distinct());
         Assert.Contains(deletes, a => a.OperationType == AuditOperationType.Unlink);

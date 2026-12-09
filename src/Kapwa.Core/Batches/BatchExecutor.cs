@@ -15,7 +15,6 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
 
     public async Task<BatchResult> ExecuteAsync(Actor actor, BatchRequest request, CancellationToken ct = default)
     {
-        RequireWrite(actor);
         Validate(request);
 
         string? requestHash = request.IdempotencyKey is null ? null : HashRequest(request);
@@ -61,7 +60,6 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
                 {
                     ActorUserId = actor.UserId,
                     ClientId = actor.ClientId,
-                    ClientName = actor.ClientName,
                     Timestamp = clock.GetUtcNow(),
                     OperationType = applied.Type,
                     BatchId = batchId,
@@ -175,14 +173,6 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
         failure is DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } violation }
             ? violation.ConstraintName
             : null;
-
-    internal static void RequireWrite(Actor actor)
-    {
-        if (actor.Scope != TokenScope.ReadWrite)
-        {
-            throw new BatchRejectedException("forbidden_scope", "The access token is read-only and cannot write.");
-        }
-    }
 
     // A request that carries a fingerprint is identified by it alone: its operations may depend on what was read
     // before it was built, so a replay would build different ones.

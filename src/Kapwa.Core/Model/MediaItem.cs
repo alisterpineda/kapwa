@@ -2,9 +2,7 @@ namespace Kapwa.Core.Model;
 
 public class MediaItem : TreeRecord
 {
-    public Guid CitationId { get; set; }
-
-    public Guid? CitationHoldingId { get; set; }
+    public Guid CitationHoldingId { get; set; }
 
     public required string ContentType { get; set; }
 

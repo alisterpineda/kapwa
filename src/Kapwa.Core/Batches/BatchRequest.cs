@@ -71,7 +71,7 @@ public sealed record UpdateCitationHoldingOperation(string? Ref, RecordRef Citat
 
 public sealed record CreateSourceOperation(string? Ref, string Title, string? Notes = null, string? DateAsWritten = null, string? Date = null) : BatchOperation(Ref);
 
-public sealed record CreateCitationOperation(string? Ref, RecordRef Source, string? Book, string? Folio, string? FolioSide, string? EntryNumber, string? Film, string? ImageNumber, string? Url, DateOnly? AccessDate, bool HasExternalId = false, string? Notes = null, string? DateAsWritten = null, string? Date = null, string? Locator = null) : BatchOperation(Ref)
+public sealed record CreateCitationOperation(string? Ref, RecordRef Source, string? Locator = null, string? Notes = null, string? Date = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Source];
 }
@@ -116,7 +116,7 @@ public sealed record UpdateSourceOperation(string? Ref, RecordRef Source, string
     internal override IReadOnlyList<RecordRef> References => [Source];
 }
 
-public sealed record UpdateCitationOperation(string? Ref, RecordRef Citation, string? Book, string? Folio, string? FolioSide, string? EntryNumber, string? Film, string? ImageNumber, string? Url, DateOnly? AccessDate, bool HasExternalId = false, string? Notes = null, string? DateAsWritten = null, string? Date = null, string? Locator = null) : BatchOperation(Ref)
+public sealed record UpdateCitationOperation(string? Ref, RecordRef Citation, string? Locator = null, string? Notes = null, string? Date = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Citation];
 }

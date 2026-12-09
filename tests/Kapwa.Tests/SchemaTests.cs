@@ -1,4 +1,5 @@
 using Kapwa.Core;
+using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
 
@@ -62,7 +63,17 @@ public class SchemaTests(PostgresFixture postgres)
             await testDb.CountAsync(
                 """
                 SELECT count(*) FROM information_schema.columns
-                WHERE table_schema = 'public' AND column_name IN ('TemplateKey', 'TemplateVersion', 'Fields', 'IsPrincipal', 'Informant', 'Quality', 'Confidence', 'Stance', 'TreeId', 'OwnerUserId')
+                WHERE table_schema = 'public' AND column_name IN ('TemplateKey', 'TemplateVersion', 'Fields', 'IsPrincipal', 'Informant', 'Quality', 'Confidence', 'Stance', 'TreeId', 'OwnerUserId', 'Book', 'Folio', 'FolioSide', 'EntryNumber', 'Film', 'ImageNumber', 'AccessDate')
+                """,
+                ct));
+        Assert.Equal(
+            0,
+            await testDb.CountAsync(
+                """
+                SELECT count(*) FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND ((table_name = 'Citations' AND column_name IN ('Url', 'DateAsWritten'))
+                    OR (table_name = 'Media' AND column_name = 'CitationId'))
                 """,
                 ct));
         Assert.Equal(
@@ -119,7 +130,7 @@ public class SchemaTests(PostgresFixture postgres)
         TestDb testDb = new(database.ConnectionString);
 
         Assert.Equal(
-            10,
+            9,
             await testDb.CountAsync(
                 """
                 SELECT count(*) FROM information_schema.columns
@@ -406,6 +417,8 @@ public class SchemaTests(PostgresFixture postgres)
         Person person = NewPerson();
         PersonName name = new() { PersonId = person.Id, NameAsWritten = "Eleuterio", Order = 1, CreatedAt = now };
         Repository repository = new() { Name = "Archive", CreatedAt = now };
+        Holding holding = new() { SourceId = source.Id, RepositoryId = repository.Id, CreatedAt = now };
+        CitationHolding copy = new() { CitationId = citation.Id, HoldingId = holding.Id, CreatedAt = now };
         Place parent = new() { Name = "Bohol", CreatedAt = now };
         Place place = new() { Name = "Maribojoc", ParentPlaceId = parent.Id, CreatedAt = now };
         NamePart part = new()
@@ -419,7 +432,7 @@ public class SchemaTests(PostgresFixture postgres)
         ExternalId externalId = NewExternalId("L1", now);
         MediaItem media = new()
         {
-            CitationId = citation.Id,
+            CitationHoldingId = copy.Id,
             ContentType = "image/jpeg",
             ByteSize = 3_000_000_000L,
             Sha256 = new string('a', 64),
@@ -439,8 +452,15 @@ public class SchemaTests(PostgresFixture postgres)
         await using (KapwaDbContext db = database.CreateDbContext())
         {
             db.Citations.Add(citation);
+            db.Holdings.Add(holding);
             db.PersonNames.Add(name);
             db.Places.Add(place);
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.CitationHoldings.Add(copy);
             await db.SaveChangesAsync(ct);
         }
 
@@ -819,13 +839,13 @@ public class SchemaTests(PostgresFixture postgres)
         }
 
         Task<List<string>> CitationDate(Guid id) => testDb.QueryStringsAsync(
-            $"""SELECT coalesce("Date", '-') || '/' || coalesce("SortDate"::text, '-') || '/' || coalesce("DateQualifier", '-') || '/' || "Calendar" || '/' || coalesce("DateAsWritten", '-') FROM "Citations" WHERE "Id" = '{id}'""", ct);
+            $"""SELECT coalesce("Date", '-') || '/' || coalesce("SortDate"::text, '-') || '/' || coalesce("DateQualifier", '-') || '/' || "Calendar" FROM "Citations" WHERE "Id" = '{id}'""", ct);
         Task<List<string>> FactDate(Guid id) => testDb.QueryStringsAsync(
             $"""SELECT coalesce("Date", '-') || '/' || coalesce("SortDate"::text, '-') || '/' || coalesce("DateQualifier", '-') FROM "Facts" WHERE "Id" = '{id}'""", ct);
 
-        Assert.Equal(["1914-11-17/1914-11-17/exact/gregorian/-"], await CitationDate(citationX));
-        Assert.Equal(["1917-10-14/1917-10-14/exact/gregorian/-"], await CitationDate(citationY));
-        Assert.Equal(["-/-/-/gregorian/-"], await CitationDate(citationZ));
+        Assert.Equal(["1914-11-17/1914-11-17/exact/gregorian"], await CitationDate(citationX));
+        Assert.Equal(["1917-10-14/1917-10-14/exact/gregorian"], await CitationDate(citationY));
+        Assert.Equal(["-/-/-/gregorian"], await CitationDate(citationZ));
         Assert.Equal(["1900/-/-"], await FactDate(residenceZQ));
         Assert.Equal(["1901/-/-"], await FactDate(occupationZR));
         Assert.Equal(["1899/-/-"], await FactDate(residenceZR));
@@ -924,7 +944,7 @@ public class SchemaTests(PostgresFixture postgres)
         // The changed notes are audited as made in the browser, so loading the citation again leaves them.
         Assert.Equal(
             new[] { $"fact/{baptism}/2/00000000-0000-0000-0000-000000000000", $"relationship/{relationship}/2/00000000-0000-0000-0000-000000000000" }.Order(StringComparer.Ordinal).ToList(),
-            (await testDb.QueryStringsAsync("""SELECT "RecordType" || '/' || "RecordId"::text || '/' || "VersionAfter"::text || '/' || "ClientId"::text FROM "AuditEntries" WHERE "OperationType" = 'Update'""", ct)).Order(StringComparer.Ordinal).ToList());
+            (await testDb.QueryStringsAsync("""SELECT "RecordType" || '/' || "RecordId"::text || '/' || "VersionAfter"::text || '/' || "ClientId"::text FROM "AuditEntries" WHERE "OperationType" = 'Update' AND "RecordType" IN ('fact', 'relationship')""", ct)).Order(StringComparer.Ordinal).ToList());
         Assert.Equal(["2"], await testDb.QueryStringsAsync($"""SELECT "Version"::text FROM "Facts" WHERE "Id" = '{baptism}'""", ct));
         Assert.Equal(["1"], await testDb.QueryStringsAsync($"""SELECT "Version"::text FROM "Facts" WHERE "Id" = '{plain}'""", ct));
         Assert.Empty(await testDb.QueryStringsAsync(
@@ -990,6 +1010,203 @@ public class SchemaTests(PostgresFixture postgres)
             (await testDb.QueryStringsAsync("""SELECT "Id"::text FROM "CitationLinks" WHERE "DeletedAt" IS NULL""", ct)).Order(StringComparer.Ordinal).ToList());
         Assert.Equal(3, await testDb.CountAsync("""SELECT count(*) FROM "CitationLinks" WHERE "DeletedAt" IS NOT NULL""", ct));
         await Assert.ThrowsAnyAsync<Exception>(() => testDb.ExecuteAsync(Link(Guid.CreateVersion7(), citation, 3, birth, null), ct));
+    }
+
+    [Fact]
+    public async Task Citations_move_onto_their_place_in_the_source_and_a_familysearch_copy_when_the_database_is_migrated()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        // First database: no FamilySearch repository yet.
+        string firstConnection = await postgres.CreateEmptyDatabaseAsync();
+        TestDb firstDb = new(firstConnection);
+        await using (KapwaDbContext db = new TestDatabase(firstConnection).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20261208192221_DropCitationNaturalKey", ct);
+        }
+
+        Guid source1 = Guid.CreateVersion7();
+        Guid full = Guid.CreateVersion7();
+        Guid entryOnly = Guid.CreateVersion7();
+        Guid deletedWithMedia = Guid.CreateVersion7();
+        Guid liveWithDeletedMedia = Guid.CreateVersion7();
+        Guid extId = Guid.CreateVersion7();
+        Guid fullMedia = Guid.CreateVersion7();
+        Guid deletedMedia = Guid.CreateVersion7();
+        Guid liveCitationDeletedMedia = Guid.CreateVersion7();
+        string sha1 = new('1', 64);
+        string sha2 = new('2', 64);
+        string sha3 = new('3', 64);
+
+        await firstDb.ExecuteAsync(
+            $"""
+            INSERT INTO "Sources" ("Id", "Title", "SearchText", "CreatedAt")
+            VALUES ('{source1}', 'Marriages', 'marriages', now());
+
+            INSERT INTO "Citations" ("Id", "SourceId", "Book", "Folio", "FolioSide", "EntryNumber", "Film", "ImageNumber", "Url", "AccessDate", "DateAsWritten", "Notes", "CreatedAt", "DeletedAt")
+            VALUES
+                ('{full}', '{source1}', '2', '153', 'verso', '85', '007768840', '263', 'https://www.familysearch.org/ark:/61903/3:1:IMG', '2026-12-01', 'diez y siete', 'Fees: P 3.50', now(), NULL),
+                ('{entryOnly}', '{source1}', NULL, NULL, NULL, '4', NULL, NULL, NULL, NULL, NULL, NULL, now(), NULL),
+                ('{deletedWithMedia}', '{source1}', NULL, NULL, NULL, NULL, '0099', NULL, NULL, NULL, NULL, NULL, now(), '2026-12-02 00:00:00+00'),
+                ('{liveWithDeletedMedia}', '{source1}', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, now(), NULL);
+
+            INSERT INTO "ExternalIds" ("Id", "RecordType", "RecordId", "System", "Value", "CreatedAt")
+            VALUES ('{extId}', 'citation', '{full}', 'familysearch', '1:1:REC', now());
+
+            INSERT INTO "Media" ("Id", "CitationId", "CitationHoldingId", "ContentType", "ByteSize", "Sha256", "CreatedAt", "DeletedAt")
+            VALUES
+                ('{fullMedia}', '{full}', NULL, 'image/jpeg', 100, '{sha1}', now(), NULL),
+                ('{deletedMedia}', '{deletedWithMedia}', NULL, 'image/jpeg', 100, '{sha2}', now(), '2026-12-02 00:00:00+00'),
+                ('{liveCitationDeletedMedia}', '{liveWithDeletedMedia}', NULL, 'image/jpeg', 100, '{sha3}', now(), '2026-12-03 00:00:00+00');
+            """,
+            ct);
+
+        await using (KapwaDbContext db = new TestDatabase(firstConnection).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+        }
+
+        Assert.Equal(["bk. 2, f. 153v, no. 85"], await firstDb.QueryStringsAsync($"""SELECT "Locator" FROM "Citations" WHERE "Id" = '{full}'""", ct));
+        Assert.Equal(
+            ["Fees: P 3.50\n\nLink: https://www.familysearch.org/ark:/61903/3:1:IMG\nAccessed: 2026-12-01\nDate as written: diez y siete"],
+            await firstDb.QueryStringsAsync($"""SELECT "Notes" FROM "Citations" WHERE "Id" = '{full}'""", ct));
+        Assert.Equal(["no. 4"], await firstDb.QueryStringsAsync($"""SELECT "Locator" FROM "Citations" WHERE "Id" = '{entryOnly}'""", ct));
+
+        string fsRepoId = Assert.Single(await firstDb.QueryStringsAsync("""SELECT "Id"::text FROM "Repositories" WHERE "Name" = 'FamilySearch' AND "DeletedAt" IS NULL""", ct));
+        string fsHoldingId = Assert.Single(await firstDb.QueryStringsAsync($"""SELECT "Id"::text FROM "Holdings" WHERE "SourceId" = '{source1}' AND "RepositoryId" = '{fsRepoId}' AND "DeletedAt" IS NULL""", ct));
+
+        string fullCopyId = Assert.Single(await firstDb.QueryStringsAsync(
+            $"""SELECT "Id"::text FROM "CitationHoldings" WHERE "CitationId" = '{full}' AND "HoldingId" = '{fsHoldingId}' AND "DeletedAt" IS NULL""", ct));
+        Assert.Equal(
+            ["film 007768840, image 263|https://www.familysearch.org/ark:/61903/1:1:REC"],
+            await firstDb.QueryStringsAsync($"""SELECT coalesce("Locator", '-') || '|' || coalesce("Url", '-') FROM "CitationHoldings" WHERE "Id" = '{fullCopyId}'""", ct));
+        Assert.Equal([fullCopyId], await firstDb.QueryStringsAsync($"""SELECT "CitationHoldingId"::text FROM "Media" WHERE "Id" = '{fullMedia}' AND "DeletedAt" IS NULL""", ct));
+        Assert.Equal(1, await firstDb.CountAsync($"""SELECT count(*) FROM "ExternalIds" WHERE "Id" = '{extId}' AND "DeletedAt" IS NOT NULL""", ct));
+
+        Assert.Equal(0, await firstDb.CountAsync($"""SELECT count(*) FROM "CitationHoldings" WHERE "CitationId" = '{entryOnly}'""", ct));
+
+        string deletedCopyId = Assert.Single(await firstDb.QueryStringsAsync(
+            $"""SELECT "Id"::text FROM "CitationHoldings" WHERE "CitationId" = '{deletedWithMedia}' AND "HoldingId" = '{fsHoldingId}' AND "DeletedAt" = '2026-12-02 00:00:00+00'""", ct));
+        Assert.Equal(["film 0099"], await firstDb.QueryStringsAsync($"""SELECT "Locator" FROM "CitationHoldings" WHERE "Id" = '{deletedCopyId}'""", ct));
+        Assert.Equal([deletedCopyId], await firstDb.QueryStringsAsync($"""SELECT "CitationHoldingId"::text FROM "Media" WHERE "Id" = '{deletedMedia}' AND "DeletedAt" IS NOT NULL""", ct));
+
+        string liveCopyForDeletedMediaId = Assert.Single(await firstDb.QueryStringsAsync(
+            $"""SELECT "Id"::text FROM "CitationHoldings" WHERE "CitationId" = '{liveWithDeletedMedia}' AND "HoldingId" = '{fsHoldingId}' AND "DeletedAt" IS NULL""", ct));
+        Assert.Equal([liveCopyForDeletedMediaId], await firstDb.QueryStringsAsync($"""SELECT "CitationHoldingId"::text FROM "Media" WHERE "Id" = '{liveCitationDeletedMedia}' AND "DeletedAt" IS NOT NULL""", ct));
+
+        // Audit table has a migration row for each citation, repository, holding, copy, media row and external ID written.
+        List<string> audits = await firstDb.QueryStringsAsync(
+            """SELECT "RecordType" || '/' || "RecordId"::text FROM "AuditEntries" WHERE "ClientName" = 'migration' ORDER BY "RecordType", "RecordId" """,
+            ct);
+        string[] expectedAudits =
+        [
+            $"citation/{full}",
+            $"citation/{entryOnly}",
+            $"repository/{fsRepoId}",
+            $"holding/{fsHoldingId}",
+            $"citation_holding/{fullCopyId}",
+            $"citation_holding/{deletedCopyId}",
+            $"citation_holding/{liveCopyForDeletedMediaId}",
+            $"media/{fullMedia}",
+            $"media/{deletedMedia}",
+            $"media/{liveCitationDeletedMedia}",
+            $"external_id/{extId}",
+        ];
+        Assert.Equal(expectedAudits.Order(StringComparer.Ordinal).ToList(), audits);
+
+        // After migrating, a CreateExternalIdOperation with record type citation is refused with invalid_value.
+        await using (ServiceProvider provider = TestServices.Build(firstConnection))
+        await using (AsyncServiceScope scope = provider.CreateAsyncScope())
+        {
+            BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
+            Actor actor = new(Guid.CreateVersion7(), "test-user", Guid.CreateVersion7(), "test", TokenScope.ReadWrite);
+            BatchRejectedException rejected = await Assert.ThrowsAsync<BatchRejectedException>(() =>
+                executor.ExecuteAsync(
+                    actor,
+                    new BatchRequest([new CreateExternalIdOperation(null, "citation", new RecordRef(full, null), "familysearch", "1:1:NEW")]),
+                    ct));
+            Assert.Equal("invalid_value", rejected.Code);
+        }
+
+        // Second database: already has a live FamilySearch repository held by the source.
+        string secondConnection = await postgres.CreateEmptyDatabaseAsync();
+        TestDb secondDb = new(secondConnection);
+        await using (KapwaDbContext db = new TestDatabase(secondConnection).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20261208192221_DropCitationNaturalKey", ct);
+        }
+
+        Guid existingRepo = Guid.CreateVersion7();
+        Guid source2 = Guid.CreateVersion7();
+        Guid existingHolding = Guid.CreateVersion7();
+        Guid folioAndUrl = Guid.CreateVersion7();
+        Guid alreadyHasCopy = Guid.CreateVersion7();
+        Guid existingCopy = Guid.CreateVersion7();
+        Guid mediaOnCopy = Guid.CreateVersion7();
+        Guid mediaUnlinked = Guid.CreateVersion7();
+        Guid mediaDup = Guid.CreateVersion7();
+        Guid oldExtId = Guid.CreateVersion7();
+        string shaA = new('a', 64);
+        string shaB = new('b', 64);
+
+        await secondDb.ExecuteAsync(
+            $"""
+            INSERT INTO "Repositories" ("Id", "Name", "SearchText", "CreatedAt")
+            VALUES ('{existingRepo}', 'FamilySearch', 'familysearch', now());
+            INSERT INTO "Sources" ("Id", "Title", "SearchText", "CreatedAt")
+            VALUES ('{source2}', 'Baptisms', 'baptisms', now());
+            INSERT INTO "Holdings" ("Id", "SourceId", "RepositoryId", "CreatedAt")
+            VALUES ('{existingHolding}', '{source2}', '{existingRepo}', now());
+            INSERT INTO "Citations" ("Id", "SourceId", "Folio", "Url", "Film", "ImageNumber", "CreatedAt")
+            VALUES
+                ('{folioAndUrl}', '{source2}', '9', 'https://www.familysearch.org/ark:/61903/3:1:ONLY', NULL, NULL, now()),
+                ('{alreadyHasCopy}', '{source2}', NULL, 'https://www.familysearch.org/ark:/61903/3:1:OLDIMG', '7', '3', now());
+            INSERT INTO "ExternalIds" ("Id", "RecordType", "RecordId", "System", "Value", "CreatedAt")
+            VALUES ('{oldExtId}', 'citation', '{alreadyHasCopy}', 'familysearch', '1:1:OLDREC', now());
+            INSERT INTO "CitationHoldings" ("Id", "CitationId", "HoldingId", "Locator", "Url", "CreatedAt")
+            VALUES ('{existingCopy}', '{alreadyHasCopy}', '{existingHolding}', NULL, 'https://kept.example/1', now());
+            INSERT INTO "Media" ("Id", "CitationId", "CitationHoldingId", "ContentType", "ByteSize", "Sha256", "CreatedAt")
+            VALUES
+                ('{mediaOnCopy}', '{alreadyHasCopy}', '{existingCopy}', 'image/jpeg', 100, '{shaA}', now()),
+                ('{mediaUnlinked}', '{alreadyHasCopy}', NULL, 'image/jpeg', 100, '{shaB}', now()),
+                ('{mediaDup}', '{alreadyHasCopy}', NULL, 'image/jpeg', 100, '{shaA}', now());
+            """,
+            ct);
+
+        await using (KapwaDbContext db = new TestDatabase(secondConnection).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+        }
+
+        Assert.Equal(1, await secondDb.CountAsync("""SELECT count(*) FROM "Repositories" WHERE "Name" = 'FamilySearch' AND "DeletedAt" IS NULL""", ct));
+        Assert.Equal(1, await secondDb.CountAsync($"""SELECT count(*) FROM "Holdings" WHERE "SourceId" = '{source2}' AND "RepositoryId" = '{existingRepo}' AND "DeletedAt" IS NULL""", ct));
+
+        Assert.Equal(["f. 9"], await secondDb.QueryStringsAsync($"""SELECT "Locator" FROM "Citations" WHERE "Id" = '{folioAndUrl}'""", ct));
+        Assert.Equal(
+            [$"{existingHolding}|-|https://www.familysearch.org/ark:/61903/3:1:ONLY"],
+            await secondDb.QueryStringsAsync($"""SELECT "HoldingId"::text || '|' || coalesce("Locator", '-') || '|' || coalesce("Url", '-') FROM "CitationHoldings" WHERE "CitationId" = '{folioAndUrl}' AND "DeletedAt" IS NULL""", ct));
+
+        Assert.Equal(1, await secondDb.CountAsync($"""SELECT count(*) FROM "CitationHoldings" WHERE "CitationId" = '{alreadyHasCopy}'""", ct));
+        Assert.Equal(
+            ["film 7, image 3|https://kept.example/1"],
+            await secondDb.QueryStringsAsync($"""SELECT coalesce("Locator", '-') || '|' || coalesce("Url", '-') FROM "CitationHoldings" WHERE "Id" = '{existingCopy}'""", ct));
+        Assert.Equal([existingCopy.ToString()], await secondDb.QueryStringsAsync($"""SELECT "CitationHoldingId"::text FROM "Media" WHERE "Id" = '{mediaOnCopy}' AND "DeletedAt" IS NULL""", ct));
+        Assert.Equal([existingCopy.ToString()], await secondDb.QueryStringsAsync($"""SELECT "CitationHoldingId"::text FROM "Media" WHERE "Id" = '{mediaUnlinked}' AND "DeletedAt" IS NULL""", ct));
+        Assert.Equal([existingCopy.ToString()], await secondDb.QueryStringsAsync($"""SELECT "CitationHoldingId"::text FROM "Media" WHERE "Id" = '{mediaDup}' AND "DeletedAt" IS NOT NULL""", ct));
+        Assert.Equal(1, await secondDb.CountAsync($"""SELECT count(*) FROM "AuditEntries" WHERE "ClientName" = 'migration' AND "RecordType" = 'media' AND "RecordId" = '{mediaDup}'""", ct));
+        Assert.Equal(
+            ["Link: https://www.familysearch.org/ark:/61903/1:1:OLDREC\nLink: https://www.familysearch.org/ark:/61903/3:1:OLDIMG"],
+            await secondDb.QueryStringsAsync($"""SELECT "Notes" FROM "Citations" WHERE "Id" = '{alreadyHasCopy}'""", ct));
+
+        // Rolling the migration back on a non-empty Media table restores CitationId from CitationHoldings cleanly.
+        await using (KapwaDbContext db = new TestDatabase(secondConnection).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20261208192221_DropCitationNaturalKey", ct);
+        }
+
+        Assert.Equal(
+            [alreadyHasCopy.ToString(), alreadyHasCopy.ToString(), alreadyHasCopy.ToString()],
+            await secondDb.QueryStringsAsync($"""SELECT "CitationId"::text FROM "Media" ORDER BY "Id" """, ct));
     }
 
     [Fact]
@@ -1169,20 +1386,18 @@ public class SchemaTests(PostgresFixture postgres)
     private static ExternalId NewExternalId(string value, DateTimeOffset now) =>
         new()
         {
-            RecordType = "citation",
+            RecordType = "person",
             RecordId = Guid.CreateVersion7(),
             System = Vocabulary.ExternalIdSystems[0],
             Value = value,
             CreatedAt = now,
         };
 
-    private static Citation NewCitation(Source source, string entryNumber) =>
+    private static Citation NewCitation(Source source, string locator) =>
         new()
         {
             SourceId = source.Id,
-            Film = "F1",
-            ImageNumber = "10",
-            EntryNumber = entryNumber,
+            Locator = $"no. {locator}",
             CreatedAt = DateTimeOffset.UtcNow,
         };
 }

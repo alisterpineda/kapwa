@@ -5,10 +5,10 @@ function date(normalized: string): DateView {
   return { normalized, sortDate: normalized, qualifier: 'exact', calendar: 'gregorian' };
 }
 
-function locator(where: string | null | undefined): CitationLocatorView {
+function locator(where: string | null): CitationLocatorView {
   return {
-    folioSide: null,
-    untrusted: { book: null, folio: null, entryNumber: null, film: null, imageNumber: null, url: null, locator: where },
+    untrusted: { locator: where },
+    repositories: [],
   };
 }
 
@@ -21,7 +21,7 @@ describe('person lines', () => {
     expect(chipText(null, place)).toBe('f. 84, no. 461');
     expect(chipText(null, locator(null))).toBe('citation');
     expect(chipText(null, null)).toBe('citation');
-    expect(chipText(date('1917-03-02'), locator(undefined), 'baptism')).toBe('Baptism 1917 · citation');
+    expect(chipText(date('1917-03-02'), locator(null), 'baptism')).toBe('Baptism 1917 · citation');
     expect(longLocator(locator(null))).toBe('');
   });
 

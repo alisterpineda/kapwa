@@ -37,11 +37,11 @@ public class McpPlaceTests(PostgresFixture postgres)
             ct);
 
         Guid dad = await McpTestClient.CreatePersonAsync(client, "Luis", ct);
-        string BundleJson(string entryNumber, Guid placeId) =>
+        string BundleJson(string locator, Guid placeId) =>
             $$$"""
             {
               "source": {"title": "Register"},
-              "citation": {"film": "F", "imageNumber": "1", "entryNumber": "{{{entryNumber}}}"},
+              "citation": {"locator": "{{{locator}}}"},
               "names": [{"ref": "kid", "personId": "{{{person}}}"}, {"ref": "dad", "personId": "{{{dad}}}"}],
               "facts": [{"type": "baptism", "placeId": "{{{placeId}}}", "participants": [{"name": "kid", "role": "child"}]}],
               "relationships": [{"kind": "parent_child", "from": "dad", "to": "kid"}]

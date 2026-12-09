@@ -22,17 +22,14 @@ public class CitationService(KapwaDbContext db, IReadProjection projection)
             return null;
         }
 
+        List<CitationHoldingView> copies = (await ReadQueries.CopiesAsync(db, [citationId], ct))[citationId].ToList();
+        Guid[] copyIds = copies.Select(c => c.Id).ToArray();
         List<MediaView> media = (await db.Media.AsNoTracking()
-            .Where(m => m.CitationId == citationId)
+            .Where(m => copyIds.Contains(m.CitationHoldingId))
             .OrderBy(m => m.Id)
             .ToListAsync(ct))
-            .Select(m => new MediaView(m.Id, m.CitationId, m.CitationHoldingId, m.ContentType, m.ByteSize, m.Sha256, new UntrustedCaption(m.Caption)))
+            .Select(m => new MediaView(m.Id, citationId, m.CitationHoldingId, m.ContentType, m.ByteSize, m.Sha256, new UntrustedCaption(m.Caption)))
             .ToList();
-        List<ExternalIdView> externalIds = await db.ExternalIds.AsNoTracking()
-            .Where(e => e.RecordType == BatchExecutor.CitationRecordType && e.RecordId == citationId)
-            .OrderBy(e => e.Id)
-            .Select(e => new ExternalIdView(e.System, new UntrustedExternalId(e.Value)))
-            .ToListAsync(ct);
 
         List<CitationName> citationNames = await db.CitationNames.AsNoTracking()
             .Where(n => n.CitationId == citationId)
@@ -114,14 +111,11 @@ public class CitationService(KapwaDbContext db, IReadProjection projection)
             citation.Id,
             citation.Version,
             new SourceSummaryView(source.Id, ReadQueries.ViewDate(source), new UntrustedSourceText(source.Title, source.Notes, source.DateAsWritten), await ReadQueries.HoldingsOfAsync(db, source.Id, ct)),
-            citation.FolioSide,
-            citation.AccessDate,
             ReadQueries.ViewDate(citation),
             ReadQueries.RecordDate(citation, source),
-            new UntrustedCitationText(citation.Book, citation.Folio, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.Notes, citation.DateAsWritten, citation.Locator),
-            (await ReadQueries.CopiesAsync(db, [citationId], ct))[citationId].ToList(),
+            new UntrustedCitationText(citation.Locator, citation.Notes),
+            copies,
             media,
-            externalIds,
             nameViews,
             cites));
     }

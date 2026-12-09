@@ -59,14 +59,14 @@ public class ReadProjectionTests(PostgresFixture postgres)
             new BatchRequest(
                 [
                     new CreateSourceOperation("s", $"Libro-{id}"),
-                    new CreateCitationOperation("cit", new RecordRef(null, "s"), null, null, null, "7", "F", "1", null, null),
+                    new CreateCitationOperation("cit", new RecordRef(null, "s"), "no. 7"),
                 ]),
             ct);
         Guid citationId = evidence.Results[1].RecordId;
 
         CitationView? view = await scope.ServiceProvider.GetRequiredService<CitationService>().GetAsync(owner, citationId, ct);
 
-        Assert.Equal("7", view?.Untrusted.EntryNumber);
+        Assert.Equal("no. 7", view?.Untrusted.Locator);
         Assert.Equal(owner, recorder.Actor);
         CitationView received = Assert.IsType<CitationView>(recorder.Received);
         Assert.Equal(citationId, received.Id);

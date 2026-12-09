@@ -3,7 +3,6 @@ using System.Text.Json;
 using Kapwa.Core;
 using Kapwa.Core.Batches;
 using Kapwa.Core.Evidence;
-using Kapwa.Core.ExternalIds;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
@@ -32,7 +31,7 @@ public class CitationReadTests(PostgresFixture postgres)
         SourceBundle bundle = new(
             null,
             new NewSource($"Libro-{id}", Holdings: [new NewHolding($"Archivo-{id}")]),
-            new NewCitation(Film: "F", ImageNumber: "1", EntryNumber: "9"),
+            new NewCitation(Locator: "no. 9"),
             Names:
             [
                 new NewCitationName("ana", "Ana", "niña", Person: new NewCitationPerson("Ana")),
@@ -48,7 +47,7 @@ public class CitationReadTests(PostgresFixture postgres)
 
         Assert.Equal($"Libro-{id}", view.Source.Untrusted.Title);
         Assert.Equal([$"Archivo-{id}"], view.Source.Holdings.Select(h => h.Untrusted.RepositoryName).ToArray());
-        Assert.Equal("9", view.Untrusted.EntryNumber);
+        Assert.Equal("no. 9", view.Untrusted.Locator);
         Assert.Equal(["Ana", "Pedro", "Rosa"], view.Names.Select(n => n.Untrusted.NameAsWritten).ToArray());
         Assert.Equal([0, 1, 2], view.Names.Select(n => n.Position).ToArray());
         Assert.Equal("niña", view.Names[0].Untrusted.Description);
@@ -91,7 +90,6 @@ public class CitationReadTests(PostgresFixture postgres)
             null,
             new NewSource($"Libro-{id}", Holdings: [new NewHolding($"Parish B-{id}", Url: "https://parish.example/b")]),
             new NewCitation(
-                ExternalId: new NewExternalId("familysearch", $"1:1:READ-{id}"),
                 Locator: "f. 153v, no. 85",
                 Repositories:
                 [
@@ -137,7 +135,7 @@ public class CitationReadTests(PostgresFixture postgres)
         string id = Guid.NewGuid().ToString("N");
         await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync($"owner-{id}", ct);
         Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
-        SourceBundle bundle = new(null, new NewSource($"Libro-{id}"), new NewCitation(Film: "F", ImageNumber: "1", EntryNumber: "112"), Names: []);
+        SourceBundle bundle = new(null, new NewSource($"Libro-{id}"), new NewCitation(Locator: "no. 112"), Names: []);
         SourceBundleResult loaded = await scope.ServiceProvider.GetRequiredService<EvidenceService>().AddSourceBundleAsync(actor, bundle, null, ct);
         await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync($"other-{id}", ct);
         Actor other = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"other-{id}", ct);
@@ -214,7 +212,7 @@ public class CitationReadTests(PostgresFixture postgres)
         Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
         SourceBundleResult result = await scope.ServiceProvider.GetRequiredService<EvidenceService>().AddSourceBundleAsync(
             actor,
-            new SourceBundle(null, new NewSource($"Libro-{id}"), new NewCitation(Film: "F", ImageNumber: "1", EntryNumber: "9"), [new NewCitationName("ana", "Ana")]),
+            new SourceBundle(null, new NewSource($"Libro-{id}"), new NewCitation(Locator: "no. 9"), [new NewCitationName("ana", "Ana")]),
             null,
             ct);
         BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
@@ -273,7 +271,7 @@ public class CitationReadTests(PostgresFixture postgres)
         Actor actor = await TestActors.ReadWriteAsync(scope.ServiceProvider, $"owner-{id}", ct);
         SourceBundleResult result = await scope.ServiceProvider.GetRequiredService<EvidenceService>().AddSourceBundleAsync(
             actor,
-            new SourceBundle(null, new NewSource($"Libro-{id}"), new NewCitation(Film: "F", ImageNumber: "1", EntryNumber: "9"), [new NewCitationName("ana", "Ana")]),
+            new SourceBundle(null, new NewSource($"Libro-{id}"), new NewCitation(Locator: "no. 9"), [new NewCitationName("ana", "Ana")]),
             null,
             ct);
         BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();

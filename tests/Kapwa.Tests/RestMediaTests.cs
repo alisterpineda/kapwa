@@ -123,7 +123,7 @@ public class RestMediaTests(PostgresFixture postgres)
             """
             {
               "source": {"title": "Register Two Copies"},
-              "citation": {"externalId": {"system": "familysearch", "value": "1:1:UPLOAD"}, "repositories": [{"repositoryName": "Archive A"}, {"repositoryName": "Parish B"}]},
+              "citation": {"locator": "no. 1", "repositories": [{"repositoryName": "Archive A"}, {"repositoryName": "Parish B"}]},
               "names": [{"ref": "a"}]
             }
             """,

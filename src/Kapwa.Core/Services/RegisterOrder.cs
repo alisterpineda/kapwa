@@ -1,26 +1,17 @@
 using Kapwa.Core.Model;
+using Kapwa.Core.Reads;
 
 namespace Kapwa.Core.Services;
 
-// The order a register holds its citations in: by book, folio, folio side and entry number, then oldest first.
+// The order a register holds its citations in: by record date, then by the natural order of where in the source, then oldest first.
 public static class RegisterOrder
 {
-    public static int Compare(Citation a, Citation b)
+    public static int Compare(Source source, Citation a, Citation b)
     {
-        int result = CompareValues(a.Book, b.Book);
+        int result = CompareDates(ReadQueries.RecordDate(a, source), ReadQueries.RecordDate(b, source));
         if (result == 0)
         {
-            result = CompareValues(a.Folio, b.Folio);
-        }
-
-        if (result == 0)
-        {
-            result = SideRank(a.FolioSide).CompareTo(SideRank(b.FolioSide));
-        }
-
-        if (result == 0)
-        {
-            result = CompareValues(a.EntryNumber, b.EntryNumber);
+            result = CompareValues(a.Locator, b.Locator);
         }
 
         if (result == 0)
@@ -31,19 +22,15 @@ public static class RegisterOrder
         return result != 0 ? result : a.Id.CompareTo(b.Id);
     }
 
-    // A side ranks by its place in the vocabulary's list; no side, or one the list does not hold, ranks last.
-    private static int SideRank(string? side)
+    // A citation with a record date comes before one with none; two dates compare by sort date.
+    private static int CompareDates(DateView? a, DateView? b)
     {
-        string? trimmed = side?.Trim();
-        for (int i = 0; i < Vocabulary.FolioSides.Count; i++)
+        if (a is null || b is null)
         {
-            if (string.Equals(Vocabulary.FolioSides[i], trimmed, StringComparison.OrdinalIgnoreCase))
-            {
-                return i;
-            }
+            return a is null ? (b is null ? 0 : 1) : -1;
         }
 
-        return Vocabulary.FolioSides.Count;
+        return a.SortDate.CompareTo(b.SortDate);
     }
 
     // A value comes before no value; a blank value is no value.

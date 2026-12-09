@@ -28,9 +28,9 @@ public class MediaService(KapwaDbContext db, BatchExecutor executor, IMediaStora
         if (await executor.FindReplayAsync(actor, idempotencyKey, fingerprint, ct) is { } stored)
         {
             Guid storedId = stored.Results.First(r => r.RecordType == "media").RecordId;
-            MediaItem row = await db.Media.AsNoTracking().FirstOrDefaultAsync(m => m.Id == storedId, ct)
+            (MediaItem row, Guid replayedCitationId) = await FindWithCitationAsync(storedId, ct)
                 ?? throw new BatchRejectedException("record_not_found", "The image of the replayed batch no longer exists.");
-            return ToResult(stored.BatchId, row, true);
+            return ToResult(stored.BatchId, row, replayedCitationId, true);
         }
 
         return await AttachBytesAsync(actor, citationId, Decode(data), caption, idempotencyKey, fingerprint, repositoryName, null, ct);
@@ -65,7 +65,7 @@ public class MediaService(KapwaDbContext db, BatchExecutor executor, IMediaStora
         MediaItem? existing = await db.Media.AsNoTracking().FirstOrDefaultAsync(m => m.CitationHoldingId == copyId && m.Sha256 == sha256, ct);
         if (existing is not null)
         {
-            return ToResult(null, existing, false);
+            return ToResult(null, existing, citationId, false);
         }
 
         await storage.SaveAsync(sha256, bytes, ct);
@@ -82,14 +82,25 @@ public class MediaService(KapwaDbContext db, BatchExecutor executor, IMediaStora
 
     public async Task<MediaFile> GetAsync(Actor actor, Guid mediaId, CancellationToken ct)
     {
-        MediaItem row = await db.Media.AsNoTracking().FirstOrDefaultAsync(m => m.Id == mediaId, ct)
+        (MediaItem row, Guid citationId) = await FindWithCitationAsync(mediaId, ct)
             ?? throw new BatchRejectedException("media_not_found", "No such media.");
         byte[] bytes = await storage.ReadAsync(row.Sha256, ct)
             ?? throw new BatchRejectedException("media_missing", "The file for this media is no longer stored.");
         MediaView view = projection.Project(
             actor,
-            new MediaView(row.Id, row.CitationId, row.CitationHoldingId, row.ContentType, row.ByteSize, row.Sha256, new UntrustedCaption(row.Caption)));
+            new MediaView(row.Id, citationId, row.CitationHoldingId, row.ContentType, row.ByteSize, row.Sha256, new UntrustedCaption(row.Caption)));
         return new MediaFile(view, bytes);
+    }
+
+    private async Task<(MediaItem Media, Guid CitationId)?> FindWithCitationAsync(Guid mediaId, CancellationToken ct)
+    {
+        var found = await (
+            from m in db.Media.AsNoTracking()
+            join c in db.CitationHoldings.AsNoTracking() on m.CitationHoldingId equals c.Id
+            where m.Id == mediaId
+            select new { Media = m, c.CitationId })
+            .FirstOrDefaultAsync(ct);
+        return found is null ? null : (found.Media, found.CitationId);
     }
 
     // The copy an image goes on: the one named by its ID or its repository's name, else the citation's only copy.
@@ -135,6 +146,6 @@ public class MediaService(KapwaDbContext db, BatchExecutor executor, IMediaStora
         return buffer.AsSpan(0, written).ToArray();
     }
 
-    private static MediaResult ToResult(Guid? batchId, MediaItem row, bool created) =>
-        new(batchId, row.Id, row.CitationId, row.ContentType, row.ByteSize, row.Sha256, created);
+    private static MediaResult ToResult(Guid? batchId, MediaItem row, Guid citationId, bool created) =>
+        new(batchId, row.Id, citationId, row.ContentType, row.ByteSize, row.Sha256, created);
 }

@@ -15,7 +15,7 @@ public class McpCitationNameLinkTests(PostgresFixture postgres)
         $$$"""
             {
               "source": {"title": "Register L"},
-              "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1", "repositories": [{"repositoryName": "FamilySearch", "url": "https://records.example/L"}]},
+              "citation": {"locator": "no. 1", "repositories": [{"repositoryName": "FamilySearch", "url": "https://records.example/L"}]},
               "names": [{"ref": "first", "nameAsWritten": "Ana"}, {"ref": "second", "nameAsWritten": "Luis"}]
             }
             """;

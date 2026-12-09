@@ -71,7 +71,9 @@ public class RestCitationDeleteTests(PostgresFixture postgres)
         KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
         List<CitationName> names = await db.CitationNames.IgnoreQueryFilters().Where(n => n.CitationId == baptism.CitationId).ToListAsync(ct);
         List<CitationLink> links = await db.CitationLinks.IgnoreQueryFilters().Where(l => l.CitationId == baptism.CitationId).ToListAsync(ct);
-        List<MediaItem> media = await db.Media.IgnoreQueryFilters().Where(m => m.CitationId == baptism.CitationId).ToListAsync(ct);
+        List<MediaItem> media = await db.Media.IgnoreQueryFilters()
+            .Where(m => db.CitationHoldings.IgnoreQueryFilters().Any(c => c.Id == m.CitationHoldingId && c.CitationId == baptism.CitationId))
+            .ToListAsync(ct);
         Assert.NotEmpty(names);
         Assert.NotEmpty(links);
         Assert.Single(media);
@@ -89,29 +91,30 @@ public class RestCitationDeleteTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_citation_deleted_frees_its_record_ID()
+    public async Task A_deleted_citation_is_not_matched_by_its_copy_link()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        (string token, User user, _) = await TestTokens.MintAsync(factory, TokenScope.ReadWrite);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
-        object body = new
-        {
-            source = new { title = "FamilySearch records" },
-            citation = new { externalId = new { system = "familysearch", value = "1:1:TEST-DEL1" } },
-            names = new object[] { new { @ref = "a", nameAsWritten = "Vicente" } },
-        };
+        const string bundle = """
+            {
+              "source": {"title": "FamilySearch records"},
+              "citation": {"locator": "no. 1", "repositories": [{"repositoryName": "FamilySearch", "url": "https://records.example/DEL1"}]},
+              "names": [{"ref": "a", "nameAsWritten": "Vicente"}]
+            }
+            """;
 
-        HttpResponseMessage first = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", body, ct);
-        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
-        Guid firstId = (await first.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("citationId").GetGuid();
+        JsonElement first = await McpTestClient.CallOkAsync(client, "add_source_bundle", bundle, ct);
+        Guid firstId = first.GetProperty("citationId").GetGuid();
 
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/citations/{firstId}", null, ct)).StatusCode);
 
-        HttpResponseMessage second = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", body, ct);
-        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
-        Assert.NotEqual(firstId, (await second.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("citationId").GetGuid());
+        JsonElement second = await McpTestClient.CallOkAsync(client, "add_source_bundle", bundle, ct);
+        Assert.True(second.GetProperty("created").GetBoolean());
+        Assert.NotEqual(firstId, second.GetProperty("citationId").GetGuid());
     }
 
     [Fact]
@@ -124,7 +127,7 @@ public class RestCitationDeleteTests(PostgresFixture postgres)
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
         const string arguments = """
-            {"idempotencyKey": "load-1", "source": {"title": "Register"}, "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"}, "names": [{"ref": "a"}]}
+            {"idempotencyKey": "load-1", "source": {"title": "Register"}, "citation": {"locator": "no. 1"}, "names": [{"ref": "a"}]}
             """;
 
         JsonElement loaded = await McpTestClient.CallOkAsync(client, "add_source_bundle", arguments, ct);

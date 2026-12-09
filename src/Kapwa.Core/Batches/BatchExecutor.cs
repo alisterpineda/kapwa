@@ -36,9 +36,10 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
                 await RecordLocks.LockPlaceMovesAsync(db, ct);
             }
 
-            // A holding is written after a check that its pair is free, a copy after a check that its holding is the citation's source's, and a repository
-            // or a holding is deleted after a check that nothing names it, so batches that do any of these run one at a time, and each sees the holdings the one before it left.
-            if (request.Operations.Any(o => o is CreateHoldingOperation or CreateCitationHoldingOperation or DeleteRecordOperation { RecordType: RepositoryRecordType or HoldingRecordType }))
+            // A holding is written after a check that its pair is free, a copy after a check that its holding is the citation's source's, media
+            // on a live copy, and a repository, holding or copy is deleted after a check that nothing names it, so batches that do any of these
+            // run one at a time, and each sees the holdings, copies and media the one before it left.
+            if (request.Operations.Any(o => o is CreateHoldingOperation or CreateCitationHoldingOperation or CreateMediaOperation or DeleteRecordOperation { RecordType: RepositoryRecordType or HoldingRecordType or CitationHoldingRecordType }))
             {
                 await RecordLocks.LockHoldingsAsync(db, ct);
             }

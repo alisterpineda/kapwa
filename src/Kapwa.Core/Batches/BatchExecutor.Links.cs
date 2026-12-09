@@ -25,7 +25,7 @@ public partial class BatchExecutor
                 CheckMember(delete.RecordType, DeletableRecordTypes, "invalid_value", "The record type");
                 break;
             case CreateExternalIdOperation externalId:
-                CheckMember(externalId.RecordType, [PersonRecordType, CitationRecordType], "invalid_value", "The external ID's record type");
+                CheckMember(externalId.RecordType, [PersonRecordType], "invalid_value", "The external ID's record type");
                 CheckExternalId(externalId.System, externalId.Value);
                 break;
         }
@@ -47,7 +47,7 @@ public partial class BatchExecutor
         [ExternalIdRecordType] = (e, r, s, ct) => e.DeleteAsync<ExternalId>(r, s, ExternalIdRecordType, ExternalIdValues, null, ct),
         [CitationRecordType] = (e, r, s, ct) => e.DeleteAsync<Citation>(r, s, CitationRecordType, CitationValues, e.CitationInUseAsync, ct),
         [MediaRecordType] = (e, r, s, ct) => e.DeleteAsync<MediaItem>(r, s, MediaRecordType, MediaValues, null, ct),
-        [CitationHoldingRecordType] = (e, r, s, ct) => e.DeleteAsync<CitationHolding>(r, s, CitationHoldingRecordType, CitationHoldingValues, null, ct),
+        [CitationHoldingRecordType] = (e, r, s, ct) => e.DeleteAsync<CitationHolding>(r, s, CitationHoldingRecordType, CitationHoldingValues, e.CitationHoldingInUseAsync, ct),
         [HoldingRecordType] = (e, r, s, ct) => e.DeleteAsync<Holding>(r, s, HoldingRecordType, HoldingValues, e.HoldingInUseAsync, ct),
         [RepositoryRecordType] = (e, r, s, ct) => e.DeleteAsync<Repository>(r, s, RepositoryRecordType, RepositoryValues, e.RepositoryInUseAsync, ct),
     };
@@ -86,9 +86,7 @@ public partial class BatchExecutor
 
             case CreateExternalIdOperation create:
                 {
-                    Guid recordId = create.RecordType == PersonRecordType
-                        ? await ResolveAsync<Person>(create.Record, state, ct)
-                        : await ResolveAsync<Citation>(create.Record, state, ct);
+                    Guid recordId = await ResolveAsync<Person>(create.Record, state, ct);
                     if (await db.ExternalIds.AnyAsync(e => e.System == create.System && e.Value == create.Value, ct))
                     {
                         throw ExternalIdExists();
@@ -182,9 +180,8 @@ public partial class BatchExecutor
     [
         (CitationLinkRecordType, (db, citationId) => db.CitationLinks.Where(l => l.CitationId == citationId).Select(l => l.Id)),
         (CitationNameRecordType, (db, citationId) => db.CitationNames.Where(e => e.CitationId == citationId).Select(e => e.Id)),
+        (MediaRecordType, (db, citationId) => db.Media.Where(m => db.CitationHoldings.Any(c => c.Id == m.CitationHoldingId && c.CitationId == citationId)).Select(m => m.Id)),
         (CitationHoldingRecordType, (db, citationId) => db.CitationHoldings.Where(c => c.CitationId == citationId).Select(c => c.Id)),
-        (MediaRecordType, (db, citationId) => db.Media.Where(m => m.CitationId == citationId).Select(m => m.Id)),
-        (ExternalIdRecordType, (db, citationId) => db.ExternalIds.Where(e => e.RecordType == CitationRecordType && e.RecordId == citationId).Select(e => e.Id)),
     ];
 
     private async Task<bool> CitationInUseAsync(Citation citation)
@@ -199,6 +196,9 @@ public partial class BatchExecutor
 
         return false;
     }
+
+    private Task<bool> CitationHoldingInUseAsync(CitationHolding copy) =>
+        db.Media.AnyAsync(m => m.CitationHoldingId == copy.Id);
 
     private Task<bool> HoldingInUseAsync(Holding holding) =>
         db.CitationHoldings.AnyAsync(c => c.HoldingId == holding.Id);

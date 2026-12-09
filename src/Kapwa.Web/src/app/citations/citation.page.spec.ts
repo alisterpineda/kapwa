@@ -1184,12 +1184,9 @@ describe('CitationPage on an existing citation', () => {
       id: 'c1',
       version: 1,
       source: { id: 's1', holdings: [], untrusted: { title: 'Libro de bautismos', notes: null, dateAsWritten: null } },
-      folioSide: null,
-      accessDate: null,
-      untrusted: { book: null, folio: null, entryNumber: null, film: null, imageNumber: null, url: null, notes: null, dateAsWritten: null, locator: 'f. 84, no. 461' },
+      untrusted: { locator: 'f. 84, no. 461', notes: null },
       repositories: [],
-      media: [{ mediaId: 'm1', citationId: 'c1', contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { caption: null } }],
-      externalIds: [],
+      media: [{ mediaId: 'm1', citationId: 'c1', citationHoldingId: 'h1', contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { caption: null } }],
       names: [
         { id: 'n1', position: 0, untrusted: { nameAsWritten: 'Eleuterio Alagon', description: null }, person: alagon },
         { id: 'n2', position: 1, untrusted: { nameAsWritten: 'Vicente Pantillana', description: 'padrino' }, person: null },
@@ -1776,7 +1773,7 @@ describe('CitationPage on an existing citation', () => {
     expect(upload.request.method).toBe('POST');
     expect(upload.request.body).toBe(file);
     upload.flush({ id: 'm2', created: true });
-    const media = { mediaId: 'm2', citationId: 'c1', contentType: 'image/png', byteSize: 3, sha256: 'y', untrusted: { caption: null } };
+    const media = { mediaId: 'm2', citationId: 'c1', citationHoldingId: 'h1', contentType: 'image/png', byteSize: 3, sha256: 'y', untrusted: { caption: null } };
     (await pendingRequest(http, '/api/citations/c1')).flush(stored({ media: [...stored().media, media] }));
     await vi.waitFor(() => {
       harness.detectChanges();
@@ -1793,9 +1790,9 @@ describe('CitationPage on an existing citation', () => {
       repositoryId: 'r-' + id,
       untrusted: { repositoryName: name, locator: null, url: null, holdingUrl: null },
     });
-    const withCopies = (copies: ReturnType<typeof copy>[], holdingId: string | null = null) => {
+    const withCopies = (copies: ReturnType<typeof copy>[], holdingId = 'h1') => {
       const media = { mediaId: 'm1', citationId: 'c1', citationHoldingId: holdingId, contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { caption: null } };
-      return stored({ repositories: copies, media: [media] });
+      return stored({ repositories: copies, media: copies.length ? [media] : [] });
     };
     const dropped = (file: File) => {
       const drop = new Event('drop', { bubbles: true, cancelable: true });
@@ -2295,12 +2292,9 @@ describe('CitationPage draft', () => {
       id,
       version: 1,
       source: { id: 's1', holdings: [], untrusted: { title: 'Libro de bautismos', notes: null, dateAsWritten: null } },
-      folioSide: null,
-      accessDate: null,
-      untrusted: { book: null, folio: null, entryNumber: null, film: null, imageNumber: null, url: null, notes: null, dateAsWritten: null, locator: 'f. 84, no. 461' },
+      untrusted: { locator: 'f. 84, no. 461', notes: null },
       repositories: [],
       media: [],
-      externalIds: [],
       names: [{ id: `n-${id}`, position: 0, untrusted: { nameAsWritten: `Name of ${id}`, description: null }, person: null }],
       cites: [],
     };

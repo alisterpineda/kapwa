@@ -3,8 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { ImageViewer } from './image-viewer';
 import { MediaView } from '../core/models';
 
-function media(id: string, caption: string | null = null): MediaView {
-  return { mediaId: id, citationId: 'cit1', contentType: 'image/png', byteSize: 10, sha256: 'x', untrusted: { caption } };
+function media(id: string, caption: string | null = null, citationHoldingId = 'h1'): MediaView {
+  return { mediaId: id, citationId: 'cit1', citationHoldingId, contentType: 'image/png', byteSize: 10, sha256: 'x', untrusted: { caption } };
 }
 
 @Component({
@@ -55,9 +55,9 @@ describe('ImageViewer', () => {
     expect(v.button('Previous').disabled).toBe(false);
   });
 
-  it('labels each image with the repository of its copy, and leaves an image of no copy unlabelled', async () => {
-    const onCopy = (id: string, holding: string | null): MediaView => ({ ...media(id), citationHoldingId: holding });
-    const v = await render([onCopy('m1', 'h1'), onCopy('m2', 'h2'), onCopy('m3', null)], [
+  it('labels each image with the repository of its copy, and leaves an image of an unknown copy unlabelled', async () => {
+    const onCopy = (id: string, holding: string): MediaView => ({ ...media(id), citationHoldingId: holding });
+    const v = await render([onCopy('m1', 'h1'), onCopy('m2', 'h2'), onCopy('m3', 'h-other')], [
       { id: 'h1', name: 'FamilySearch' },
       { id: 'h2', name: 'Parish B' },
     ]);

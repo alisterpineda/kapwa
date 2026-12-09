@@ -154,12 +154,12 @@ public partial class BatchExecutor
                 CheckRecordDate(source.DateAsWritten, source.Date);
                 break;
             case CreateCitationOperation citation:
-                ValidateCitation(citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.Notes, citation.Locator);
-                CheckRecordDate(citation.DateAsWritten, citation.Date);
+                ValidateCitation(citation.Locator, citation.Notes);
+                CheckDate(citation.Date);
                 break;
             case UpdateCitationOperation citation:
-                ValidateCitation(citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.Notes, citation.Locator);
-                CheckRecordDate(citation.DateAsWritten, citation.Date);
+                ValidateCitation(citation.Locator, citation.Notes);
+                CheckDate(citation.Date);
                 break;
             case CreateCitationNameOperation citationName:
                 CheckText(citationName.NameAsWritten, TextLimits.Short);
@@ -198,19 +198,10 @@ public partial class BatchExecutor
         CheckRequiredText(title, TextLimits.Short, "A source needs a title.");
     }
 
-    private static void ValidateCitation(string? book, string? folio, string? folioSide, string? entryNumber, string? film, string? imageNumber, string? url, string? notes, string? locator)
+    private static void ValidateCitation(string? locator, string? notes)
     {
         CheckText(notes, TextLimits.Notes);
         CheckText(locator, TextLimits.Short);
-        foreach (string? text in new[] { book, folio, folioSide, entryNumber, film, imageNumber, url })
-        {
-            CheckText(text, TextLimits.Short);
-        }
-
-        if (folioSide is not null)
-        {
-            CheckMember(folioSide, Vocabulary.FolioSides, "invalid_value", "The folio side");
-        }
     }
 
     private static void ValidateParticipant(string role, string? roleAsWritten)
@@ -288,21 +279,13 @@ public partial class BatchExecutor
             new()
             {
                 ["sourceId"] = citation.SourceId,
-                ["book"] = citation.Book,
-                ["folio"] = citation.Folio,
-                ["folioSide"] = citation.FolioSide,
-                ["entryNumber"] = citation.EntryNumber,
-                ["film"] = citation.Film,
-                ["imageNumber"] = citation.ImageNumber,
-                ["url"] = citation.Url,
-                ["accessDate"] = citation.AccessDate,
-                ["notes"] = citation.Notes,
                 ["locator"] = citation.Locator,
+                ["notes"] = citation.Notes,
             },
             citation);
 
     private static object MediaValues(MediaItem media) =>
-        new { citationId = media.CitationId, citationHoldingId = media.CitationHoldingId, contentType = media.ContentType, byteSize = media.ByteSize, sha256 = media.Sha256 };
+        new { citationHoldingId = media.CitationHoldingId, contentType = media.ContentType, byteSize = media.ByteSize, sha256 = media.Sha256 };
 
     private static object CitationNameValues(CitationName citationName) =>
         new { citationId = citationName.CitationId, position = citationName.Position, nameAsWritten = citationName.NameAsWritten, description = citationName.Description, personId = citationName.PersonId };
@@ -315,7 +298,6 @@ public partial class BatchExecutor
             case CreateMediaOperation create:
                 {
                     CitationHolding copy = await LoadAsync<CitationHolding>(create.CitationHolding, state, ct);
-                    Guid citationId = copy.CitationId;
                     if (await db.Media.AnyAsync(m => m.CitationHoldingId == copy.Id && m.Sha256 == create.Sha256, ct))
                     {
                         throw MediaExists();
@@ -324,7 +306,6 @@ public partial class BatchExecutor
                     MediaItem media = new()
                     {
                         CreatedAt = now,
-                        CitationId = citationId,
                         CitationHoldingId = copy.Id,
                         ContentType = create.ContentType,
                         ByteSize = create.ByteSize,
@@ -332,7 +313,7 @@ public partial class BatchExecutor
                         Caption = create.Caption,
                     };
                     db.Media.Add(media);
-                    return Created(MediaRecordType, media.Id, new { citationId, citationHoldingId = copy.Id, contentType = media.ContentType, byteSize = media.ByteSize, sha256 = media.Sha256, caption = media.Caption });
+                    return Created(MediaRecordType, media.Id, new { citationHoldingId = copy.Id, contentType = media.ContentType, byteSize = media.ByteSize, sha256 = media.Sha256, caption = media.Caption });
                 }
 
             case CreateRepositoryOperation create:
@@ -435,7 +416,7 @@ public partial class BatchExecutor
                 {
                     Guid sourceId = await ResolveAsync<Source>(create.Source, state, ct);
                     Citation citation = new() { CreatedAt = now, SourceId = sourceId };
-                    SetCitation(citation, create.Book, create.Folio, create.FolioSide, create.EntryNumber, create.Film, create.ImageNumber, create.Url, create.AccessDate, create.Notes, create.DateAsWritten, create.Date, create.Locator);
+                    SetCitation(citation, create.Locator, create.Notes, create.Date);
                     db.Citations.Add(citation);
                     return Created(CitationRecordType, citation.Id, CitationValues(citation));
                 }
@@ -444,7 +425,7 @@ public partial class BatchExecutor
                 {
                     Citation citation = await LoadAsync<Citation>(update.Citation, state, ct);
                     object before = CitationValues(citation);
-                    SetCitation(citation, update.Book, update.Folio, update.FolioSide, update.EntryNumber, update.Film, update.ImageNumber, update.Url, update.AccessDate, update.Notes, update.DateAsWritten, update.Date, update.Locator);
+                    SetCitation(citation, update.Locator, update.Notes, update.Date);
                     return Updated(CitationRecordType, citation, before, CitationValues(citation));
                 }
 
@@ -508,19 +489,10 @@ public partial class BatchExecutor
         source.SearchText = TextNormalizer.Normalize(title);
     }
 
-    private static void SetCitation(Citation citation, string? book, string? folio, string? folioSide, string? entryNumber, string? film, string? imageNumber, string? url, DateOnly? accessDate, string? notes, string? dateAsWritten, string? date, string? locator)
+    private static void SetCitation(Citation citation, string? locator, string? notes, string? date)
     {
-        citation.Notes = notes;
         citation.Locator = locator;
-        citation.Book = book;
-        citation.Folio = folio;
-        citation.FolioSide = folioSide;
-        citation.EntryNumber = entryNumber;
-        citation.Film = film;
-        citation.ImageNumber = imageNumber;
-        citation.Url = url;
-        citation.AccessDate = accessDate;
-        citation.DateAsWritten = dateAsWritten;
+        citation.Notes = notes;
         SetDate(citation, date);
     }
 

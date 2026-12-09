@@ -75,7 +75,7 @@ public class RestPersonTests(PostgresFixture postgres)
             $$$"""
             {
               "source": {"title": "Register A"},
-              "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
+              "citation": {"locator": "no. 1"},
               "names": [
                 {"ref": "ana", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}},
                 {"ref": "luis", "nameAsWritten": "Luis", "person": {"nameAsWritten": "Luis"}}
@@ -95,7 +95,7 @@ public class RestPersonTests(PostgresFixture postgres)
             $$$"""
             {
               "source": {"title": "Register B"},
-              "citation": {"film": "G", "imageNumber": "2", "entryNumber": "2"},
+              "citation": {"locator": "no. 2"},
               "names": [{"ref": "ana", "nameAsWritten": "Ana", "personId": "{{{ana}}}"}],
               "facts": [{"type": "occupation", "value": "labrador", "participants": [{"name": "ana", "role": "subject"}]}]
             }
@@ -128,19 +128,25 @@ public class RestPersonTests(PostgresFixture postgres)
         JsonElement wedding = Assert.Single(groom.GetProperty("facts").EnumerateArray(), f => f.GetProperty("type").GetString() == "marriage");
         JsonElement link = Assert.Single(wedding.GetProperty("citations").EnumerateArray());
         JsonElement locator = link.GetProperty("locator");
-        JsonElement written = locator.GetProperty("untrusted");
-        Assert.Equal(("153", "85", "007768840", "263"), (written.GetProperty("folio").GetString(), written.GetProperty("entryNumber").GetString(), written.GetProperty("film").GetString(), written.GetProperty("imageNumber").GetString()));
-        Assert.False(locator.TryGetProperty("folioSide", out JsonElement side) && side.ValueKind != JsonValueKind.Null);
+        Assert.Equal("f. 153, no. 85", locator.GetProperty("untrusted").GetProperty("locator").GetString());
+        JsonElement marriageCopy = Assert.Single(locator.GetProperty("repositories").EnumerateArray()).GetProperty("untrusted");
+        Assert.Equal(
+            ("FamilySearch", "film 007768840, image 263", "https://www.familysearch.org/ark:/61903/1:1:X71N-VMRP"),
+            (marriageCopy.GetProperty("repositoryName").GetString(), marriageCopy.GetProperty("locator").GetString(), marriageCopy.GetProperty("url").GetString()));
 
         JsonElement[] namedIn = groom.GetProperty("namedIn").EnumerateArray().ToArray();
         Assert.NotEmpty(namedIn);
         Assert.All(namedIn, n => Assert.NotEqual(JsonValueKind.Null, n.GetProperty("locator").GetProperty("untrusted").ValueKind));
-        Assert.Contains(namedIn, n => n.GetProperty("locator").GetProperty("untrusted").GetProperty("folio").GetString() == "153");
+        Assert.Contains(namedIn, n => n.GetProperty("locator").GetProperty("untrusted").GetProperty("locator").GetString() == "f. 153, no. 85");
 
         JsonElement child = await ReadPersonAsync(web, baptism.Persons["child"], ct);
         JsonElement christening = Assert.Single(child.GetProperty("facts").EnumerateArray(), f => f.GetProperty("type").GetString() == "baptism");
-        JsonElement childWritten = Assert.Single(christening.GetProperty("citations").EnumerateArray()).GetProperty("locator").GetProperty("untrusted");
-        Assert.Equal(("84", "461"), (childWritten.GetProperty("folio").GetString(), childWritten.GetProperty("entryNumber").GetString()));
+        JsonElement childLocator = Assert.Single(christening.GetProperty("citations").EnumerateArray()).GetProperty("locator");
+        Assert.Equal("f. 84, no. 461", childLocator.GetProperty("untrusted").GetProperty("locator").GetString());
+        JsonElement childCopy = Assert.Single(childLocator.GetProperty("repositories").EnumerateArray()).GetProperty("untrusted");
+        Assert.Equal(
+            ("FamilySearch", "film 007768837, image 113", "https://www.familysearch.org/ark:/61903/1:1:66KN-15FR"),
+            (childCopy.GetProperty("repositoryName").GetString(), childCopy.GetProperty("locator").GetString(), childCopy.GetProperty("url").GetString()));
     }
 
     [Fact]

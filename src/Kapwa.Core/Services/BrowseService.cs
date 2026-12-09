@@ -55,7 +55,7 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
         }
 
         List<Citation> citations = await db.Citations.AsNoTracking().Where(c => c.SourceId == sourceId).ToListAsync(ct);
-        citations.Sort(RegisterOrder.Compare);
+        citations.Sort((a, b) => RegisterOrder.Compare(source, a, b));
 
         // Filtered by the source, not by a list of citation IDs, since a source's citations have no cap.
         ILookup<Guid, string> namesByCitation = await NamesByCitationAsync(
@@ -83,17 +83,11 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
         new(
             citation.Id,
             citation.SourceId,
-            citation.FolioSide,
             citation.CreatedAt,
             new UntrustedCitationListText(
                 sourceTitle,
-                citation.Book,
-                citation.Folio,
-                citation.EntryNumber,
-                citation.Film,
-                citation.ImageNumber,
-                namesByCitation[citation.Id].Take(NamesPerCitation).ToList(),
-                citation.Locator));
+                citation.Locator,
+                namesByCitation[citation.Id].Take(NamesPerCitation).ToList()));
 
     // The persons added last, each with their preferred name.
     public Task<SearchResult> RecentPersonsAsync(Actor actor, int limit, CancellationToken ct) =>

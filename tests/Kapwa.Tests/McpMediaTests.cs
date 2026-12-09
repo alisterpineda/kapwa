@@ -114,7 +114,7 @@ public class McpMediaTests(PostgresFixture postgres)
                 $$$"""
                 {
                   "source": {"title": "Register {{{key}}}"},
-                  "citation": {"externalId": {"system": "familysearch", "value": "1:1:{{{key}}}"}, "repositories": [{{{repositories}}}]},
+                  "citation": {"locator": "no. 1", "repositories": [{{{repositories}}}]},
                   "names": [{"ref": "a"}]
                 }
                 """,
@@ -174,7 +174,7 @@ public class McpMediaTests(PostgresFixture postgres)
             """
             {
               "source": {"title": "Register NONE"},
-              "citation": {"externalId": {"system": "familysearch", "value": "1:1:NONE"}},
+              "citation": {"locator": "no. 1"},
               "names": [{"ref": "a"}]
             }
             """,

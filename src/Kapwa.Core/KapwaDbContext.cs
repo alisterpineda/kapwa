@@ -95,14 +95,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         ConfigureTreeRecord<Citation>(modelBuilder, citation =>
         {
             citation.Property(c => c.Locator).HasMaxLength(TextLimits.Short);
-            citation.Property(c => c.Book).HasMaxLength(TextLimits.Short);
-            citation.Property(c => c.Folio).HasMaxLength(TextLimits.Short);
-            citation.Property(c => c.FolioSide).HasMaxLength(TextLimits.Short);
-            citation.Property(c => c.EntryNumber).HasMaxLength(TextLimits.Short);
-            citation.Property(c => c.Film).HasMaxLength(TextLimits.Short);
-            citation.Property(c => c.ImageNumber).HasMaxLength(TextLimits.Short);
-            citation.Property(c => c.Url).HasMaxLength(TextLimits.Short);
-            ConfigureRecordDated(citation);
+            ConfigureDated(citation);
             citation.HasOne<Source>().WithMany().HasForeignKey(c => c.SourceId).OnDelete(DeleteBehavior.Restrict);
         });
 
@@ -225,7 +218,6 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             media.Property(m => m.ContentType).HasMaxLength(TextLimits.Short);
             media.Property(m => m.Sha256).HasMaxLength(64);
             media.Property(m => m.Caption).HasMaxLength(TextLimits.Long);
-            media.HasOne<Citation>().WithMany().HasForeignKey(m => m.CitationId).OnDelete(DeleteBehavior.Restrict);
             media.HasOne<CitationHolding>().WithMany().HasForeignKey(m => m.CitationHoldingId).OnDelete(DeleteBehavior.Restrict);
             media.HasIndex(m => m.CitationHoldingId);
             media.HasIndex(m => new { m.CitationHoldingId, m.Sha256 })

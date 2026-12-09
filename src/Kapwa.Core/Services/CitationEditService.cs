@@ -19,8 +19,8 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
     private const string RelationshipRef = "relationship";
     private const string LinkRef = "citationLink";
 
-    // Adds the operations that make the citation under the ref CitationRef, with its record ID when it has one: under the
-    // existing source, or under a new one, which lists the holdings it is given.
+    // Adds the operations that make the citation under the ref CitationRef: under the existing source,
+    // or under a new one, which lists the holdings it is given.
     internal static async Task<RecordRef> AddCitationOperationsAsync(
         KapwaDbContext db, Guid? sourceId, NewSource? newSource, NewCitation citation, List<BatchOperation> operations, CancellationToken ct)
     {
@@ -47,16 +47,9 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
             source = new RecordRef(sourceId, null);
         }
 
-        operations.Add(new CreateCitationOperation(
-            CitationRef, source, citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber,
-            citation.Film, citation.ImageNumber, citation.Url, citation.AccessDate,
-            citation.ExternalId is not null, citation.Notes, citation.DateAsWritten, citation.Date, citation.Locator));
+        operations.Add(new CreateCitationOperation(CitationRef, source, citation.Locator, citation.Notes, citation.Date));
         RecordRef reference = new(null, CitationRef);
         await CitationHoldingOperations.AddAsync(db, source, reference, null, citation.Repositories, holdingsByRepository, null, operations, ct);
-        if (citation.ExternalId is { } externalId)
-        {
-            operations.Add(new CreateExternalIdOperation(null, BatchExecutor.CitationRecordType, reference, externalId.System, externalId.Value));
-        }
 
         return reference;
     }

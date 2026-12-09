@@ -121,13 +121,6 @@ namespace Kapwa.Core.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
-                    b.Property<DateOnly?>("AccessDate")
-                        .HasColumnType("date");
-
-                    b.Property<string>("Book")
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
-
                     b.Property<string>("Calendar")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -142,36 +135,12 @@ namespace Kapwa.Core.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
-                    b.Property<string>("DateAsWritten")
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
-
                     b.Property<string>("DateQualifier")
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("EntryNumber")
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
-
-                    b.Property<string>("Film")
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
-
-                    b.Property<string>("Folio")
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
-
-                    b.Property<string>("FolioSide")
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
-
-                    b.Property<string>("ImageNumber")
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
 
                     b.Property<string>("Locator")
                         .HasMaxLength(512)
@@ -188,10 +157,6 @@ namespace Kapwa.Core.Migrations
 
                     b.Property<Guid>("SourceId")
                         .HasColumnType("uuid");
-
-                    b.Property<string>("Url")
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
 
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
@@ -585,10 +550,7 @@ namespace Kapwa.Core.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
-                    b.Property<Guid?>("CitationHoldingId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("CitationId")
+                    b.Property<Guid>("CitationHoldingId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("ContentType")
@@ -616,8 +578,6 @@ namespace Kapwa.Core.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CitationHoldingId");
-
-                    b.HasIndex("CitationId");
 
                     b.HasIndex("CitationHoldingId", "Sha256")
                         .IsUnique()
@@ -1187,11 +1147,6 @@ namespace Kapwa.Core.Migrations
                     b.HasOne("Kapwa.Core.Model.CitationHolding", null)
                         .WithMany()
                         .HasForeignKey("CitationHoldingId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("Kapwa.Core.Model.Citation", null)
-                        .WithMany()
-                        .HasForeignKey("CitationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

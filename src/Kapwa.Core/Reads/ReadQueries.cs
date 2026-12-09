@@ -95,9 +95,9 @@ internal static class ReadQueries
         return born is null && died is null ? null : new LifeDatesView(born, died);
     }
 
-    // Where in its source a citation's record is: its folio side, the book, folio, entry number, film, image number and URL as written, its place in the source, and its copies.
+    // Where in its source a citation's record is: its place in the source and its copies.
     public static CitationLocatorView ViewLocator(Citation citation, ILookup<Guid, CitationHoldingView> copies) =>
-        new(citation.FolioSide, new UntrustedLocatorText(citation.Book, citation.Folio, citation.EntryNumber, citation.Film, citation.ImageNumber, citation.Url, citation.Locator), copies[citation.Id].ToList());
+        new(new UntrustedLocatorText(citation.Locator), copies[citation.Id].ToList());
 
     // The live copies of these citations at their repositories, by citation, ordered by repository name then ID.
     public static async Task<ILookup<Guid, CitationHoldingView>> CopiesAsync(KapwaDbContext db, Guid[] citationIds, CancellationToken ct)

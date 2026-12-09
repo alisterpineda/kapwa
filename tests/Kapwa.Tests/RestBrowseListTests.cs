@@ -29,7 +29,7 @@ public class RestBrowseListTests(PostgresFixture postgres)
         Assert.False(all.GetProperty("truncated").GetBoolean());
         JsonElement first = all.GetProperty("results")[0];
         Assert.Contains("Religious Marriage Records", first.GetProperty("untrusted").GetProperty("sourceTitle").GetString());
-        Assert.Equal("85", first.GetProperty("untrusted").GetProperty("entryNumber").GetString());
+        Assert.Equal("f. 153, no. 85", first.GetProperty("untrusted").GetProperty("locator").GetString());
         string?[] names = first.GetProperty("untrusted").GetProperty("names").EnumerateArray().Select(n => n.GetString()).ToArray();
         Assert.Equal(4, names.Length);
         Assert.Contains("Antonio Alagon", names);

@@ -326,8 +326,8 @@ describe('PersonPage', () => {
       recordEvent: 'marriage',
       recordDate: dated('1914-11-17', '1914-11-17'),
       locator: {
-        folioSide: null,
-        untrusted: { book: null, folio: null, entryNumber: null, film: null, imageNumber: null, url: null, locator: 'f. 153, no. 85' },
+        untrusted: { locator: 'f. 153, no. 85' },
+        repositories: [],
       },
     };
     const el = await open(person({ facts: [fact('f1', 'marriage', 'event', { citations: [marriage] })], relationships: [] }));
@@ -344,8 +344,8 @@ describe('PersonPage', () => {
       recordEvent: 'marriage',
       recordDate: dated('1914-11-17', '1914-11-17'),
       locator: {
-        folioSide: null,
-        untrusted: { book: null, folio: null, entryNumber: null, film: null, imageNumber: null, url: null, locator: 'f. 153, no. 85' },
+        untrusted: { locator: 'f. 153, no. 85' },
+        repositories: [],
       },
     };
     const again = { ...marriage, citationLinkId: 'l2' };
@@ -536,7 +536,7 @@ describe('PersonPage', () => {
       recordDate: n === 1 ? dated('1914-11-17', '1914-11-17') : undefined,
       locator:
         n === 1
-          ? { folioSide: null, untrusted: { book: null, folio: null, entryNumber: null, film: null, imageNumber: null, url: null, locator: 'f. 153, no. 85' } }
+          ? { untrusted: { locator: 'f. 153, no. 85' }, repositories: [] }
           : undefined,
     });
     const el = await open(
@@ -1535,9 +1535,8 @@ describe('PersonPage', () => {
           {
             citationId: 'c1',
             sourceId: 's1',
-            folioSide: null,
             createdAt: '2026-01-01T00:00:00Z',
-            untrusted: { sourceTitle: 'Maribojoc baptisms', book: null, folio: null, entryNumber: null, film: null, imageNumber: null, names: ['Juan Alag'], locator: 'no. 12' },
+            untrusted: { sourceTitle: 'Maribojoc baptisms', locator: 'no. 12', names: ['Juan Alag'] },
           },
         ],
       });
@@ -1802,9 +1801,8 @@ describe('PersonPage', () => {
             {
               citationId: 'c1',
               sourceId: 's1',
-              folioSide: null,
               createdAt: '2026-01-01T00:00:00Z',
-              untrusted: { sourceTitle: 'Maribojoc baptisms', book: null, folio: null, entryNumber: null, film: null, imageNumber: null, names: ['Juan Alag'], locator: 'no. 12' },
+              untrusted: { sourceTitle: 'Maribojoc baptisms', locator: 'no. 12', names: ['Juan Alag'] },
             },
           ],
         });

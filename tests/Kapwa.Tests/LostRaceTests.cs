@@ -38,7 +38,7 @@ public class LostRaceTests(PostgresFixture postgres)
             new BatchRequest(
                 [
                     new CreateSourceOperation("s", $"Register {id}"),
-                    new CreateCitationOperation("cit", Ref("s"), null, null, null, "1", "F", "1", null, null),
+                    new CreateCitationOperation("cit", Ref("s"), "no. 1"),
                     new CreatePersonOperation("ana", "female", "unknown"),
                     new CreateFactOperation("fact", "birth", null, null, null),
                     new CreateFactParticipantOperation(null, Ref("fact"), Ref("ana"), "child", null),

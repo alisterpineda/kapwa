@@ -28,7 +28,7 @@ public class McpDateTests(PostgresFixture postgres)
             $$$"""
             {
               "source": {"title": "Register A"},
-              "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
+              "citation": {"locator": "no. 1"},
               "names": [{"ref": "kid", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}],
               "facts": [
                 {"type": "baptism", "date": "abt 1917-10", "participants": [
@@ -78,7 +78,7 @@ public class McpDateTests(PostgresFixture postgres)
             $$$"""
             {
               "source": {"title": "Register B"},
-              "citation": {"film": "F", "imageNumber": "2", "entryNumber": "2"},
+              "citation": {"locator": "no. 2"},
               "names": [{"ref": "kid", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}],
               "facts": [{"type": "baptism", "date": "catorce de Octubre", "participants": [{"name": "kid", "role": "child"}]}]
             }

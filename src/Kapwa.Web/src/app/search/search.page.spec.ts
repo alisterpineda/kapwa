@@ -38,9 +38,8 @@ function citation(
   return {
     citationId,
     sourceId: 's1',
-    folioSide: null,
     createdAt: '2026-12-01T00:00:00Z',
-    untrusted: { sourceTitle, book: null, folio: null, entryNumber: null, film: null, imageNumber: null, names, ...overrides },
+    untrusted: { sourceTitle, locator: null, names, ...overrides },
   };
 }
 

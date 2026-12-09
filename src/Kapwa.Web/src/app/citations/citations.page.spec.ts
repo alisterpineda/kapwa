@@ -27,9 +27,8 @@ describe('CitationsPage', () => {
   const citation = (citationId: string, sourceTitle: string, names: string[] = []) => ({
     citationId,
     sourceId: 's1',
-    folioSide: null,
     createdAt: '2026-12-01T00:00:00Z',
-    untrusted: { sourceTitle, book: null, folio: null, entryNumber: null, film: null, imageNumber: null, names, locator: 'f. 88, no. 45' },
+    untrusted: { sourceTitle, locator: 'f. 88, no. 45', names },
   });
 
   const titles = () => Array.from(root.querySelectorAll('.citations a')).map((a) => a.textContent!.trim());

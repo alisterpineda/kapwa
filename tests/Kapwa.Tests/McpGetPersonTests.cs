@@ -112,7 +112,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
             $$$"""
             {
               "source": {"title": "Register A"},
-              "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
+              "citation": {"locator": "no. 1"},
               "names": [
                 {"ref": "kid", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}},
                 {"ref": "dad", "nameAsWritten": "Luis", "person": {"nameAsWritten": "Luis"}},
@@ -276,7 +276,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
             $$$"""
             {
               "source": {"title": "Register B"},
-              "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
+              "citation": {"locator": "no. 1"},
               "names": [
                 {"ref": "kid", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}},
                 {"ref": "dad", "nameAsWritten": "Luis", "person": {"nameAsWritten": "Luis"}}
@@ -326,7 +326,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
             $$$"""
             {
               "source": {"title": "Register A"},
-              "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
+              "citation": {"locator": "no. 1"},
               "names": [
                 {"ref": "ana", "nameAsWritten": "Ana", "description": "niña", "personId": "{{{ana}}}"},
                 {"ref": "rosa", "nameAsWritten": "Rosa", "person": {"nameAsWritten": "Rosa"}}
@@ -343,7 +343,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
             $$$"""
             {
               "source": {"title": "Register B"},
-              "citation": {"film": "F", "imageNumber": "2", "entryNumber": "1"},
+              "citation": {"locator": "no. 2"},
               "names": [{"ref": "ana", "nameAsWritten": "Anna", "description": "soltera", "personId": "{{{ana}}}"}],
               "facts": [{"factId": "{{{baptismId}}}"}]
             }

@@ -60,34 +60,13 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
 
         List<BatchOperation> operations = [];
         RecordRef citationReference = new(citationId, null);
-        // The browser no longer edits the old locator fields; one left out keeps its stored value until those fields go.
         NewCitation given = save.Citation;
-        NewCitation locators = given with
+        if (citation.Locator != given.Locator || citation.Notes != given.Notes || citation.Date != given.Date)
         {
-            Book = given.Book ?? citation.Book,
-            Folio = given.Folio ?? citation.Folio,
-            FolioSide = given.FolioSide ?? citation.FolioSide,
-            EntryNumber = given.EntryNumber ?? citation.EntryNumber,
-            Film = given.Film ?? citation.Film,
-            ImageNumber = given.ImageNumber ?? citation.ImageNumber,
-            Url = given.Url ?? citation.Url,
-            AccessDate = given.AccessDate ?? citation.AccessDate,
-            DateAsWritten = given.DateAsWritten ?? citation.DateAsWritten,
-        };
-        if (citation.Book != locators.Book || citation.Folio != locators.Folio || citation.FolioSide != locators.FolioSide
-            || citation.EntryNumber != locators.EntryNumber || citation.Film != locators.Film || citation.ImageNumber != locators.ImageNumber
-            || citation.Url != locators.Url || citation.AccessDate != locators.AccessDate || citation.Notes != locators.Notes
-            || citation.DateAsWritten != locators.DateAsWritten || citation.Date != locators.Date || citation.Locator != locators.Locator)
-        {
-            // The record ID is not edited here: the stored row decides whether the citation has one.
-            bool hasExternalId = await db.ExternalIds.AnyAsync(e => e.RecordType == BatchExecutor.CitationRecordType && e.RecordId == citationId, ct);
-            operations.Add(new UpdateCitationOperation(
-                null, citationReference, locators.Book, locators.Folio, locators.FolioSide, locators.EntryNumber,
-                locators.Film, locators.ImageNumber, locators.Url, locators.AccessDate, hasExternalId, locators.Notes,
-                locators.DateAsWritten, locators.Date, locators.Locator));
+            operations.Add(new UpdateCitationOperation(null, citationReference, given.Locator, given.Notes, given.Date));
         }
 
-        await CitationHoldingOperations.MatchAsync(db, citation, locators.Repositories, operations, ct);
+        await CitationHoldingOperations.MatchAsync(db, citation, given.Repositories, operations, ct);
 
         int nextName = await EvidenceService.NextNamePositionAsync(db, citationId, ct);
         AddNameOperations(names, citationReference, namePeople, stored, nextName, operations);
@@ -125,7 +104,7 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
         }
     }
 
-    // Deletes a citation with its names, citation links, images and record IDs in one batch; its source and the people it names stay.
+    // Deletes a citation with its names, citation links, copies and images in one batch; its source and the people it names stay.
     // The facts and relationships it cited stay uncited, or go too when only this citation cited them and removeConclusions is set.
     public async Task DeleteAsync(Actor actor, Guid citationId, bool removeConclusions, CancellationToken ct)
     {

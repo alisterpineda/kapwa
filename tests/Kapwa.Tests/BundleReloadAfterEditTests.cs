@@ -200,12 +200,7 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
         {
             citation = new
             {
-                folio = "153",
-                entryNumber = "85",
-                film = "007768840",
-                imageNumber = "263",
-                url = "https://www.familysearch.org/ark:/61903/3:1:3Q9M-CSMZ-T9K3-C",
-                accessDate = "2026-12-01",
+                locator = "f. 153, no. 85",
                 notes = "Checked by hand.",
             },
         });
@@ -399,7 +394,7 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_reload_finds_its_citation_by_external_id_after_the_source_was_retitled_by_hand()
+    public async Task A_reload_finds_its_citation_by_copy_link_after_the_source_was_retitled_by_hand()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using Arranged citation = await Arranged.LoadMarriageAsync(postgres, ct);

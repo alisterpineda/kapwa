@@ -130,8 +130,6 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> RelationshipStatuses { get; } = [Proven, "challenged", Disproven];
 
-    public static IReadOnlyList<string> FolioSides { get; } = ["recto", "verso"];
-
     public static IReadOnlyList<string> NamePartTypes { get; } =
         ["title", Given, Middle, SurnamePrefix, PaternalSurname, MaternalSurname, MarriedSurname, "suffix", "nickname"];
 

@@ -122,17 +122,10 @@ export interface NamedInCitationView {
 
 /** Where the citation is in its source. */
 export interface CitationLocatorView {
-  folioSide: string | null;
   untrusted: {
-    book: string | null;
-    folio: string | null;
-    entryNumber: string | null;
-    film: string | null;
-    imageNumber: string | null;
-    url: string | null;
-    locator?: string | null;
+    locator: string | null;
   };
-  repositories?: CitationHoldingView[];
+  repositories: CitationHoldingView[];
 }
 
 export interface CitationHoldingView {
@@ -172,24 +165,14 @@ export interface CitationView {
   id: string;
   version: number;
   source: SourceSummaryView;
-  folioSide: string | null;
-  accessDate: string | null;
   date?: DateView | null;
   recordDate?: DateView | null;
   untrusted: {
-    book: string | null;
-    folio: string | null;
-    entryNumber: string | null;
-    film: string | null;
-    imageNumber: string | null;
-    url: string | null;
+    locator: string | null;
     notes: string | null;
-    dateAsWritten: string | null;
-    locator?: string | null;
   };
-  repositories?: CitationHoldingView[];
+  repositories: CitationHoldingView[];
   media: MediaView[];
-  externalIds: ExternalIdView[];
   names: CitationNameView[];
   cites: CitedConclusionView[];
 }
@@ -230,7 +213,7 @@ export interface CitedRelationshipView {
 export interface MediaView {
   mediaId: string;
   citationId: string;
-  citationHoldingId?: string | null;
+  citationHoldingId: string;
   contentType: string;
   byteSize: number;
   sha256: string;
@@ -274,18 +257,12 @@ export interface CitationListResult {
 export interface CitationListItem {
   citationId: string;
   sourceId: string;
-  folioSide: string | null;
   createdAt: string;
   untrusted: {
     sourceTitle: string;
-    book: string | null;
-    folio: string | null;
-    entryNumber: string | null;
-    film: string | null;
-    imageNumber: string | null;
+    locator: string | null;
     /** The first few names the citation writes, in its order. */
     names: string[];
-    locator?: string | null;
   };
 }
 

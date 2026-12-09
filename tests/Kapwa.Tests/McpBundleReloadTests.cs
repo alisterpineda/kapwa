@@ -25,11 +25,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
     private sealed record Bundle(
         string? SourceTitle = "Register R",
         Guid? SourceId = null,
-        string? ExternalId = "1:1:TEST-1",
-        string? Film = null,
-        string? ImageNumber = null,
-        string? EntryNumber = null,
-        string Folio = "3",
+        string Locator = "f. 3",
         string SecondName = "Luis",
         bool ThirdName = false,
         string FirstFactValue = "first",
@@ -39,27 +35,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
     {
         public string Json()
         {
-            JsonObject citation = new() { ["folio"] = Folio };
-            if (ExternalId is not null)
-            {
-                citation["externalId"] = new JsonObject { ["system"] = "familysearch", ["value"] = ExternalId };
-            }
-
-            if (Film is not null)
-            {
-                citation["film"] = Film;
-            }
-
-            if (ImageNumber is not null)
-            {
-                citation["imageNumber"] = ImageNumber;
-            }
-
-            if (EntryNumber is not null)
-            {
-                citation["entryNumber"] = EntryNumber;
-            }
-
+            JsonObject citation = new() { ["locator"] = Locator };
             if (Link is not null)
             {
                 citation["repositories"] = new JsonArray(new JsonObject { ["repositoryName"] = "FamilySearch", ["url"] = Link });
@@ -245,13 +221,6 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         counts = await CountsAsync(testDb, ct);
         await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", Load("Register Other", "no. 85", ("FamilySearch", ImageLink)), "citation_exists", ct);
         Assert.Equal(counts, await CountsAsync(testDb, ct));
-
-        // An external ID does not find a citation: a bundle with no copy link whose external ID is already held is refused.
-        Bundle keyed = new(SourceTitle: "Register K", ExternalId: "1:1:KEYED-1", Link: null);
-        await McpTestClient.CallOkAsync(client, "add_source_bundle", keyed.Json(), ct);
-        counts = await CountsAsync(testDb, ct);
-        await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", keyed.Json(), "external_id_exists", ct);
-        Assert.Equal(counts, await CountsAsync(testDb, ct));
     }
 
     // The records a change may point at: another source, an existing person and another place.
@@ -265,15 +234,6 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         ["NewSource.DateAsWritten"] = (b, _) => b["source"]!["dateAsWritten"] = "Censo de 1904",
         ["NewSource.Date"] = (b, _) => b["source"]!["date"] = "1904",
         ["NewSource.Holdings"] = (b, _) => b["source"]!["holdings"]![0]!["note"] = "film",
-        ["NewCitation.Book"] = (b, _) => b["citation"]!["book"] = "2",
-        ["NewCitation.Folio"] = (b, _) => b["citation"]!["folio"] = "2",
-        ["NewCitation.FolioSide"] = (b, _) => b["citation"]!["folioSide"] = "verso",
-        ["NewCitation.EntryNumber"] = (b, _) => b["citation"]!["entryNumber"] = "2",
-        ["NewCitation.Film"] = (b, _) => b["citation"]!["film"] = "G",
-        ["NewCitation.ImageNumber"] = (b, _) => b["citation"]!["imageNumber"] = "2",
-        ["NewCitation.Url"] = (b, _) => b["citation"]!["url"] = "https://example.org/2",
-        ["NewCitation.AccessDate"] = (b, _) => b["citation"]!["accessDate"] = "2026-12-02",
-        ["NewCitation.DateAsWritten"] = (b, _) => b["citation"]!["dateAsWritten"] = "quince de Octubre",
         ["NewCitation.Date"] = (b, _) => b["citation"]!["date"] = "1917-10-15",
         ["NewCitation.Notes"] = (b, _) => b["citation"]!["notes"] = "Fee: 2",
         ["NewCitation.Repositories"] = (b, _) => b["citation"]!["repositories"]![0]!["locator"] = "film 1, image 2",
@@ -294,7 +254,6 @@ public class McpBundleReloadTests(PostgresFixture postgres)
     {
         ["NewSource.Title"] = "finds the source, so another title is another source",
         ["NewCitation.Locator"] = "a changed one no longer finds the citation, so the load is refused and writes nothing",
-        ["NewCitation.ExternalId"] = "set when the citation is made; a re-load of a citation that has one ignores a change to it",
         ["NewCitationName.Ref"] = "names a name within the bundle and is not stored",
         ["NewCitationPerson.NameAsWritten"] = "makes the person of a name that is not linked yet; a linked name keeps its person",
         ["NewCitationPerson.Sex"] = "makes the person of a name that is not linked yet; a linked name keeps its person",
@@ -335,7 +294,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         IEnumerable<string> carried = records.SelectMany(r => r.GetProperties().Select(p => $"{r.Name}.{p.Name}"));
         Assert.Equal(carried.Order(StringComparer.Ordinal), Changes.Keys.Concat(NotCompared.Keys).Order(StringComparer.Ordinal));
 
-        JsonElement other = await McpTestClient.CallOkAsync(client, "add_source_bundle", new Bundle(SourceTitle: "Register O", ExternalId: "1:1:OTHER").Json(), ct);
+        JsonElement other = await McpTestClient.CallOkAsync(client, "add_source_bundle", new Bundle(SourceTitle: "Register O").Json(), ct);
         Guid person = await McpTestClient.CreatePersonAsync(client, "Pedro", ct);
         Guid place = await McpTestClient.CreatePlaceAsync(client, "Jandig", null, ct);
         Guid otherPlace = await McpTestClient.CreatePlaceAsync(client, "Loon", null, ct);
@@ -345,10 +304,8 @@ public class McpBundleReloadTests(PostgresFixture postgres)
             {
               "source": {"title": "Register R", "dateAsWritten": "Censo de 1903", "date": "1903",
                 "holdings": [{"repositoryName": "Diocesan archive", "note": "original"}]},
-              "citation": {"dateAsWritten": "catorce de Octubre", "date": "1917-10-14", "book": "1", "folio": "1", "folioSide": "recto", "entryNumber": "1", "film": "F", "imageNumber": "1",
-                "url": "https://example.org/1", "accessDate": "2026-12-01",
-                "repositories": [{"repositoryName": "FamilySearch", "locator": "film 1, image 1", "url": "https://example.org/copy/1"}],
-                "externalId": {"system": "familysearch", "value": "1:1:TEST-1"}},
+              "citation": {"date": "1917-10-14", "locator": "bk. 1, f. 1r, no. 1",
+                "repositories": [{"repositoryName": "FamilySearch", "locator": "film 1, image 1", "url": "https://example.org/copy/1"}]},
               "names": [
                 {"ref": "a", "nameAsWritten": "Ana", "description": "niña", "person": {"nameAsWritten": "Ana"}},
                 {"ref": "b", "nameAsWritten": "Luis", "person": {"nameAsWritten": "Luis"}},
@@ -434,7 +391,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         JsonObject root = JsonNode.Parse($$$$"""
             {
               "source": {"title": "Register N"},
-              "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1", "repositories": [{"repositoryName": "FamilySearch", "url": "https://records.example/n"}]},
+              "citation": {"locator": "no. 1", "repositories": [{"repositoryName": "FamilySearch", "url": "https://records.example/n"}]},
               "names": [
                 {"ref": "ana", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}},
                 {"ref": "luis", "nameAsWritten": "Luis", "description": "padrino", "person": {"nameAsWritten": "Luis", "externalId": {"system": "familysearch", "value": "T-2"}}},
@@ -511,9 +468,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
                 ["source"] = new JsonObject { ["title"] = "Register N" },
                 ["citation"] = new JsonObject
                 {
-                    ["film"] = "F",
-                    ["imageNumber"] = "1",
-                    ["entryNumber"] = "1",
+                    ["locator"] = "no. 1",
                     ["repositories"] = new JsonArray(new JsonObject { ["repositoryName"] = "FamilySearch", ["url"] = "https://records.example/n" }),
                 },
                 ["names"] = new JsonArray(

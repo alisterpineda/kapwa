@@ -18,7 +18,6 @@ public partial class VocabularyTests
         ["Living status"] = Vocabulary.LivingStatuses,
         ["Relationship types"] = Vocabulary.RelationshipTypes,
         ["Relationship statuses"] = Vocabulary.RelationshipStatuses,
-        ["Folio sides"] = Vocabulary.FolioSides,
         ["Name part types"] = Vocabulary.NamePartTypes,
         ["Date qualifiers"] = Vocabulary.DateQualifiers,
         ["Calendars"] = Vocabulary.Calendars,
@@ -102,7 +101,6 @@ public partial class VocabularyTests
             ["maritalStatuses"] = Vocabulary.MaritalStatuses,
             ["parentChildTypes"] = Vocabulary.RelationshipTypes,
             ["parentChildStatuses"] = Vocabulary.RelationshipStatuses,
-            ["folioSides"] = Vocabulary.FolioSides,
         };
         string source = File.ReadAllText(Path.Combine(RepositoryRoot.Find(), "src", "Kapwa.Web", "src", "app", "core", "vocabulary.ts"));
 

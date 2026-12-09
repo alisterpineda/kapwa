@@ -46,7 +46,7 @@ public class RestCitationFactTests(PostgresFixture postgres)
         Guid citationId = await OkIdAsync(await SendAsync(HttpMethod.Post, "/api/citations", new
         {
             source = new { title = "Loon. Baptisms 1917" },
-            citation = new { entryNumber = "3", film = "007", imageNumber = "12" },
+            citation = new { locator = "no. 3" },
         }), "citationId");
 
         Guid child = await McpTestClient.CreatePersonAsync(client, "Vicente Pantillana", ct);
@@ -171,7 +171,7 @@ public class RestCitationFactTests(PostgresFixture postgres)
         Guid citationId = (await (await SendAsync(HttpMethod.Post, "/api/citations", new
         {
             source = new { title = "Loon. Baptisms 1917" },
-            citation = new { entryNumber = "3", film = "007", imageNumber = "12" },
+            citation = new { locator = "no. 3" },
         })).Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("citationId").GetGuid();
         Guid parent = await McpTestClient.CreatePersonAsync(client, "Antonio Pantillana", ct);
         Guid child = await McpTestClient.CreatePersonAsync(client, "Vicente Pantillana", ct);

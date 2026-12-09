@@ -150,7 +150,7 @@ public class EditBatchTests(PostgresFixture postgres)
             new BatchRequest(
                 [
                     new CreateSourceOperation("s", "Register"),
-                    new CreateCitationOperation("c", new RecordRef(null, "s"), null, null, null, "1", "2", "3", null, null),
+                    new CreateCitationOperation("c", new RecordRef(null, "s"), "no. 1"),
                     new CreatePersonOperation("p", "male", "unknown"),
                     new CreateCitationNameOperation("e", new RecordRef(null, "c"), 0, "Ana Reyes", null),
                     new LinkCitationNameOperation(null, new RecordRef(null, "e"), new RecordRef(null, "p")),

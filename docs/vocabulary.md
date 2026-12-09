@@ -84,13 +84,6 @@ A parent-child relationship says the parent stood as parent to the child, and it
 | `challenged` | The relationship is in doubt. |
 | `disproven` | The evidence rules the relationship out. |
 
-## Folio sides
-
-| Term | Meaning |
-| --- | --- |
-| `recto` | The front of a folio. |
-| `verso` | The back of a folio. |
-
 ## Name part types
 
 | Term | Meaning |

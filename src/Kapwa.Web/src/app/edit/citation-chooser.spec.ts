@@ -8,9 +8,8 @@ function item(id: string, title: string, locator: string, names: string[]): Cita
   return {
     citationId: id,
     sourceId: `s-${id}`,
-    folioSide: null,
     createdAt: '2026-01-01T00:00:00Z',
-    untrusted: { sourceTitle: title, book: null, folio: null, entryNumber: null, film: null, imageNumber: null, names, locator },
+    untrusted: { sourceTitle: title, locator, names },
   };
 }
 

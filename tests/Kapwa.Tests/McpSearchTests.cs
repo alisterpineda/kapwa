@@ -42,7 +42,7 @@ public class McpSearchTests(PostgresFixture postgres)
             $$$"""
             {
               "source": {"title": "Maribojoc Church. Religious Marriage Records"},
-              "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
+              "citation": {"locator": "no. 1"},
               "names": [{"ref": "a", "nameAsWritten": "Ana"}]
             }
             """,
@@ -116,7 +116,7 @@ public class McpSearchTests(PostgresFixture postgres)
             $$$"""
             {
               "source": {"title": "Libro de casamientos"},
-              "citation": {"film": "F", "imageNumber": "1", "entryNumber": "1"},
+              "citation": {"locator": "no. 1"},
               "names": [
                 {"ref": "a", "nameAsWritten": "Tomasa Molinsa", "personId": "{{{tomasa}}}"},
                 {"ref": "b", "nameAsWritten": "Juana Molinsay"}

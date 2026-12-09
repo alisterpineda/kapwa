@@ -39,12 +39,6 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         ValidateNames(bundle);
 
         NewCitation citation = bundle.Citation;
-        if (citation.ExternalId is { } externalId)
-        {
-            // The lookups below use the external ID and the source title, so they are checked first as the batch would check them.
-            BatchExecutor.CheckExternalId(externalId.System, externalId.Value);
-        }
-
         if (bundle.Source is { } newSource)
         {
             BatchExecutor.CheckRequiredText(newSource.Title, TextLimits.Short, "A source needs a title.");
@@ -280,17 +274,9 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         (RecordRef sourceReference, Dictionary<RepositoryKey, RecordRef> sourceHoldings) = await AddSourceOperationsAsync(bundle, existingSource, operations, edits, ct);
 
         NewCitation citation = bundle.Citation;
-        operations.Add(new CreateCitationOperation(
-            CitationRef, sourceReference, citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber,
-            citation.Film, citation.ImageNumber, citation.Url, citation.AccessDate,
-            citation.ExternalId is not null, citation.Notes, citation.DateAsWritten, citation.Date, citation.Locator));
+        operations.Add(new CreateCitationOperation(CitationRef, sourceReference, citation.Locator, citation.Notes, citation.Date));
 
         RecordRef citationReference = new(null, CitationRef);
-        if (citation.ExternalId is { } externalId)
-        {
-            operations.Add(new CreateExternalIdOperation(null, BatchExecutor.CitationRecordType, citationReference, externalId.System, externalId.Value));
-        }
-
         await CitationHoldingOperations.AddAsync(db, sourceReference, citationReference, null, citation.Repositories, sourceHoldings, edits, operations, ct);
         Dictionary<string, RecordRef?> people = await AddNameOperationsAsync(bundle.Names, citationReference, operations, new Dictionary<int, CitationName>(), edits, ct);
         await AddFactAndRelationshipOperationsAsync(bundle, citationReference, people, operations, new Dictionary<int, CitationLink>(), new Dictionary<int, CitationLink>(), edits, ct);
@@ -305,16 +291,8 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         (RecordRef sourceReference, Dictionary<RepositoryKey, RecordRef> sourceHoldings) = await AddSourceOperationsAsync(bundle, existingSource, operations, edits, ct);
 
         NewCitation citation = bundle.Citation;
-        List<ExternalId> externalIds = await db.ExternalIds.AsNoTracking()
-            .Where(e => e.RecordType == BatchExecutor.CitationRecordType && e.RecordId == found.Id)
-            .ToListAsync(ct);
-        bool hasExternalId = externalIds.Count > 0;
-
         RecordRef citationReference = new(found.Id, null);
-        bool citationDiffers = found.Book != citation.Book || found.Folio != citation.Folio || found.FolioSide != citation.FolioSide
-            || found.EntryNumber != citation.EntryNumber || found.Film != citation.Film || found.ImageNumber != citation.ImageNumber
-            || found.Url != citation.Url || found.AccessDate != citation.AccessDate || found.Notes != citation.Notes
-            || found.DateAsWritten != citation.DateAsWritten || found.Date != citation.Date || found.Locator != citation.Locator;
+        bool citationDiffers = found.Locator != citation.Locator || found.Notes != citation.Notes || found.Date != citation.Date;
         await edits.LoadAsync(BatchExecutor.CitationRecordType, [found.Id], ct);
         if (citationDiffers && edits.Edited(BatchExecutor.CitationRecordType, found.Id))
         {
@@ -322,16 +300,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         }
         else if (citationDiffers)
         {
-            operations.Add(new UpdateCitationOperation(
-                null, citationReference, citation.Book, citation.Folio, citation.FolioSide, citation.EntryNumber,
-                citation.Film, citation.ImageNumber, citation.Url, citation.AccessDate,
-                hasExternalId || citation.ExternalId is not null, citation.Notes,
-                citation.DateAsWritten, citation.Date, citation.Locator));
-        }
-
-        if (citation.ExternalId is { } externalId && !hasExternalId)
-        {
-            operations.Add(new CreateExternalIdOperation(null, BatchExecutor.CitationRecordType, citationReference, externalId.System, externalId.Value));
+            operations.Add(new UpdateCitationOperation(null, citationReference, citation.Locator, citation.Notes, citation.Date));
         }
 
         await CitationHoldingOperations.AddAsync(db, sourceReference, citationReference, found.Id, citation.Repositories, sourceHoldings, edits, operations, ct);

@@ -33,7 +33,7 @@ public class RestCitationNameTests(PostgresFixture postgres)
         Guid citationId = await OkIdAsync(await SendAsync(HttpMethod.Post, "/api/citations", new
         {
             source = new { title = "Loon. Baptisms 1900–1905" },
-            citation = new { entryNumber = "3", film = "007", imageNumber = "12" },
+            citation = new { locator = "no. 3" },
         }), "citationId");
         Guid existingPerson = await OkIdAsync(await SendAsync(HttpMethod.Post, "/api/persons", new { nameAsWritten = "Antonio Molinsa" }));
 

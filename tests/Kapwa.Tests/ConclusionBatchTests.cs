@@ -88,7 +88,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
             new BatchRequest(
                 [
                     new CreateSourceOperation("s", $"Register {id}"),
-                    new CreateCitationOperation("c", new RecordRef(null, "s"), null, null, null, "1", "F", "1", null, null),
+                    new CreateCitationOperation("c", new RecordRef(null, "s"), "no. 1"),
                     new CreatePersonOperation("p1", "male", "unknown"),
                     new CreatePersonOperation("p2", "female", "unknown"),
                     new CreateFactOperation("f", "birth", null, null, null),

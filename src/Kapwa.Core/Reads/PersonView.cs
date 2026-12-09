@@ -48,8 +48,8 @@ public sealed record UntrustedCitationLinkText(string SourceTitle);
 
 public sealed record NamedInCitationView(Guid CitationNameId, Guid CitationId, Guid SourceId, UntrustedCitationName Untrusted, DateView? RecordDate = null, CitationLocatorView? Locator = null, string? RecordEvent = null);
 
-public sealed record CitationLocatorView(string? FolioSide, UntrustedLocatorText Untrusted, IReadOnlyList<CitationHoldingView> Repositories);
+public sealed record CitationLocatorView(UntrustedLocatorText Untrusted, IReadOnlyList<CitationHoldingView> Repositories);
 
-public sealed record UntrustedLocatorText(string? Book, string? Folio, string? EntryNumber, string? Film, string? ImageNumber, string? Url, string? Locator = null);
+public sealed record UntrustedLocatorText(string? Locator);
 
 public sealed record UntrustedCitationName(string? NameAsWritten, string? Description, string? SourceTitle);

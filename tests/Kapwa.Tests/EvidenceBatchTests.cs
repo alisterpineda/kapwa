@@ -47,7 +47,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             new BatchRequest(
                 [
                     new CreateSourceOperation("s", $"Register {id}"),
-                    new CreateCitationOperation("c", new RecordRef(null, "s"), null, null, null, "1", "F", "1", null, null),
+                    new CreateCitationOperation("c", new RecordRef(null, "s"), "no. 1"),
                     new CreatePersonOperation("p", "male", "unknown"),
                     new CreateCitationNameOperation("n0", new RecordRef(null, "c"), 0, "Pedro", "the groom", null),
                     new CreateCitationNameOperation("n1", new RecordRef(null, "c"), 1, "Ana", null, new RecordRef(null, "p")),
@@ -131,7 +131,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             new BatchRequest(
                 [
                     new CreateSourceOperation("s", $"Register {id}"),
-                    new CreateCitationOperation("c", new RecordRef(null, "s"), null, null, null, "1", "F", "1", null, null),
+                    new CreateCitationOperation("c", new RecordRef(null, "s"), "no. 1"),
                     new CreateCitationNameOperation("n0", new RecordRef(null, "c"), 0, "José  ALAGÓN", null, null),
                     new CreateCitationNameOperation("n1", new RecordRef(null, "c"), 1, null, "the godmother", null),
                 ]),
@@ -174,7 +174,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             new BatchRequest(
                 [
                     new CreateSourceOperation("s", $"Register {id}"),
-                    new CreateCitationOperation("c", new RecordRef(null, "s"), null, null, null, "1", "F", "1", null, null),
+                    new CreateCitationOperation("c", new RecordRef(null, "s"), "no. 1"),
                     new CreateCitationNameOperation("n0", new RecordRef(null, "c"), 0, name, null, null),
                 ]),
             ct);
@@ -201,7 +201,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             new BatchRequest(
                 [
                     new CreateSourceOperation("s", $"Register {id}"),
-                    new CreateCitationOperation(null, new RecordRef(null, "s"), null, "84", null, "461", "F", "113", null, null),
+                    new CreateCitationOperation(null, new RecordRef(null, "s"), "f. 84, no. 461"),
                 ]),
             ct);
 
@@ -228,21 +228,21 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             Assert.Contains("461", audit[1].After);
         }
 
-        BatchOperation Citation(string citation, string? film = "F", string? image = "113", RecordRef? source = null) =>
-            new CreateCitationOperation(null, source ?? new RecordRef(sourceId, null), null, null, null, citation, film, image, null, null);
+        BatchOperation Citation(string locator, RecordRef? source = null) =>
+            new CreateCitationOperation(null, source ?? new RecordRef(sourceId, null), locator);
 
-        BatchResult repeated = await executor.ExecuteAsync(actor, new BatchRequest([Citation("461")]), ct);
+        BatchResult repeated = await executor.ExecuteAsync(actor, new BatchRequest([Citation("no. 461")]), ct);
         Assert.Equal("citation", repeated.Results[0].RecordType);
 
-        BatchResult other = await executor.ExecuteAsync(actor, new BatchRequest([Citation("462")]), ct);
+        BatchResult other = await executor.ExecuteAsync(actor, new BatchRequest([Citation("no. 462")]), ct);
         Assert.Equal("citation", other.Results[0].RecordType);
 
-        BatchResult keyless = await executor.ExecuteAsync(actor, new BatchRequest([Citation("464", film: null)]), ct);
+        BatchResult keyless = await executor.ExecuteAsync(actor, new BatchRequest([Citation("no. 464")]), ct);
         Assert.Equal("citation", keyless.Results[0].RecordType);
-        await BatchAssert.RejectedAsync(executor, actor, [Citation("465", source: new RecordRef(Guid.NewGuid(), null))], "record_not_found", ct);
+        await BatchAssert.RejectedAsync(executor, actor, [Citation("no. 465", source: new RecordRef(Guid.NewGuid(), null))], "record_not_found", ct);
 
-        CreateCitationOperation named = new("c", new RecordRef(sourceId, null), null, null, null, "463", "F", "113", null, null);
-        await BatchAssert.RejectedAsync(executor, actor, [named, Citation("466", source: new RecordRef(null, "c"))], "invalid_ref", ct);
+        CreateCitationOperation named = new("c", new RecordRef(sourceId, null), "no. 463");
+        await BatchAssert.RejectedAsync(executor, actor, [named, Citation("no. 466", source: new RecordRef(null, "c"))], "invalid_ref", ct);
 
         await BatchAssert.RejectedAsync(executor, actor, [new CreateSourceOperation(null, "Bad\0title")], "invalid_text", ct);
         await BatchAssert.RejectedAsync(executor, actor, [new CreateSourceOperation("a\0b", "Fine title")], "invalid_text", ct);
@@ -251,7 +251,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         await BatchAssert.RejectedAsync(
             executor,
             actor,
-            [new CreateSourceOperation(null, queued), Citation("467", source: new RecordRef(Guid.NewGuid(), null))],
+            [new CreateSourceOperation(null, queued), Citation("no. 467", source: new RecordRef(Guid.NewGuid(), null))],
             "record_not_found",
             ct);
 
@@ -281,8 +281,8 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             new BatchRequest(
                 [
                     new CreateSourceOperation("s", $"Register {id}"),
-                    new CreateCitationOperation("c1", Ref("s"), null, "84", null, "1", "F", "1", null, null),
-                    new CreateCitationOperation("c2", Ref("s"), null, null, null, "2", "F", "1", null, null),
+                    new CreateCitationOperation("c1", Ref("s"), "f. 84, no. 1"),
+                    new CreateCitationOperation("c2", Ref("s"), "no. 2"),
                 ]),
             ct);
         Guid Made(string name) => created.Results.Single(r => r.Ref == name).RecordId;
@@ -296,7 +296,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             new BatchRequest(
                 [
                     new UpdateSourceOperation(null, Id(sourceId), newTitle),
-                    new UpdateCitationOperation(null, Id(citationId), null, "85", null, "1", "F", "1", null, null),
+                    new UpdateCitationOperation(null, Id(citationId), "f. 85, no. 1"),
                 ]),
             ct);
 
@@ -308,7 +308,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         {
             Source source = await read.Sources.SingleAsync(ct);
             Assert.Equal((2, newTitle, TextNormalizer.Normalize(newTitle)), (source.Version, source.Title, source.SearchText));
-            Assert.Equal((2, "85"), ((await read.Citations.SingleAsync(c => c.Id == citationId, ct)) is { } c ? (c.Version, c.Folio) : default));
+            Assert.Equal((2, "f. 85, no. 1"), ((await read.Citations.SingleAsync(c => c.Id == citationId, ct)) is { } c ? (c.Version, c.Locator) : default));
 
             List<AuditEntry> audit = await read.AuditEntries.Where(a => a.BatchId == updated.BatchId).OrderBy(a => a.Sequence).ToListAsync(ct);
             Assert.Equal(updatedIds, audit.Select(a => a.RecordId));
@@ -321,20 +321,20 @@ public class EvidenceBatchTests(PostgresFixture postgres)
 
             Assert.Contains($"Register {id}", audit[0].Before);
             Assert.Contains("Ñandú", audit[0].After);
-            Assert.Contains("\"84\"", audit[1].Before);
-            Assert.Contains("\"85\"", audit[1].After);
+            Assert.Contains("f. 84, no. 1", audit[1].Before);
+            Assert.Contains("f. 85, no. 1", audit[1].After);
         }
 
         // An update whose values equal the row's is still applied.
         BatchResult same = await executor.ExecuteAsync(
             actor,
-            new BatchRequest([new UpdateCitationOperation(null, Id(citationId), null, "85", null, "1", "F", "1", null, null)]),
+            new BatchRequest([new UpdateCitationOperation(null, Id(citationId), "f. 85, no. 1")]),
             ct);
         Assert.Equal(3, Assert.Single(same.Results).Version);
 
         BatchResult moved = await executor.ExecuteAsync(
             actor,
-            new BatchRequest([new UpdateCitationOperation(null, Id(secondCitationId), null, null, null, "1", "F", "1", null, null)]),
+            new BatchRequest([new UpdateCitationOperation(null, Id(secondCitationId), "no. 1")]),
             ct);
         Assert.Equal(2, Assert.Single(moved.Results).Version);
 
@@ -555,7 +555,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
                     new CreateHoldingOperation("h", Ref("s"), Ref("r")),
                     new CreateHoldingOperation("h2", Ref("s"), Ref("r2")),
                     new CreateHoldingOperation("foreign", Ref("other"), Ref("r")),
-                    new CreateCitationOperation("c", Ref("s"), null, null, null, "1", "F", "1", null, null),
+                    new CreateCitationOperation("c", Ref("s"), "no. 1"),
                 ]),
             ct);
         Guid Made(string name) => made.Results.Single(r => r.Ref == name).RecordId;
@@ -606,10 +606,18 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         await BatchAssert.RejectedAsync(executor, actor, [new DeleteRecordOperation(null, "citation", Id(citationId))], "record_in_use", ct);
         await BatchAssert.RejectedAsync(executor, actor, [new DeleteRecordOperation(null, "holding", Id(holdingId))], "record_in_use", ct);
 
+        BatchResult mediaCreated = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest([new CreateMediaOperation(null, Id(copyId), "image/jpeg", 100, new string('a', 64), null)]),
+            ct);
+        Guid mediaId = Assert.Single(mediaCreated.Results).RecordId;
+        await BatchAssert.RejectedAsync(executor, actor, [new DeleteRecordOperation(null, "citation_holding", Id(copyId))], "record_in_use", ct);
+
         await saves.DeleteAsync(actor, citationId, false, ct);
 
         await using (KapwaDbContext read = database.CreateDbContext())
         {
+            Assert.False(await read.Media.AnyAsync(m => m.Id == mediaId, ct));
             Assert.False(await read.CitationHoldings.AnyAsync(c => c.Id == copyId, ct));
             Assert.NotNull((await read.CitationHoldings.IgnoreQueryFilters().SingleAsync(c => c.Id == copyId, ct)).DeletedAt);
             Assert.Equal(AuditOperationType.Delete, (await read.AuditEntries.SingleAsync(a => a.RecordType == "citation_holding" && a.RecordId == copyId && a.OperationType == AuditOperationType.Delete, ct)).OperationType);
@@ -690,7 +698,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             new BatchRequest(
                 [
                     new CreateSourceOperation("s", "Register", null, null, "bet 1915-12-01 and 1918-10-31"),
-                    new CreateCitationOperation("c", new RecordRef(null, "s"), null, null, null, "1", "2", "3", null, null, false, null, "catorce de Octubre", "1917-10-14"),
+                    new CreateCitationOperation("c", new RecordRef(null, "s"), "no. 1", null, "1917-10-14"),
                 ]),
             ct);
         Guid sourceId = created.Results[0].RecordId;
@@ -703,7 +711,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
                 ("bet 1915-12-01 and 1918-10-31", new DateOnly(1915, 12, 1), new DateOnly(1918, 10, 31), "between", Vocabulary.Gregorian),
                 (source.Date, source.SortDate, source.SortDateEnd, source.DateQualifier, source.Calendar));
             Citation citation = await read.Citations.SingleAsync(ct);
-            Assert.Equal(("catorce de Octubre", "1917-10-14", new DateOnly(1917, 10, 14)), (citation.DateAsWritten, citation.Date, citation.SortDate));
+            Assert.Equal(("1917-10-14", new DateOnly(1917, 10, 14)), (citation.Date, citation.SortDate));
             List<AuditEntry> audit = await read.AuditEntries.Where(a => a.BatchId == created.BatchId).ToListAsync(ct);
             Assert.Equal(2, audit.Count(a => a.After!.Contains("\"sortDate\"")));
         }
@@ -717,7 +725,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         await BatchAssert.RejectedAsync(
             executor,
             actor,
-            [new CreateSourceOperation("s", "Other"), new CreateCitationOperation("c", new RecordRef(null, "s"), null, null, null, "1", "2", "3", null, null, false, null, null, "31 Feb 1900")],
+            [new CreateSourceOperation("s", "Other"), new CreateCitationOperation("c", new RecordRef(null, "s"), "no. 1", null, "31 Feb 1900")],
             "invalid_date",
             ct);
 
@@ -726,7 +734,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             new BatchRequest(
                 [
                     new UpdateSourceOperation(null, new RecordRef(sourceId, null), "Register"),
-                    new UpdateCitationOperation(null, new RecordRef(citationId, null), null, null, null, "1", "2", "3", null, null),
+                    new UpdateCitationOperation(null, new RecordRef(citationId, null), "no. 1"),
                 ]),
             ct);
 
@@ -735,7 +743,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             Source source = await read.Sources.SingleAsync(ct);
             Assert.Equal((null, null, null, null, null), (source.DateAsWritten, source.Date, source.SortDate, source.SortDateEnd, source.DateQualifier));
             Citation citation = await read.Citations.SingleAsync(ct);
-            Assert.Equal((null, null, null, null, null), (citation.DateAsWritten, citation.Date, citation.SortDate, citation.SortDateEnd, citation.DateQualifier));
+            Assert.Equal((null, null, null, null), (citation.Date, citation.SortDate, citation.SortDateEnd, citation.DateQualifier));
         }
     }
 }

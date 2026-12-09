@@ -36,8 +36,6 @@ export const parentChildTypes: readonly string[] = ['birth', 'adopted', 'foster'
 
 export const parentChildStatuses: readonly string[] = ['proven', 'challenged', 'disproven'];
 
-export const folioSides: readonly string[] = ['recto', 'verso'];
-
 /** The boxes of a fact that a type uses. */
 export type FactBox = 'value' | 'date' | 'place';
 

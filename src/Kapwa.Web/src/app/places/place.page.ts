@@ -1,5 +1,5 @@
 import { Component, computed, inject, linkedSignal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmTableImports } from '@spartan-ng/helm/table';
@@ -12,6 +12,7 @@ import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load'
 import { openEditDialog } from '../edit/open-dialog';
 import { CitationChip } from '../persons/citation-chip';
 import { relatedName } from '../persons/person-lines';
+import { DeletePlaceDialog } from './delete-place-dialog';
 import { PlaceDialog } from './place-dialog';
 import {
   childCountsText,
@@ -37,9 +38,13 @@ import {
       @case ('ready') {
         @if (ready(); as place) {
           <header class="mb-4 space-y-1">
-            <div class="flex items-center justify-between gap-2">
-              <h1 class="text-2xl font-semibold">{{ place.untrusted.name }}</h1>
+            <div class="flex items-center gap-2">
+              <h1 class="mr-auto text-2xl font-semibold">{{ place.untrusted.name }}</h1>
               <button hlmBtn type="button" variant="outline" size="sm" (click)="edit(place)">Edit</button>
+              <button hlmBtn type="button" variant="outline" size="sm" [disabled]="inUse(place)" (click)="remove(place)">Delete</button>
+              @if (inUse(place)) {
+                <span class="in-use text-sm text-muted-foreground">Move or remove its facts and the places in it first.</span>
+              }
             </div>
             @if (place.untrusted.alternativeNames.length > 0) {
               <p class="also-written text-muted-foreground">Also written: {{ place.untrusted.alternativeNames.join(', ') }}</p>
@@ -128,6 +133,7 @@ import {
 export class PlacePage {
   private readonly api = inject(ApiService);
   private readonly dialogs = inject(HlmDialogService);
+  private readonly router = inject(Router);
   /** Fires when a write has succeeded, so the page loads again. */
   private readonly saved = new Subject<void>();
 
@@ -165,6 +171,14 @@ export class PlacePage {
 
   constructor() {
     namePageWhenLoaded(this.state, 'placeId', (place) => place.untrusted.name);
+  }
+
+  protected inUse(place: PlacePageView): boolean {
+    return place.factCount > 0 || place.children.length > 0;
+  }
+
+  protected remove(place: PlacePageView): void {
+    openEditDialog(this.dialogs, DeletePlaceDialog, { placeId: place.id }, () => void this.router.navigateByUrl('/places'));
   }
 
   protected edit(place: PlacePageView): void {

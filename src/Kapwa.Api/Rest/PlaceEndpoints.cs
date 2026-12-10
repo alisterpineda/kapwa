@@ -14,6 +14,7 @@ public static class PlaceEndpoints
         app.MapGet("/api/places/{placeId:guid}", GetAsync).RequireWebSession();
         app.MapPost("/api/places", CreateAsync).RequireWebWrite();
         app.MapPut("/api/places/{placeId:guid}", UpdateAsync).RequireWebWrite();
+        app.MapDelete("/api/places/{placeId:guid}", DeleteAsync).RequireWebWrite();
         app.MapGet("/api/places/match", MatchAsync).RequireWebSession();
         app.MapPost("/api/places/path", CreatePathAsync).RequireWebWrite();
         return app;
@@ -41,6 +42,13 @@ public static class PlaceEndpoints
         RestResults.WriteAsync(async () =>
         {
             await places.UpdateAsync(ActorClaims.ToWebActor(user), placeId, details.Name, details.ParentPlaceId, details.AlternativeNames, ct);
+            return Results.NoContent();
+        });
+
+    private static Task<IResult> DeleteAsync(ClaimsPrincipal user, PlaceService places, Guid placeId, CancellationToken ct) =>
+        RestResults.WriteAsync(async () =>
+        {
+            await places.DeleteAsync(ActorClaims.ToWebActor(user), placeId, ct);
             return Results.NoContent();
         });
 

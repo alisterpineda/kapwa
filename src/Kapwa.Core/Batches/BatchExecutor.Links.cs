@@ -45,6 +45,7 @@ public partial class BatchExecutor
         [CitationNameRecordType] = (e, r, s, ct) => e.DeleteAsync<CitationName>(r, s, CitationNameRecordType, CitationNameValues, null, ct),
         [CitationLinkRecordType] = (e, r, s, ct) => e.DeleteAsync<CitationLink>(r, s, CitationLinkRecordType, CitationLinkValues, null, ct),
         [ExternalIdRecordType] = (e, r, s, ct) => e.DeleteAsync<ExternalId>(r, s, ExternalIdRecordType, ExternalIdValues, null, ct),
+        [PlaceRecordType] = (e, r, s, ct) => e.DeleteAsync<Place>(r, s, PlaceRecordType, PlaceValues, e.PlaceInUseAsync, ct),
         [PlaceNameRecordType] = (e, r, s, ct) => e.DeleteAsync<PlaceName>(r, s, PlaceNameRecordType, PlaceNameValues, null, ct),
         [CitationRecordType] = (e, r, s, ct) => e.DeleteAsync<Citation>(r, s, CitationRecordType, CitationValues, e.CitationInUseAsync, ct),
         [MediaRecordType] = (e, r, s, ct) => e.DeleteAsync<MediaItem>(r, s, MediaRecordType, MediaValues, null, ct),
@@ -203,6 +204,11 @@ public partial class BatchExecutor
 
     private Task<bool> HoldingInUseAsync(Holding holding) =>
         db.CitationHoldings.AnyAsync(c => c.HoldingId == holding.Id);
+
+    private async Task<bool> PlaceInUseAsync(Place place) =>
+        await db.Facts.AnyAsync(f => f.PlaceId == place.Id)
+        || await db.Places.AnyAsync(p => p.ParentPlaceId == place.Id)
+        || await db.PlaceNames.AnyAsync(n => n.PlaceId == place.Id);
 
     private Task<bool> RepositoryInUseAsync(Repository repository) =>
         db.Holdings.AnyAsync(h => h.RepositoryId == repository.Id);

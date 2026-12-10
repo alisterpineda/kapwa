@@ -83,6 +83,15 @@ public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjec
         return operations;
     }
 
+    // Deletes a place nothing is in, with its other names: they go first so the check that nothing uses the place passes.
+    public async Task DeleteAsync(Actor actor, Guid placeId, CancellationToken ct)
+    {
+        List<Guid> nameIds = await db.PlaceNames.AsNoTracking().Where(n => n.PlaceId == placeId).OrderBy(n => n.Order).ThenBy(n => n.Id).Select(n => n.Id).ToListAsync(ct);
+        List<BatchOperation> operations = nameIds.Select(id => (BatchOperation)new DeleteRecordOperation(null, BatchExecutor.PlaceNameRecordType, new RecordRef(id, null))).ToList();
+        operations.Add(new DeleteRecordOperation(null, BatchExecutor.PlaceRecordType, new RecordRef(placeId, null)));
+        await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+    }
+
     // A null list leaves the place's other names as they are. Otherwise the rows no longer listed go first, so a name
     // can move between the main name and the list in one batch, then the place is updated, then the listed names are
     // kept (their spelling or order changed) or created.

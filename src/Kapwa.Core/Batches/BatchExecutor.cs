@@ -35,6 +35,16 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
                 await RecordLocks.LockPlaceMovesAsync(db, ct);
             }
 
+            // A place is deleted after a check that no fact, child place or name points at it, so batches that delete one, or that
+            // point a fact, a child place or a name at a place, run one at a time and a fact cannot land on a place being deleted.
+            if (request.Operations.Any(o => o is DeleteRecordOperation { RecordType: PlaceRecordType }
+                or CreateFactOperation { Place: not null } or UpdateFactOperation { Place: not null }
+                or CreatePlaceOperation { ParentPlace: not null } or UpdatePlaceOperation { ParentPlace: not null }
+                or CreatePlaceNameOperation))
+            {
+                await RecordLocks.LockPlaceUsesAsync(db, ct);
+            }
+
             // A holding is written after a check that its pair is free, a copy after a check that its holding is the citation's source's, media
             // on a live copy, and a repository, holding or copy is deleted after a check that nothing names it, so batches that do any of these
             // run one at a time, and each sees the holdings, copies and media the one before it left.

@@ -10,6 +10,7 @@ public static class RecordLocks
     private const long UserCreationKey = 7_261_130_001;
     private const long PlaceMovesKey = 7_261_130_002;
     private const long HoldingsKey = 7_261_130_003;
+    private const long PlaceUsesKey = 7_261_130_004;
     private const int PersonNamesKey = 726_113;
 
     // Held by everything that creates a user or gives one a sign-in.
@@ -23,6 +24,10 @@ public static class RecordLocks
     // Held by everything that creates a holding or deletes a repository, so the check that a repository is unused and the write of a holding that names it do not interleave.
     public static Task LockHoldingsAsync(KapwaDbContext db, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({HoldingsKey})", ct);
+
+    // Held by everything that deletes a place or points a fact, a child place or a name at one, so the check that a place is unused and the write that would use it do not interleave.
+    public static Task LockPlaceUsesAsync(KapwaDbContext db, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({PlaceUsesKey})", ct);
 
     // Held by everything that removes a name of the person, so the count of the names they keep is read after any other removal has committed.
     // Two persons may share a lock, which only makes their removals wait for each other.

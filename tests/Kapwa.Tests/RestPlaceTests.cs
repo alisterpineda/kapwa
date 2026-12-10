@@ -326,4 +326,55 @@ public class RestPlaceTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, $"/api/places/{place}", new { name = "Malabojoc", alternativeNames = Array.Empty<string>() })).StatusCode);
         Assert.Equal("Malabojoc: ", await ReadAsync(place));
     }
+
+    [Fact]
+    public async Task A_place_is_deleted_with_its_other_names_only_while_nothing_is_in_it()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, object? body = null) => WebTestClient.SendJsonAsync(web, method, url, body, ct);
+        async Task AssertInUseAsync(Guid place)
+        {
+            HttpResponseMessage refused = await SendAsync(HttpMethod.Delete, $"/api/places/{place}");
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Equal("record_in_use", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+            await WebTestClient.GetOkAsync(web, $"/api/places/{place}", ct);
+        }
+
+        Guid bohol = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Bohol" }, ct);
+        Guid maribojoc = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Maribojoc", parentPlaceId = bohol, alternativeNames = new[] { "Malabojoc" } }, ct);
+        Guid jandig = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Jandig", parentPlaceId = maribojoc }, ct);
+        Guid person = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
+        await McpTestClient.CallOkAsync(
+            client,
+            "create_conclusion",
+            $$$"""
+            {"kind": "fact", "fact": {"type": "residence", "placeId": "{{{jandig}}}", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}
+            """,
+            ct);
+
+        // A place with a child place is refused, and so is one a fact is at.
+        await AssertInUseAsync(maribojoc);
+        await AssertInUseAsync(jandig);
+
+        // Once the fact is elsewhere the place goes, then the one it was inside with its other name.
+        Guid fact = (await WebTestClient.GetOkAsync(web, $"/api/places/{jandig}", ct)).GetProperty("facts")[0].GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, $"/api/facts/{fact}", new { placeId = bohol })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/places/{jandig}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/places/{maribojoc}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync($"/api/places/{maribojoc}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Delete, $"/api/places/{Guid.NewGuid()}")).StatusCode);
+
+        // Neither its name nor its other name is found any more.
+        Assert.Empty((await WebTestClient.GetOkAsync(web, "/api/search?kind=place&q=malabojoc", ct)).GetProperty("results").EnumerateArray());
+        Assert.Empty((await WebTestClient.GetOkAsync(web, "/api/search?kind=place&q=maribojoc", ct)).GetProperty("results").EnumerateArray());
+        JsonElement mcp = await McpTestClient.CallOkAsync(client, "search", """{"kind": "place", "query": "malabojoc"}""", ct);
+        Assert.Empty(mcp.GetProperty("results").EnumerateArray());
+        await AssertInUseAsync(bohol);
+    }
 }

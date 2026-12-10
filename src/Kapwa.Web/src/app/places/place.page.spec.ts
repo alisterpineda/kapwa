@@ -1,7 +1,8 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PlacePage } from './place.page';
 import { CitationLinkView, FactView, PlacePageView } from '../core/models';
@@ -51,12 +52,18 @@ function fact(id: string, type: string, kind: 'event' | 'state', who: [string, s
   };
 }
 
+@Component({ template: 'Places list' })
+class PlacesListStub {}
+
 describe('PlacePage', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'places/:placeId', component: PlacePage }])],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([
+        { path: 'places', component: PlacesListStub },
+        { path: 'places/:placeId', component: PlacePage },
+      ])],
     });
     http = TestBed.inject(HttpTestingController);
   });
@@ -192,6 +199,34 @@ describe('PlacePage', () => {
       }),
     );
     expect(Array.from(el.querySelectorAll('.ancestors a')).map((a) => a.textContent!.trim())).toEqual(['Bohol', 'Philippines']);
+  });
+
+  it('deletes a place nothing is in and explains why one in use cannot be', async () => {
+    const used = await open(place());
+    expect(findButton(used, 'Delete')!.disabled).toBe(true);
+    expect(used.textContent).toContain('Move or remove its facts and the places in it first.');
+    TestBed.inject(Router).navigateByUrl('/places');
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/places'));
+    http.verify();
+
+    TestBed.inject(Router).navigateByUrl('/places/pl2');
+    (await pendingRequest(http, url)).flush(place({ factCount: 0, children: [] }));
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(findButton(document.body, 'Delete')).toBeDefined();
+    });
+    const el = document.body;
+    expect(findButton(el, 'Delete')!.disabled).toBe(false);
+    expect(el.textContent).not.toContain('Move or remove its facts and the places in it first.');
+    findButton(el, 'Delete')!.click();
+    await dialogDrawn('app-delete-place-dialog');
+    expect(document.body.querySelector('app-delete-place-dialog')!.textContent).toContain('Delete this place?');
+    findButton(document.body.querySelector<HTMLElement>('app-delete-place-dialog')!, 'Delete')!.click();
+    const request = http.expectOne(url);
+    expect(request.request.method).toBe('DELETE');
+    request.flush(null, noContent);
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/places'));
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Places list'));
   });
 
   it('renames a place and moves it under another', async () => {

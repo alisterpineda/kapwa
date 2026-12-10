@@ -16,7 +16,7 @@ public partial class BatchExecutor
     internal const string CitationLinkRecordType = "citation_link";
     internal const string RepositoryRecordType = "repository";
     internal const string HoldingRecordType = "holding";
-    private const string PlaceRecordType = "place";
+    internal const string PlaceRecordType = "place";
     internal const string PlaceNameRecordType = "place_name";
     internal const string NamePartRecordType = "name_part";
     internal const string ExternalIdRecordType = "external_id";

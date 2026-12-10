@@ -47,6 +47,10 @@ export class EditService {
     return this.http.put<void>(`/api/places/${placeId}`, place);
   }
 
+  deletePlace(placeId: string): Observable<void> {
+    return this.http.delete<void>(`/api/places/${placeId}`);
+  }
+
   createRepository(repository: RepositoryDetails): Observable<{ id: string }> {
     return this.http.post<{ id: string }>('/api/repositories', repository);
   }

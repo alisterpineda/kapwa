@@ -1,3 +1,4 @@
+import '../testing/layout';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -1505,8 +1506,7 @@ describe('PersonPage', () => {
       const dialog = () => document.body.querySelector('app-relative-dialog')!;
       expect(dialog().querySelector('h2')!.textContent!.trim()).toBe('Add parent of Eleuterio Alagon');
       expect(['Proven', 'Challenged', 'Disproven'].map((n) => statusButton(n).getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false']);
-      const note = 'Leave Cited by empty and the tie still saves, but shows as uncited on both people\'s pages.';
-      expect(dialog().textContent).toContain(note);
+      expect(dialog().querySelector('app-citation-chooser')!.textContent).toContain('Optional');
 
       type('#person-picker-search', 'luis');
       dialog().querySelector<HTMLButtonElement>('#person-picker-search + button')!.click();
@@ -1535,17 +1535,23 @@ describe('PersonPage', () => {
             citationId: 'c1',
             sourceId: 's1',
             createdAt: '2026-01-01T00:00:00Z',
+            date: null,
+            personIds: ['p1'],
             untrusted: { sourceTitle: 'Maribojoc baptisms', locator: 'no. 12', names: ['Juan Alag'] },
           },
         ],
       });
       await vi.waitFor(() => {
         TestBed.tick();
-        expect(dialog().querySelectorAll('[role="option"]').length).toBe(1);
+        expect(document.body.querySelectorAll('[role="option"]').length).toBe(2);
       });
-      dialog().querySelector<HTMLElement>('[role="option"]')!.click();
+      expect(document.body.querySelector('[role="option"]')!.textContent).toContain('names Eleuterio Alagon');
+      document.body.querySelector<HTMLElement>('[role="option"]')!.click();
       TestBed.tick();
-      expect(dialog().textContent).not.toContain('shows as uncited');
+      // The citation names the person whose page this is, but not the parent chosen.
+      expect(dialog().querySelector('app-citation-chooser')!.textContent).toContain('1 chosen');
+      expect(dialog().querySelector('[data-chosen-citation]')!.textContent).toContain("This citation doesn't name Luis Cruz.");
+      expect(dialog().querySelector('[data-chosen-citation]')!.textContent).not.toContain('Eleuterio Alagon.');
       expect(dialog().querySelector('app-citation-chooser textarea')).toBeNull();
       statusButton('Challenged').click();
       TestBed.tick();
@@ -1556,22 +1562,21 @@ describe('PersonPage', () => {
         personId: 'p2',
         relationshipType: 'birth',
         status: 'challenged',
-        citation: { citationId: 'c1' },
+        citations: [{ citationId: 'c1' }],
       });
       post.flush({ relationshipId: 'r9', personId: 'p2' });
       const reload = await pendingRequest(http, url);
       reload.flush(person());
     });
 
-    it('offers a spouse neither a status nor a Cited by', async () => {
+    it('offers a spouse neither a status nor citations', async () => {
       const el = await open(person());
       addRelative(el, 'Add spouse');
       await settle(el);
       const dialog = document.body.querySelector('app-relative-dialog')!;
       expect(dialog.querySelector('h2')!.textContent!.trim()).toBe('Add spouse');
       expect(dialog.textContent).not.toContain('Status');
-      expect(dialog.textContent).not.toContain('Cited by');
-      expect(dialog.textContent).not.toContain('uncited');
+      expect(dialog.querySelector('app-citation-chooser')).toBeNull();
     });
 
     it('leaves the type and status out when a spouse is added', async () => {
@@ -1783,14 +1788,11 @@ describe('PersonPage', () => {
           TestBed.tick();
           expect(addFactIn('#fact-value')).toBeNull();
         });
-        expect(document.body.querySelector('app-add-fact-dialog')!.textContent).toContain(
-          'Leave Cited by empty and the fact still saves, but shows No citation on this page.',
-        );
         saveIn('app-add-fact-dialog').click();
         const post = http.expectOne('/api/persons/p1/facts');
         expect(post.request.method).toBe('POST');
         expect(post.request.body).toEqual({ type: 'burial', value: null, date: '1950', placeId: null, notes: 'from the parish book' });
-        post.flush({ factId: 'f9', citationLinkId: null });
+        post.flush({ factId: 'f9', citationLinkIds: [] });
         (await pendingRequest(http, url)).flush(person());
       });
 
@@ -1809,7 +1811,7 @@ describe('PersonPage', () => {
         expect(document.body.querySelector('app-add-fact-dialog')).not.toBeNull();
       });
 
-      it('cites the fact added in Add fact by the citation chosen in Cited by', async () => {
+      it('cites the fact added in Add fact by the citations chosen', async () => {
         const el = await open(person());
         buttonIn(el, 'Add fact').click();
         await settle(el);
@@ -1819,8 +1821,6 @@ describe('PersonPage', () => {
           expect(addFactIn('#fact-value')).not.toBeNull();
         });
         type('#fact-value', 'farmer');
-        const hint = 'Leave Cited by empty and the fact still saves, but shows No citation on this page.';
-        expect(dialog()!.textContent).toContain(hint);
 
         type('app-citation-chooser input[role="combobox"]', 'Maribojoc');
         const found = await vi.waitFor(() => http.expectOne('/api/citations?q=Maribojoc&limit=8'));
@@ -1831,17 +1831,20 @@ describe('PersonPage', () => {
               citationId: 'c1',
               sourceId: 's1',
               createdAt: '2026-01-01T00:00:00Z',
+              date: null,
+              personIds: ['p1'],
               untrusted: { sourceTitle: 'Maribojoc baptisms', locator: 'no. 12', names: ['Juan Alag'] },
             },
           ],
         });
         await vi.waitFor(() => {
           TestBed.tick();
-          expect(dialog()!.querySelectorAll('[role="option"]').length).toBe(1);
+          expect(document.body.querySelectorAll('[role="option"]').length).toBe(2);
         });
-        dialog()!.querySelector<HTMLElement>('[role="option"]')!.click();
+        document.body.querySelector<HTMLElement>('[role="option"]')!.click();
         TestBed.tick();
-        expect(dialog()!.textContent).not.toContain(hint);
+        expect(dialog()!.querySelector('[data-chosen-citation]')!.textContent).toContain('Maribojoc baptisms');
+        expect(dialog()!.textContent).not.toContain("doesn't name");
 
         saveIn('app-add-fact-dialog').click();
         const post = http.expectOne('/api/persons/p1/facts');
@@ -1851,9 +1854,9 @@ describe('PersonPage', () => {
           date: null,
           placeId: null,
           notes: null,
-          citation: { citationId: 'c1' },
+          citations: [{ citationId: 'c1' }],
         });
-        post.flush({ factId: 'f9', citationLinkId: 'l9' });
+        post.flush({ factId: 'f9', citationLinkIds: ['l9'] });
         (await pendingRequest(http, url)).flush(person());
       });
     });

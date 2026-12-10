@@ -25,7 +25,7 @@ export interface AddFactContext {
 /** The fact types a person can be given on their own page: every one about a single person, so not marriage. */
 const types = factTypeDefinitions.filter((definition) => definition.people === 'each').map((definition) => definition.type);
 
-/** Adds a fact about a person, with the citation that shows it when one is chosen. Closes with `true` once the server has saved it. */
+/** Adds a fact about a person, cited by the citations chosen. Closes with `true` once the server has saved it. */
 @Component({
   selector: 'app-add-fact-dialog',
   imports: [CitationChooser, FactFields, ReactiveFormsModule, HlmAlert, HlmButton, HlmLabel, HlmNativeSelectImports, HlmDialogImports],
@@ -44,12 +44,7 @@ const types = factTypeDefinitions.filter((definition) => definition.people === '
         </hlm-native-select>
       </div>
       <app-fact-fields [form]="form" [type]="type()" [boxes]="boxes()" />
-      <app-citation-chooser />
-      @if (!chooser()?.value()) {
-        <p class="text-sm text-muted-foreground">
-          Leave Cited by empty and the fact still saves, but shows No citation on this page.
-        </p>
-      }
+      <app-citation-chooser [people]="people" />
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
@@ -64,11 +59,12 @@ export class AddFactDialog {
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<AddFactContext>();
-  protected readonly chooser = viewChild(CitationChooser);
+  private readonly chooser = viewChild.required(CitationChooser);
   private readonly fields = viewChild.required(FactFields);
 
   protected readonly label = label;
   protected readonly types = types;
+  protected readonly people = [{ id: this.context.personId, name: this.context.personName }];
 
   protected readonly form = factFieldsForm();
   protected readonly typeControl = new FormControl(types[0], { nonNullable: true });
@@ -95,14 +91,14 @@ export class AddFactDialog {
       return;
     }
     const type = this.type();
-    const citation = this.chooser()?.value();
+    const citations = this.chooser().value();
     const fact = (placeId: string | null): NewPersonFact => ({
       type,
       value: this.boxes().includes('value') ? textOrNull(this.form.controls.value.value) : null,
       date,
       placeId,
       notes: textOrNull(this.form.controls.notes.value),
-      ...(citation ? { citation } : {}),
+      ...(citations.length > 0 ? { citations } : {}),
     });
     this.write.run(
       this.fields()

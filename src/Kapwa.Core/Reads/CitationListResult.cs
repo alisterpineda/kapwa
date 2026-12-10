@@ -2,6 +2,7 @@ namespace Kapwa.Core.Reads;
 
 public sealed record CitationListResult(IReadOnlyList<CitationListItem> Results, bool Truncated);
 
-public sealed record CitationListItem(Guid CitationId, Guid SourceId, DateTimeOffset CreatedAt, UntrustedCitationListText Untrusted);
+// PersonIds are the persons the citation's names are linked to; Date is its record date, its own else its source's.
+public sealed record CitationListItem(Guid CitationId, Guid SourceId, DateTimeOffset CreatedAt, DateView? Date, IReadOnlyList<Guid> PersonIds, UntrustedCitationListText Untrusted);
 
 public sealed record UntrustedCitationListText(string SourceTitle, string? Locator, IReadOnlyList<string> Names);

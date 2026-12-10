@@ -173,7 +173,7 @@ public class RestRelativeTests(PostgresFixture postgres)
             relation = "parent",
             person = new { nameAsWritten = "Pedro Alagon" },
             status = "challenged",
-            citation = new { citationId = baptism.CitationId },
+            citations = new[] { new { citationId = baptism.CitationId } },
         });
         Assert.Equal(HttpStatusCode.OK, added.StatusCode);
         Guid relationshipId = (await added.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("relationshipId").GetGuid();
@@ -195,12 +195,12 @@ public class RestRelativeTests(PostgresFixture postgres)
 
         int relationships = await db.Relationships.CountAsync(ct);
         int people = await db.Persons.CountAsync(ct);
-        HttpResponseMessage unknown = await AddAsync(child, new { relation = "parent", person = new { nameAsWritten = "Juan Alagon" }, citation = new { citationId = Guid.NewGuid() } });
+        HttpResponseMessage unknown = await AddAsync(child, new { relation = "parent", person = new { nameAsWritten = "Juan Alagon" }, citations = new[] { new { citationId = Guid.NewGuid() } } });
         Assert.True((int)unknown.StatusCode is >= 400 and < 500);
         Assert.Equal(relationships, await db.Relationships.CountAsync(ct));
         Assert.Equal(people, await db.Persons.CountAsync(ct));
 
-        HttpResponseMessage spouse = await AddAsync(child, new { relation = "spouse", person = new { nameAsWritten = "Ana Reyes" }, citation = new { citationId = baptism.CitationId } });
+        HttpResponseMessage spouse = await AddAsync(child, new { relation = "spouse", person = new { nameAsWritten = "Ana Reyes" }, citations = new[] { new { citationId = baptism.CitationId } } });
         Assert.Equal(HttpStatusCode.BadRequest, spouse.StatusCode);
         Assert.Equal("invalid_value", (await spouse.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
         Assert.Equal(people, await db.Persons.CountAsync(ct));

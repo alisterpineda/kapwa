@@ -52,9 +52,16 @@ export class ApiService {
     return this.http.get<SearchResult>(`/api/search`, { params: kind ? { q, kind } : { q } });
   }
 
-  /** The newest citations, or with `q` the newest citations whose source title or one of whose names contains it. */
-  citations(q: string | null, limit: number): Observable<CitationListResult> {
-    return this.http.get<CitationListResult>(`/api/citations`, { params: q === null ? { limit } : { q, limit } });
+  /**
+   * The newest citations, or with `q` the newest citations whose source title or one of whose names contains it; with
+   * `personId`, only those with a name linked to that person.
+   */
+  citations(q: string | null, limit: number, personId?: string): Observable<CitationListResult> {
+    const params: Record<string, string | number> = q === null ? { limit } : { q, limit };
+    if (personId !== undefined) {
+      params['personId'] = personId;
+    }
+    return this.http.get<CitationListResult>(`/api/citations`, { params });
   }
 
   /** The persons added last. */

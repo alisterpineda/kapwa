@@ -164,8 +164,8 @@ export class EditService {
     return this.http.post<{ relationshipId: string | null; factId: string | null; personId: string }>(`/api/persons/${personId}/relatives`, relative);
   }
 
-  addPersonFact(personId: string, fact: NewPersonFact): Observable<{ factId: string; citationLinkId: string | null }> {
-    return this.http.post<{ factId: string; citationLinkId: string | null }>(`/api/persons/${personId}/facts`, fact);
+  addPersonFact(personId: string, fact: NewPersonFact): Observable<{ factId: string; citationLinkIds: string[] }> {
+    return this.http.post<{ factId: string; citationLinkIds: string[] }>(`/api/persons/${personId}/facts`, fact);
   }
 
   updateFact(factId: string, fact: FactEdit): Observable<void> {

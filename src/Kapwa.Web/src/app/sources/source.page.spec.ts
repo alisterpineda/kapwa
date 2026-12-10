@@ -16,6 +16,8 @@ function citation(id: string, locator: Partial<CitationListItem['untrusted']>, n
     citationId: id,
     sourceId: 's1',
     createdAt: '2026-01-01T00:00:00Z',
+    date: null,
+    personIds: [],
     untrusted: { sourceTitle: 'Maribojoc baptisms', locator: null, names, ...locator },
   };
 }

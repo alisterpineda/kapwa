@@ -1,62 +1,180 @@
+import '../testing/layout';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { CitationListItem } from '../core/models';
 import { CitationChooser } from './citation-chooser';
 
-function item(id: string, title: string, locator: string, names: string[]): CitationListItem {
+function item(id: string, title: string, locator: string, names: string[], personIds: string[] = []): CitationListItem {
   return {
     citationId: id,
     sourceId: `s-${id}`,
     createdAt: '2026-01-01T00:00:00Z',
+    date: null,
+    personIds,
     untrusted: { sourceTitle: title, locator, names },
   };
 }
 
+const anna = { id: 'p1', name: 'Anna Lindqvist' };
+
 describe('CitationChooser', () => {
+  let http: HttpTestingController;
+
   beforeEach(() => {
     vi.useFakeTimers();
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    http.verify();
+    vi.useRealTimers();
+  });
 
-  it('finds citations by what is typed and keeps the one chosen', () => {
-    const http = TestBed.inject(HttpTestingController);
+  function create(people = [anna]) {
     const fixture = TestBed.createComponent(CitationChooser);
-    const chooser = fixture.componentInstance;
-    const el = fixture.nativeElement as HTMLElement;
+    fixture.componentRef.setInput('people', people);
     fixture.detectChanges();
-    expect(chooser.value()).toBeNull();
-    expect(el.textContent).not.toContain('Quote');
+    const el = fixture.nativeElement as HTMLElement;
+    const box = () => el.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    // The list floats in an overlay on the page, not inside the chooser.
+    const options = () => Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]'));
+    const typeIn = (text: string) => {
+      box().value = text;
+      box().dispatchEvent(new Event('input'));
+      vi.advanceTimersByTime(250);
+      fixture.detectChanges();
+    };
+    return { fixture, chooser: fixture.componentInstance, el, box, options, typeIn };
+  }
 
-    const box = el.querySelector<HTMLInputElement>('input[role="combobox"]')!;
-    expect(el.querySelector(`label[for="${box.id}"]`)?.textContent?.trim()).toBe('Cited by');
-    box.value = 'Maribojoc';
-    box.dispatchEvent(new Event('input'));
-    vi.advanceTimersByTime(250);
-    http.expectOne('/api/citations?q=Maribojoc&limit=8').flush({
+  it('offers the citations that name the person and the newest ones before anything is typed', () => {
+    const { fixture, el, box, options } = create();
+    expect(el.querySelector(`label[for="${box().id}"]`)?.textContent?.trim()).toBe('Citations');
+    expect(el.textContent).toContain('Optional');
+
+    box().dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    http.expectOne('/api/citations?limit=5&personId=p1').flush({ truncated: false, results: [item('c1', 'Uppsala births', 'p. 42', ['Anna Lindqvist'], ['p1'])] });
+    http.expectOne('/api/citations?limit=5').flush({
       truncated: false,
-      results: [item('c1', 'Maribojoc baptisms', 'no. 12', ['Juan Alag']), item('c2', 'Maribojoc marriages', 'no. 45', ['Maria Cruz', 'Jose Lopez'])],
+      results: [item('c2', 'Gävle marriages', 'vol. 3', ['Karl Berg']), item('c1', 'Uppsala births', 'p. 42', ['Anna Lindqvist'], ['p1'])],
     });
     fixture.detectChanges();
 
-    const options = Array.from(el.querySelectorAll<HTMLElement>('[role="option"]'));
-    expect(options.length).toBe(2);
-    expect(options[0].textContent).toContain('Maribojoc baptisms · no. 12');
-    expect(options[1].textContent).toContain('Maribojoc marriages · no. 45');
-    expect(options[1].textContent).toContain('Maria Cruz');
+    const headings = Array.from(document.body.querySelectorAll('[data-slot="autocomplete-label"]')).map((h) => h.textContent?.trim());
+    expect(headings).toEqual(['Names Anna Lindqvist', 'Recent']);
+    // The citation in both lists is offered once, under the person.
+    expect(options().map((o) => o.textContent?.trim().split(' · ')[0])).toEqual(['Uppsala births', 'Gävle marriages', 'New citation…']);
+    expect(options()[0].textContent).toContain('names Anna Lindqvist');
+    expect(options()[1].textContent).not.toContain('names');
 
-    options[1].click();
-    fixture.detectChanges();
-    expect(el.textContent).toContain('Maribojoc marriages');
-    expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Remove')).toBe(true);
-    expect(chooser.value()).toEqual({ citationId: 'c2' });
-    expect(el.querySelector('textarea')).toBeNull();
+    // Focusing again asks nothing more.
+    box().dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+  });
 
-    Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Remove')!.click();
+  it('keeps several citations, offers none twice, and lets each be removed', () => {
+    const { fixture, chooser, el, options, typeIn } = create();
+    expect(chooser.value()).toEqual([]);
+
+    typeIn('Uppsala');
+    http.expectOne('/api/citations?q=Uppsala&limit=8').flush({
+      truncated: false,
+      results: [item('c2', 'Uppsala census', 'sheet 14', ['Karl Berg']), item('c1', 'Uppsala births', 'p. 42', ['Anna Lindqvist'], ['p1'])],
+    });
     fixture.detectChanges();
-    expect(chooser.value()).toBeNull();
-    expect(el.querySelector('input[role="combobox"]')).not.toBeNull();
-    http.verify();
+    // The citation that names the person comes first.
+    expect(options().map((o) => o.textContent?.trim().split(' · ')[0])).toEqual(['Uppsala births', 'Uppsala census', 'New citation…']);
+    options()[0].click();
+    fixture.detectChanges();
+    expect(chooser.value()).toEqual([{ citationId: 'c1' }]);
+    expect(el.textContent).toContain('1 chosen');
+
+    typeIn('Uppsala');
+    http.expectOne('/api/citations?q=Uppsala&limit=8').flush({
+      truncated: false,
+      results: [item('c2', 'Uppsala census', 'sheet 14', ['Karl Berg']), item('c1', 'Uppsala births', 'p. 42', ['Anna Lindqvist'], ['p1'])],
+    });
+    fixture.detectChanges();
+    expect(options().map((o) => o.textContent?.trim().split(' · ')[0])).toEqual(['Uppsala census', 'New citation…']);
+    options()[0].click();
+    fixture.detectChanges();
+    expect(chooser.value()).toEqual([{ citationId: 'c1' }, { citationId: 'c2' }]);
+    expect(el.querySelectorAll('[data-chosen-citation]').length).toBe(2);
+
+    el.querySelector<HTMLButtonElement>('button[aria-label="Remove Uppsala births"]')!.click();
+    fixture.detectChanges();
+    expect(chooser.value()).toEqual([{ citationId: 'c2' }]);
+  });
+
+  it('chooses the top result with Enter once the search answers, not the New citation row', async () => {
+    const { fixture, chooser, box, typeIn } = create();
+    typeIn('census');
+    http.expectOne('/api/citations?q=census&limit=8').flush({ truncated: false, results: [item('c2', 'Uppsala census', 'sheet 14', ['Karl Berg'])] });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    fixture.detectChanges();
+    expect(chooser.value()).toEqual([{ citationId: 'c2' }]);
+  });
+
+  it('offers nothing to choose while a new search has not answered the text', async () => {
+    const { fixture, chooser, box, options } = create();
+    const enter = () => {
+      box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      fixture.detectChanges();
+    };
+    const typeIn = (text: string) => {
+      box().value = text;
+      box().dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+
+    typeIn('Uppsala');
+    vi.advanceTimersByTime(250);
+    http.expectOne('/api/citations?q=Uppsala&limit=8').flush({ truncated: false, results: [item('c1', 'Uppsala births', 'p. 42', [], ['p1'])] });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    // The last search's hit is not offered, nor New citation, until the search for the new text answers.
+    typeIn('Uppsala marriages');
+    expect(options()).toEqual([]);
+    enter();
+    expect(chooser.value()).toEqual([]);
+
+    vi.advanceTimersByTime(250);
+    http.expectOne('/api/citations?q=Uppsala%20marriages&limit=8').flush({ truncated: false, results: [item('c3', 'Uppsala marriages', 'vol. 1', [])] });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    box().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    fixture.detectChanges();
+    expect(options().map((o) => o.textContent?.trim().split(' · ')[0])).toEqual(['Uppsala marriages', 'New citation…']);
+  });
+
+  it('says when a chosen citation does not name the person and adds them to it', () => {
+    const { fixture, el, options, typeIn } = create();
+    typeIn('census');
+    http.expectOne('/api/citations?q=census&limit=8').flush({ truncated: false, results: [item('c2', 'Uppsala census', 'sheet 14', ['Karl Berg'])] });
+    fixture.detectChanges();
+    options()[0].click();
+    fixture.detectChanges();
+
+    const card = () => el.querySelector('[data-chosen-citation]')!;
+    expect(card().textContent).toContain("This citation doesn't name Anna Lindqvist.");
+    Array.from(card().querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Add Anna Lindqvist to it')!.click();
+    const post = http.expectOne('/api/citations/c2/names');
+    expect(post.request.body).toEqual({ nameAsWritten: 'Anna Lindqvist', description: null, personId: 'p1' });
+    post.flush({ id: 'n9', personId: 'p1' });
+    fixture.detectChanges();
+    expect(card().textContent).not.toContain("doesn't name");
+    expect(card().textContent).toContain('Karl Berg, Anna Lindqvist');
+  });
+
+  it('offers a new citation when nothing matches', () => {
+    const { fixture, el, options, typeIn } = create();
+    typeIn('ellis island');
+    http.expectOne('/api/citations?q=ellis%20island&limit=8').flush({ truncated: false, results: [] });
+    fixture.detectChanges();
+    expect(document.body.querySelector('[role="listbox"]')!.textContent).toContain('No citations match.');
+    expect(options().map((o) => o.textContent?.trim())).toEqual(['New citation…']);
   });
 });

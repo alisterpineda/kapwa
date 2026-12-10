@@ -1,6 +1,7 @@
 import { Component, inject, viewChild } from '@angular/core';
 import { ApiService } from '../core/api.service';
 import { unnamedPersonName } from '../core/labels';
+import type { PersonToName } from './new-citation-dialog';
 import { NewPerson } from '../core/models';
 import { PersonForm } from './person-form';
 import { PickerSearch } from './picker-search';
@@ -40,5 +41,11 @@ export class PersonPicker {
     }
     const hit = this.picker().chosen();
     return hit ? { personId: hit.id } : null;
+  }
+
+  /** The person in the tree the user chose, with their name, or null while none is or a new person is described. */
+  chosenPerson(): PersonToName | null {
+    const hit = this.picker().creating() ? null : this.picker().chosen();
+    return hit ? { id: hit.id, name: hit.untrusted.nameAsWritten ?? unnamedPersonName } : null;
   }
 }

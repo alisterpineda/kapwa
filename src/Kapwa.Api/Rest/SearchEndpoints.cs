@@ -22,9 +22,10 @@ public static class SearchEndpoints
         return app;
     }
 
-    // The newest citations, or with q the newest citations whose source title or one of whose names contains it.
-    private static Task<IResult> CitationsAsync(ClaimsPrincipal user, BrowseService browse, string? q, int? limit, CancellationToken ct) =>
-        ReadAsync(() => browse.CitationsAsync(ActorClaims.ToWebActor(user), q, limit ?? DefaultLimit, ct));
+    // The newest citations, or with q the newest citations whose source title or one of whose names contains it; with
+    // personId, only those with a name linked to that person.
+    private static Task<IResult> CitationsAsync(ClaimsPrincipal user, BrowseService browse, string? q, int? limit, Guid? personId, CancellationToken ct) =>
+        ReadAsync(() => browse.CitationsAsync(ActorClaims.ToWebActor(user), q, limit ?? DefaultLimit, ct, personId));
 
     // The persons added last.
     private static Task<IResult> RecentPersonsAsync(ClaimsPrincipal user, BrowseService browse, int? limit, CancellationToken ct) =>

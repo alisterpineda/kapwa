@@ -11,24 +11,28 @@ export const dialogFits = 'max-h-[calc(100dvh-2rem)] overflow-y-auto';
 
 /**
  * Opens a dialog that saves on its own and closes with `true`, or with what it saved, and calls `saved` with that
- * once it has.
+ * once it has. `width` is the dialog's width class, for one narrower than an edit dialog.
  */
 export function openEditDialog<T = boolean>(
   dialogs: HlmDialogService,
   component: ComponentType<unknown>,
   context: object,
   saved: (result: T) => void,
+  width = editWidth,
 ): void {
-  openEdit<T>(dialogs, component, context).closed$.subscribe((done) => {
+  openEdit<T>(dialogs, component, context, width).closed$.subscribe((done) => {
     if (done) {
       saved(done);
     }
   });
 }
 
-/** Opens an edit dialog at the size every edit dialog has. */
-function openEdit<T>(dialogs: HlmDialogService, component: ComponentType<unknown>, context: object): BrnDialogRef<T> {
-  return dialogs.open<T>(component, { contentClass: `sm:max-w-lg ${dialogFits}`, context });
+/** The width every edit dialog has unless it asks for another. */
+const editWidth = 'sm:max-w-lg';
+
+/** Opens an edit dialog, at the size every edit dialog has unless `width` says another. */
+function openEdit<T>(dialogs: HlmDialogService, component: ComponentType<unknown>, context: object, width = editWidth): BrnDialogRef<T> {
+  return dialogs.open<T>(component, { contentClass: `${width} ${dialogFits}`, context });
 }
 
 /** What an edit dialog opened by `openReloadingDialog` finds in its context, besides its own. */

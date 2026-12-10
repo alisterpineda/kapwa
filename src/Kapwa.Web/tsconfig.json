@@ -40,7 +40,9 @@
       "@spartan-ng/helm/popover": ["./libs/spartan/popover/src/index.ts"],
       "@spartan-ng/helm/command": ["./libs/spartan/command/src/index.ts"],
       "@spartan-ng/helm/input-group": ["./libs/spartan/input-group/src/index.ts"],
-      "@spartan-ng/helm/button-group": ["./libs/spartan/button-group/src/index.ts"]
+      "@spartan-ng/helm/button-group": ["./libs/spartan/button-group/src/index.ts"],
+      "@spartan-ng/helm/checkbox": ["./libs/spartan/checkbox/src/index.ts"],
+      "@spartan-ng/helm/autocomplete": ["./libs/spartan/autocomplete/src/index.ts"]
     }
   },
   "angularCompilerOptions": {

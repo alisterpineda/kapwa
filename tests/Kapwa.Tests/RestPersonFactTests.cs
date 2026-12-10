@@ -34,7 +34,7 @@ public class RestPersonFactTests(PostgresFixture postgres)
             HttpResponseMessage response = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/persons/{person}/facts", body, ct);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             JsonElement result = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
-            Assert.Equal(JsonValueKind.Null, result.GetProperty("citationLinkId").ValueKind);
+            Assert.Empty(result.GetProperty("citationLinkIds").EnumerateArray());
             return result.GetProperty("factId").GetGuid();
         }
 
@@ -64,7 +64,7 @@ public class RestPersonFactTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_fact_added_on_a_persons_page_with_a_citation_is_cited_by_it_in_one_batch()
+    public async Task A_fact_added_on_a_persons_page_with_citations_is_cited_by_each_in_one_batch()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -72,29 +72,39 @@ public class RestPersonFactTests(PostgresFixture postgres)
         (string token, User user) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         LoadedCitation baptism = await TestCitations.LoadBaptismAsync(client, ct);
+        LoadedCitation marriage = await TestCitations.LoadMarriageAsync(client, ct);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
+        // The baptism given twice is cited once.
         Guid person = await McpTestClient.CreatePersonAsync(client, "Luz Alagon", ct);
+        object[] citations =
+        [
+            new { citationId = baptism.CitationId },
+            new { citationId = marriage.CitationId },
+            new { citationId = baptism.CitationId },
+        ];
         HttpResponseMessage response = await WebTestClient.SendJsonAsync(
-            web, HttpMethod.Post, $"/api/persons/{person}/facts", new { type = "residence", citation = new { citationId = baptism.CitationId } }, ct);
+            web, HttpMethod.Post, $"/api/persons/{person}/facts", new { type = "residence", citations }, ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         JsonElement body = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
         Guid factId = body.GetProperty("factId").GetGuid();
-        Guid linkId = body.GetProperty("citationLinkId").GetGuid();
+        Guid[] linkIds = [.. body.GetProperty("citationLinkIds").EnumerateArray().Select(l => l.GetGuid())];
+        Assert.Equal(2, linkIds.Length);
 
         JsonElement fact = (await WebTestClient.GetOkAsync(web, $"/api/persons/{person}", ct)).GetProperty("facts").EnumerateArray()
             .Single(f => f.GetProperty("id").GetGuid() == factId);
         Assert.False(fact.GetProperty("unsourced").GetBoolean());
-        JsonElement link = fact.GetProperty("citations").EnumerateArray().Single();
-        Assert.Equal(baptism.CitationId, link.GetProperty("citationId").GetGuid());
-        Assert.Equal(linkId, link.GetProperty("citationLinkId").GetGuid());
+        JsonElement[] links = [.. fact.GetProperty("citations").EnumerateArray()];
+        Assert.Equal(
+            new HashSet<Guid> { baptism.CitationId, marriage.CitationId },
+            links.Select(l => l.GetProperty("citationId").GetGuid()).ToHashSet());
+        Assert.Equal(linkIds.ToHashSet(), links.Select(l => l.GetProperty("citationLinkId").GetGuid()).ToHashSet());
 
         using IServiceScope scope = factory.Services.CreateScope();
         KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
-        List<AuditEntry> rows = await db.AuditEntries.Where(a => a.RecordId == factId || a.RecordId == linkId).ToListAsync(ct);
-        Assert.Equal(
-            rows.Single(a => a.RecordId == factId && a.OperationType == AuditOperationType.Create).BatchId,
-            rows.Single(a => a.RecordId == linkId && a.OperationType == AuditOperationType.Link).BatchId);
+        List<AuditEntry> rows = await db.AuditEntries.Where(a => a.RecordId == factId || linkIds.Contains(a.RecordId)).ToListAsync(ct);
+        Guid batchId = rows.Single(a => a.RecordId == factId && a.OperationType == AuditOperationType.Create).BatchId;
+        Assert.All(linkIds, linkId => Assert.Equal(batchId, rows.Single(a => a.RecordId == linkId && a.OperationType == AuditOperationType.Link).BatchId));
     }
 
     [Fact]
@@ -128,7 +138,7 @@ public class RestPersonFactTests(PostgresFixture postgres)
         await AssertRefusedAsync(person, new { type = "marital_status" }, HttpStatusCode.BadRequest, "unknown_type");
         await AssertRefusedAsync(person, new { type = "birth", value = "x" }, HttpStatusCode.BadRequest, "invalid_value");
         await AssertRefusedAsync(Guid.NewGuid(), new { type = "birth" }, HttpStatusCode.NotFound, "record_not_found");
-        HttpResponseMessage unknown = await PostAsync(person, new { type = "birth", citation = new { citationId = Guid.NewGuid() } });
+        HttpResponseMessage unknown = await PostAsync(person, new { type = "birth", citations = new[] { new { citationId = Guid.NewGuid() } } });
         Assert.True((int)unknown.StatusCode is >= 400 and < 500);
 
         Assert.Equal(before, await db.Facts.CountAsync(ct));

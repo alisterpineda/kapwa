@@ -273,6 +273,10 @@ export interface CitationListItem {
   citationId: string;
   sourceId: string;
   createdAt: string;
+  /** The record date: the citation's own, else its source's. */
+  date: DateView | null;
+  /** The persons the citation's names are linked to. */
+  personIds: string[];
   untrusted: {
     sourceTitle: string;
     locator: string | null;
@@ -363,17 +367,17 @@ export interface NewRelative {
   person?: NewPerson;
   relationshipType?: string;
   status?: string;
-  citation?: { citationId: string };
+  citations?: { citationId: string }[];
 }
 
-/** A fact about a person, saved from their page: the person is its only participant, and it may cite one citation. */
+/** A fact about a person, saved from their page: the person is its only participant, and it may cite several citations. */
 export interface NewPersonFact {
   type: string;
   value: string | null;
   date: string | null;
   placeId: string | null;
   notes: string | null;
-  citation?: { citationId: string };
+  citations?: { citationId: string }[];
 }
 
 /** A repository a source is held at, given by name: the live repository of that name is used, or one is made. */

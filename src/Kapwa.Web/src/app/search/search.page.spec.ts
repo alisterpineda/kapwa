@@ -39,6 +39,8 @@ function citation(
     citationId,
     sourceId: 's1',
     createdAt: '2026-12-01T00:00:00Z',
+    date: null,
+    personIds: [],
     untrusted: { sourceTitle, locator: null, names, ...overrides },
   };
 }

@@ -39,6 +39,15 @@ public class RestBrowseListTests(PostgresFixture postgres)
         Assert.Equal([marriage.CitationId], CitationIds(await WebTestClient.GetOkAsync(web, "/api/citations?q=marriage%20records", ct)));
         Assert.Empty(CitationIds(await WebTestClient.GetOkAsync(web, "/api/citations?q=nobody%20by%20this%20name", ct)));
 
+        // A person narrows the list to the citations with a name linked to them, and each row lists the persons its names stand for.
+        Guid named = baptism.Persons.Values.First(p => !marriage.Persons.Values.Contains(p));
+        JsonElement naming = await WebTestClient.GetOkAsync(web, $"/api/citations?personId={named}", ct);
+        Assert.Equal([baptism.CitationId], CitationIds(naming));
+        Guid[] personIds = [.. naming.GetProperty("results")[0].GetProperty("personIds").EnumerateArray().Select(p => p.GetGuid())];
+        Assert.Equal(baptism.Persons.Values.ToHashSet(), personIds.ToHashSet());
+        Assert.NotEqual(JsonValueKind.Null, naming.GetProperty("results")[0].GetProperty("date").ValueKind);
+        Assert.Empty(CitationIds(await WebTestClient.GetOkAsync(web, $"/api/citations?personId={Guid.NewGuid()}", ct)));
+
         JsonElement limited = await WebTestClient.GetOkAsync(web, "/api/citations?limit=1", ct);
         Assert.Equal([marriage.CitationId], CitationIds(limited));
         Assert.True(limited.GetProperty("truncated").GetBoolean());

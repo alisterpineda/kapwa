@@ -1,4 +1,4 @@
-import { Component, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
@@ -22,7 +22,7 @@ export interface RelativeContext {
   personName: string;
 }
 
-/** Adds a parent, spouse or child to a person, with the citation that shows a parent or child. Closes with `true` once the server has saved it. */
+/** Adds a parent, spouse or child to a person, a parent or child cited by the citations chosen. Closes with `true` once the server has saved it. */
 @Component({
   selector: 'app-relative-dialog',
   imports: [CitationChooser, PersonPicker, ReactiveFormsModule, HlmAlert, HlmButton, HlmLabel, HlmNativeSelectImports, HlmToggleGroupImports, HlmDialogImports],
@@ -59,12 +59,7 @@ export interface RelativeContext {
             }
           </div>
         </div>
-        <app-citation-chooser />
-        @if (!chooser()?.value()) {
-          <p class="text-sm text-muted-foreground">
-            Leave Cited by empty and the tie still saves, but shows as uncited on both people's pages.
-          </p>
-        }
+        <app-citation-chooser [people]="people()" />
       }
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
@@ -81,7 +76,13 @@ export class RelativeDialog {
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<RelativeContext>();
   private readonly picker = viewChild.required(PersonPicker);
-  protected readonly chooser = viewChild(CitationChooser);
+  private readonly chooser = viewChild(CitationChooser);
+  /** The people a citation of the tie should name: the person whose page this is, and the relative once one in the tree is chosen. */
+  protected readonly people = computed(() => {
+    const relative = this.picker().chosenPerson();
+    const page = { id: this.context.personId, name: this.context.personName };
+    return relative && relative.id !== page.id ? [page, relative] : [page];
+  });
   protected readonly title =
     this.context.relation === 'spouse' ? 'Add spouse' : `Add ${this.context.relation} of ${this.context.personName}`;
 
@@ -116,8 +117,8 @@ export class RelativeDialog {
         this.message.set('Choose a status.');
         return;
       }
-      const citation = this.chooser()?.value();
-      relative = { ...relative, ...this.form.getRawValue(), status, ...(citation ? { citation } : {}) };
+      const citations = this.chooser()?.value() ?? [];
+      relative = { ...relative, ...this.form.getRawValue(), status, ...(citations.length > 0 ? { citations } : {}) };
     }
     this.write.run(this.edits.addRelative(this.context.personId, relative), () => this.ref.close(true));
   }

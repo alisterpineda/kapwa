@@ -17,6 +17,7 @@ public partial class BatchExecutor
     internal const string RepositoryRecordType = "repository";
     internal const string HoldingRecordType = "holding";
     private const string PlaceRecordType = "place";
+    internal const string PlaceNameRecordType = "place_name";
     internal const string NamePartRecordType = "name_part";
     internal const string ExternalIdRecordType = "external_id";
     internal const string MediaRecordType = "media";
@@ -38,6 +39,7 @@ public partial class BatchExecutor
         [typeof(Repository)] = RepositoryRecordType,
         [typeof(Holding)] = HoldingRecordType,
         [typeof(Place)] = PlaceRecordType,
+        [typeof(PlaceName)] = PlaceNameRecordType,
         [typeof(NamePart)] = NamePartRecordType,
         [typeof(ExternalId)] = ExternalIdRecordType,
         [typeof(MediaItem)] = MediaRecordType,

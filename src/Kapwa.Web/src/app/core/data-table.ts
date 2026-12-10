@@ -13,16 +13,21 @@ export type ListColumn<T extends RowData> = ColumnDef<typeof features, T>;
 @Component({
   selector: 'app-record-link',
   imports: [RouterLink],
-  template: `<a class="font-medium no-underline hover:underline" [routerLink]="link()">{{ text() }}</a>`,
+  template: `<a class="font-medium no-underline hover:underline" [routerLink]="link()">{{ text() }}</a>
+    @if (note()) {
+      <span class="also-written text-muted-foreground ml-2 text-sm">{{ note() }}</span>
+    }`,
 })
 export class RecordLink {
   readonly link = input.required<string[]>();
   readonly text = input.required<string>();
+  /** A muted line of text after the link, such as the other name a record was found by. */
+  readonly note = input<string | null>(null);
 }
 
 /** What a column's `cell` returns to show a link to a record's page. */
-export function recordLink(link: string[], text: string) {
-  return flexRenderComponent(RecordLink, { inputs: { link, text } });
+export function recordLink(link: string[], text: string, note: string | null = null) {
+  return flexRenderComponent(RecordLink, { inputs: { link, text, note } });
 }
 
 /** A list of records as a table: one row per record, with the columns the page gives. */

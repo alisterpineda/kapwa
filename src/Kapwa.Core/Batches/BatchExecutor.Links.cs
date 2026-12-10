@@ -45,6 +45,7 @@ public partial class BatchExecutor
         [CitationNameRecordType] = (e, r, s, ct) => e.DeleteAsync<CitationName>(r, s, CitationNameRecordType, CitationNameValues, null, ct),
         [CitationLinkRecordType] = (e, r, s, ct) => e.DeleteAsync<CitationLink>(r, s, CitationLinkRecordType, CitationLinkValues, null, ct),
         [ExternalIdRecordType] = (e, r, s, ct) => e.DeleteAsync<ExternalId>(r, s, ExternalIdRecordType, ExternalIdValues, null, ct),
+        [PlaceNameRecordType] = (e, r, s, ct) => e.DeleteAsync<PlaceName>(r, s, PlaceNameRecordType, PlaceNameValues, null, ct),
         [CitationRecordType] = (e, r, s, ct) => e.DeleteAsync<Citation>(r, s, CitationRecordType, CitationValues, e.CitationInUseAsync, ct),
         [MediaRecordType] = (e, r, s, ct) => e.DeleteAsync<MediaItem>(r, s, MediaRecordType, MediaValues, null, ct),
         [CitationHoldingRecordType] = (e, r, s, ct) => e.DeleteAsync<CitationHolding>(r, s, CitationHoldingRecordType, CitationHoldingValues, e.CitationHoldingInUseAsync, ct),

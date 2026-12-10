@@ -696,6 +696,49 @@ namespace Kapwa.Core.Migrations
                     b.ToTable("Places");
                 });
 
+            modelBuilder.Entity("Kapwa.Core.Model.PlaceName", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("PlaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SearchText");
+
+                    b.HasIndex("PlaceId", "SearchText")
+                        .IsUnique()
+                        .HasFilter("\"DeletedAt\" IS NULL");
+
+                    b.ToTable("PlaceNames");
+                });
+
             modelBuilder.Entity("Kapwa.Core.Model.Relationship", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1125,6 +1168,15 @@ namespace Kapwa.Core.Migrations
                         .WithMany()
                         .HasForeignKey("ParentPlaceId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Kapwa.Core.Model.PlaceName", b =>
+                {
+                    b.HasOne("Kapwa.Core.Model.Place", null)
+                        .WithMany()
+                        .HasForeignKey("PlaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.Relationship", b =>

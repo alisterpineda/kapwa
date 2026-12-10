@@ -73,6 +73,28 @@ describe('PlacePicker', () => {
     expect(await firstValueFrom(picker.resolve())).toBe('pl2');
   });
 
+  it('shows the other name a place was found by', async () => {
+    type('mala');
+    (await pendingRequest(http, '/api/search?q=mala&kind=place')).flush({
+      kind: 'place',
+      truncated: false,
+      results: [
+        hit('pl1', 'Malabon', ['Philippines']),
+        { ...hit('pl3', 'Maribojoc', ['Bohol']), untrusted: { ...hit('pl3', 'Maribojoc', ['Bohol']).untrusted, writtenAs: 'Malabojoc' } },
+      ],
+    });
+    draw();
+    expect(options().slice(0, 2)).toEqual(['Malabon | Philippines', 'Maribojoc | also written Malabojoc | Bohol']);
+
+    type('Malabojoc, Bohol');
+    draw();
+    (await pendingRequest(http, '/api/places/match?q=Malabojoc,%20Bohol')).flush({
+      matches: [{ placeId: 'pl3', untrusted: { placeNames: ['Maribojoc', 'Bohol'], newNames: [], writtenAs: 'Malabojoc' } }],
+    });
+    draw();
+    expect(options()).toEqual(['Maribojoc | also written Malabojoc | Bohol']);
+  });
+
   it('takes nothing with Enter while the options are for earlier text', async () => {
     type('cebu');
     (await pendingRequest(http, '/api/search?q=cebu&kind=place')).flush({ kind: 'place', truncated: false, results: [hit('pl1', 'Cebu', [])] });

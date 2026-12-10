@@ -31,7 +31,11 @@ export class PlacesPage {
 
   protected readonly list = new RecentOrSearch<SearchResult>((q) => (q === null ? this.api.recentPlaces(placesListed) : this.api.search(q, 'place')));
   protected readonly columns: ListColumn<SearchHit>[] = [
-    { id: 'name', header: 'Name', cell: ({ row }) => recordLink(['/places', row.original.id], row.original.untrusted.nameAsWritten ?? '') },
+    { id: 'name', header: 'Name', cell: ({ row }) => {
+        const { nameAsWritten, writtenAs } = row.original.untrusted;
+        return recordLink(['/places', row.original.id], nameAsWritten ?? '', writtenAs ? `also written ${writtenAs}` : null);
+      },
+    },
   ];
   protected readonly rowId = (hit: SearchHit) => hit.id;
 

@@ -113,7 +113,7 @@ A parent-child relationship says the parent stood as parent to the child, and it
 | Term | Meaning |
 | --- | --- |
 | `person` | Search for persons by name. |
-| `place` | Search for places by name. |
+| `place` | Search for places by any of their names, or by a path of names separated by commas. |
 | `source` | Search for sources by title. |
 | `repository` | Search for repositories by name. |
 

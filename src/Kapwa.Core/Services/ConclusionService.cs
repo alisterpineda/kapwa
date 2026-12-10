@@ -43,7 +43,7 @@ public class ConclusionService(BatchExecutor executor)
                 break;
             case PlaceKind:
                 NewPlace place = conclusion.Place!;
-                operations.Add(new CreatePlaceOperation(MainRef, place.Name, place.ParentPlaceId is { } parentId ? new RecordRef(parentId, null) : null));
+                operations.AddRange(PlaceService.NewPlaceOperations(MainRef, place.Name, place.ParentPlaceId, place.AlternativeNames));
                 break;
             default:
                 NewRelationship relationship = conclusion.Relationship!;

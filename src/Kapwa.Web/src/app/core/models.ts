@@ -246,7 +246,7 @@ export interface SearchHit {
   livingStatus: string | null;
   parentPlaceId: string | null;
   /** `parentNames` comes with a place only: the places it sits in, its parent first and the root last. */
-  untrusted: { nameAsWritten: string | null; writtenAs: string | null; writtenInSourceTitle: string | null; parentNames?: string[] | null };
+  untrusted: { nameAsWritten: string | null; writtenAs: string | null; writtenInSourceTitle: string | null; parentNames?: string[] | null; newNames?: string[] | null };
 }
 
 /** The ways a typed place path, most specific name first and separated by commas, reads against the tree. */
@@ -260,7 +260,7 @@ export interface PlacePathMatches {
  */
 export interface PlacePathMatch {
   placeId: string | null;
-  untrusted: { placeNames: string[]; newNames: string[] };
+  untrusted: { placeNames: string[]; newNames: string[]; writtenAs?: string | null };
 }
 
 /** The citations of the tree, newest first, or those a search found. */
@@ -506,7 +506,7 @@ export interface PlaceChildView extends PlaceView {
 export interface PlacePageView {
   id: string;
   version: number;
-  untrusted: { name: string };
+  untrusted: { name: string; alternativeNames: string[] };
   ancestors: PlaceView[];
   children: PlaceChildView[];
   factCount: number;
@@ -519,6 +519,8 @@ export interface PlacePageView {
 export interface PlaceDetails {
   name: string;
   parentPlaceId: string | null;
+  /** The other spellings records use for it, in order. */
+  alternativeNames: string[];
 }
 
 /** A source held at a repository, and the note on that holding. */

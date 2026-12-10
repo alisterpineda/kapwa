@@ -163,4 +163,76 @@ public class McpSearchTests(PostgresFixture postgres)
 
         Assert.Equal([pedro], Ids(await SearchAsync("molinsa")));
     }
+
+    [Fact]
+    public async Task Search_finds_a_place_by_an_alternative_name_and_says_which()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Task<Guid> CreateAsync(string name, params string[] alternativeNames) =>
+            WebTestClient.CreateAsync(web, "/api/places", new { name, alternativeNames }, ct);
+
+        Guid maribojoc = await CreateAsync("Maribojoc", "Malabojoc");
+        Guid malabon = await CreateAsync("Malabon");
+        Guid viejo = await CreateAsync("Malabojoc Viejo", "Malabojoc");
+
+        JsonElement result = await McpTestClient.CallOkAsync(client, "search", """{"kind": "place", "query": "mala"}""", ct);
+        JsonElement[] hits = result.GetProperty("results").EnumerateArray().ToArray();
+
+        static string? WrittenAs(JsonElement hit) =>
+            hit.GetProperty("untrusted").TryGetProperty("writtenAs", out JsonElement value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
+
+        Assert.Equal([viejo, malabon, maribojoc], hits.Select(h => h.GetProperty("id").GetGuid()).ToArray());
+        Assert.Null(WrittenAs(hits[0]));
+        Assert.Null(WrittenAs(hits[1]));
+        Assert.Equal("Malabojoc", WrittenAs(hits[2]));
+    }
+
+    [Fact]
+    public async Task Search_reads_a_place_query_with_commas_as_a_path()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Task<Guid> CreateAsync(string name, Guid? parentPlaceId = null) =>
+            WebTestClient.CreateAsync(web, "/api/places", new { name, parentPlaceId }, ct);
+
+        Guid bohol = await CreateAsync("Bohol");
+        Guid maribojoc = await CreateAsync("Maribojoc", bohol);
+        Guid jandig = await CreateAsync("Jandig", maribojoc);
+
+        async Task<JsonElement[]> SearchAsync(string query)
+        {
+            JsonElement result = await McpTestClient.CallOkAsync(client, "search", JsonSerializer.Serialize(new { kind = "place", query }), ct);
+            return result.GetProperty("results").EnumerateArray().ToArray();
+        }
+
+        static string[] Strings(JsonElement hit, string property) =>
+            hit.GetProperty("untrusted").GetProperty(property).EnumerateArray().Select(e => e.GetString()!).ToArray();
+
+        JsonElement[] deeper = await SearchAsync("Tinago, Jandig, Maribojoc");
+        JsonElement only = Assert.Single(deeper);
+        Assert.Equal(jandig, only.GetProperty("id").GetGuid());
+        Assert.Equal("Jandig", only.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal(["Maribojoc", "Bohol"], Strings(only, "parentNames"));
+        Assert.Equal(["Tinago"], Strings(only, "newNames"));
+
+        JsonElement[] exact = await SearchAsync("Jandig, Maribojoc");
+        JsonElement named = Assert.Single(exact);
+        Assert.Equal(jandig, named.GetProperty("id").GetGuid());
+        Assert.Empty(Strings(named, "newNames"));
+
+        Assert.Empty(await SearchAsync("Tinago, Nowhere"));
+    }
 }

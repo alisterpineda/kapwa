@@ -67,6 +67,20 @@ describe('PlacesPage', () => {
     expect(links.map((a) => a.textContent!.trim())).toEqual(['Jandig']);
   });
 
+  it('notes the other name a searched place was found by', async () => {
+    typeInto('#places-search', 'mala');
+    findButton(root, 'Search')!.click();
+    (await pendingRequest(http, '/api/search?q=mala&kind=place')).flush({
+      kind: 'place',
+      truncated: false,
+      results: [{ ...hit('pl4', 'Maribojoc'), untrusted: { nameAsWritten: 'Maribojoc', writtenAs: 'Malabojoc', writtenInSourceTitle: null } }, hit('pl5', 'Malabon')],
+    });
+    harness.detectChanges();
+    const rows = Array.from(root.querySelectorAll('.places tbody tr')).map((r) => (r.textContent ?? '').replace(/\s+/g, ' ').trim());
+    expect(rows[0]).toContain('also written Malabojoc');
+    expect(rows[1]).not.toContain('also written');
+  });
+
   it('says when no place matches', async () => {
     typeInto('#places-search', 'zzz');
     findButton(root, 'Search')!.click();
@@ -83,7 +97,7 @@ describe('PlacesPage', () => {
     document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
     const post = http.expectOne('/api/places');
     expect(post.request.method).toBe('POST');
-    expect(post.request.body).toEqual({ name: 'Loon', parentPlaceId: null });
+    expect(post.request.body).toEqual({ name: 'Loon', parentPlaceId: null, alternativeNames: [] });
     post.flush({ id: 'pl7' });
     await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/places/pl7'));

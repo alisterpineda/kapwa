@@ -42,11 +42,13 @@ public class LostRaceTests(PostgresFixture postgres)
                     new CreatePersonOperation("ana", "female", "unknown"),
                     new CreateFactOperation("fact", "birth", null, null, null),
                     new CreateFactParticipantOperation(null, Ref("fact"), Ref("ana"), "child", null),
+                    new CreatePlaceOperation("place", "Maribojoc", null),
                 ]),
             ct);
         Guid Made(string name) => made.Results.Single(r => r.Ref == name).RecordId;
         Guid sourceId = Made("s");
         Guid ana = Made("ana");
+        Guid place = Made("place");
 
         // Another transaction holds the same row uncommitted: the batch's own duplicate check cannot see it, so its
         // insert waits on the unique index and fails once that transaction commits.
@@ -103,6 +105,12 @@ public class LostRaceTests(PostgresFixture postgres)
             "CitationLinks",
             new CreateCitationLinkOperation(null, Id(Made("cit")), 0, Id(Made("fact")), null, false),
             "already_cited");
+
+        await LosesAsync(
+            new PlaceName { PlaceId = place, Name = "Malabojoc", SearchText = TextNormalizer.Normalize("Malabojoc") },
+            "PlaceNames",
+            new CreatePlaceNameOperation(null, Id(place), "Malabojoc", 0),
+            "duplicate_place_name");
 
         await using KapwaDbContext read = database.CreateDbContext();
         Assert.Equal(1, await read.Citations.CountAsync(ct));

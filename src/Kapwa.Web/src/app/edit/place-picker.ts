@@ -93,6 +93,9 @@ let nextId = 0;
                     <span class="text-muted-foreground text-xs">{{ pathOf(option) || 'At the top level' }}</span>
                   } @else {
                     <span>{{ nameOf(option) }}</span>
+                    @if (option.kind === 'place' && option.writtenAs) {
+                      <span class="also-written text-muted-foreground text-xs">also written {{ option.writtenAs }}</span>
+                    }
                     @if (pathOf(option); as path) {
                       <span class="text-muted-foreground text-xs">{{ path }}</span>
                     }
@@ -145,7 +148,7 @@ export class PlacePicker implements OnDestroy {
       const matches = this.byPath.hits() ?? [];
       const found = matches
         .filter((m) => m.placeId !== null && m.untrusted.newNames.length === 0)
-        .map((m) => existingPlace(m.placeId!, m.untrusted.placeNames[0], m.untrusted.placeNames.slice(1)));
+        .map((m) => existingPlace(m.placeId!, m.untrusted.placeNames[0], m.untrusted.placeNames.slice(1), m.untrusted.writtenAs));
       const created: PlaceChoice[] = matches
         .filter((m) => m.untrusted.newNames.length > 0)
         .map((m) => ({ kind: 'new', parentPlaceId: m.placeId, parentNames: m.untrusted.placeNames, names: m.untrusted.newNames }));
@@ -155,7 +158,7 @@ export class PlacePicker implements OnDestroy {
     if (hits === null) {
       return [];
     }
-    const found = hits.map((hit) => existingPlace(hit.id, hit.untrusted.nameAsWritten ?? '', hit.untrusted.parentNames ?? []));
+    const found = hits.map((hit) => existingPlace(hit.id, hit.untrusted.nameAsWritten ?? '', hit.untrusted.parentNames ?? [], hit.untrusted.writtenAs));
     return [...found, { kind: 'new', parentPlaceId: null, parentNames: [], names: [this.text().trim()] }];
   });
 

@@ -38,6 +38,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
     public DbSet<Holding> Holdings => Set<Holding>();
 
     public DbSet<Place> Places => Set<Place>();
+    public DbSet<PlaceName> PlaceNames => Set<PlaceName>();
 
     public DbSet<NamePart> NameParts => Set<NamePart>();
 
@@ -184,6 +185,16 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         {
             place.Property(p => p.Name).HasMaxLength(TextLimits.Short);
             place.HasOne<Place>().WithMany().HasForeignKey(p => p.ParentPlaceId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        ConfigureTreeRecord<PlaceName>(modelBuilder, name =>
+        {
+            name.Property(n => n.Name).HasMaxLength(TextLimits.Short);
+            name.HasOne<Place>().WithMany().HasForeignKey(n => n.PlaceId).OnDelete(DeleteBehavior.Restrict);
+            name.HasIndex(n => new { n.PlaceId, n.SearchText })
+                .IsUnique()
+                .HasFilter("\"DeletedAt\" IS NULL");
+            name.HasIndex(n => n.SearchText);
         });
 
         ConfigureTreeRecord<NamePart>(modelBuilder, part =>

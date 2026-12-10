@@ -14,7 +14,7 @@ function place(overrides: Partial<PlacePageView> = {}): PlacePageView {
   return {
     id: 'pl2',
     version: 1,
-    untrusted: { name: 'Maribojoc' },
+    untrusted: { name: 'Maribojoc', alternativeNames: [] },
     ancestors: [{ id: 'pl1', parentPlaceId: null, untrusted: { name: 'Bohol' } }],
     children: [{ id: 'pl3', parentPlaceId: 'pl2', untrusted: { name: 'Jandig' }, factCount: 6, personCount: 6 }],
     factCount: 2,
@@ -162,7 +162,7 @@ describe('PlacePage', () => {
     (await pendingRequest(http, '/api/places/pl3')).flush(
       place({
         id: 'pl3',
-        untrusted: { name: 'Jandig' },
+        untrusted: { name: 'Jandig', alternativeNames: [] },
         children: [],
         factCount: 2,
         facts: [
@@ -213,9 +213,9 @@ describe('PlacePage', () => {
     document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
     const put = http.expectOne(url);
     expect(put.request.method).toBe('PUT');
-    expect(put.request.body).toEqual({ name: 'Loon', parentPlaceId: 'pl9' });
+    expect(put.request.body).toEqual({ name: 'Loon', parentPlaceId: 'pl9', alternativeNames: [] });
     put.flush(null, noContent);
-    (await pendingRequest(http, url)).flush(place({ untrusted: { name: 'Loon' } }));
+    (await pendingRequest(http, url)).flush(place({ untrusted: { name: 'Loon', alternativeNames: [] } }));
     await vi.waitFor(() => {
       TestBed.tick();
       expect(el.querySelector('h1')!.textContent).toContain('Loon');
@@ -230,7 +230,7 @@ describe('PlacePage', () => {
     document.body.querySelector<HTMLButtonElement>('app-place-dialog app-place-picker button.clear')!.click();
     document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
     const put = http.expectOne(url);
-    expect(put.request.body).toEqual({ name: 'Maribojoc', parentPlaceId: null });
+    expect(put.request.body).toEqual({ name: 'Maribojoc', parentPlaceId: null, alternativeNames: [] });
     put.flush(null, noContent);
     (await pendingRequest(http, url)).flush(place({ ancestors: [] }));
   });
@@ -248,6 +248,49 @@ describe('PlacePage', () => {
     const dialog = document.body.querySelector('app-place-dialog')!;
     expect(dialog.textContent).toContain('A place cannot sit under itself.');
     expect(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+  });
+
+  it('lists other names and swaps one with the main name', async () => {
+    const names = { name: 'Maribojoc', alternativeNames: ['Malabojoc', 'Mariboxoc'] };
+    const el = await open(place({ untrusted: names }));
+    expect(el.querySelector('.also-written')!.textContent!.trim()).toBe('Also written: Malabojoc, Mariboxoc');
+    const others = () =>
+      Array.from(document.body.querySelectorAll<HTMLInputElement>('app-place-dialog input[aria-label="Other name"]')).map((i) => i.value);
+    const dialogButtons = (text: string) =>
+      Array.from(document.body.querySelectorAll<HTMLButtonElement>('app-place-dialog button')).filter((b) => b.textContent!.trim() === text);
+
+    findButton(el, 'Edit')!.click();
+    await dialogDrawn('app-place-dialog');
+    expect(others()).toEqual(['Malabojoc', 'Mariboxoc']);
+    dialogButtons('Make main')[1].click();
+    TestBed.tick();
+    expect(document.body.querySelector<HTMLInputElement>('#place-name')!.value).toBe('Mariboxoc');
+    expect(others()).toEqual(['Malabojoc', 'Maribojoc']);
+    document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
+    const swap = http.expectOne(url);
+    expect(swap.request.body).toEqual({ name: 'Mariboxoc', parentPlaceId: 'pl1', alternativeNames: ['Malabojoc', 'Maribojoc'] });
+    swap.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(place({ untrusted: { name: 'Mariboxoc', alternativeNames: ['Malabojoc', 'Maribojoc'] } }));
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(el.querySelector('.also-written')!.textContent!.trim()).toBe('Also written: Malabojoc, Maribojoc');
+    });
+
+    findButton(el, 'Edit')!.click();
+    await vi.waitFor(() => expect(others()).toEqual(['Malabojoc', 'Maribojoc']));
+    dialogButtons('Add another name')[0].click();
+    TestBed.tick();
+    const boxes = document.body.querySelectorAll<HTMLInputElement>('app-place-dialog input[aria-label="Other name"]');
+    boxes[2].value = 'Malabohoc';
+    boxes[2].dispatchEvent(new Event('input'));
+    document.body.querySelectorAll<HTMLButtonElement>('app-place-dialog button[aria-label="Remove other name"]')[1].click();
+    TestBed.tick();
+    expect(others()).toEqual(['Malabojoc', 'Malabohoc']);
+    document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
+    const edited = http.expectOne(url);
+    expect(edited.request.body).toEqual({ name: 'Mariboxoc', parentPlaceId: 'pl1', alternativeNames: ['Malabojoc', 'Malabohoc'] });
+    edited.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(place());
   });
 
   it('shows a message for an unknown place', async () => {

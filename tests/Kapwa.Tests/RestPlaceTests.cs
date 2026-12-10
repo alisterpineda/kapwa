@@ -255,4 +255,75 @@ public class RestPlaceTests(PostgresFixture postgres)
 
         Assert.Empty((await WebTestClient.GetOkAsync(web, "/api/search?kind=place&q=ubay", ct)).GetProperty("results").EnumerateArray());
     }
+
+    [Fact]
+    public async Task A_typed_path_reads_alternative_names_and_lists_main_name_readings_first()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Guid bohol = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Bohol" }, ct);
+        Guid maribojoc = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Maribojoc", parentPlaceId = bohol, alternativeNames = new[] { "Malabojoc" } }, ct);
+        Guid jandig = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Jandig", parentPlaceId = maribojoc }, ct);
+        Guid malabojoc = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Malabojoc" }, ct);
+
+        async Task<(Guid? Id, string? WrittenAs)[]> MatchAsync(string q) =>
+            (await WebTestClient.GetOkAsync(web, $"/api/places/match?q={Uri.EscapeDataString(q)}", ct)).GetProperty("matches").EnumerateArray()
+                .Select(m => (
+                    m.GetProperty("placeId").ValueKind == JsonValueKind.Null ? (Guid?)null : m.GetProperty("placeId").GetGuid(),
+                    m.GetProperty("untrusted").GetProperty("writtenAs").GetString()))
+                .ToArray();
+
+        // A step matched through an alternative name still reaches the place, and the deepest place was matched by its main name.
+        Assert.Equal([(jandig, (string?)null)], await MatchAsync("Jandig, Malabojoc"));
+
+        // Both spellings hold: the reading matched by main names comes first though it is newer.
+        Assert.Equal([(malabojoc, (string?)null), (maribojoc, "Malabojoc")], await MatchAsync("Malabojoc"));
+    }
+
+    [Fact]
+    public async Task A_place_keeps_its_other_names_in_order_and_swapping_one_with_the_main_name_is_one_write()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        TestDb db = new(connectionString);
+
+        Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, object body) => WebTestClient.SendJsonAsync(web, method, url, body, ct);
+        async Task<string> ReadAsync(Guid id)
+        {
+            JsonElement untrusted = (await WebTestClient.GetOkAsync(web, $"/api/places/{id}", ct)).GetProperty("untrusted");
+            return untrusted.GetProperty("name").GetString() + ": " + string.Join(", ", untrusted.GetProperty("alternativeNames").EnumerateArray().Select(n => n.GetString()!));
+        }
+
+        Task<long> BatchesAsync() => db.CountAsync("SELECT count(DISTINCT \"BatchId\") FROM \"AuditEntries\"", ct);
+
+        Guid place = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Maribojoc", alternativeNames = new[] { "Malabojoc", " ", "Mariboxoc" } }, ct);
+        Assert.Equal("Maribojoc: Malabojoc, Mariboxoc", await ReadAsync(place));
+
+        // Two names equal ignoring case and accents are refused, on create and on update, and write nothing.
+        HttpResponseMessage twice = await SendAsync(HttpMethod.Post, "/api/places", new { name = "Loon", alternativeNames = new[] { "Mariboxoc", "mariboxóc" } });
+        Assert.Equal(HttpStatusCode.BadRequest, twice.StatusCode);
+        Assert.Equal("duplicate_place_name", (await twice.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        long before = await BatchesAsync();
+        HttpResponseMessage twiceOnUpdate = await SendAsync(HttpMethod.Put, $"/api/places/{place}", new { name = "Maribojoc", alternativeNames = new[] { "A", "a" } });
+        Assert.Equal("duplicate_place_name", (await twiceOnUpdate.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        Assert.Equal(before, await BatchesAsync());
+
+        // Making an alternative the main name, and the old main name an alternative, is one write.
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, $"/api/places/{place}", new { name = "Malabojoc", alternativeNames = new[] { "Maribojoc", "Mariboxoc" } })).StatusCode);
+        Assert.Equal("Malabojoc: Maribojoc, Mariboxoc", await ReadAsync(place));
+        Assert.Equal(before + 1, await BatchesAsync());
+
+        // No list leaves the other names as they are; an empty list removes them.
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, $"/api/places/{place}", new { name = "Malabojoc" })).StatusCode);
+        Assert.Equal("Malabojoc: Maribojoc, Mariboxoc", await ReadAsync(place));
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, $"/api/places/{place}", new { name = "Malabojoc", alternativeNames = Array.Empty<string>() })).StatusCode);
+        Assert.Equal("Malabojoc: ", await ReadAsync(place));
+    }
 }

@@ -44,6 +44,14 @@ public partial class BatchExecutor
                 CheckRequiredText(place.Name, TextLimits.Short, "A place needs a name.");
 
                 break;
+            case CreatePlaceNameOperation name:
+                CheckRequiredText(name.Name, TextLimits.Short, "A place name needs a name.");
+                CheckNotNegative(name.Order, "The order");
+                break;
+            case UpdatePlaceNameOperation name:
+                CheckRequiredText(name.Name, TextLimits.Short, "A place name needs a name.");
+                CheckNotNegative(name.Order, "The order");
+                break;
             case CreateFactOperation fact:
                 CheckMember(fact.Type, Vocabulary.FactTypes, "unknown_type", "The fact type");
                 CheckText(fact.Value, TextLimits.Long);
@@ -217,11 +225,39 @@ public partial class BatchExecutor
                     Place place = await LoadAsync<Place>(update.Place, state, ct);
                     Guid? parentId = update.ParentPlace is { } parentReference ? await ResolveAsync<Place>(parentReference, state, ct) : null;
                     await CheckParentAsync(place.Id, parentId, ct);
+                    string searchText = TextNormalizer.Normalize(update.Name);
+                    if (await db.PlaceNames.AnyAsync(n => n.PlaceId == place.Id && n.SearchText == searchText, ct))
+                    {
+                        throw DuplicatePlaceName(update.Name);
+                    }
+
                     object before = PlaceValues(place);
                     place.Name = update.Name;
-                    place.SearchText = TextNormalizer.Normalize(update.Name);
+                    place.SearchText = searchText;
                     place.ParentPlaceId = parentId;
                     return Updated(PlaceRecordType, place, before, PlaceValues(place));
+                }
+
+            case CreatePlaceNameOperation create:
+                {
+                    Guid placeId = await ResolveAsync<Place>(create.Place, state, ct);
+                    string searchText = TextNormalizer.Normalize(create.Name);
+                    await CheckPlaceNameFreeAsync(placeId, create.Name, searchText, null, ct);
+                    PlaceName name = new() { CreatedAt = now, PlaceId = placeId, Name = create.Name, SearchText = searchText, Order = create.Order };
+                    db.PlaceNames.Add(name);
+                    return Created(PlaceNameRecordType, name.Id, PlaceNameValues(name));
+                }
+
+            case UpdatePlaceNameOperation update:
+                {
+                    PlaceName name = await LoadAsync<PlaceName>(update.PlaceName, state, ct);
+                    string searchText = TextNormalizer.Normalize(update.Name);
+                    await CheckPlaceNameFreeAsync(name.PlaceId, update.Name, searchText, name.Id, ct);
+                    object before = PlaceNameValues(name);
+                    name.Name = update.Name;
+                    name.SearchText = searchText;
+                    name.Order = update.Order;
+                    return Updated(PlaceNameRecordType, name, before, PlaceNameValues(name));
                 }
 
             case CreateFactOperation create:
@@ -320,6 +356,22 @@ public partial class BatchExecutor
                 return await ApplyLinkAsync(operation, state, ct);
         }
     }
+
+    private static object PlaceNameValues(PlaceName name) => new { placeId = name.PlaceId, name = name.Name, order = name.Order };
+
+    // A place does not take a name it already has, ignoring case and accents: its main name or another of its other names.
+    private async Task CheckPlaceNameFreeAsync(Guid placeId, string name, string searchText, Guid? exceptPlaceNameId, CancellationToken ct)
+    {
+        bool taken = await db.Places.AnyAsync(p => p.Id == placeId && p.SearchText == searchText, ct)
+            || await db.PlaceNames.AnyAsync(n => n.PlaceId == placeId && n.SearchText == searchText && n.Id != exceptPlaceNameId, ct);
+        if (taken)
+        {
+            throw DuplicatePlaceName(name);
+        }
+    }
+
+    private static BatchRejectedException DuplicatePlaceName(string? name = null) =>
+        new("duplicate_place_name", name is null ? "The place already has this name." : $"The place already has the name {name}.");
 
     private static object PlaceValues(Place place) => new { name = place.Name, parentPlaceId = place.ParentPlaceId };
 

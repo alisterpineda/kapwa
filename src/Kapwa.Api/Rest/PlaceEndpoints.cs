@@ -19,7 +19,7 @@ public static class PlaceEndpoints
         return app;
     }
 
-    public sealed record PlaceDetails(string Name, Guid? ParentPlaceId = null);
+    public sealed record PlaceDetails(string Name, Guid? ParentPlaceId = null, IReadOnlyList<string>? AlternativeNames = null);
 
     // New places to create one inside the next, the first inside the parent given or at the top.
     public sealed record PlacePath(IReadOnlyList<string> Names, Guid? ParentPlaceId = null);
@@ -33,14 +33,14 @@ public static class PlaceEndpoints
     private static Task<IResult> CreateAsync(ClaimsPrincipal user, PlaceService places, PlaceDetails details, CancellationToken ct) =>
         RestResults.WriteAsync(async () =>
         {
-            Guid id = await places.CreateAsync(ActorClaims.ToWebActor(user), details.Name, details.ParentPlaceId, ct);
+            Guid id = await places.CreateAsync(ActorClaims.ToWebActor(user), details.Name, details.ParentPlaceId, details.AlternativeNames, ct);
             return Results.Ok(new { id });
         });
 
     private static Task<IResult> UpdateAsync(ClaimsPrincipal user, PlaceService places, Guid placeId, PlaceDetails details, CancellationToken ct) =>
         RestResults.WriteAsync(async () =>
         {
-            await places.UpdateAsync(ActorClaims.ToWebActor(user), placeId, details.Name, details.ParentPlaceId, ct);
+            await places.UpdateAsync(ActorClaims.ToWebActor(user), placeId, details.Name, details.ParentPlaceId, details.AlternativeNames, ct);
             return Results.NoContent();
         });
 

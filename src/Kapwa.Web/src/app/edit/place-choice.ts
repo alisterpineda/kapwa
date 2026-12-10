@@ -6,12 +6,12 @@ import { Observable, forkJoin, map, of } from 'rxjs';
  * they are known.
  */
 export type PlaceChoice =
-  | { kind: 'place'; id: string; name: string; parentNames: string[] }
+  | { kind: 'place'; id: string; name: string; parentNames: string[]; writtenAs?: string | null }
   | { kind: 'new'; parentPlaceId: string | null; parentNames: string[]; names: string[] };
 
-/** The choice of a place the tree holds. */
-export function existingPlace(id: string, name: string, parentNames: string[] = []): PlaceChoice {
-  return { kind: 'place', id, name, parentNames };
+/** The choice of a place the tree holds, with the other name it was found by, when it was. */
+export function existingPlace(id: string, name: string, parentNames: string[] = [], writtenAs: string | null = null): PlaceChoice {
+  return writtenAs ? { kind: 'place', id, name, parentNames, writtenAs } : { kind: 'place', id, name, parentNames };
 }
 
 /** The name of the place chosen: for new places, the last and most specific of them. */

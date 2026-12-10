@@ -22,6 +22,12 @@ public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjec
             return null;
         }
 
+        List<string> alternativeNames = await db.PlaceNames.AsNoTracking()
+            .Where(n => n.PlaceId == placeId)
+            .OrderBy(n => n.Order)
+            .ThenBy(n => n.Id)
+            .Select(n => n.Name)
+            .ToListAsync(ct);
         List<PlaceView> ancestors = (await ReadQueries.PlacesUpFromAsync(db, place.ParentPlaceId, ct)).Select(ReadQueries.ViewPlace).ToList();
         List<Place> childPlaces = await db.Places.AsNoTracking()
             .Where(p => p.ParentPlaceId == placeId)
@@ -50,7 +56,7 @@ public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjec
         IReadOnlyList<FactView> factViews = await ReadQueries.FactViewsAsync(db, facts, ct);
         int citationCount = factViews.SelectMany(f => f.Citations).Select(c => c.CitationId).Distinct().Count();
 
-        return projection.Project(actor, new PlacePageView(place.Id, place.Version, new UntrustedPlaceName(place.Name), ancestors, children, facts.Count, factViews, personCounts.GetValueOrDefault(placeId), citationCount));
+        return projection.Project(actor, new PlacePageView(place.Id, place.Version, new UntrustedPlaceNames(place.Name, alternativeNames), ancestors, children, facts.Count, factViews, personCounts.GetValueOrDefault(placeId), citationCount));
     }
 
     // How many people the facts at each place name in a role other than parent; a place with none has no item.
@@ -62,64 +68,162 @@ public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjec
             .Select(g => new { PlaceId = g.Key, Count = g.Select(x => x.PersonId).Distinct().Count() })
             .ToDictionaryAsync(g => g.PlaceId, g => g.Count, ct);
 
-    public async Task<Guid> CreateAsync(Actor actor, string name, Guid? parentPlaceId, CancellationToken ct)
+    public async Task<Guid> CreateAsync(Actor actor, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames, CancellationToken ct)
     {
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest([new CreatePlaceOperation(PlaceRef, name, ParentOf(parentPlaceId))], null), ct);
+        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(NewPlaceOperations(PlaceRef, name, parentPlaceId, alternativeNames), null), ct);
         return batch.Results.First(r => r.Ref == PlaceRef).RecordId;
     }
 
-    public async Task UpdateAsync(Actor actor, Guid placeId, string name, Guid? parentPlaceId, CancellationToken ct)
+    // Creates a place under the ref given, then its other names in the order listed.
+    internal static List<BatchOperation> NewPlaceOperations(string reference, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames)
     {
-        await executor.ExecuteAsync(actor, new BatchRequest([new UpdatePlaceOperation(null, new RecordRef(placeId, null), name, ParentOf(parentPlaceId))], null), ct);
+        List<string> others = ListedNames(alternativeNames);
+        List<BatchOperation> operations = [new CreatePlaceOperation(reference, name, ParentOf(parentPlaceId))];
+        operations.AddRange(others.Select((other, i) => new CreatePlaceNameOperation(null, new RecordRef(null, reference), other, i)));
+        return operations;
     }
 
-    // Reads a typed path, most specific name first and separated by commas, against the tree. The top name may be any
-    // place of that name, so a path can leave out the levels above it, and each name below it must be a child of the
-    // one before. Only the readings that get furthest down the path are given; a path whose top name no place has is
-    // read as all new.
+    // A null list leaves the place's other names as they are. Otherwise the rows no longer listed go first, so a name
+    // can move between the main name and the list in one batch, then the place is updated, then the listed names are
+    // kept (their spelling or order changed) or created.
+    public async Task UpdateAsync(Actor actor, Guid placeId, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames, CancellationToken ct)
+    {
+        UpdatePlaceOperation update = new(null, new RecordRef(placeId, null), name, ParentOf(parentPlaceId));
+        if (alternativeNames is null)
+        {
+            await executor.ExecuteAsync(actor, new BatchRequest([update], null), ct);
+            return;
+        }
+
+        List<string> listed = ListedNames(alternativeNames);
+        List<PlaceName> rows = await db.PlaceNames.AsNoTracking().Where(n => n.PlaceId == placeId).OrderBy(n => n.Order).ThenBy(n => n.Id).ToListAsync(ct);
+        HashSet<string> kept = listed.Select(TextNormalizer.Normalize).ToHashSet();
+        Dictionary<string, PlaceName> byText = rows.GroupBy(r => r.SearchText).ToDictionary(g => g.Key, g => g.First());
+
+        List<BatchOperation> operations = [];
+        operations.AddRange(rows.Where(r => !kept.Contains(r.SearchText) || byText[r.SearchText] != r)
+            .Select(r => new DeleteRecordOperation(null, BatchExecutor.PlaceNameRecordType, new RecordRef(r.Id, null))));
+        operations.Add(update);
+        for (int i = 0; i < listed.Count; i++)
+        {
+            if (byText.TryGetValue(TextNormalizer.Normalize(listed[i]), out PlaceName? row))
+            {
+                if (row.Name != listed[i] || row.Order != i)
+                {
+                    operations.Add(new UpdatePlaceNameOperation(null, new RecordRef(row.Id, null), listed[i], i));
+                }
+            }
+            else
+            {
+                operations.Add(new CreatePlaceNameOperation(null, new RecordRef(placeId, null), listed[i], i));
+            }
+        }
+
+        await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+    }
+
+    // The names listed, trimmed and without blanks; two of them equal ignoring case and accents are refused.
+    private static List<string> ListedNames(IReadOnlyList<string>? names)
+    {
+        List<string> listed = (names ?? []).Select(n => (n ?? "").Trim()).Where(n => n.Length > 0).ToList();
+        if (listed.Select(TextNormalizer.Normalize).Distinct().Count() != listed.Count)
+        {
+            throw new BatchRejectedException("duplicate_place_name", "A place cannot list the same name twice.");
+        }
+
+        return listed;
+    }
+
+    // Reads a typed path, most specific name first and separated by commas, against the tree. A name matches a place's
+    // main name or any of its alternative names. The top name may be any place of that name, so a path can leave out
+    // the levels above it, and each name below it must be a child of the one before. Only the readings that get
+    // furthest down the path are given, those matched by main names at every step before the others; a path whose
+    // top name no place has is read as all new.
     public async Task<PlacePathMatches> MatchPathAsync(Actor actor, string path, CancellationToken ct)
+    {
+        IReadOnlyList<PathReading> readings = await ReadPathAsync(path, ct);
+        List<PlacePathMatch> matches = readings
+            .Select(r => new PlacePathMatch(r.Deepest?.Id, new UntrustedPlacePath(r.PlaceNames, r.NewNames, r.WrittenAs)))
+            .ToList();
+        return projection.Project(actor, new PlacePathMatches(matches));
+    }
+
+    // The readings of a typed path, unprojected and in the order they are given: the deepest ones, those matched by
+    // main names at every step first, then the older top, then the top's ID. A path whose top name no place has gives
+    // one reading with no place and every name new.
+    internal async Task<IReadOnlyList<PathReading>> ReadPathAsync(string path, CancellationToken ct)
     {
         string[] topDown = SplitPath(path).Reverse().ToArray();
         string[] normalized = topDown.Select(TextNormalizer.Normalize).ToArray();
 
         List<Place> tops = await db.Places.AsNoTracking()
-            .Where(p => p.SearchText == normalized[0])
-            .OrderBy(p => p.CreatedAt)
+            .Where(p => p.SearchText == normalized[0] || db.PlaceNames.Any(n => n.PlaceId == p.Id && n.SearchText == normalized[0]))
+            .OrderByDescending(p => p.SearchText == normalized[0])
+            .ThenBy(p => p.CreatedAt)
             .ThenBy(p => p.Id)
             .Take(MaxPathMatches)
             .ToListAsync(ct);
-        List<(Place Place, int Depth)> reached = [];
+        List<(Place Top, Place Deepest, int Depth, string? WrittenAs, bool MainNamesOnly)> reached = [];
         foreach (Place top in tops)
         {
             Place deepest = top;
             int depth = 1;
-            while (depth < normalized.Length
-                && await db.Places.AsNoTracking()
-                    .Where(p => p.ParentPlaceId == deepest.Id && p.SearchText == normalized[depth])
-                    .OrderBy(p => p.CreatedAt)
-                    .ThenBy(p => p.Id)
-                    .FirstOrDefaultAsync(ct) is { } child)
+            bool mainNamesOnly = top.SearchText == normalized[0];
+            bool lastByMainName = mainNamesOnly;
+            while (depth < normalized.Length)
             {
+                string step = normalized[depth];
+                Guid parentId = deepest.Id;
+                Place? child = await db.Places.AsNoTracking()
+                    .Where(p => p.ParentPlaceId == parentId && (p.SearchText == step || db.PlaceNames.Any(n => n.PlaceId == p.Id && n.SearchText == step)))
+                    .OrderByDescending(p => p.SearchText == step)
+                    .ThenBy(p => p.CreatedAt)
+                    .ThenBy(p => p.Id)
+                    .FirstOrDefaultAsync(ct);
+                if (child is null)
+                {
+                    break;
+                }
+
                 deepest = child;
+                lastByMainName = child.SearchText == step;
+                mainNamesOnly &= lastByMainName;
                 depth++;
             }
 
-            reached.Add((deepest, depth));
+            string? writtenAs = lastByMainName
+                ? null
+                : await db.PlaceNames.AsNoTracking()
+                    .Where(n => n.PlaceId == deepest.Id && n.SearchText == normalized[depth - 1])
+                    .OrderBy(n => n.Order)
+                    .ThenBy(n => n.Id)
+                    .Select(n => n.Name)
+                    .FirstOrDefaultAsync(ct);
+            reached.Add((top, deepest, depth, writtenAs, mainNamesOnly));
         }
 
         if (reached.Count == 0)
         {
-            return projection.Project(actor, new PlacePathMatches([new PlacePathMatch(null, new UntrustedPlacePath([], topDown))]));
+            return [new PathReading(null, [], topDown, null, false)];
         }
 
         int furthest = reached.Max(r => r.Depth);
-        List<(Place Place, int Depth)> best = reached.Where(r => r.Depth == furthest).ToList();
-        Dictionary<Guid, IReadOnlyList<string>> above = await ReadQueries.NamesUpFromAsync(db, best.Select(r => (Guid?)r.Place.Id), ct);
-        List<PlacePathMatch> matches = best
-            .Select(r => new PlacePathMatch(r.Place.Id, new UntrustedPlacePath(above[r.Place.Id], topDown[r.Depth..])))
+        var best = reached
+            .Where(r => r.Depth == furthest)
+            .OrderByDescending(r => r.MainNamesOnly)
+            .ThenBy(r => r.Top.CreatedAt)
+            .ThenBy(r => r.Top.Id)
             .ToList();
-        return projection.Project(actor, new PlacePathMatches(matches));
+        Dictionary<Guid, IReadOnlyList<string>> above = await ReadQueries.NamesUpFromAsync(db, best.Select(r => (Guid?)r.Deepest.Id), ct);
+        return best
+            .Select(r => new PathReading(r.Deepest, above[r.Deepest.Id], topDown[r.Depth..], r.WrittenAs, r.MainNamesOnly))
+            .ToList();
     }
+
+    // One way a path reads against the tree: the deepest place that exists (none when the top name matched nothing),
+    // its name and those above it, the names still to create below it, the alternative name it was matched through
+    // when its own step did not match its main name, and whether every step matched a main name.
+    internal sealed record PathReading(Place? Deepest, IReadOnlyList<string> PlaceNames, IReadOnlyList<string> NewNames, string? WrittenAs, bool MainNamesOnly);
 
     // Creates a chain of places in one batch, each inside the one before and the first inside the parent given, or at
     // the top. Answers the last one's ID.

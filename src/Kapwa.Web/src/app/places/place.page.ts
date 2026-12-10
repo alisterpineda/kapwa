@@ -41,6 +41,9 @@ import {
               <h1 class="text-2xl font-semibold">{{ place.untrusted.name }}</h1>
               <button hlmBtn type="button" variant="outline" size="sm" (click)="edit(place)">Edit</button>
             </div>
+            @if (place.untrusted.alternativeNames.length > 0) {
+              <p class="also-written text-muted-foreground">Also written: {{ place.untrusted.alternativeNames.join(', ') }}</p>
+            }
             @if (place.ancestors.length > 0) {
               <p class="ancestors">
                 In
@@ -169,7 +172,7 @@ export class PlacePage {
     openEditDialog(
       this.dialogs,
       PlaceDialog,
-      { place: { id: place.id, name: place.untrusted.name, parent: parent ? { id: parent.id, name: parent.untrusted.name } : null } },
+      { place: { id: place.id, name: place.untrusted.name, alternativeNames: place.untrusted.alternativeNames, parent: parent ? { id: parent.id, name: parent.untrusted.name } : null } },
       () => this.saved.next(),
     );
   }

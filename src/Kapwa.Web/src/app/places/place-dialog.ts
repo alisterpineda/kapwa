@@ -1,5 +1,5 @@
 import { Component, afterNextRender, inject, viewChild } from '@angular/core';
-import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { FormArray, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -14,7 +14,7 @@ import { SaveState, textOrNull } from '../edit/save-state';
 
 /** The place being edited, or nothing for a new one. `parent` starts the picker. */
 export interface PlaceContext {
-  place?: { id: string; name: string; parent: { id: string; name: string } | null };
+  place?: { id: string; name: string; alternativeNames: string[]; parent: { id: string; name: string } | null };
 }
 
 /**
@@ -34,6 +34,21 @@ export interface PlaceContext {
         <label hlmLabel for="place-name">Name</label>
         <input hlmInput id="place-name" type="text" formControlName="name" />
       </div>
+      <fieldset class="grid gap-3">
+        <legend class="mb-1 text-sm font-medium">Other names</legend>
+        <div formArrayName="others" class="grid gap-3">
+          @for (other of others.controls; track other; let i = $index) {
+            <div class="flex items-center gap-2">
+              <input hlmInput class="min-w-0 flex-1" type="text" aria-label="Other name" [formControlName]="i" />
+              <button hlmBtn type="button" variant="outline" size="sm" (click)="makeMain(i)">Make main</button>
+              <button hlmBtn type="button" variant="outline" size="sm" aria-label="Remove other name" (click)="removeOther(i)">Remove</button>
+            </div>
+          }
+        </div>
+        <div>
+          <button hlmBtn type="button" variant="outline" size="sm" (click)="addOther()">Add another name</button>
+        </div>
+      </fieldset>
       <app-place-picker label="Inside" />
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
@@ -51,8 +66,13 @@ export class PlaceDialog {
   protected readonly context = injectBrnDialogContext<PlaceContext>();
   private readonly picker = viewChild.required(PlacePicker);
 
+  protected readonly others = new FormArray(
+    (this.context.place?.alternativeNames ?? []).map((name) => new FormControl(name, { nonNullable: true })),
+  );
+
   protected readonly form = new FormGroup({
     name: new FormControl(this.context.place?.name ?? '', { nonNullable: true }),
+    others: this.others,
   });
 
   private readonly write = new SaveState();
@@ -64,6 +84,23 @@ export class PlaceDialog {
     afterNextRender(() => this.picker().value.set(parent ? existingPlace(parent.id, parent.name) : null));
   }
 
+  protected addOther(): void {
+    this.others.push(new FormControl('', { nonNullable: true }));
+  }
+
+  protected removeOther(index: number): void {
+    this.others.removeAt(index);
+  }
+
+  /** Swaps the other name with the main name; nothing is sent until Save. */
+  protected makeMain(index: number): void {
+    const other = this.others.at(index);
+    const main = this.form.controls.name;
+    const mainName = main.value;
+    main.setValue(other.value);
+    other.setValue(mainName);
+  }
+
   protected save(event: Event): void {
     event.preventDefault();
     const name = textOrNull(this.form.getRawValue().name);
@@ -71,16 +108,17 @@ export class PlaceDialog {
       this.message.set('Enter a name.');
       return;
     }
+    const alternativeNames = this.others.getRawValue().flatMap((other) => textOrNull(other) ?? []);
     const place = this.context.place;
     const parent = this.picker().resolve();
     if (place) {
       this.write.run(
-        parent.pipe(switchMap((parentPlaceId) => this.edits.updatePlace(place.id, { name, parentPlaceId }))),
+        parent.pipe(switchMap((parentPlaceId) => this.edits.updatePlace(place.id, { name, parentPlaceId, alternativeNames }))),
         () => this.ref.close(place.id),
       );
     } else {
       this.write.run(
-        parent.pipe(switchMap((parentPlaceId) => this.edits.createPlace({ name, parentPlaceId }))),
+        parent.pipe(switchMap((parentPlaceId) => this.edits.createPlace({ name, parentPlaceId, alternativeNames }))),
         ({ id }) => this.ref.close(id),
       );
     }

@@ -83,4 +83,42 @@ public class McpPlaceTests(PostgresFixture postgres)
         Assert.Equal(factCount, await testDb.CountAsync("""SELECT count(*) FROM "Facts" """, ct));
         Assert.Equal(relationships, await testDb.CountAsync("""SELECT count(*) FROM "Relationships" """, ct));
     }
+
+    [Fact]
+    public async Task Create_conclusion_gives_a_new_place_its_other_names()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        JsonElement created = await McpTestClient.CallOkAsync(
+            client,
+            "create_conclusion",
+            """{"kind": "place", "place": {"name": "Maribojoc", "alternativeNames": ["Mariboxoc", "  "]}}""",
+            ct);
+        Guid maribojoc = created.GetProperty("id").GetGuid();
+
+        JsonElement found = await McpTestClient.CallOkAsync(client, "search", """{"kind": "place", "query": "mariboxoc"}""", ct);
+        JsonElement hit = Assert.Single(found.GetProperty("results").EnumerateArray());
+        Assert.Equal(maribojoc, hit.GetProperty("id").GetGuid());
+        Assert.Equal("Mariboxoc", hit.GetProperty("untrusted").GetProperty("writtenAs").GetString());
+
+        await McpTestClient.AssertRefusedAsync(
+            client,
+            "create_conclusion",
+            """{"kind": "place", "place": {"name": "Loon", "alternativeNames": ["loón"]}}""",
+            "duplicate_place_name",
+            ct);
+        await McpTestClient.AssertRefusedAsync(
+            client,
+            "create_conclusion",
+            """{"kind": "place", "place": {"name": "Jagna", "alternativeNames": ["Xagna", "xágna"]}}""",
+            "duplicate_place_name",
+            ct);
+
+        TestDb testDb = new(connectionString);
+        Assert.Equal(0, await testDb.CountAsync("""SELECT count(*) FROM "Places" WHERE "Name" IN ('Loon', 'Jagna')""", ct));
+    }
 }

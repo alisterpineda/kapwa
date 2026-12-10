@@ -29,6 +29,8 @@ public sealed record BatchRequest(IReadOnlyList<BatchOperation> Operations, stri
 [JsonDerivedType(typeof(CreateNamePartOperation), "name_part.create")]
 [JsonDerivedType(typeof(CreatePlaceOperation), "place.create")]
 [JsonDerivedType(typeof(UpdatePlaceOperation), "place.update")]
+[JsonDerivedType(typeof(CreatePlaceNameOperation), "place_name.create")]
+[JsonDerivedType(typeof(UpdatePlaceNameOperation), "place_name.update")]
 [JsonDerivedType(typeof(CreateFactOperation), "fact.create")]
 [JsonDerivedType(typeof(CreateFactParticipantOperation), "fact_participant.create")]
 [JsonDerivedType(typeof(CreateRelationshipOperation), "relationship.create")]
@@ -151,6 +153,16 @@ public sealed record CreatePlaceOperation(string? Ref, string Name, RecordRef? P
 public sealed record UpdatePlaceOperation(string? Ref, RecordRef Place, string Name, RecordRef? ParentPlace) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => ParentPlace is { } parent ? [Place, parent] : [Place];
+}
+
+public sealed record CreatePlaceNameOperation(string? Ref, RecordRef Place, string Name, int Order) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [Place];
+}
+
+public sealed record UpdatePlaceNameOperation(string? Ref, RecordRef PlaceName, string Name, int Order) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [PlaceName];
 }
 
 public sealed record CreateFactOperation(string? Ref, string Type, string? Value, string? Date = null, RecordRef? Place = null, int Order = 0, string? Notes = null) : BatchOperation(Ref)

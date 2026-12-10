@@ -1,11 +1,12 @@
 using Kapwa.Core.Batches;
+using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
 
 using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class SearchService(KapwaDbContext db, IReadProjection projection)
+public class SearchService(KapwaDbContext db, IReadProjection projection, PlaceService places)
 {
     public const int MaxLimit = ListRules.MaxLimit;
 
@@ -23,6 +24,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection)
         List<SearchHit> hits = kind switch
         {
             "person" => await FindPersonsAsync(normalized, take, ct),
+            "place" when query.Contains(',') => await FindPlacesByPathAsync(query, take, ct),
             "place" => await FindPlacesAsync(normalized, take, ct),
             "repository" => await FindRepositoriesAsync(normalized, take, ct),
             _ => await FindSourcesAsync(normalized, take, ct),
@@ -79,13 +81,50 @@ public class SearchService(KapwaDbContext db, IReadProjection projection)
         }).ToList();
     }
 
-    // A place found by its name, with the names of the places above it so that two of one name can be told apart.
+    // A place found by its main name or any alternative name, once, ordered by main name, with the names of the places above it so that two of one name can be told apart.
     private async Task<List<SearchHit>> FindPlacesAsync(string normalized, int take, CancellationToken ct)
     {
-        List<SearchHit> hits = await FindByNameAsync(db.Places.Select(p => new NamedRow { Id = p.Id, ParentPlaceId = p.ParentPlaceId, Name = p.Name, SearchText = p.SearchText }), normalized, take, ct);
-        Dictionary<Guid, IReadOnlyList<string>> above = await ReadQueries.NamesUpFromAsync(db, hits.Select(h => h.ParentPlaceId), ct);
-        return hits
-            .Select(h => h with { Untrusted = h.Untrusted with { ParentNames = h.ParentPlaceId is { } parentId ? above[parentId] : [] } })
+        IQueryable<PlaceName> matchingAlternatives = db.PlaceNames.Where(n => n.SearchText.Contains(normalized));
+        var rows = await db.Places.AsNoTracking()
+            .Where(p => p.SearchText.Contains(normalized) || matchingAlternatives.Any(n => n.PlaceId == p.Id))
+            .OrderBy(p => p.SearchText)
+            .ThenBy(p => p.Id)
+            .Select(p => new
+            {
+                p.Id,
+                p.ParentPlaceId,
+                p.Name,
+                ByName = p.SearchText.Contains(normalized),
+                WrittenAs = matchingAlternatives.Where(n => n.PlaceId == p.Id).OrderBy(n => n.Order).ThenBy(n => n.Id).Select(n => n.Name).FirstOrDefault(),
+            })
+            .Take(take)
+            .ToListAsync(ct);
+
+        Dictionary<Guid, IReadOnlyList<string>> above = await ReadQueries.NamesUpFromAsync(db, rows.Select(r => r.ParentPlaceId), ct);
+        return rows
+            .Select(r => new SearchHit(
+                r.Id,
+                null,
+                null,
+                r.ParentPlaceId,
+                new UntrustedSearchHit(r.Name, r.ByName ? null : r.WrittenAs, null, r.ParentPlaceId is { } parentId ? above[parentId] : [])))
+            .ToList();
+    }
+
+    // A query with a comma is a path, most specific name first. One hit for each reading that reaches an existing place:
+    // that place, the names above it, and the names still to create below it. A reading that reaches none gives no hit.
+    private async Task<List<SearchHit>> FindPlacesByPathAsync(string query, int take, CancellationToken ct)
+    {
+        IReadOnlyList<PlaceService.PathReading> readings = await places.ReadPathAsync(query, ct);
+        return readings
+            .Where(r => r.Deepest is not null)
+            .Take(take)
+            .Select(r => new SearchHit(
+                r.Deepest!.Id,
+                null,
+                null,
+                r.Deepest.ParentPlaceId,
+                new UntrustedSearchHit(r.PlaceNames[0], r.WrittenAs, null, r.PlaceNames.Skip(1).ToList(), r.NewNames)))
             .ToList();
     }
 

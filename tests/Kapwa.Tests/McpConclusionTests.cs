@@ -209,7 +209,7 @@ public class McpConclusionTests(PostgresFixture postgres)
         await McpTestClient.AssertRefusedAsync(client, "create_conclusion", FactJson("residence", "subject", "Calle Real"), "invalid_value", ct);
         await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("birth", "child", null), ct);
         await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("occupation", "subject", "labrador"), ct);
-        await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("legitimacy", "child", "hijo legítimo"), ct);
+        await McpTestClient.AssertRefusedAsync(client, "create_conclusion", FactJson("legitimacy", "child", "hijo legítimo"), "unknown_type", ct);
         await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("death", "subject", "fiebre"), ct);
         await McpTestClient.AssertRefusedAsync(client, "create_conclusion", FactJson("marital_status", "subject", "soltero"), "invalid_value", ct);
         await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("marital_status", "subject", "widowed"), ct);

@@ -124,6 +124,7 @@ public class RestPersonFactTests(PostgresFixture postgres)
 
         await AssertRefusedAsync(person, new { type = "marriage" }, HttpStatusCode.BadRequest, "invalid_value");
         await AssertRefusedAsync(person, new { type = "christening" }, HttpStatusCode.BadRequest, "unknown_type");
+        await AssertRefusedAsync(person, new { type = "legitimacy" }, HttpStatusCode.BadRequest, "unknown_type");
         await AssertRefusedAsync(person, new { type = "birth", value = "x" }, HttpStatusCode.BadRequest, "invalid_value");
         await AssertRefusedAsync(Guid.NewGuid(), new { type = "birth" }, HttpStatusCode.NotFound, "record_not_found");
         HttpResponseMessage unknown = await PostAsync(person, new { type = "birth", citation = new { citationId = Guid.NewGuid() } });

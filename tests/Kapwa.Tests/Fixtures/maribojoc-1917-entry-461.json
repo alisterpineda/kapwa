@@ -26,7 +26,6 @@
   "facts": [
     {"type": "baptism", "participants": [{"name": "child", "role": "child", "roleAsWritten": "niño"}], "date": "1917-10-14"},
     {"type": "birth", "participants": [{"name": "child", "role": "child"}], "date": "1917-10-09"},
-    {"type": "legitimacy", "participants": [{"name": "child", "role": "child"}], "value": "hijo legítimo y de legítimo matrimonio"},
     {"type": "residence", "participants": [{"name": "father", "role": "subject"}], "$place": "Jandig"},
     {"type": "residence", "participants": [{"name": "mother", "role": "subject"}], "$place": "Jandig"},
     {"type": "occupation", "participants": [{"name": "signer", "role": "subject"}], "value": "Cura Párroco"}

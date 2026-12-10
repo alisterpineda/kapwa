@@ -19,7 +19,6 @@ export const livingStatuses: readonly string[] = ['living', 'deceased', 'unknown
 export const factTypes: readonly string[] = [
   'baptism',
   'birth',
-  'legitimacy',
   'marriage',
   'residence',
   'marital_status',
@@ -53,7 +52,6 @@ export interface FactTypeDefinition {
 export const factTypeDefinitions: readonly FactTypeDefinition[] = [
   { type: 'baptism', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', role: 'child' },
   { type: 'birth', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', role: 'child' },
-  { type: 'legitimacy', kind: 'state', boxes: ['value', 'date'], valueLabel: 'Legitimacy', people: 'each', role: 'child' },
   { type: 'marriage', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'pair', role: 'spouse' },
   { type: 'residence', kind: 'state', boxes: ['place', 'date'], valueLabel: null, people: 'each', role: 'subject' },
   { type: 'marital_status', kind: 'state', boxes: ['value', 'date'], valueLabel: 'Status', people: 'each', role: 'subject' },

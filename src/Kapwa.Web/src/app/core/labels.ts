@@ -1,7 +1,6 @@
 const words: Record<string, string> = {
   baptism: 'Baptism',
   birth: 'Birth',
-  legitimacy: 'Legitimacy',
   marriage: 'Marriage',
   residence: 'Residence',
   marital_status: 'Marital status',

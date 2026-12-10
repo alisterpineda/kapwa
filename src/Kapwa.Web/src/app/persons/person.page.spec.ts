@@ -1714,7 +1714,7 @@ describe('PersonPage', () => {
         await settle(el);
         expect(addFactIn('h2')!.textContent!.trim()).toBe('Add fact to Juan Cruz');
         const options = Array.from(document.body.querySelectorAll('app-add-fact-dialog #add-fact-type option')).map((o) => o.textContent!.trim());
-        expect(options).toEqual(['Baptism', 'Birth', 'Legitimacy', 'Residence', 'Marital status', 'Occupation', 'Death', 'Burial']);
+        expect(options).toEqual(['Baptism', 'Birth', 'Residence', 'Marital status', 'Occupation', 'Death', 'Burial']);
       });
 
       it('shows the boxes of the chosen type and the marital statuses', async () => {

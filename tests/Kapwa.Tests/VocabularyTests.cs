@@ -70,16 +70,16 @@ public partial class VocabularyTests
         Assert.Equal(definitions.Where(d => d.Kind == Vocabulary.Event).Select(d => d.Type), Vocabulary.EventFactTypes);
         Assert.Equal(definitions.Where(d => d.Kind == Vocabulary.State).Select(d => d.Type), Vocabulary.StateFactTypes);
 
-        FactTypeDefinition legitimacy = Vocabulary.FactTypeDefinitionOf(Vocabulary.Legitimacy)!;
-        Assert.Equal(Vocabulary.Child, legitimacy.Role);
-        Assert.Equal(Vocabulary.State, legitimacy.Kind);
-        Assert.Equal(Vocabulary.State, Vocabulary.FactKindOf(Vocabulary.Legitimacy));
+        Assert.Null(Vocabulary.FactTypeDefinitionOf("legitimacy"));
+        Assert.Equal(Vocabulary.Child, Vocabulary.FactTypeDefinitionOf(Vocabulary.Birth)!.Role);
+        Assert.Equal(Vocabulary.Child, Vocabulary.FactTypeDefinitionOf(Vocabulary.Baptism)!.Role);
         Assert.Equal(Vocabulary.Event, Vocabulary.FactKindOf(Vocabulary.Burial));
+        Assert.Equal(Vocabulary.State, Vocabulary.FactKindOf(Vocabulary.Residence));
 
         Assert.False(Vocabulary.FactTypeDefinitionOf(Vocabulary.Birth)!.TakesValue);
         Assert.False(Vocabulary.FactTypeDefinitionOf(Vocabulary.Residence)!.TakesValue);
         Assert.All(
-            [Vocabulary.Death, Vocabulary.Legitimacy, Vocabulary.Occupation, Vocabulary.MaritalStatus],
+            [Vocabulary.Death, Vocabulary.Occupation, Vocabulary.MaritalStatus],
             type => Assert.True(Vocabulary.FactTypeDefinitionOf(type)!.TakesValue, $"{type} takes no value."));
 
         Assert.Equal(Vocabulary.MaritalStatuses, Vocabulary.FactTypeDefinitionOf(Vocabulary.MaritalStatus)!.ValueTerms);

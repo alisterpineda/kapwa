@@ -10,7 +10,6 @@ The lists are defined in code in `Vocabulary` (`src/Kapwa.Core/Vocabulary.cs`), 
 | --- | --- | --- |
 | `baptism` | A baptism a person took part in. | `event` |
 | `birth` | A birth. | `event` |
-| `legitimacy` | The legitimacy of a person's birth; the value is free text. | `state` |
 | `marriage` | A marriage two people took part in. | `event` |
 | `residence` | Where a person lived. | `state` |
 | `marital_status` | A person's marital status; the value is one of the marital statuses. | `state` |
@@ -18,7 +17,7 @@ The lists are defined in code in `Vocabulary` (`src/Kapwa.Core/Vocabulary.cs`), 
 | `death` | A death; the value is the cause, when known. | `event` |
 | `burial` | A burial. | `event` |
 
-Only `legitimacy`, `marital_status`, `occupation` and `death` take a value; the server refuses a value on any other type.
+Only `marital_status`, `occupation` and `death` take a value; the server refuses a value on any other type.
 
 ## Fact kinds
 
@@ -41,10 +40,10 @@ Only `legitimacy`, `marital_status`, `occupation` and `death` take a value; the 
 
 | Term | Meaning |
 | --- | --- |
-| `child` | The person a birth, baptism or legitimacy fact is about, or the child in a parent-child pair. |
+| `child` | The person a birth or baptism fact is about, or the child in a parent-child pair. |
 | `parent` | The parent in a parent-child pair. |
 | `spouse` | One of the two people in a marriage. |
-| `subject` | The person a fact other than a birth, baptism, legitimacy or marriage is about, such as a residence or an occupation. |
+| `subject` | The person a fact other than a birth, baptism or marriage is about, such as a residence or an occupation. |
 
 ## Sex
 
@@ -153,7 +152,7 @@ The server stores what it is given and computes none of the following. They are 
 
 1. "Natural y vecino" (native and resident) gives the person a residence fact at that place. It also cites the person's birth fact, which gains the place if it had none.
 2. A stated age backs a birth year. An age is never stored as a fact or a value. The loader subtracts it from the year of the citation's record date, puts the age in the citation's notes, and cites the citation on the person's birth fact. The age goes on the citation because a birth fact cited by several records keeps its notes as first written. When the person has no birth fact, the loader writes one dated "about" that year. When the person already has one whose date does not disagree, the citation link is added to it and its date is left alone.
-3. A state (legitimacy, residence, marital status or occupation) keeps a date only when the record gives one of its own. Otherwise it has no date, and reads as of the record dates of the citations it cites. A state is one fact, and each record that states it cites it. A different value or place is a new fact.
+3. A state (residence, marital status or occupation) keeps a date only when the record gives one of its own. Otherwise it has no date, and reads as of the record dates of the citations it cites. A state is one fact, and each record that states it cites it. A different value or place is a new fact. Notable legitimacy details (such as *hijo natural*, *expósito*, *legitimado*, or conflicting records) belong in birth/baptism, relationship, or citation notes rather than a separate fact.
 4. Every name goes on the citation's list. The people the facts and relationships are about are linked to a person, and the person is created if missing. Other names are linked only when a clear match is already in the tree. When the loader cannot tell whether a name is someone already in the tree, it leaves the name unlinked, writes no facts or relationships for that person, and says so in the citation's notes.
 5. When a citation states something the tree already holds, the loader cites the existing row and creates nothing. For a fact, the loader points at it with `factId`; this is done for an event whose date and place do not disagree, and for a state with the same value and place, and a pointed-at fact only has its blanks filled. For a relationship, the server reuses a live one from the same parent to the same child on its own. A citation cites a fact or a relationship once: a second link to the same one is refused with `already_cited`, so what else the record says about it goes on the same item.
 
@@ -180,11 +179,10 @@ The citation lists twelve names. Each has the name as written and, where the cit
 
 The four names without a link are the godfather, the priest who baptised and the two officers of the church. They are on the list with their offices in the descriptions, and no fact is about them.
 
-The citation states six facts, each citing it:
+The citation states five facts, each citing it:
 
 - `baptism` with Eleuterio Alagon as `child`, `roleAsWritten` "niño", dated 14 October 1917. It holds only the child.
 - `birth` with Eleuterio Alagon as `child`, dated 9 October 1917.
-- `legitimacy`, a state, with Eleuterio Alagon as `child`, value "hijo legítimo y de legítimo matrimonio". It has no date of its own, so it reads as of the citation's date, 14 October 1917.
 - `residence` with Antonio Alagon as `subject`, place Jandig.
 - `residence` with Aleja Ramasola as `subject`, the same place.
 - `occupation` with Geronimo Sofranco as `subject`, value "Cura Párroco".

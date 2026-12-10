@@ -600,7 +600,6 @@ describe('CitationPage', () => {
     expect(items.map((item) => item.textContent?.trim())).toEqual([
       'Baptism',
       'Birth',
-      'Legitimacy',
       'Marriage',
       'Residence',
       'Marital status',
@@ -627,9 +626,9 @@ describe('CitationPage', () => {
     expect(labels).not.toContain('Value');
     expect(factLine(0).querySelector('app-typeahead')).not.toBeNull();
 
-    addFact('Legitimacy');
+    addFact('Occupation');
     labels = boxLabels(factLine(0));
-    expect(labels).toContain('Legitimacy');
+    expect(labels).toContain('Occupation');
     expect(labels).toContain('Date');
     expect(factLine(0).querySelector('app-typeahead')).toBeNull();
 
@@ -639,7 +638,7 @@ describe('CitationPage', () => {
   });
 
   it('labels the value box with what the type\'s value is', () => {
-    for (const [button, label] of [['Occupation', 'Occupation'], ['Legitimacy', 'Legitimacy'], ['Death', 'Cause'], ['Marital status', 'Status']]) {
+    for (const [button, label] of [['Occupation', 'Occupation'], ['Death', 'Cause'], ['Marital status', 'Status']]) {
       addFact(button);
       const labels = boxLabels(factLine(0));
       expect(labels).toContain(label);
@@ -1213,12 +1212,12 @@ describe('CitationPage on an existing citation', () => {
           position: 1,
           targetType: 'fact',
           targetId: 'f2',
-          conclusionType: 'legitimacy',
+          conclusionType: 'occupation',
           targetDeleted: false,
           persons: [alagon],
           fact: {
-            untrusted: { value: 'legitimate' },
-            participants: [{ personId: 'p1', role: 'child', untrusted: { roleAsWritten: null, nameAsWritten: 'Eleuterio' } }],
+            untrusted: { value: 'carpenter' },
+            participants: [{ personId: 'p1', role: 'subject', untrusted: { roleAsWritten: null, nameAsWritten: 'Eleuterio' } }],
             date: null,
             place: null,
           },
@@ -1876,10 +1875,10 @@ describe('CitationPage on an existing citation', () => {
 
   it('shows what a stored line holds, and a cite of a deleted fact as a line to remove', async () => {
     await open();
-    const legitimacy = root.querySelector<HTMLElement>('#link-l2')!;
-    expect(legitimacy.querySelector('#fact-1-value')).toBeNull();
-    pressEdit(legitimacy);
-    expect(legitimacy.querySelector<HTMLInputElement>('#fact-1-value')!.value).toBe('legitimate');
+    const occupation = root.querySelector<HTMLElement>('#link-l2')!;
+    expect(occupation.querySelector('#fact-1-value')).toBeNull();
+    pressEdit(occupation);
+    expect(occupation.querySelector<HTMLInputElement>('#fact-1-value')!.value).toBe('carpenter');
 
     const deleted = root.querySelector<HTMLElement>('#link-l3')!;
     expect(deleted.textContent).toContain('Cites a deleted fact');

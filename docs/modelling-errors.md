@@ -119,3 +119,13 @@ Status: fixed in Phase 2b
 What is wrong: A source carried a template that fixed the fields of its citations, so the register's details and the citation's details lived in fields only that kind of record had. A new kind of record needed a new template. Now a source has one notes text and a citation has one notes text, for whatever the record says that no fact or relationship holds.
 
 What the record says: The baptism register is held by FamilySearch, item 5, and its citation has a printed number, a margin name, a birth order and fees. The marriage register has its own banns and fees. Neither fits the other's fields.
+
+## Legitimacy as a free-text state fact produced boilerplate rows
+
+Record: none, this is about the vocabulary and not one record.
+
+Status: fixed (removed `legitimacy` as a built-in fact type)
+
+What is wrong: Modelling `legitimacy` as a free-text state fact created a separate fact row for routine boilerplate phrases such as *hijo legítimo*, *hija legítima*, and *hijo legítimo y de legítimo matrimonio*. Because wording varied from record to record, those rows could not be deduplicated cleanly and added noise to person and citation pages without carrying genealogical information beyond the parent-child relationships. Legitimacy is no longer a built-in fact type; notable cases (*hijo natural*, *expósito*, *legitimado*, or conflicting records) are recorded in birth/baptism, relationship, or citation notes instead.
+
+What the record says: Parish baptism and marriage registers routinely describe children as "hijo legítimo" or "hijo legítimo y de legítimo matrimonio" as standard formula, whereas exceptional statuses such as *hijo natural*, *expósito*, or *legitimado* are the cases worth noting in context.

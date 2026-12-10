@@ -52,8 +52,6 @@ public static class Vocabulary
 
     public const string MarriedSurname = "married_surname";
 
-    public const string Legitimacy = "legitimacy";
-
     public const string ParentChild = "parent_child";
 
     public const string Child = "child";
@@ -94,7 +92,6 @@ public static class Vocabulary
     [
         new(Baptism, Event, EventBoxes, null, null, Each, Child),
         new(Birth, Event, EventBoxes, null, null, Each, Child),
-        new(Legitimacy, State, ValueAndDateBoxes, "Legitimacy", null, Each, Child),
         new(Marriage, Event, EventBoxes, null, null, Pair, Spouse),
         new(Residence, State, ["place", "date"], null, null, Each, Subject),
         new(MaritalStatus, State, ValueAndDateBoxes, "Status", MaritalStatuses, Each, Subject),

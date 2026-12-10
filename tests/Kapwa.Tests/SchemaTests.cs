@@ -1513,6 +1513,171 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Drop_legitimacy_facts_migration_removes_legitimacy_rows_and_closes_citation_link_positions()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20261209201459_DropAccessTokens", ct);
+        }
+
+        Guid sourceId = Guid.CreateVersion7();
+        Guid citationId = Guid.CreateVersion7();
+        Guid parentId = Guid.CreateVersion7();
+        Guid childId = Guid.CreateVersion7();
+        Guid baptismId = Guid.CreateVersion7();
+        Guid liveLegitimacyId = Guid.CreateVersion7();
+        Guid residenceId = Guid.CreateVersion7();
+        Guid deletedLegitimacyId = Guid.CreateVersion7();
+        Guid occupationId = Guid.CreateVersion7();
+        Guid unsourcedLegitimacyId = Guid.CreateVersion7();
+        Guid relationshipId = Guid.CreateVersion7();
+        Guid liveLegitimacyParticipantId = Guid.CreateVersion7();
+        Guid deletedLegitimacyParticipantId = Guid.CreateVersion7();
+        Guid unsourcedLegitimacyParticipantId = Guid.CreateVersion7();
+        Guid baptismParticipantId = Guid.CreateVersion7();
+        Guid auditId = Guid.CreateVersion7();
+        Guid batchId = Guid.CreateVersion7();
+        Guid actorId = Guid.CreateVersion7();
+
+        await testDb.ExecuteAsync(
+            """
+            INSERT INTO "Sources" ("Id", "Title", "SearchText", "CreatedAt")
+            VALUES (@sourceId, 'Bautismos', 'bautismos', now());
+
+            INSERT INTO "Citations" ("Id", "SourceId", "Locator", "CreatedAt")
+            VALUES (@citationId, @sourceId, 'no. 461', now());
+
+            INSERT INTO "Persons" ("Id", "Sex", "LivingStatus", "CreatedAt")
+            VALUES
+                (@parentId, 'male', 'unknown', now()),
+                (@childId, 'male', 'unknown', now());
+
+            INSERT INTO "Facts" ("Id", "Type", "Value", "Calendar", "Order", "CreatedAt", "DeletedAt")
+            VALUES
+                (@baptismId, 'baptism', NULL, 'gregorian', 0, now(), NULL),
+                (@liveLegitimacyId, 'legitimacy', 'legitimate', 'gregorian', 1, now(), NULL),
+                (@residenceId, 'residence', NULL, 'gregorian', 2, now(), NULL),
+                (@deletedLegitimacyId, 'legitimacy', 'natural', 'gregorian', 3, now(), now()),
+                (@occupationId, 'occupation', 'carpenter', 'gregorian', 4, now(), NULL),
+                (@unsourcedLegitimacyId, 'legitimacy', 'legitimate', 'gregorian', 5, now(), NULL);
+
+            INSERT INTO "FactParticipants" ("Id", "FactId", "PersonId", "Role", "CreatedAt", "DeletedAt")
+            VALUES
+                (@baptismParticipantId, @baptismId, @childId, 'child', now(), NULL),
+                (@liveLegitimacyParticipantId, @liveLegitimacyId, @childId, 'child', now(), NULL),
+                (@deletedLegitimacyParticipantId, @deletedLegitimacyId, @childId, 'child', now(), now()),
+                (@unsourcedLegitimacyParticipantId, @unsourcedLegitimacyId, @childId, 'child', now(), NULL);
+
+            INSERT INTO "Relationships" ("Id", "FromPersonId", "ToPersonId", "RelationshipType", "Status", "Order", "CreatedAt")
+            VALUES (@relationshipId, @parentId, @childId, 'birth', 'proven', 0, now());
+
+            INSERT INTO "CitationLinks" ("Id", "CitationId", "Position", "FactId", "RelationshipId", "CreatedTarget", "CreatedAt", "DeletedAt")
+            VALUES
+                (@baptismLinkId, @citationId, 0, @baptismId, NULL, true, now(), NULL),
+                (@liveLegitimacyLinkId, @citationId, 1, @liveLegitimacyId, NULL, true, now(), NULL),
+                (@residenceLinkId, @citationId, 2, @residenceId, NULL, true, now(), NULL),
+                (@deletedLegitimacyLinkId, @citationId, 3, @deletedLegitimacyId, NULL, true, now(), now()),
+                (@occupationLinkId, @citationId, 4, @occupationId, NULL, true, now(), NULL),
+                (@relationshipLinkId, @citationId, 0, NULL, @relationshipId, true, now(), NULL);
+
+            INSERT INTO "AuditEntries" ("Id", "ActorUserId", "ClientId", "Timestamp", "OperationType", "BatchId", "Sequence", "RecordType", "RecordId", "VersionAfter", "After")
+            VALUES (@auditId, @actorId, 'web', now(), 'Create', @batchId, 0, 'fact', @liveLegitimacyId, 1, '{"type":"legitimacy","value":"legitimate"}'::jsonb);
+            """,
+            ct,
+            ("sourceId", sourceId),
+            ("citationId", citationId),
+            ("parentId", parentId),
+            ("childId", childId),
+            ("baptismId", baptismId),
+            ("liveLegitimacyId", liveLegitimacyId),
+            ("residenceId", residenceId),
+            ("deletedLegitimacyId", deletedLegitimacyId),
+            ("occupationId", occupationId),
+            ("unsourcedLegitimacyId", unsourcedLegitimacyId),
+            ("relationshipId", relationshipId),
+            ("baptismParticipantId", baptismParticipantId),
+            ("liveLegitimacyParticipantId", liveLegitimacyParticipantId),
+            ("deletedLegitimacyParticipantId", deletedLegitimacyParticipantId),
+            ("unsourcedLegitimacyParticipantId", unsourcedLegitimacyParticipantId),
+            ("baptismLinkId", Guid.CreateVersion7()),
+            ("liveLegitimacyLinkId", Guid.CreateVersion7()),
+            ("residenceLinkId", Guid.CreateVersion7()),
+            ("deletedLegitimacyLinkId", Guid.CreateVersion7()),
+            ("occupationLinkId", Guid.CreateVersion7()),
+            ("relationshipLinkId", Guid.CreateVersion7()),
+            ("auditId", auditId),
+            ("actorId", actorId),
+            ("batchId", batchId));
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+        }
+
+        Assert.Equal(0, await testDb.CountAsync("""SELECT count(*) FROM "Facts" WHERE "Type" = 'legitimacy'""", ct));
+        Assert.Equal(
+            0,
+            await testDb.CountAsync(
+                """SELECT count(*) FROM "FactParticipants" WHERE "Id" IN (@a, @b, @c) OR "FactId" IN (@f1, @f2, @f3)""",
+                ct,
+                ("a", liveLegitimacyParticipantId),
+                ("b", deletedLegitimacyParticipantId),
+                ("c", unsourcedLegitimacyParticipantId),
+                ("f1", liveLegitimacyId),
+                ("f2", deletedLegitimacyId),
+                ("f3", unsourcedLegitimacyId)));
+        Assert.Equal(
+            0,
+            await testDb.CountAsync(
+                """SELECT count(*) FROM "CitationLinks" WHERE "FactId" IN (@f1, @f2, @f3)""",
+                ct,
+                ("f1", liveLegitimacyId),
+                ("f2", deletedLegitimacyId),
+                ("f3", unsourcedLegitimacyId)));
+
+        Assert.Equal(
+            new List<string>
+            {
+                $"{baptismId}/baptism/0",
+                $"{residenceId}/residence/1",
+                $"{occupationId}/occupation/2",
+            },
+            await testDb.QueryStringsAsync(
+                $"""
+                SELECT f."Id"::text || '/' || f."Type" || '/' || l."Position"::text
+                FROM "CitationLinks" l
+                JOIN "Facts" f ON f."Id" = l."FactId"
+                WHERE l."CitationId" = '{citationId}' AND l."FactId" IS NOT NULL
+                ORDER BY l."Position"
+                """,
+                ct));
+        Assert.Equal(1, await testDb.CountAsync($"""SELECT count(*) FROM "FactParticipants" WHERE "Id" = '{baptismParticipantId}'""", ct));
+
+        Assert.Equal(
+            new List<string> { $"{relationshipId}/0" },
+            await testDb.QueryStringsAsync(
+                $"""
+                SELECT "RelationshipId"::text || '/' || "Position"::text
+                FROM "CitationLinks"
+                WHERE "CitationId" = '{citationId}' AND "RelationshipId" IS NOT NULL
+                ORDER BY "Position"
+                """,
+                ct));
+
+        Assert.Equal(
+            1,
+            await testDb.CountAsync(
+                """SELECT count(*) FROM "AuditEntries" WHERE "Id" = @auditId AND "RecordType" = 'fact' AND "RecordId" = @factId""",
+                ct,
+                ("auditId", auditId),
+                ("factId", liveLegitimacyId)));
+    }
+
+    [Fact]
     public async Task Schema_holds_exactly_the_expected_tables()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

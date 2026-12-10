@@ -31,18 +31,13 @@ public class McpBaptismCitationTests(PostgresFixture postgres)
 
         JsonElement child = await PersonAsync("child");
         JsonElement[] facts = Items(child.GetProperty("facts"));
-        Assert.Equal(["baptism", "birth", "legitimacy"], facts.Select(f => f.GetProperty("type").GetString()!).Order().ToArray());
+        Assert.Equal(["baptism", "birth"], facts.Select(f => f.GetProperty("type").GetString()!).Order().ToArray());
 
         JsonElement baptism = Assert.Single(facts, f => f.GetProperty("type").GetString() == "baptism");
         JsonElement participant = Assert.Single(Items(baptism.GetProperty("participants")));
         Assert.Equal(persons["child"], participant.GetProperty("personId").GetGuid());
         JsonElement baptismCitation = Assert.Single(Items(baptism.GetProperty("citations")));
         Assert.Equal(loaded.CitationId, baptismCitation.GetProperty("citationId").GetGuid());
-
-        JsonElement legitimacy = Assert.Single(facts, f => f.GetProperty("type").GetString() == "legitimacy");
-        Assert.Equal("state", legitimacy.GetProperty("kind").GetString());
-        Assert.False(legitimacy.TryGetProperty("date", out JsonElement legitimacyDate) && legitimacyDate.ValueKind != JsonValueKind.Null);
-        Assert.Equal("1917-10-14", Assert.Single(Items(legitimacy.GetProperty("citations"))).GetProperty("recordDate").GetProperty("sortDate").GetString());
 
         JsonElement[] relationships = Items(child.GetProperty("relationships"));
         Assert.Equal(2, relationships.Length);

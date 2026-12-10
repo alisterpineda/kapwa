@@ -7,7 +7,7 @@ import { HlmDialogImports, HlmDialogService } from '@spartan-ng/helm/dialog';
 import { readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
 import { CitationLinkView, FactView } from '../core/models';
-import { FactBox, factBoxes, maritalStatuses } from '../core/vocabulary';
+import { FactBox, factBoxes } from '../core/vocabulary';
 import { ConfirmContext } from './confirm-dialog';
 import { DialogCitations } from './dialog-citations';
 import { FactFields, factFieldsForm } from './fact-fields';
@@ -23,7 +23,7 @@ export const removeFactPrompt: ConfirmContext = {
 
 export interface FactContext {
   factId: string;
-  /** The fact's type, which decides whether the value is a text box or the marital statuses. */
+  /** The fact's type, which decides which boxes it uses and what its value is called. */
   type: string;
   /** What the fact is called in the dialog's title, as the page that opens it words it, such as "Baptism of a child". */
   title: string;
@@ -102,9 +102,8 @@ export class FactDialog {
 
   constructor() {
     const fact = this.context;
-    const value = fact.value ?? '';
     this.form.setValue({
-      value: fact.type === 'marital_status' && !maritalStatuses.includes(value) ? maritalStatuses[0] : value,
+      value: fact.value ?? '',
       date: fact.date ?? '',
       notes: fact.notes ?? '',
     });

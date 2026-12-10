@@ -211,8 +211,7 @@ public class McpConclusionTests(PostgresFixture postgres)
         await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("occupation", "subject", "labrador"), ct);
         await McpTestClient.AssertRefusedAsync(client, "create_conclusion", FactJson("legitimacy", "child", "hijo legítimo"), "unknown_type", ct);
         await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("death", "subject", "fiebre"), ct);
-        await McpTestClient.AssertRefusedAsync(client, "create_conclusion", FactJson("marital_status", "subject", "soltero"), "invalid_value", ct);
-        await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("marital_status", "subject", "widowed"), ct);
+        await McpTestClient.AssertRefusedAsync(client, "create_conclusion", FactJson("marital_status", "subject", "widowed"), "unknown_type", ct);
     }
 
     [Fact]
@@ -238,8 +237,6 @@ public class McpConclusionTests(PostgresFixture postgres)
         await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("death", "fiebre", "1920-03-02"), ct);
         await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("burial", null, "1920-03-03"), ct);
         await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("occupation", "labrador", null), ct);
-        await McpTestClient.AssertRefusedAsync(client, "create_conclusion", FactJson("marital_status", "soltero", null), "invalid_value", ct);
-        await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("marital_status", "widowed", null), ct);
 
         JsonElement person = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{personId}}}"}""", ct);
         JsonElement[] facts = person.GetProperty("facts").EnumerateArray().ToArray();
@@ -253,8 +250,7 @@ public class McpConclusionTests(PostgresFixture postgres)
         Assert.Equal("event", burial.GetProperty("kind").GetString());
         Assert.Equal("1920-03-03", burial.GetProperty("date").GetProperty("normalized").GetString());
         Assert.Equal("state", Fact("occupation").GetProperty("kind").GetString());
-        Assert.Equal("widowed", Fact("marital_status").GetProperty("untrusted").GetProperty("value").GetString());
-        Assert.Equal(4, facts.Length);
+        Assert.Equal(3, facts.Length);
     }
 
     [Fact]

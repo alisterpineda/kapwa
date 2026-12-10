@@ -106,7 +106,8 @@ public class McpToolsTests(PostgresFixture postgres)
         IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
 
         string[] types = [.. Vocabulary.FactTypeDefinitions.Where(d => d.TakesValue).Select(d => d.Type)];
-        string sentence = $"Only a {string.Join(", ", types[..^1])} or {types[^1]} fact takes a value";
+        string article = "aeiou".Contains(types[0][0], StringComparison.OrdinalIgnoreCase) ? "an" : "a";
+        string sentence = $"Only {article} {string.Join(", ", types[..^1])} or {types[^1]} fact takes a value";
         Assert.Contains(sentence, Assert.Single(tools, t => t.Name == "add_source_bundle").Description, StringComparison.Ordinal);
         Assert.Contains(sentence, JsonSerializer.Serialize(Assert.Single(tools, t => t.Name == "create_conclusion").ProtocolTool.InputSchema), StringComparison.Ordinal);
     }

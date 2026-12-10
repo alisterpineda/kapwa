@@ -12,8 +12,6 @@ public static class Vocabulary
 
     public const string Residence = "residence";
 
-    public const string MaritalStatus = "marital_status";
-
     public const string Occupation = "occupation";
 
     public const string Death = "death";
@@ -81,8 +79,6 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> FactKinds { get; } = [Event, State];
 
-    public static IReadOnlyList<string> MaritalStatuses { get; } = ["single", "married", "widowed", "separated", "divorced"];
-
     private static readonly string[] EventBoxes = ["date", "place"];
 
     private static readonly string[] ValueAndDateBoxes = [ValueBox, "date"];
@@ -94,7 +90,6 @@ public static class Vocabulary
         new(Birth, Event, EventBoxes, null, null, Each, Child),
         new(Marriage, Event, EventBoxes, null, null, Pair, Spouse),
         new(Residence, State, ["place", "date"], null, null, Each, Subject),
-        new(MaritalStatus, State, ValueAndDateBoxes, "Status", MaritalStatuses, Each, Subject),
         new(Occupation, State, ValueAndDateBoxes, "Occupation", null, Each, Subject),
         new(Death, Event, [ValueBox, .. EventBoxes], "Cause", null, Each, Subject),
         new(Burial, Event, EventBoxes, null, null, Each, Subject),

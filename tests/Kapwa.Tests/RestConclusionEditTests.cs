@@ -101,11 +101,10 @@ public class RestConclusionEditTests(PostgresFixture postgres)
         Assert.False(edited.GetProperty("unsourced").GetBoolean());
         Assert.Single(edited.GetProperty("citations").EnumerateArray());
 
-        // A marital status holds only a known status.
-        Guid maritalId = FactOfType(await PersonAsync(groom), "marital_status").GetProperty("id").GetGuid();
-        HttpResponseMessage bachelor = await SendAsync(HttpMethod.Put, $"/api/facts/{maritalId}", new { value = "bachelor", date = "17 Nov 1914" });
-        Assert.Equal(HttpStatusCode.BadRequest, bachelor.StatusCode);
-        Assert.Equal("invalid_value", (await bachelor.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        // A fact that takes no value refuses one on edit.
+        HttpResponseMessage residenceWithValue = await SendAsync(HttpMethod.Put, $"/api/facts/{residenceId}", new { value = "Calle Real", date = "18 Nov 1914" });
+        Assert.Equal(HttpStatusCode.BadRequest, residenceWithValue.StatusCode);
+        Assert.Equal("invalid_value", (await residenceWithValue.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
 
         // A relationship's status changes.
         JsonElement fatherToGroom = (await PersonAsync(groomFather)).GetProperty("relationships").EnumerateArray()

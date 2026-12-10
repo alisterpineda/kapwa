@@ -459,7 +459,7 @@ describe('PersonPage', () => {
         unsourced: false,
         citations: [recorded('l2', 'cit2', '1914-11-17'), recorded('l3', 'cit3', '1917-10-14')],
       }),
-      fact('s1', 'marital_status', 'state', { value: 'single', unsourced: false, citations: [recorded('l1', 'cit1', '1914-11-17')] }),
+      fact('s1', 'occupation', 'state', { value: 'farmer', unsourced: false, citations: [recorded('l1', 'cit1', '1914-11-17')] }),
       fact('m1', 'marriage', 'event', { date: dated('1914-11-17', '1914-11-17') }),
       fact('b1', 'birth', 'event', {
         date: { normalized: 'abt 1891', sortDate: '1891-01-01', qualifier: 'about', calendar: 'gregorian' },
@@ -733,7 +733,7 @@ describe('PersonPage', () => {
           },
         ],
         facts: [
-          fact('f8', 'marital_status', 'state', { value: 'single', date: dated('1914', '1914-01-01') }),
+          fact('f8', 'occupation', 'state', { value: 'labrador', date: dated('1914', '1914-01-01') }),
           fact('f9', 'baptism', 'event'),
         ],
         relationships: [relationship('r9', 'child', { id: 'p2', name: 'Luis Cruz', sex: 'male' })],
@@ -1180,7 +1180,7 @@ describe('PersonPage', () => {
 
   it('words a state as of its date and an event by its date', async () => {
     const facts = [
-      fact('s1', 'marital_status', 'state', { value: 'single', date: dated('1914-11-17', '1914-11-17') }),
+      fact('s1', 'occupation', 'state', { value: 'carpintero', date: dated('1914-11-17', '1914-11-17') }),
       fact('s2', 'residence', 'state', { placeName: 'Maribojoc', date: dated('1914-11-17', '1914-11-17') }),
       fact('s3', 'occupation', 'state', { value: 'Fiscal', placeName: 'Jandig', date: dated('1914', '1914-01-01') }),
       fact('e1', 'death', 'event', { value: 'fiebre', date: dated('abt 1950', '1950-01-01') }),
@@ -1190,7 +1190,7 @@ describe('PersonPage', () => {
     const el = await open(person({ facts }));
     const text = (id: string) => (el.querySelector(`#fact-${id}`)!.textContent ?? '').replace(/\s+/g, ' ');
 
-    expect(text('s1')).toContain('Marital status: Single, as of 17 November 1914');
+    expect(text('s1')).toContain('Occupation: carpintero, as of 17 November 1914');
     expect(text('s2')).toContain('Residence: Maribojoc, as of 17 November 1914');
     expect(text('s3')).toContain('Occupation: Fiscal, Jandig, as of 1914');
     expect(text('e1')).toContain('Death: about 1950, fiebre');
@@ -1202,7 +1202,6 @@ describe('PersonPage', () => {
     expect(order).toEqual(['fact-s3', 'fact-s1', 'fact-s2', 'fact-e2', 'fact-e1', 'fact-e3']);
 
     const page = el.textContent ?? '';
-    expect(page).not.toContain('marital_status');
     expect(page).not.toContain('subject');
   });
 
@@ -1676,18 +1675,6 @@ describe('PersonPage', () => {
       expect(document.body.querySelector('app-fact-dialog [data-date-error]')!.textContent).toContain('Use a date like');
     });
 
-    it('offers the marital statuses for a marital status fact', async () => {
-      const el = await open(person({ facts: [fact('f1', 'marital_status', 'state', { value: 'married' })] }));
-      rowAction(el.querySelector('#fact-f1')!).click();
-      await settle(el);
-      const select = document.body.querySelector<HTMLSelectElement>('select#fact-value')!;
-      expect(Array.from(select.options).map((o) => o.value)).toEqual(['single', 'married', 'widowed', 'separated', 'divorced']);
-      expect(select.value).toBe('married');
-      choose('#fact-value', 'widowed');
-      saveIn('app-fact-dialog').click();
-      expect(http.expectOne('/api/facts/f1').request.body.value).toBe('widowed');
-    });
-
     describe("a fact's boxes", () => {
       const inDialog = (id: string) => document.body.querySelector<HTMLInputElement>(`app-fact-dialog #${id}`);
 
@@ -1730,10 +1717,10 @@ describe('PersonPage', () => {
         await settle(el);
         expect(addFactIn('h2')!.textContent!.trim()).toBe('Add fact to Juan Cruz');
         const options = Array.from(document.body.querySelectorAll('app-add-fact-dialog #add-fact-type option')).map((o) => o.textContent!.trim());
-        expect(options).toEqual(['Baptism', 'Birth', 'Residence', 'Marital status', 'Occupation', 'Death', 'Burial']);
+        expect(options).toEqual(['Baptism', 'Birth', 'Residence', 'Occupation', 'Death', 'Burial']);
       });
 
-      it('shows the boxes of the chosen type and the marital statuses', async () => {
+      it('shows the boxes of the chosen type', async () => {
         const el = await open(person());
         buttonIn(el, 'Add fact').click();
         await settle(el);
@@ -1744,12 +1731,13 @@ describe('PersonPage', () => {
           expect(addFactIn('#place-picker-search')).not.toBeNull();
           expect(addFactIn('#fact-value')).toBeNull();
         });
-        choose('#add-fact-type', 'marital_status');
+        choose('#add-fact-type', 'occupation');
         await vi.waitFor(() => {
           TestBed.tick();
           const value = addFactIn('#fact-value');
-          expect(value).toBeInstanceOf(HTMLSelectElement);
-          expect(Array.from(value!.querySelectorAll('option')).map((o) => o.textContent!.trim())).toEqual(['Single', 'Married', 'Widowed', 'Separated', 'Divorced']);
+          expect(value).toBeInstanceOf(HTMLInputElement);
+          expect(addFactIn('label[for="fact-value"]')!.textContent).toBe('Occupation');
+          expect(addFactIn('#place-picker-search')).toBeNull();
         });
       });
 

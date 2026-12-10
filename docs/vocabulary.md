@@ -12,12 +12,11 @@ The lists are defined in code in `Vocabulary` (`src/Kapwa.Core/Vocabulary.cs`), 
 | `birth` | A birth. | `event` |
 | `marriage` | A marriage two people took part in. | `event` |
 | `residence` | Where a person lived. | `state` |
-| `marital_status` | A person's marital status; the value is one of the marital statuses. | `state` |
 | `occupation` | A person's occupation; the value is free text. | `state` |
 | `death` | A death; the value is the cause, when known. | `event` |
 | `burial` | A burial. | `event` |
 
-Only `marital_status`, `occupation` and `death` take a value; the server refuses a value on any other type.
+Only `occupation` and `death` take a value; the server refuses a value on any other type.
 
 ## Fact kinds
 
@@ -25,16 +24,6 @@ Only `marital_status`, `occupation` and `death` take a value; the server refuses
 | --- | --- |
 | `event` | Something that happened on a day. |
 | `state` | Something that held for a while. |
-
-## Marital statuses
-
-| Term | Meaning |
-| --- | --- |
-| `single` | Never married. |
-| `married` | Married. |
-| `widowed` | The spouse has died. |
-| `separated` | Living apart from the spouse. |
-| `divorced` | The marriage was dissolved. |
 
 ## Participant roles
 
@@ -152,9 +141,10 @@ The server stores what it is given and computes none of the following. They are 
 
 1. "Natural y vecino" (native and resident) gives the person a residence fact at that place. It also cites the person's birth fact, which gains the place if it had none.
 2. A stated age backs a birth year. An age is never stored as a fact or a value. The loader subtracts it from the year of the citation's record date, puts the age in the citation's notes, and cites the citation on the person's birth fact. The age goes on the citation because a birth fact cited by several records keeps its notes as first written. When the person has no birth fact, the loader writes one dated "about" that year. When the person already has one whose date does not disagree, the citation link is added to it and its date is left alone.
-3. A state (residence, marital status or occupation) keeps a date only when the record gives one of its own. Otherwise it has no date, and reads as of the record dates of the citations it cites. A state is one fact, and each record that states it cites it. A different value or place is a new fact. Notable legitimacy details (such as *hijo natural*, *expósito*, *legitimado*, or conflicting records) belong in birth/baptism, relationship, or citation notes rather than a separate fact.
+3. A state (residence or occupation) keeps a date only when the record gives one of its own. Otherwise it has no date, and reads as of the record dates of the citations it cites. A state is one fact, and each record that states it cites it. A different value or place is a new fact. Notable legitimacy details (such as *hijo natural*, *expósito*, *legitimado*, or conflicting records) belong in birth/baptism, relationship, or citation notes rather than a separate fact.
 4. Every name goes on the citation's list. The people the facts and relationships are about are linked to a person, and the person is created if missing. Other names are linked only when a clear match is already in the tree. When the loader cannot tell whether a name is someone already in the tree, it leaves the name unlinked, writes no facts or relationships for that person, and says so in the citation's notes.
 5. When a citation states something the tree already holds, the loader cites the existing row and creates nothing. For a fact, the loader points at it with `factId`; this is done for an event whose date and place do not disagree, and for a state with the same value and place, and a pointed-at fact only has its blanks filled. For a relationship, the server reuses a live one from the same parent to the same child on its own. A citation cites a fact or a relationship once: a second link to the same one is refused with `already_cited`, so what else the record says about it goes on the same item.
+6. Marital status is not stored as a fact; it follows from `marriage` and spouse `death` events (and future `divorce`). Keep the record's own word (*soltero*, *soltera*, *casado*, *casada*, *viudo*, *viuda*) in the citation name's description. *Soltero*/*soltera* on a marriage record creates no extra fact. *Casado*/*casada* on a non-marriage record with no marriage on file creates a `marriage` fact dated `before` the record date (with the spouse if named), citing the record. *Viudo*/*viuda de X* creates a `marriage` to X and a `death` for X dated `before` the record date, citing the record. Conflicting statuses (such as *soltero* after a recorded marriage) go in the citation's notes.
 
 ## Example: Maribojoc baptism, f. 84, no. 461, 1917
 
@@ -221,8 +211,6 @@ The citation states these facts, each citing it. The groom's profile already hol
 - `marriage` with Antonio Alagon and Aleja Ramasola as `spouse`, dated 17 November 1914, place Maribojoc.
 - The groom's existing `birth` fact, cited for his stated age, "veintitres años de edad", and his birthplace, "natural y vecino de este pueblo". Its date is left alone, and it gains the place Maribojoc.
 - `birth` with Aleja Ramasola as `child`, created by this citation, dated about 1893 from her stated age, "veintiun años de edad", at Maribojoc from "natural y vecina de este mismo pueblo".
-- `marital_status` with Antonio Alagon as `subject`, value `single`.
-- `marital_status` with Aleja Ramasola as `subject`, value `single`.
 - `residence` with Antonio Alagon as `subject`, place Maribojoc.
 - `residence` with Aleja Ramasola as `subject`, place Maribojoc.
 - `residence`, place Jandig, once for each of Agustin Alagon, Tomasa Molina, Fulgencio Ramasola and Fermina Faviosa as `subject`.

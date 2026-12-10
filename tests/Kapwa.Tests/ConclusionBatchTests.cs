@@ -151,12 +151,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
         await Refuse(new UpdateRelationshipOperation(null, new RecordRef(relationshipId, null), "sibling", "proven"), "invalid_value");
         await Refuse(new UpdateRelationshipOperation(null, new RecordRef(relationshipId, null), "birth", null), "invalid_value");
 
-        BatchResult marital = await executor.ExecuteAsync(actor, new BatchRequest([new CreateFactOperation(null, "marital_status", "single", null, null)]), ct);
-        Guid maritalId = marital.Results[0].RecordId;
-        await Refuse(new UpdateFactOperation(null, new RecordRef(maritalId, null), "soltero", null, null), "invalid_value");
-        await executor.ExecuteAsync(actor, new BatchRequest([new UpdateFactOperation(null, new RecordRef(maritalId, null), "widowed", null, null)]), ct);
-        await using KapwaDbContext after = database.CreateDbContext();
-        Assert.Equal("widowed", (await after.Facts.SingleAsync(f => f.Id == maritalId, ct)).Value);
+        await Refuse(new CreateFactOperation(null, "marital_status", "single", null, null), "unknown_type");
     }
 
     [Fact]

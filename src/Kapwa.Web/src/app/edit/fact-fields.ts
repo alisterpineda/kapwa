@@ -2,9 +2,7 @@ import { Component, input, viewChild } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
-import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
-import { label } from '../core/labels';
-import { FactBox, maritalStatuses, valueLabel } from '../core/vocabulary';
+import { FactBox, valueLabel } from '../core/vocabulary';
 import { DateInput } from './date-input';
 import { PickedPlace, PlacePicker } from './place-picker';
 
@@ -24,22 +22,14 @@ export function factFieldsForm(): FormGroup<{
 /** The value, date and place of a fact, for the dialog that edits a fact and the one that adds it. */
 @Component({
   selector: 'app-fact-fields',
-  imports: [DateInput, PlacePicker, ReactiveFormsModule, HlmInput, HlmLabel, HlmNativeSelectImports],
+  imports: [DateInput, PlacePicker, ReactiveFormsModule, HlmInput, HlmLabel],
   host: { class: 'grid gap-6' },
   template: `
     <div class="grid gap-6" [formGroup]="form()">
       @if (shows('value')) {
         <div class="grid gap-2">
           <label hlmLabel for="fact-value">{{ valueLabel(type()) }}</label>
-          @if (type() === 'marital_status') {
-            <hlm-native-select selectId="fact-value" formControlName="value">
-              @for (status of statuses; track status) {
-                <option hlmNativeSelectOption [value]="status">{{ label(status) }}</option>
-              }
-            </hlm-native-select>
-          } @else {
-            <input hlmInput id="fact-value" type="text" formControlName="value" />
-          }
+          <input hlmInput id="fact-value" type="text" formControlName="value" />
         </div>
       }
       @if (shows('date')) {
@@ -60,16 +50,14 @@ export function factFieldsForm(): FormGroup<{
 })
 export class FactFields {
   readonly form = input.required<ReturnType<typeof factFieldsForm>>();
-  /** The fact's type, which decides whether the value is a text box or the marital statuses. */
+  /** The fact's type, which decides what its value is called. */
   readonly type = input.required<string>();
   /** The boxes to show: the ones the type uses and any the fact already holds something in. */
   readonly boxes = input.required<readonly FactBox[]>();
   private readonly places = viewChild(PlacePicker);
   private readonly dateInput = viewChild(DateInput);
 
-  protected readonly label = label;
   protected readonly valueLabel = valueLabel;
-  protected readonly statuses = maritalStatuses;
 
   protected shows(box: FactBox): boolean {
     return this.boxes().includes(box);

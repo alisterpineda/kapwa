@@ -10,7 +10,7 @@ import { readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
 import { label } from '../core/labels';
 import { NewPersonFact } from '../core/models';
-import { factBoxes, factTypeDefinitions, startingValue } from '../core/vocabulary';
+import { factBoxes, factTypeDefinitions } from '../core/vocabulary';
 import { CitationChooser } from '../edit/citation-chooser';
 import { FactFields, factFieldsForm } from '../edit/fact-fields';
 import { SaveState, textOrNull } from '../edit/save-state';
@@ -82,7 +82,7 @@ export class AddFactDialog {
     this.typeControl.valueChanges.subscribe((type) => {
       this.type.set(type);
       this.boxes.set(factBoxes(type));
-      this.form.controls.value.setValue(startingValue(type));
+      this.form.controls.value.setValue('');
     });
   }
 

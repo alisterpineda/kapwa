@@ -16,8 +16,6 @@
     {"type": "marriage", "participants": [{"name": "groom", "role": "spouse"}, {"name": "bride", "role": "spouse"}], "date": "1914-11-17", "$place": "Maribojoc"},
     {"$fact": "groomBirth", "$place": "Maribojoc"},
     {"type": "birth", "participants": [{"name": "bride", "role": "child"}], "date": "abt 1893", "$place": "Maribojoc"},
-    {"type": "marital_status", "participants": [{"name": "groom", "role": "subject"}], "value": "single"},
-    {"type": "marital_status", "participants": [{"name": "bride", "role": "subject"}], "value": "single"},
     {"type": "residence", "participants": [{"name": "groom", "role": "subject"}], "$place": "Maribojoc"},
     {"type": "residence", "participants": [{"name": "bride", "role": "subject"}], "$place": "Maribojoc"},
     {"type": "residence", "participants": [{"name": "groomFather", "role": "subject"}], "$place": "Jandig"},

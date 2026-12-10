@@ -2,11 +2,9 @@ import { kinWord, label, livingLabel, relationshipTypeLabel, sexLabel } from './
 
 describe('labels', () => {
   it('gives every stored term its plain words and never an underscore', () => {
-    expect(label('marital_status')).toBe('Marital status');
     expect(label('paternal_surname')).toBe('Paternal surname');
     expect(label('familysearch')).toBe('FamilySearch');
     expect(label('relation_to_head')).toBe('Relation to head');
-    expect(label('single')).toBe('Single');
     expect(label('adopted')).toBe('adopted');
     expect(label(null)).toBe('');
     expect(sexLabel('male')).toBe('Male');

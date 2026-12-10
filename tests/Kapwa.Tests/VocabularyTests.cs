@@ -12,7 +12,6 @@ public partial class VocabularyTests
     {
         ["Fact types"] = Vocabulary.FactTypes,
         ["Fact kinds"] = Vocabulary.FactKinds,
-        ["Marital statuses"] = Vocabulary.MaritalStatuses,
         ["Participant roles"] = Vocabulary.Roles,
         ["Sex"] = Vocabulary.Sexes,
         ["Living status"] = Vocabulary.LivingStatuses,
@@ -71,6 +70,7 @@ public partial class VocabularyTests
         Assert.Equal(definitions.Where(d => d.Kind == Vocabulary.State).Select(d => d.Type), Vocabulary.StateFactTypes);
 
         Assert.Null(Vocabulary.FactTypeDefinitionOf("legitimacy"));
+        Assert.Null(Vocabulary.FactTypeDefinitionOf("marital_status"));
         Assert.Equal(Vocabulary.Child, Vocabulary.FactTypeDefinitionOf(Vocabulary.Birth)!.Role);
         Assert.Equal(Vocabulary.Child, Vocabulary.FactTypeDefinitionOf(Vocabulary.Baptism)!.Role);
         Assert.Equal(Vocabulary.Event, Vocabulary.FactKindOf(Vocabulary.Burial));
@@ -78,11 +78,7 @@ public partial class VocabularyTests
 
         Assert.False(Vocabulary.FactTypeDefinitionOf(Vocabulary.Birth)!.TakesValue);
         Assert.False(Vocabulary.FactTypeDefinitionOf(Vocabulary.Residence)!.TakesValue);
-        Assert.All(
-            [Vocabulary.Death, Vocabulary.Occupation, Vocabulary.MaritalStatus],
-            type => Assert.True(Vocabulary.FactTypeDefinitionOf(type)!.TakesValue, $"{type} takes no value."));
-
-        Assert.Equal(Vocabulary.MaritalStatuses, Vocabulary.FactTypeDefinitionOf(Vocabulary.MaritalStatus)!.ValueTerms);
+        Assert.Equal([Vocabulary.Occupation, Vocabulary.Death], definitions.Where(d => d.TakesValue).Select(d => d.Type));
         Assert.Equal([Vocabulary.Marriage], definitions.Where(d => d.People == Vocabulary.Pair).Select(d => d.Type));
         Assert.Null(Vocabulary.FactTypeDefinitionOf("christening"));
         Assert.Equal(Vocabulary.State, Vocabulary.FactKindOf("christening"));
@@ -98,7 +94,6 @@ public partial class VocabularyTests
             ["livingStatuses"] = Vocabulary.LivingStatuses,
             ["factTypes"] = Vocabulary.FactTypes,
             ["eventFactTypes"] = Vocabulary.EventFactTypes,
-            ["maritalStatuses"] = Vocabulary.MaritalStatuses,
             ["parentChildTypes"] = Vocabulary.RelationshipTypes,
             ["parentChildStatuses"] = Vocabulary.RelationshipStatuses,
         };

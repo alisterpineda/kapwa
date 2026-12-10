@@ -129,3 +129,13 @@ Status: fixed (removed `legitimacy` as a built-in fact type)
 What is wrong: Modelling `legitimacy` as a free-text state fact created a separate fact row for routine boilerplate phrases such as *hijo legítimo*, *hija legítima*, and *hijo legítimo y de legítimo matrimonio*. Because wording varied from record to record, those rows could not be deduplicated cleanly and added noise to person and citation pages without carrying genealogical information beyond the parent-child relationships. Legitimacy is no longer a built-in fact type; notable cases (*hijo natural*, *expósito*, *legitimado*, or conflicting records) are recorded in birth/baptism, relationship, or citation notes instead.
 
 What the record says: Parish baptism and marriage registers routinely describe children as "hijo legítimo" or "hijo legítimo y de legítimo matrimonio" as standard formula, whereas exceptional statuses such as *hijo natural*, *expósito*, or *legitimado* are the cases worth noting in context.
+
+## Marital status as a state fact duplicated citation descriptions and events
+
+Record: none, this is about the vocabulary and not one record.
+
+Status: fixed (removed `marital_status` as a built-in fact type)
+
+What is wrong: Modelling `marital_status` as a built-in state fact (added in Phase 2b) stored an independent state row that duplicated information already carried in the citation name's description and implied by `marriage` and spouse `death` facts (and future `divorce`). Marital status is no longer a built-in fact type, and the `marital_statuses` term list is removed. Under the event-based loading rules, the record's own word (*soltero*, *soltera*, *casado*, *casada*, *viudo*, *viuda*) stays in the citation name's description; *soltero*/*soltera* on a marriage record creates no extra fact; *casado*/*casada* on a non-marriage record with no marriage on file creates a `marriage` fact dated `before` the record date (with the spouse if named), citing the record; *viudo*/*viuda de X* creates a `marriage` to X and a `death` for X dated `before` the record date, citing the record; and conflicting statuses (such as *soltero* after a recorded marriage) go in the citation's notes.
+
+What the record says: In the 1914 Maribojoc marriage register, Antonio Alagon is described as "soltero" and Aleja Ramasola as "soltera", which belong on their citation name descriptions alongside the `marriage` event itself, while *casado*/*casada* or *viudo*/*viuda de X* on non-marriage records state prior `marriage` and spouse `death` events rather than an independent state fact.

@@ -21,15 +21,12 @@ export const factTypes: readonly string[] = [
   'birth',
   'marriage',
   'residence',
-  'marital_status',
   'occupation',
   'death',
   'burial',
 ];
 
 export const eventFactTypes: readonly string[] = ['baptism', 'birth', 'marriage', 'death', 'burial'];
-
-export const maritalStatuses: readonly string[] = ['single', 'married', 'widowed', 'separated', 'divorced'];
 
 export const parentChildTypes: readonly string[] = ['birth', 'adopted', 'foster', 'step', 'guardian', 'unknown'];
 
@@ -54,7 +51,6 @@ export const factTypeDefinitions: readonly FactTypeDefinition[] = [
   { type: 'birth', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', role: 'child' },
   { type: 'marriage', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'pair', role: 'spouse' },
   { type: 'residence', kind: 'state', boxes: ['place', 'date'], valueLabel: null, people: 'each', role: 'subject' },
-  { type: 'marital_status', kind: 'state', boxes: ['value', 'date'], valueLabel: 'Status', people: 'each', role: 'subject' },
   { type: 'occupation', kind: 'state', boxes: ['value', 'date'], valueLabel: 'Occupation', people: 'each', role: 'subject' },
   { type: 'death', kind: 'event', boxes: ['value', 'date', 'place'], valueLabel: 'Cause', people: 'each', role: 'subject' },
   { type: 'burial', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', role: 'subject' },
@@ -72,11 +68,6 @@ export function factBoxes(type: string): readonly FactBox[] {
 /** Whether a fact of this type is about each of its people alone, or about a pair of them together. */
 export function factPeople(type: string): 'each' | 'pair' {
   return definitionOf(type)?.people ?? 'each';
-}
-
-/** The value a new fact of this type starts with: the first marital status for a marital status, else nothing. */
-export function startingValue(type: string): string {
-  return type === 'marital_status' ? maritalStatuses[0] : '';
 }
 
 /** What the value box of a fact of this type is called. */

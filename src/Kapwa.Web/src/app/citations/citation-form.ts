@@ -14,7 +14,7 @@ import {
   UnsupportedChoice,
 } from '../core/models';
 import { unnamedPersonName } from '../core/labels';
-import { factBoxes, factPeople, roleFor, startingValue } from '../core/vocabulary';
+import { factBoxes, factPeople, roleFor } from '../core/vocabulary';
 import { textOrNull } from '../edit/save-state';
 
 /** Which source the citation is under: none yet, one found in the tree, or a new one described on the form. */
@@ -173,7 +173,7 @@ export function emptyFact(key: number, type: string): FactLine {
     key,
     type,
     people: factPeople(type) === 'pair' ? [-1, -1] : [],
-    value: startingValue(type),
+    value: '',
     date: '',
     placeId: null,
     placeName: '',

@@ -313,8 +313,7 @@ export function citationLine(recordDate: string | undefined, sourceTitle: string
 /** A state's line up to "as of": its title, then the value and the place. */
 export function stateHead(fact: FactView, title: string): LinePiece[] {
   const value = fact.untrusted.value;
-  const shown = fact.type === 'marital_status' && value ? label(value) : value;
-  return typedLine(title, [shown ? { text: shown } : null, placePiece(fact)]);
+  return typedLine(title, [value ? { text: value } : null, placePiece(fact)]);
 }
 
 /** The other people of a marriage fact: none for any other type. */

@@ -602,7 +602,6 @@ describe('CitationPage', () => {
       'Birth',
       'Marriage',
       'Residence',
-      'Marital status',
       'Occupation',
       'Death',
       'Burial',
@@ -638,7 +637,7 @@ describe('CitationPage', () => {
   });
 
   it('labels the value box with what the type\'s value is', () => {
-    for (const [button, label] of [['Occupation', 'Occupation'], ['Death', 'Cause'], ['Marital status', 'Status']]) {
+    for (const [button, label] of [['Occupation', 'Occupation'], ['Death', 'Cause']]) {
       addFact(button);
       const labels = boxLabels(factLine(0));
       expect(labels).toContain(label);

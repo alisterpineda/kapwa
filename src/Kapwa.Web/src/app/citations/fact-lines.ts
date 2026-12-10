@@ -15,7 +15,7 @@ import { DateInput } from '../edit/date-input';
 import { RowMenu } from '../edit/row-menu';
 import { label } from '../core/labels';
 import { FactView, SearchHit } from '../core/models';
-import { FactBox, factBoxes, factPeople, factTypes, maritalStatuses, valueLabel } from '../core/vocabulary';
+import { FactBox, factBoxes, factPeople, factTypes, valueLabel } from '../core/vocabulary';
 import {
   FactLine,
   NameRow,
@@ -239,25 +239,13 @@ function holds(line: FactLine, box: FactBox): boolean {
             @if (uses(line, 'value')) {
               <div class="grid gap-2">
                 <label hlmLabel [for]="id(line, 'value')">{{ valueLabel(line.type) }}</label>
-                @if (line.type === 'marital_status') {
-                  <hlm-native-select
-                    [selectId]="id(line, 'value')"
-                    [value]="line.value"
-                    (valueChange)="set(line, { value: $event ?? '' })"
-                  >
-                    @for (status of statuses; track status) {
-                      <option hlmNativeSelectOption [value]="status">{{ label(status) }}</option>
-                    }
-                  </hlm-native-select>
-                } @else {
-                  <input
-                    hlmInput
-                    type="text"
-                    [id]="id(line, 'value')"
-                    [value]="line.value"
-                    (input)="typeInto(line, 'value', $event)"
-                  />
-                }
+                <input
+                  hlmInput
+                  type="text"
+                  [id]="id(line, 'value')"
+                  [value]="line.value"
+                  (input)="typeInto(line, 'value', $event)"
+                />
               </div>
             }
 
@@ -336,7 +324,6 @@ export class FactLines {
   protected readonly factKey = factKey;
   protected readonly factDateKey = factDateKey;
   protected readonly types = factTypes;
-  protected readonly statuses = maritalStatuses;
   /** The stored lines the user has opened to edit, by key. */
   protected readonly open = signal<ReadonlySet<number>>(new Set());
   /** Whether the list of fact types is open. */

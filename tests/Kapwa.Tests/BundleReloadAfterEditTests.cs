@@ -112,18 +112,18 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using Arranged citation = await Arranged.LoadMarriageAsync(postgres, ct);
-        Guid groomResidence = citation.FactId(5);
+        Guid groomResidence = citation.FactId(3);
         await citation.SendOkAsync(HttpMethod.Put, $"/api/facts/{groomResidence}", FactWithDate("18 Nov 1914"));
 
         JsonObject request = citation.Request();
-        request["facts"]![5]!["date"] = "1914-11-20";
-        request["facts"]![6]!["date"] = "1914-11-19";
+        request["facts"]![3]!["date"] = "1914-11-20";
+        request["facts"]![4]!["date"] = "1914-11-19";
         JsonElement again = await citation.ReloadAsync(request);
 
         Assert.Equal([("fact", groomResidence, "edited_by_hand")], Skipped(again));
         JsonElement groom = await citation.FactOfPersonAsync("groom", groomResidence);
         Assert.Equal("1914-11-18", groom.GetProperty("date").GetProperty("sortDate").GetString());
-        JsonElement bride = await citation.FactOfPersonAsync("bride", citation.FactId(6));
+        JsonElement bride = await citation.FactOfPersonAsync("bride", citation.FactId(4));
         Assert.Equal("1914-11-19", bride.GetProperty("date").GetProperty("sortDate").GetString());
     }
 
@@ -218,7 +218,7 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using Arranged citation = await Arranged.LoadMarriageAsync(postgres, ct);
-        Guid groomResidence = citation.FactId(5);
+        Guid groomResidence = citation.FactId(3);
         await citation.SendOkAsync(HttpMethod.Put, $"/api/facts/{groomResidence}", FactWithDate("18 Nov 1914"));
 
         JsonObject request = citation.Request();
@@ -241,7 +241,7 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
         long links = await citation.Db.CountAsync("""SELECT count(*) FROM "CitationLinks" """, ct);
 
         JsonObject request = citation.Request();
-        request["facts"]![11]!["factNotes"] = "Cura Párroco, cura de este pueblo";
+        request["facts"]![9]!["factNotes"] = "Cura Párroco, cura de este pueblo";
         JsonElement again = await citation.ReloadAsync(request);
 
         Assert.Equal([("citation_link", removedLink, "deleted_by_hand")], Skipped(again));
@@ -251,9 +251,9 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
         CitationLink nextAfter = await citation.ReadAsync(db => db.CitationLinks.AsNoTracking().SingleAsync(l => l.Id == nextLink, ct));
         Assert.Equal(nextBefore.Version, nextAfter.Version);
         Assert.Equal(nextBefore.Position, nextAfter.Position);
-        CitationLink last = await citation.ReadAsync(db => db.CitationLinks.AsNoTracking().SingleAsync(l => l.Id == citation.FactLinkId(11), ct));
-        Assert.Equal("Cura Párroco, cura de este pueblo", (await citation.ReadAsync(db => db.Facts.AsNoTracking().SingleAsync(f => f.Id == citation.FactId(11), ct))).Notes);
-        Assert.Equal(11, last.Position);
+        CitationLink last = await citation.ReadAsync(db => db.CitationLinks.AsNoTracking().SingleAsync(l => l.Id == citation.FactLinkId(9), ct));
+        Assert.Equal("Cura Párroco, cura de este pueblo", (await citation.ReadAsync(db => db.Facts.AsNoTracking().SingleAsync(f => f.Id == citation.FactId(9), ct))).Notes);
+        Assert.Equal(9, last.Position);
     }
 
     [Fact]

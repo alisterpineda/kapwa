@@ -419,6 +419,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         await AssertRefusedAsync(Bundle(locator: "\"no. 15\"", neitherSource: true), "invalid_bundle");
         await AssertRefusedAsync(Bundle(locator: "\"no. 15\"", sourceTitle: " "), "invalid_text");
         await AssertRefusedAsync(Bundle(sourceId, locator: "\"no. 16\"", factType: "christening"), "unknown_type");
+        await AssertRefusedAsync(Bundle(sourceId, locator: "\"no. 16\"", factType: "marital_status"), "unknown_type");
         await AssertRefusedAsync(Bundle(sourceId, locator: "\"no. 17\"", secondRole: "sponsor"), "unknown_role");
         await AssertRefusedAsync(Bundle(sourceId, locator: "\"no. 19\"", factName: "nobody"), "unknown_ref");
         await AssertRefusedAsync(Bundle(sourceId, locator: "\"no. 20\"", nameRef: "ki\u0000d", idempotencyKey: "key-nul"), "invalid_text");

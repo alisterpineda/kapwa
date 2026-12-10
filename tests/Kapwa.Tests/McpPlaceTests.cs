@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 
 using Kapwa.Core.Model;
@@ -120,5 +121,51 @@ public class McpPlaceTests(PostgresFixture postgres)
 
         TestDb testDb = new(connectionString);
         Assert.Equal(0, await testDb.CountAsync("""SELECT count(*) FROM "Places" WHERE "Name" IN ('Loon', 'Jagna')""", ct));
+    }
+
+    [Fact]
+    public async Task A_write_naming_a_merged_place_is_refused_with_the_place_it_was_merged_into()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Guid a = await McpTestClient.CreatePlaceAsync(client, "Maribojoc", null, ct);
+        Guid b = await McpTestClient.CreatePlaceAsync(client, "Malabojoc", null, ct);
+        Guid c = await McpTestClient.CreatePlaceAsync(client, "Maribojok", null, ct);
+        Guid person = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
+        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/places/{b}/merge", new { intoPlaceId = a }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/places/{a}/merge", new { intoPlaceId = c }, ct)).StatusCode);
+
+        async Task AssertMergedAsync(string tool, string json)
+        {
+            CallToolResult refused = await McpTestClient.CallJsonAsync(client, tool, json, ct);
+            Assert.True(refused.IsError);
+            string text = McpTestClient.Text(refused);
+            Assert.StartsWith("place_merged", text);
+            Assert.Contains(c.ToString(), text);
+            Assert.DoesNotContain(a.ToString(), text);
+        }
+
+        await AssertMergedAsync(
+            "create_conclusion",
+            $$$"""
+            {"kind": "fact", "fact": {"type": "residence", "placeId": "{{{b}}}",
+              "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}
+            """);
+        await AssertMergedAsync("create_conclusion", $$$"""{"kind": "place", "place": {"name": "Jandig", "parentPlaceId": "{{{b}}}"}}""");
+        await AssertMergedAsync(
+            "add_source_bundle",
+            $$$"""
+            {
+              "source": {"title": "Register"},
+              "citation": {"locator": "1"},
+              "names": [{"ref": "kid", "personId": "{{{person}}}"}],
+              "facts": [{"type": "baptism", "placeId": "{{{b}}}", "participants": [{"name": "kid", "role": "child"}]}]
+            }
+            """);
     }
 }

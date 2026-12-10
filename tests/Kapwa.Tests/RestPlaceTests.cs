@@ -377,4 +377,81 @@ public class RestPlaceTests(PostgresFixture postgres)
         Assert.Empty(mcp.GetProperty("results").EnumerateArray());
         await AssertInUseAsync(bohol);
     }
+
+    [Fact]
+    public async Task Merging_a_place_moves_its_facts_places_and_names_to_the_one_that_stays()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Task<HttpResponseMessage> MergeAsync(Guid place, Guid into) => WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/places/{place}/merge", new { intoPlaceId = into }, ct);
+        Task<JsonElement> PlaceAsync(Guid id) => WebTestClient.GetOkAsync(web, $"/api/places/{id}", ct);
+        async Task AssertRefusedAsync(Guid place, Guid into)
+        {
+            HttpResponseMessage refused = await MergeAsync(place, into);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Equal("invalid_merge", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        }
+
+        Guid bohol = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Bohol" }, ct);
+        Guid a = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Maribojoc", parentPlaceId = bohol, alternativeNames = new[] { "Mariboxoc" } }, ct);
+        Guid b = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Malabojoc", alternativeNames = new[] { "mariboxóc", "Maribojok" } }, ct);
+        Guid jandig = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Jandig", parentPlaceId = b }, ct);
+        Guid person = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
+        await McpTestClient.CallOkAsync(
+            client,
+            "create_conclusion",
+            $$$"""
+            {"kind": "fact", "fact": {"type": "residence", "placeId": "{{{b}}}", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}
+            """,
+            ct);
+        Guid fact = (await PlaceAsync(b)).GetProperty("facts")[0].GetProperty("id").GetGuid();
+
+        // Merging a place into itself or into one below it is refused and changes nothing.
+        string before = (await PlaceAsync(a)).GetRawText();
+        await AssertRefusedAsync(a, a);
+        await AssertRefusedAsync(bohol, a);
+        Assert.Equal(before, (await PlaceAsync(a)).GetRawText());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await MergeAsync(b, a)).StatusCode);
+
+        JsonElement page = await PlaceAsync(a);
+        Assert.Equal("Maribojoc", page.GetProperty("untrusted").GetProperty("name").GetString());
+        Assert.Equal(["Mariboxoc", "Maribojok", "Malabojoc"], page.GetProperty("untrusted").GetProperty("alternativeNames").EnumerateArray().Select(n => n.GetString()!).ToArray());
+        Assert.Equal(["Bohol"], page.GetProperty("ancestors").EnumerateArray().Select(p => p.GetProperty("untrusted").GetProperty("name").GetString()!).ToArray());
+        Assert.Equal([jandig], page.GetProperty("children").EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).ToArray());
+        Assert.Equal([fact], page.GetProperty("facts").EnumerateArray().Select(f => f.GetProperty("id").GetGuid()).ToArray());
+    }
+
+    [Fact]
+    public async Task Reading_a_merged_place_answers_with_the_place_it_was_merged_into()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Task<HttpResponseMessage> MergeAsync(Guid place, Guid into) => WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/places/{place}/merge", new { intoPlaceId = into }, ct);
+
+        Guid a = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Maribojoc" }, ct);
+        Guid b = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Malabojoc" }, ct);
+        Guid c = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Maribojok" }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, (await MergeAsync(b, a)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await MergeAsync(a, c)).StatusCode);
+
+        HttpResponseMessage redirect = await web.GetAsync($"/api/places/{b}", ct);
+        Assert.Equal(HttpStatusCode.Redirect, redirect.StatusCode);
+        Assert.Equal($"/api/places/{c}", redirect.Headers.Location?.OriginalString);
+        JsonElement kept = await WebTestClient.GetOkAsync(web, redirect.Headers.Location!.OriginalString, ct);
+        Assert.Equal(c, kept.GetProperty("id").GetGuid());
+
+        HttpResponseMessage unknown = await web.GetAsync($"/api/places/{Guid.NewGuid()}", ct);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Equal("place_not_found", (await unknown.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+    }
 }

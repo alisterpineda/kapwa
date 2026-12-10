@@ -52,6 +52,9 @@ public partial class BatchExecutor
                 CheckRequiredText(name.Name, TextLimits.Short, "A place name needs a name.");
                 CheckNotNegative(name.Order, "The order");
                 break;
+            case MovePlaceNameOperation name:
+                CheckNotNegative(name.Order, "The order");
+                break;
             case CreateFactOperation fact:
                 CheckMember(fact.Type, Vocabulary.FactTypes, "unknown_type", "The fact type");
                 CheckText(fact.Value, TextLimits.Long);
@@ -260,6 +263,61 @@ public partial class BatchExecutor
                     return Updated(PlaceNameRecordType, name, before, PlaceNameValues(name));
                 }
 
+            case MovePlaceNameOperation move:
+                {
+                    PlaceName name = await LoadAsync<PlaceName>(move.PlaceName, state, ct);
+                    Guid placeId = await ResolveAsync<Place>(move.Place, state, ct);
+                    await CheckPlaceNameFreeAsync(placeId, name.Name, name.SearchText, name.Id, ct);
+                    object before = PlaceNameValues(name);
+                    name.PlaceId = placeId;
+                    name.Order = move.Order;
+                    return Updated(PlaceNameRecordType, name, before, PlaceNameValues(name));
+                }
+
+            case MoveFactPlaceOperation move:
+                {
+                    Fact fact = await LoadAsync<Fact>(move.Fact, state, ct);
+                    Guid placeId = await ResolveAsync<Place>(move.Place, state, ct);
+                    object before = FactValues(fact);
+                    fact.PlaceId = placeId;
+                    return Updated(FactRecordType, fact, before, FactValues(fact));
+                }
+
+            case MovePlaceOperation move:
+                {
+                    Place place = await LoadAsync<Place>(move.Place, state, ct);
+                    Guid parentId = await ResolveAsync<Place>(move.ParentPlace, state, ct);
+                    await CheckParentAsync(place.Id, parentId, ct);
+                    object before = PlaceValues(place);
+                    place.ParentPlaceId = parentId;
+                    return Updated(PlaceRecordType, place, before, PlaceValues(place));
+                }
+
+            case MergePlaceOperation merge:
+                {
+                    Place place = await LoadAsync<Place>(merge.Place, state, ct);
+                    Guid intoId = await ResolveAsync<Place>(merge.Into, state, ct);
+                    if (intoId == place.Id || (await ReadQueries.PlacesUpFromAsync(db, intoId, ct)).Any(p => p.Id == place.Id))
+                    {
+                        throw new BatchRejectedException("invalid_merge", "A place cannot be merged into itself or into a place below it.");
+                    }
+
+                    if (await PlaceInUseAsync(place))
+                    {
+                        throw new BatchRejectedException("record_in_use", "The place is still used by other records and cannot be merged.");
+                    }
+
+                    object before = PlaceValues(place);
+                    place.MergedIntoPlaceId = intoId;
+                    place.DeletedAt = now;
+                    return Updated(
+                        PlaceRecordType,
+                        place,
+                        before,
+                        new { name = place.Name, parentPlaceId = place.ParentPlaceId, mergedIntoPlaceId = place.MergedIntoPlaceId, deletedAt = now },
+                        AuditOperationType.Merge);
+                }
+
             case CreateFactOperation create:
                 {
                     Guid? placeId = create.Place is { } placeReference ? await ResolveAsync<Place>(placeReference, state, ct) : null;
@@ -373,7 +431,7 @@ public partial class BatchExecutor
     private static BatchRejectedException DuplicatePlaceName(string? name = null) =>
         new("duplicate_place_name", name is null ? "The place already has this name." : $"The place already has the name {name}.");
 
-    private static object PlaceValues(Place place) => new { name = place.Name, parentPlaceId = place.ParentPlaceId };
+    private static object PlaceValues(Place place) => new { name = place.Name, parentPlaceId = place.ParentPlaceId, mergedIntoPlaceId = place.MergedIntoPlaceId };
 
     // A place cannot sit under itself or under any place below it.
     private async Task CheckParentAsync(Guid placeId, Guid? parentId, CancellationToken ct)

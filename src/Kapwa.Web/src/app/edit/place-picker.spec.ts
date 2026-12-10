@@ -156,4 +156,35 @@ describe('PlacePicker', () => {
     expect(box()).not.toBeNull();
     expect(await firstValueFrom(picker.resolve())).toBeNull();
   });
+
+  it('offers no new place when new places are not allowed', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(PlacePicker);
+    fixture.componentRef.setInput('allowNew', false);
+    el = fixture.nativeElement as HTMLElement;
+    draw = () => fixture.detectChanges();
+    draw();
+    expect(box().placeholder).toBe('Search places');
+
+    type('san isidro');
+    (await pendingRequest(http, '/api/search?q=san%20isidro&kind=place')).flush({
+      kind: 'place',
+      truncated: false,
+      results: [hit('pl1', 'San Isidro', ['Bohol'])],
+    });
+    draw();
+    expect(options()).toEqual(['San Isidro | Bohol']);
+
+    type('Tinago, Jandig, Maribojoc');
+    (await pendingRequest(http, '/api/places/match?q=Tinago,%20Jandig,%20Maribojoc')).flush({
+      matches: [
+        { placeId: 'pl3', untrusted: { placeNames: ['Maribojoc', 'Bohol'], newNames: ['Jandig', 'Tinago'] } },
+        { placeId: 'pl4', untrusted: { placeNames: ['Tinago', 'Jandig'], newNames: [] } },
+      ],
+    });
+    draw();
+    expect(options()).toEqual(['Tinago | Jandig']);
+  });
 });

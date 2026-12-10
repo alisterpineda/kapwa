@@ -671,6 +671,9 @@ namespace Kapwa.Core.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("MergedIntoPlaceId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(512)
@@ -690,6 +693,8 @@ namespace Kapwa.Core.Migrations
                         .HasDefaultValue(1);
 
                     b.HasKey("Id");
+
+                    b.HasIndex("MergedIntoPlaceId");
 
                     b.HasIndex("ParentPlaceId");
 
@@ -1164,6 +1169,11 @@ namespace Kapwa.Core.Migrations
 
             modelBuilder.Entity("Kapwa.Core.Model.Place", b =>
                 {
+                    b.HasOne("Kapwa.Core.Model.Place", null)
+                        .WithMany()
+                        .HasForeignKey("MergedIntoPlaceId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Kapwa.Core.Model.Place", null)
                         .WithMany()
                         .HasForeignKey("ParentPlaceId")

@@ -13,9 +13,16 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
 {
     public const int MaxOperations = 200;
 
-    public async Task<BatchResult> ExecuteAsync(Actor actor, BatchRequest request, CancellationToken ct = default)
+    public Task<BatchResult> ExecuteAsync(Actor actor, BatchRequest request, CancellationToken ct = default) =>
+        RunAsync(actor, request, true, ct);
+
+    // For a batch the server builds itself, such as a place merge, whose size follows the data; only the cap on operations is skipped.
+    internal Task<BatchResult> ExecuteUncappedAsync(Actor actor, BatchRequest request, CancellationToken ct = default) =>
+        RunAsync(actor, request, false, ct);
+
+    private async Task<BatchResult> RunAsync(Actor actor, BatchRequest request, bool capOperations, CancellationToken ct)
     {
-        Validate(request);
+        Validate(request, capOperations);
 
         string? requestHash = request.IdempotencyKey is null ? null : HashRequest(request);
         Guid batchId = Guid.CreateVersion7();
@@ -30,7 +37,7 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
 
             // Two moves at once could each pass the check for a loop and together make one, so batches that move a place
             // run one at a time. The lock is taken before any write, so no batch waits for it while holding a row.
-            if (request.Operations.Any(o => o is UpdatePlaceOperation { ParentPlace: not null }))
+            if (request.Operations.Any(o => o is UpdatePlaceOperation { ParentPlace: not null } or MovePlaceOperation))
             {
                 await RecordLocks.LockPlaceMovesAsync(db, ct);
             }
@@ -40,7 +47,7 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
             if (request.Operations.Any(o => o is DeleteRecordOperation { RecordType: PlaceRecordType }
                 or CreateFactOperation { Place: not null } or UpdateFactOperation { Place: not null }
                 or CreatePlaceOperation { ParentPlace: not null } or UpdatePlaceOperation { ParentPlace: not null }
-                or CreatePlaceNameOperation))
+                or CreatePlaceNameOperation or MoveFactPlaceOperation or MovePlaceOperation or MovePlaceNameOperation or MergePlaceOperation))
             {
                 await RecordLocks.LockPlaceUsesAsync(db, ct);
             }
@@ -210,14 +217,14 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
         }
     }
 
-    private static void Validate(BatchRequest request)
+    private static void Validate(BatchRequest request, bool capOperations)
     {
         if (request.Operations.Count == 0)
         {
             throw new BatchRejectedException("empty_batch", "A batch needs at least one operation.");
         }
 
-        if (request.Operations.Count > MaxOperations)
+        if (capOperations && request.Operations.Count > MaxOperations)
         {
             throw new BatchRejectedException("too_many_operations", $"A batch holds at most {MaxOperations} operations.");
         }

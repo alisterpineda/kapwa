@@ -3,6 +3,7 @@ using System.Text.Json;
 using Kapwa.Core.Dates;
 using Kapwa.Core.Media;
 using Kapwa.Core.Model;
+using Kapwa.Core.Reads;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -220,6 +221,13 @@ public partial class BatchExecutor
         {
             if (!await db.Set<T>().AnyAsync(e => e.Id == id, ct))
             {
+                // A merged place's ID stays in the hands of whoever read it before the merge: they are told where it went
+                // rather than written there unasked.
+                if (typeof(T) == typeof(Place) && await ReadQueries.MergedPlaceAsync(db, id, ct) is { } keptId)
+                {
+                    throw new BatchRejectedException("place_merged", $"The place {id} was merged into {keptId}. Use {keptId}.");
+                }
+
                 throw new BatchRejectedException("record_not_found", $"The {recordType} does not exist.");
             }
 

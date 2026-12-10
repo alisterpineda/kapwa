@@ -213,6 +213,40 @@ internal static class ReadQueries
             })
             .ToList();
 
+    // The live place a merged place's ID leads to, following merges in a chain; null when the ID is of no merged place,
+    // or the chain ends at a place deleted without a merge.
+    public static async Task<Guid?> MergedPlaceAsync(KapwaDbContext db, Guid placeId, CancellationToken ct)
+    {
+        HashSet<Guid> seen = [];
+        Guid id = placeId;
+        while (seen.Add(id))
+        {
+            var row = await db.Places.AsNoTracking()
+                .IgnoreQueryFilters([QueryFilterNames.SoftDelete])
+                .Where(p => p.Id == id)
+                .Select(p => new { p.DeletedAt, p.MergedIntoPlaceId })
+                .FirstOrDefaultAsync(ct);
+            if (row is null)
+            {
+                return null;
+            }
+
+            if (row.DeletedAt is null)
+            {
+                return id == placeId ? null : id;
+            }
+
+            if (row.MergedIntoPlaceId is not { } next)
+            {
+                return null;
+            }
+
+            id = next;
+        }
+
+        return null;
+    }
+
     // The places above one, from the given parent up to the root.
     public static async Task<List<Place>> PlacesUpFromAsync(KapwaDbContext db, Guid? parentId, CancellationToken ct) =>
         parentId is { } id ? (await PlaceChainsUpFromAsync(db, [id], ct))[id] : [];

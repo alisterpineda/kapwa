@@ -328,6 +328,47 @@ describe('PlacePage', () => {
     (await pendingRequest(http, url)).flush(place());
   });
 
+  it('merges a place into another and shows the one that stays', async () => {
+    const el = await open(place({ untrusted: { name: 'Malabojoc', alternativeNames: ['Maribojok'] } }));
+    findButton(el, 'Merge into another place…')!.click();
+    await dialogDrawn('app-merge-place-dialog');
+    const dialog = document.body.querySelector<HTMLElement>('app-merge-place-dialog')!;
+    expect(findButton(dialog, 'Merge')!.disabled).toBe(true);
+
+    typeInto('app-merge-place-dialog app-place-picker input', 'mari');
+    (await pendingRequest(http, '/api/search?q=mari&kind=place')).flush({
+      kind: 'place',
+      truncated: false,
+      results: [{ id: 'pl7', sex: null, livingStatus: null, parentPlaceId: 'pl1', untrusted: { nameAsWritten: 'Maribojoc', writtenAs: null, writtenInSourceTitle: null, parentNames: ['Bohol'] } }],
+    });
+    TestBed.tick();
+    expect(Array.from(dialog.querySelectorAll('[role="option"]')).some((o) => o.classList.contains('create'))).toBe(false);
+    dialog.querySelector<HTMLElement>('[role="option"]')!.click();
+    (await pendingRequest(http, '/api/places/pl7')).flush(
+      place({ id: 'pl7', untrusted: { name: 'Maribojoc', alternativeNames: ['Malabojoc'] }, children: [], factCount: 5 }),
+    );
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(dialog.textContent).toContain('Moves 2 facts, 1 place and 1 name');
+    });
+    expect(dialog.querySelector('.kept')!.textContent).toContain('Maribojoc');
+    expect(dialog.querySelector('.kept')!.textContent).toContain('In Bohol');
+
+    findButton(dialog, 'Merge')!.click();
+    const post = http.expectOne('/api/places/pl2/merge');
+    expect(post.request.method).toBe('POST');
+    expect(post.request.body).toEqual({ intoPlaceId: 'pl7' });
+    post.flush(null, noContent);
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/places/pl7'));
+    (await pendingRequest(http, '/api/places/pl7')).flush(place({ id: 'pl7', untrusted: { name: 'Maribojoc', alternativeNames: ['Malabojoc', 'Maribojok'] } }));
+  });
+
+  it("goes to the kept place when a merged place's address is opened", async () => {
+    await open(place({ id: 'pl7' }));
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/places/pl7'));
+    (await pendingRequest(http, '/api/places/pl7')).flush(place({ id: 'pl7' }));
+  });
+
   it('shows a message for an unknown place', async () => {
     const el = await open(null);
     expect(el.textContent).toContain('No such place.');

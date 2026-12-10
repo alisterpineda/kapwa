@@ -51,6 +51,11 @@ export class EditService {
     return this.http.delete<void>(`/api/places/${placeId}`);
   }
 
+  /** Merges the place into another: its facts, places and names move, and it is removed. */
+  mergePlace(placeId: string, intoPlaceId: string): Observable<void> {
+    return this.http.post<void>(`/api/places/${placeId}/merge`, { intoPlaceId });
+  }
+
   createRepository(repository: RepositoryDetails): Observable<{ id: string }> {
     return this.http.post<{ id: string }>('/api/repositories', repository);
   }

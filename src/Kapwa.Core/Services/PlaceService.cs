@@ -59,6 +59,9 @@ public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjec
         return projection.Project(actor, new PlacePageView(place.Id, place.Version, new UntrustedPlaceNames(place.Name, alternativeNames), ancestors, children, facts.Count, factViews, personCounts.GetValueOrDefault(placeId), citationCount));
     }
 
+    // The live place a merged place's ID now leads to, or null when the ID is of no merged place.
+    public Task<Guid?> MergedIntoAsync(Guid placeId, CancellationToken ct) => ReadQueries.MergedPlaceAsync(db, placeId, ct);
+
     // How many people the facts at each place name in a role other than parent; a place with none has no item.
     private async Task<Dictionary<Guid, int>> PersonCountsAsync(Guid[] placeIds, CancellationToken ct) =>
         await db.FactParticipants.AsNoTracking()
@@ -90,6 +93,57 @@ public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjec
         List<BatchOperation> operations = nameIds.Select(id => (BatchOperation)new DeleteRecordOperation(null, BatchExecutor.PlaceNameRecordType, new RecordRef(id, null))).ToList();
         operations.Add(new DeleteRecordOperation(null, BatchExecutor.PlaceRecordType, new RecordRef(placeId, null)));
         await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+    }
+
+    // Merges a place into another in one batch: its facts, child places and names move to the one that stays, its main
+    // name joins that one's other names, and it is deleted with a pointer to it. A name the one that stays already has
+    // is dropped, not copied. The batch has no cap on its size, since it follows how much is in the place.
+    public async Task MergeAsync(Actor actor, Guid placeId, Guid intoPlaceId, CancellationToken ct)
+    {
+        if (placeId == intoPlaceId || (await ReadQueries.PlacesUpFromAsync(db, intoPlaceId, ct)).Any(p => p.Id == placeId))
+        {
+            throw new BatchRejectedException("invalid_merge", "A place cannot be merged into itself or into a place below it.");
+        }
+
+        Place? place = await db.Places.AsNoTracking().FirstOrDefaultAsync(p => p.Id == placeId, ct);
+        Place? into = await db.Places.AsNoTracking().FirstOrDefaultAsync(p => p.Id == intoPlaceId, ct);
+        if (place is null || into is null)
+        {
+            // The batch refuses an unknown place with its own error.
+            await executor.ExecuteUncappedAsync(actor, new BatchRequest([new MergePlaceOperation(null, new RecordRef(placeId, null), new RecordRef(intoPlaceId, null))], null), ct);
+            return;
+        }
+
+        List<Guid> factIds = await db.Facts.AsNoTracking().Where(f => f.PlaceId == placeId).OrderBy(f => f.Id).Select(f => f.Id).ToListAsync(ct);
+        List<Guid> childIds = await db.Places.AsNoTracking().Where(p => p.ParentPlaceId == placeId).OrderBy(p => p.Id).Select(p => p.Id).ToListAsync(ct);
+        List<PlaceName> names = await db.PlaceNames.AsNoTracking().Where(n => n.PlaceId == placeId).OrderBy(n => n.Order).ThenBy(n => n.Id).ToListAsync(ct);
+        List<PlaceName> keptNames = await db.PlaceNames.AsNoTracking().Where(n => n.PlaceId == intoPlaceId).ToListAsync(ct);
+        HashSet<string> kept = keptNames.Select(n => n.SearchText).Append(into.SearchText).ToHashSet();
+        int next = keptNames.Count == 0 ? 0 : keptNames.Max(n => n.Order) + 1;
+        RecordRef target = new(intoPlaceId, null);
+
+        List<BatchOperation> operations = [];
+        operations.AddRange(factIds.Select(id => new MoveFactPlaceOperation(null, new RecordRef(id, null), target)));
+        operations.AddRange(childIds.Select(id => new MovePlaceOperation(null, new RecordRef(id, null), target)));
+        foreach (PlaceName name in names)
+        {
+            if (kept.Add(name.SearchText))
+            {
+                operations.Add(new MovePlaceNameOperation(null, new RecordRef(name.Id, null), target, next++));
+            }
+            else
+            {
+                operations.Add(new DeleteRecordOperation(null, BatchExecutor.PlaceNameRecordType, new RecordRef(name.Id, null)));
+            }
+        }
+
+        if (kept.Add(place.SearchText))
+        {
+            operations.Add(new CreatePlaceNameOperation(null, target, place.Name, next));
+        }
+
+        operations.Add(new MergePlaceOperation(null, new RecordRef(placeId, null), target));
+        await executor.ExecuteUncappedAsync(actor, new BatchRequest(operations, null), ct);
     }
 
     // A null list leaves the place's other names as they are. Otherwise the rows no longer listed go first, so a name

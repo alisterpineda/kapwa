@@ -3,7 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmTableImports } from '@spartan-ng/helm/table';
-import { Subject } from 'rxjs';
+import { Subject, tap } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { PlaceChildView, PlacePageView } from '../core/models';
 import { label } from '../core/labels';
@@ -13,6 +13,7 @@ import { openEditDialog } from '../edit/open-dialog';
 import { CitationChip } from '../persons/citation-chip';
 import { relatedName } from '../persons/person-lines';
 import { DeletePlaceDialog } from './delete-place-dialog';
+import { MergePlaceDialog } from './merge-place-dialog';
 import { PlaceDialog } from './place-dialog';
 import {
   childCountsText,
@@ -42,6 +43,7 @@ import {
               <h1 class="mr-auto text-2xl font-semibold">{{ place.untrusted.name }}</h1>
               <button hlmBtn type="button" variant="outline" size="sm" (click)="edit(place)">Edit</button>
               <button hlmBtn type="button" variant="outline" size="sm" [disabled]="inUse(place)" (click)="remove(place)">Delete</button>
+              <button hlmBtn type="button" variant="outline" size="sm" (click)="merge(place)">Merge into another place…</button>
               @if (inUse(place)) {
                 <span class="in-use text-sm text-muted-foreground">Move or remove its facts and the places in it first.</span>
               }
@@ -137,7 +139,17 @@ export class PlacePage {
   /** Fires when a write has succeeded, so the page loads again. */
   private readonly saved = new Subject<void>();
 
-  protected readonly state = loadByRoute((params) => this.api.place(params.get('placeId') ?? ''), this.saved);
+  protected readonly state = loadByRoute((params) => {
+    const requested = params.get('placeId') ?? '';
+    return this.api.place(requested).pipe(
+      tap((view) => {
+        // A merged place's address answers with the place it was merged into: the address follows it.
+        if (view.id !== requested) {
+          void this.router.navigate(['/places', view.id], { replaceUrl: true });
+        }
+      }),
+    );
+  }, this.saved);
   protected readonly ready = readyValue(this.state);
 
   /** The place shown; the filter, the order and the opened citations start afresh when it changes. */
@@ -179,6 +191,21 @@ export class PlacePage {
 
   protected remove(place: PlacePageView): void {
     openEditDialog(this.dialogs, DeletePlaceDialog, { placeId: place.id }, () => void this.router.navigateByUrl('/places'));
+  }
+
+  protected merge(place: PlacePageView): void {
+    openEditDialog<string>(
+      this.dialogs,
+      MergePlaceDialog,
+      {
+        placeId: place.id,
+        name: place.untrusted.name,
+        alternativeNames: place.untrusted.alternativeNames,
+        factCount: place.factCount,
+        childCount: place.children.length,
+      },
+      (keptId) => void this.router.navigate(['/places', keptId]),
+    );
   }
 
   protected edit(place: PlacePageView): void {

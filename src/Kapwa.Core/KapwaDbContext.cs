@@ -185,6 +185,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         {
             place.Property(p => p.Name).HasMaxLength(TextLimits.Short);
             place.HasOne<Place>().WithMany().HasForeignKey(p => p.ParentPlaceId).OnDelete(DeleteBehavior.Restrict);
+            place.HasOne<Place>().WithMany().HasForeignKey(p => p.MergedIntoPlaceId).OnDelete(DeleteBehavior.Restrict);
         });
 
         ConfigureTreeRecord<PlaceName>(modelBuilder, name =>

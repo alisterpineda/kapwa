@@ -55,7 +55,7 @@ let nextId = 0;
         autocomplete="off"
         aria-autocomplete="list"
         [id]="inputId"
-        [placeholder]="placeholder"
+        [placeholder]="placeholder()"
         [value]="text()"
         [attr.aria-expanded]="open()"
         [attr.aria-controls]="open() ? listId : null"
@@ -104,7 +104,7 @@ let nextId = 0;
               </li>
             }
           </ul>
-          @if (!typedPath()) {
+          @if (!typedPath() && allowNew()) {
             <p class="hint text-muted-foreground border-t px-3 py-2 text-xs">
               Add the places it sits in after commas, as in “Tinago, Maribojoc, Bohol”.
             </p>
@@ -117,13 +117,15 @@ let nextId = 0;
 export class PlacePicker implements OnDestroy {
   /** What the box is called, such as "Place" or "Inside". */
   readonly label = input('Place');
+  /** Whether the list offers to create places that do not exist yet; a picker for existing places only turns it off. */
+  readonly allowNew = input(true);
   /** The place chosen, or none. */
   readonly value = model<PlaceChoice | null>(null);
 
   private readonly number = nextId++;
   protected readonly inputId = `place-picker-${this.number}`;
   protected readonly listId = `place-picker-${this.number}-list`;
-  protected readonly placeholder = 'Search places, or type a new one';
+  protected readonly placeholder = computed(() => (this.allowNew() ? 'Search places, or type a new one' : 'Search places'));
 
   private readonly api = inject(ApiService);
   private readonly edits = inject(EditService);
@@ -152,14 +154,14 @@ export class PlacePicker implements OnDestroy {
       const created: PlaceChoice[] = matches
         .filter((m) => m.untrusted.newNames.length > 0)
         .map((m) => ({ kind: 'new', parentPlaceId: m.placeId, parentNames: m.untrusted.placeNames, names: m.untrusted.newNames }));
-      return [...found, ...created];
+      return this.allowNew() ? [...found, ...created] : found;
     }
     const hits = this.byName.hits();
     if (hits === null) {
       return [];
     }
     const found = hits.map((hit) => existingPlace(hit.id, hit.untrusted.nameAsWritten ?? '', hit.untrusted.parentNames ?? [], hit.untrusted.writtenAs));
-    return [...found, { kind: 'new', parentPlaceId: null, parentNames: [], names: [this.text().trim()] }];
+    return this.allowNew() ? [...found, { kind: 'new', parentPlaceId: null, parentNames: [], names: [this.text().trim()] }] : found;
   });
 
   /** Whether the options answer the text as typed now. */

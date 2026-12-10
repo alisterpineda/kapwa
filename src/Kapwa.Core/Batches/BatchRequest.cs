@@ -31,6 +31,10 @@ public sealed record BatchRequest(IReadOnlyList<BatchOperation> Operations, stri
 [JsonDerivedType(typeof(UpdatePlaceOperation), "place.update")]
 [JsonDerivedType(typeof(CreatePlaceNameOperation), "place_name.create")]
 [JsonDerivedType(typeof(UpdatePlaceNameOperation), "place_name.update")]
+[JsonDerivedType(typeof(MoveFactPlaceOperation), "fact.move_place")]
+[JsonDerivedType(typeof(MovePlaceOperation), "place.move")]
+[JsonDerivedType(typeof(MovePlaceNameOperation), "place_name.move")]
+[JsonDerivedType(typeof(MergePlaceOperation), "place.merge")]
 [JsonDerivedType(typeof(CreateFactOperation), "fact.create")]
 [JsonDerivedType(typeof(CreateFactParticipantOperation), "fact_participant.create")]
 [JsonDerivedType(typeof(CreateRelationshipOperation), "relationship.create")]
@@ -163,6 +167,26 @@ public sealed record CreatePlaceNameOperation(string? Ref, RecordRef Place, stri
 public sealed record UpdatePlaceNameOperation(string? Ref, RecordRef PlaceName, string Name, int Order) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [PlaceName];
+}
+
+public sealed record MoveFactPlaceOperation(string? Ref, RecordRef Fact, RecordRef Place) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [Fact, Place];
+}
+
+public sealed record MovePlaceOperation(string? Ref, RecordRef Place, RecordRef ParentPlace) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [Place, ParentPlace];
+}
+
+public sealed record MovePlaceNameOperation(string? Ref, RecordRef PlaceName, RecordRef Place, int Order) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [PlaceName, Place];
+}
+
+public sealed record MergePlaceOperation(string? Ref, RecordRef Place, RecordRef Into) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [Place, Into];
 }
 
 public sealed record CreateFactOperation(string? Ref, string Type, string? Value, string? Date = null, RecordRef? Place = null, int Order = 0, string? Notes = null) : BatchOperation(Ref)

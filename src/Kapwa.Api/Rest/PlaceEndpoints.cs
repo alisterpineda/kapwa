@@ -15,6 +15,7 @@ public static class PlaceEndpoints
         app.MapPost("/api/places", CreateAsync).RequireWebWrite();
         app.MapPut("/api/places/{placeId:guid}", UpdateAsync).RequireWebWrite();
         app.MapDelete("/api/places/{placeId:guid}", DeleteAsync).RequireWebWrite();
+        app.MapPost("/api/places/{placeId:guid}/merge", MergeAsync).RequireWebWrite();
         app.MapGet("/api/places/match", MatchAsync).RequireWebSession();
         app.MapPost("/api/places/path", CreatePathAsync).RequireWebWrite();
         return app;
@@ -25,10 +26,20 @@ public static class PlaceEndpoints
     // New places to create one inside the next, the first inside the parent given or at the top.
     public sealed record PlacePath(IReadOnlyList<string> Names, Guid? ParentPlaceId = null);
 
+    public sealed record PlaceMerge(Guid IntoPlaceId);
+
     private static async Task<IResult> GetAsync(ClaimsPrincipal user, PlaceService places, Guid placeId, CancellationToken ct)
     {
         PlacePageView? view = await places.GetAsync(ActorClaims.ToWebActor(user), placeId, ct);
-        return view is null ? RestResults.NotFound("place_not_found", "No such place.") : Results.Ok(view);
+        if (view is not null)
+        {
+            return Results.Ok(view);
+        }
+
+        // Not permanent: a merge may be reverted.
+        return await places.MergedIntoAsync(placeId, ct) is { } keptId
+            ? Results.Redirect($"/api/places/{keptId}")
+            : RestResults.NotFound("place_not_found", "No such place.");
     }
 
     private static Task<IResult> CreateAsync(ClaimsPrincipal user, PlaceService places, PlaceDetails details, CancellationToken ct) =>
@@ -49,6 +60,13 @@ public static class PlaceEndpoints
         RestResults.WriteAsync(async () =>
         {
             await places.DeleteAsync(ActorClaims.ToWebActor(user), placeId, ct);
+            return Results.NoContent();
+        });
+
+    private static Task<IResult> MergeAsync(ClaimsPrincipal user, PlaceService places, Guid placeId, PlaceMerge merge, CancellationToken ct) =>
+        RestResults.WriteAsync(async () =>
+        {
+            await places.MergeAsync(ActorClaims.ToWebActor(user), placeId, merge.IntoPlaceId, ct);
             return Results.NoContent();
         });
 

@@ -7,4 +7,6 @@ public class Place : TreeRecord
     public Guid? ParentPlaceId { get; set; }
 
     public string SearchText { get; set; } = "";
+
+    public Guid? MergedIntoPlaceId { get; set; }
 }

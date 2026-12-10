@@ -754,6 +754,18 @@ describe('CitationPage', () => {
     expect(root.textContent).toContain('Use a date like 1917-10-14, 1917-10, 1917, 14 Oct 1917 or abt 1917.');
   });
 
+  it('reveals a mid-typing record date error when saving is blocked', async () => {
+    await chooseFoundSource();
+    typeLocators();
+    const input = root.querySelector<HTMLInputElement>('#citation-date')!;
+    input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    type('#citation-date', '191');
+    expect(root.querySelector('[data-date-error]')).toBeNull();
+    press('Save citation');
+    http.expectNone('/api/citations');
+    expect(root.querySelector('[data-date-error]')!.textContent).toContain('Use a date like');
+  });
+
   it('a fact the person already has can be cited instead of written again', async () => {
     await chooseFoundSource();
     typeLocators();

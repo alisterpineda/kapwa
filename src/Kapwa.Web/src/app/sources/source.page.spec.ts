@@ -147,8 +147,16 @@ describe('SourcePage', () => {
 
     findButton(el, 'Edit')!.click();
     await dialogDrawn('app-source-dialog');
-    expect(document.body.querySelector<HTMLInputElement>('#source-date')!.value).toBe('bet 1915-12-01 and 1918-10-31');
+    expect(document.body.querySelector('app-source-dialog [data-date-qualifier]')!.textContent!.trim()).toBe('Between');
+    expect(document.body.querySelector<HTMLInputElement>('#source-date')!.value).toBe('1915-12-01');
+    expect(document.body.querySelector<HTMLInputElement>('app-source-dialog [data-date-end]')!.value).toBe('1918-10-31');
     expect(document.body.querySelector<HTMLInputElement>('#source-date-as-written')!.value).toBe('Dec 1915 to Oct 1918');
+    document.body.querySelector<HTMLButtonElement>('app-source-dialog [data-date-qualifier]')!.click();
+    TestBed.tick();
+    Array.from(document.body.querySelectorAll<HTMLButtonElement>('[hlmDropdownMenuItem]'))
+      .find((b) => b.textContent?.includes('Exact'))!
+      .click();
+    TestBed.tick();
     typeInto('#source-date', '1903');
     document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
     const first = http.expectOne(url);

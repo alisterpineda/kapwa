@@ -10,6 +10,7 @@ import { dateFormsMessage } from './citation-form';
 import { readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
 import { DateView } from '../core/models';
+import { DateInput } from '../edit/date-input';
 import { SaveState, textOrNull } from '../edit/save-state';
 import { HoldingInput, HoldingRows } from '../sources/holding-rows';
 
@@ -35,7 +36,7 @@ export function sourceDateOf(source: { date?: DateView | null; untrusted: { date
 /** Edits a source's title, notes and holdings, or makes a new one. Closes with the source's ID once the server has saved it. */
 @Component({
   selector: 'app-source-dialog',
-  imports: [ReactiveFormsModule, HoldingRows, HlmAlert, HlmButton, HlmInput, HlmLabel, HlmDialogImports],
+  imports: [DateInput, ReactiveFormsModule, HoldingRows, HlmAlert, HlmButton, HlmInput, HlmLabel, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
@@ -52,7 +53,7 @@ export function sourceDateOf(source: { date?: DateView | null; untrusted: { date
       </div>
       <div class="grid gap-2">
         <label hlmLabel for="source-date">Date</label>
-        <input hlmInput id="source-date" type="text" formControlName="date" />
+        <app-date-input inputId="source-date" formControlName="date" />
       </div>
       <div class="grid gap-2">
         <span hlmLabel>Held at</span>

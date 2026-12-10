@@ -4,6 +4,7 @@ import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports, HlmDialogService } from '@spartan-ng/helm/dialog';
+import { readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
 import { CitationLinkView, FactView } from '../core/models';
 import { FactBox, factBoxes, maritalStatuses } from '../core/vocabulary';
@@ -124,10 +125,15 @@ export class FactDialog {
   protected save(event: Event): void {
     event.preventDefault();
     const form = this.form.getRawValue();
+    const date = textOrNull(form.date);
+    if (date !== null && readableDate(date) === null) {
+      this.fields().revealDateError();
+      return;
+    }
     this.write.run(
       this.edits.updateFact(this.context.factId, {
         value: textOrNull(form.value),
-        date: textOrNull(form.date),
+        date,
         placeId: this.fields().placeId(),
         notes: textOrNull(form.notes),
       }),

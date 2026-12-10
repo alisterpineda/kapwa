@@ -1,4 +1,5 @@
-import { readableDate } from '../core/dates';
+import { dateFormsMessage, readableDate } from '../core/dates';
+export { dateFormsMessage };
 import {
   CitationRepositoryRow,
   CitationView,
@@ -442,7 +443,6 @@ export const nameNeededMessage = 'Type the name, or clear this row.';
 export const nameUnansweredMessage = 'Answer whether this is the same person.';
 export const noWhoMessage = 'Choose who this fact is about.';
 export const marriagePeopleMessage = 'A marriage needs two different people.';
-export const dateFormsMessage = 'Use a date like 1917-10-14, 1917-10, 1917, 14 Oct 1917 or abt 1917.';
 export const noFamilyMessage = 'Choose the child and at least one parent.';
 export const samePersonTwiceMessage = 'A person cannot be on one line twice.';
 export const alreadyCitedFactMessage = 'This citation already cites that fact on another line.';

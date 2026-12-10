@@ -1660,6 +1660,22 @@ describe('PersonPage', () => {
       expect(put.request.body.value).toBeNull();
     });
 
+    it('blocks saving an incomplete date and reveals the inline error', async () => {
+      const el = await open(
+        person({ facts: [fact('f1', 'residence', 'event', { date: dated('1914', '1914-01-01') })] }),
+      );
+      rowAction(el.querySelector('#fact-f1')!).click();
+      await settle(el);
+      const input = document.body.querySelector<HTMLInputElement>('#fact-date')!;
+      input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      type('#fact-date', '191');
+      expect(document.body.querySelector('app-fact-dialog [data-date-error]')).toBeNull();
+      saveIn('app-fact-dialog').click();
+      TestBed.tick();
+      http.expectNone('/api/facts/f1');
+      expect(document.body.querySelector('app-fact-dialog [data-date-error]')!.textContent).toContain('Use a date like');
+    });
+
     it('offers the marital statuses for a marital status fact', async () => {
       const el = await open(person({ facts: [fact('f1', 'marital_status', 'state', { value: 'married' })] }));
       rowAction(el.querySelector('#fact-f1')!).click();

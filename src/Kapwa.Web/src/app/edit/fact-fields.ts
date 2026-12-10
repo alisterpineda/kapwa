@@ -5,6 +5,7 @@ import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { label } from '../core/labels';
 import { FactBox, maritalStatuses, valueLabel } from '../core/vocabulary';
+import { DateInput } from './date-input';
 import { PickedPlace, PlacePicker } from './place-picker';
 
 /** The boxes that hold a fact's value, date and place. */
@@ -23,7 +24,7 @@ export function factFieldsForm(): FormGroup<{
 /** The value, date and place of a fact, for the dialog that edits a fact and the one that adds it. */
 @Component({
   selector: 'app-fact-fields',
-  imports: [PlacePicker, ReactiveFormsModule, HlmInput, HlmLabel, HlmNativeSelectImports],
+  imports: [DateInput, PlacePicker, ReactiveFormsModule, HlmInput, HlmLabel, HlmNativeSelectImports],
   host: { class: 'grid gap-6' },
   template: `
     <div class="grid gap-6" [formGroup]="form()">
@@ -44,7 +45,7 @@ export function factFieldsForm(): FormGroup<{
       @if (shows('date')) {
         <div class="grid gap-2">
           <label hlmLabel for="fact-date">Date</label>
-          <input hlmInput id="fact-date" type="text" formControlName="date" />
+          <app-date-input inputId="fact-date" formControlName="date" />
         </div>
       }
       @if (shows('place')) {
@@ -64,6 +65,7 @@ export class FactFields {
   /** The boxes to show: the ones the type uses and any the fact already holds something in. */
   readonly boxes = input.required<readonly FactBox[]>();
   private readonly places = viewChild(PlacePicker);
+  private readonly dateInput = viewChild(DateInput);
 
   protected readonly label = label;
   protected readonly valueLabel = valueLabel;
@@ -81,5 +83,10 @@ export class FactFields {
   /** The chosen place's ID, or null when none is chosen. */
   placeId(): string | null {
     return this.places()?.value() ?? null;
+  }
+
+  /** Reveals any suppressed inline date error when submission is blocked. */
+  revealDateError(): void {
+    this.dateInput()?.revealError();
   }
 }

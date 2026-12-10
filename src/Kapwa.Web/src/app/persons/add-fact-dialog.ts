@@ -6,6 +6,7 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
+import { readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
 import { label } from '../core/labels';
 import { NewPersonFact } from '../core/models';
@@ -87,12 +88,17 @@ export class AddFactDialog {
 
   protected save(event: Event): void {
     event.preventDefault();
+    const date = textOrNull(this.form.controls.date.value);
+    if (date !== null && readableDate(date) === null) {
+      this.fields().revealDateError();
+      return;
+    }
     const type = this.type();
     const citation = this.chooser()?.value();
     const fact: NewPersonFact = {
       type,
       value: this.boxes().includes('value') ? textOrNull(this.form.controls.value.value) : null,
-      date: textOrNull(this.form.controls.date.value),
+      date,
       placeId: this.fields().placeId(),
       notes: textOrNull(this.form.controls.notes.value),
       ...(citation ? { citation } : {}),

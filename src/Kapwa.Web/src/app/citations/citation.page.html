@@ -137,8 +137,12 @@
             </div>
             <div class="grid content-start gap-2">
               <label hlmLabel for="citation-date">Record date</label>
-              <input hlmInput id="citation-date" type="text" [value]="form().locator.date" (input)="setLocator('date', $event)" />
-              <app-date-preview [date]="form().locator.date" />
+              <app-date-input
+                inputId="citation-date"
+                [value]="form().locator.date"
+                [forceError]="!!shownProblems()['recordDate']"
+                (valueChange)="setLocatorValue('date', $event)"
+              />
               @if (existing() && form().locator.date.trim() === '') {
                 @if (sourceDate().date; as dated) {
                   <p class="text-muted-foreground text-sm">The source is dated {{ formatDate(dated) }}</p>

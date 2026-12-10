@@ -11,8 +11,8 @@ import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmPopoverImports } from '@spartan-ng/helm/popover';
 import { readableDate } from '../core/dates';
+import { DateInput } from '../edit/date-input';
 import { RowMenu } from '../edit/row-menu';
-import { DatePreview } from './date-preview';
 import { label } from '../core/labels';
 import { FactView, SearchHit } from '../core/models';
 import { FactBox, factBoxes, factPeople, factTypes, maritalStatuses, valueLabel } from '../core/vocabulary';
@@ -50,7 +50,7 @@ function holds(line: FactLine, box: FactBox): boolean {
  */
 @Component({
   selector: 'app-fact-lines',
-  imports: [NgTemplateOutlet, DatePreview, RemovalPrompt, RemovedMarker, RowMenu, Typeahead, NgIcon, HlmButton, HlmCommandImports, HlmDropdownMenuImports, HlmInput, HlmLabel, HlmNativeSelectImports, HlmPopoverImports],
+  imports: [NgTemplateOutlet, DateInput, RemovalPrompt, RemovedMarker, RowMenu, Typeahead, NgIcon, HlmButton, HlmCommandImports, HlmDropdownMenuImports, HlmInput, HlmLabel, HlmNativeSelectImports, HlmPopoverImports],
   providers: [provideIcons({ lucidePencil, lucidePlus })],
   template: `
     <div class="grid gap-4">
@@ -264,16 +264,14 @@ function holds(line: FactLine, box: FactBox): boolean {
             @if (uses(line, 'date') || uses(line, 'place')) {
               <div class="grid gap-3 sm:grid-cols-2">
                 @if (uses(line, 'date')) {
-                  <div class="grid gap-2">
+                  <div class="grid content-start gap-2">
                     <label hlmLabel [for]="id(line, 'date')">Date</label>
-                    <input
-                      hlmInput
-                      type="text"
-                      [id]="id(line, 'date')"
+                    <app-date-input
+                      [inputId]="id(line, 'date')"
                       [value]="line.date"
-                      (input)="typeInto(line, 'date', $event)"
+                      [forceError]="!!shown()[factDateKey(line)]"
+                      (valueChange)="set(line, { date: $event })"
                     />
-                    <app-date-preview [date]="line.date" />
                   </div>
                 }
                 @if (uses(line, 'place')) {

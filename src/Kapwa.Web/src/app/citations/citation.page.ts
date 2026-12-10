@@ -12,7 +12,7 @@ import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmResizableImports } from '@spartan-ng/helm/resizable';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Subject, catchError, finalize, map, of, switchMap } from 'rxjs';
-import { DatePreview } from '../citations/date-preview';
+import { DateInput } from '../edit/date-input';
 import { SourceDate, SourceDialog, sourceDateOf } from '../citations/source-dialog';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
@@ -102,7 +102,7 @@ function openSections(stored: boolean): Record<Section, boolean> {
 @Component({
   imports: [
     DatePipe,
-    DatePreview,
+    DateInput,
     LoadFailed,
     RouterLink,
     FactLines,

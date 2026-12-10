@@ -15,6 +15,8 @@ import {
 } from '../core/models';
 import { unnamedPersonName } from '../core/labels';
 import { factBoxes, factPeople, roleFor } from '../core/vocabulary';
+import { Observable, map, of } from 'rxjs';
+import { CreatePlaces, PlaceChoice, existingPlace, resolvePlaces } from '../edit/place-choice';
 import { textOrNull } from '../edit/save-state';
 
 /** Which source the citation is under: none yet, one found in the tree, or a new one described on the form. */
@@ -148,9 +150,8 @@ export interface FactLine {
   people: number[];
   value: string;
   date: string;
-  placeId: string | null;
-  /** The name of the chosen place, for showing. */
-  placeName: string;
+  /** The place chosen, which may be new places that saving creates first. */
+  place: PlaceChoice | null;
   /** The ID of a fact the person already has, when the line cites it instead of stating a new one. */
   existingFactId: string | null;
   /** The ID of the citation link the line stands for, or null for a line written in this form. */
@@ -175,8 +176,7 @@ export function emptyFact(key: number, type: string): FactLine {
     people: factPeople(type) === 'pair' ? [-1, -1] : [],
     value: '',
     date: '',
-    placeId: null,
-    placeName: '',
+    place: null,
     existingFactId: null,
     citationLinkId: null,
     deleted: null,
@@ -583,6 +583,24 @@ function saveNames(rows: NameRow[], refs: Map<number, string>): CitationSaveName
     });
 }
 
+/**
+ * The form with the new places its fact lines chose created first, each such line then holding the place created; the
+ * same form when no line chose a new place. Lines that will not be saved, and those whose type has no place, create none.
+ */
+export function withPlacesCreated(form: CitationForm, create: CreatePlaces): Observable<CitationForm> {
+  const saved = (line: FactLine) => line.deleted === null && line.removal === null && (isStored(line) || factBoxes(line.type).includes('place'));
+  const chosen = form.facts.map((line) => (saved(line) ? line.place : null));
+  if (!chosen.some((place) => place?.kind === 'new')) {
+    return of(form);
+  }
+  return resolvePlaces(chosen, create).pipe(
+    map((places) => ({
+      ...form,
+      facts: form.facts.map((line, i) => (chosen[i]?.kind === 'new' ? { ...line, place: places[i] } : line)),
+    })),
+  );
+}
+
 /** What a request says of a stored fact line: all three fact fields, so the ones the user cleared are cleared. */
 function saveStoredFact(line: FactLine): CitationSaveFact {
   const fact: CitationSaveFact = { citationLinkId: line.citationLinkId ?? '' };
@@ -592,8 +610,8 @@ function saveStoredFact(line: FactLine): CitationSaveFact {
       fact[key] = text;
     }
   }
-  if (line.placeId) {
-    fact.placeId = line.placeId;
+  if (line.place?.kind === 'place') {
+    fact.placeId = line.place.id;
   }
   return fact;
 }
@@ -630,8 +648,8 @@ function saveFacts(form: CitationForm, refs: Map<number, string>, loaded: Citati
       };
       set('value');
       set('date');
-      if (boxes.includes('place') && line.placeId) {
-        fact.placeId = line.placeId;
+      if (boxes.includes('place') && line.place?.kind === 'place') {
+        fact.placeId = line.place.id;
       }
       facts.push(fact);
     }
@@ -841,8 +859,7 @@ function storedFact(cite: CitedConclusionView, key: number): FactLine {
     ...base,
     value: fact.untrusted.value ?? '',
     date: fact.date?.normalized ?? '',
-    placeId: fact.place?.id ?? null,
-    placeName: fact.place?.untrusted.name ?? '',
+    place: fact.place ? existingPlace(fact.place.id, fact.place.untrusted.name) : null,
     citedPersons: cite.persons.map((person) => ({ personId: person.personId, name: person.untrusted.nameAsWritten || unnamedPersonName })),
   };
 }

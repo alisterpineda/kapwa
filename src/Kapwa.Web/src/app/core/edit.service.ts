@@ -38,6 +38,11 @@ export class EditService {
     return this.http.post<{ id: string }>('/api/places', place);
   }
 
+  /** Creates places one inside the next, top first, the first inside `parentPlaceId` or at the top; answers the last one's ID. */
+  createPlacePath(names: string[], parentPlaceId: string | null): Observable<{ id: string }> {
+    return this.http.post<{ id: string }>('/api/places/path', { names, parentPlaceId });
+  }
+
   updatePlace(placeId: string, place: PlaceDetails): Observable<void> {
     return this.http.put<void>(`/api/places/${placeId}`, place);
   }

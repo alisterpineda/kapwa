@@ -181,4 +181,78 @@ public class RestPlaceTests(PostgresFixture postgres)
         Assert.Equal(jandigFacts.Length, child.GetProperty("factCount").GetInt32());
         Assert.Equal(jandigPage.GetProperty("personCount").GetInt32(), child.GetProperty("personCount").GetInt32());
     }
+
+    [Fact]
+    public async Task A_typed_path_reads_against_the_tree_and_its_new_places_are_created_in_one_write()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Task<Guid> CreateAsync(string name, Guid? parent = null) => WebTestClient.CreateAsync(web, "/api/places", new { name, parentPlaceId = parent }, ct);
+        static void Reads((Guid? Id, string[] PlaceNames, string[] NewNames) match, Guid? id, string[] placeNames, string[] newNames)
+        {
+            Assert.Equal(id, match.Id);
+            Assert.Equal(placeNames, match.PlaceNames);
+            Assert.Equal(newNames, match.NewNames);
+        }
+
+        static string[] Strings(JsonElement list) => list.EnumerateArray().Select(n => n.GetString()!).ToArray();
+        async Task<(Guid? Id, string[] PlaceNames, string[] NewNames)[]> MatchAsync(string q) =>
+            (await WebTestClient.GetOkAsync(web, $"/api/places/match?q={Uri.EscapeDataString(q)}", ct)).GetProperty("matches").EnumerateArray()
+                .Select(m => (
+                    m.GetProperty("placeId").ValueKind == JsonValueKind.Null ? (Guid?)null : m.GetProperty("placeId").GetGuid(),
+                    Strings(m.GetProperty("untrusted").GetProperty("placeNames")),
+                    Strings(m.GetProperty("untrusted").GetProperty("newNames"))))
+                .ToArray();
+
+        Guid philippines = await CreateAsync("Philippines");
+        Guid bohol = await CreateAsync("Bohol", philippines);
+        Guid maribojoc = await CreateAsync("Maribojoc", bohol);
+        Guid cebu = await CreateAsync("Cebu", philippines);
+        Guid otherSanIsidro = await CreateAsync("San Isidro", cebu);
+        Guid sanIsidro = await CreateAsync("San Isidro", bohol);
+
+        // A place found by name carries the names of the places it sits in, so two of one name can be told apart.
+        JsonElement found = await WebTestClient.GetOkAsync(web, "/api/search?kind=place&q=san%20isidro", ct);
+        Dictionary<Guid, string[]> above = found.GetProperty("results").EnumerateArray()
+            .ToDictionary(h => h.GetProperty("id").GetGuid(), h => Strings(h.GetProperty("untrusted").GetProperty("parentNames")));
+        Assert.Equal(["Bohol", "Philippines"], above[sanIsidro]);
+        Assert.Equal(["Cebu", "Philippines"], above[otherSanIsidro]);
+        JsonElement top = (await WebTestClient.GetOkAsync(web, "/api/search?kind=place&q=philippines", ct)).GetProperty("results")[0];
+        Assert.Empty(top.GetProperty("untrusted").GetProperty("parentNames").EnumerateArray());
+
+        // A path whose every name exists names that place, whatever the case and accents, even with the top levels left out.
+        Reads(Assert.Single(await MatchAsync("maribojóc,  BOHOL")), maribojoc, ["Maribojoc", "Bohol", "Philippines"], []);
+
+        // A path that runs past the tree offers to create the rest below the deepest place that exists.
+        Reads(Assert.Single(await MatchAsync("Tinago, Jandig, Maribojoc, Bohol")), maribojoc, ["Maribojoc", "Bohol", "Philippines"], ["Jandig", "Tinago"]);
+
+        // A top name held by two places gives a reading under each; one the tree does not know reads as all new.
+        Assert.Equal(new[] { otherSanIsidro, sanIsidro }.Order(), (await MatchAsync("Tinago, San Isidro")).Select(m => m.Id!.Value).Order());
+        Reads(Assert.Single(await MatchAsync("Tinago, Loon")), null, [], ["Loon", "Tinago"]);
+
+        // A path with no names is refused.
+        HttpResponseMessage blank = await web.GetAsync("/api/places/match?q=%20,%20", ct);
+        Assert.Equal(HttpStatusCode.BadRequest, blank.StatusCode);
+
+        // The new names are created one inside the next, and the path then names the last of them.
+        Guid tinago = await WebTestClient.CreateAsync(web, "/api/places/path", new { names = new[] { "Jandig", "Tinago" }, parentPlaceId = maribojoc }, ct);
+        JsonElement tinagoPage = await WebTestClient.GetOkAsync(web, $"/api/places/{tinago}", ct);
+        Assert.Equal(["Jandig", "Maribojoc", "Bohol", "Philippines"], tinagoPage.GetProperty("ancestors").EnumerateArray().Select(p => p.GetProperty("untrusted").GetProperty("name").GetString()!).ToArray());
+        Assert.Equal(tinago, Assert.Single(await MatchAsync("Tinago, Jandig, Maribojoc")).Id);
+
+        // With no parent the first is created at the top; a blank or missing name, or none at all, is refused and creates nothing.
+        Guid loon = await WebTestClient.CreateAsync(web, "/api/places/path", new { names = new[] { "Loon" } }, ct);
+        Assert.Empty((await WebTestClient.GetOkAsync(web, $"/api/places/{loon}", ct)).GetProperty("ancestors").EnumerateArray());
+        foreach (string?[] names in new[] { new[] { "Ubay", " " }, new[] { "Ubay", null }, Array.Empty<string?>() })
+        {
+            HttpResponseMessage refused = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/places/path", new { names }, ct);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        }
+
+        Assert.Empty((await WebTestClient.GetOkAsync(web, "/api/search?kind=place&q=ubay", ct)).GetProperty("results").EnumerateArray());
+    }
 }

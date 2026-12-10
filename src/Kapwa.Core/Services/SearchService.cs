@@ -79,8 +79,15 @@ public class SearchService(KapwaDbContext db, IReadProjection projection)
         }).ToList();
     }
 
-    private Task<List<SearchHit>> FindPlacesAsync(string normalized, int take, CancellationToken ct) =>
-        FindByNameAsync(db.Places.Select(p => new NamedRow { Id = p.Id, ParentPlaceId = p.ParentPlaceId, Name = p.Name, SearchText = p.SearchText }), normalized, take, ct);
+    // A place found by its name, with the names of the places above it so that two of one name can be told apart.
+    private async Task<List<SearchHit>> FindPlacesAsync(string normalized, int take, CancellationToken ct)
+    {
+        List<SearchHit> hits = await FindByNameAsync(db.Places.Select(p => new NamedRow { Id = p.Id, ParentPlaceId = p.ParentPlaceId, Name = p.Name, SearchText = p.SearchText }), normalized, take, ct);
+        Dictionary<Guid, IReadOnlyList<string>> above = await ReadQueries.NamesUpFromAsync(db, hits.Select(h => h.ParentPlaceId), ct);
+        return hits
+            .Select(h => h with { Untrusted = h.Untrusted with { ParentNames = h.ParentPlaceId is { } parentId ? above[parentId] : [] } })
+            .ToList();
+    }
 
     private Task<List<SearchHit>> FindRepositoriesAsync(string normalized, int take, CancellationToken ct) =>
         FindByNameAsync(db.Repositories.Select(r => new NamedRow { Id = r.Id, Name = r.Name, SearchText = r.SearchText }), normalized, take, ct);

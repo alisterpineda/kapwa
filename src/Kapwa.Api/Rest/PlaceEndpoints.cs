@@ -1,6 +1,7 @@
 using System.Security.Claims;
 
 using Kapwa.Api.Auth;
+using Kapwa.Core.Batches;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
 
@@ -13,10 +14,15 @@ public static class PlaceEndpoints
         app.MapGet("/api/places/{placeId:guid}", GetAsync).RequireWebSession();
         app.MapPost("/api/places", CreateAsync).RequireWebWrite();
         app.MapPut("/api/places/{placeId:guid}", UpdateAsync).RequireWebWrite();
+        app.MapGet("/api/places/match", MatchAsync).RequireWebSession();
+        app.MapPost("/api/places/path", CreatePathAsync).RequireWebWrite();
         return app;
     }
 
     public sealed record PlaceDetails(string Name, Guid? ParentPlaceId = null);
+
+    // New places to create one inside the next, the first inside the parent given or at the top.
+    public sealed record PlacePath(IReadOnlyList<string> Names, Guid? ParentPlaceId = null);
 
     private static async Task<IResult> GetAsync(ClaimsPrincipal user, PlaceService places, Guid placeId, CancellationToken ct)
     {
@@ -36,5 +42,25 @@ public static class PlaceEndpoints
         {
             await places.UpdateAsync(ActorClaims.ToWebActor(user), placeId, details.Name, details.ParentPlaceId, ct);
             return Results.NoContent();
+        });
+
+    // The ways the typed path in q, most specific name first and separated by commas, reads against the places in the tree.
+    private static async Task<IResult> MatchAsync(ClaimsPrincipal user, PlaceService places, string? q, CancellationToken ct)
+    {
+        try
+        {
+            return Results.Ok(await places.MatchPathAsync(ActorClaims.ToWebActor(user), q ?? "", ct));
+        }
+        catch (BatchRejectedException rejected)
+        {
+            return RestResults.Rejected(rejected);
+        }
+    }
+
+    private static Task<IResult> CreatePathAsync(ClaimsPrincipal user, PlaceService places, PlacePath path, CancellationToken ct) =>
+        RestResults.WriteAsync(async () =>
+        {
+            Guid id = await places.CreatePathAsync(ActorClaims.ToWebActor(user), path.ParentPlaceId, path.Names ?? [], ct);
+            return Results.Ok(new { id });
         });
 }

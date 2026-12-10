@@ -213,18 +213,43 @@ internal static class ReadQueries
             })
             .ToList();
 
-    // The places above one, from the given parent up to the root; the visited set stops at a cycle, which should never be stored.
-    public static async Task<List<Place>> PlacesUpFromAsync(KapwaDbContext db, Guid? parentId, CancellationToken ct)
+    // The places above one, from the given parent up to the root.
+    public static async Task<List<Place>> PlacesUpFromAsync(KapwaDbContext db, Guid? parentId, CancellationToken ct) =>
+        parentId is { } id ? (await PlaceChainsUpFromAsync(db, [id], ct))[id] : [];
+
+    // The names of the places above each of these parents, the parent itself first and the root last, keyed by the parent's ID.
+    public static async Task<Dictionary<Guid, IReadOnlyList<string>>> NamesUpFromAsync(KapwaDbContext db, IEnumerable<Guid?> parentIds, CancellationToken ct) =>
+        (await PlaceChainsUpFromAsync(db, parentIds, ct)).ToDictionary(c => c.Key, c => (IReadOnlyList<string>)c.Value.Select(p => p.Name).ToList());
+
+    // The places above each of these parents, the parent itself first and the root last, keyed by the parent's ID. Loads
+    // one level of the hierarchy per query, so many places cost as many queries as the deepest is deep. The visited set
+    // stops a chain at a cycle, which should never be stored.
+    private static async Task<Dictionary<Guid, List<Place>>> PlaceChainsUpFromAsync(KapwaDbContext db, IEnumerable<Guid?> parentIds, CancellationToken ct)
     {
-        List<Place> above = [];
-        HashSet<Guid> seen = [];
-        while (parentId is { } id && seen.Add(id) && await db.Places.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct) is { } parent)
+        Dictionary<Guid, Place> known = [];
+        HashSet<Guid> wanted = parentIds.OfType<Guid>().ToHashSet();
+        while (wanted.Count > 0)
         {
-            above.Add(parent);
-            parentId = parent.ParentPlaceId;
+            Guid[] level = wanted.ToArray();
+            List<Place> found = await db.Places.AsNoTracking().Where(p => level.Contains(p.Id)).ToListAsync(ct);
+            found.ForEach(p => known[p.Id] = p);
+            wanted = found.Where(p => p.ParentPlaceId is { } id && !known.ContainsKey(id)).Select(p => p.ParentPlaceId!.Value).ToHashSet();
         }
 
-        return above;
+        Dictionary<Guid, List<Place>> chains = [];
+        foreach (Guid start in parentIds.OfType<Guid>().Distinct())
+        {
+            List<Place> up = [];
+            HashSet<Guid> seen = [];
+            for (Guid? id = start; id is { } current && seen.Add(current) && known.TryGetValue(current, out Place? place); id = place.ParentPlaceId)
+            {
+                up.Add(place);
+            }
+
+            chains[start] = up;
+        }
+
+        return chains;
     }
 
     // Each citation that is still readable together with its source; a citation whose source is not readable is left out.

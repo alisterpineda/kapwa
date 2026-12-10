@@ -14,7 +14,12 @@ import {
   nextCitationForm,
   problems,
   toSaveRequest,
+  withPlacesCreated,
 } from './citation-form';
+import { firstValueFrom, of } from 'rxjs';
+import { PlaceChoice, existingPlace } from '../edit/place-choice';
+import { draftKey, readDraft, saveDraft } from './citation-draft';
+import { writePreference } from '../core/preferences';
 
 function name(key: number, nameAsWritten: string, link: NameRow['link'], removed = false): NameRow {
   return { ...emptyName(key), nameAsWritten, link, personId: link === 'person' ? `p${key}` : null, removed };
@@ -227,6 +232,58 @@ describe('citation form', () => {
       date: '',
       notes: '',
       repositories: [{ ...emptyRepositoryRow(0), repositoryId: 'r1', repositoryName: 'FamilySearch', chosen: true, locator: 'film 7, image 12' }],
+    });
+  });
+
+  describe('new places on fact lines', () => {
+    const tinago: PlaceChoice = { kind: 'new', parentPlaceId: 'pl1', parentNames: ['Jandig'], names: ['Tinago'] };
+    const line = (key: number, type: string, place: PlaceChoice | null, patch: Partial<FactLine> = {}): FactLine => ({ ...emptyFact(key, type), place, ...patch });
+
+    it('creates each new place once, for the lines that will be saved, and puts it on every line that chose it', async () => {
+      const created: [string[], string | null][] = [];
+      const create = (names: string[], parent: string | null) => {
+        created.push([names, parent]);
+        return of({ id: `new-${created.length}` });
+      };
+      const form = {
+        ...emptyForm(),
+        facts: [
+          line(0, 'residence', tinago),
+          line(1, 'birth', { ...tinago }),
+          line(2, 'residence', { ...tinago, names: ['Ubay'] }, { removal: 'asking' }),
+          line(3, 'occupation', { ...tinago, names: ['Loon'] }),
+          line(4, 'death', existingPlace('pl2', 'Maribojoc')),
+        ],
+      };
+      const ready = await firstValueFrom(withPlacesCreated(form, create));
+      expect(created).toEqual([[['Tinago'], 'pl1']]);
+      expect(ready.facts.map((l) => l.place)).toEqual([
+        existingPlace('new-1', 'Tinago', ['Jandig']),
+        existingPlace('new-1', 'Tinago', ['Jandig']),
+        form.facts[2].place,
+        form.facts[3].place,
+        existingPlace('pl2', 'Maribojoc'),
+      ]);
+    });
+
+    it('gives the same form when no line chose a new place', async () => {
+      const form = { ...emptyForm(), facts: [line(0, 'residence', existingPlace('pl2', 'Maribojoc'))] };
+      expect(await firstValueFrom(withPlacesCreated(form, () => of({ id: 'x' })))).toBe(form);
+    });
+
+    it('reads a draft kept with a place ID and name as the same line with a place choice', () => {
+      const key = draftKey('draft-places');
+      const current = { ...emptyForm(), facts: [line(0, 'residence', existingPlace('pl2', 'Maribojoc'))] };
+      const old = JSON.parse(JSON.stringify(current));
+      old.facts[0] = Object.fromEntries(
+        Object.entries(old.facts[0]).flatMap(([field, value]) => (field === 'place' ? [['placeId', 'pl2'], ['placeName', 'Maribojoc']] : [[field, value]])),
+      );
+      writePreference(key, JSON.stringify({ form: old, savedAt: 1 }));
+      const read = readDraft(key)!;
+      expect(JSON.stringify(read.form.facts[0])).toBe(JSON.stringify(current.facts[0]));
+
+      saveDraft(key, current);
+      expect(readDraft(key)!.form.facts[0].place).toEqual(existingPlace('pl2', 'Maribojoc'));
     });
   });
 });

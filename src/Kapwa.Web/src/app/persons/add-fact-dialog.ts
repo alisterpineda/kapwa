@@ -6,6 +6,7 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
+import { switchMap } from 'rxjs';
 import { readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
 import { label } from '../core/labels';
@@ -95,14 +96,19 @@ export class AddFactDialog {
     }
     const type = this.type();
     const citation = this.chooser()?.value();
-    const fact: NewPersonFact = {
+    const fact = (placeId: string | null): NewPersonFact => ({
       type,
       value: this.boxes().includes('value') ? textOrNull(this.form.controls.value.value) : null,
       date,
-      placeId: this.fields().placeId(),
+      placeId,
       notes: textOrNull(this.form.controls.notes.value),
       ...(citation ? { citation } : {}),
-    };
-    this.write.run(this.edits.addPersonFact(this.context.personId, fact), () => this.ref.close(true));
+    });
+    this.write.run(
+      this.fields()
+        .resolvePlace()
+        .pipe(switchMap((placeId) => this.edits.addPersonFact(this.context.personId, fact(placeId)))),
+      () => this.ref.close(true),
+    );
   }
 }

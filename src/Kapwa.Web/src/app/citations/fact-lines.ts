@@ -13,8 +13,10 @@ import { HlmPopoverImports } from '@spartan-ng/helm/popover';
 import { readableDate } from '../core/dates';
 import { DateInput } from '../edit/date-input';
 import { RowMenu } from '../edit/row-menu';
+import { placeName } from '../edit/place-choice';
+import { PlacePicker } from '../edit/place-picker';
 import { label } from '../core/labels';
-import { FactView, SearchHit } from '../core/models';
+import { FactView } from '../core/models';
 import { FactBox, factBoxes, factPeople, factTypes, valueLabel } from '../core/vocabulary';
 import {
   FactLine,
@@ -37,11 +39,10 @@ import { focusNewLine } from './focus-new-line';
 import { RemovalAnswer, RemovalPrompt } from './removal-prompt';
 import { RemovedMarker } from './removed-marker';
 import { describe } from './fact-words';
-import { Typeahead } from './typeahead';
 
 /** Whether a fact line holds something in the box. */
 function holds(line: FactLine, box: FactBox): boolean {
-  return box === 'place' ? line.placeId !== null : line[box].trim() !== '';
+  return box === 'place' ? line.place !== null : line[box].trim() !== '';
 }
 
 /**
@@ -50,7 +51,7 @@ function holds(line: FactLine, box: FactBox): boolean {
  */
 @Component({
   selector: 'app-fact-lines',
-  imports: [NgTemplateOutlet, DateInput, RemovalPrompt, RemovedMarker, RowMenu, Typeahead, NgIcon, HlmButton, HlmCommandImports, HlmDropdownMenuImports, HlmInput, HlmLabel, HlmNativeSelectImports, HlmPopoverImports],
+  imports: [NgTemplateOutlet, DateInput, RemovalPrompt, RemovedMarker, RowMenu, PlacePicker, NgIcon, HlmButton, HlmCommandImports, HlmDropdownMenuImports, HlmInput, HlmLabel, HlmNativeSelectImports, HlmPopoverImports],
   providers: [provideIcons({ lucidePencil, lucidePlus })],
   template: `
     <div class="grid gap-4">
@@ -263,30 +264,7 @@ function holds(line: FactLine, box: FactBox): boolean {
                   </div>
                 }
                 @if (uses(line, 'place')) {
-                  <div class="grid gap-2">
-                    @if (line.placeId) {
-                      <span class="text-sm font-medium">Place</span>
-                      <div class="flex items-center gap-2 text-sm">
-                        <span>{{ line.placeName }}</span>
-                        <button
-                          hlmBtn
-                          variant="ghost"
-                          size="sm"
-                          type="button"
-                          (click)="set(line, { placeId: null, placeName: '' })"
-                        >
-                          Clear
-                        </button>
-                      </div>
-                    } @else {
-                      <app-typeahead
-                        kind="place"
-                        label="Place"
-                        placeholder="Search places"
-                        (picked)="pickPlace(line, $event)"
-                      />
-                    }
-                  </div>
+                  <app-place-picker [value]="line.place" (valueChange)="set(line, { place: $event })" />
                 }
               </div>
             }
@@ -428,7 +406,7 @@ export class FactLines {
    */
   protected summary(line: FactLine): string {
     const date = line.date.trim() !== '' ? (readableDate(line.date.trim()) ?? line.date) : '';
-    const parts = [line.value, date, line.placeName];
+    const parts = [line.value, date, line.place ? placeName(line.place) : ''];
     return parts.filter((part) => part.trim() !== '').join(' · ');
   }
 
@@ -471,7 +449,4 @@ export class FactLines {
     this.set(line, { people });
   }
 
-  protected pickPlace(line: FactLine, hit: SearchHit): void {
-    this.set(line, { placeId: hit.id, placeName: hit.untrusted.nameAsWritten ?? '' });
-  }
 }

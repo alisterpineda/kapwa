@@ -1,99 +1,240 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, Injector, OnDestroy, afterNextRender, computed, inject, input, model, signal } from '@angular/core';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideMapPin, lucidePlus, lucideX } from '@ng-icons/lucide';
+import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
+import { Observable, map, tap } from 'rxjs';
 import { ApiService } from '../core/api.service';
-import { SearchHit } from '../core/models';
-import { PickerSearch } from './picker-search';
+import { EditService } from '../core/edit.service';
+import { PlacePathMatch } from '../core/models';
+import { ComboboxList } from './combobox-list';
+import { PlaceChoice, existingPlace, placeName, placePath, resolvePlace } from './place-choice';
+import { PickerSearch, TypedSearch } from './picker-search';
 
-/** A place the picker holds: its ID and the name to show. */
-export interface PickedPlace {
-  id: string;
-  name: string;
-}
+let nextId = 0;
 
 /**
- * Picks an existing place by searching for it, or none. It sends no write; the dialog around it asks for `value()`
- * when the user saves.
+ * Picks a place by typing its name: the list beneath offers the places of that name, each with the places it sits in,
+ * and a last option to create it. Typing the places it sits in after commas, most specific first, as in "Tinago,
+ * Maribojoc, Bohol", finds the deepest of them that exists and offers to create the rest below it. Nothing is written:
+ * the form around the picker binds `value` and creates new places when it saves, with `resolve()` or `resolvePlaces`.
  */
 @Component({
   selector: 'app-place-picker',
-  imports: [HlmButton, HlmInput, HlmLabel],
+  imports: [NgIcon, HlmBadge, HlmButton, HlmInput, HlmLabel],
+  providers: [provideIcons({ lucideMapPin, lucidePlus, lucideX })],
+  host: { class: 'relative grid gap-2', '(focusout)': 'list.focusOut($event)' },
   template: `
-    <div class="grid gap-2">
-      <label hlmLabel for="place-picker-search">Place</label>
-      <p class="text-sm">
-        @if (chosen(); as place) {
-          {{ place.name }}
-          <button hlmBtn type="button" variant="outline" size="sm" class="ml-2" (click)="clear()">Clear</button>
-        } @else {
-          <span class="text-muted-foreground">No place chosen</span>
-        }
-      </p>
-      <div class="flex gap-2">
-        <input
-          #box
-          hlmInput
-          id="place-picker-search"
-          class="min-w-0 flex-1"
-          type="search"
-          placeholder="Search places by name"
-          (keydown.enter)="search($event, box.value)"
-        />
-        <button hlmBtn type="button" variant="outline" size="sm" (click)="search(null, box.value)">Search</button>
+    <label hlmLabel [for]="inputId">{{ label() }}</label>
+    @if (value(); as chosen) {
+      <div class="picked border-input flex min-h-9 items-center gap-2 rounded-md border py-1 pr-1 pl-2.5 shadow-xs">
+        <ng-icon name="lucideMapPin" size="16" class="text-muted-foreground shrink-0" aria-hidden="true" />
+        <div class="grid min-w-0 flex-1 text-sm">
+          <span class="flex items-center gap-2">
+            <span class="picked-name truncate">{{ nameOf(chosen) }}</span>
+            @if (chosen.kind === 'new') {
+              <span hlmBadge variant="secondary">New</span>
+            }
+          </span>
+          @if (pathOf(chosen); as path) {
+            <span class="picked-path text-muted-foreground truncate text-xs">{{ path }}</span>
+          }
+        </div>
+        <button hlmBtn type="button" variant="ghost" size="icon-sm" class="clear" aria-label="Clear the place" (click)="clear()">
+          <ng-icon name="lucideX" size="16" aria-hidden="true" />
+        </button>
       </div>
+    } @else {
+      <input
+        hlmInput
+        class="w-full"
+        type="text"
+        role="combobox"
+        autocomplete="off"
+        aria-autocomplete="list"
+        [id]="inputId"
+        [placeholder]="placeholder"
+        [value]="text()"
+        [attr.aria-expanded]="open()"
+        [attr.aria-controls]="open() ? listId : null"
+        [attr.aria-activedescendant]="activeId()"
+        (input)="onInput($event)"
+        (keydown)="onKeydown($event)"
+      />
       @if (failed()) {
         <p class="text-destructive text-sm" role="alert">The search failed. Try again.</p>
       }
-      @if (hits(); as found) {
-        @if (found.length === 0) {
-          <p class="text-muted-foreground text-sm">No places match.</p>
-        } @else {
-          <ul class="divide-y divide-border">
-            @for (hit of found; track hit.id) {
-              <li class="py-1">
-                <button hlmBtn type="button" class="hit" variant="ghost" size="sm" (click)="choose(hit)">
-                  {{ hit.untrusted.nameAsWritten }}
-                </button>
+      @if (open()) {
+        <div class="bg-popover text-popover-foreground absolute top-full z-10 mt-1 w-full overflow-hidden rounded-md border shadow-md">
+          <ul role="listbox" [id]="listId" [attr.aria-label]="label()" class="max-h-64 overflow-auto p-1">
+            @for (option of options(); track $index) {
+              <li
+                role="option"
+                [id]="optionId($index)"
+                class="flex cursor-pointer items-start gap-2 rounded-sm px-2 py-1.5 text-sm"
+                [class.bg-accent]="active() === $index"
+                [class.create]="option.kind === 'new'"
+                [attr.aria-selected]="active() === $index"
+                (mousedown)="$event.preventDefault()"
+                (mouseenter)="active.set($index)"
+                (click)="choose($index)"
+              >
+                <ng-icon
+                  [name]="option.kind === 'new' ? 'lucidePlus' : 'lucideMapPin'"
+                  size="16"
+                  class="text-muted-foreground mt-0.5 shrink-0"
+                  aria-hidden="true"
+                />
+                <span class="grid min-w-0">
+                  @if (option.kind === 'new') {
+                    <span>Create “{{ nameOf(option) }}”</span>
+                    <span class="text-muted-foreground text-xs">{{ pathOf(option) || 'At the top level' }}</span>
+                  } @else {
+                    <span>{{ nameOf(option) }}</span>
+                    @if (pathOf(option); as path) {
+                      <span class="text-muted-foreground text-xs">{{ path }}</span>
+                    }
+                  }
+                </span>
               </li>
             }
           </ul>
-          @if (truncated()) {
-            <p class="text-muted-foreground text-sm">More matches than shown. Narrow the search.</p>
+          @if (!typedPath()) {
+            <p class="hint text-muted-foreground border-t px-3 py-2 text-xs">
+              Add the places it sits in after commas, as in “Tinago, Maribojoc, Bohol”.
+            </p>
           }
-        }
+        </div>
       }
-    </div>
+    }
   `,
 })
-export class PlacePicker {
-  private readonly found = new PickerSearch(inject(ApiService), 'place');
+export class PlacePicker implements OnDestroy {
+  /** What the box is called, such as "Place" or "Inside". */
+  readonly label = input('Place');
+  /** The place chosen, or none. */
+  readonly value = model<PlaceChoice | null>(null);
 
-  protected readonly chosen = signal<PickedPlace | null>(null);
-  protected readonly hits = this.found.hits;
-  protected readonly truncated = this.found.truncated;
-  protected readonly failed = this.found.failed;
+  private readonly number = nextId++;
+  protected readonly inputId = `place-picker-${this.number}`;
+  protected readonly listId = `place-picker-${this.number}-list`;
+  protected readonly placeholder = 'Search places, or type a new one';
 
-  /** Starts the picker on a place that is already chosen, or on none. */
-  set(place: PickedPlace | null): void {
-    this.chosen.set(place);
+  private readonly api = inject(ApiService);
+  private readonly edits = inject(EditService);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  /** Places found by name, for text without commas. */
+  private readonly byName = new PickerSearch(this.api, 'place');
+  /** Readings of a path, for text with commas. */
+  private readonly byPath = new TypedSearch<PlacePathMatch>((q) =>
+    this.api.matchPlacePath(q).pipe(map(({ matches }) => ({ results: matches, truncated: false }))),
+  );
+
+  protected readonly text = signal('');
+  protected readonly typedPath = computed(() => this.text().includes(','));
+  protected readonly list = new ComboboxList(this.host.nativeElement);
+  protected readonly active = this.list.active;
+  protected readonly failed = computed(() => this.byName.failed() || this.byPath.failed());
+
+  protected readonly options = computed<PlaceChoice[]>(() => {
+    if (this.typedPath()) {
+      const matches = this.byPath.hits() ?? [];
+      const found = matches
+        .filter((m) => m.placeId !== null && m.untrusted.newNames.length === 0)
+        .map((m) => existingPlace(m.placeId!, m.untrusted.placeNames[0], m.untrusted.placeNames.slice(1)));
+      const created: PlaceChoice[] = matches
+        .filter((m) => m.untrusted.newNames.length > 0)
+        .map((m) => ({ kind: 'new', parentPlaceId: m.placeId, parentNames: m.untrusted.placeNames, names: m.untrusted.newNames }));
+      return [...found, ...created];
+    }
+    const hits = this.byName.hits();
+    if (hits === null) {
+      return [];
+    }
+    const found = hits.map((hit) => existingPlace(hit.id, hit.untrusted.nameAsWritten ?? '', hit.untrusted.parentNames ?? []));
+    return [...found, { kind: 'new', parentPlaceId: null, parentNames: [], names: [this.text().trim()] }];
+  });
+
+  /** Whether the options answer the text as typed now. */
+  private readonly current = computed(() => (this.typedPath() ? this.byPath : this.byName).answered() === this.text().trim());
+
+  protected readonly open = computed(() => this.list.shown() && this.options().length > 0);
+  protected readonly activeId = computed(() => (this.open() && this.active() >= 0 ? this.optionId(this.active()) : null));
+
+  protected readonly nameOf = placeName;
+  protected readonly pathOf = placePath;
+
+  ngOnDestroy(): void {
+    this.byName.cancel();
+    this.byPath.cancel();
   }
 
-  /** The chosen place's ID, or null when none is chosen. */
-  value(): string | null {
-    return this.chosen()?.id ?? null;
+  /**
+   * The chosen place's ID, or null when none is chosen. New places are created first, in one write, and the picker
+   * then holds the last of them, so that saving again does not create them twice.
+   */
+  resolve(): Observable<string | null> {
+    return resolvePlace(this.value(), (names, parentPlaceId) => this.edits.createPlacePath(names, parentPlaceId)).pipe(
+      tap((place) => this.value.set(place)),
+      map((place) => (place?.kind === 'place' ? place.id : null)),
+    );
   }
 
-  protected choose(hit: SearchHit): void {
-    this.chosen.set({ id: hit.id, name: hit.untrusted.nameAsWritten ?? '' });
-    this.hits.set(null);
+  protected optionId(index: number): string {
+    return `${this.listId}-${index}`;
+  }
+
+  protected onInput(event: Event): void {
+    const text = (event.target as HTMLInputElement).value;
+    this.text.set(text);
+    this.active.set(-1);
+    const q = text.trim();
+    this.list.shown.set(q.length >= 2);
+    if (q.includes(',')) {
+      this.byName.clear();
+      this.byPath.runSoon(q);
+    } else {
+      this.byPath.clear();
+      this.byName.runSoon(q);
+    }
+  }
+
+  protected onKeydown(event: KeyboardEvent): void {
+    // Enter with nothing highlighted takes the first option, which is the best match, but only once the search has
+    // answered what is typed now: until then the options are for earlier text.
+    if (event.key === 'Enter' && this.open() && this.active() < 0) {
+      event.preventDefault();
+      if (this.current()) {
+        this.choose(0);
+      }
+      return;
+    }
+    this.list.keydown(event, this.open(), this.options().length, (index) => this.choose(index));
+  }
+
+  protected choose(index: number): void {
+    const option = this.options()[index];
+    if (!option) {
+      return;
+    }
+    this.value.set(option);
+    this.reset();
   }
 
   protected clear(): void {
-    this.chosen.set(null);
+    this.value.set(null);
+    this.reset();
+    afterNextRender(() => document.getElementById(this.inputId)?.focus(), { injector: this.injector });
   }
 
-  protected search(event: Event | null, text: string): void {
-    this.found.run(event, text);
+  private reset(): void {
+    this.list.close();
+    this.text.set('');
+    this.byName.clear();
+    this.byPath.clear();
   }
 }

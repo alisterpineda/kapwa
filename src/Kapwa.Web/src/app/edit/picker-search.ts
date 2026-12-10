@@ -10,6 +10,8 @@ export class TypedSearch<T> {
 
   /** The hits of the last search, or null before the first one answers. */
   readonly hits = signal<T[] | null>(null);
+  /** The trimmed text the hits answer, which lags what is typed until the next search answers. */
+  readonly answered = signal<string | null>(null);
   readonly truncated = signal(false);
   readonly failed = signal(false);
 
@@ -27,6 +29,7 @@ export class TypedSearch<T> {
     this.request = this.find(q).subscribe({
       next: (result) => {
         this.hits.set(result.results);
+        this.answered.set(q);
         this.truncated.set(result.truncated);
       },
       error: () => this.failed.set(true),
@@ -42,6 +45,7 @@ export class TypedSearch<T> {
     const q = text.trim();
     if (q.length < 2) {
       this.hits.set(null);
+      this.answered.set(null);
       this.truncated.set(false);
       return;
     }
@@ -55,6 +59,7 @@ export class TypedSearch<T> {
   clear(): void {
     this.cancel();
     this.hits.set(null);
+    this.answered.set(null);
     this.truncated.set(false);
     this.failed.set(false);
   }

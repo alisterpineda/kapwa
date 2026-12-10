@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { CitationView, CitationListResult, DescendantsView, PedigreeView, PersonView, PlacePageView, RepositoryPageView, SearchResult, SourcePageView } from './models';
+import { CitationView, CitationListResult, DescendantsView, PedigreeView, PersonView, PlacePageView, PlacePathMatches, RepositoryPageView, SearchResult, SourcePageView } from './models';
 
 /** The address an image is loaded from; the browser fetches it itself, with the session cookie. */
 export function mediaUrl(mediaId: string): string {
@@ -40,6 +40,11 @@ export class ApiService {
 
   place(placeId: string): Observable<PlacePageView> {
     return this.http.get<PlacePageView>(`/api/places/${placeId}`);
+  }
+
+  /** The ways a typed place path, such as "Tinago, Maribojoc, Bohol", reads against the places in the tree. */
+  matchPlacePath(q: string): Observable<PlacePathMatches> {
+    return this.http.get<PlacePathMatches>(`/api/places/match`, { params: { q } });
   }
 
   /** Searches persons unless `kind` says `place`, `source` or `repository`; the kind is sent only when it is given. */

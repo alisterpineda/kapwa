@@ -46,6 +46,7 @@ import {
   toSaveRequest,
   withCitedPersonsFrom,
   withNames,
+  withPlacesCreated,
   withRemoval,
   withStoredRelationshipNotesFrom,
   withStoredRelationshipsFrom,
@@ -569,11 +570,7 @@ export class CitationPage {
       return;
     }
     const id = this.citationId();
-    if (id !== null) {
-      this.saveChanges(id, form);
-      return;
-    }
-    const file = this.file();
+    const file = id === null ? this.file() : null;
     const rows = form.locator.repositories.filter(namesRepository);
     // With several rows the image goes to the one picked in the panel; with one the server takes the only copy.
     const row = rows.length > 1 ? rows.find((r) => String(r.key) === this.imageTarget()) : undefined;
@@ -582,6 +579,36 @@ export class CitationPage {
       return;
     }
     this.message.set(null);
+    this.saving.set(true);
+    // New places a fact line typed are created first; the form then holds them, so a save that fails does not create them twice.
+    withPlacesCreated(form, (names, parentPlaceId) => this.edits.createPlacePath(names, parentPlaceId)).subscribe({
+      next: (ready) => {
+        if (ready !== form) {
+          // Only the places change, on the lines that still hold the new places that were created, so what was typed
+          // while they were being created stays.
+          const created = new Map(form.facts.map((line, i) => [line.key, { chosen: line.place, place: ready.facts[i].place }]));
+          this.form.update((current) => ({
+            ...current,
+            facts: current.facts.map((line) => {
+              const done = created.get(line.key);
+              return done && done.chosen !== done.place && line.place === done.chosen ? { ...line, place: done.place } : line;
+            }),
+          }));
+        }
+        if (id !== null) {
+          this.saveChanges(id, ready);
+        } else {
+          this.saveNew(ready, file, row, startNext);
+        }
+      },
+      error: (error: unknown) => {
+        this.saving.set(false);
+        this.message.set(writeMessage(error));
+      },
+    });
+  }
+
+  private saveNew(form: CitationForm, file: File | null, row: RepositoryRow | undefined, startNext: boolean): void {
     this.imageNotSaved.set(null);
     this.saving.set(true);
     const upload = (citationId: string) =>

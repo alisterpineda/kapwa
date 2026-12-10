@@ -6,8 +6,9 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
+import { switchMap } from 'rxjs';
 import { EditService } from '../core/edit.service';
-import { PlaceDetails } from '../core/models';
+import { existingPlace } from '../edit/place-choice';
 import { PlacePicker } from '../edit/place-picker';
 import { SaveState, textOrNull } from '../edit/save-state';
 
@@ -33,7 +34,7 @@ export interface PlaceContext {
         <label hlmLabel for="place-name">Name</label>
         <input hlmInput id="place-name" type="text" formControlName="name" />
       </div>
-      <app-place-picker />
+      <app-place-picker label="Inside" />
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
@@ -59,7 +60,8 @@ export class PlaceDialog {
   protected readonly message = this.write.message;
 
   constructor() {
-    afterNextRender(() => this.picker().set(this.context.place?.parent ?? null));
+    const parent = this.context.place?.parent;
+    afterNextRender(() => this.picker().value.set(parent ? existingPlace(parent.id, parent.name) : null));
   }
 
   protected save(event: Event): void {
@@ -69,12 +71,18 @@ export class PlaceDialog {
       this.message.set('Enter a name.');
       return;
     }
-    const details: PlaceDetails = { name, parentPlaceId: this.picker().value() };
     const place = this.context.place;
+    const parent = this.picker().resolve();
     if (place) {
-      this.write.run(this.edits.updatePlace(place.id, details), () => this.ref.close(place.id));
+      this.write.run(
+        parent.pipe(switchMap((parentPlaceId) => this.edits.updatePlace(place.id, { name, parentPlaceId }))),
+        () => this.ref.close(place.id),
+      );
     } else {
-      this.write.run(this.edits.createPlace(details), ({ id }) => this.ref.close(id));
+      this.write.run(
+        parent.pipe(switchMap((parentPlaceId) => this.edits.createPlace({ name, parentPlaceId }))),
+        ({ id }) => this.ref.close(id),
+      );
     }
   }
 }

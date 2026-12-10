@@ -623,13 +623,13 @@ describe('CitationPage', () => {
     expect(labels).toContain('Date');
     expect(labels).not.toContain('Quote');
     expect(labels).not.toContain('Value');
-    expect(factLine(0).querySelector('app-typeahead')).not.toBeNull();
+    expect(factLine(0).querySelector('app-place-picker')).not.toBeNull();
 
     addFact('Occupation');
     labels = boxLabels(factLine(0));
     expect(labels).toContain('Occupation');
     expect(labels).toContain('Date');
-    expect(factLine(0).querySelector('app-typeahead')).toBeNull();
+    expect(factLine(0).querySelector('app-place-picker')).toBeNull();
 
     addFact('Death');
     expect(boxLabels(factLine(0))).toContain('Cause');
@@ -1596,6 +1596,44 @@ describe('CitationPage on an existing citation', () => {
       await open();
       expect(root.querySelector('[data-copies]')).toBeNull();
     });
+  });
+
+  it('creates the places a stored line typed before it saves the citation, and only once', async () => {
+    await open();
+    const baptism = root.querySelector<HTMLElement>('#link-l1')!;
+    pressEdit(baptism);
+    baptism.querySelector<HTMLButtonElement>('app-place-picker button.clear')!.click();
+    harness.detectChanges();
+    type('#link-l1 app-place-picker input', 'Tinago, Jandig');
+    (await pendingRequest(http, '/api/places/match?q=Tinago,%20Jandig')).flush({
+      matches: [{ placeId: 'pl1', untrusted: { placeNames: ['Jandig', 'Maribojoc'], newNames: ['Tinago'] } }],
+    });
+    harness.detectChanges();
+    baptism.querySelector<HTMLElement>('[role="option"]')!.click();
+    harness.detectChanges();
+
+    press('Save changes');
+    const post = http.expectOne('/api/places/path');
+    expect(post.request.body).toEqual({ names: ['Tinago'], parentPlaceId: 'pl1' });
+    http.expectNone((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
+    // What is typed while the places are being created stays on the screen.
+    type('#citation-locator', 'f. 99, no. 461');
+    post.flush({ id: 'pl9' });
+    harness.detectChanges();
+    expect(root.querySelector<HTMLInputElement>('#citation-locator')!.value).toBe('f. 99, no. 461');
+    const put = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
+    expect(put.request.body.facts).toEqual([{ citationLinkId: 'l1', date: '1917-10-14', placeId: 'pl9' }]);
+
+    // A refused save leaves the line on the place now created, so saving again creates nothing.
+    put.flush({ code: 'invalid_value', message: 'No.' }, { status: 400, statusText: 'Bad Request' });
+    harness.detectChanges();
+    press('Save changes');
+    http.expectNone('/api/places/path');
+    const again = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
+    expect(again.request.body.facts[0].placeId).toBe('pl9');
+    expect(again.request.body.citation.locator).toBe('f. 99, no. 461');
+    again.flush(null, noContent);
+    (await pendingRequest(http, '/api/citations/c1')).flush(stored());
   });
 
   it("links the source title under the heading to the source's page", async () => {

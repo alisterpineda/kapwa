@@ -1,4 +1,5 @@
 import { readPreference, removePreference, writePreference } from '../core/preferences';
+import { existingPlace } from '../edit/place-choice';
 import { CitationForm, emptyFact, emptyFamily, emptyForm, emptyMatch, emptyName, emptyRepositoryRow, emptyStoredRelationship } from './citation-form';
 
 /** What was typed on the screen and left unsaved, with when it was kept. */
@@ -51,6 +52,7 @@ export function readDraft(key: string): CitationDraft | null {
     withCitedPersons(draft?.form);
     withoutCouples(draft?.form);
     withoutQuotes(draft?.form);
+    withPlaceChoices(draft?.form);
     if (draft && typeof draft.savedAt === 'number' && hasFormShape(draft.form)) {
       return { form: draft.form, savedAt: draft.savedAt };
     }
@@ -208,6 +210,30 @@ function withoutQuotes(form: unknown): void {
   drop('facts', ['quote', 'dateAsWritten', 'placeAsWritten']);
   drop('families', ['quote']);
   drop('storedRelationships', ['quote']);
+}
+
+/**
+ * A draft kept when fact lines had a place ID and name gets the place as a choice of an existing place, in the field
+ * the ID was in, so a line compares equal to the same line as read.
+ */
+function withPlaceChoices(form: unknown): void {
+  const facts = typeof form === 'object' && form !== null ? (form as Record<string, unknown>)['facts'] : null;
+  if (!Array.isArray(facts)) {
+    return;
+  }
+  facts.forEach((item: unknown, at) => {
+    if (typeof item !== 'object' || item === null || 'place' in item || !('placeId' in item)) {
+      return;
+    }
+    const old = item as Record<string, unknown>;
+    const id = typeof old['placeId'] === 'string' ? old['placeId'] : null;
+    const name = typeof old['placeName'] === 'string' ? old['placeName'] : '';
+    facts[at] = Object.fromEntries(
+      Object.entries(old)
+        .filter(([field]) => field !== 'placeName')
+        .map(([field, value]) => (field === 'placeId' ? ['place', id === null ? null : existingPlace(id, name)] : [field, value])),
+    );
+  });
 }
 
 /**

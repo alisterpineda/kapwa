@@ -2,9 +2,11 @@ import { Component, input, viewChild } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
+import { Observable, of } from 'rxjs';
 import { FactBox, valueLabel } from '../core/vocabulary';
 import { DateInput } from './date-input';
-import { PickedPlace, PlacePicker } from './place-picker';
+import { PlaceChoice } from './place-choice';
+import { PlacePicker } from './place-picker';
 
 /** The boxes that hold a fact's value, date and place. */
 export function factFieldsForm(): FormGroup<{
@@ -64,13 +66,13 @@ export class FactFields {
   }
 
   /** Starts the place picker on a place that is already chosen, or on none. */
-  setPlace(place: PickedPlace | null): void {
-    this.places()?.set(place);
+  setPlace(place: PlaceChoice | null): void {
+    this.places()?.value.set(place);
   }
 
-  /** The chosen place's ID, or null when none is chosen. */
-  placeId(): string | null {
-    return this.places()?.value() ?? null;
+  /** The chosen place's ID, or null when none is chosen, after creating it when the user typed a new one. */
+  resolvePlace(): Observable<string | null> {
+    return this.places()?.resolve() ?? of(null);
   }
 
   /** Reveals any suppressed inline date error when submission is blocked. */

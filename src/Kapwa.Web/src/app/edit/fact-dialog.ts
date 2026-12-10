@@ -4,6 +4,7 @@ import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports, HlmDialogService } from '@spartan-ng/helm/dialog';
+import { switchMap } from 'rxjs';
 import { readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
 import { CitationLinkView, FactView } from '../core/models';
@@ -11,6 +12,7 @@ import { FactBox, factBoxes } from '../core/vocabulary';
 import { ConfirmContext } from './confirm-dialog';
 import { DialogCitations } from './dialog-citations';
 import { FactFields, factFieldsForm } from './fact-fields';
+import { existingPlace } from './place-choice';
 import { SavesWhileOpen, confirmRemovalIn } from './open-dialog';
 import { SaveState, textOrNull } from './save-state';
 
@@ -108,7 +110,7 @@ export class FactDialog {
       notes: fact.notes ?? '',
     });
     // The picker exists once the view is built.
-    afterNextRender(() => this.fields().setPlace(fact.place));
+    afterNextRender(() => this.fields().setPlace(fact.place ? existingPlace(fact.place.id, fact.place.name) : null));
   }
 
   private shownBoxes(): readonly FactBox[] {
@@ -130,12 +132,18 @@ export class FactDialog {
       return;
     }
     this.write.run(
-      this.edits.updateFact(this.context.factId, {
-        value: textOrNull(form.value),
-        date,
-        placeId: this.fields().placeId(),
-        notes: textOrNull(form.notes),
-      }),
+      this.fields()
+        .resolvePlace()
+        .pipe(
+          switchMap((placeId) =>
+            this.edits.updateFact(this.context.factId, {
+              value: textOrNull(form.value),
+              date,
+              placeId,
+              notes: textOrNull(form.notes),
+            }),
+          ),
+        ),
       () => this.ref.close(true),
     );
   }

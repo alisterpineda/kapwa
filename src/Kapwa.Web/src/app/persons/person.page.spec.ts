@@ -1621,18 +1621,19 @@ describe('PersonPage', () => {
       await settle(el);
       expect(document.body.querySelector<HTMLInputElement>('#fact-date')!.value).toBe('1914');
       type('#fact-date', '17 Nov 1914');
-      type('#place-picker-search', 'cebu');
-      document.body.querySelector<HTMLButtonElement>('app-fact-dialog #place-picker-search + button')!.click();
-      http.expectOne('/api/search?q=cebu&kind=place').flush({
+      document.body.querySelector<HTMLButtonElement>('app-fact-dialog app-place-picker button.clear')!.click();
+      TestBed.tick();
+      type('app-fact-dialog app-place-picker input', 'cebu');
+      (await pendingRequest(http, '/api/search?q=cebu&kind=place')).flush({
         kind: 'place',
         truncated: false,
-        results: [{ id: 'pl2', sex: null, livingStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Cebu', writtenAs: null, writtenInSourceTitle: null } }],
+        results: [{ id: 'pl2', sex: null, livingStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Cebu', writtenAs: null, writtenInSourceTitle: null, parentNames: [] } }],
       });
       await vi.waitFor(() => {
         TestBed.tick();
-        expect(document.body.querySelector('app-fact-dialog button.hit')).not.toBeNull();
+        expect(document.body.querySelector('app-fact-dialog [role="option"]')).not.toBeNull();
       });
-      document.body.querySelector<HTMLButtonElement>('app-fact-dialog button.hit')!.click();
+      document.body.querySelector<HTMLElement>('app-fact-dialog [role="option"]')!.click();
       saveIn('app-fact-dialog').click();
       const put = http.expectOne('/api/facts/f1');
       expect(put.request.method).toBe('PUT');
@@ -1642,6 +1643,30 @@ describe('PersonPage', () => {
         placeId: 'pl2',
         notes: null,
       });
+      put.flush(null, noContent);
+      (await pendingRequest(http, url)).flush(person());
+    });
+
+    it('creates the places of a typed path before it saves the fact', async () => {
+      const el = await open(person({ facts: [fact('f1', 'residence', 'event', { date: dated('1914', '1914-01-01') })] }));
+      rowAction(el.querySelector('#fact-f1')!).click();
+      await settle(el);
+      type('app-fact-dialog app-place-picker input', 'Tinago, Maribojoc');
+      (await pendingRequest(http, '/api/places/match?q=Tinago,%20Maribojoc')).flush({
+        matches: [{ placeId: 'pl3', untrusted: { placeNames: ['Maribojoc', 'Bohol'], newNames: ['Tinago'] } }],
+      });
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(document.body.querySelector('app-fact-dialog [role="option"]')).not.toBeNull();
+      });
+      document.body.querySelector<HTMLElement>('app-fact-dialog [role="option"]')!.click();
+      saveIn('app-fact-dialog').click();
+      const post = http.expectOne('/api/places/path');
+      expect(post.request.body).toEqual({ names: ['Tinago'], parentPlaceId: 'pl3' });
+      http.expectNone('/api/facts/f1');
+      post.flush({ id: 'pl9' });
+      const put = http.expectOne('/api/facts/f1');
+      expect(put.request.body.placeId).toBe('pl9');
       put.flush(null, noContent);
       (await pendingRequest(http, url)).flush(person());
     });
@@ -1728,7 +1753,7 @@ describe('PersonPage', () => {
         await vi.waitFor(() => {
           TestBed.tick();
           expect(addFactIn('#fact-date')).not.toBeNull();
-          expect(addFactIn('#place-picker-search')).not.toBeNull();
+          expect(addFactIn('app-place-picker')).not.toBeNull();
           expect(addFactIn('#fact-value')).toBeNull();
         });
         choose('#add-fact-type', 'occupation');
@@ -1737,7 +1762,7 @@ describe('PersonPage', () => {
           const value = addFactIn('#fact-value');
           expect(value).toBeInstanceOf(HTMLInputElement);
           expect(addFactIn('label[for="fact-value"]')!.textContent).toBe('Occupation');
-          expect(addFactIn('#place-picker-search')).toBeNull();
+          expect(addFactIn('app-place-picker')).toBeNull();
         });
       });
 

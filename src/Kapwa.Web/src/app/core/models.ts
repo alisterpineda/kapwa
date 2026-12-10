@@ -245,7 +245,22 @@ export interface SearchHit {
   sex: string | null;
   livingStatus: string | null;
   parentPlaceId: string | null;
-  untrusted: { nameAsWritten: string | null; writtenAs: string | null; writtenInSourceTitle: string | null };
+  /** `parentNames` comes with a place only: the places it sits in, its parent first and the root last. */
+  untrusted: { nameAsWritten: string | null; writtenAs: string | null; writtenInSourceTitle: string | null; parentNames?: string[] | null };
+}
+
+/** The ways a typed place path, most specific name first and separated by commas, reads against the tree. */
+export interface PlacePathMatches {
+  matches: PlacePathMatch[];
+}
+
+/**
+ * One reading of a typed path: the deepest place along it that exists, or none, with its name and those above it,
+ * and the names still to create below it, top first. With none to create, the path names that place.
+ */
+export interface PlacePathMatch {
+  placeId: string | null;
+  untrusted: { placeNames: string[]; newNames: string[] };
 }
 
 /** The citations of the tree, newest first, or those a search found. */

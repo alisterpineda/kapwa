@@ -200,15 +200,16 @@ describe('PlacePage', () => {
     await dialogDrawn('app-place-dialog');
     expect(document.body.querySelector<HTMLInputElement>('#place-name')!.value).toBe('Maribojoc');
     typeInto('#place-name', 'Loon');
-    typeInto('#place-picker-search', 'cebu');
-    findButton(document.body.querySelector('app-place-dialog')!, 'Search')!.click();
+    document.body.querySelector<HTMLButtonElement>('app-place-dialog app-place-picker button.clear')!.click();
+    TestBed.tick();
+    typeInto('app-place-dialog app-place-picker input', 'cebu');
     (await pendingRequest(http, '/api/search?q=cebu&kind=place')).flush({
       kind: 'place',
       truncated: false,
-      results: [{ id: 'pl9', sex: null, livingStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Cebu', writtenAs: null, writtenInSourceTitle: null } }],
+      results: [{ id: 'pl9', sex: null, livingStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Cebu', writtenAs: null, writtenInSourceTitle: null, parentNames: [] } }],
     });
     TestBed.tick();
-    document.body.querySelector<HTMLButtonElement>('app-place-dialog button.hit')!.click();
+    document.body.querySelector<HTMLElement>('app-place-dialog [role="option"]')!.click();
     document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
     const put = http.expectOne(url);
     expect(put.request.method).toBe('PUT');
@@ -226,7 +227,7 @@ describe('PlacePage', () => {
     findButton(el, 'Edit')!.click();
     await dialogDrawn('app-place-dialog');
     expect(document.body.querySelector('app-place-dialog')!.textContent).toContain('Bohol');
-    findButton(document.body.querySelector('app-place-dialog')!, 'Clear')!.click();
+    document.body.querySelector<HTMLButtonElement>('app-place-dialog app-place-picker button.clear')!.click();
     document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
     const put = http.expectOne(url);
     expect(put.request.body).toEqual({ name: 'Maribojoc', parentPlaceId: null });

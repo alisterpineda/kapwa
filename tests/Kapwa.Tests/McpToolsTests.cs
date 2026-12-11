@@ -95,7 +95,7 @@ public class McpToolsTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task The_fact_descriptions_name_the_types_that_take_a_value()
+    public async Task The_fact_descriptions_name_the_types_that_take_a_value_or_have_versions()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -110,6 +110,11 @@ public class McpToolsTests(PostgresFixture postgres)
         string sentence = $"Only {article} {string.Join(", ", types[..^1])} or {types[^1]} fact takes a value";
         Assert.Contains(sentence, Assert.Single(tools, t => t.Name == "add_source_bundle").Description, StringComparison.Ordinal);
         Assert.Contains(sentence, JsonSerializer.Serialize(Assert.Single(tools, t => t.Name == "create_conclusion").ProtocolTool.InputSchema), StringComparison.Ordinal);
+
+        string[] each = [.. Vocabulary.FactTypeDefinitions.Where(d => d.Once && d.People == Vocabulary.Each).Select(d => d.Type)];
+        FactTypeDefinition pair = Assert.Single(Vocabulary.FactTypeDefinitions, d => d.Once && d.People == Vocabulary.Pair);
+        string versions = $"A person has one {string.Join(", ", each[..^1])} and {each[^1]}, and two {pair.Role}s one {pair.Type}";
+        Assert.Contains(versions, JsonSerializer.Serialize(Assert.Single(tools, t => t.Name == "create_conclusion").ProtocolTool.InputSchema), StringComparison.Ordinal);
     }
 
     [Fact]

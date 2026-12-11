@@ -80,6 +80,7 @@ public partial class VocabularyTests
         Assert.False(Vocabulary.FactTypeDefinitionOf(Vocabulary.Residence)!.TakesValue);
         Assert.Equal([Vocabulary.Occupation, Vocabulary.Death], definitions.Where(d => d.TakesValue).Select(d => d.Type));
         Assert.Equal([Vocabulary.Marriage], definitions.Where(d => d.People == Vocabulary.Pair).Select(d => d.Type));
+        Assert.Equal([Vocabulary.Residence, Vocabulary.Occupation], definitions.Where(d => !d.Once).Select(d => d.Type));
         Assert.Null(Vocabulary.FactTypeDefinitionOf("christening"));
         Assert.Equal(Vocabulary.State, Vocabulary.FactKindOf("christening"));
     }
@@ -114,7 +115,7 @@ public partial class VocabularyTests
     {
         string[] expected = Vocabulary.FactTypeDefinitions
             .Select(d => $"  {{ type: '{d.Type}', kind: '{d.Kind}', boxes: [{string.Join(", ", d.Boxes.Select(b => $"'{b}'"))}], "
-                + $"valueLabel: {(d.ValueLabel is null ? "null" : $"'{d.ValueLabel}'")}, people: '{d.People}', role: '{d.Role}' }},")
+                + $"valueLabel: {(d.ValueLabel is null ? "null" : $"'{d.ValueLabel}'")}, people: '{d.People}', once: {(d.Once ? "true" : "false")}, role: '{d.Role}' }},")
             .ToArray();
         string[] lines = File.ReadAllLines(Path.Combine(RepositoryRoot.Find(), "src", "Kapwa.Web", "src", "app", "core", "vocabulary.ts"));
 
@@ -140,24 +141,25 @@ public partial class VocabularyTests
     {
         int start = Array.IndexOf(lines, "## Fact types");
         Assert.True(start >= 0);
-        Dictionary<string, string> documented = [];
+        Dictionary<string, (string, string)> documented = [];
         for (int i = start + 1; i < lines.Length && !lines[i].StartsWith("## ", StringComparison.Ordinal); i++)
         {
             Match match = FactTypeRow().Match(lines[i]);
             if (match.Success)
             {
-                documented[match.Groups[1].Value] = match.Groups[2].Value;
+                documented[match.Groups[1].Value] = (match.Groups[2].Value, match.Groups[3].Value);
             }
         }
 
-        foreach (string type in Vocabulary.FactTypes)
+        foreach (FactTypeDefinition definition in Vocabulary.FactTypeDefinitions)
         {
-            Assert.True(documented.TryGetValue(type, out string? kind), $"Fact type '{type}' has no Kind cell.");
-            Assert.Equal(Vocabulary.FactKindOf(type), kind);
+            Assert.True(documented.TryGetValue(definition.Type, out (string Kind, string Once) row), $"Fact type '{definition.Type}' has no Kind and Once cells.");
+            Assert.Equal(definition.Kind, row.Kind);
+            Assert.Equal(definition.Once ? "yes" : "no", row.Once);
         }
     }
 
-    [GeneratedRegex(@"^\|\s*`([^`]+)`\s*\|[^|]*\|\s*`?(\w+)`?\s*\|\s*$")]
+    [GeneratedRegex(@"^\|\s*`([^`]+)`\s*\|[^|]*\|\s*`?(\w+)`?\s*\|\s*(yes|no)\s*\|\s*$")]
     private static partial Regex FactTypeRow();
 
     [GeneratedRegex(@"^\|\s*`([^`]+)`\s*\|")]

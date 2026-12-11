@@ -35,25 +35,29 @@ export const parentChildStatuses: readonly string[] = ['proven', 'challenged', '
 /** The boxes of a fact that a type uses. */
 export type FactBox = 'value' | 'date' | 'place';
 
-/** One fact type: its kind, the boxes it uses, what its value is called, whether it is about each person or a pair, and the part a person plays. */
+/**
+ * One fact type: its kind, the boxes it uses, what its value is called, whether it is about each person or a pair,
+ * whether that person or pair has it once, and the part a person plays.
+ */
 export interface FactTypeDefinition {
   type: string;
   kind: 'event' | 'state';
   boxes: readonly FactBox[];
   valueLabel: string | null;
   people: 'each' | 'pair';
+  once: boolean;
   role: string;
 }
 
 /** One definition per fact type, in the server's order. A test fails when it differs from the server's. */
 export const factTypeDefinitions: readonly FactTypeDefinition[] = [
-  { type: 'baptism', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', role: 'child' },
-  { type: 'birth', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', role: 'child' },
-  { type: 'marriage', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'pair', role: 'spouse' },
-  { type: 'residence', kind: 'state', boxes: ['place', 'date'], valueLabel: null, people: 'each', role: 'subject' },
-  { type: 'occupation', kind: 'state', boxes: ['value', 'date'], valueLabel: 'Occupation', people: 'each', role: 'subject' },
-  { type: 'death', kind: 'event', boxes: ['value', 'date', 'place'], valueLabel: 'Cause', people: 'each', role: 'subject' },
-  { type: 'burial', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', role: 'subject' },
+  { type: 'baptism', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', once: true, role: 'child' },
+  { type: 'birth', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', once: true, role: 'child' },
+  { type: 'marriage', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'pair', once: true, role: 'spouse' },
+  { type: 'residence', kind: 'state', boxes: ['place', 'date'], valueLabel: null, people: 'each', once: false, role: 'subject' },
+  { type: 'occupation', kind: 'state', boxes: ['value', 'date'], valueLabel: 'Occupation', people: 'each', once: false, role: 'subject' },
+  { type: 'death', kind: 'event', boxes: ['value', 'date', 'place'], valueLabel: 'Cause', people: 'each', once: true, role: 'subject' },
+  { type: 'burial', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', once: true, role: 'subject' },
 ];
 
 function definitionOf(type: string): FactTypeDefinition | undefined {
@@ -68,6 +72,14 @@ export function factBoxes(type: string): readonly FactBox[] {
 /** Whether a fact of this type is about each of its people alone, or about a pair of them together. */
 export function factPeople(type: string): 'each' | 'pair' {
   return definitionOf(type)?.people ?? 'each';
+}
+
+/**
+ * Whether a person, or for a pair type the same two people, has a fact of this type once, so a later one is another
+ * version of the first.
+ */
+export function factOnce(type: string): boolean {
+  return definitionOf(type)?.once ?? false;
 }
 
 /** What the value box of a fact of this type is called. */

@@ -6,17 +6,19 @@ The lists are defined in code in `Vocabulary` (`src/Kapwa.Core/Vocabulary.cs`), 
 
 ## Fact types
 
-| Term | Meaning | Kind |
-| --- | --- | --- |
-| `baptism` | A baptism a person took part in. | `event` |
-| `birth` | A birth. | `event` |
-| `marriage` | A marriage two people took part in. | `event` |
-| `residence` | Where a person lived. | `state` |
-| `occupation` | A person's occupation; the value is free text. | `state` |
-| `death` | A death; the value is the cause, when known. | `event` |
-| `burial` | A burial. | `event` |
+| Term | Meaning | Kind | Once |
+| --- | --- | --- | --- |
+| `baptism` | A baptism a person took part in. | `event` | yes |
+| `birth` | A birth. | `event` | yes |
+| `marriage` | A marriage two people took part in. | `event` | yes |
+| `residence` | Where a person lived. | `state` | no |
+| `occupation` | A person's occupation; the value is free text. | `state` | no |
+| `death` | A death; the value is the cause, when known. | `event` | yes |
+| `burial` | A burial. | `event` | yes |
 
 Only `occupation` and `death` take a value; the server refuses a value on any other type.
+
+A type marked once happens once to a person, or for `marriage` once to the same two people. A later fact of the type about the same person or pair is another version of the first, a second account of the same event, and the first by order is the preferred one. A type not marked once can hold many facts that are all true, such as several residences.
 
 ## Fact kinds
 

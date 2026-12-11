@@ -1,6 +1,7 @@
 import { formatDate, hasDay, sameText } from '../core/dates';
 import { CitationLinkView, CitationLocatorView, DateView, FactView, FamilyEventView, LifeDatesView, NamedInCitationView, PersonView, RelatedPersonView, RelationshipView } from '../core/models';
 import { kinWord, label, unnamedPersonName } from '../core/labels';
+import { factOnce, factPeople } from '../core/vocabulary';
 
 /**
  * Whether a fact is the person's own: true unless the person is on it as a parent, so a parent named on a child's
@@ -29,36 +30,33 @@ export function preferredFact(person: PersonView, type: string): FactView | unde
   return person.facts.find((f) => f.type === type && isOwnFact(person, f));
 }
 
-/** The types whose later facts are alternatives to the first. */
-const alternativeTypes = ['birth', 'baptism', 'death', 'burial'];
-
 /** A fact that is not an alternative, with the later facts recorded for the same thing. */
 export interface FactWithAlternatives {
   fact: FactView;
   alternatives: FactView[];
 }
 
-/** What a marriage is of: its other participants, as a set. */
-function marriageKey(person: PersonView, fact: FactView): string {
+/** Who a pair fact is with: its other participants, as a set. */
+function pairKey(person: PersonView, fact: FactView): string {
   return [...new Set(fact.participants.filter((p) => p.personId !== person.id).map((p) => p.personId))].sort().join(',');
 }
 
 /**
  * The person's facts in the server's order, each that is not an alternative with its alternatives: every later own
- * birth, baptism, death or burial under the first of its type, and a marriage under the first earlier own marriage
- * with the same other participants (a marriage with no other participant never nests). Every other fact, and any fact
- * that is not the person's own, stands alone.
+ * fact of a type the person has once (birth, baptism, death, burial) under the first of its type, and a fact of a type
+ * a pair has once (marriage) under the first earlier own one with the same other participants (one with no other
+ * participant never nests). Every other fact, and any fact that is not the person's own, stands alone.
  */
 export function withAlternatives(person: PersonView): FactWithAlternatives[] {
   const result: FactWithAlternatives[] = [];
   const firsts = new Map<string, FactWithAlternatives>();
   for (const fact of person.facts) {
-    const key = !isOwnFact(person, fact)
+    const key = !isOwnFact(person, fact) || !factOnce(fact.type)
       ? null
-      : alternativeTypes.includes(fact.type)
+      : factPeople(fact.type) === 'each'
         ? fact.type
-        : fact.type === 'marriage' && marriageKey(person, fact) !== ''
-          ? `marriage:${marriageKey(person, fact)}`
+        : pairKey(person, fact) !== ''
+          ? `${fact.type}:${pairKey(person, fact)}`
           : null;
     const first = key === null ? undefined : firsts.get(key);
     if (first) {

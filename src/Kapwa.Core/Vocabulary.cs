@@ -86,13 +86,13 @@ public static class Vocabulary
     // One definition per fact type: the one place to add a fact type. The type lists below are read from it, in this order.
     public static IReadOnlyList<FactTypeDefinition> FactTypeDefinitions { get; } =
     [
-        new(Baptism, Event, EventBoxes, null, null, Each, Child),
-        new(Birth, Event, EventBoxes, null, null, Each, Child),
-        new(Marriage, Event, EventBoxes, null, null, Pair, Spouse),
-        new(Residence, State, ["place", "date"], null, null, Each, Subject),
-        new(Occupation, State, ValueAndDateBoxes, "Occupation", null, Each, Subject),
-        new(Death, Event, [ValueBox, .. EventBoxes], "Cause", null, Each, Subject),
-        new(Burial, Event, EventBoxes, null, null, Each, Subject),
+        new(Baptism, Event, EventBoxes, null, null, Each, true, Child),
+        new(Birth, Event, EventBoxes, null, null, Each, true, Child),
+        new(Marriage, Event, EventBoxes, null, null, Pair, true, Spouse),
+        new(Residence, State, ["place", "date"], null, null, Each, false, Subject),
+        new(Occupation, State, ValueAndDateBoxes, "Occupation", null, Each, false, Subject),
+        new(Death, Event, [ValueBox, .. EventBoxes], "Cause", null, Each, true, Subject),
+        new(Burial, Event, EventBoxes, null, null, Each, true, Subject),
     ];
 
     public static IReadOnlyList<string> FactTypes { get; } = [.. FactTypeDefinitions.Select(d => d.Type)];
@@ -140,9 +140,11 @@ public static class Vocabulary
 }
 
 // What a fact type is: its kind, the boxes it uses, what its value is called and the terms it takes (null for free text),
-// whether it is about each person or a pair, and the role a person takes in it.
+// whether it is about each person or a pair, whether that person or pair has it once, and the role a person takes in it.
+// A type had once has versions: a later fact of the type about the same person or pair is another account of the first,
+// and the first by order is the preferred one.
 public sealed record FactTypeDefinition(
-    string Type, string Kind, IReadOnlyList<string> Boxes, string? ValueLabel, IReadOnlyList<string>? ValueTerms, string People, string Role)
+    string Type, string Kind, IReadOnlyList<string> Boxes, string? ValueLabel, IReadOnlyList<string>? ValueTerms, string People, bool Once, string Role)
 {
     public bool TakesValue => Boxes.Contains(Vocabulary.ValueBox);
 }

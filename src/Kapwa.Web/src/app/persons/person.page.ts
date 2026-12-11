@@ -14,7 +14,7 @@ import { HlmCardImports } from '@spartan-ng/helm/card';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 import { RowMenu } from '../edit/row-menu';
-import { ApiService } from '../core/api.service';
+import { ApiService, mediaUrl } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { NameView, NewRelative, PersonView } from '../core/models';
 import { label, unnamedPersonName } from '../core/labels';
@@ -60,6 +60,7 @@ export class PersonPage {
   protected readonly showCitations = computed(() => this.viewParam().get('view') === 'citations' && !this.fragment());
 
   protected readonly personName = personName;
+  protected readonly mediaUrl = mediaUrl;
   protected readonly label = label;
   protected readonly writtenAs = writtenAs;
   protected readonly citationCount = citationCount;
@@ -80,7 +81,7 @@ export class PersonPage {
   }
 
   protected editDetails(person: PersonView): void {
-    this.open(PersonDetailsDialog, { personId: person.id, sex: person.sex, livingStatus: person.livingStatus });
+    this.open(PersonDetailsDialog, { personId: person.id, sex: person.sex, livingStatus: person.livingStatus, portraitMediaId: person.portraitMediaId });
   }
 
   protected addName(person: PersonView): void {

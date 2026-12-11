@@ -16,9 +16,9 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
     private const string FactRef = "fact";
     private const string LinkRef = "link";
 
-    public async Task UpdateAsync(Actor actor, Guid personId, string sex, string livingStatus, CancellationToken ct)
+    public async Task UpdateAsync(Actor actor, Guid personId, string sex, string livingStatus, Guid? portraitMediaId, CancellationToken ct)
     {
-        await executor.ExecuteAsync(actor, Batch(new UpdatePersonOperation(null, new RecordRef(personId, null), sex, livingStatus)), ct);
+        await executor.ExecuteAsync(actor, Batch(new UpdatePersonOperation(null, new RecordRef(personId, null), sex, livingStatus, portraitMediaId)), ct);
     }
 
     public async Task<Guid> AddNameAsync(Actor actor, Guid personId, NewPersonName name, CancellationToken ct)

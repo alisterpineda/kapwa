@@ -154,7 +154,7 @@ public partial class BatchExecutor
     }
 
     private static object PersonValues(Person person) =>
-        new { sex = person.Sex, livingStatus = person.LivingStatus };
+        new { sex = person.Sex, livingStatus = person.LivingStatus, portraitMediaId = person.PortraitMediaId };
 
     private static object NamePartValues(NamePart part) =>
         new { personNameId = part.PersonNameId, position = part.Position, type = part.Type, value = part.Value };
@@ -186,6 +186,16 @@ public partial class BatchExecutor
                     object before = PersonValues(person);
                     person.Sex = update.Sex;
                     person.LivingStatus = update.LivingStatus;
+                    if (update.PortraitMediaId is { } portraitId && portraitId != person.PortraitMediaId)
+                    {
+                        bool onNamingCitation = await ReadQueries.PortraitChoices(db, person.Id).AnyAsync(m => m.Id == portraitId, ct);
+                        if (!onNamingCitation)
+                        {
+                            throw new BatchRejectedException("invalid_value", "The photo must be an image on a citation that names this person.");
+                        }
+                    }
+
+                    person.PortraitMediaId = update.PortraitMediaId;
                     return Updated(PersonRecordType, person, before, PersonValues(person));
                 }
 

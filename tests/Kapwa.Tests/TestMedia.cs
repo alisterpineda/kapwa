@@ -25,6 +25,14 @@ public static class TestMedia
             """,
             ct)).GetProperty("citationId").GetGuid();
 
+    // Uploads an image onto a citation as the citation page does, and returns the new media ID.
+    public static async Task<Guid> UploadToCitationAsync(HttpClient web, Guid citationId, byte[] bytes, CancellationToken ct)
+    {
+        HttpResponseMessage response = await WebTestClient.SendBytesAsync(web, $"/api/citations/{citationId}/media", bytes, "image/png", true, ct);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+    }
+
     // Uploads a file onto a holding as the source page does, and returns the new media ID.
     public static async Task<Guid> UploadToHoldingAsync(HttpClient web, Guid holdingId, byte[] bytes, string fileName, CancellationToken ct)
     {

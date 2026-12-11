@@ -130,7 +130,7 @@ public sealed record UpdateCitationOperation(string? Ref, RecordRef Citation, st
 
 public sealed record CreatePersonOperation(string? Ref, string Sex, string LivingStatus) : BatchOperation(Ref);
 
-public sealed record UpdatePersonOperation(string? Ref, RecordRef Person, string Sex, string LivingStatus) : BatchOperation(Ref)
+public sealed record UpdatePersonOperation(string? Ref, RecordRef Person, string Sex, string LivingStatus, Guid? PortraitMediaId = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Person];
 }

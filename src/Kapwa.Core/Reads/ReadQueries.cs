@@ -57,6 +57,12 @@ internal static class ReadQueries
         return rows.Select(x => new HoldingView(x.Id, x.RepositoryId, new UntrustedHoldingText(x.Name, x.Note, x.Url), files[x.Id].ToList())).ToList();
     }
 
+    // The images a person's photo may be: live images on live copies of live citations with a live name linked to the person.
+    public static IQueryable<MediaItem> PortraitChoices(KapwaDbContext db, Guid personId) =>
+        db.Media.Where(m => db.CitationHoldings.Any(h => h.Id == m.CitationHoldingId
+            && db.Citations.Any(c => c.Id == h.CitationId)
+            && db.CitationNames.Any(n => n.CitationId == h.CitationId && n.PersonId == personId)));
+
     // A media item's view. Its citation is reached only through its copy, so the caller gives it: null for a holding file.
     public static MediaView MediaViewOf(MediaItem m, Guid? citationId) =>
         new(m.Id, citationId, m.CitationHoldingId, m.HoldingId, m.ContentType, m.ByteSize, m.Sha256, new UntrustedMediaText(m.Caption, m.FileName));

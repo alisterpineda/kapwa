@@ -25,6 +25,7 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
     id: 'p1',
     sex: 'male',
     livingStatus: 'deceased',
+    portraitMediaId: null,
     version: 1,
     names: [
       {
@@ -1421,13 +1422,14 @@ describe('PersonPage', () => {
       const el = await open(person());
       buttonIn(el, 'Edit').click();
       await settle(el);
+      (await pendingRequest(http, `${url}/images`)).flush([]);
       choose('#person-sex', 'female');
       choose('#person-living-status', 'deceased');
       document.body.querySelector<HTMLButtonElement>('app-person-details-dialog button[type="submit"]')!.click();
 
       const put = http.expectOne(url);
       expect(put.request.method).toBe('PUT');
-      expect(put.request.body).toEqual({ sex: 'female', livingStatus: 'deceased' });
+      expect(put.request.body).toEqual({ sex: 'female', livingStatus: 'deceased', portraitMediaId: null });
       put.flush(null, { status: 204, statusText: 'No Content' });
       const reload = await pendingRequest(http, url);
       expect(el.textContent).not.toContain('No such person.');
@@ -1438,6 +1440,47 @@ describe('PersonPage', () => {
         expect(el.querySelector('app-person-header .meta')!.textContent).toContain('Female · Deceased');
       });
       expect(el.textContent).not.toContain('No such person.');
+    });
+
+    it('picks a photo from the images on citations naming the person and shows it', async () => {
+      const image = (mediaId: string, untrusted: { caption: string | null; fileName: string | null }) => ({
+        mediaId,
+        citationId: 'c1',
+        citationHoldingId: 'ch1',
+        holdingId: null,
+        contentType: 'image/jpeg',
+        byteSize: 10,
+        sha256: 'x',
+        untrusted,
+      });
+      const el = await open(person());
+      expect(el.querySelector('header img')).toBeNull();
+      buttonIn(el, 'Edit').click();
+      await settle(el);
+      (await pendingRequest(http, `${url}/images`)).flush([
+        image('m1', { caption: 'Wedding day', fileName: 'a.jpg' }),
+        image('m2', { caption: null, fileName: null }),
+      ]);
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(document.body.querySelectorAll('app-person-details-dialog input[name="portrait"]').length).toBe(3);
+      });
+      const labels = Array.from(document.body.querySelectorAll('app-person-details-dialog label.portrait-choice')).map((l) => l.textContent?.trim());
+      expect(labels).toEqual(['No photo', 'Wedding day', 'Image 2']);
+      const second = document.body.querySelectorAll<HTMLInputElement>('app-person-details-dialog input[name="portrait"]')[2];
+      second.click();
+      document.body.querySelector<HTMLButtonElement>('app-person-details-dialog button[type="submit"]')!.click();
+
+      const put = http.expectOne(url);
+      expect(put.request.body).toEqual({ sex: 'male', livingStatus: 'deceased', portraitMediaId: 'm2' });
+      put.flush(null, { status: 204, statusText: 'No Content' });
+      (await pendingRequest(http, url)).flush(person({ portraitMediaId: 'm2' }));
+      await vi.waitFor(() => {
+        TestBed.tick();
+        const photo = el.querySelector<HTMLImageElement>('header img')!;
+        expect(photo.getAttribute('src')).toBe('/api/media/m2');
+        expect(photo.getAttribute('alt')).toBe('Photo of Juan Cruz');
+      });
     });
 
     it('makes a name the preferred one', async () => {

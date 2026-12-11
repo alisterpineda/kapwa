@@ -15,6 +15,7 @@ public static class PersonEndpoints
         app.MapGet("/api/persons/{personId:guid}", GetAsync).RequireWebSession();
         app.MapGet("/api/persons/{personId:guid}/pedigree", GetPedigreeAsync).RequireWebSession();
         app.MapGet("/api/persons/{personId:guid}/descendants", GetDescendantsAsync).RequireWebSession();
+        app.MapGet("/api/persons/{personId:guid}/images", GetImagesAsync).RequireWebSession();
         app.MapPost("/api/persons", CreateAsync).RequireWebWrite();
         app.MapPut("/api/persons/{personId:guid}", UpdateAsync).RequireWebWrite();
         app.MapPost("/api/persons/{personId:guid}/names", AddNameAsync).RequireWebWrite();
@@ -36,7 +37,7 @@ public static class PersonEndpoints
             return Results.Ok(new { id = created.Id });
         });
 
-    public sealed record PersonDetails(string Sex, string LivingStatus);
+    public sealed record PersonDetails(string Sex, string LivingStatus, Guid? PortraitMediaId = null);
 
     public sealed record NameOrder(IReadOnlyList<Guid> NameIds);
 
@@ -45,7 +46,7 @@ public static class PersonEndpoints
     private static Task<IResult> UpdateAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, PersonDetails details, CancellationToken ct) =>
         RestResults.WriteAsync(async () =>
         {
-            await edits.UpdateAsync(ActorClaims.ToWebActor(user), personId, details.Sex, details.LivingStatus, ct);
+            await edits.UpdateAsync(ActorClaims.ToWebActor(user), personId, details.Sex, details.LivingStatus, details.PortraitMediaId, ct);
             return Results.NoContent();
         });
 
@@ -106,6 +107,13 @@ public static class PersonEndpoints
     {
         PersonView? view = await persons.GetAsync(ActorClaims.ToWebActor(user), personId, ct);
         return view is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(view);
+    }
+
+    // The images on citations naming the person, from which their photo is chosen.
+    private static async Task<IResult> GetImagesAsync(ClaimsPrincipal user, PersonService persons, Guid personId, CancellationToken ct)
+    {
+        IReadOnlyList<MediaView>? images = await persons.ImagesAsync(ActorClaims.ToWebActor(user), personId, ct);
+        return images is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(images);
     }
 
     // The person's ancestors, the person counting as the first of the generations; 400 when generations is out of range.

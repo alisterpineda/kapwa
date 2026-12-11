@@ -254,6 +254,42 @@ public class RestPersonTests(PostgresFixture postgres)
         Assert.Equal("female", spouse.GetProperty("sex").GetString());
     }
 
+    [Fact]
+    public async Task A_person_s_photo_choices_are_the_images_on_citations_naming_them()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Guid person = await WebTestClient.CreateAsync(web, "/api/persons", new { nameAsWritten = "Ana Reyes", sex = "female" }, ct);
+        Guid c1 = await TestMedia.LoadCitationAsync(client, ct);
+        Guid c2 = await TestMedia.LoadCitationAsync(client, ct);
+        Guid c3 = await TestMedia.LoadCitationAsync(client, ct);
+        await WebTestClient.CreateAsync(web, $"/api/citations/{c1}/names", new { nameAsWritten = "Ana", personId = person }, ct);
+        Guid c2Name = await WebTestClient.CreateAsync(web, $"/api/citations/{c2}/names", new { nameAsWritten = "Ana R.", personId = person }, ct);
+
+        // C2's image is uploaded first, so the list follows the citations' order rather than the images'.
+        Guid c2Image = await TestMedia.UploadToCitationAsync(web, c2, TestMedia.Png(48), ct);
+        Guid c1First = await TestMedia.UploadToCitationAsync(web, c1, TestMedia.Png(16), ct);
+        Guid c1Second = await TestMedia.UploadToCitationAsync(web, c1, TestMedia.Png(32), ct);
+        await TestMedia.UploadToCitationAsync(web, c3, TestMedia.Png(64), ct);
+
+        async Task<Guid[]> ChoicesAsync() =>
+            (await WebTestClient.GetOkAsync(web, $"/api/persons/{person}/images", ct)).EnumerateArray().Select(m => m.GetProperty("mediaId").GetGuid()).ToArray();
+
+        Assert.Equal([c1First, c1Second, c2Image], await ChoicesAsync());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/citation-names/{c2Name}/person", null, ct)).StatusCode);
+        Assert.Equal([c1First, c1Second], await ChoicesAsync());
+
+        HttpResponseMessage unknown = await web.GetAsync($"/api/persons/{Guid.NewGuid()}/images", ct);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Equal("person_not_found", (await unknown.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+    }
+
     private static string WithoutNulls(JsonElement element) => Strip(JsonNode.Parse(element.GetRawText())).ToJsonString();
 
     private static JsonNode Strip(JsonNode? node)

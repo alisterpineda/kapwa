@@ -176,6 +176,30 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
             .Select(x => new NamedInCitationView(x.Name.Id, x.Citation.Id, x.Source.Id, new UntrustedCitationName(x.Name.NameAsWritten, x.Name.Notes, x.Source.Title), ReadQueries.RecordDate(x.Citation, x.Source), ReadQueries.ViewLocator(x.Citation, copies), recordEvents.GetValueOrDefault(x.Citation.Id)))
             .ToList();
 
-        return projection.Project(actor, new PersonView(person.Id, person.Sex, person.LivingStatus, person.Version, names, factViews, relationshipViews, externalIds, namedIn, siblings, familyEvents));
+        Guid? portraitMediaId = person.PortraitMediaId is { } portraitId && await db.Media.AnyAsync(m => m.Id == portraitId, ct)
+            ? portraitId
+            : null;
+
+        return projection.Project(actor, new PersonView(person.Id, person.Sex, person.LivingStatus, person.Version, names, factViews, relationshipViews, externalIds, namedIn, siblings, familyEvents, portraitMediaId));
+    }
+
+    // The images a person's photo can be chosen from: live images on live copies of live citations with a live name linked to the person,
+    // in the order the citations were made, then the images. Null for an unknown person.
+    public async Task<IReadOnlyList<MediaView>?> ImagesAsync(Actor actor, Guid personId, CancellationToken ct)
+    {
+        if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
+        {
+            return null;
+        }
+
+        var rows = await (
+                from m in ReadQueries.PortraitChoices(db, personId).AsNoTracking()
+                join h in db.CitationHoldings on m.CitationHoldingId equals h.Id
+                join c in db.Citations on h.CitationId equals c.Id
+                orderby c.CreatedAt, m.CreatedAt, m.Id
+                select new { Media = m, CitationId = c.Id })
+            .ToListAsync(ct);
+        List<MediaView> images = rows.Select(x => ReadQueries.MediaViewOf(x.Media, x.CitationId)).ToList();
+        return projection.Project(actor, images);
     }
 }

@@ -617,6 +617,9 @@ namespace Kapwa.Core.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
+                    b.Property<Guid?>("PortraitMediaId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Sex")
                         .IsRequired()
                         .HasMaxLength(512)
@@ -629,6 +632,8 @@ namespace Kapwa.Core.Migrations
                         .HasDefaultValue(1);
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PortraitMediaId");
 
                     b.ToTable("Persons");
                 });
@@ -1176,6 +1181,14 @@ namespace Kapwa.Core.Migrations
                         .HasForeignKey("PersonNameId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Kapwa.Core.Model.Person", b =>
+                {
+                    b.HasOne("Kapwa.Core.Model.MediaItem", null)
+                        .WithMany()
+                        .HasForeignKey("PortraitMediaId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.PersonName", b =>

@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { CitationView, CitationListResult, DescendantsView, PedigreeView, PersonView, PlacePageView, PlacePathMatches, RepositoryPageView, SearchResult, SourcePageView } from './models';
+import { CitationView, MediaView, CitationListResult, DescendantsView, PedigreeView, PersonView, PlacePageView, PlacePathMatches, RepositoryPageView, SearchResult, SourcePageView } from './models';
 
 /** The address an image is loaded from; the browser fetches it itself, with the session cookie. */
 export function mediaUrl(mediaId: string): string {
@@ -14,6 +14,11 @@ export class ApiService {
 
   person(personId: string): Observable<PersonView> {
     return this.http.get<PersonView>(`/api/persons/${personId}`);
+  }
+
+  /** The images on the citations that name the person, which a photo can be chosen from. */
+  personImages(personId: string): Observable<MediaView[]> {
+    return this.http.get<MediaView[]>(`/api/persons/${personId}/images`);
   }
 
   pedigree(personId: string, generations?: number): Observable<PedigreeView> {

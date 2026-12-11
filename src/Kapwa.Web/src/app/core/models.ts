@@ -4,6 +4,8 @@ export interface PersonView {
   id: string;
   sex: string;
   livingStatus: string;
+  /** The image chosen as the person's photo, or null when none is chosen or its image has been removed. */
+  portraitMediaId: string | null;
   version: number;
   names: NameView[];
   facts: FactView[];

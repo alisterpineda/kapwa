@@ -71,6 +71,51 @@ public class RestPersonWriteTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_person_s_photo_is_an_image_on_a_citation_naming_them()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Guid person = await WebTestClient.CreateAsync(web, "/api/persons", new { nameAsWritten = "Ana Reyes", sex = "female" }, ct);
+        Guid naming = await TestMedia.LoadCitationAsync(client, ct);
+        Guid other = await TestMedia.LoadCitationAsync(client, ct);
+        Assert.Equal(HttpStatusCode.OK, (await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/citations/{naming}/names", new { nameAsWritten = "Ana", personId = person }, ct)).StatusCode);
+
+        Guid i1 = await TestMedia.UploadToCitationAsync(web, naming, TestMedia.Png(16), ct);
+        Guid i2 = await TestMedia.UploadToCitationAsync(web, other, TestMedia.Png(32), ct);
+        (_, Guid[] holdings) = await RestMediaTests.CreateSourceAsync(web, ["Archive A"], ct);
+        Guid file = await TestMedia.UploadToHoldingAsync(web, holdings[0], TestMedia.Png(48), "scan.png", ct);
+
+        Task<HttpResponseMessage> PutAsync(object? portraitMediaId) =>
+            WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/persons/{person}", new { sex = "female", livingStatus = "unknown", portraitMediaId }, ct);
+
+        async Task<JsonElement> PortraitAsync() => (await WebTestClient.GetOkAsync(web, $"/api/persons/{person}", ct)).GetProperty("portraitMediaId");
+
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(i1)).StatusCode);
+        Assert.Equal(i1, (await PortraitAsync()).GetGuid());
+
+        foreach (Guid refused in new[] { i2, file, Guid.NewGuid() })
+        {
+            HttpResponseMessage response = await PutAsync(refused);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal("invalid_value", (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+            Assert.Equal(i1, (await PortraitAsync()).GetGuid());
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/persons/{person}", new { sex = "female", livingStatus = "unknown" }, ct)).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await PortraitAsync()).ValueKind);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(i1)).StatusCode);
+        Assert.Equal(i1, (await PortraitAsync()).GetGuid());
+        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/media/{i1}", null, ct)).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await PortraitAsync()).ValueKind);
+    }
+
+    [Fact]
     public async Task A_persons_facts_of_one_type_are_reordered_and_any_other_list_is_refused()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

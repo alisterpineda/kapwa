@@ -512,6 +512,79 @@ describe('SourcePage', () => {
     expect(el.querySelector<HTMLInputElement>('input[aria-label="Caption for Diocese of Tagbilaran"]')!.value).toBe('Second');
   });
 
+  it("edits a file's caption in place", async () => {
+    const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Cover')]));
+    const box = () => el.querySelector<HTMLInputElement>('input[aria-label="Caption of Page2.pdf"]');
+    expect(box()).toBeNull();
+
+    findButton(el, 'Edit caption')!.click();
+    TestBed.tick();
+    expect(box()!.value).toBe('Cover');
+    await vi.waitFor(() => expect(document.activeElement).toBe(box()));
+    expect(findButton(el, 'Edit caption')).toBeUndefined();
+    expect(el.querySelector('.holdings .caption')).toBeNull();
+
+    typeInto('input[aria-label="Caption of Page2.pdf"]', '  Cover and index  ');
+    TestBed.tick();
+    findButton(el, 'Save')!.click();
+    const put = http.expectOne('/api/media/m1');
+    expect(put.request.method).toBe('PUT');
+    expect(put.request.body).toEqual({ caption: 'Cover and index' });
+    put.flush(null, noContent);
+    TestBed.tick();
+    expect(box()).toBeNull();
+    (await pendingRequest(http, url)).flush(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Cover and index')]));
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(el.querySelector('.holdings .caption')!.textContent).toBe('Cover and index');
+    });
+  });
+
+  it('adds a caption with Enter, and Escape or an unchanged caption sends nothing', async () => {
+    const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048)]));
+    const box = () => el.querySelector<HTMLInputElement>('input[aria-label="Caption of Page2.pdf"]');
+
+    findButton(el, 'Add caption')!.click();
+    TestBed.tick();
+    expect(box()!.value).toBe('');
+    typeInto('input[aria-label="Caption of Page2.pdf"]', 'Draft');
+    box()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    TestBed.tick();
+    expect(box()).toBeNull();
+    http.expectNone('/api/media/m1');
+
+    findButton(el, 'Add caption')!.click();
+    TestBed.tick();
+    box()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    TestBed.tick();
+    expect(box()).toBeNull();
+    http.expectNone('/api/media/m1');
+
+    findButton(el, 'Add caption')!.click();
+    TestBed.tick();
+    typeInto('input[aria-label="Caption of Page2.pdf"]', 'Index');
+    box()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    const put = http.expectOne('/api/media/m1');
+    expect(put.request.body).toEqual({ caption: 'Index' });
+    put.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Index')]));
+  });
+
+  it('clears a caption, and keeps the box open when the save fails', async () => {
+    const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Cover')]));
+    findButton(el, 'Edit caption')!.click();
+    TestBed.tick();
+    typeInto('input[aria-label="Caption of Page2.pdf"]', '   ');
+    TestBed.tick();
+    findButton(el, 'Save')!.click();
+    const put = http.expectOne('/api/media/m1');
+    expect(put.request.body).toEqual({ caption: '' });
+    put.flush({ code: 'record_not_found', message: 'The media does not exist.' }, { status: 404, statusText: 'Not Found' });
+    TestBed.tick();
+    expect(el.querySelector('.holdings [role="alert"]')!.textContent).toContain('The media does not exist.');
+    expect(el.querySelector<HTMLInputElement>('input[aria-label="Caption of Page2.pdf"]')!.value).toBe('   ');
+  });
+
   it('removes a file after asking', async () => {
     const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048)]));
     findButton(el, 'Remove')!.click();

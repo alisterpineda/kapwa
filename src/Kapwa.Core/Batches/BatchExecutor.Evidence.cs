@@ -146,6 +146,9 @@ public partial class BatchExecutor
 
                 CheckSha256(file.Sha256);
                 break;
+            case UpdateMediaOperation media:
+                CheckText(media.Caption, TextLimits.Long);
+                break;
             case CreateRepositoryOperation repository:
                 ValidateRepository(repository.Name, repository.Notes, repository.Url);
                 break;
@@ -311,7 +314,7 @@ public partial class BatchExecutor
             citation);
 
     private static object MediaValues(MediaItem media) =>
-        new { holdingId = media.HoldingId, citationHoldingId = media.CitationHoldingId, fileName = media.FileName, contentType = media.ContentType, byteSize = media.ByteSize, sha256 = media.Sha256 };
+        new { holdingId = media.HoldingId, citationHoldingId = media.CitationHoldingId, fileName = media.FileName, contentType = media.ContentType, byteSize = media.ByteSize, sha256 = media.Sha256, caption = media.Caption };
 
     private static string MediaSearchText(string? fileName, string? caption) =>
         TextNormalizer.Normalize(fileName ?? "") + "\n" + TextNormalizer.Normalize(caption ?? "");
@@ -380,6 +383,15 @@ public partial class BatchExecutor
                             SearchText = MediaSearchText(create.FileName, create.Caption),
                         },
                         ct);
+                }
+
+            case UpdateMediaOperation update:
+                {
+                    MediaItem media = await LoadAsync<MediaItem>(update.Media, state, ct);
+                    object before = MediaValues(media);
+                    media.Caption = update.Caption;
+                    media.SearchText = MediaSearchText(media.FileName, update.Caption);
+                    return Updated(MediaRecordType, media, before, MediaValues(media));
                 }
 
             case CreateRepositoryOperation create:

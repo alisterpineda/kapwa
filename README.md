@@ -83,6 +83,7 @@ The browser reads and writes over REST, with the session cookie. The reads are `
 - Facts and relationships: `PUT` and `DELETE` on `/api/facts/{id}` and `/api/relationships/{id}`. A `PUT` changes the citation links in the same batch: `addCitations` (each a `citationId`, at most 20 at once) links each citation the fact or relationship is not linked to yet, and `removeCitationLinkIds` removes those links, passing over one already gone. Every other link stays as it is, so a link added since the editor read the fact or relationship is kept. An unknown citation, or a link of another fact or relationship, writes nothing. Citation links: `DELETE /api/citation-links/{id}`.
 - Citations: `POST /api/citations`, `PUT` and `DELETE /api/citations/{id}`, each saving or deleting a citation whole in one batch; `POST /api/citations/{id}/names`, `/facts`, `/relationships` and `/media`.
 - Sources and repositories: `POST /api/sources` and `PUT /api/sources/{id}`, each saving a source with its holdings; `POST /api/repositories`, `PUT` and `DELETE /api/repositories/{id}`.
+- Media: `POST /api/holdings/{id}/media` uploads a file to a holding; `PUT /api/media/{id}` takes a `caption` and sets it on a holding file or citation image, a blank one clearing it; `DELETE /api/media/{id}` removes either.
 - Citation names: `PUT` and `DELETE /api/citation-names/{id}`, and `PUT` and `DELETE /api/citation-names/{id}/person` to link and unlink.
 
 A write the server rejects answers 400 with `{code, message}`, or 404 for `record_not_found`.

@@ -41,6 +41,7 @@ public sealed record BatchRequest(IReadOnlyList<BatchOperation> Operations, stri
 [JsonDerivedType(typeof(CreateExternalIdOperation), "external_id.create")]
 [JsonDerivedType(typeof(CreateMediaOperation), "media.create")]
 [JsonDerivedType(typeof(CreateHoldingMediaOperation), "media.create_on_holding")]
+[JsonDerivedType(typeof(UpdateMediaOperation), "media.update")]
 [JsonDerivedType(typeof(DeleteRecordOperation), "record.delete")]
 [JsonDerivedType(typeof(UnlinkCitationNameOperation), "citation_name.unlink")]
 public abstract record BatchOperation(string? Ref)
@@ -218,6 +219,12 @@ public sealed record CreateMediaOperation(string? Ref, RecordRef CitationHolding
 public sealed record CreateHoldingMediaOperation(string? Ref, RecordRef Holding, string ContentType, long ByteSize, string Sha256, string? FileName, string? Caption) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Holding];
+}
+
+// Changes what a stored image or file says about itself; its bytes, name and owner stay as they are.
+public sealed record UpdateMediaOperation(string? Ref, RecordRef Media, string? Caption) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [Media];
 }
 
 public readonly record struct RecordRef(Guid? Id, string? Ref);

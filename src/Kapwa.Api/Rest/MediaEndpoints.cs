@@ -19,9 +19,19 @@ public static class MediaEndpoints
         app.MapPost("/api/holdings/{holdingId:guid}/media", AttachToHoldingAsync)
             .RequireWebWrite()
             .WithMetadata(new DisableRequestSizeLimitAttribute());
+        app.MapPut("/api/media/{mediaId:guid}", UpdateAsync).RequireWebWrite();
         app.MapDelete("/api/media/{mediaId:guid}", RemoveAsync).RequireWebWrite();
         return app;
     }
+
+    public sealed record MediaDetails(string? Caption);
+
+    private static Task<IResult> UpdateAsync(ClaimsPrincipal user, MediaService media, Guid mediaId, MediaDetails details, CancellationToken ct) =>
+        RestResults.WriteAsync(async () =>
+        {
+            await media.UpdateCaptionAsync(ActorClaims.ToWebActor(user), mediaId, details.Caption, ct);
+            return Results.NoContent();
+        });
 
     private static Task<IResult> AttachAsync(
         ClaimsPrincipal user, HttpRequest request, MediaService media, Guid citationId, string? caption, Guid? citationHoldingId, string? fileName, CancellationToken ct) =>

@@ -99,6 +99,11 @@ export class EditService {
     });
   }
 
+  /** Sets the caption of one stored file or image; a blank caption clears it. */
+  updateMediaCaption(mediaId: string, caption: string): Observable<void> {
+    return this.http.put<void>(`/api/media/${mediaId}`, { caption });
+  }
+
   /** Removes one stored file or image. */
   deleteMedia(mediaId: string): Observable<void> {
     return this.http.delete<void>(`/api/media/${mediaId}`);

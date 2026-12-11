@@ -330,6 +330,73 @@ public class RestMediaTests(PostgresFixture postgres)
         }
     }
 
+    [Fact]
+    public async Task A_caption_is_changed_or_cleared_after_upload_and_searched_as_changed()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        (Guid sourceId, Guid[] holdings) = await CreateSourceAsync(web, ["Archive A"], ct);
+        HttpResponseMessage uploaded = await WebTestClient.SendBytesAsync(
+            web, $"/api/holdings/{holdings[0]}/media?fileName=index.txt&caption=first%20draft", "burials"u8.ToArray(), "text/plain", true, ct);
+        Guid mediaId = (await uploaded.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+
+        Task<HttpResponseMessage> CaptionAsync(Guid id, string? caption) =>
+            WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/media/{id}", new { caption }, ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await CaptionAsync(mediaId, "  Burials 1920, ff. 1–60  ")).StatusCode);
+        Assert.Equal("Burials 1920, ff. 1–60", await StoredCaptionAsync());
+        Assert.Equal([mediaId], await FoundAsync("burials%201920"));
+        Assert.Empty(await FoundAsync("draft"));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await CaptionAsync(mediaId, "   ")).StatusCode);
+        Assert.Null(await StoredCaptionAsync());
+        Assert.Empty(await FoundAsync("burials"));
+        Assert.Equal([mediaId], await FoundAsync("index"));
+
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            List<AuditEntry> updates = await db.AuditEntries
+                .Where(a => a.RecordType == "media" && a.RecordId == mediaId && a.OperationType == AuditOperationType.Update)
+                .OrderBy(a => a.Timestamp)
+                .ToListAsync(ct);
+            Assert.Equal(2, updates.Count);
+            Assert.Equal("first draft", JsonDocument.Parse(updates[0].Before!).RootElement.GetProperty("caption").GetString());
+            Assert.Equal("Burials 1920, ff. 1–60", JsonDocument.Parse(updates[0].After!).RootElement.GetProperty("caption").GetString());
+            Assert.Equal(JsonValueKind.Null, JsonDocument.Parse(updates[1].After!).RootElement.GetProperty("caption").ValueKind);
+        }
+
+        HttpResponseMessage tooLong = await CaptionAsync(mediaId, new string('c', 4001));
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+        Assert.Equal("invalid_text", (await tooLong.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+
+        HttpResponseMessage unsigned = await WebTestClient.SendAsync(web, HttpMethod.Put, $"/api/media/{mediaId}", JsonContent.Create(new { caption = "x" }), withToken: false, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, unsigned.StatusCode);
+        Assert.Equal("antiforgery_failed", (await unsigned.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/media/{mediaId}", null, ct)).StatusCode);
+        foreach (Guid id in new[] { mediaId, Guid.NewGuid() })
+        {
+            HttpResponseMessage missing = await CaptionAsync(id, "late");
+            Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+            Assert.Equal("record_not_found", (await missing.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        }
+
+        async Task<string?> StoredCaptionAsync()
+        {
+            JsonElement page = await WebTestClient.GetOkAsync(web, $"/api/sources/{sourceId}", ct);
+            JsonElement caption = page.GetProperty("holdings")[0].GetProperty("files")[0].GetProperty("untrusted").GetProperty("caption");
+            return caption.ValueKind == JsonValueKind.Null ? null : caption.GetString();
+        }
+
+        async Task<Guid[]> FoundAsync(string query) =>
+            (await WebTestClient.GetOkAsync(web, $"/api/search?kind=file&q={query}", ct))
+                .GetProperty("results").EnumerateArray().Select(h => h.GetProperty("id").GetGuid()).ToArray();
+    }
+
     // Stored files, leaving out the temporary files of uploads in flight.
     internal static int StoredFileCount(KapwaApiFactory factory) =>
         Directory.Exists(factory.MediaPath)

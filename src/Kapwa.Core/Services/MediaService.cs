@@ -155,6 +155,21 @@ public class MediaService(KapwaDbContext db, BatchExecutor executor, IMediaStora
         return (projection.Project(actor, ReadQueries.MediaViewOf(row, citationId)), content);
     }
 
+    // Sets the caption of a stored image or file; a blank caption clears it.
+    public async Task UpdateCaptionAsync(Actor actor, Guid mediaId, string? caption, CancellationToken ct)
+    {
+        if (!await db.Media.AnyAsync(m => m.Id == mediaId, ct))
+        {
+            throw new BatchRejectedException("record_not_found", "The media does not exist.");
+        }
+
+        string? kept = string.IsNullOrWhiteSpace(caption) ? null : caption.Trim();
+        await executor.ExecuteAsync(
+            actor,
+            new BatchRequest([new UpdateMediaOperation(null, new RecordRef(mediaId, null), kept)]),
+            ct);
+    }
+
     public async Task RemoveAsync(Actor actor, Guid mediaId, CancellationToken ct)
     {
         if (!await db.Media.AnyAsync(m => m.Id == mediaId, ct))

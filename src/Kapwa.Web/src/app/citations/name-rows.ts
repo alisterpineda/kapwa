@@ -1,20 +1,17 @@
 import { Component, EffectRef, ElementRef, Injector, OnDestroy, effect, inject, input, output, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCheck } from '@ng-icons/lucide';
-import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmInput } from '@spartan-ng/helm/input';
-import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { ApiService } from '../core/api.service';
 import { sameText } from '../core/dates';
-import { label } from '../core/labels';
+import { sexLabel } from '../core/labels';
 import { SearchHit } from '../core/models';
 import { sexes } from '../core/vocabulary';
 import { PickerSearch } from '../edit/picker-search';
 import { RowMenu } from '../edit/row-menu';
 import { NameMatch, NameRow, Problems, nameKey, withTrailingEmptyName } from './citation-form';
+import { PersonCellButton, PersonCellLabel } from './person-cell-button';
 import { PersonPicker } from './person-picker';
 import { RemovedMarker } from './removed-marker';
 
@@ -28,16 +25,23 @@ interface RowSearch {
 
 /**
  * The names the citation writes, one row each. A row is a name only until the user links it to a person or adds it to
- * the tree as a new person, both from the one Link… control. The last row is always empty. Typing a name searches the
+ * the tree as a new person, both from the one Link to a person… control. The Person cell holds one control in every
+ * state, so it never wraps: the picker, showing the person once linked, or for a new person the menu of its sex. The
+ * last row is always empty. Typing a name searches the
  * tree for people written the same way and asks whether the row is that person.
  */
 @Component({
   selector: 'app-name-rows',
-  imports: [RouterLink, NgIcon, PersonPicker, RemovedMarker, RowMenu, HlmBadge, HlmButton, HlmDropdownMenuImports, HlmInput, HlmNativeSelectImports],
-  providers: [provideIcons({ lucideCheck })],
+  imports: [RouterLink, PersonCellButton, PersonCellLabel, PersonPicker, RemovedMarker, RowMenu, HlmButton, HlmDropdownMenuImports, HlmInput],
   template: `
     <div class="max-sm:overflow-x-auto">
-      <table class="w-full text-sm">
+      <table class="w-full table-fixed text-sm max-sm:min-w-[36rem]">
+        <colgroup>
+          <col class="w-[30%]" />
+          <col class="w-[20%]" />
+          <col />
+          <col class="w-12" />
+        </colgroup>
         <thead>
           <tr class="text-muted-foreground border-b text-left">
             <th class="px-2 py-2 font-medium">Name as written</th>
@@ -83,26 +87,29 @@ interface RowSearch {
               </td>
               <td class="px-2 py-2">
                 @if (!last && !row.removed) {
-                  <div class="flex flex-wrap items-center gap-2">
-                    @switch (row.link) {
-                      @case ('person') {
-                        <ng-icon name="lucideCheck" aria-hidden="true" />
-                        <a [routerLink]="['/persons', row.personId]" target="_blank" class="underline">{{ row.personName }}</a>
-                      }
-                      @case ('new') {
-                        <span hlmBadge variant="secondary">New person</span>
-                        <hlm-native-select [selectId]="'sex-' + row.key" aria-label="Sex" [value]="row.sex" (valueChange)="setSex(row, $event)">
-                          @for (sex of sexes; track sex) {
-                            <option hlmNativeSelectOption [value]="sex">{{ label(sex) }}</option>
-                          }
-                        </hlm-native-select>
-                      }
-                      @default {
-                        <span hlmBadge variant="outline" class="border-amber-300 bg-amber-100 text-amber-900">Not linked</span>
-                        <app-person-picker [name]="row.nameAsWritten" (picked)="picked(row, $event)" (added)="addToTree(row)" />
-                      }
-                    }
-                  </div>
+                  @if (row.link === 'new') {
+                    <button
+                      hlmBtn
+                      appPersonCellButton
+                      variant="outline"
+                      size="sm"
+                      type="button"
+                      data-sex-menu
+                      align="start"
+                      [attr.aria-label]="'New person, ' + sexLabel(row.sex) + '. Change sex'"
+                      [hlmDropdownMenuTrigger]="sexMenu"
+                      [hlmDropdownMenuTriggerData]="{ $implicit: row }"
+                    >
+                      <app-person-cell-label icon="lucideUserPlus" menu>New person · {{ sexLabel(row.sex) }}</app-person-cell-label>
+                    </button>
+                  } @else {
+                    <app-person-picker
+                      [name]="row.nameAsWritten"
+                      [linked]="row.link === 'person' ? row.personName : null"
+                      (picked)="picked(row, $event)"
+                      (added)="addToTree(row)"
+                    />
+                  }
                 }
               </td>
               <td class="px-2 py-2">
@@ -143,10 +150,27 @@ interface RowSearch {
       </table>
     </div>
 
+    <ng-template #sexMenu let-row>
+      <hlm-dropdown-menu class="min-w-40">
+        <div hlmDropdownMenuLabel>Sex</div>
+        <hlm-dropdown-menu-group>
+          @for (sex of sexes; track sex) {
+            <button hlmDropdownMenuRadio type="button" [checked]="row.sex === sex" [keepOpen]="false" (triggered)="setSex(row, sex)">
+              {{ sex === 'unknown' ? 'Unknown' : sexLabel(sex) }}
+              <hlm-dropdown-menu-radio-indicator />
+            </button>
+          }
+        </hlm-dropdown-menu-group>
+      </hlm-dropdown-menu>
+    </ng-template>
+
     <ng-template #rowMenu let-row>
       <hlm-dropdown-menu class="min-w-40">
+        @if (row.link === 'person') {
+          <a hlmDropdownMenuItem [routerLink]="['/persons', row.personId]" target="_blank">Open person page</a>
+        }
         @if (row.link !== 'none') {
-          <button hlmDropdownMenuItem type="button" (triggered)="change(row)">Change link</button>
+          <button hlmDropdownMenuItem type="button" (triggered)="change(row)">Unlink</button>
         }
         <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="remove(row)">Remove from this citation</button>
       </hlm-dropdown-menu>
@@ -164,7 +188,7 @@ export class NameRows implements OnDestroy {
   readonly shown = input<Problems>({});
   readonly changed = output<NameRow[]>();
 
-  protected readonly label = label;
+  protected readonly sexLabel = sexLabel;
   protected readonly sexes = sexChoices;
   protected readonly nameKey = nameKey;
 
@@ -227,8 +251,8 @@ export class NameRows implements OnDestroy {
     this.update(row, { link: 'new', personId: null, sex: 'unknown', match: null });
   }
 
-  protected setSex(row: NameRow, sex: string | null | undefined): void {
-    this.update(row, { sex: sex ?? 'unknown' });
+  protected setSex(row: NameRow, sex: string): void {
+    this.update(row, { sex });
   }
 
   protected change(row: NameRow): void {

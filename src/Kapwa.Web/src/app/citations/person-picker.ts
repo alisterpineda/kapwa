@@ -7,6 +7,7 @@ import { ApiService } from '../core/api.service';
 import { sameText } from '../core/dates';
 import { SearchHit } from '../core/models';
 import { PickerSearch } from '../edit/picker-search';
+import { PersonCellButton, PersonCellLabel } from './person-cell-button';
 
 /** The tree answers the search, so the list shows every hit it gives rather than narrowing them again. */
 const keepEvery = () => true;
@@ -16,16 +17,40 @@ let nextId = 0;
 /**
  * The one control that links a name row to a person: a button that opens a search of the tree, started with the name
  * as written. The people whose name is written the same way come first. The last choice adds the name to the tree as
- * a new person.
+ * a new person. Once the row is linked the button shows the person, and opening it again changes who that is.
  */
 @Component({
   selector: 'app-person-picker',
-  imports: [HlmButton, HlmCommandImports, HlmPopoverImports],
+  imports: [HlmButton, HlmCommandImports, HlmPopoverImports, PersonCellButton, PersonCellLabel],
+  host: { class: 'block min-w-0' },
   template: `
     <hlm-popover align="start" sideOffset="4" [state]="state()" (stateChanged)="changed($event)">
-      <button hlmBtn hlmPopoverTrigger variant="outline" size="sm" type="button" [attr.aria-label]="'Link ' + (name().trim() || 'this name')">
-        Link…
-      </button>
+      @if (linked(); as person) {
+        <button
+          hlmBtn
+          hlmPopoverTrigger
+          appPersonCellButton
+          variant="outline"
+          size="sm"
+          type="button"
+          [attr.aria-label]="'Linked to ' + person + '. Change link'"
+        >
+          <app-person-cell-label icon="lucideUserCheck" menu>{{ person }}</app-person-cell-label>
+        </button>
+      } @else {
+        <button
+          hlmBtn
+          hlmPopoverTrigger
+          appPersonCellButton
+          variant="outline"
+          size="sm"
+          type="button"
+          class="border-amber-500/40 bg-amber-500/10 text-amber-800 hover:bg-amber-500/20 hover:text-amber-900 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-300 dark:hover:bg-amber-400/20 dark:hover:text-amber-200"
+          [attr.aria-label]="'Link ' + (name().trim() || 'this name') + ' to a person'"
+        >
+          <app-person-cell-label icon="lucideLink">Link to a person…</app-person-cell-label>
+        </button>
+      }
       <hlm-popover-content class="w-80 p-0" *hlmPopoverPortal="let ctx">
         <hlm-command [filter]="keepEvery" [search]="query()" (searchChange)="type($event)">
           <hlm-command-input placeholder="Search people by name" [inputId]="inputId" />
@@ -84,6 +109,8 @@ let nextId = 0;
 export class PersonPicker implements OnDestroy {
   /** The name as the citation writes it, which the search starts from. */
   readonly name = input.required<string>();
+  /** The name of the person the row is linked to, or null while it is linked to no one. */
+  readonly linked = input<string | null>(null);
   readonly picked = output<SearchHit>();
   /** The user chose to add the name to the tree as a new person. */
   readonly added = output<void>();

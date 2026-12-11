@@ -46,9 +46,9 @@ function addFact(type: string): void {
   harness.detectChanges();
 }
 
-/** Adds the name of the row to the tree as a new person, from the list its Link… button opens. */
+/** Adds the name of the row to the tree as a new person, from the list its Link to a person… button opens. */
 function addToTree(row: HTMLElement): void {
-  openPopoverFrom(findButton(row, 'Link…')!)
+  openPopoverFrom(findButton(row, 'Link to a person…')!)
     .find((item) => item.hasAttribute('data-add-person'))!
     .click();
   harness.detectChanges();
@@ -419,8 +419,15 @@ describe('CitationPage', () => {
   }
 
 
+  /** Opens the menu of a new person's sex and gives its choices, in order. */
+  function openSexMenu(row: HTMLElement): HTMLButtonElement[] {
+    document.body.querySelectorAll('.cdk-overlay-container [data-slot="dropdown-menu"]').forEach((menu) => menu.remove());
+    row.querySelector<HTMLButtonElement>('[data-sex-menu]')!.click();
+    return Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[hlmDropdownMenuRadio]'));
+  }
+
   function changeLink(index: number): void {
-    menuItem(nameRow(index), 'Change link')!.click();
+    menuItem(nameRow(index), 'Unlink')!.click();
     harness.detectChanges();
   }
 
@@ -429,12 +436,13 @@ describe('CitationPage', () => {
     typeLocators();
     await typeName(0, 'Eleuterio Alagon', []);
     addToTree(nameRow(0));
-    const select = nameRow(0).querySelector<HTMLSelectElement>('select')!;
-    expect(select.options[0].value).toBe('unknown');
-    select.value = 'male';
-    select.dispatchEvent(new Event('change'));
+    expect(findButton(nameRow(0), 'New person · Sex unknown')).toBeDefined();
+    const sexes = openSexMenu(nameRow(0));
+    expect(sexes[0].textContent?.trim()).toBe('Unknown');
+    expect(sexes[0].getAttribute('aria-checked')).toBe('true');
+    sexes.find((item) => item.textContent?.trim() === 'Male')!.click();
     harness.detectChanges();
-    expect(nameRow(0).textContent).toContain('New person');
+    expect(findButton(nameRow(0), 'New person · Male')).toBeDefined();
 
     await typeName(1, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
     expect(nameExtra(1).textContent).toContain('Same person?');
@@ -503,7 +511,7 @@ describe('CitationPage', () => {
     await chooseFoundSource();
     typeLocators();
     await typeName(0, 'Pbro. D. Silvestre Martinez', []);
-    openPopoverFrom(findButton(nameRow(0), 'Link…')!);
+    openPopoverFrom(findButton(nameRow(0), 'Link to a person…')!);
     // Opening searches the tree for the name as written, at once.
     const first = http.expectOne((r) => r.url === '/api/search' && r.params.get('q') === 'Pbro. D. Silvestre Martinez' && r.params.get('kind') === 'person');
     first.flush({ kind: 'person', truncated: false, results: [] });
@@ -524,7 +532,7 @@ describe('CitationPage', () => {
     expect(option.textContent).toContain('Pbro. D. Silvestre');
     option.click();
     harness.detectChanges();
-    expect(nameRow(0).querySelector('a[href="/persons/p7"]')).not.toBeNull();
+    expect(findButton(nameRow(0), 'Silvestre Martinez')!.getAttribute('aria-label')).toBe('Linked to Silvestre Martinez. Change link');
 
     press('Save citation');
     const post = http.expectOne('/api/citations');
@@ -535,7 +543,7 @@ describe('CitationPage', () => {
 
   it('offers the people written the same way first when linking a name', async () => {
     await typeName(0, 'Eleuterio Alagon', []);
-    const items = openPopoverFrom(findButton(nameRow(0), 'Link…')!);
+    const items = openPopoverFrom(findButton(nameRow(0), 'Link to a person…')!);
     expect(items.map((item) => item.textContent?.trim())).toEqual(['Add “Eleuterio Alagon” to the tree']);
     http
       .expectOne((r) => r.url === '/api/search' && r.params.get('q') === 'Eleuterio Alagon')
@@ -550,16 +558,16 @@ describe('CitationPage', () => {
     expect(people.map((item) => item.textContent?.trim())).toEqual(['Eleuterio Alagon', 'Antonio Alagon']);
     people[0].click();
     harness.detectChanges();
-    expect(nameRow(0).querySelector('a[href="/persons/p1"]')).not.toBeNull();
+    expect(findButton(nameRow(0), 'Eleuterio Alagon')).toBeDefined();
     http.expectNone((r) => r.url === '/api/search');
   });
 
-  it('Change returns a linked row to a name only', async () => {
+  it('Unlink returns a linked row to a name only', async () => {
     await typeName(0, 'Eleuterio Alagon', []);
     addToTree(nameRow(0));
     changeLink(0);
-    expect(nameRow(0).textContent).toContain('Not linked');
-    expect(findButton(nameRow(0), 'Link…')).toBeDefined();
+    expect(nameRow(0).querySelector('[data-sex-menu]')).toBeNull();
+    expect(findButton(nameRow(0), 'Link to a person…')).toBeDefined();
   });
 
   async function newPerson(index: number, text: string): Promise<void> {
@@ -1369,21 +1377,24 @@ describe('CitationPage on an existing citation', () => {
     const rows = Array.from(root.querySelectorAll<HTMLElement>('tr[data-name-row]'));
     expect(rows.length).toBe(3);
 
-    const link = rows[0].querySelector<HTMLAnchorElement>('a[href="/persons/p2"]')!;
-    expect(link.textContent?.trim()).toBe('Antonio Alagon');
-    expect(rows[1].textContent).toContain('Not linked');
-    expect(rows[0].textContent).not.toContain('Not linked');
+    expect(findButton(rows[0], 'Antonio Alagon')).toBeDefined();
+    expect(findButton(rows[1], 'Link to a person…')).toBeDefined();
+    expect(findButton(rows[0], 'Link to a person…')).toBeUndefined();
 
-    const items = openPopoverFrom(findButton(rows[1], 'Link…')!);
+    const items = openPopoverFrom(findButton(rows[1], 'Link to a person…')!);
     expect(items.map((i) => i.textContent?.trim())).toEqual(['Add “Vicente Pantillana” to the tree']);
     items[0].click();
     harness.detectChanges();
     expect(rows[1].textContent).toContain('New person');
-    expect(rows[1].querySelector('select')).not.toBeNull();
+    expect(findButton(rows[1], 'New person · Sex unknown')).toBeDefined();
 
     const menu = rows[0].querySelector<HTMLButtonElement>('button[aria-label="Actions for Antonio Alagon"]')!;
     expect(menu).not.toBeNull();
-    expect(openRowMenu(rows[0]).map((i) => i.textContent?.trim())).toEqual(['Change link', 'Remove from this citation']);
+    expect(openRowMenu(rows[0]).map((i) => i.textContent?.trim())).toEqual(['Unlink', 'Remove from this citation']);
+    const page = document.body.querySelector<HTMLAnchorElement>('.cdk-overlay-container a[hlmDropdownMenuItem]')!;
+    expect(page.textContent?.trim()).toBe('Open person page');
+    expect(page.getAttribute('href')).toBe('/persons/p2');
+    expect(page.target).toBe('_blank');
     for (const row of rows) {
       const texts = Array.from(row.querySelectorAll('button')).map((b) => b.textContent?.trim());
       expect(texts).not.toContain('Remove');

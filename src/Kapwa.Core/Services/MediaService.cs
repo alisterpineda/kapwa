@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class MediaService(KapwaDbContext db, BatchExecutor executor, IMediaStorage storage, IReadProjection projection)
+public class MediaService(KapwaDbContext db, BatchExecutor executor, IMediaStorage storage, IReadProjection projection, MediaLimits limits)
 {
     public async Task<MediaResult> AttachAsync(
         Actor actor, Guid citationId, string data, string? caption, string? idempotencyKey, string? repositoryName, CancellationToken ct)
@@ -26,7 +26,7 @@ public class MediaService(KapwaDbContext db, BatchExecutor executor, IMediaStora
         if (await executor.FindReplayAsync(actor, idempotencyKey, fingerprint, ct) is { } stored)
         {
             Guid storedId = stored.Results.First(r => r.RecordType == "media").RecordId;
-            (MediaItem row, Guid replayedCitationId) = await FindWithCitationAsync(storedId, ct)
+            (MediaItem row, Guid? replayedCitationId) = await FindWithCitationAsync(storedId, ct)
                 ?? throw new BatchRejectedException("record_not_found", "The image of the replayed batch no longer exists.");
             return ToResult(stored.BatchId, row, replayedCitationId, true);
         }
@@ -77,27 +77,100 @@ public class MediaService(KapwaDbContext db, BatchExecutor executor, IMediaStora
         return new MediaResult(batch.BatchId, batch.Results[0].RecordId, citationId, contentType, bytes.Length, sha256, true);
     }
 
-    public async Task<MediaFile> GetAsync(Actor actor, Guid mediaId, CancellationToken ct)
+    // Streams a file of any type onto a holding. Nothing is kept when it is empty or over the operator's cap.
+    public async Task<MediaResult> AttachToHoldingAsync(
+        Actor actor, Guid holdingId, Stream content, string? fileName, string? caption, CancellationToken ct)
     {
-        (MediaItem row, Guid citationId) = await FindWithCitationAsync(mediaId, ct)
-            ?? throw new BatchRejectedException("media_not_found", "No such media.");
-        byte[] bytes = await storage.ReadAsync(row.Sha256, ct)
-            ?? throw new BatchRejectedException("media_missing", "The file for this media is no longer stored.");
-        MediaView view = projection.Project(
-            actor,
-            new MediaView(row.Id, citationId, row.CitationHoldingId, row.ContentType, row.ByteSize, row.Sha256, new UntrustedCaption(row.Caption)));
-        return new MediaFile(view, bytes);
+        string? name = string.IsNullOrWhiteSpace(fileName) ? null : fileName.Trim();
+        BatchExecutor.CheckText(name, TextLimits.Short);
+        BatchExecutor.CheckText(caption, TextLimits.Long);
+
+        if (!await db.Holdings.AnyAsync(h => h.Id == holdingId, ct))
+        {
+            throw new BatchRejectedException("record_not_found", "The holding does not exist.");
+        }
+
+        StoredFile stored = await storage.SaveStreamAsync(content, limits.MaxHoldingFileBytes, ct)
+            ?? throw new BatchRejectedException("media_too_large", $"A file is at most {limits.MaxHoldingFileBytes} bytes.");
+        if (stored.ByteSize == 0)
+        {
+            throw new BatchRejectedException("invalid_media", "The file must not be empty.");
+        }
+
+        MediaItem? existing = await db.Media.AsNoTracking().FirstOrDefaultAsync(m => m.HoldingId == holdingId && m.Sha256 == stored.Sha256, ct);
+        if (existing is not null)
+        {
+            return ToResult(null, existing, null, false);
+        }
+
+        string contentType = MediaSniffer.DetectAny(stored.Head);
+        try
+        {
+            BatchResult batch = await executor.ExecuteAsync(
+                actor,
+                new BatchRequest([new CreateHoldingMediaOperation(null, new RecordRef(holdingId, null), contentType, stored.ByteSize, stored.Sha256, name, caption)], null, null),
+                ct);
+            return new MediaResult(batch.BatchId, batch.Results[0].RecordId, null, contentType, stored.ByteSize, stored.Sha256, true);
+        }
+        catch (BatchRejectedException rejected) when (rejected.Code == "media_exists")
+        {
+            // Another upload of the same bytes to this holding was stored first: answer with its row, as for a repeated upload.
+            MediaItem first = await db.Media.AsNoTracking().FirstAsync(m => m.HoldingId == holdingId && m.Sha256 == stored.Sha256, ct);
+            return ToResult(null, first, null, false);
+        }
     }
 
-    private async Task<(MediaItem Media, Guid CitationId)?> FindWithCitationAsync(Guid mediaId, CancellationToken ct)
+    // The details of any stored file, with its bytes only for an image small enough to send inline.
+    public async Task<MediaFile> GetAsync(Actor actor, Guid mediaId, CancellationToken ct)
+    {
+        (MediaView view, Stream content) = await OpenAsync(actor, mediaId, ct);
+        await using (content)
+        {
+            if (!MediaSniffer.IsImage(view.ContentType) || view.ByteSize > MediaSniffer.MaxBytes)
+            {
+                return new MediaFile(view, null);
+            }
+
+            using MemoryStream bytes = new((int)view.ByteSize);
+            await content.CopyToAsync(bytes, ct);
+            return new MediaFile(view, bytes.ToArray());
+        }
+    }
+
+    // The file as a stream from disk, for serving without reading it whole into memory.
+    public async Task<(MediaView View, Stream Content)> OpenAsync(Actor actor, Guid mediaId, CancellationToken ct)
+    {
+        (MediaItem row, Guid? citationId) = await FindWithCitationAsync(mediaId, ct)
+            ?? throw new BatchRejectedException("media_not_found", "No such media.");
+        Stream content = storage.OpenRead(row.Sha256)
+            ?? throw new BatchRejectedException("media_missing", "The file for this media is no longer stored.");
+        return (projection.Project(actor, ReadQueries.MediaViewOf(row, citationId)), content);
+    }
+
+    public async Task RemoveAsync(Actor actor, Guid mediaId, CancellationToken ct)
+    {
+        if (!await db.Media.AnyAsync(m => m.Id == mediaId, ct))
+        {
+            throw new BatchRejectedException("record_not_found", "The media does not exist.");
+        }
+
+        await executor.ExecuteAsync(
+            actor,
+            new BatchRequest([new DeleteRecordOperation(null, BatchExecutor.MediaRecordType, new RecordRef(mediaId, null))]),
+            ct);
+    }
+
+    // The media with its citation when it is on a citation copy; a holding file has no citation. A file on a removed copy is not found.
+    private async Task<(MediaItem Media, Guid? CitationId)?> FindWithCitationAsync(Guid mediaId, CancellationToken ct)
     {
         var found = await (
             from m in db.Media.AsNoTracking()
-            join c in db.CitationHoldings.AsNoTracking() on m.CitationHoldingId equals c.Id
+            join c in db.CitationHoldings.AsNoTracking() on m.CitationHoldingId equals (Guid?)c.Id into copies
+            from c in copies.DefaultIfEmpty()
             where m.Id == mediaId
-            select new { Media = m, c.CitationId })
+            select new { Media = m, CitationId = (Guid?)c.CitationId })
             .FirstOrDefaultAsync(ct);
-        return found is null ? null : (found.Media, found.CitationId);
+        return found is null || (found.Media.CitationHoldingId is not null && found.CitationId is null) ? null : (found.Media, found.CitationId);
     }
 
     // The copy an image goes on: the one named by its ID or its repository's name, else the citation's only copy.
@@ -143,6 +216,6 @@ public class MediaService(KapwaDbContext db, BatchExecutor executor, IMediaStora
         return buffer.AsSpan(0, written).ToArray();
     }
 
-    private static MediaResult ToResult(Guid? batchId, MediaItem row, Guid citationId, bool created) =>
+    private static MediaResult ToResult(Guid? batchId, MediaItem row, Guid? citationId, bool created) =>
         new(batchId, row.Id, citationId, row.ContentType, row.ByteSize, row.Sha256, created);
 }

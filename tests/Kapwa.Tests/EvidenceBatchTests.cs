@@ -631,6 +631,138 @@ public class EvidenceBatchTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Media_on_a_holding_keeps_its_file_name_and_a_holding_takes_given_bytes_once()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
+        string id = Guid.NewGuid().ToString("N");
+        Actor actor = await TestActors.CreateAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        static RecordRef Id(Guid value) => new(value, null);
+
+        BatchResult made = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                [
+                    new CreateSourceOperation("s", $"Register {id}"),
+                    new CreateRepositoryOperation("r1", $"Archive A {id}"),
+                    new CreateRepositoryOperation("r2", $"Archive B {id}"),
+                    new CreateHoldingOperation(null, new RecordRef(null, "s"), new RecordRef(null, "r1")),
+                    new CreateHoldingOperation(null, new RecordRef(null, "s"), new RecordRef(null, "r2")),
+                    new CreateCitationOperation("c", new RecordRef(null, "s"), "no. 1"),
+                ]),
+            ct);
+        Guid first = made.Results[3].RecordId;
+        Guid second = made.Results[4].RecordId;
+        Guid citationId = made.Results[5].RecordId;
+        string hash = new('b', 64);
+
+        BatchResult stored = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest([new CreateHoldingMediaOperation(null, Id(first), "application/pdf", 3_000_000_000, hash, "004012345_00123.pdf", "Baptisms 1890")]),
+            ct);
+        Guid mediaId = Assert.Single(stored.Results).RecordId;
+
+        await using (KapwaDbContext read = database.CreateDbContext())
+        {
+            MediaItem media = await read.Media.SingleAsync(m => m.Id == mediaId, ct);
+            Assert.Equal(first, media.HoldingId);
+            Assert.Null(media.CitationHoldingId);
+            Assert.Equal("004012345_00123.pdf", media.FileName);
+            Assert.Equal("Baptisms 1890", media.Caption);
+            Assert.Equal(3_000_000_000, media.ByteSize);
+
+            AuditEntry audit = await read.AuditEntries.SingleAsync(a => a.BatchId == stored.BatchId, ct);
+            Assert.Equal("media", audit.RecordType);
+            Assert.Contains(first.ToString(), audit.After);
+            Assert.Contains("004012345_00123.pdf", audit.After);
+        }
+
+        await BatchAssert.RejectedAsync(
+            executor,
+            actor,
+            [new CreateHoldingMediaOperation(null, Id(first), "application/pdf", 3_000_000_000, hash, "other.pdf", null)],
+            "media_exists",
+            ct);
+        await executor.ExecuteAsync(
+            actor,
+            new BatchRequest([new CreateHoldingMediaOperation(null, Id(second), "application/pdf", 3_000_000_000, hash, "other.pdf", null)]),
+            ct);
+
+        await BatchAssert.RejectedAsync(
+            executor,
+            actor,
+            [new CreateHoldingMediaOperation(null, Id(Guid.NewGuid()), "application/pdf", 10, new string('c', 64), null, null)],
+            "record_not_found",
+            ct);
+        await BatchAssert.RejectedAsync(
+            executor,
+            actor,
+            [new CreateHoldingMediaOperation(null, Id(first), "application/pdf", 0, new string('c', 64), null, null)],
+            "invalid_media",
+            ct);
+
+        BatchResult copy = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest([new CreateCitationHoldingOperation(null, Id(citationId), Id(first), null, null)]),
+            ct);
+        BatchResult image = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest([new CreateMediaOperation(null, Id(Assert.Single(copy.Results).RecordId), "image/jpeg", 100, new string('d', 64), null, "page.jpg")]),
+            ct);
+        await using (KapwaDbContext read = database.CreateDbContext())
+        {
+            Assert.Equal("page.jpg", (await read.Media.SingleAsync(m => m.Id == Assert.Single(image.Results).RecordId, ct)).FileName);
+        }
+
+        await BatchAssert.RejectedAsync(
+            executor,
+            actor,
+            [new CreateHoldingMediaOperation(null, Id(first), "application/pdf", 10, new string('e', 64), new string('x', 513), null)],
+            "invalid_text",
+            ct);
+    }
+
+    [Fact]
+    public async Task A_holding_with_a_live_file_cannot_be_deleted_alone()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
+        string id = Guid.NewGuid().ToString("N");
+        Actor actor = await TestActors.CreateAsync(scope.ServiceProvider, $"owner-{id}", ct);
+        static RecordRef Id(Guid value) => new(value, null);
+
+        BatchResult made = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                [
+                    new CreateSourceOperation("s", $"Register {id}"),
+                    new CreateRepositoryOperation("r", $"Archive {id}"),
+                    new CreateHoldingOperation(null, new RecordRef(null, "s"), new RecordRef(null, "r")),
+                ]),
+            ct);
+        Guid holdingId = made.Results[2].RecordId;
+        BatchResult stored = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest([new CreateHoldingMediaOperation(null, Id(holdingId), "application/pdf", 10, new string('f', 64), "register.pdf", null)]),
+            ct);
+        Guid mediaId = Assert.Single(stored.Results).RecordId;
+
+        await BatchAssert.RejectedAsync(executor, actor, [new DeleteRecordOperation(null, "holding", Id(holdingId))], "record_in_use", ct);
+
+        BatchResult removed = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest([new DeleteRecordOperation(null, "media", Id(mediaId)), new DeleteRecordOperation(null, "holding", Id(holdingId))]),
+            ct);
+        Assert.Equal(2, removed.Results.Count);
+    }
+
+    [Fact]
     public async Task A_repository_is_deleted_only_once_no_source_lists_it()
     {
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();

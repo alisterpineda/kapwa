@@ -3,6 +3,7 @@ using Kapwa.Api.Health;
 using Kapwa.Api.Mcp;
 using Kapwa.Api.Rest;
 using Kapwa.Core;
+using Kapwa.Core.Media;
 using Kapwa.Core.Model;
 
 using Microsoft.AspNetCore.Antiforgery;
@@ -24,7 +25,10 @@ builder.AddServiceDefaults();
 string connectionString = RequiredSetting("ConnectionStrings:Kapwa");
 string mediaPath = RequiredSetting("Media:Path");
 
-builder.Services.AddKapwaCore(connectionString, mediaPath);
+long? maxHoldingFileBytes = builder.Configuration.GetValue<long?>("Media:MaxHoldingFileBytes");
+
+builder.Services.AddKapwaCore(
+    connectionString, mediaPath, maxHoldingFileBytes ?? MediaLimits.DefaultMaxHoldingFileBytes);
 
 // The keys that sign session cookies live in the database, so a replaced container or a second copy keeps every session.
 // A fixed application name stops the cookies depending on the app's folder path.

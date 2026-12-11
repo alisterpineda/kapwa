@@ -100,6 +100,12 @@ internal static class HoldingOperations
         {
             foreach (var holding in stored.Where(h => !named.Contains(h.RepositoryId)))
             {
+                List<Guid> files = await db.Media.AsNoTracking().Where(m => m.HoldingId == holding.Id).OrderBy(m => m.CreatedAt).ThenBy(m => m.Id).Select(m => m.Id).ToListAsync(ct);
+                foreach (Guid fileId in files)
+                {
+                    operations.Add(new DeleteRecordOperation(null, BatchExecutor.MediaRecordType, new RecordRef(fileId, null)));
+                }
+
                 operations.Add(new DeleteRecordOperation(null, BatchExecutor.HoldingRecordType, new RecordRef(holding.Id, null)));
             }
         }

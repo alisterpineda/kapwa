@@ -1,4 +1,5 @@
 using Kapwa.Core.Model;
+using Kapwa.Core.Services;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -42,8 +43,27 @@ internal static class ReadQueries
             .OrderBy(x => x.CreatedAt)
             .ThenBy(x => x.Id)
             .ToListAsync(ct);
-        return rows.Select(x => new HoldingView(x.Id, x.RepositoryId, new UntrustedHoldingText(x.Name, x.Note, x.Url))).ToList();
+        Guid[] holdingIds = rows.Select(x => x.Id).ToArray();
+        List<MediaItem> media = await db.Media.AsNoTracking()
+            .Where(m => m.HoldingId != null && holdingIds.Contains(m.HoldingId.Value))
+            .ToListAsync(ct);
+        ILookup<Guid, MediaView> files = media
+            .OrderBy(m => m.FileName, Comparer<string?>.Create((a, b) => CompareFileNames(a, b)))
+            .ThenBy(m => m.CreatedAt)
+            .ThenBy(m => m.Id)
+            .ToLookup(
+                m => m.HoldingId!.Value,
+                m => MediaViewOf(m, null));
+        return rows.Select(x => new HoldingView(x.Id, x.RepositoryId, new UntrustedHoldingText(x.Name, x.Note, x.Url), files[x.Id].ToList())).ToList();
     }
+
+    // A media item's view. Its citation is reached only through its copy, so the caller gives it: null for a holding file.
+    public static MediaView MediaViewOf(MediaItem m, Guid? citationId) =>
+        new(m.Id, citationId, m.CitationHoldingId, m.HoldingId, m.ContentType, m.ByteSize, m.Sha256, new UntrustedMediaText(m.Caption, m.FileName));
+
+    // Natural order of file names; a file with no name comes last.
+    private static int CompareFileNames(string? a, string? b) =>
+        a is null || b is null ? (a is null ? (b is null ? 0 : 1) : -1) : RegisterOrder.CompareNatural(a, b);
 
     // Each readable person's sex; a person who is not readable has no item.
     public static async Task<Dictionary<Guid, string>> SexesAsync(KapwaDbContext db, Guid[] personIds, CancellationToken ct) =>

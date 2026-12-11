@@ -47,7 +47,7 @@ public static class RegisterOrder
     }
 
     // Runs of digits compare as numbers, other runs without regard to case.
-    private static int CompareNatural(string a, string b)
+    internal static int CompareNatural(string a, string b)
     {
         int i = 0;
         int j = 0;

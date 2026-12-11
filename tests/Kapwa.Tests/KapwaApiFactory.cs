@@ -12,6 +12,8 @@ public sealed class KapwaApiFactory(string connectionString, bool enableMcpAuth 
 {
     public string MediaPath { get; } = TestServices.NewMediaPath();
 
+    public long? MaxHoldingFileBytes { get; init; }
+
     public TestJwtIssuer JwtIssuer { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
@@ -35,6 +37,11 @@ public sealed class KapwaApiFactory(string connectionString, bool enableMcpAuth 
             ["ConnectionStrings:Kapwa"] = connectionString,
             ["Media:Path"] = MediaPath,
         };
+        if (MaxHoldingFileBytes is { } cap)
+        {
+            settings["Media:MaxHoldingFileBytes"] = cap.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
         if (enableMcpAuth)
         {
             settings["McpAuth:Authority"] = JwtIssuer.Issuer;

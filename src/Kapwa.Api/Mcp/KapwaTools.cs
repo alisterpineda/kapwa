@@ -151,7 +151,11 @@ public class KapwaTools
         {
             MediaFile file = await media.GetAsync(ActorClaims.ToActor(user), mediaId, ct);
             CallToolResult result = Structured(file.View);
-            result.Content.Add(ImageContentBlock.FromBytes(file.Bytes, file.View.ContentType));
+            if (file.Bytes is not null)
+            {
+                result.Content.Add(ImageContentBlock.FromBytes(file.Bytes, file.View.ContentType));
+            }
+
             return result;
         }
         catch (BatchRejectedException ex)

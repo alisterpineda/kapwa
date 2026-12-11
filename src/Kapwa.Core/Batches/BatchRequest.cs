@@ -40,6 +40,7 @@ public sealed record BatchRequest(IReadOnlyList<BatchOperation> Operations, stri
 [JsonDerivedType(typeof(CreateRelationshipOperation), "relationship.create")]
 [JsonDerivedType(typeof(CreateExternalIdOperation), "external_id.create")]
 [JsonDerivedType(typeof(CreateMediaOperation), "media.create")]
+[JsonDerivedType(typeof(CreateHoldingMediaOperation), "media.create_on_holding")]
 [JsonDerivedType(typeof(DeleteRecordOperation), "record.delete")]
 [JsonDerivedType(typeof(UnlinkCitationNameOperation), "citation_name.unlink")]
 public abstract record BatchOperation(string? Ref)
@@ -209,9 +210,14 @@ public sealed record CreateExternalIdOperation(string? Ref, string RecordType, R
     internal override IReadOnlyList<RecordRef> References => [Record];
 }
 
-public sealed record CreateMediaOperation(string? Ref, RecordRef CitationHolding, string ContentType, long ByteSize, string Sha256, string? Caption) : BatchOperation(Ref)
+public sealed record CreateMediaOperation(string? Ref, RecordRef CitationHolding, string ContentType, long ByteSize, string Sha256, string? Caption, string? FileName = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [CitationHolding];
+}
+
+public sealed record CreateHoldingMediaOperation(string? Ref, RecordRef Holding, string ContentType, long ByteSize, string Sha256, string? FileName, string? Caption) : BatchOperation(Ref)
+{
+    internal override IReadOnlyList<RecordRef> References => [Holding];
 }
 
 public readonly record struct RecordRef(Guid? Id, string? Ref);

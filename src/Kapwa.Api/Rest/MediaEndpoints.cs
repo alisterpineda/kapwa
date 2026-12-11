@@ -6,6 +6,8 @@ using Kapwa.Core.Media;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
 
+using Microsoft.AspNetCore.Mvc;
+
 namespace Kapwa.Api.Rest;
 
 public static class MediaEndpoints
@@ -14,6 +16,10 @@ public static class MediaEndpoints
     {
         app.MapGet("/api/media/{mediaId:guid}", GetAsync).RequireWebSession();
         app.MapPost("/api/citations/{citationId:guid}/media", AttachAsync).RequireWebWrite();
+        app.MapPost("/api/holdings/{holdingId:guid}/media", AttachToHoldingAsync)
+            .RequireWebWrite()
+            .WithMetadata(new DisableRequestSizeLimitAttribute());
+        app.MapDelete("/api/media/{mediaId:guid}", RemoveAsync).RequireWebWrite();
         return app;
     }
 
@@ -29,17 +35,38 @@ public static class MediaEndpoints
             return Results.Ok(new { id = result.MediaId, created = result.Created });
         });
 
+    private static Task<IResult> AttachToHoldingAsync(
+        ClaimsPrincipal user, HttpRequest request, MediaService media, Guid holdingId, string? fileName, string? caption, CancellationToken ct) =>
+        RestResults.WriteAsync(async () =>
+        {
+            MediaResult result = await media.AttachToHoldingAsync(ActorClaims.ToWebActor(user), holdingId, request.Body, fileName, caption, ct);
+            return Results.Ok(new { id = result.MediaId, created = result.Created });
+        });
+
+    private static Task<IResult> RemoveAsync(ClaimsPrincipal user, MediaService media, Guid mediaId, CancellationToken ct) =>
+        RestResults.WriteAsync(async () =>
+        {
+            await media.RemoveAsync(ActorClaims.ToWebActor(user), mediaId, ct);
+            return Results.NoContent();
+        });
+
     private static async Task<IResult> GetAsync(
         ClaimsPrincipal user, HttpResponse response, MediaService media, Guid mediaId, CancellationToken ct)
     {
         try
         {
-            MediaFile file = await media.GetAsync(ActorClaims.ToWebActor(user), mediaId, ct);
+            (MediaView view, Stream content) = await media.OpenAsync(ActorClaims.ToWebActor(user), mediaId, ct);
             response.Headers["X-Content-Type-Options"] = "nosniff";
-            response.Headers.ContentDisposition = "inline";
             response.Headers.CacheControl = "private, max-age=3600";
-            response.Headers.ContentSecurityPolicy = "default-src 'none'";
-            return Results.File(file.Bytes, file.View.ContentType);
+            if (MediaSniffer.IsImage(view.ContentType))
+            {
+                response.Headers.ContentDisposition = "inline";
+                response.Headers.ContentSecurityPolicy = "default-src 'none'";
+                return Results.File(content, view.ContentType);
+            }
+
+            response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox allow-downloads";
+            return Results.File(content, view.ContentType, view.Untrusted.FileName ?? view.Sha256, enableRangeProcessing: true);
         }
         catch (BatchRejectedException rejected) when (rejected.Code is "media_not_found" or "media_missing")
         {

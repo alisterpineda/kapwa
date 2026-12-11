@@ -55,7 +55,7 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
             // A holding is written after a check that its pair is free, a copy after a check that its holding is the citation's source's, media
             // on a live copy, and a repository, holding or copy is deleted after a check that nothing names it, so batches that do any of these
             // run one at a time, and each sees the holdings, copies and media the one before it left.
-            if (request.Operations.Any(o => o is CreateHoldingOperation or CreateCitationHoldingOperation or CreateMediaOperation or DeleteRecordOperation { RecordType: RepositoryRecordType or HoldingRecordType or CitationHoldingRecordType }))
+            if (request.Operations.Any(o => o is CreateHoldingOperation or CreateCitationHoldingOperation or CreateMediaOperation or CreateHoldingMediaOperation or DeleteRecordOperation { RecordType: RepositoryRecordType or HoldingRecordType or CitationHoldingRecordType }))
             {
                 await RecordLocks.LockHoldingsAsync(db, ct);
             }
@@ -176,6 +176,7 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
         {
             "IX_ExternalIds_System_Value" => ExternalIdExists(),
             "IX_Media_CitationHoldingId_Sha256" => MediaExists(),
+            "IX_Media_HoldingId_Sha256" => MediaExists(),
             "IX_Repositories_Name" => RepositoryExists(),
             "IX_PlaceNames_PlaceId_SearchText" => DuplicatePlaceName(),
             "IX_Holdings_SourceId_RepositoryId" => HoldingExists(),
@@ -217,6 +218,15 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
         }
     }
 
+    // Refuses more operations than a batch from a client may hold. A service that runs a batch uncapped checks what its client sent with it.
+    internal static void CheckOperationCount(int count)
+    {
+        if (count > MaxOperations)
+        {
+            throw new BatchRejectedException("too_many_operations", $"A batch holds at most {MaxOperations} operations.");
+        }
+    }
+
     private static void Validate(BatchRequest request, bool capOperations)
     {
         if (request.Operations.Count == 0)
@@ -224,9 +234,9 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
             throw new BatchRejectedException("empty_batch", "A batch needs at least one operation.");
         }
 
-        if (capOperations && request.Operations.Count > MaxOperations)
+        if (capOperations)
         {
-            throw new BatchRejectedException("too_many_operations", $"A batch holds at most {MaxOperations} operations.");
+            CheckOperationCount(request.Operations.Count);
         }
 
         CheckIdempotencyKey(request.IdempotencyKey);

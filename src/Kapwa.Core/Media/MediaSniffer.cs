@@ -28,4 +28,32 @@ public static class MediaSniffer
 
         return null;
     }
+
+    // The type the bytes show, application/octet-stream when they are none of the recognised types.
+    public static string DetectAny(ReadOnlySpan<byte> bytes)
+    {
+        if (Detect(bytes) is { } image)
+        {
+            return image;
+        }
+
+        if (bytes.StartsWith("%PDF-"u8))
+        {
+            return "application/pdf";
+        }
+
+        if (bytes.StartsWith("II*\0"u8) || bytes.StartsWith("MM\0*"u8))
+        {
+            return "image/tiff";
+        }
+
+        if (bytes.StartsWith("PK\u0003\u0004"u8))
+        {
+            return "application/zip";
+        }
+
+        return "application/octet-stream";
+    }
+
+    public static bool IsImage(string contentType) => ContentTypes.Contains(contentType);
 }

@@ -37,7 +37,11 @@ docker compose up --build
 
 The API applies its database migrations at startup and then answers a health check at <http://localhost:8080/health> with `Healthy`. The web app is at <http://localhost:8080>. Because `compose.yaml` starts no identity provider, a compose instance has neither web sign-in nor MCP access until the `Oidc` and `McpAuth` settings are given (see Web sign-in and MCP tools).
 
-Image files for `attach_media` are kept on local disk under `Media:Path` (environment variable `Media__Path`), which is required like the connection string and has no default. The AppHost sets it to `.data/media`, and `compose.yaml` sets it to a named volume at `/data/media`. Back it up with the database.
+Media, the citation images from `attach_media` and the browser and the files uploaded onto a holding, are kept on local disk under `Media:Path` (environment variable `Media__Path`), which is required like the connection string and has no default. The AppHost sets it to `.data/media`, and `compose.yaml` sets it to a named volume at `/data/media`.
+
+A file uploaded onto a holding may be of any type and is refused past `Media:MaxHoldingFileBytes` (environment variable `Media__MaxHoldingFileBytes`), 4294967296 bytes (4 GiB) when not set. A reverse proxy in front of Kapwa has its own limit on a request's body, which must be raised to match for those uploads to reach the API.
+
+Each file in the media folder is named by its SHA-256 and never rewritten, so an incremental tool such as rsync or restic copies only the new ones. Back the folder up at the same time as the database: a database row names a file by its hash, and a backup of one without the other loses files or leaves rows pointing at nothing. An upload is written into the folder's `incoming` subfolder and moved to its hash's name once complete, so `incoming` needs no backup, and a file left there by an upload that stopped part way can be deleted.
 
 The keys that sign the session cookie (ASP.NET Core's data protection keys) are kept in the database, in the `DataProtectionKeys` table, unencrypted. Sessions therefore outlast a replaced container, and the keys are backed up and restored with the database. A database backup holds keys that could forge a session, so keep it as safe as the database itself.
 

@@ -224,6 +224,14 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             media.HasIndex(m => new { m.CitationHoldingId, m.Sha256 })
                 .IsUnique()
                 .HasFilter("\"DeletedAt\" IS NULL");
+            media.Property(m => m.FileName).HasMaxLength(TextLimits.Short);
+            media.HasOne<Holding>().WithMany().HasForeignKey(m => m.HoldingId).OnDelete(DeleteBehavior.Restrict);
+            media.HasIndex(m => m.HoldingId);
+            media.HasIndex(m => new { m.HoldingId, m.Sha256 })
+                .IsUnique()
+                .HasDatabaseName("IX_Media_HoldingId_Sha256")
+                .HasFilter("\"DeletedAt\" IS NULL AND \"HoldingId\" IS NOT NULL");
+            media.ToTable(t => t.HasCheckConstraint("CK_Media_OneOwner", "(\"CitationHoldingId\" IS NULL) <> (\"HoldingId\" IS NULL)"));
         });
     }
 

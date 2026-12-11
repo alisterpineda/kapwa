@@ -202,8 +202,9 @@ public partial class BatchExecutor
     private Task<bool> CitationHoldingInUseAsync(CitationHolding copy) =>
         db.Media.AnyAsync(m => m.CitationHoldingId == copy.Id);
 
-    private Task<bool> HoldingInUseAsync(Holding holding) =>
-        db.CitationHoldings.AnyAsync(c => c.HoldingId == holding.Id);
+    private async Task<bool> HoldingInUseAsync(Holding holding) =>
+        await db.CitationHoldings.AnyAsync(c => c.HoldingId == holding.Id)
+        || await db.Media.AnyAsync(m => m.HoldingId == holding.Id);
 
     private async Task<bool> PlaceInUseAsync(Place place) =>
         await db.Facts.AnyAsync(f => f.PlaceId == place.Id)

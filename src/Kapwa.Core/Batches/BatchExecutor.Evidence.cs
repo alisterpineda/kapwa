@@ -112,6 +112,14 @@ public partial class BatchExecutor
         }
     }
 
+    private static void CheckSha256(string sha256)
+    {
+        if (sha256 is not { Length: 64 } || !sha256.All(char.IsAsciiHexDigitLower))
+        {
+            throw new BatchRejectedException("invalid_media", "The hash must be 64 lowercase hex digits.");
+        }
+    }
+
     private static void ValidateEvidence(BatchOperation operation)
     {
         switch (operation)
@@ -119,16 +127,24 @@ public partial class BatchExecutor
             case CreateMediaOperation media:
                 CheckMember(media.ContentType, MediaSniffer.ContentTypes, "unsupported_media_type", "The media type");
                 CheckText(media.Caption, TextLimits.Long);
+                CheckText(media.FileName, TextLimits.Short);
                 if (media.ByteSize is < 1 or > MediaSniffer.MaxBytes)
                 {
                     throw new BatchRejectedException("media_too_large", $"An image holds from 1 to {MediaSniffer.MaxBytes} bytes.");
                 }
 
-                if (media.Sha256 is not { Length: 64 } || !media.Sha256.All(char.IsAsciiHexDigitLower))
+                CheckSha256(media.Sha256);
+                break;
+            case CreateHoldingMediaOperation file:
+                CheckRequiredText(file.ContentType, TextLimits.Short, "A file needs a content type.");
+                CheckText(file.FileName, TextLimits.Short);
+                CheckText(file.Caption, TextLimits.Long);
+                if (file.ByteSize < 1)
                 {
-                    throw new BatchRejectedException("invalid_media", "The hash must be 64 lowercase hex digits.");
+                    throw new BatchRejectedException("invalid_media", "A file holds at least 1 byte.");
                 }
 
+                CheckSha256(file.Sha256);
                 break;
             case CreateRepositoryOperation repository:
                 ValidateRepository(repository.Name, repository.Notes, repository.Url);
@@ -295,7 +311,29 @@ public partial class BatchExecutor
             citation);
 
     private static object MediaValues(MediaItem media) =>
-        new { citationHoldingId = media.CitationHoldingId, contentType = media.ContentType, byteSize = media.ByteSize, sha256 = media.Sha256 };
+        new { holdingId = media.HoldingId, citationHoldingId = media.CitationHoldingId, fileName = media.FileName, contentType = media.ContentType, byteSize = media.ByteSize, sha256 = media.Sha256 };
+
+    // Adds a media row on its owner, a citation copy or a holding, unless that owner already holds a live row with the same bytes.
+    private async Task<Applied> AddMediaAsync(MediaItem media, CancellationToken ct)
+    {
+        if (await db.Media.AnyAsync(
+            m => m.CitationHoldingId == media.CitationHoldingId && m.HoldingId == media.HoldingId && m.Sha256 == media.Sha256, ct))
+        {
+            throw MediaExists();
+        }
+
+        db.Media.Add(media);
+        Dictionary<string, object?> after = new()
+        {
+            [media.HoldingId is null ? "citationHoldingId" : "holdingId"] = media.HoldingId ?? media.CitationHoldingId,
+            ["contentType"] = media.ContentType,
+            ["byteSize"] = media.ByteSize,
+            ["sha256"] = media.Sha256,
+            ["fileName"] = media.FileName,
+            ["caption"] = media.Caption,
+        };
+        return Created(MediaRecordType, media.Id, after);
+    }
 
     private static object CitationNameValues(CitationName citationName) =>
         new { citationId = citationName.CitationId, position = citationName.Position, nameAsWritten = citationName.NameAsWritten, notes = citationName.Notes, personId = citationName.PersonId };
@@ -308,22 +346,35 @@ public partial class BatchExecutor
             case CreateMediaOperation create:
                 {
                     CitationHolding copy = await LoadAsync<CitationHolding>(create.CitationHolding, state, ct);
-                    if (await db.Media.AnyAsync(m => m.CitationHoldingId == copy.Id && m.Sha256 == create.Sha256, ct))
-                    {
-                        throw MediaExists();
-                    }
+                    return await AddMediaAsync(
+                        new MediaItem
+                        {
+                            CreatedAt = now,
+                            CitationHoldingId = copy.Id,
+                            ContentType = create.ContentType,
+                            ByteSize = create.ByteSize,
+                            Sha256 = create.Sha256,
+                            Caption = create.Caption,
+                            FileName = create.FileName,
+                        },
+                        ct);
+                }
 
-                    MediaItem media = new()
-                    {
-                        CreatedAt = now,
-                        CitationHoldingId = copy.Id,
-                        ContentType = create.ContentType,
-                        ByteSize = create.ByteSize,
-                        Sha256 = create.Sha256,
-                        Caption = create.Caption,
-                    };
-                    db.Media.Add(media);
-                    return Created(MediaRecordType, media.Id, new { citationHoldingId = copy.Id, contentType = media.ContentType, byteSize = media.ByteSize, sha256 = media.Sha256, caption = media.Caption });
+            case CreateHoldingMediaOperation create:
+                {
+                    Holding holding = await LoadAsync<Holding>(create.Holding, state, ct);
+                    return await AddMediaAsync(
+                        new MediaItem
+                        {
+                            CreatedAt = now,
+                            HoldingId = holding.Id,
+                            ContentType = create.ContentType,
+                            ByteSize = create.ByteSize,
+                            Sha256 = create.Sha256,
+                            Caption = create.Caption,
+                            FileName = create.FileName,
+                        },
+                        ct);
                 }
 
             case CreateRepositoryOperation create:

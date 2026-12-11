@@ -1789,6 +1789,87 @@ public class SchemaTests(PostgresFixture postgres)
             CreatedAt = now,
         };
 
+    [Fact]
+    public async Task A_media_row_belongs_to_exactly_one_citation_copy_or_holding()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        Source source = new() { Title = "Source", CreatedAt = now };
+        Citation citation = NewCitation(source, "5");
+        Repository repository = new() { Name = "Archive", CreatedAt = now };
+        Holding holding = new() { SourceId = source.Id, RepositoryId = repository.Id, CreatedAt = now };
+        CitationHolding copy = new() { CitationId = citation.Id, HoldingId = holding.Id, CreatedAt = now };
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.Sources.Add(source);
+            db.Repositories.Add(repository);
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.Citations.Add(citation);
+            db.Holdings.Add(holding);
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.CitationHoldings.Add(copy);
+            await db.SaveChangesAsync(ct);
+        }
+
+        MediaItem NewMedia(Guid? copyId, Guid? holdingId, char hash) => new()
+        {
+            CitationHoldingId = copyId,
+            HoldingId = holdingId,
+            ContentType = "application/pdf",
+            ByteSize = 10,
+            Sha256 = new string(hash, 64),
+            CreatedAt = now,
+        };
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.Media.Add(NewMedia(copy.Id, null, 'a'));
+            db.Media.Add(NewMedia(null, holding.Id, 'b'));
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.Media.Add(NewMedia(copy.Id, holding.Id, 'c'));
+            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
+        }
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.Media.Add(NewMedia(null, null, 'd'));
+            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
+        }
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.Media.Add(NewMedia(null, holding.Id, 'b'));
+            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
+        }
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            (await db.Media.SingleAsync(m => m.HoldingId == holding.Id, ct)).DeletedAt = now;
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.Media.Add(NewMedia(null, holding.Id, 'b'));
+            await db.SaveChangesAsync(ct);
+            Assert.Equal(1, await db.Media.CountAsync(m => m.HoldingId == holding.Id, ct));
+        }
+    }
+
     private static Citation NewCitation(Source source, string locator) =>
         new()
         {

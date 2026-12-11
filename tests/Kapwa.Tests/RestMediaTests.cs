@@ -1,9 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
 
+using Kapwa.Core;
 using Kapwa.Core.Media;
 using Kapwa.Core.Model;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 using ModelContextProtocol.Client;
 
@@ -140,6 +145,181 @@ public class RestMediaTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.OK, named.StatusCode);
         JsonElement after = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
         Assert.Equal(parish, Assert.Single(after.GetProperty("media").EnumerateArray()).GetProperty("citationHoldingId").GetGuid());
+    }
+
+    [Fact]
+    public async Task A_holding_takes_a_file_of_any_type_once_and_refuses_one_over_the_cap()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString) { MaxHoldingFileBytes = 1000 };
+        (_, User user) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        (Guid sourceId, Guid[] holdings) = await CreateSourceAsync(web, ["Archive A"], ct);
+        Guid holdingId = holdings[0];
+
+        Task<HttpResponseMessage> UploadAsync(Guid holding, byte[] bytes, string query = "", bool withToken = true) =>
+            WebTestClient.SendBytesAsync(web, $"/api/holdings/{holding}/media{query}", bytes, "application/octet-stream", withToken, ct);
+
+        byte[] pdf = [.. "%PDF-"u8.ToArray(), .. Enumerable.Repeat((byte)'x', 595)];
+        HttpResponseMessage first = await UploadAsync(holdingId, pdf, "?fileName=register.pdf");
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        JsonElement created = await first.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.True(created.GetProperty("created").GetBoolean());
+        Guid mediaId = created.GetProperty("id").GetGuid();
+
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            MediaItem row = await db.Media.IgnoreQueryFilters().SingleAsync(ct);
+            Assert.Equal(mediaId, row.Id);
+            Assert.Equal(holdingId, row.HoldingId);
+            Assert.Null(row.CitationHoldingId);
+            Assert.Equal("application/pdf", row.ContentType);
+            Assert.Equal(600, row.ByteSize);
+            Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(pdf)), row.Sha256);
+            Assert.Equal("register.pdf", row.FileName);
+        }
+
+        int filesBefore = StoredFileCount(factory);
+        JsonElement again = await (await UploadAsync(holdingId, pdf, "?fileName=other.pdf")).Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.False(again.GetProperty("created").GetBoolean());
+        Assert.Equal(mediaId, again.GetProperty("id").GetGuid());
+        Assert.Equal(filesBefore, StoredFileCount(factory));
+
+        await AssertRejectedAsync(await UploadAsync(holdingId, new byte[1001]), "media_too_large");
+        await AssertRejectedAsync(await UploadAsync(holdingId, []), "invalid_media");
+        await AssertRejectedAsync(await UploadAsync(holdingId, "hello"u8.ToArray(), "?fileName=" + new string('n', 513)), "invalid_text");
+        await AssertRejectedAsync(await UploadAsync(holdingId, "x"u8.ToArray(), withToken: false), "antiforgery_failed");
+        Assert.Equal(filesBefore, StoredFileCount(factory));
+
+        byte[] hello = [.. "hello"u8.ToArray(), .. Enumerable.Repeat((byte)'.', 295)];
+        Assert.Equal(HttpStatusCode.OK, (await UploadAsync(holdingId, hello, "?fileName=%20%20")).StatusCode);
+
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            List<MediaItem> rows = await db.Media.IgnoreQueryFilters().ToListAsync(ct);
+            Assert.Equal(2, rows.Count);
+            MediaItem plain = rows.Single(r => r.Id != mediaId);
+            Assert.Equal("application/octet-stream", plain.ContentType);
+            Assert.Null(plain.FileName);
+        }
+
+        HttpResponseMessage unknown = await UploadAsync(Guid.NewGuid(), pdf);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Equal("record_not_found", (await unknown.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+
+        HttpResponseMessage removed = await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/sources/{sourceId}", new { title = "Register", holdings = Array.Empty<object>() }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        HttpResponseMessage gone = await UploadAsync(holdingId, "abc"u8.ToArray());
+        Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
+        Assert.Equal("record_not_found", (await gone.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+
+        async Task AssertRejectedAsync(HttpResponseMessage response, string code)
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal(code, (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task A_holding_file_downloads_under_its_name_and_an_image_still_shows_inline()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        (_, Guid[] holdings) = await CreateSourceAsync(web, ["Archive A"], ct);
+
+        async Task<Guid> UploadAsync(byte[] bytes, string? fileName)
+        {
+            HttpResponseMessage response = await WebTestClient.SendBytesAsync(
+                web, $"/api/holdings/{holdings[0]}/media" + (fileName is null ? "" : $"?fileName={Uri.EscapeDataString(fileName)}"), bytes, "application/octet-stream", true, ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+        }
+
+        byte[] pdf = "%PDF-1.7 register"u8.ToArray();
+        Guid pdfId = await UploadAsync(pdf, "register 1914.pdf");
+        HttpResponseMessage served = await web.GetAsync($"/api/media/{pdfId}", ct);
+        Assert.Equal(HttpStatusCode.OK, served.StatusCode);
+        Assert.Equal(pdf, await served.Content.ReadAsByteArrayAsync(ct));
+        Assert.Equal("application/pdf", served.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("attachment", served.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.Equal("register 1914.pdf", served.Content.Headers.ContentDisposition?.FileNameStar);
+        Assert.Equal("nosniff", Assert.Single(served.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Equal("default-src 'none'; sandbox allow-downloads", Assert.Single(served.Headers.GetValues("Content-Security-Policy")));
+        Assert.Equal("bytes", Assert.Single(served.Headers.GetValues("Accept-Ranges")));
+
+        using HttpRequestMessage ranged = new(HttpMethod.Get, $"/api/media/{pdfId}");
+        ranged.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 4);
+        HttpResponseMessage partial = await web.SendAsync(ranged, ct);
+        Assert.Equal(HttpStatusCode.PartialContent, partial.StatusCode);
+        Assert.Equal("%PDF-", await partial.Content.ReadAsStringAsync(ct));
+
+        byte[] plain = "plain bytes"u8.ToArray();
+        Guid plainId = await UploadAsync(plain, null);
+        HttpResponseMessage unnamed = await web.GetAsync($"/api/media/{plainId}", ct);
+        Assert.Equal("application/octet-stream", unnamed.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("attachment", unnamed.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(plain)), unnamed.Content.Headers.ContentDisposition?.FileNameStar ?? unnamed.Content.Headers.ContentDisposition?.FileName);
+
+        Guid pngId = await UploadAsync(TestMedia.Png(), "scan.png");
+        HttpResponseMessage image = await web.GetAsync($"/api/media/{pngId}", ct);
+        Assert.Equal("image/png", image.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("inline", image.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.Equal("default-src 'none'", Assert.Single(image.Headers.GetValues("Content-Security-Policy")));
+    }
+
+    [Fact]
+    public async Task Removing_a_file_hides_it_and_removing_it_again_is_not_found()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        (Guid sourceId, Guid[] holdings) = await CreateSourceAsync(web, ["Archive A"], ct);
+        HttpResponseMessage uploaded = await WebTestClient.SendBytesAsync(
+            web, $"/api/holdings/{holdings[0]}/media?fileName=register.pdf", "%PDF-1.7"u8.ToArray(), "application/pdf", true, ct);
+        Guid mediaId = (await uploaded.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+
+        HttpResponseMessage removed = await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/media/{mediaId}", null, ct);
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        await AssertNotFoundAsync(web, $"/api/media/{mediaId}", ct);
+        JsonElement page = await WebTestClient.GetOkAsync(web, $"/api/sources/{sourceId}", ct);
+        Assert.Empty(page.GetProperty("holdings")[0].GetProperty("files").EnumerateArray());
+
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            Assert.NotNull((await db.Media.IgnoreQueryFilters().SingleAsync(m => m.Id == mediaId, ct)).DeletedAt);
+        }
+
+        foreach (Guid id in new[] { mediaId, Guid.NewGuid() })
+        {
+            HttpResponseMessage again = await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/media/{id}", null, ct);
+            Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
+            Assert.Equal("record_not_found", (await again.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        }
+    }
+
+    // Stored files, leaving out the temporary files of uploads in flight.
+    internal static int StoredFileCount(KapwaApiFactory factory) =>
+        Directory.Exists(factory.MediaPath)
+            ? Directory.EnumerateFiles(factory.MediaPath, "*", SearchOption.AllDirectories)
+                .Count(f => !f.Contains(Path.DirectorySeparatorChar + "incoming" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            : 0;
+
+    // A source with one holding for each repository name, and the holdings' IDs in the same order.
+    internal static async Task<(Guid SourceId, Guid[] Holdings)> CreateSourceAsync(HttpClient web, string[] repositories, CancellationToken ct)
+    {
+        Guid sourceId = await WebTestClient.CreateAsync(
+            web, "/api/sources", new { title = "Register", holdings = repositories.Select(r => new { repositoryName = r }).ToArray() }, ct);
+        JsonElement page = await WebTestClient.GetOkAsync(web, $"/api/sources/{sourceId}", ct);
+        return (sourceId, page.GetProperty("holdings").EnumerateArray().Select(h => h.GetProperty("id").GetGuid()).ToArray());
     }
 
     private static async Task AssertNotFoundAsync(HttpClient web, string url, CancellationToken ct)

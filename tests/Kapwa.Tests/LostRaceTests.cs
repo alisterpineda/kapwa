@@ -3,6 +3,7 @@ using System.Data.Common;
 using Kapwa.Core;
 using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
+using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
 
 using Microsoft.EntityFrameworkCore;
@@ -173,6 +174,59 @@ public class LostRaceTests(PostgresFixture postgres)
         await using KapwaDbContext read = database.CreateDbContext();
         Assert.Equal(1, await read.Repositories.CountAsync(ct));
         Assert.Equal(1, await read.Persons.CountAsync(ct));
+    }
+
+    [Fact]
+    public async Task A_holding_upload_that_loses_a_race_to_the_same_bytes_answers_with_the_file_stored_first()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
+        MediaService media = scope.ServiceProvider.GetRequiredService<MediaService>();
+        UserService users = scope.ServiceProvider.GetRequiredService<UserService>();
+        TestDb testDb = new(database.ConnectionString);
+        string id = Guid.NewGuid().ToString("N");
+        await users.CreateAsync($"owner-{id}", ct);
+        Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, $"owner-{id}", ct);
+
+        BatchResult made = await executor.ExecuteAsync(
+            actor,
+            new BatchRequest(
+                [
+                    new CreateSourceOperation("s", $"Register {id}"),
+                    new CreateRepositoryOperation("r", $"Archive {id}"),
+                    new CreateHoldingOperation("h", new RecordRef(null, "s"), new RecordRef(null, "r")),
+                ]),
+            ct);
+        Guid holdingId = made.Results.Single(r => r.Ref == "h").RecordId;
+        byte[] bytes = "%PDF-1.7 register"u8.ToArray();
+
+        // Another upload of the same bytes holds its row uncommitted, so this upload's own duplicate checks cannot see it.
+        await using KapwaDbContext other = database.CreateDbContext();
+        await using IDbContextTransaction held = await other.Database.BeginTransactionAsync(ct);
+        MediaItem winner = new()
+        {
+            HoldingId = holdingId,
+            ContentType = "application/pdf",
+            ByteSize = bytes.Length,
+            Sha256 = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)),
+            FileName = "register.pdf",
+            CreatedAt = DateTimeOffset.UtcNow,
+        };
+        other.Add(winner);
+        await other.SaveChangesAsync(ct);
+
+        Task<MediaResult> losing = media.AttachToHoldingAsync(actor, holdingId, new MemoryStream(bytes), "register.pdf", null, ct);
+        await WaitsOnUniqueIndexAsync(testDb, "Media", losing, ct);
+        await held.CommitAsync(ct);
+
+        MediaResult result = await losing;
+        Assert.False(result.Created);
+        Assert.Equal(winner.Id, result.MediaId);
+        await using KapwaDbContext read = database.CreateDbContext();
+        Assert.Equal(1, await read.Media.CountAsync(m => m.HoldingId == holdingId, ct));
     }
 
     private static async Task WaitsOnUniqueIndexAsync(TestDb testDb, string table, Task write, CancellationToken ct)

@@ -508,7 +508,7 @@ namespace Kapwa.Core.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
-                    b.Property<Guid>("CitationHoldingId")
+                    b.Property<Guid?>("CitationHoldingId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("ContentType")
@@ -521,6 +521,13 @@ namespace Kapwa.Core.Migrations
 
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FileName")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<Guid?>("HoldingId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Sha256")
                         .IsRequired()
@@ -537,11 +544,21 @@ namespace Kapwa.Core.Migrations
 
                     b.HasIndex("CitationHoldingId");
 
+                    b.HasIndex("HoldingId");
+
                     b.HasIndex("CitationHoldingId", "Sha256")
                         .IsUnique()
                         .HasFilter("\"DeletedAt\" IS NULL");
 
-                    b.ToTable("Media");
+                    b.HasIndex("HoldingId", "Sha256")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Media_HoldingId_Sha256")
+                        .HasFilter("\"DeletedAt\" IS NULL AND \"HoldingId\" IS NOT NULL");
+
+                    b.ToTable("Media", t =>
+                        {
+                            t.HasCheckConstraint("CK_Media_OneOwner", "(\"CitationHoldingId\" IS NULL) <> (\"HoldingId\" IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.NamePart", b =>
@@ -1144,8 +1161,12 @@ namespace Kapwa.Core.Migrations
                     b.HasOne("Kapwa.Core.Model.CitationHolding", null)
                         .WithMany()
                         .HasForeignKey("CitationHoldingId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Kapwa.Core.Model.Holding", null)
+                        .WithMany()
+                        .HasForeignKey("HoldingId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.NamePart", b =>

@@ -11,7 +11,7 @@ namespace Kapwa.Core;
 
 public static class ServiceCollectionExtensions
 {
-    public static IServiceCollection AddKapwaCore(this IServiceCollection services, string connectionString, string mediaPath)
+    public static IServiceCollection AddKapwaCore(this IServiceCollection services, string connectionString, string mediaPath, long maxHoldingFileBytes = MediaLimits.DefaultMaxHoldingFileBytes)
     {
         services.AddDbContext<KapwaDbContext>(options => options.UseNpgsql(connectionString));
         services.TryAddSingleton(TimeProvider.System);
@@ -38,6 +38,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<SearchService>();
         services.AddScoped<BrowseService>();
         services.AddSingleton<IMediaStorage>(new LocalDiskMediaStorage(mediaPath));
+        services.AddSingleton(new MediaLimits(maxHoldingFileBytes));
         services.AddScoped<MediaService>();
         return services;
     }

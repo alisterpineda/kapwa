@@ -1,4 +1,4 @@
-import { Component, afterNextRender, inject, signal, viewChild } from '@angular/core';
+import { Component, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -34,7 +34,14 @@ export interface PersonDetailsContext {
             <input type="radio" name="portrait" [checked]="portraitMediaId() === null" (change)="portraitMediaId.set(null)" />
             No photo
           </label>
-          @for (image of images(); track image.mediaId; let i = $index) {
+          @if (unlistedPortrait(); as current) {
+            <label class="portrait-choice flex cursor-pointer items-center gap-2 rounded-md border p-2 text-sm">
+              <input type="radio" name="portrait" [checked]="portraitMediaId() === current" (change)="portraitMediaId.set(current)" />
+              <img class="size-16 rounded object-cover" loading="lazy" alt="" [src]="mediaUrl(current)" />
+              Current photo
+            </label>
+          }
+          @for (image of images() ?? []; track image.mediaId; let i = $index) {
             <label class="portrait-choice flex cursor-pointer items-center gap-2 rounded-md border p-2 text-sm">
               <input type="radio" name="portrait" [checked]="portraitMediaId() === image.mediaId" (change)="portraitMediaId.set(image.mediaId)" />
               <img class="size-16 rounded object-cover" loading="lazy" alt="" [src]="mediaUrl(image.mediaId)" />
@@ -64,8 +71,15 @@ export class PersonDetailsDialog {
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
 
-  protected readonly images = signal<MediaView[]>([]);
+  /** The images on citations naming the person, or null until they have loaded. */
+  protected readonly images = signal<MediaView[] | null>(null);
   protected readonly portraitMediaId = signal<string | null>(this.context.portraitMediaId);
+  /** The photo the person has now when no citation naming them holds it any more, so the dialog still shows what Save keeps. */
+  protected readonly unlistedPortrait = computed(() => {
+    const current = this.context.portraitMediaId;
+    const images = this.images();
+    return current && images && !images.some((image) => image.mediaId === current) ? current : null;
+  });
   protected readonly mediaUrl = mediaUrl;
 
   constructor() {

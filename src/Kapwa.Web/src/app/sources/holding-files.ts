@@ -102,6 +102,10 @@ export class HoldingFiles {
         this.uploading.set(false);
         this.progress.set(null);
         this.message.set(writeMessage(error));
+        // Nothing was saved, so the caption goes back for the retry, unless another was typed meanwhile.
+        if (!this.caption()) {
+          this.caption.set(caption);
+        }
       },
     });
   }

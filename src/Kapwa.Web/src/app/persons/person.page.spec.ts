@@ -5,7 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PersonPage } from './person.page';
-import { CitationLinkView, LifeDatesView, PersonView, RelatedPersonView } from '../core/models';
+import { CitationLinkView, LifeDatesView, MediaView, PersonView, RelatedPersonView } from '../core/models';
 import { dialogDrawn, findButton, menuItem, noContent, openRowMenu, showRecordIds, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 
@@ -1405,6 +1405,18 @@ describe('PersonPage', () => {
 
     const place = (id: string, name: string) => ({ id, untrusted: { name } });
 
+    /** An image on a citation naming the person, as the person's images list gives it. */
+    const image = (mediaId: string, untrusted: { caption: string | null; fileName: string | null }): MediaView => ({
+      mediaId,
+      citationId: 'c1',
+      citationHoldingId: 'ch1',
+      holdingId: null,
+      contentType: 'image/jpeg',
+      byteSize: 10,
+      sha256: 'x',
+      untrusted,
+    });
+
     /** Waits for the dialog the click opened and lets it draw. */
     const settle = (_page: HTMLElement): Promise<void> => dialogDrawn(dialogs);
 
@@ -1443,16 +1455,6 @@ describe('PersonPage', () => {
     });
 
     it('picks a photo from the images on citations naming the person and shows it', async () => {
-      const image = (mediaId: string, untrusted: { caption: string | null; fileName: string | null }) => ({
-        mediaId,
-        citationId: 'c1',
-        citationHoldingId: 'ch1',
-        holdingId: null,
-        contentType: 'image/jpeg',
-        byteSize: 10,
-        sha256: 'x',
-        untrusted,
-      });
       const el = await open(person());
       expect(el.querySelector('header img')).toBeNull();
       buttonIn(el, 'Edit').click();
@@ -1481,6 +1483,40 @@ describe('PersonPage', () => {
         expect(photo.getAttribute('src')).toBe('/api/media/m2');
         expect(photo.getAttribute('alt')).toBe('Photo of Juan Cruz');
       });
+    });
+
+    it('shows the current photo as a choice when no citation naming the person holds it any more', async () => {
+      const el = await open(person({ portraitMediaId: 'm9' }));
+      buttonIn(el, 'Edit').click();
+      await settle(el);
+      (await pendingRequest(http, `${url}/images`)).flush([image('m1', { caption: 'Wedding day', fileName: null })]);
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(document.body.querySelectorAll('app-person-details-dialog input[name="portrait"]').length).toBe(3);
+      });
+      const choices = Array.from(document.body.querySelectorAll('app-person-details-dialog label.portrait-choice'));
+      expect(choices.map((l) => l.textContent?.trim())).toEqual(['No photo', 'Current photo', 'Wedding day']);
+      expect(choices[1].querySelector('img')!.getAttribute('src')).toBe('/api/media/m9');
+      expect(choices.map((l) => l.querySelector<HTMLInputElement>('input')!.checked)).toEqual([false, true, false]);
+
+      choices[2].querySelector<HTMLInputElement>('input')!.click();
+      choices[1].querySelector<HTMLInputElement>('input')!.click();
+      document.body.querySelector<HTMLButtonElement>('app-person-details-dialog button[type="submit"]')!.click();
+      expect(http.expectOne(url).request.body).toEqual({ sex: 'male', livingStatus: 'deceased', portraitMediaId: 'm9' });
+    });
+
+    it('lists the current photo once when a citation naming the person holds it', async () => {
+      const el = await open(person({ portraitMediaId: 'm1' }));
+      buttonIn(el, 'Edit').click();
+      await settle(el);
+      (await pendingRequest(http, `${url}/images`)).flush([image('m1', { caption: 'Wedding day', fileName: null })]);
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(document.body.querySelectorAll('app-person-details-dialog input[name="portrait"]').length).toBe(2);
+      });
+      const choices = Array.from(document.body.querySelectorAll('app-person-details-dialog label.portrait-choice'));
+      expect(choices.map((l) => l.textContent?.trim())).toEqual(['No photo', 'Wedding day']);
+      expect(choices[1].querySelector<HTMLInputElement>('input')!.checked).toBe(true);
     });
 
     it('makes a name the preferred one', async () => {

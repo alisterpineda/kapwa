@@ -481,6 +481,36 @@ describe('SourcePage', () => {
     expect(el.querySelector('.holdings [role="alert"]')!.textContent).toContain('That file is too large.');
   });
 
+  it('puts the caption back when an upload fails', async () => {
+    const el = await open(withFiles([]));
+    const captionBox = () => el.querySelector<HTMLInputElement>('input[aria-label="Caption for Diocese of Tagbilaran"]')!;
+    typeInto('input[aria-label="Caption for Diocese of Tagbilaran"]', '  Baptisms 1890 ');
+    TestBed.tick();
+    choose(el.querySelector<HTMLInputElement>('input[aria-label="File for Diocese of Tagbilaran"]')!, new File(['abc'], 'big.zip'));
+    TestBed.tick();
+    expect(captionBox().value).toBe('');
+    http
+      .expectOne((r) => r.url === '/api/holdings/h1/media')
+      .flush({ code: 'media_too_large', message: 'That file is too large.' }, { status: 400, statusText: 'Bad Request' });
+    TestBed.tick();
+    expect(captionBox().value).toBe('Baptisms 1890');
+  });
+
+  it('keeps a caption typed during an upload that then fails', async () => {
+    const el = await open(withFiles([]));
+    typeInto('input[aria-label="Caption for Diocese of Tagbilaran"]', 'First');
+    TestBed.tick();
+    choose(el.querySelector<HTMLInputElement>('input[aria-label="File for Diocese of Tagbilaran"]')!, new File(['abc'], 'big.zip'));
+    TestBed.tick();
+    typeInto('input[aria-label="Caption for Diocese of Tagbilaran"]', 'Second');
+    TestBed.tick();
+    http
+      .expectOne((r) => r.url === '/api/holdings/h1/media')
+      .flush({ code: 'media_too_large', message: 'That file is too large.' }, { status: 400, statusText: 'Bad Request' });
+    TestBed.tick();
+    expect(el.querySelector<HTMLInputElement>('input[aria-label="Caption for Diocese of Tagbilaran"]')!.value).toBe('Second');
+  });
+
   it('removes a file after asking', async () => {
     const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048)]));
     findButton(el, 'Remove')!.click();

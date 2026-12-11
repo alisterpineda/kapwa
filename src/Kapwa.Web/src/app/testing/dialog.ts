@@ -1,6 +1,5 @@
 import { TestBed } from '@angular/core/testing';
 import { expect, vi } from 'vitest';
-import { recordIdsKey, recordIdsShown } from '../core/record-ids';
 
 /** What a write that answers with no body is flushed with. */
 export const noContent = { status: 204, statusText: 'No Content' };
@@ -43,11 +42,6 @@ export function commandItems(): HTMLButtonElement[] {
 /** The item with exactly this text in the row's menu, which it opens, or undefined when the menu has none. */
 export function menuItem(row: ParentNode, text: string): HTMLButtonElement | undefined {
   return openRowMenu(row).find((item) => item.textContent?.trim() === text);
-}
-
-/** Shows record IDs, as the account menu does, for a test that reads them. Call it before the page is made. */
-export function showRecordIds(): void {
-  window.localStorage.setItem(recordIdsKey, recordIdsShown);
 }
 
 /** Types into a text box anywhere in the document, since a dialog is drawn outside the page's element. */

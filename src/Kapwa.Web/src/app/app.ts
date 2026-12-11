@@ -2,13 +2,12 @@ import { Dialog } from '@angular/cdk/dialog';
 import { Component, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, NavigationStart, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideHash, lucideLandmark, lucideLogOut, lucideMapPin, lucideSunMoon, lucideTreeDeciduous, lucideUsers } from '@ng-icons/lucide';
+import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogOut, lucideMapPin, lucideSunMoon, lucideTreeDeciduous, lucideUsers } from '@ng-icons/lucide';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmSidebarImports } from '@spartan-ng/helm/sidebar';
 import { HlmSkeletonImports } from '@spartan-ng/helm/skeleton';
-import { RecordIds } from './core/record-ids';
 import { PageNames } from './core/page-names';
 import { SessionService } from './core/session.service';
 import { Trail } from './core/trail';
@@ -43,13 +42,12 @@ interface Crumb {
     HlmSkeletonImports,
     SearchBox,
   ],
-  providers: [provideIcons({ lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideHash, lucideLandmark, lucideLogOut, lucideMapPin, lucideSunMoon, lucideTreeDeciduous, lucideUsers })],
+  providers: [provideIcons({ lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogOut, lucideMapPin, lucideSunMoon, lucideTreeDeciduous, lucideUsers })],
   selector: 'app-root',
   templateUrl: './app.html',
 })
 export class App {
   protected readonly session = inject(SessionService);
-  protected readonly recordIds = inject(RecordIds);
   private readonly router = inject(Router);
   private readonly pageNames = inject(PageNames);
   private readonly dialogs = inject(HlmDialogService);

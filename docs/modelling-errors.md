@@ -2,14 +2,14 @@
 
 This is the log of places where the data model cannot say what a record says, or says it wrongly. Add an item when you meet one while browsing the tree in the web app, or while loading citations. Do not log typing mistakes in a transcription: fix those in the tree.
 
-The person, citation and pedigree pages of the web app show a record reference (the record type and its ID) with a "Copy" button. Paste it into the item, so the record can be found again.
+Name the record in the item, such as the citation by its source and "where in the source" and the person or name it is about, so the record can be found again.
 
 The items are edited by hand, one per error, in this format:
 
 ```
 ## <short heading>
 
-Record: <the pasted record reference>
+Record: <the record, named so it can be found again>
 
 Status: <open, fixed in Phase N, or withdrawn in Phase N>
 

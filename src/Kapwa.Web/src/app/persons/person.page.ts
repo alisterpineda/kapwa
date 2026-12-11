@@ -20,7 +20,6 @@ import { NameView, NewRelative, PersonView } from '../core/models';
 import { label, unnamedPersonName } from '../core/labels';
 import { loadByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 import { LoadFailed } from '../core/load-failed';
-import { RecordRef } from '../core/record-ref';
 import { ConfirmContext } from '../edit/confirm-dialog';
 import { confirmThen, openReloadingDialog } from '../edit/open-dialog';
 import { FactDialog, factContext } from '../edit/fact-dialog';
@@ -36,7 +35,7 @@ import { AddFactDialog } from './add-fact-dialog';
 import { RelativeDialog } from './relative-dialog';
 
 @Component({
-  imports: [LoadFailed, RouterLink, RecordRef, NgIcon, HlmAlert, HlmBadge, HlmButton, HlmButtonGroup, HlmCardImports, HlmDropdownMenuImports, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail],
+  imports: [LoadFailed, RouterLink, NgIcon, HlmAlert, HlmBadge, HlmButton, HlmButtonGroup, HlmCardImports, HlmDropdownMenuImports, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail],
   providers: [provideIcons({ lucideEllipsis })],
   templateUrl: './person.page.html',
 })

@@ -9,7 +9,6 @@ import { Subject, forkJoin } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { unnamedPersonName } from '../core/labels';
 import { LoadFailed } from '../core/load-failed';
-import { RecordRef } from '../core/record-ref';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
 import { openEditDialog } from '../edit/open-dialog';
 import { relatedName } from '../persons/person-lines';
@@ -40,7 +39,7 @@ type ToggleState = 'closed' | 'open' | 'loading' | 'failed';
  * the URL as `up` and `down`, lists of person IDs. Clicking a box re-roots the tree on that person.
  */
 @Component({
-  imports: [LoadFailed, RouterLink, RecordRef, HlmButton, NgIcon, PanZoom, PanZoomContent, TreeBox],
+  imports: [LoadFailed, RouterLink, HlmButton, NgIcon, PanZoom, PanZoomContent, TreeBox],
   providers: [provideIcons({ lucideChevronLeft, lucideChevronRight, lucidePlus, lucideMinus, lucideMaximize, lucideLocateFixed, lucideUserPlus })],
   templateUrl: './tree.page.html',
   host: { class: 'block' },

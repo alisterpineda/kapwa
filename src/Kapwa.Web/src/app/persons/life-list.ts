@@ -9,7 +9,6 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { formatDate } from '../core/dates';
 import { RowMenu } from '../edit/row-menu';
-import { RecordRef } from '../core/record-ref';
 import { CitationLinkView, FactView, PersonView } from '../core/models';
 import { ClampedNotes } from './clamped-notes';
 import { LinkChips } from './link-chips';
@@ -26,7 +25,7 @@ const linksShown = 3;
  */
 @Component({
   selector: 'app-life-list',
-  imports: [NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmDropdownMenuImports, RecordRef, RowMenu, LinkChips, ClampedNotes],
+  imports: [NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmDropdownMenuImports, RowMenu, LinkChips, ClampedNotes],
   providers: [provideIcons({ lucideChevronDown, lucideChevronRight })],
   template: `
     <section class="life">
@@ -94,7 +93,6 @@ const linksShown = 3;
                                   @if (first) {
                                     <span class="mt-1 block"><span hlmBadge variant="secondary">Preferred</span></span>
                                   }
-                                  <app-record-ref class="block" recordType="fact" [recordId]="version.fact.id" />
                                 </td>
                                 <td class="px-2 py-2">
                                   @if (version.fact.place; as place) {
@@ -166,7 +164,6 @@ const linksShown = 3;
           @if (row.fact.unsourced) {
             <span class="text-sm text-muted-foreground">{{ ' · ' }}<span class="uncited">no citation</span></span>
           }
-          <app-record-ref class="block" recordType="fact" [recordId]="row.fact.id" />
         </div>
         <button hlmBtn type="button" variant="ghost" size="sm" class="row-action -my-1" [attr.aria-label]="editLabel(row)" (click)="edit.emit(row.fact)">Edit</button>
       </div>

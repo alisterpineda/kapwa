@@ -8,7 +8,6 @@ import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { formatDate } from '../core/dates';
 import { kinWord, label } from '../core/labels';
 import { CitationLinkView, FactView, NewRelative, PersonView, RelationshipView } from '../core/models';
-import { RecordRef } from '../core/record-ref';
 import { LinkChips } from './link-chips';
 import { conclusionsCiting, distinctCitations, families, Family, hasParent, lifeYears, relatedName, SiblingRow, siblingRows } from './person-lines';
 
@@ -19,7 +18,7 @@ import { conclusionsCiting, distinctCitations, families, Family, hasParent, life
  */
 @Component({
   selector: 'app-family-rail',
-  imports: [NgTemplateOutlet, RouterLink, HlmBadge, HlmButton, HlmCardImports, HlmDropdownMenuImports, RecordRef, LinkChips],
+  imports: [NgTemplateOutlet, RouterLink, HlmBadge, HlmButton, HlmCardImports, HlmDropdownMenuImports, LinkChips],
   host: { class: 'block' },
   template: `
     <section hlmCard size="sm" class="family mb-4">
@@ -118,7 +117,6 @@ import { conclusionsCiting, distinctCitations, families, Family, hasParent, life
                 {{ ' ' }}<span hlmBadge variant="outline">{{ label(rel.status) }}</span>
               }
             </div>
-            <app-record-ref class="block" recordType="relationship" [recordId]="rel.id" />
           </div>
           <button hlmBtn type="button" variant="ghost" size="sm" class="row-action" [attr.aria-label]="'Edit relationship with ' + name(rel.otherPerson)" (click)="edit.emit(rel)">Edit</button>
         </div>

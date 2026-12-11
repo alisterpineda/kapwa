@@ -12,7 +12,6 @@
         <div #overlay class="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-2 p-3 md:p-4">
           <div class="pointer-events-auto min-w-0 rounded-lg border bg-background/90 px-3 py-2 shadow-sm backdrop-blur-sm">
             <h1 class="text-xl font-semibold">Tree of <a [routerLink]="['/persons', tree.pedigree.rootPersonId]">{{ rootName() }}</a></h1>
-            <p class="text-sm text-muted-foreground"><app-record-ref recordType="person" [recordId]="tree.pedigree.rootPersonId" /></p>
           </div>
           <div class="pointer-events-auto flex items-center gap-1 rounded-lg border bg-background/90 p-1 shadow-sm backdrop-blur-sm" role="toolbar" aria-label="View">
             <button type="button" hlmBtn variant="ghost" size="icon" aria-label="Zoom out" (click)="zoomOut()"><ng-icon name="lucideMinus" aria-hidden="true" /></button>

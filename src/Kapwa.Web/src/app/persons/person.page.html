@@ -35,7 +35,6 @@
               <ng-icon name="lucideEllipsis" />
             </button>
           </div>
-          <app-record-ref recordType="person" [recordId]="person.id" />
         </div>
       </header>
       @if (actionMessage(); as text) {
@@ -95,7 +94,6 @@
                     }
                   </div>
                 }
-                <app-record-ref class="block" recordType="person_name" [recordId]="name.id" />
                 </div>
                 <app-row-menu class="row-action" [label]="'Actions for the name ' + name.untrusted.nameAsWritten" [menu]="nameMenu" [data]="{ $implicit: name, person: person, first: first }" />
               </li>

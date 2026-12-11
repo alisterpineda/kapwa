@@ -6,7 +6,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PersonPage } from './person.page';
 import { CitationLinkView, LifeDatesView, MediaView, PersonView, RelatedPersonView } from '../core/models';
-import { dialogDrawn, findButton, menuItem, noContent, openRowMenu, showRecordIds, typeInto } from '../testing/dialog';
+import { dialogDrawn, findButton, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 
 const url = '/api/persons/p1';
@@ -720,25 +720,9 @@ describe('PersonPage', () => {
     expect(grid.children[1].classList.contains('rail')).toBe(true);
     expect(el.querySelector('section.life')!.closest('[hlmCard]')).toBeNull();
     expect(el.querySelector('#fact-f2 .uncited')?.textContent).toContain('no citation');
-    expect(el.querySelector('app-record-ref button')).toBeNull();
   });
 
-  it('shows record IDs only when they are asked for', async () => {
-    const hidden = await open(person());
-    expect(hidden.querySelectorAll('app-record-ref').length).toBeGreaterThan(0);
-    expect(hidden.textContent).not.toContain('person p1');
-    expect(hidden.textContent).not.toContain('fact f1');
-  });
-
-  it('shows each record ID with a button to copy it once they are asked for', async () => {
-    showRecordIds();
-    const el = await open(person());
-    expect(el.textContent).toContain('fact f1');
-    expect(el.querySelector('app-record-ref button')?.hasAttribute('hlmBtn')).toBe(true);
-  });
-
-  it('shows no stored term outside the record references', async () => {
-    showRecordIds();
+  it('shows no stored term', async () => {
     const base = person();
     const el = await open(
       person({
@@ -761,9 +745,7 @@ describe('PersonPage', () => {
         externalIds: [{ system: 'familysearch', untrusted: { value: 'ABCD-123' } }],
       }),
     );
-    const copy = el.cloneNode(true) as HTMLElement;
-    copy.querySelectorAll('app-record-ref').forEach((ref) => ref.remove());
-    const text = copy.textContent ?? '';
+    const text = el.textContent ?? '';
     expect(text).not.toMatch(/[a-z]_[a-z]/);
     expect(text).not.toContain('male,');
     expect(text).not.toContain('familysearch');
@@ -774,8 +756,6 @@ describe('PersonPage', () => {
     expect(text).toContain('Cruz');
     expect(text).toContain('FamilySearch ABCD-123');
     expect(text).toContain('Preferred');
-    expect(el.querySelector('app-record-ref')!.textContent).toContain('person ');
-    expect(el.textContent).toContain('person_name n1');
   });
 
   it('shows each name by its parts and the spellings the citations write', async () => {
@@ -1304,7 +1284,6 @@ describe('PersonPage', () => {
   });
 
   it('words an undated state as of the record dates of its citations, earliest first', async () => {
-    showRecordIds();
     const recorded = (id: string, citationId: string, normalized: string | null): CitationLinkView => ({
       ...link(id, citationId),
       recordDate: normalized ? dated(normalized, normalized) : null,

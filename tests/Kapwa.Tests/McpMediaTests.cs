@@ -270,4 +270,54 @@ public class McpMediaTests(PostgresFixture postgres)
         Assert.Equal(mediaId, media.GetProperty("mediaId").GetGuid());
         Assert.Equal("004012345_00123.jpg", media.GetProperty("untrusted").GetProperty("fileName").GetString());
     }
+
+    [Fact]
+    public async Task Get_media_gives_a_holding_file_s_details_and_the_bytes_of_a_small_image_only()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
+        JsonElement citation = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
+        Guid holdingId = Assert.Single(citation.GetProperty("source").GetProperty("holdings").EnumerateArray()).GetProperty("id").GetGuid();
+
+        async Task<(Guid Id, string Sha256)> UploadAsync(byte[] bytes, string fileName) =>
+            (await TestMedia.UploadToHoldingAsync(web, holdingId, bytes, fileName, ct), Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)));
+
+        async Task<CallToolResult> GetAsync(Guid mediaId)
+        {
+            CallToolResult result = await McpTestClient.CallJsonAsync(client, "get_media", JsonSerializer.Serialize(new { mediaId }), ct);
+            Assert.NotEqual(true, result.IsError);
+            Assert.IsType<TextContentBlock>(result.Content[0]);
+            JsonElement details = result.StructuredContent!.Value;
+            Assert.Equal(mediaId, details.GetProperty("mediaId").GetGuid());
+            Assert.Equal(holdingId, details.GetProperty("holdingId").GetGuid());
+            Assert.True(!details.TryGetProperty("citationId", out JsonElement citationId) || citationId.ValueKind == JsonValueKind.Null);
+            return result;
+        }
+
+        (Guid pdf, string pdfSha) = await UploadAsync([.. "%PDF-1.7"u8, .. new byte[64]], "register.pdf");
+        CallToolResult pdfResult = await GetAsync(pdf);
+        Assert.Single(pdfResult.Content);
+        Assert.Equal("application/pdf", pdfResult.StructuredContent!.Value.GetProperty("contentType").GetString());
+        Assert.Equal("register.pdf", pdfResult.StructuredContent!.Value.GetProperty("untrusted").GetProperty("fileName").GetString());
+
+        byte[] small = Padded([0xFF, 0xD8, 0xFF], 2_000 - 3);
+        (Guid smallJpeg, _) = await UploadAsync(small, "page.jpg");
+        CallToolResult smallResult = await GetAsync(smallJpeg);
+        ImageContentBlock image = Assert.Single(smallResult.Content.OfType<ImageContentBlock>());
+        Assert.Equal("image/jpeg", image.MimeType);
+        Assert.Equal(small, image.DecodedData.ToArray());
+
+        (Guid largeJpeg, _) = await UploadAsync(Padded([0xFF, 0xD8, 0xFF], 10_485_761 - 3), "large.jpg");
+        CallToolResult largeResult = await GetAsync(largeJpeg);
+        Assert.Single(largeResult.Content);
+        Assert.Equal(10_485_761, largeResult.StructuredContent!.Value.GetProperty("byteSize").GetInt64());
+
+        File.Delete(Path.Combine(factory.MediaPath, pdfSha));
+        await McpTestClient.AssertRefusedAsync(client, "get_media", JsonSerializer.Serialize(new { mediaId = pdf }), "media_missing", ct);
+    }
 }

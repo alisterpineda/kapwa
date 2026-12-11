@@ -1,3 +1,6 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+
 using ModelContextProtocol.Client;
 
 namespace Kapwa.Tests;
@@ -21,4 +24,13 @@ public static class TestMedia
             }
             """,
             ct)).GetProperty("citationId").GetGuid();
+
+    // Uploads a file onto a holding as the source page does, and returns the new media ID.
+    public static async Task<Guid> UploadToHoldingAsync(HttpClient web, Guid holdingId, byte[] bytes, string fileName, CancellationToken ct)
+    {
+        HttpResponseMessage response = await WebTestClient.SendBytesAsync(
+            web, $"/api/holdings/{holdingId}/media?fileName={Uri.EscapeDataString(fileName)}", bytes, "application/octet-stream", true, ct);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+    }
 }

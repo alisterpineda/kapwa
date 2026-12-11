@@ -101,6 +101,13 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> StateFactTypes { get; } = [.. FactTypeDefinitions.Where(d => d.Kind == State).Select(d => d.Type)];
 
+    // The type lists above written out for the MCP tool descriptions, which take only constants. A test holds them to the definitions.
+    public const string FactTypeTerms = $"{Baptism}, {Birth}, {Marriage}, {Residence}, {Occupation}, {Death}, {Burial}";
+
+    public const string EventFactTypeTerms = $"{Baptism}, {Birth}, {Marriage}, {Death}, {Burial}";
+
+    public const string StateFactTypeTerms = $"{Residence}, {Occupation}";
+
     // The definition of a fact type, or null for a type the vocabulary does not hold.
     public static FactTypeDefinition? FactTypeDefinitionOf(string type) => FactTypeDefinitions.FirstOrDefault(d => d.Type == type);
 
@@ -112,18 +119,31 @@ public static class Vocabulary
     // Whether a fact type records something that happened (event) or something that held for a while (state).
     public static string FactKindOf(string type) => FactTypeDefinitionOf(type)?.Kind ?? State;
 
-    public static IReadOnlyList<string> Roles { get; } = [Child, Parent, Spouse, Subject];
+    // Each list below is read from its terms: one constant, so the MCP tool descriptions can list the same terms the server accepts.
+    public const string RoleTerms = $"{Child}, {Parent}, {Spouse}, {Subject}";
 
-    public static IReadOnlyList<string> Sexes { get; } = [Male, Female, Unknown, "other"];
+    public static IReadOnlyList<string> Roles { get; } = SplitTerms(RoleTerms);
 
-    public static IReadOnlyList<string> LivingStatuses { get; } = ["living", Deceased, Unknown];
+    public const string SexTerms = $"{Male}, {Female}, {Unknown}, other";
 
-    public static IReadOnlyList<string> RelationshipTypes { get; } = [Birth, Adopted, "foster", "step", "guardian", Unknown];
+    public static IReadOnlyList<string> Sexes { get; } = SplitTerms(SexTerms);
 
-    public static IReadOnlyList<string> RelationshipStatuses { get; } = [Proven, "challenged", Disproven];
+    public const string LivingStatusTerms = $"living, {Deceased}, {Unknown}";
 
-    public static IReadOnlyList<string> NamePartTypes { get; } =
-        ["title", Given, Middle, SurnamePrefix, PaternalSurname, MaternalSurname, MarriedSurname, "suffix", "nickname"];
+    public static IReadOnlyList<string> LivingStatuses { get; } = SplitTerms(LivingStatusTerms);
+
+    public const string RelationshipTypeTerms = $"{Birth}, {Adopted}, foster, step, guardian, {Unknown}";
+
+    public static IReadOnlyList<string> RelationshipTypes { get; } = SplitTerms(RelationshipTypeTerms);
+
+    public const string RelationshipStatusTerms = $"{Proven}, challenged, {Disproven}";
+
+    public static IReadOnlyList<string> RelationshipStatuses { get; } = SplitTerms(RelationshipStatusTerms);
+
+    public const string NamePartTypeTerms =
+        $"title, {Given}, {Middle}, {SurnamePrefix}, {PaternalSurname}, {MaternalSurname}, {MarriedSurname}, suffix, nickname";
+
+    public static IReadOnlyList<string> NamePartTypes { get; } = SplitTerms(NamePartTypeTerms);
 
     // The parts a name sorts by: the surname parts first, then the given ones.
     public static IReadOnlyList<string> SurnamePartTypes { get; } = [SurnamePrefix, PaternalSurname, MaternalSurname, MarriedSurname];
@@ -134,9 +154,15 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> Calendars { get; } = [Gregorian];
 
-    public static IReadOnlyList<string> ExternalIdSystems { get; } = ["familysearch"];
+    public const string ExternalIdSystemTerms = "familysearch";
 
-    public static IReadOnlyList<string> SearchKinds { get; } = ["person", "place", "source", "repository"];
+    public static IReadOnlyList<string> ExternalIdSystems { get; } = SplitTerms(ExternalIdSystemTerms);
+
+    public const string SearchKindTerms = "person, place, source, repository";
+
+    public static IReadOnlyList<string> SearchKinds { get; } = SplitTerms(SearchKindTerms);
+
+    private static string[] SplitTerms(string terms) => terms.Split(", ");
 }
 
 // What a fact type is: its kind, the boxes it uses, what its value is called and the terms it takes (null for free text),

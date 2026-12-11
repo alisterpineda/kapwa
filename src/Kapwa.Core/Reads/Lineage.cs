@@ -2,7 +2,7 @@ using Kapwa.Core.Model;
 
 namespace Kapwa.Core.Reads;
 
-// The vocabulary's rule for any walk of ancestors or descendants: follow birth, then adopted, then unknown, using the
+// The rule for any walk of ancestors or descendants: follow birth, then adopted, then unknown, using the
 // order only within one type, and never follow step, foster or guardian. Disproven relationships are never read, since
 // ReadQueries.ParentRelationships and ChildRelationships leave them out.
 public static class Lineage

@@ -19,7 +19,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
 {
     private static readonly string[] RecordTables =
     [
-        "Sources", "Citations", "CitationNames", "Facts", "FactParticipants", "Relationships", "CitationLinks", "ExternalIds", "Repositories", "AuditEntries", "IdempotencyRecords",
+        "Sources", "Citations", "CitationNames", "Facts", "FactParticipants", "Relationships", "CitationLinks", "ExternalIds", "Repositories", "AuditEntries",
     ];
 
     private sealed record Bundle(
@@ -30,7 +30,6 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         bool ThirdName = false,
         string FirstFactValue = "first",
         bool SecondFact = true,
-        string? Key = null,
         string? Link = "https://records.example/1")
     {
         public string Json()
@@ -82,11 +81,6 @@ public class McpBundleReloadTests(PostgresFixture postgres)
             else if (SourceTitle is not null)
             {
                 root["source"] = new JsonObject { ["title"] = SourceTitle };
-            }
-
-            if (Key is not null)
-            {
-                root["idempotencyKey"] = Key;
             }
 
             return root.ToJsonString();
@@ -677,27 +671,5 @@ public class McpBundleReloadTests(PostgresFixture postgres)
             "relationship_mismatch",
             ct);
         Assert.Equal(counts, await testDb.CountRecordRowsAsync(ct, withAudit: true));
-    }
-
-    [Fact]
-    public async Task A_keyed_bundle_that_creates_a_repository_replays_when_retried()
-    {
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        string connectionString = await postgres.CreateEmptyDatabaseAsync();
-        TestDb testDb = new(connectionString);
-        await using KapwaApiFactory factory = new(connectionString);
-        (string token, _) = await TestTokens.MintAsync(factory);
-        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-
-        JsonObject call = JsonNode.Parse(new Bundle(Key: "repository-key", Link: null).Json())!.AsObject();
-        call["source"]!["holdings"] = new JsonArray(new JsonObject { ["repositoryName"] = "Diocesan archive" });
-        string json = call.ToJsonString();
-
-        JsonElement first = await McpTestClient.CallOkAsync(client, "add_source_bundle", json, ct);
-        JsonElement retry = await McpTestClient.CallOkAsync(client, "add_source_bundle", json, ct);
-
-        Assert.Equal(BatchIdOf(first), BatchIdOf(retry));
-        Assert.True(retry.GetProperty("created").GetBoolean());
-        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Repositories" """, ct));
     }
 }

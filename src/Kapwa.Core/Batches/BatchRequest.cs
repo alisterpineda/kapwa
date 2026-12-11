@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Kapwa.Core.Batches;
 
-public sealed record BatchRequest(IReadOnlyList<BatchOperation> Operations, string? IdempotencyKey = null, string? Fingerprint = null);
+public sealed record BatchRequest(IReadOnlyList<BatchOperation> Operations);
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(CreateRepositoryOperation), "repository.create")]

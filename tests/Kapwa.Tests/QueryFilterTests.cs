@@ -17,7 +17,6 @@ public class QueryFilterTests(PostgresFixture postgres)
     private static readonly Dictionary<Type, string[]> ExpectedFilters = new()
     {
         [typeof(User)] = [],
-        [typeof(IdempotencyRecord)] = [],
         [typeof(AuditEntry)] = [],
         [typeof(IdentityUserClaim<Guid>)] = [],
         [typeof(IdentityUserLogin<Guid>)] = [],

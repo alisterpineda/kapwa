@@ -25,7 +25,6 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         string secondRole = "child",
         string factName = "kid",
         string nameRef = "kid",
-        string? idempotencyKey = null,
         bool bothSources = false,
         bool neitherSource = false,
         string sourceTitle = "Register A",
@@ -35,10 +34,8 @@ public class McpSourceBundleTests(PostgresFixture postgres)
             ? $$$""" "source": {"title": {{{JsonSerializer.Serialize(sourceTitle)}}}, "notes": "Register of Maribojoc"}, """
             : "";
         string sourceIdJson = sourceId is null || neitherSource ? "" : $"\"sourceId\": \"{sourceId}\",";
-        string key = idempotencyKey is null ? "" : $"\"idempotencyKey\": {JsonSerializer.Serialize(idempotencyKey)},";
         return $$$"""
             {
-              {{{key}}}
               {{{sourceIdJson}}}
               {{{source}}}
               "citation": {"locator": {{{locator}}}, "notes": "Fee P 0.30"},
@@ -422,7 +419,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         await AssertRefusedAsync(Bundle(sourceId, locator: "\"no. 16\"", factType: "marital_status"), "unknown_type");
         await AssertRefusedAsync(Bundle(sourceId, locator: "\"no. 17\"", secondRole: "sponsor"), "unknown_role");
         await AssertRefusedAsync(Bundle(sourceId, locator: "\"no. 19\"", factName: "nobody"), "unknown_ref");
-        await AssertRefusedAsync(Bundle(sourceId, locator: "\"no. 20\"", nameRef: "ki\u0000d", idempotencyKey: "key-nul"), "invalid_text");
+        await AssertRefusedAsync(Bundle(sourceId, locator: "\"no. 20\"", nameRef: "ki\u0000d"), "invalid_text");
         await AssertRefusedAsync(Bundle(sourceId, locator: "\"no. 21\"", nameRef: ""), "invalid_text");
         await AssertRefusedAsync(Bundle(sourceId, locator: "\"no. 21\"", nameRef: "dad"), "duplicate_ref");
         await AssertRefusedAsync(Bundle(sourceId, locator: "\"no. 21\"", relationshipTo: "dad"), "invalid_participants");

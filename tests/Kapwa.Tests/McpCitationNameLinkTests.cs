@@ -20,8 +20,8 @@ public class McpCitationNameLinkTests(PostgresFixture postgres)
             }
             """;
 
-    private static string LinksJson(Guid citationNameId, Guid personId, string? key = null) =>
-        $$$"""{"links": [{"citationNameId": "{{{citationNameId}}}", "personId": "{{{personId}}}"}]{{{(key is null ? "" : $", \"idempotencyKey\": \"{key}\"")}}}}""";
+    private static string LinksJson(Guid citationNameId, Guid personId) =>
+        $$$"""{"links": [{"citationNameId": "{{{citationNameId}}}", "personId": "{{{personId}}}"}]}""";
 
     [Fact]
     public async Task Linking_a_citation_name_sets_its_person_once_and_refuses_another_person()
@@ -39,7 +39,7 @@ public class McpCitationNameLinkTests(PostgresFixture postgres)
         Guid first = bundle.GetProperty("names")[0].GetProperty("id").GetGuid();
         Guid second = bundle.GetProperty("names")[1].GetProperty("id").GetGuid();
 
-        CallToolResult linked = await McpTestClient.CallJsonAsync(client, "link_citation_names", LinksJson(first, ana, "link-1"), ct);
+        CallToolResult linked = await McpTestClient.CallJsonAsync(client, "link_citation_names", LinksJson(first, ana), ct);
         Assert.NotEqual(true, linked.IsError);
         JsonElement content = linked.StructuredContent!.Value;
         Guid batchId = content.GetProperty("batchId").GetGuid();
@@ -64,14 +64,6 @@ public class McpCitationNameLinkTests(PostgresFixture postgres)
             $$$"""{"links": [{"citationNameId": "{{{second}}}", "personId": "{{{ana}}}"}, {"citationNameId": "{{{second}}}", "personId": "{{{rosa}}}"}]}""",
             "already_linked",
             ct);
-        Assert.Equal(audit, await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" """, ct));
-
-        CallToolResult replay = await McpTestClient.CallJsonAsync(client, "link_citation_names", LinksJson(first, ana, "link-1"), ct);
-        Assert.NotEqual(true, replay.IsError);
-        Assert.Equal(content.GetRawText(), replay.StructuredContent!.Value.GetRawText());
-        Assert.Equal(audit, await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" """, ct));
-
-        await McpTestClient.AssertRefusedAsync(client, "link_citation_names", LinksJson(second, rosa, "link-1"), "idempotency_conflict", ct);
         Assert.Equal(audit, await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" """, ct));
     }
 }

@@ -13,7 +13,7 @@ public class ConclusionService(BatchExecutor executor)
     internal const string MainRef = "conclusion";
     internal const string NameRef = "name";
 
-    public async Task<CreateConclusionResult> CreateAsync(Actor actor, NewConclusion conclusion, string? idempotencyKey, CancellationToken ct)
+    public async Task<CreateConclusionResult> CreateAsync(Actor actor, NewConclusion conclusion, CancellationToken ct)
     {
         object?[] objects = [conclusion.Person, conclusion.Fact, conclusion.Relationship, conclusion.Place];
         object? matching = conclusion.Kind switch
@@ -58,7 +58,7 @@ public class ConclusionService(BatchExecutor executor)
                 break;
         }
 
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, idempotencyKey), ct);
+        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
 
         Guid IdOf(string reference) => batch.Results.First(r => r.Ref == reference).RecordId;
         return new CreateConclusionResult(

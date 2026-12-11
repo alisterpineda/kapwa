@@ -118,28 +118,6 @@ public class RestCitationDeleteTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_bundle_load_retried_after_its_citation_was_deleted_is_refused()
-    {
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        string connectionString = await postgres.CreateEmptyDatabaseAsync();
-        await using KapwaApiFactory factory = new(connectionString);
-        (string token, User user) = await TestTokens.MintAsync(factory);
-        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
-        const string arguments = """
-            {"idempotencyKey": "load-1", "source": {"title": "Register"}, "citation": {"locator": "no. 1"}, "names": [{"ref": "a"}]}
-            """;
-
-        JsonElement loaded = await McpTestClient.CallOkAsync(client, "add_source_bundle", arguments, ct);
-        Guid citationId = loaded.GetProperty("citationId").GetGuid();
-        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/citations/{citationId}", null, ct)).StatusCode);
-
-        await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", arguments, "record_not_found", ct);
-
-        Assert.Empty(CitationIds(await WebTestClient.GetOkAsync(web, "/api/citations", ct)));
-    }
-
-    [Fact]
     public async Task An_image_attach_retried_after_its_citation_was_deleted_is_refused()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -149,7 +127,7 @@ public class RestCitationDeleteTests(PostgresFixture postgres)
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
         Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
-        string arguments = JsonSerializer.Serialize(new { citationId, data = Convert.ToBase64String(TestMedia.Png()), idempotencyKey = "attach-1" });
+        string arguments = JsonSerializer.Serialize(new { citationId, data = Convert.ToBase64String(TestMedia.Png()) });
 
         JsonElement attached = await McpTestClient.CallOkAsync(client, "attach_media", arguments, ct);
         Guid mediaId = attached.GetProperty("mediaId").GetGuid();

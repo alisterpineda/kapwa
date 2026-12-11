@@ -29,7 +29,7 @@ public class ReadProjectionTests(PostgresFixture postgres)
         Actor owner = await TestActors.ForUserAsync(scope.ServiceProvider, $"owner-{id}", ct);
         ConclusionService conclusions = scope.ServiceProvider.GetRequiredService<ConclusionService>();
         CreateConclusionResult created = await conclusions.CreateAsync(
-            owner, new NewConclusion("person", new NewPerson("Ana", "female"), null, null), null, ct);
+            owner, new NewConclusion("person", new NewPerson("Ana", "female"), null, null), ct);
         Guid personId = created.Id;
 
         PersonView? view = await scope.ServiceProvider.GetRequiredService<PersonService>().GetAsync(owner, personId, ct);
@@ -111,7 +111,7 @@ public class ReadProjectionTests(PostgresFixture postgres)
         await new UserService(scope.ServiceProvider.GetRequiredService<KapwaDbContext>(), TimeProvider.System).CreateAsync($"owner-{id}", ct);
         Actor owner = await TestActors.ForUserAsync(scope.ServiceProvider, $"owner-{id}", ct);
         CreateConclusionResult created = await scope.ServiceProvider.GetRequiredService<ConclusionService>().CreateAsync(
-            owner, new NewConclusion("person", new NewPerson("Ana", "female"), null, null), null, ct);
+            owner, new NewConclusion("person", new NewPerson("Ana", "female"), null, null), ct);
 
         SearchResult result = await scope.ServiceProvider.GetRequiredService<SearchService>()
             .SearchAsync(owner, "person", "ana", 20, ct);

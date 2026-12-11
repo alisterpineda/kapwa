@@ -33,7 +33,7 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
         await AddFactOperationsAsync(facts, citationReference, namePeople, 0, operations, ct);
         await AddRelationshipOperationsAsync(relationships, citationReference, namePeople, 0, [], operations, ct);
 
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
         (Guid citationId, Guid sourceId) = await CitationEditService.CreatedCitationAsync(db, batch, ct);
         return new SavedCitation(citationId, sourceId);
     }
@@ -98,7 +98,7 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
 
         if (operations.Count > 0)
         {
-            await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+            await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
         }
     }
 
@@ -143,7 +143,7 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
 
         AddDeletes(BatchExecutor.CitationRecordType, [citationId]);
 
-        await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+        await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
 
         void AddDeletes(string recordType, IEnumerable<Guid> ids)
         {

@@ -125,58 +125,6 @@ public class LostRaceTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_retry_that_loses_the_race_to_its_own_first_attempt_gets_that_attempt_s_response()
-    {
-        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
-        await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
-        UserService users = scope.ServiceProvider.GetRequiredService<UserService>();
-        TestDb testDb = new(database.ConnectionString);
-        string id = Guid.NewGuid().ToString("N");
-        await users.CreateAsync($"owner-{id}", ct);
-        Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, $"owner-{id}", ct);
-
-        // The first attempt runs on a context whose commit waits at a gate, so the retry starts while it is still in
-        // flight and waits on the unique index named by the table.
-        async Task RetryReplaysAsync(BatchRequest request, string table)
-        {
-            HeldCommit gate = new();
-            await using ServiceProvider slow = TestServices.Build(
-                database.ConnectionString,
-                services => services.AddDbContext<KapwaDbContext>(options => options.UseNpgsql(database.ConnectionString).AddInterceptors(gate)));
-            await using AsyncServiceScope slowScope = slow.CreateAsyncScope();
-            BatchExecutor slowExecutor = slowScope.ServiceProvider.GetRequiredService<BatchExecutor>();
-
-            Task<BatchResult> first = slowExecutor.ExecuteAsync(actor, request, ct);
-            await gate.Reached.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
-            Task<BatchResult> retry = executor.ExecuteAsync(actor, request, ct);
-            await WaitsOnUniqueIndexAsync(testDb, table, retry, ct);
-            gate.Release.SetResult();
-
-            BatchResult original = await first;
-            BatchResult replayed = await retry;
-            Assert.Equal(original.BatchId, replayed.BatchId);
-            Assert.Equal(original.Results[0].RecordId, replayed.Results[0].RecordId);
-        }
-
-        // The retry's repository runs into the first attempt's.
-        await RetryReplaysAsync(
-            new BatchRequest([new CreateRepositoryOperation(null, $"Archive {id}")], $"repository-{id}"),
-            "Repositories");
-
-        // A person collides with nothing, so the retry only runs into the first attempt's record of the key itself.
-        await RetryReplaysAsync(
-            new BatchRequest([new CreatePersonOperation(null, "female", "unknown")], $"person-{id}"),
-            "IdempotencyRecords");
-
-        await using KapwaDbContext read = database.CreateDbContext();
-        Assert.Equal(1, await read.Repositories.CountAsync(ct));
-        Assert.Equal(1, await read.Persons.CountAsync(ct));
-    }
-
-    [Fact]
     public async Task A_holding_upload_that_loses_a_race_to_the_same_bytes_answers_with_the_file_stored_first()
     {
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();

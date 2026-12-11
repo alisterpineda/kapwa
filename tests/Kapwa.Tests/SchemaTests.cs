@@ -1351,7 +1351,7 @@ public class SchemaTests(PostgresFixture postgres)
 
         await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
         {
-            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+            await db.GetService<IMigrator>().MigrateAsync("20261211150714_AddMediaSearchText", ct);
         }
 
         Assert.Equal(
@@ -1378,6 +1378,46 @@ public class SchemaTests(PostgresFixture postgres)
                 """,
                 ct,
                 ("id", idempotencyId)));
+    }
+
+    [Fact]
+    public async Task Dropping_the_idempotency_table_rolls_back_to_the_table_it_was()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        const string TableQuery = """SELECT count(*) FROM information_schema.tables WHERE table_name = 'IdempotencyRecords'""";
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+        }
+
+        Assert.Equal(0, await testDb.CountAsync(TableQuery, ct));
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20261211150714_AddMediaSearchText", ct);
+        }
+
+        Assert.Equal(1, await testDb.CountAsync(TableQuery, ct));
+        Assert.Equal(
+            1,
+            await testDb.CountAsync(
+                """SELECT count(*) FROM information_schema.columns WHERE table_name = 'IdempotencyRecords' AND column_name = 'ClientId' AND data_type = 'character varying' AND character_maximum_length = 256""",
+                ct));
+
+        Guid userId = Guid.CreateVersion7();
+        string insert = """
+            INSERT INTO "IdempotencyRecords" ("Id", "UserId", "ClientId", "Key", "RequestHash", "Response", "CreatedAt")
+            VALUES (@id, @userId, 'client-a', @key, 'hash', '{}'::jsonb, now());
+            """;
+        string key = new('k', 300);
+        await testDb.ExecuteAsync(insert, ct, ("id", Guid.CreateVersion7()), ("userId", userId), ("key", key));
+
+        PostgresException duplicate = await Assert.ThrowsAsync<PostgresException>(
+            () => testDb.ExecuteAsync(insert, ct, ("id", Guid.CreateVersion7()), ("userId", userId), ("key", key)));
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, duplicate.SqlState);
     }
 
     [Fact]
@@ -1483,7 +1523,7 @@ public class SchemaTests(PostgresFixture postgres)
 
         await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
         {
-            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+            await db.GetService<IMigrator>().MigrateAsync("20261211150714_AddMediaSearchText", ct);
         }
 
         Assert.Equal(0, await testDb.CountAsync(
@@ -1514,7 +1554,7 @@ public class SchemaTests(PostgresFixture postgres)
                 [new NewCitationName("ana", "Ana", PersonId: personId)],
                 [new NewCitationFact("baptism", [new NewCitationFactParticipant("ana", "child")], FactNotes: "Bundle fact notes")]);
 
-            SourceBundleResult reloaded = await evidence.AddSourceBundleAsync(actor, bundle, "reload-key", ct);
+            SourceBundleResult reloaded = await evidence.AddSourceBundleAsync(actor, bundle, ct);
 
             Assert.Contains(reloaded.Skipped, s => s.RecordType == "source" && s.Id == sourceId && s.Reason == "edited_by_hand");
             Assert.Contains(reloaded.Skipped, s => s.RecordType == "fact" && s.Id == factId && s.Reason == "edited_by_hand");
@@ -1801,7 +1841,6 @@ public class SchemaTests(PostgresFixture postgres)
                 "FactParticipants",
                 "Facts",
                 "Holdings",
-                "IdempotencyRecords",
                 "Media",
                 "NameParts",
                 "PersonNames",

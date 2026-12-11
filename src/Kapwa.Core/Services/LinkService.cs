@@ -11,7 +11,7 @@ namespace Kapwa.Core.Services;
 
 public class LinkService(KapwaDbContext db, BatchExecutor executor)
 {
-    public async Task<LinkCitationNamesResult> LinkCitationNamesAsync(Actor actor, IReadOnlyList<NewCitationNameLink> links, string? idempotencyKey, CancellationToken ct)
+    public async Task<LinkCitationNamesResult> LinkCitationNamesAsync(Actor actor, IReadOnlyList<NewCitationNameLink> links, CancellationToken ct)
     {
         if (links is null || links.Count == 0)
         {
@@ -23,12 +23,7 @@ public class LinkService(KapwaDbContext db, BatchExecutor executor)
             throw new BatchRejectedException("invalid_value", "A link must not be null.");
         }
 
-        string fingerprint = JsonSerializer.Serialize(new { links });
         LinkCitationNamesResult Result(Guid? batchId) => new(batchId, links.Select(l => l.CitationNameId).ToList());
-        if (await executor.FindReplayAsync(actor, idempotencyKey, fingerprint, ct) is { } stored)
-        {
-            return Result(stored.BatchId);
-        }
 
         // A link to the person the name is already linked to is skipped, whether the link stood before this call
         // or is an earlier item of it; a link to another person is refused.
@@ -64,7 +59,7 @@ public class LinkService(KapwaDbContext db, BatchExecutor executor)
         Guid? batchId = null;
         if (operations.Count > 0)
         {
-            batchId = (await executor.ExecuteAsync(actor, new BatchRequest(operations, idempotencyKey, fingerprint), ct)).BatchId;
+            batchId = (await executor.ExecuteAsync(actor, new BatchRequest(operations), ct)).BatchId;
         }
 
         return Result(batchId);

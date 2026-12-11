@@ -11,7 +11,6 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 {
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
-    public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
 
     public DbSet<Source> Sources => Set<Source>();
 
@@ -67,14 +66,6 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             audit.Property(a => a.OperationType).HasConversion<string>();
             audit.HasIndex(a => a.BatchId);
             audit.HasIndex(a => new { a.RecordType, a.RecordId });
-        });
-
-        modelBuilder.Entity<IdempotencyRecord>(record =>
-        {
-            record.Property(r => r.Id).ValueGeneratedNever();
-            record.Property(r => r.ClientId).HasMaxLength(Actor.ClientIdMaxLength);
-            record.Property(r => r.RequestHash).HasMaxLength(64);
-            record.HasIndex(r => new { r.UserId, r.ClientId, r.Key }).IsUnique();
         });
 
         ConfigureTreeRecord<Source>(modelBuilder, source =>

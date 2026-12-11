@@ -15,7 +15,7 @@ public class SourceService(BatchExecutor executor, KapwaDbContext db)
         RequireBody(source);
         List<BatchOperation> operations = [new CreateSourceOperation(SourceRef, source.Title, source.Notes, source.DateAsWritten, source.Date)];
         await HoldingOperations.AddAsync(db, new RecordRef(null, SourceRef), source.Holdings, false, operations, ct);
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
         return batch.Results.First(r => r.Ref == SourceRef).RecordId;
     }
 
@@ -34,7 +34,7 @@ public class SourceService(BatchExecutor executor, KapwaDbContext db)
         BatchExecutor.CheckOperationCount(source.Holdings?.Count ?? 0);
 
         // Removing a holding removes each of its files in the same batch, and a holding can have more than a batch's cap of them.
-        await executor.ExecuteUncappedAsync(actor, new BatchRequest(operations, null), ct);
+        await executor.ExecuteUncappedAsync(actor, new BatchRequest(operations), ct);
     }
 
     private static void RequireBody(NewSource? source)

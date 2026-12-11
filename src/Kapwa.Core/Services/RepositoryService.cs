@@ -33,17 +33,17 @@ public class RepositoryService(BatchExecutor executor, KapwaDbContext db, IReadP
 
     public async Task<Guid> CreateAsync(Actor actor, string name, string? notes, string? url, CancellationToken ct)
     {
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest([new CreateRepositoryOperation(RepositoryRef, name, notes, url)], null), ct);
+        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest([new CreateRepositoryOperation(RepositoryRef, name, notes, url)]), ct);
         return batch.Results.First(r => r.Ref == RepositoryRef).RecordId;
     }
 
     public async Task UpdateAsync(Actor actor, Guid repositoryId, string name, string? notes, string? url, CancellationToken ct)
     {
-        await executor.ExecuteAsync(actor, new BatchRequest([new UpdateRepositoryOperation(null, new RecordRef(repositoryId, null), name, notes, url)], null), ct);
+        await executor.ExecuteAsync(actor, new BatchRequest([new UpdateRepositoryOperation(null, new RecordRef(repositoryId, null), name, notes, url)]), ct);
     }
 
     public async Task DeleteAsync(Actor actor, Guid repositoryId, CancellationToken ct)
     {
-        await executor.ExecuteAsync(actor, new BatchRequest([new DeleteRecordOperation(null, BatchExecutor.RepositoryRecordType, new RecordRef(repositoryId, null))], null), ct);
+        await executor.ExecuteAsync(actor, new BatchRequest([new DeleteRecordOperation(null, BatchExecutor.RepositoryRecordType, new RecordRef(repositoryId, null))]), ct);
     }
 }

@@ -33,7 +33,7 @@ public static class PersonEndpoints
         RestResults.WriteAsync(async () =>
         {
             CreateConclusionResult created = await conclusions.CreateAsync(
-                ActorClaims.ToWebActor(user), new NewConclusion("person", Person: person), null, ct);
+                ActorClaims.ToWebActor(user), new NewConclusion("person", Person: person), ct);
             return Results.Ok(new { id = created.Id });
         });
 

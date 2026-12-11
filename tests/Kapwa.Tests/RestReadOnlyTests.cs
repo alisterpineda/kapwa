@@ -108,7 +108,7 @@ public partial class RestReadOnlyTests(PostgresFixture postgres)
         Assert.Equal(owner.UserId, web.UserId);
 
         await scope.ServiceProvider.GetRequiredService<ConclusionService>().CreateAsync(
-            web, new NewConclusion("person", new NewPerson("Ana", "female"), null, null), null, ct);
+            web, new NewConclusion("person", new NewPerson("Ana", "female"), null, null), ct);
 
         KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
         Assert.Equal(1, await db.Persons.CountAsync(ct));

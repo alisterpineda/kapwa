@@ -14,7 +14,25 @@ namespace Kapwa.Tests;
 public class McpWriteToolTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task Every_write_tool_replays_by_idempotency_key_and_audits_one_batch()
+    public async Task Write_tools_take_no_idempotency_key()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory, "writer");
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
+
+        foreach (string name in new[] { "add_source_bundle", "create_conclusion", "link_citation_names", "find_or_create_person", "attach_media" })
+        {
+            McpClientTool tool = Assert.Single(tools, t => t.Name == name);
+            Assert.False(tool.ProtocolTool.InputSchema.GetProperty("properties").TryGetProperty("idempotencyKey", out _), name);
+        }
+    }
+
+    [Fact]
+    public async Task Every_write_tool_audits_one_batch()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -25,56 +43,27 @@ public class McpWriteToolTests(PostgresFixture postgres)
 
         Guid citationId = default;
         string pngData = Convert.ToBase64String([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, .. new byte[16]]);
-        string jpegData = Convert.ToBase64String([0xFF, 0xD8, 0xFF, .. new byte[16]]);
 
-        (string Tool, Func<string, string> Original, Func<string, string> Conflicting)[] calls =
+        (string Tool, Func<string> Call)[] calls =
         [
-            (
-                "add_source_bundle",
-                key => BundleJson("Register A", key),
-                key => BundleJson("Register B", key)
-            ),
-            (
-                "create_conclusion",
-                key => $$$"""{"kind": "person", "person": {"nameAsWritten": "Ana"}, "idempotencyKey": "{{{key}}}"}""",
-                key => $$$"""{"kind": "person", "person": {"nameAsWritten": "Anna"}, "idempotencyKey": "{{{key}}}"}"""
-            ),
-            (
-                "find_or_create_person",
-                key => $$$"""{"externalId": {"system": "familysearch", "value": "PJJW-YBJ"}, "person": {"nameAsWritten": "Ana"}, "idempotencyKey": "{{{key}}}"}""",
-                key => $$$"""{"externalId": {"system": "familysearch", "value": "PJJW-YBJ"}, "person": {"nameAsWritten": "Anna"}, "idempotencyKey": "{{{key}}}"}"""
-            ),
-            (
-                "attach_media",
-                key => $$$"""{"citationId": "{{{citationId}}}", "data": "{{{pngData}}}", "idempotencyKey": "{{{key}}}"}""",
-                key => $$$"""{"citationId": "{{{citationId}}}", "data": "{{{jpegData}}}", "idempotencyKey": "{{{key}}}"}"""
-            ),
+            ("add_source_bundle", () => BundleJson("Register A")),
+            ("create_conclusion", () => """{"kind": "person", "person": {"nameAsWritten": "Ana"}}"""),
+            ("find_or_create_person", () => """{"externalId": {"system": "familysearch", "value": "PJJW-YBJ"}, "person": {"nameAsWritten": "Ana"}}"""),
+            ("attach_media", () => $$$"""{"citationId": "{{{citationId}}}", "data": "{{{pngData}}}"}"""),
         ];
 
         List<Guid> batchIds = [];
         for (int i = 0; i < calls.Length; i++)
         {
-            (string tool, Func<string, string> original, Func<string, string> conflicting) = calls[i];
-            string key = $"key-{tool}-{Guid.NewGuid()}";
+            (string tool, Func<string> call) = calls[i];
             long[] before = await testDb.CountRecordRowsAsync(ct);
 
-            CallToolResult first = await McpTestClient.CallJsonAsync(writer, tool, original(key), ct);
+            CallToolResult first = await McpTestClient.CallJsonAsync(writer, tool, call(), ct);
             Assert.NotEqual(true, first.IsError);
             JsonElement structured = first.StructuredContent!.Value;
             long[] after = await testDb.CountRecordRowsAsync(ct);
             long added = after.Sum() - before.Sum();
             Assert.True(added > 0);
-
-            CallToolResult replay = await McpTestClient.CallJsonAsync(writer, tool, original(key), ct);
-            Assert.NotEqual(true, replay.IsError);
-            Assert.Equal(structured.GetRawText(), replay.StructuredContent!.Value.GetRawText());
-            Assert.Equal(McpTestClient.Text(first), McpTestClient.Text(replay));
-            Assert.Equal(after, await testDb.CountRecordRowsAsync(ct));
-
-            CallToolResult conflict = await McpTestClient.CallJsonAsync(writer, tool, conflicting(key), ct);
-            Assert.True(conflict.IsError);
-            Assert.StartsWith("idempotency_conflict", McpTestClient.Text(conflict));
-            Assert.Equal(after, await testDb.CountRecordRowsAsync(ct));
 
             Guid batchId = structured.GetProperty("batchId").GetGuid();
             batchIds.Add(batchId);
@@ -103,15 +92,14 @@ public class McpWriteToolTests(PostgresFixture postgres)
         Assert.Equal(4, batchIds.Distinct().Count());
     }
 
-    private static string BundleJson(string title, string key, bool bothSourceAndId = false) =>
+    private static string BundleJson(string title, bool bothSourceAndId = false) =>
         $$$"""
         {
           "source": {"title": "{{{title}}}"},
           {{{(bothSourceAndId ? $"\"sourceId\": \"{Guid.NewGuid()}\"," : string.Empty)}}}
           "citation": {"locator": "no. 1", "repositories": [{"repositoryName": "Register Archive"}]},
           "names": [{"ref": "kid", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}],
-          "facts": [{"type": "birth", "participants": [{"name": "kid", "role": "child"}]}],
-          "idempotencyKey": "{{{key}}}"
+          "facts": [{"type": "birth", "participants": [{"name": "kid", "role": "child"}]}]
         }
         """;
 }

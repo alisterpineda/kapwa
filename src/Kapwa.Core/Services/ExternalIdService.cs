@@ -13,7 +13,7 @@ namespace Kapwa.Core.Services;
 public class ExternalIdService(KapwaDbContext db, BatchExecutor executor, ConclusionService conclusions)
 {
     public async Task<FindOrCreatePersonResult> FindOrCreatePersonAsync(
-        Actor actor, NewExternalId externalId, NewPerson person, string? idempotencyKey, CancellationToken ct)
+        Actor actor, NewExternalId externalId, NewPerson person, CancellationToken ct)
     {
         if (externalId is null || person is null)
         {
@@ -23,12 +23,6 @@ public class ExternalIdService(KapwaDbContext db, BatchExecutor executor, Conclu
         // The lookup below uses the external ID, so it is checked first as the batch would check it.
         BatchExecutor.CheckExternalId(externalId.System, externalId.Value);
 
-        string fingerprint = JsonSerializer.Serialize(new { externalId, person });
-        if (await executor.FindReplayAsync(actor, idempotencyKey, fingerprint, ct) is { } stored)
-        {
-            return Created(stored);
-        }
-
         if (await FindPersonAsync(db, externalId, ct) is { } existingId)
         {
             return new FindOrCreatePersonResult(null, existingId, false);
@@ -37,7 +31,7 @@ public class ExternalIdService(KapwaDbContext db, BatchExecutor executor, Conclu
         List<BatchOperation> operations = conclusions.PersonOperations(person);
         operations.Add(new CreateExternalIdOperation(null, BatchExecutor.PersonRecordType, new RecordRef(null, ConclusionService.MainRef), externalId.System, externalId.Value));
 
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, idempotencyKey, fingerprint), ct);
+        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
         return Created(batch);
     }
 

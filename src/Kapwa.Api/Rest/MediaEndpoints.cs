@@ -41,7 +41,7 @@ public static class MediaEndpoints
             byte[] buffer = new byte[MediaSniffer.MaxBytes + 1];
             int length = await request.Body.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, ct);
             MediaResult result = await media.AttachBytesAsync(
-                ActorClaims.ToWebActor(user), citationId, buffer.AsSpan(0, length).ToArray(), caption, fileName, null, null, null, citationHoldingId, ct);
+                ActorClaims.ToWebActor(user), citationId, buffer.AsSpan(0, length).ToArray(), caption, fileName, null, citationHoldingId, ct);
             return Results.Ok(new { id = result.MediaId, created = result.Created });
         });
 

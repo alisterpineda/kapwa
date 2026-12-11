@@ -17,7 +17,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     private const string SourceRef = "source";
     private const string CitationRef = "citation";
 
-    public async Task<SourceBundleResult> AddSourceBundleAsync(Actor actor, SourceBundle bundle, string? idempotencyKey, CancellationToken ct)
+    public async Task<SourceBundleResult> AddSourceBundleAsync(Actor actor, SourceBundle bundle, CancellationToken ct)
     {
         if ((bundle.SourceId is null) == (bundle.Source is null))
         {
@@ -45,9 +45,6 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 
         CitationHoldingOperations.Check(citation.Repositories, allowId: false);
 
-        string fingerprint = JsonSerializer.Serialize(new { bundle });
-        BatchResult? stored = await executor.FindReplayAsync(actor, idempotencyKey, fingerprint, ct);
-
         // Several live sources can share the bundle's title. The one that already holds the citation is the bundle's source,
         // and with no citation found it is the earliest.
         List<Source> titledSources = bundle.Source is { } titled
@@ -74,28 +71,19 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         }
 
         BatchResult? batch = null;
-        if (stored is null)
+        List<BatchOperation> operations = found is null
+            ? await NewBundleOperationsAsync(bundle, existingSource, edits, ct)
+            : await ReloadOperationsAsync(bundle, found, existingSource, edits, ct);
+        if (operations.Count > 0)
         {
-            List<BatchOperation> operations = found is null
-                ? await NewBundleOperationsAsync(bundle, existingSource, edits, ct)
-                : await ReloadOperationsAsync(bundle, found, existingSource, edits, ct);
-            if (operations.Count > 0)
-            {
-                batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, idempotencyKey, fingerprint), ct);
-            }
+            batch = await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
         }
 
-        BatchResult? ran = stored ?? batch;
         Guid citationId = found?.Id
-            ?? ran?.Results.FirstOrDefault(r => r.Ref == CitationRef)?.RecordId
-            ?? throw ReplayedCitationGone();
-        bool created = ran is not null ? ran.Results.Any(r => r.Ref == CitationRef) : found is null;
-        return await ResultAsync(bundle, ran?.BatchId, citationId, created, edits, ct);
+            ?? batch?.Results.FirstOrDefault(r => r.Ref == CitationRef)?.RecordId
+            ?? throw new InvalidOperationException("A bundle for a new citation always creates it.");
+        return await ResultAsync(bundle, batch?.BatchId, citationId, found is null, edits, ct);
     }
-
-    // The refusal of a retried load whose citation is gone: the stored batch names none, or its citation was deleted since.
-    private static BatchRejectedException ReplayedCitationGone() =>
-        new("record_not_found", "The citation of the replayed batch no longer exists.");
 
     private static void ValidateNames(SourceBundle bundle)
     {
@@ -948,8 +936,9 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     // and an item this load skipped whole, are left out: they appear only under skipped.
     private async Task<SourceBundleResult> ResultAsync(SourceBundle bundle, Guid? batchId, Guid citationId, bool created, HandEdits edits, CancellationToken ct)
     {
+        // A browser delete can land between the load's own reads and this one.
         Guid sourceId = await db.Citations.AsNoTracking().Where(c => c.Id == citationId).Select(c => (Guid?)c.SourceId).FirstOrDefaultAsync(ct)
-            ?? throw ReplayedCitationGone();
+            ?? throw new BatchRejectedException("record_not_found", "The citation no longer exists.");
         IReadOnlyList<NewCitationName> names = bundle.Names;
         (Dictionary<int, CitationName> nameRows, Dictionary<int, CitationLink> factLinks, Dictionary<int, CitationLink> relationshipLinks) = await StoredCitationRowsAsync(citationId, withDeleted: false, ct);
         await LoadCitationEditsAsync(edits, nameRows, factLinks, relationshipLinks, ct);

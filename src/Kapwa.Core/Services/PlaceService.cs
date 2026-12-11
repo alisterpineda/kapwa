@@ -73,7 +73,7 @@ public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjec
 
     public async Task<Guid> CreateAsync(Actor actor, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames, CancellationToken ct)
     {
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(NewPlaceOperations(PlaceRef, name, parentPlaceId, alternativeNames), null), ct);
+        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(NewPlaceOperations(PlaceRef, name, parentPlaceId, alternativeNames)), ct);
         return batch.Results.First(r => r.Ref == PlaceRef).RecordId;
     }
 
@@ -92,7 +92,7 @@ public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjec
         List<Guid> nameIds = await db.PlaceNames.AsNoTracking().Where(n => n.PlaceId == placeId).OrderBy(n => n.Order).ThenBy(n => n.Id).Select(n => n.Id).ToListAsync(ct);
         List<BatchOperation> operations = nameIds.Select(id => (BatchOperation)new DeleteRecordOperation(null, BatchExecutor.PlaceNameRecordType, new RecordRef(id, null))).ToList();
         operations.Add(new DeleteRecordOperation(null, BatchExecutor.PlaceRecordType, new RecordRef(placeId, null)));
-        await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+        await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
     }
 
     // Merges a place into another in one batch: its facts, child places and names move to the one that stays, its main
@@ -110,7 +110,7 @@ public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjec
         if (place is null || into is null)
         {
             // The batch refuses an unknown place with its own error.
-            await executor.ExecuteUncappedAsync(actor, new BatchRequest([new MergePlaceOperation(null, new RecordRef(placeId, null), new RecordRef(intoPlaceId, null))], null), ct);
+            await executor.ExecuteUncappedAsync(actor, new BatchRequest([new MergePlaceOperation(null, new RecordRef(placeId, null), new RecordRef(intoPlaceId, null))]), ct);
             return;
         }
 
@@ -143,7 +143,7 @@ public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjec
         }
 
         operations.Add(new MergePlaceOperation(null, new RecordRef(placeId, null), target));
-        await executor.ExecuteUncappedAsync(actor, new BatchRequest(operations, null), ct);
+        await executor.ExecuteUncappedAsync(actor, new BatchRequest(operations), ct);
     }
 
     // A null list leaves the place's other names as they are. Otherwise the rows no longer listed go first, so a name
@@ -154,7 +154,7 @@ public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjec
         UpdatePlaceOperation update = new(null, new RecordRef(placeId, null), name, ParentOf(parentPlaceId));
         if (alternativeNames is null)
         {
-            await executor.ExecuteAsync(actor, new BatchRequest([update], null), ct);
+            await executor.ExecuteAsync(actor, new BatchRequest([update]), ct);
             return;
         }
 
@@ -182,7 +182,7 @@ public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjec
             }
         }
 
-        await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+        await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
     }
 
     // The names listed, trimmed and without blanks; two of them equal ignoring case and accents are refused.
@@ -306,7 +306,7 @@ public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjec
             parent = new RecordRef(null, reference);
         }
 
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
         return batch.Results.First(r => r.Ref == $"{PlaceRef}{names.Count - 1}").RecordId;
     }
 

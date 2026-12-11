@@ -158,12 +158,6 @@ public class McpMediaTests(PostgresFixture postgres)
         Assert.Equal(CopyAt(twoRead, "Parish B"), copyOf[onParish.GetProperty("mediaId").GetGuid()]);
         Assert.Equal(CopyAt(twoRead, "Archive A"), copyOf[onArchive.GetProperty("mediaId").GetGuid()]);
 
-        // A retry with the same key but another repository is a different call.
-        string Keyed(string repository) => JsonSerializer.Serialize(
-            new { citationId = two, data = Convert.ToBase64String(TestMedia.Png(48)), repositoryName = repository, idempotencyKey = "attach-copy" });
-        await McpTestClient.CallOkAsync(client, "attach_media", Keyed("Parish B"), ct);
-        await McpTestClient.AssertRefusedAsync(client, "attach_media", Keyed("Archive A"), "idempotency_conflict", ct);
-
         // No copy: nothing to attach to.
         Guid none = (await McpTestClient.CallOkAsync(
             client,
@@ -178,28 +172,6 @@ public class McpMediaTests(PostgresFixture postgres)
             ct)).GetProperty("citationId").GetGuid();
         await McpTestClient.AssertRefusedAsync(client, "attach_media", Args(none, png), "repository_required", ct);
         Assert.Empty((await ReadAsync(none)).GetProperty("media").EnumerateArray());
-    }
-
-    [Fact]
-    public async Task Attach_media_replays_by_idempotency_key()
-    {
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        string connectionString = await postgres.CreateEmptyDatabaseAsync();
-        await using KapwaApiFactory factory = new(connectionString);
-        (string token, _) = await TestTokens.MintAsync(factory);
-        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
-
-        string Args(byte[] bytes) => JsonSerializer.Serialize(
-            new { citationId, data = Convert.ToBase64String(bytes), idempotencyKey = "attach-1" });
-
-        JsonElement first = await McpTestClient.CallOkAsync(client, "attach_media", Args(TestMedia.Png()), ct);
-        JsonElement replay = await McpTestClient.CallOkAsync(client, "attach_media", Args(TestMedia.Png()), ct);
-        Assert.True(replay.GetProperty("created").GetBoolean());
-        Assert.Equal(first.GetProperty("batchId").GetGuid(), replay.GetProperty("batchId").GetGuid());
-        Assert.Equal(first.GetProperty("mediaId").GetGuid(), replay.GetProperty("mediaId").GetGuid());
-
-        await McpTestClient.AssertRefusedAsync(client, "attach_media", Args(TestMedia.Png(32)), "idempotency_conflict", ct);
     }
 
     [Fact]

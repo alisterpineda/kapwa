@@ -117,7 +117,7 @@ public class ConclusionEditService(BatchExecutor executor, KapwaDbContext db)
     }
 
     private async Task RunAsync(Actor actor, IReadOnlyList<BatchOperation> operations, CancellationToken ct) =>
-        await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+        await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
 }
 
 // AddCitations are citations the fact is to be cited by too, each linked unless it already is; RemoveCitationLinkIds are

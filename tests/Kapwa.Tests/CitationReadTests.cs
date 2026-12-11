@@ -41,7 +41,7 @@ public class CitationReadTests(PostgresFixture postgres)
             Facts: [new NewCitationFact("baptism", [new NewCitationFactParticipant("ana", "child")])],
             Relationships: [new NewCitationRelationship("rosa", "ana")]);
 
-        SourceBundleResult result = await scope.ServiceProvider.GetRequiredService<EvidenceService>().AddSourceBundleAsync(actor, bundle, null, ct);
+        SourceBundleResult result = await scope.ServiceProvider.GetRequiredService<EvidenceService>().AddSourceBundleAsync(actor, bundle, ct);
         CitationService citations = scope.ServiceProvider.GetRequiredService<CitationService>();
         CitationView view = (await citations.GetAsync(actor, result.CitationId, ct))!;
 
@@ -97,7 +97,7 @@ public class CitationReadTests(PostgresFixture postgres)
                     new NewCitationRepository($"Archive A-{id}", Url: "https://archive.example/85"),
                 ]),
             Names: [new NewCitationName("ana", "Ana", Person: new NewCitationPerson("Ana"))]);
-        SourceBundleResult result = await scope.ServiceProvider.GetRequiredService<EvidenceService>().AddSourceBundleAsync(actor, bundle, null, ct);
+        SourceBundleResult result = await scope.ServiceProvider.GetRequiredService<EvidenceService>().AddSourceBundleAsync(actor, bundle, ct);
 
         CitationView view = (await scope.ServiceProvider.GetRequiredService<CitationService>().GetAsync(actor, result.CitationId, ct))!;
 
@@ -136,7 +136,7 @@ public class CitationReadTests(PostgresFixture postgres)
         await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync($"owner-{id}", ct);
         Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, $"owner-{id}", ct);
         SourceBundle bundle = new(null, new NewSource($"Libro-{id}"), new NewCitation(Locator: "no. 112"), Names: []);
-        SourceBundleResult loaded = await scope.ServiceProvider.GetRequiredService<EvidenceService>().AddSourceBundleAsync(actor, bundle, null, ct);
+        SourceBundleResult loaded = await scope.ServiceProvider.GetRequiredService<EvidenceService>().AddSourceBundleAsync(actor, bundle, ct);
         await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync($"other-{id}", ct);
         Actor other = await TestActors.ForUserAsync(scope.ServiceProvider, $"other-{id}", ct);
 
@@ -213,7 +213,6 @@ public class CitationReadTests(PostgresFixture postgres)
         SourceBundleResult result = await scope.ServiceProvider.GetRequiredService<EvidenceService>().AddSourceBundleAsync(
             actor,
             new SourceBundle(null, new NewSource($"Libro-{id}"), new NewCitation(Locator: "no. 9"), [new NewCitationName("ana", "Ana")]),
-            null,
             ct);
         BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         static RecordRef Ref(string name) => new(null, name);
@@ -272,7 +271,6 @@ public class CitationReadTests(PostgresFixture postgres)
         SourceBundleResult result = await scope.ServiceProvider.GetRequiredService<EvidenceService>().AddSourceBundleAsync(
             actor,
             new SourceBundle(null, new NewSource($"Libro-{id}"), new NewCitation(Locator: "no. 9"), [new NewCitationName("ana", "Ana")]),
-            null,
             ct);
         BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         static RecordRef Ref(string name) => new(null, name);

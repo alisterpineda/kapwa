@@ -30,7 +30,7 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
             new CreatePersonNameOperation(NameRef, new RecordRef(personId, null), name.NameAsWritten, order, ConclusionService.SortKey(parts)),
         ];
         operations.AddRange(ConclusionService.PartOperations(parts, new RecordRef(null, NameRef)));
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
         return batch.Results.First(r => r.Ref == NameRef).RecordId;
     }
 
@@ -54,7 +54,7 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
             operations.AddRange(ConclusionService.PartOperations(parts, reference));
         }
 
-        await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+        await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
     }
 
     public async Task DeleteNameAsync(Actor actor, Guid nameId, CancellationToken ct)
@@ -65,7 +65,7 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
             .Select(p => (BatchOperation)new DeleteRecordOperation(null, BatchExecutor.NamePartRecordType, new RecordRef(p.Id, null)))
             .ToListAsync(ct);
         operations.Add(new DeleteRecordOperation(null, BatchExecutor.PersonNameRecordType, new RecordRef(nameId, null)));
-        await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+        await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
     }
 
     public async Task DeleteAsync(Actor actor, Guid personId, CancellationToken ct)
@@ -108,7 +108,7 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
 
         try
         {
-            await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+            await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
         }
         catch (BatchRejectedException rejected) when (rejected.Code == "too_many_operations")
         {
@@ -144,7 +144,7 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
         ];
         List<string> linkRefs = await CiteAsync(operations, fact.Citations, fact: true, ct);
 
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
         return new AddedPersonFact(batch.Results.First(r => r.Ref == FactRef).RecordId, LinkIds(batch, linkRefs));
     }
 
@@ -210,7 +210,7 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
             new CreateFactOperation(FactRef, Vocabulary.Marriage, null, null, null, Order: order),
             [(page, Vocabulary.Spouse, null), (other, Vocabulary.Spouse, null)]));
 
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
         return new AddedRelative(null, batch.Results.First(r => r.Ref == FactRef).RecordId, RelativeId(relative, batch));
     }
 
@@ -238,7 +238,7 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
 
         await CiteAsync(operations, relative.Citations, fact: false, ct);
 
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
+        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
         return new AddedRelative(batch.Results.First(r => r.Ref == RelationshipRef).RecordId, null, RelativeId(relative, batch));
     }
 
@@ -320,11 +320,11 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
         List<BatchOperation> list = operations.ToList();
         if (list.Count > 0)
         {
-            await executor.ExecuteAsync(actor, new BatchRequest(list, null), ct);
+            await executor.ExecuteAsync(actor, new BatchRequest(list), ct);
         }
     }
 
-    private static BatchRequest Batch(BatchOperation operation) => new([operation], null);
+    private static BatchRequest Batch(BatchOperation operation) => new([operation]);
 
     // Cites the fact or relationship the batch creates by each existing citation given, once each, after that citation's
     // last link of its kind; answers the batch references of the links, in the order the citations were given.

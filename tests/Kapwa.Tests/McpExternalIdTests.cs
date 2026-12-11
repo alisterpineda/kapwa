@@ -21,9 +21,9 @@ public class McpExternalIdTests(PostgresFixture postgres)
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         TestDb testDb = new(connectionString);
 
-        static string Call(string value, string name, string system = "familysearch", string? key = null) =>
+        static string Call(string value, string name, string system = "familysearch") =>
             $$$"""
-            {"externalId": {"system": "{{{system}}}", "value": "{{{value}}}"}, "person": {"nameAsWritten": "{{{name}}}"}{{{(key is null ? "" : $$$""", "idempotencyKey": "{{{key}}}" """)}}}}
+            {"externalId": {"system": "{{{system}}}", "value": "{{{value}}}"}, "person": {"nameAsWritten": "{{{name}}}"}}
             """;
 
         JsonElement created = await McpTestClient.CallOkAsync(client, "find_or_create_person", Call("PJJW-YBJ", "Antonio Alagon"), ct);
@@ -49,15 +49,6 @@ public class McpExternalIdTests(PostgresFixture postgres)
         Assert.Equal("familysearch", externalId.GetProperty("system").GetString());
         Assert.Equal("PJJW-YBJ", externalId.GetProperty("untrusted").GetProperty("value").GetString());
         Assert.False(externalId.TryGetProperty("value", out _));
-
-        JsonElement keyed = await McpTestClient.CallOkAsync(client, "find_or_create_person", Call("PJJW-BX7", "Aleja Ramasola", key: "k1"), ct);
-        JsonElement replayed = await McpTestClient.CallOkAsync(client, "find_or_create_person", Call("PJJW-BX7", "Aleja Ramasola", key: "k1"), ct);
-        Assert.True(keyed.GetProperty("created").GetBoolean());
-        Assert.True(replayed.GetProperty("created").GetBoolean());
-        Assert.Equal(keyed.GetProperty("batchId").GetGuid(), replayed.GetProperty("batchId").GetGuid());
-        Assert.Equal(keyed.GetProperty("personId").GetGuid(), replayed.GetProperty("personId").GetGuid());
-        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "ExternalIds" WHERE "Value" = 'PJJW-BX7' """, ct));
-        await McpTestClient.AssertRefusedAsync(client, "find_or_create_person", Call("PJJW-BX7", "Another Name", key: "k1"), "idempotency_conflict", ct);
 
         long externalIds = await testDb.CountAsync("""SELECT count(*) FROM "ExternalIds" """, ct);
         long persons = await testDb.CountAsync("""SELECT count(*) FROM "Persons" """, ct);

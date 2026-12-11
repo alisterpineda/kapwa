@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text.Json;
 
 using Kapwa.Core.Batches;
 using Kapwa.Core.Media;
@@ -13,7 +12,7 @@ namespace Kapwa.Core.Services;
 public class MediaService(KapwaDbContext db, BatchExecutor executor, IMediaStorage storage, IReadProjection projection, MediaLimits limits)
 {
     public async Task<MediaResult> AttachAsync(
-        Actor actor, Guid citationId, string data, string? caption, string? fileName, string? idempotencyKey, string? repositoryName, CancellationToken ct)
+        Actor actor, Guid citationId, string data, string? caption, string? fileName, string? repositoryName, CancellationToken ct)
     {
         if (data is null)
         {
@@ -22,20 +21,11 @@ public class MediaService(KapwaDbContext db, BatchExecutor executor, IMediaStora
 
         BatchExecutor.CheckText(caption, TextLimits.Long);
 
-        string fingerprint = JsonSerializer.Serialize(new { citationId, data = Sha256Hex.Of(data), caption, fileName, repositoryName });
-        if (await executor.FindReplayAsync(actor, idempotencyKey, fingerprint, ct) is { } stored)
-        {
-            Guid storedId = stored.Results.First(r => r.RecordType == "media").RecordId;
-            (MediaItem row, Guid? replayedCitationId) = await FindWithCitationAsync(storedId, ct)
-                ?? throw new BatchRejectedException("record_not_found", "The image of the replayed batch no longer exists.");
-            return ToResult(stored.BatchId, row, replayedCitationId, true);
-        }
-
-        return await AttachBytesAsync(actor, citationId, Decode(data), caption, fileName, idempotencyKey, fingerprint, repositoryName, null, ct);
+        return await AttachBytesAsync(actor, citationId, Decode(data), caption, fileName, repositoryName, null, ct);
     }
 
     public async Task<MediaResult> AttachBytesAsync(
-        Actor actor, Guid citationId, byte[] bytes, string? caption, string? fileName, string? idempotencyKey, string? fingerprint, string? repositoryName, Guid? citationHoldingId, CancellationToken ct)
+        Actor actor, Guid citationId, byte[] bytes, string? caption, string? fileName, string? repositoryName, Guid? citationHoldingId, CancellationToken ct)
     {
         string? name = CleanFileName(fileName);
         BatchExecutor.CheckText(caption, TextLimits.Long);
@@ -71,9 +61,7 @@ public class MediaService(KapwaDbContext db, BatchExecutor executor, IMediaStora
         BatchResult batch = await executor.ExecuteAsync(
             actor,
             new BatchRequest(
-                [new CreateMediaOperation(null, new RecordRef(copyId, null), contentType, bytes.Length, sha256, caption, name)],
-                idempotencyKey,
-                fingerprint),
+                [new CreateMediaOperation(null, new RecordRef(copyId, null), contentType, bytes.Length, sha256, caption, name)]),
             ct);
         return new MediaResult(batch.BatchId, batch.Results[0].RecordId, citationId, contentType, bytes.Length, sha256, true);
     }
@@ -116,7 +104,7 @@ public class MediaService(KapwaDbContext db, BatchExecutor executor, IMediaStora
         {
             BatchResult batch = await executor.ExecuteAsync(
                 actor,
-                new BatchRequest([new CreateHoldingMediaOperation(null, new RecordRef(holdingId, null), contentType, stored.ByteSize, stored.Sha256, name, caption)], null, null),
+                new BatchRequest([new CreateHoldingMediaOperation(null, new RecordRef(holdingId, null), contentType, stored.ByteSize, stored.Sha256, name, caption)]),
                 ct);
             return new MediaResult(batch.BatchId, batch.Results[0].RecordId, null, contentType, stored.ByteSize, stored.Sha256, true);
         }

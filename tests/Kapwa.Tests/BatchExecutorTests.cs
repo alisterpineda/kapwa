@@ -101,35 +101,6 @@ public class BatchExecutorTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Batch_rejects_invalid_idempotency_keys_and_writes_nothing()
-    {
-        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
-        await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
-        TestDb testDb = new(database.ConnectionString);
-        string id = Guid.NewGuid().ToString("N");
-        Actor actor = await CreateActorAsync(scope, $"owner-{id}", ct);
-
-        foreach (string badKey in new[] { new string('k', 513), $"nul-\0-{id}" })
-        {
-            await AssertRejectedAsync(
-                executor,
-                actor,
-                new BatchRequest([new CreateSourceOperation(null, $"keyed-{id}")], badKey),
-                "invalid_idempotency_key",
-                ct);
-        }
-
-        Assert.Equal(0, await testDb.CountSourcesTitledAsync($"keyed-{id}", ct));
-
-        string longestKey = id + new string('k', 512 - id.Length);
-        await executor.ExecuteAsync(actor, new BatchRequest([new CreateSourceOperation(null, $"keyed-{id}")], longestKey), ct);
-        Assert.Equal(1, await testDb.CountSourcesTitledAsync($"keyed-{id}", ct));
-    }
-
-    [Fact]
     public void A_batch_with_a_tree_operation_type_is_not_understood()
     {
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<BatchOperation>("""{"type":"tree.create","ref":null,"name":"x"}"""));

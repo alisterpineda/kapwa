@@ -21,6 +21,7 @@ Self-hosted genealogy web app built around evidence: every conclusion (a fact or
 ## Running the app
 
 - Run and inspect the stack through the Aspire skill, or the same CLI from the repository root: `aspire start --apphost src/Kapwa.AppHost` starts it in the background, `aspire describe` lists each resource's state and endpoints, `aspire logs <resource>` shows its output, and `aspire stop` ends it. Stop it when done, so `aspire ps` finds no running AppHost. If `aspire` is not found, it is a .NET tool in `~/.dotnet/tools`, which the shell's PATH may lack.
+- The web app reloads on its own; the API does not. When the running API is older than the code in the tree, rebuild it (`dotnet build src/Kapwa.Api`) and restart it (`aspire resource api restart --apphost src/Kapwa.AppHost`) without asking, even in a stack someone else started.
 - Sign in at http://localhost:4200 as `owner` with the password `owner123`, a dev-only user in the Keycloak realm export `src/Kapwa.AppHost/KeycloakRealms/kapwa-realm.json`. There are no roles: every signed-in user reads and writes everything.
 - The local dev database is disposable: create, change or delete data to reach the state you need, without asking and without undoing it.
 

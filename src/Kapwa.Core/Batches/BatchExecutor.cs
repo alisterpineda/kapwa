@@ -5,8 +5,6 @@ using Kapwa.Core.Model;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
-using Npgsql;
-
 namespace Kapwa.Core.Batches;
 
 public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
@@ -29,30 +27,8 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
         try
         {
-            // Two moves at once could each pass the check for a loop and together make one, so batches that move a place
-            // run one at a time. The lock is taken before any write, so no batch waits for it while holding a row.
-            if (request.Operations.Any(o => o is UpdatePlaceOperation { ParentPlace: not null } or MovePlaceOperation))
-            {
-                await RecordLocks.LockPlaceMovesAsync(db, ct);
-            }
-
-            // A place is deleted after a check that no fact, child place or name points at it, so batches that delete one, or that
-            // point a fact, a child place or a name at a place, run one at a time and a fact cannot land on a place being deleted.
-            if (request.Operations.Any(o => o is DeleteRecordOperation { RecordType: PlaceRecordType }
-                or CreateFactOperation { Place: not null } or UpdateFactOperation { Place: not null }
-                or CreatePlaceOperation { ParentPlace: not null } or UpdatePlaceOperation { ParentPlace: not null }
-                or CreatePlaceNameOperation or MoveFactPlaceOperation or MovePlaceOperation or MovePlaceNameOperation or MergePlaceOperation))
-            {
-                await RecordLocks.LockPlaceUsesAsync(db, ct);
-            }
-
-            // A holding is written after a check that its pair is free, a copy after a check that its holding is the citation's source's, media
-            // on a live copy, and a repository, holding or copy is deleted after a check that nothing names it, so batches that do any of these
-            // run one at a time, and each sees the holdings, copies and media the one before it left.
-            if (request.Operations.Any(o => o is CreateHoldingOperation or CreateCitationHoldingOperation or CreateMediaOperation or CreateHoldingMediaOperation or DeleteRecordOperation { RecordType: RepositoryRecordType or HoldingRecordType or CitationHoldingRecordType }))
-            {
-                await RecordLocks.LockHoldingsAsync(db, ct);
-            }
+            // Taken before any read or write, so the batch's checks read the rows the batch before it left.
+            await RecordLocks.LockTreeWritesAsync(db, ct);
 
             BatchState state = new();
             List<OperationResult> results = new(request.Operations.Count);
@@ -94,7 +70,7 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
             await transaction.CommitAsync(ct);
             return result;
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             db.ChangeTracker.Clear();
             try
@@ -106,37 +82,9 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
                 // The failure that ended the batch is the one to report; disposing the transaction discards it.
             }
 
-            if (UniqueIndexHit(ex) is { } index && LostRace(index) is { } rejection)
-            {
-                throw rejection;
-            }
-
             throw;
         }
     }
-
-    // A write whose own duplicate check passed can still lose to a concurrent batch: the unique index then stops it,
-    // and it gets the refusal that check would have raised. The names are the ones the migrations give the indexes.
-    private static BatchRejectedException? LostRace(string index) =>
-        index switch
-        {
-            "IX_ExternalIds_System_Value" => ExternalIdExists(),
-            "IX_Media_CitationHoldingId_Sha256" => MediaExists(),
-            "IX_Media_HoldingId_Sha256" => MediaExists(),
-            "IX_Repositories_Name" => RepositoryExists(),
-            "IX_PlaceNames_PlaceId_SearchText" => DuplicatePlaceName(),
-            "IX_Holdings_SourceId_RepositoryId" => HoldingExists(),
-            "IX_CitationHoldings_CitationId_HoldingId" => CitationHoldingExists(),
-            "IX_CitationLinks_CitationId_FactId" => FactAlreadyCited(),
-            "IX_CitationLinks_CitationId_RelationshipId" => RelationshipAlreadyCited(),
-            _ => null,
-        };
-
-    // The unique index that stopped a save, when that is why it failed.
-    private static string? UniqueIndexHit(Exception failure) =>
-        failure is DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } violation }
-            ? violation.ConstraintName
-            : null;
 
     // Refuses more operations than a batch from a client may hold. A service that runs a batch uncapped checks what its client sent with it.
     internal static void CheckOperationCount(int count)

@@ -16,7 +16,7 @@ namespace Kapwa.Tests;
 public class ConcurrentEditTests(PostgresFixture postgres)
 {
     // Sends two writes that are certain to overlap: the test holds the lock both need, waits until both wait for it
-    // with their own changes made and not yet committed, then lets them go.
+    // with their transactions open, then lets them go.
     private static async Task<HttpResponseMessage[]> SendTogetherAsync(
         KapwaApiFactory factory,
         TestDb db,
@@ -66,7 +66,7 @@ public class ConcurrentEditTests(PostgresFixture postgres)
         HttpResponseMessage[] answers = await SendTogetherAsync(
             factory,
             new TestDb(connectionString),
-            db => RecordLocks.LockPersonNamesAsync(db, id, ct),
+            db => RecordLocks.LockTreeWritesAsync(db, ct),
             () => SendAsync(HttpMethod.Delete, $"/api/person-names/{first}"),
             () => SendAsync(HttpMethod.Delete, $"/api/person-names/{second}"),
             ct);
@@ -94,7 +94,7 @@ public class ConcurrentEditTests(PostgresFixture postgres)
         HttpResponseMessage[] answers = await SendTogetherAsync(
             factory,
             new TestDb(connectionString),
-            db => RecordLocks.LockPlaceMovesAsync(db, ct),
+            db => RecordLocks.LockTreeWritesAsync(db, ct),
             () => SendAsync(HttpMethod.Put, $"/api/places/{loon}", new { name = "Loon", parentPlaceId = maribojoc }),
             () => SendAsync(HttpMethod.Put, $"/api/places/{maribojoc}", new { name = "Maribojoc", parentPlaceId = loon }),
             ct);

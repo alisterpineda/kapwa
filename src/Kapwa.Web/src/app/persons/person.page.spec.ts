@@ -223,6 +223,13 @@ describe('PersonPage', () => {
     harness.detectChanges();
   }
 
+  /** Opens the citations that only name the person, whose toggle's words carry their count. */
+  async function pressNaming(root: ParentNode): Promise<void> {
+    root.querySelector<HTMLButtonElement>('button.naming-toggle')!.click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+  }
+
   /** The Citations tab, whose words carry the count, so `press` cannot find it by them. */
   function citationsTab(root: ParentNode): HTMLButtonElement {
     return root.querySelector<HTMLButtonElement>('[role="tablist"] [role="tab"]:last-child')!;
@@ -829,15 +836,15 @@ describe('PersonPage', () => {
     expect(textOf(el.querySelector('#citation-cit1 .writes-name')!)).toBe('Writes the name as “Juan Krus”');
     expect(textOf(el.querySelector('#citation-cit1 app-clamped-notes .notes')!)).toBe('padrino');
     expect(el.querySelector('.named-in')).toBeNull();
-    await press(el, 'Show them');
-    const named = el.querySelector('ul.named-in')!;
+    await pressNaming(el);
+    const named = el.querySelector('.named-in')!;
     expect(named.textContent).toContain('Juan Cruz Sr');
     expect(named.textContent).toContain('Libro cit3');
     expect(named.textContent).not.toContain('Juan Krus');
     expect(hrefs(named)).toEqual(['/citations/cit3']);
   });
 
-  it('gives a citation whose name was not transcribed a link that can be read', async () => {
+  it('says a naming citation does not transcribe the name and links it by its source', async () => {
     const citation = {
       citationNameId: 'en9',
       citationId: 'cit9',
@@ -846,8 +853,21 @@ describe('PersonPage', () => {
     };
     const el = await open(person({ namedIn: [citation] }));
     await pressCitations(el);
-    await press(el, 'Show them');
-    expect(el.querySelector('ul.named-in a')!.textContent).toBe('name not transcribed');
+    await pressNaming(el);
+    expect(textOf(el.querySelector('#citation-cit9 .writes-name')!)).toBe('Names the person, the name not transcribed');
+    expect(textOf(el.querySelector('#citation-cit9 h3 a')!)).toBe('Libro cit9');
+  });
+
+  it('leaves "more" out of the naming toggle when no citation is cited above it', async () => {
+    const named = {
+      citationNameId: 'en9',
+      citationId: 'cit9',
+      sourceId: 'src-cit9',
+      untrusted: { nameAsWritten: 'Juan', notes: null, sourceTitle: 'Libro cit9' },
+    };
+    const el = await open(person({ facts: [], relationships: [], namedIn: [named] }));
+    await pressCitations(el);
+    expect(textOf(el.querySelector('button.naming-toggle')!)).toBe('1 citation names this person and supports no conclusion');
   });
 
   it('says none yet when no citation names the person or is cited', async () => {
@@ -856,7 +876,7 @@ describe('PersonPage', () => {
     const citations = el.querySelector('app-citations-view')!;
     expect(textOf(citations)).toContain('none yet');
     expect(citations.querySelector('.named-in')).toBeNull();
-    expect(findButton(citations, 'Show them')).toBeUndefined();
+    expect(citations.querySelector('.naming-toggle')).toBeNull();
   });
 
   it('regroups the conclusions under each citation when Citations is chosen and keeps the choice in the address', async () => {
@@ -1347,7 +1367,7 @@ describe('PersonPage', () => {
     expect(hrefs(articles[1].querySelector('app-citation-chip')!)).toEqual(['/citations/cit2#link-l2']);
   });
 
-  it('dates a named-in line by its record date', async () => {
+  it('dates a naming citation by its record date, in its heading and the year column', async () => {
     const named = (id: string, recordDate: ReturnType<typeof dated> | null) => ({
       citationNameId: `en${id}`,
       citationId: `cit${id}`,
@@ -1357,13 +1377,13 @@ describe('PersonPage', () => {
     });
     const el = await open(person({ namedIn: [named('7', dated('1914-11-17', '1914-11-17')), named('8', null)] }));
     await pressCitations(el);
-    await press(el, 'Show them');
-    const lines = Array.from(el.querySelectorAll('.named-in li')).map((li) => (li.textContent ?? '').replace(/\s+/g, ' ').trim());
-    expect(lines[0].endsWith('in Maribojoc marriages, 17 November 1914')).toBe(true);
-    expect(lines[1].endsWith('in Maribojoc marriages')).toBe(true);
+    await pressNaming(el);
+    const rows = Array.from(el.querySelectorAll('.named-in article'));
+    expect(rows.map((row) => textOf(row.querySelector('h3')!))).toEqual(['17 November 1914, Maribojoc marriages', 'Maribojoc marriages']);
+    expect(rows.map((row) => textOf(row.querySelector('.citation-year')!))).toEqual(['1914', 'undated']);
   });
 
-  it('puts a named-in line’s notes after its source and date', async () => {
+  it('puts a naming citation’s notes under how it writes the name', async () => {
     const el = await open(
       person({
         namedIn: [
@@ -1378,9 +1398,9 @@ describe('PersonPage', () => {
       }),
     );
     await pressCitations(el);
-    await press(el, 'Show them');
-    const line = (el.querySelector('.named-in li')!.textContent ?? '').replace(/\s+/g, ' ').trim();
-    expect(line).toBe('Juan in Maribojoc marriages, 17 November 1914. Notes: Groom’s father. "del Barrio de Jandig"');
+    await pressNaming(el);
+    expect(textOf(el.querySelector('#citation-cit7 .writes-name')!)).toBe('Writes the name as “Juan”');
+    expect(textOf(el.querySelector('#citation-cit7 app-clamped-notes .notes')!)).toBe('Groom’s father. "del Barrio de Jandig"');
   });
 
   describe('editing', () => {

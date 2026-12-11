@@ -434,6 +434,7 @@ describe('SourcePage', () => {
     const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Cover'), fileView('m2', 'page9.jpg', 'image/jpeg', 1_500_000)]));
     const rows = Array.from(el.querySelectorAll('.holdings .file'));
     expect(rows.map((row) => row.querySelector('.file-name')!.textContent!.trim())).toEqual(['Page2.pdf', 'page9.jpg']);
+    expect(el.querySelector('.holdings .saved-from')!.textContent!.trim()).toBe('Files saved from this copy');
     expect(rows[0].textContent).toContain('PDF');
     expect(rows[0].textContent).toContain('2.0 KB');
     expect(rows[0].textContent).toContain('Cover');
@@ -516,7 +517,7 @@ describe('SourcePage', () => {
     findButton(el, 'Remove')!.click();
     await dialogDrawn('app-confirm-dialog');
     const dialog = document.body.querySelector('app-confirm-dialog')!;
-    expect(dialog.textContent).toContain('Remove Page2.pdf from Diocese of Tagbilaran?');
+    expect(dialog.textContent).toContain('Remove Page2.pdf, saved from Diocese of Tagbilaran?');
 
     findButton(dialog, 'Cancel')!.click();
     TestBed.tick();

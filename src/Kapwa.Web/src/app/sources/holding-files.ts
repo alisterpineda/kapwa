@@ -9,12 +9,13 @@ import { fileTypeLabel, formatBytes, imageTypes, shownFileName } from '../core/f
 import { HoldingView, MediaView } from '../core/models';
 import { askToConfirm } from '../edit/open-dialog';
 
-/** The files kept on one holding, in the order the server gives them, with what it takes to add and remove them. */
+/** The files saved from one holding, that is, from one repository's copy of the source, kept in Kapwa, in the order the server gives them, with what it takes to add and remove them. */
 @Component({
   selector: 'app-holding-files',
   imports: [HlmButton, HlmInput],
   host: { class: 'mt-1 block' },
   template: `
+    <p class="saved-from text-sm text-muted-foreground">Files saved from this copy</p>
     @if (holding().files.length > 0) {
       <ul class="files divide-y divide-border">
         @for (file of holding().files; track file.mediaId) {
@@ -124,7 +125,7 @@ export class HoldingFiles {
     this.message.set(null);
     askToConfirm(
       this.dialogs,
-      { title: 'Remove file', text: `Remove ${this.nameOf(file)} from ${this.holding().untrusted.repositoryName}?`, confirmLabel: 'Remove' },
+      { title: 'Remove file', text: `Remove ${this.nameOf(file)}, saved from ${this.holding().untrusted.repositoryName}?`, confirmLabel: 'Remove' },
       () =>
         this.edits.deleteMedia(file.mediaId).subscribe({
           next: () => this.changed.emit(),

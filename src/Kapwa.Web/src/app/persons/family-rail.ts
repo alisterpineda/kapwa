@@ -111,11 +111,11 @@ import { conclusionsCiting, distinctCitations, families, Family, hasParent, life
               @if (evidenceOf(rel.citations, rel.untrusted.notes); as evidence) {
                 {{ ' · ' }}<ng-container *ngTemplateOutlet="toggle; context: { key: rel.id, text: evidence }" />
               }
+              @if (rel.unsourced) {
+                {{ ' · ' }}<span class="uncited">no citation</span>
+              }
               @if (rel.status === 'challenged') {
                 {{ ' ' }}<span hlmBadge variant="outline">{{ label(rel.status) }}</span>
-              }
-              @if (rel.unsourced) {
-                {{ ' ' }}<span hlmBadge variant="outline">No citation</span>
               }
             </div>
             <app-record-ref class="block" recordType="relationship" [recordId]="rel.id" />

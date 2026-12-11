@@ -413,7 +413,7 @@ describe('PersonPage', () => {
     expect(textOf(citationsTab(el))).toBe('Citations (0)');
   });
 
-  it('marks an uncited relationship in the family rail with the badge Life gives an uncited fact', async () => {
+  it('marks an uncited relationship in the family rail with the words Life gives an uncited fact', async () => {
     const el = await open(
       person({
         facts: [],
@@ -423,10 +423,9 @@ describe('PersonPage', () => {
         ],
       }),
     );
-    const badge = el.querySelector('#relationship-r1 [hlmBadge]')!;
-    expect(textOf(badge)).toBe('No citation');
-    expect(badge.getAttribute('variant')).toBe('outline');
-    expect(textOf(el.querySelector('#relationship-r2')!)).not.toContain('No citation');
+    expect(textOf(el.querySelector('#relationship-r1 .uncited')!)).toBe('no citation');
+    expect(el.querySelector('#relationship-r1 [hlmBadge]')).toBeNull();
+    expect(textOf(el.querySelector('#relationship-r2')!)).not.toContain('no citation');
     expect(textOf(el.querySelector('app-family-rail')!)).not.toContain('unsourced');
   });
 
@@ -444,7 +443,7 @@ describe('PersonPage', () => {
     expect(hrefs(el.querySelector('#relationship-r1')!)).toContain('/citations/cit2#link-l3');
 
     const unsourced = el.querySelector('#fact-f2')!;
-    expect(unsourced.textContent).toContain('No citation');
+    expect(unsourced.textContent).toContain('no citation');
     expect(unsourced.querySelector('ul.citations')).toBeNull();
   });
 
@@ -473,7 +472,8 @@ describe('PersonPage', () => {
     expect([year('b1', 'qualifier'), year('b1', 'year'), year('b1', 'age')]).toEqual(['about', '1891', '']);
     expect([year('m1', 'year'), year('m1', 'age')]).toEqual(['1914', 'age ~23']);
     expect([year('s2', 'year'), year('s2', 'to'), year('s2', 'age')]).toEqual(['1914', 'to 1917', 'age ~23']);
-    expect(textOf(el.querySelector('#fact-s0 .life-year')!)).toBe('');
+    expect(textOf(el.querySelector('#fact-s0 .life-year')!)).toBe('undated');
+    expect(el.querySelector('#fact-b1 .life-year .undated')).toBeNull();
   });
 
   it('gives the age in whole years when both dates have a day, however they are written', async () => {
@@ -566,12 +566,13 @@ describe('PersonPage', () => {
     expect(findButton(row, '+2 more')).toBeUndefined();
   });
 
-  it('marks an uncited fact with a neutral badge and says which of birth and death is not recorded', async () => {
+  it('marks an uncited fact in muted words and says which of birth and death is not recorded', async () => {
     const uncited = fact('s1', 'residence', 'state', { value: 'Manila' });
     const el = await open(person({ livingStatus: 'deceased', facts: [uncited], relationships: [] }));
-    const badge = el.querySelector('#fact-s1 [hlmBadge]')!;
-    expect(textOf(badge)).toBe('No citation');
-    expect(badge.getAttribute('variant')).toBe('outline');
+    const marker = el.querySelector('#fact-s1 .uncited')!;
+    expect(textOf(marker)).toBe('no citation');
+    expect(marker.closest('.text-muted-foreground')).not.toBeNull();
+    expect(el.querySelector('#fact-s1 [hlmBadge]')).toBeNull();
     expect(textOf(el.querySelector('section.life')!)).not.toContain('unsourced');
     const gaps = Array.from(el.querySelectorAll('section.life .gap')).map(textOf);
     expect(gaps).toEqual(['No birth recorded', 'No death or burial recorded']);
@@ -710,7 +711,7 @@ describe('PersonPage', () => {
     expect(grid.children[0].querySelector('app-life-list')).not.toBeNull();
     expect(grid.children[1].classList.contains('rail')).toBe(true);
     expect(el.querySelector('section.life')!.closest('[hlmCard]')).toBeNull();
-    expect(el.querySelector('#fact-f2 [hlmBadge]')?.textContent).toContain('No citation');
+    expect(el.querySelector('#fact-f2 .uncited')?.textContent).toContain('no citation');
     expect(el.querySelector('app-record-ref button')).toBeNull();
   });
 
@@ -1323,7 +1324,7 @@ describe('PersonPage', () => {
     expect(text(el.querySelector('#fact-b1')!)).not.toContain('as of');
     const unsourced = el.querySelector('#fact-u1')!;
     expect(unsourced.querySelectorAll('[hlmBadge], span').length).toBeGreaterThan(0);
-    expect(text(unsourced)).toContain('No citation');
+    expect(text(unsourced)).toContain('no citation');
     expect(text(unsourced)).not.toContain('as of');
 
     const order = Array.from(el.querySelectorAll('.life-row')).map((a) => a.id);

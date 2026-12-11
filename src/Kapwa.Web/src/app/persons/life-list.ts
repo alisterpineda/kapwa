@@ -53,6 +53,8 @@ const linksShown = 3;
                 @if (row.age) {
                   <span class="age block">{{ row.age }}</span>
                 }
+              } @else {
+                <span class="undated block leading-6">undated</span>
               }
             </div>
             @if (row.kind === 'own') {
@@ -111,7 +113,7 @@ const linksShown = 3;
                                   @if (version.fact.citations.length > 0) {
                                     <app-link-chips [links]="version.fact.citations" [backing]="backing()" />
                                   } @else {
-                                    <span hlmBadge variant="outline">No citation</span>
+                                    <span class="uncited italic text-muted-foreground">no citation</span>
                                   }
                                   @if (version.fact.untrusted.notes) {
                                     <app-clamped-notes class="mt-1" [notes]="version.fact.untrusted.notes" />
@@ -165,7 +167,7 @@ const linksShown = 3;
             }
           } @else if (row.asOf.length > 0) {, as of @for (date of row.asOf; track $index; let last = $last) {@if (date.link; as link) {<a [routerLink]="['/citations', link.citationId]" [fragment]="'link-' + link.citationLinkId">{{ date.text }}</a>} @else {{{ date.text }}}{{ last ? '' : ', ' }}}}
           @if (row.fact.unsourced) {
-            {{ ' ' }}<span hlmBadge variant="outline">No citation</span>
+            <span class="text-sm text-muted-foreground">{{ ' · ' }}<span class="uncited">no citation</span></span>
           }
           <app-record-ref class="block" recordType="fact" [recordId]="row.fact.id" />
         </div>

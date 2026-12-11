@@ -15,6 +15,41 @@ namespace Kapwa.Tests;
 public class McpSearchTests(PostgresFixture postgres)
 {
     [Fact]
+    public async Task Search_finds_a_holding_file_by_its_caption_with_its_source_and_repository()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
+        JsonElement citation = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
+        JsonElement source = citation.GetProperty("source");
+        Guid sourceId = source.GetProperty("id").GetGuid();
+        Guid holdingId = Assert.Single(source.GetProperty("holdings").EnumerateArray()).GetProperty("id").GetGuid();
+        Guid mediaId = await TestMedia.UploadToHoldingAsync(web, holdingId, "%PDF-1.7 burials"u8.ToArray(), "register.pdf", ct, caption: "Burial index");
+
+        JsonElement found = await McpTestClient.CallOkAsync(client, "search", """{"kind": "file", "query": "burial"}""", ct);
+
+        JsonElement hit = Assert.Single(found.GetProperty("results").EnumerateArray());
+        Assert.Equal(mediaId, hit.GetProperty("id").GetGuid());
+        Assert.Equal(sourceId, hit.GetProperty("sourceId").GetGuid());
+        Assert.Equal("application/pdf", hit.GetProperty("contentType").GetString());
+        JsonElement untrusted = hit.GetProperty("untrusted");
+        Assert.Equal("register.pdf", untrusted.GetProperty("nameAsWritten").GetString());
+        Assert.Equal("Burial index", untrusted.GetProperty("caption").GetString());
+        Assert.Equal("Register", untrusted.GetProperty("sourceTitle").GetString());
+        Assert.Equal("Register Archive", untrusted.GetProperty("repositoryName").GetString());
+
+        McpClientTool tool = Assert.Single(await client.ListToolsAsync(cancellationToken: ct), t => t.Name == "search");
+        foreach (string term in new[] { "holding files", "contentType", "byteSize", "sourceId", "repositoryId" })
+        {
+            Assert.Contains(term, tool.Description);
+        }
+    }
+
+    [Fact]
     public async Task Search_finds_persons_places_and_sources_by_name_ignoring_case_and_accents()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

@@ -34,10 +34,10 @@ public static class TestMedia
     }
 
     // Uploads a file onto a holding as the source page does, and returns the new media ID.
-    public static async Task<Guid> UploadToHoldingAsync(HttpClient web, Guid holdingId, byte[] bytes, string fileName, CancellationToken ct)
+    public static async Task<Guid> UploadToHoldingAsync(HttpClient web, Guid holdingId, byte[] bytes, string fileName, CancellationToken ct, string? caption = null)
     {
         HttpResponseMessage response = await WebTestClient.SendBytesAsync(
-            web, $"/api/holdings/{holdingId}/media?fileName={Uri.EscapeDataString(fileName)}", bytes, "application/octet-stream", true, ct);
+            web, $"/api/holdings/{holdingId}/media?fileName={Uri.EscapeDataString(fileName)}{(caption is null ? "" : $"&caption={Uri.EscapeDataString(caption)}")}", bytes, "application/octet-stream", true, ct);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
     }

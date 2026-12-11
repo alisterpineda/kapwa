@@ -30,6 +30,23 @@ export function recordLink(link: string[], text: string, note: string | null = n
   return flexRenderComponent(RecordLink, { inputs: { link, text, note } });
 }
 
+/** A cell that downloads a file. The text and the file name are record text, so they are only ever interpolated. */
+@Component({
+  selector: 'app-download-link',
+  template: `<a class="font-medium no-underline hover:underline" [href]="href()" [attr.download]="fileName()">{{ text() }}</a>`,
+})
+export class DownloadLink {
+  readonly href = input.required<string>();
+  readonly text = input.required<string>();
+  /** The name the browser saves the file under; empty when the file has none. */
+  readonly fileName = input.required<string>();
+}
+
+/** What a column's `cell` returns to show a link that downloads a file. */
+export function downloadLink(href: string, text: string, fileName: string) {
+  return flexRenderComponent(DownloadLink, { inputs: { href, text, fileName } });
+}
+
 /** A list of records as a table: one row per record, with the columns the page gives. */
 @Component({
   selector: 'app-data-table',

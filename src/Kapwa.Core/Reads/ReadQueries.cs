@@ -1,3 +1,5 @@
+using System.Linq.Expressions;
+
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
 
@@ -62,6 +64,36 @@ internal static class ReadQueries
         db.Media.Where(m => db.CitationHoldings.Any(h => h.Id == m.CitationHoldingId
             && db.Citations.Any(c => c.Id == h.CitationId)
             && db.CitationNames.Any(n => n.CitationId == h.CitationId && n.PersonId == personId)));
+
+    // The live holding files, each with the source and repository its holding joins; citation images are not among them.
+    public static IQueryable<HoldingFileRow> HoldingFiles(KapwaDbContext db) =>
+        from m in db.Media.AsNoTracking()
+        where m.HoldingId != null
+        join h in db.Holdings on m.HoldingId equals h.Id
+        join s in db.Sources on h.SourceId equals s.Id
+        join r in db.Repositories on h.RepositoryId equals r.Id
+        select new HoldingFileRow { Media = m, Source = s, Repository = r };
+
+    // A holding file as a search hit, the same in the list of files uploaded last and in the file search.
+    public static readonly Expression<Func<HoldingFileRow, SearchHit>> FileHit = f => new SearchHit(
+        f.Media.Id,
+        null,
+        null,
+        null,
+        new UntrustedSearchHit(f.Media.FileName, null, null, null, null, f.Media.Caption, f.Source.Title, f.Repository.Name),
+        f.Media.ContentType,
+        f.Media.ByteSize,
+        f.Source.Id,
+        f.Repository.Id);
+
+    public sealed class HoldingFileRow
+    {
+        public required MediaItem Media { get; init; }
+
+        public required Source Source { get; init; }
+
+        public required Repository Repository { get; init; }
+    }
 
     // A media item's view. Its citation is reached only through its copy, so the caller gives it: null for a holding file.
     public static MediaView MediaViewOf(MediaItem m, Guid? citationId) =>

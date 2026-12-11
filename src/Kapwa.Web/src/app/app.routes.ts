@@ -91,4 +91,9 @@ export const routes: Routes = [
     canActivate: [sessionGuard],
     data: { trail: { record: 'repositoryId' } satisfies Trail },
   },
+  {
+    path: 'files',
+    loadComponent: () => import('./files/files.page').then((m) => m.FilesPage),
+    canActivate: [sessionGuard],
+  },
 ];

@@ -15,6 +15,11 @@ export function formatBytes(bytes: number): string {
   return unit === 0 ? `${value} B` : `${value.toFixed(1)} ${sizeUnits[unit]}`;
 }
 
+/** A file's name as shown: its own, or "Unnamed file" when it has none. */
+export function shownFileName(fileName: string | null | undefined): string {
+  return fileName ?? 'Unnamed file';
+}
+
 const typeLabels: Record<string, string> = {
   'image/jpeg': 'JPEG',
   'image/png': 'PNG',

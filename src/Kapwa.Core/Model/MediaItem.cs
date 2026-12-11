@@ -16,4 +16,7 @@ public class MediaItem : TreeRecord
     public required string Sha256 { get; set; }
 
     public string? Caption { get; set; }
+
+    // The normalised file name, a newline, then the normalised caption: a search for a file reads this and never matches across the newline.
+    public string SearchText { get; set; } = "";
 }

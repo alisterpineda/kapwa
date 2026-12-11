@@ -529,6 +529,10 @@ namespace Kapwa.Core.Migrations
                     b.Property<Guid?>("HoldingId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Sha256")
                         .IsRequired()
                         .HasMaxLength(64)

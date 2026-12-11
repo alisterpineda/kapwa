@@ -52,7 +52,7 @@ export class ApiService {
     return this.http.get<PlacePathMatches>(`/api/places/match`, { params: { q } });
   }
 
-  /** Searches persons unless `kind` says `place`, `source` or `repository`; the kind is sent only when it is given. */
+  /** Searches persons unless `kind` says `place`, `source`, `repository` or `file`; the kind is sent only when it is given. */
   search(q: string, kind?: string): Observable<SearchResult> {
     return this.http.get<SearchResult>(`/api/search`, { params: kind ? { q, kind } : { q } });
   }
@@ -87,5 +87,10 @@ export class ApiService {
   /** The sources added last. */
   recentSources(limit: number): Observable<SearchResult> {
     return this.http.get<SearchResult>(`/api/sources`, { params: { limit } });
+  }
+
+  /** The holding files uploaded last. */
+  recentFiles(limit: number): Observable<SearchResult> {
+    return this.http.get<SearchResult>(`/api/files`, { params: { limit } });
   }
 }

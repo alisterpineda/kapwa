@@ -5,7 +5,7 @@ import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { mediaUrl } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
-import { fileTypeLabel, formatBytes, imageTypes } from '../core/files';
+import { fileTypeLabel, formatBytes, imageTypes, shownFileName } from '../core/files';
 import { HoldingView, MediaView } from '../core/models';
 import { askToConfirm } from '../edit/open-dialog';
 
@@ -82,7 +82,7 @@ export class HoldingFiles {
   }
 
   protected nameOf(file: MediaView): string {
-    return file.untrusted.fileName ?? 'Unnamed file';
+    return shownFileName(file.untrusted.fileName);
   }
 
   protected chosen(picker: HTMLInputElement): void {

@@ -131,6 +131,18 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
             limit,
             ct);
 
+    // The holding files uploaded last, each with its source and repository; citation images are not listed.
+    public Task<SearchResult> RecentFilesAsync(Actor actor, int limit, CancellationToken ct) =>
+        RecentAsync(
+            actor,
+            "file",
+            ReadQueries.HoldingFiles(db)
+                .OrderByDescending(f => f.Media.CreatedAt)
+                .ThenByDescending(f => f.Media.Id)
+                .Select(ReadQueries.FileHit),
+            limit,
+            ct);
+
     // The first rows of a list that is already newest first, and whether it holds more than the limit.
     private async Task<SearchResult> RecentAsync(Actor actor, string kind, IQueryable<SearchHit> newestFirst, int limit, CancellationToken ct)
     {

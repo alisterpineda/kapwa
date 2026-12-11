@@ -75,6 +75,41 @@ public class RestSearchTests(PostgresFixture postgres)
         await AssertBadRequestAsync(web, "/api/search?q=maribojoc&kind=tree", "invalid_value", ct);
     }
 
+    [Fact]
+    public async Task The_search_finds_holding_files_by_name_or_caption_ignoring_case_and_accents()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User owner) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+        Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
+        JsonElement citation = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
+        Guid holdingId = Assert.Single(citation.GetProperty("source").GetProperty("holdings").EnumerateArray()).GetProperty("id").GetGuid();
+
+        HttpResponseMessage image = await WebTestClient.SendBytesAsync(web, $"/api/citations/{citationId}/media?fileName=maribojoc.png", TestMedia.Png(), "image/png", true, ct);
+        image.EnsureSuccessStatusCode();
+        Guid bautismos = await TestMedia.UploadToHoldingAsync(web, holdingId, "%PDF-1.7 bautismos"u8.ToArray(), "Bautismos Maribójoc 1890.pdf", ct);
+        Guid index = await TestMedia.UploadToHoldingAsync(web, holdingId, "index archive"u8.ToArray(), "index.zip", ct, caption: "Libro de entierros, Maribojoc");
+        await TestMedia.UploadToHoldingAsync(web, holdingId, "%PDF-1.7 other"u8.ToArray(), "other.pdf", ct, caption: "Tagbilaran");
+
+        JsonElement found = await WebTestClient.GetOkAsync(web, "/api/search?kind=file&q=maribojoc", ct);
+        Assert.Equal("file", found.GetProperty("kind").GetString());
+        Assert.Equal([bautismos, index], Ids(found));
+        foreach (JsonElement hit in found.GetProperty("results").EnumerateArray())
+        {
+            Assert.Equal("Register", hit.GetProperty("untrusted").GetProperty("sourceTitle").GetString());
+        }
+
+        Assert.Equal([index], Ids(await WebTestClient.GetOkAsync(web, "/api/search?kind=file&q=ENTIERROS", ct)));
+        Assert.Empty(Ids(await WebTestClient.GetOkAsync(web, "/api/search?kind=file&q=zip%20libro", ct)));
+
+        JsonElement source = (await WebTestClient.GetOkAsync(web, "/api/search?kind=source&q=register", ct)).GetProperty("results")[0];
+        Assert.False(source.TryGetProperty("contentType", out _));
+        Assert.False(source.GetProperty("untrusted").TryGetProperty("caption", out _));
+    }
+
     private static async Task AssertBadRequestAsync(HttpClient web, string url, string code, CancellationToken ct)
     {
         HttpResponseMessage response = await web.GetAsync(url, ct);

@@ -313,6 +313,9 @@ public partial class BatchExecutor
     private static object MediaValues(MediaItem media) =>
         new { holdingId = media.HoldingId, citationHoldingId = media.CitationHoldingId, fileName = media.FileName, contentType = media.ContentType, byteSize = media.ByteSize, sha256 = media.Sha256 };
 
+    private static string MediaSearchText(string? fileName, string? caption) =>
+        TextNormalizer.Normalize(fileName ?? "") + "\n" + TextNormalizer.Normalize(caption ?? "");
+
     // Adds a media row on its owner, a citation copy or a holding, unless that owner already holds a live row with the same bytes.
     private async Task<Applied> AddMediaAsync(MediaItem media, CancellationToken ct)
     {
@@ -356,6 +359,7 @@ public partial class BatchExecutor
                             Sha256 = create.Sha256,
                             Caption = create.Caption,
                             FileName = create.FileName,
+                            SearchText = MediaSearchText(create.FileName, create.Caption),
                         },
                         ct);
                 }
@@ -373,6 +377,7 @@ public partial class BatchExecutor
                             Sha256 = create.Sha256,
                             Caption = create.Caption,
                             FileName = create.FileName,
+                            SearchText = MediaSearchText(create.FileName, create.Caption),
                         },
                         ct);
                 }

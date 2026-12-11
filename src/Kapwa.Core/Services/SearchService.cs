@@ -27,6 +27,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, PlaceS
             "place" when query.Contains(',') => await FindPlacesByPathAsync(query, take, ct),
             "place" => await FindPlacesAsync(normalized, take, ct),
             "repository" => await FindRepositoriesAsync(normalized, take, ct),
+            "file" => await FindFilesAsync(normalized, take, ct),
             _ => await FindSourcesAsync(normalized, take, ct),
         };
 
@@ -127,6 +128,16 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, PlaceS
                 new UntrustedSearchHit(r.PlaceNames[0], r.WrittenAs, null, r.PlaceNames.Skip(1).ToList(), r.NewNames)))
             .ToList();
     }
+
+    // A holding file whose file name or caption contains the query, ordered by the normalised name and caption; citation images are never found.
+    private Task<List<SearchHit>> FindFilesAsync(string normalized, int take, CancellationToken ct) =>
+        ReadQueries.HoldingFiles(db)
+            .Where(f => f.Media.SearchText.Contains(normalized))
+            .OrderBy(f => f.Media.SearchText)
+            .ThenBy(f => f.Media.Id)
+            .Select(ReadQueries.FileHit)
+            .Take(take)
+            .ToListAsync(ct);
 
     private Task<List<SearchHit>> FindRepositoriesAsync(string normalized, int take, CancellationToken ct) =>
         FindByNameAsync(db.Repositories.Select(r => new NamedRow { Id = r.Id, Name = r.Name, SearchText = r.SearchText }), normalized, take, ct);

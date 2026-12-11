@@ -186,6 +186,57 @@ public class RestBrowseListTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/sources", ct)).StatusCode);
     }
 
+    [Fact]
+    public async Task The_file_list_gives_the_holding_files_uploaded_last_with_their_source_and_repository()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User owner) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+        Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
+        JsonElement citation = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
+        Guid sourceId = citation.GetProperty("source").GetProperty("id").GetGuid();
+        Guid holdingId = Assert.Single(citation.GetProperty("source").GetProperty("holdings").EnumerateArray()).GetProperty("id").GetGuid();
+        Guid repositoryId = Assert.Single(citation.GetProperty("source").GetProperty("holdings").EnumerateArray()).GetProperty("repositoryId").GetGuid();
+
+        HttpResponseMessage image = await WebTestClient.SendBytesAsync(web, $"/api/citations/{citationId}/media?fileName=scan.png", TestMedia.Png(), "image/png", true, ct);
+        image.EnsureSuccessStatusCode();
+        byte[] aBytes = "%PDF-1.7 a"u8.ToArray();
+        Guid a = await TestMedia.UploadToHoldingAsync(web, holdingId, aBytes, "a.pdf", ct, caption: "First");
+        Guid b = await TestMedia.UploadToHoldingAsync(web, holdingId, "b archive"u8.ToArray(), "b.zip", ct);
+        Guid c = await TestMedia.UploadToHoldingAsync(web, holdingId, "%PDF-1.7 c"u8.ToArray(), "c.pdf", ct);
+        (await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/media/{c}", null, ct)).EnsureSuccessStatusCode();
+
+        JsonElement all = await WebTestClient.GetOkAsync(web, "/api/files", ct);
+        Assert.Equal("file", all.GetProperty("kind").GetString());
+        Assert.Equal([b, a], Ids(all));
+        Assert.False(all.GetProperty("truncated").GetBoolean());
+        JsonElement hit = all.GetProperty("results")[1];
+        Assert.Equal("application/pdf", hit.GetProperty("contentType").GetString());
+        Assert.Equal(aBytes.Length, hit.GetProperty("byteSize").GetInt64());
+        Assert.Equal(sourceId, hit.GetProperty("sourceId").GetGuid());
+        Assert.Equal(repositoryId, hit.GetProperty("repositoryId").GetGuid());
+        JsonElement untrusted = hit.GetProperty("untrusted");
+        Assert.Equal("a.pdf", untrusted.GetProperty("nameAsWritten").GetString());
+        Assert.Equal("First", untrusted.GetProperty("caption").GetString());
+        Assert.Equal("Register", untrusted.GetProperty("sourceTitle").GetString());
+        Assert.Equal("Register Archive", untrusted.GetProperty("repositoryName").GetString());
+
+        JsonElement limited = await WebTestClient.GetOkAsync(web, "/api/files?limit=1", ct);
+        Assert.Equal([b], Ids(limited));
+        Assert.True(limited.GetProperty("truncated").GetBoolean());
+        await AssertBadRequestAsync(web, "/api/files?limit=51", "invalid_value", ct);
+
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/files", ct)).StatusCode);
+
+        JsonElement source = (await WebTestClient.GetOkAsync(web, "/api/sources?limit=1", ct)).GetProperty("results")[0];
+        Assert.False(source.TryGetProperty("contentType", out _));
+        Assert.False(source.GetProperty("untrusted").TryGetProperty("caption", out _));
+    }
+
     private static async Task AssertBadRequestAsync(HttpClient web, string url, string code, CancellationToken ct)
     {
         HttpResponseMessage response = await web.GetAsync(url, ct);

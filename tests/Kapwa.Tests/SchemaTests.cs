@@ -1212,6 +1212,51 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Media_rows_get_a_search_text_when_the_database_is_migrated()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        Guid repository = Guid.CreateVersion7();
+        Guid source = Guid.CreateVersion7();
+        Guid holding = Guid.CreateVersion7();
+        Guid named = Guid.CreateVersion7();
+        Guid unnamed = Guid.CreateVersion7();
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20261211132858_AddPersonPortrait", ct);
+        }
+
+        await testDb.ExecuteAsync(
+            """
+            INSERT INTO "Repositories" ("Id", "Name", "SearchText", "CreatedAt") VALUES (@repository, 'Archive', 'archive', now());
+            INSERT INTO "Sources" ("Id", "Title", "SearchText", "CreatedAt") VALUES (@source, 'Register', 'register', now());
+            INSERT INTO "Holdings" ("Id", "SourceId", "RepositoryId", "CreatedAt") VALUES (@holding, @source, @repository, now());
+            INSERT INTO "Media" ("Id", "HoldingId", "FileName", "Caption", "ContentType", "ByteSize", "Sha256", "CreatedAt") VALUES
+                (@named, @holding, '  Bautismos  MARIBÓJOC.pdf ', 'Libro  de Éntierros', 'application/pdf', 10, 'a', now()),
+                (@unnamed, @holding, NULL, NULL, 'application/pdf', 11, 'b', now());
+            """,
+            ct,
+            ("repository", repository),
+            ("source", source),
+            ("holding", holding),
+            ("named", named),
+            ("unnamed", unnamed));
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+        }
+
+        Assert.Equal(
+            [TextNormalizer.Normalize("  Bautismos  MARIBÓJOC.pdf ") + "\n" + TextNormalizer.Normalize("Libro  de Éntierros")],
+            await testDb.QueryStringsAsync($"""SELECT "SearchText" FROM "Media" WHERE "Id" = '{named}'""", ct));
+        Assert.Equal("bautismos maribojoc.pdf\nlibro de entierros", TextNormalizer.Normalize("  Bautismos  MARIBÓJOC.pdf ") + "\n" + TextNormalizer.Normalize("Libro  de Éntierros"));
+        Assert.Equal(["\n"], await testDb.QueryStringsAsync($"""SELECT "SearchText" FROM "Media" WHERE "Id" = '{unnamed}'""", ct));
+    }
+
+    [Fact]
     public async Task A_source_s_repository_becomes_a_holding_when_the_database_is_migrated()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

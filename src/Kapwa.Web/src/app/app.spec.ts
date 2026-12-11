@@ -169,6 +169,7 @@ describe('App', () => {
       ['Places', '/places'],
       ['Sources', '/sources'],
       ['Repositories', '/repositories'],
+      ['Files', '/files'],
     ]);
   });
 
@@ -187,6 +188,23 @@ describe('App', () => {
     expect(items[4].textContent?.trim()).toBe('Repositories');
     expect(items[4].getAttribute('aria-current')).toBe('page');
     expect(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a[aria-current="page"]').length).toBe(1);
+  });
+
+  it('marks Files in the sidebar on the Files page', async () => {
+    const fixture = TestBed.createComponent(App);
+    const root = await openTree('/files', fixture);
+    const items = Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a'));
+    expect(items[5].textContent?.trim()).toBe('Files');
+    expect(items[5].getAttribute('aria-current')).toBe('page');
+    expect(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a[aria-current="page"]').length).toBe(1);
+  });
+
+  it('starts the trail of the Files page with Files alone, unlinked', async () => {
+    const fixture = TestBed.createComponent(App);
+    const root = await openTree('/files', fixture);
+    const trail = root.querySelector('nav[aria-label="Breadcrumb"]')!;
+    expect(trail.textContent?.trim()).toBe('Files');
+    expect(trail.querySelector('a')).toBeNull();
   });
 
   it('offers nothing that adds a record, in the sidebar or the header', async () => {

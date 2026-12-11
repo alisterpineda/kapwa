@@ -78,9 +78,9 @@
                       [style.width.px]="node.width"
                       [style.height.px]="node.height"
                     >
-                      <!-- Shaped like a person's box, its edge the colour of the parent's sex, but dashed and empty. -->
+                      <!-- Shaped like a person's box, its edge a faded colour of the parent's sex, its outline faint and its body empty. -->
                       <div
-                        class="tree-add h-full rounded-lg border border-l-4 border-dashed"
+                        class="tree-add h-full rounded-lg border border-l-4 border-border/60"
                         [class.border-l-sky-700/50]="node.action.slot % 2 === 0"
                         [class.border-l-rose-700/50]="node.action.slot % 2 === 1"
                       >

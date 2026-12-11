@@ -1647,6 +1647,8 @@ describe('PersonPage', () => {
         date: '17 Nov 1914',
         placeId: 'pl2',
         notes: null,
+        addCitations: [],
+        removeCitationLinkIds: [],
       });
       put.flush(null, noContent);
       (await pendingRequest(http, url)).flush(person());
@@ -1867,64 +1869,68 @@ describe('PersonPage', () => {
         expect(document.body.querySelector('app-fact-dialog, app-relationship-dialog')).toBeNull();
       });
 
-    it('removes one citation link from a fact that has two and keeps the dialog open until it is closed', async () => {
+    const chosenIn = (root: ParentNode): (string | null)[] =>
+      Array.from(root.querySelectorAll('[data-chosen-citation]')).map((c) => c.getAttribute('data-chosen-citation'));
+
+    it("removes a citation in a fact's dialog and saves the change only with the fact", async () => {
       const el = await open(person());
       rowAction(el.querySelector('#fact-f1')!).click();
       await settle(el);
+      const factDialog = () => document.body.querySelector('app-fact-dialog')!;
+      expect(chosenIn(factDialog())).toEqual(['cit1', 'cit4']);
       type('#fact-date', '17 Nov 1914');
-      menuItem(document.body.querySelector('app-fact-dialog [data-link="l2"]')!, 'Remove citation link')!.click();
-      await dialogDrawn('app-confirm-dialog');
-      await settle(el);
-      const prompt = document.body.querySelector('app-confirm-dialog')!.textContent ?? '';
-      expect(prompt).toContain('Remove citation link');
-      expect(prompt).toContain('The citation stays.');
+      factDialog().querySelector<HTMLButtonElement>('[data-chosen-citation="cit4"] button[aria-label="Remove Libro cit4"]')!.click();
+      TestBed.tick();
+      expect(chosenIn(factDialog())).toEqual(['cit1']);
       http.expectNone('/api/citation-links/l2');
-      buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Remove').click();
-      const del = await pendingRequest(http, '/api/citation-links/l2');
-      expect(del.request.method).toBe('DELETE');
-      del.flush(null, noContent);
-      await vi.waitFor(() => {
-        TestBed.tick();
-        expect(document.body.querySelector('app-fact-dialog [data-link="l2"]')).toBeNull();
-      });
-      expect(document.body.querySelector('app-fact-dialog [data-link="l1"]')).not.toBeNull();
-      expect(document.body.querySelector<HTMLInputElement>('#fact-date')!.value).toBe('17 Nov 1914');
-      http.expectNone(url);
 
-      buttonIn(document.body.querySelector('app-fact-dialog')!, 'Cancel').click();
+      saveIn('app-fact-dialog').click();
+      const put = http.expectOne('/api/facts/f1');
+      expect(put.request.body).toEqual({ value: null, date: '17 Nov 1914', placeId: null, notes: null, addCitations: [], removeCitationLinkIds: ['l2'] });
+      put.flush(null, noContent);
       (await pendingRequest(http, url)).flush(person());
       await closed();
     });
 
-    it('saves the fact after a citation link was changed in its dialog and loads the page once', async () => {
+    it("leaves a fact's citations as they were when its dialog is cancelled", async () => {
       const el = await open(person());
       rowAction(el.querySelector('#fact-f1')!).click();
       await settle(el);
-      menuItem(document.body.querySelector('app-fact-dialog [data-link="l2"]')!, 'Remove citation link')!.click();
-      await dialogDrawn('app-confirm-dialog');
-      buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Remove').click();
-      (await pendingRequest(http, '/api/citation-links/l2')).flush(null, noContent);
-      await vi.waitFor(() => {
-        TestBed.tick();
-        expect(document.body.querySelector('app-confirm-dialog')).toBeNull();
-      });
-      saveIn('app-fact-dialog').click();
-      http.expectOne('/api/facts/f1').flush(null, noContent);
+      const factDialog = document.body.querySelector('app-fact-dialog')!;
+      factDialog.querySelector<HTMLButtonElement>('[data-chosen-citation="cit4"] button[aria-label="Remove Libro cit4"]')!.click();
+      TestBed.tick();
+      buttonIn(factDialog, 'Cancel').click();
+      await closed();
+      http.expectNone('/api/facts/f1');
+      http.expectNone('/api/citation-links/l2');
+      http.expectNone(url);
+    });
+
+    it('loads the page again when a dialog closed with Cancel added a person to a citation', async () => {
+      const el = await open(person());
+      rowAction(el.querySelector('#relationship-r1')!).click();
+      await settle(el);
+      const card = document.body.querySelector('app-relationship-dialog [data-chosen-citation="cit2"]')!;
+      Array.from(card.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Add Luis Cruz to it')!.click();
+      (await pendingRequest(http, '/api/citations/cit2/names')).flush({ id: 'n9', personId: 'p2' });
+      buttonIn(document.body.querySelector('app-relationship-dialog')!, 'Cancel').click();
       (await pendingRequest(http, url)).flush(person());
       await closed();
-      http.expectNone(url);
+      http.expectNone('/api/relationships/r1');
     });
 
     it('edits a relationship and removes one after a confirmation', async () => {
       const el = await open(person());
       rowAction(el.querySelector('#relationship-r1')!).click();
       await settle(el);
+      // The citations should name both people the relationship joins.
+      expect(document.body.querySelector('app-relationship-dialog [data-chosen-citation="cit2"]')!.textContent).toContain("This citation doesn't name Luis Cruz.");
       choose('#relationship-type', 'adopted');
       choose('#relationship-status', 'challenged');
       saveIn('app-relationship-dialog').click();
       const put = http.expectOne('/api/relationships/r1');
       expect(put.request.method).toBe('PUT');
-      expect(put.request.body).toEqual({ relationshipType: 'adopted', status: 'challenged', notes: null });
+      expect(put.request.body).toEqual({ relationshipType: 'adopted', status: 'challenged', notes: null, addCitations: [], removeCitationLinkIds: [] });
       put.flush(null, noContent);
       (await pendingRequest(http, url)).flush(person());
       await closed();
@@ -1943,17 +1949,7 @@ describe('PersonPage', () => {
       rowAction(el.querySelector('#fact-f1')!).click();
       await settle(el);
       const factDialog = () => document.body.querySelector('app-fact-dialog')!;
-      expect(Array.from(factDialog().querySelectorAll('[data-link]')).map((l) => l.getAttribute('data-link'))).toEqual(['l1', 'l2']);
-      menuItem(factDialog().querySelector('[data-link="l2"]')!, 'Remove citation link')!.click();
-      await dialogDrawn('app-confirm-dialog');
-      buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Remove').click();
-      const unlink = await pendingRequest(http, '/api/citation-links/l2');
-      expect(unlink.request.method).toBe('DELETE');
-      unlink.flush(null, noContent);
-      await vi.waitFor(() => {
-        TestBed.tick();
-        expect(Array.from(factDialog().querySelectorAll('[data-link]')).map((l) => l.getAttribute('data-link'))).toEqual(['l1']);
-      });
+      expect(chosenIn(factDialog())).toEqual(['cit1', 'cit4']);
 
       buttonIn(factDialog(), 'Remove fact').click();
       await dialogDrawn('app-confirm-dialog');
@@ -1979,18 +1975,7 @@ describe('PersonPage', () => {
       rowAction(el.querySelector('#relationship-r1')!).click();
       await settle(el);
       const relationshipDialog = () => document.body.querySelector('app-relationship-dialog')!;
-      expect(Array.from(relationshipDialog().querySelectorAll('[data-link]')).map((l) => l.getAttribute('data-link'))).toEqual(['l3', 'l4']);
-      menuItem(relationshipDialog().querySelector('[data-link="l4"]')!, 'Remove citation link')!.click();
-      await dialogDrawn('app-confirm-dialog');
-      buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Remove').click();
-      const unlink = await pendingRequest(http, '/api/citation-links/l4');
-      expect(unlink.request.method).toBe('DELETE');
-      unlink.flush(null, noContent);
-      await vi.waitFor(() => {
-        TestBed.tick();
-        expect(Array.from(relationshipDialog().querySelectorAll('[data-link]')).map((l) => l.getAttribute('data-link'))).toEqual(['l3']);
-      });
-      http.expectNone(url);
+      expect(chosenIn(relationshipDialog())).toEqual(['cit2', 'cit5']);
 
       buttonIn(relationshipDialog(), 'Remove relationship').click();
       await dialogDrawn('app-confirm-dialog');

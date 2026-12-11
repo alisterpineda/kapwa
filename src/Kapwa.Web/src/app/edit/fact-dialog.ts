@@ -10,9 +10,11 @@ import { EditService } from '../core/edit.service';
 import { CitationLinkView, FactView } from '../core/models';
 import { FactBox, factBoxes } from '../core/vocabulary';
 import { ConfirmContext } from './confirm-dialog';
-import { DialogCitations } from './dialog-citations';
+import { CitationChooser } from './citation-chooser';
 import { FactFields, factFieldsForm } from './fact-fields';
 import { existingPlace } from './place-choice';
+import { relatedName } from '../persons/person-lines';
+import { PersonToName } from './new-citation-dialog';
 import { SavesWhileOpen, confirmRemovalIn } from './open-dialog';
 import { SaveState, textOrNull } from './save-state';
 
@@ -35,13 +37,17 @@ export interface FactContext {
   place: { id: string; name: string } | null;
   notes: string | null;
   /**
-   * The fact's citation links. When given, the dialog lists them to be removed, and offers to remove the fact.
+   * The fact's citation links. When given, the dialog lets the citations be changed, saving them with the fact, and
+   * offers to remove the fact.
    */
   citations?: CitationLinkView[];
+  /** The people the fact is about, whom its citations should name; the first is the one whose citations are suggested. */
+  people?: PersonToName[];
 }
 
-/** What the dialog starts from for a fact the page holds, called by the title given. */
-export function factContext(fact: FactView, title: string): FactContext {
+/** What the dialog starts from for a fact the page holds, called by the title given, as seen from the person given. */
+export function factContext(fact: FactView, title: string, personId: string): FactContext {
+  const people = fact.participants.map((p) => ({ id: p.personId, name: relatedName(p) }));
   return {
     factId: fact.id,
     type: fact.type,
@@ -51,17 +57,18 @@ export function factContext(fact: FactView, title: string): FactContext {
     place: fact.place ? { id: fact.place.id, name: fact.place.untrusted.name } : null,
     notes: fact.untrusted.notes,
     citations: fact.citations,
+    people: [...people.filter((p) => p.id === personId), ...people.filter((p) => p.id !== personId)],
   };
 }
 
 /**
- * Edits a fact's value, date and place and, when the context gives its citations, its citation links, and removes it.
- * Closes with `true` once the server has saved the fact or removed it. A citation link changed in it is saved while
- * it stays open, keeping what is typed in its form, and said through `savedWhileOpen`.
+ * Edits a fact's value, date and place and, when the context gives its citations, the citations it is cited by, and
+ * removes it. Everything changed is saved together on Save, apart from what the citations box saves at once, which is
+ * said through `savedWhileOpen`. Closes with `true` once the server has saved the fact or removed it.
  */
 @Component({
   selector: 'app-fact-dialog',
-  imports: [DialogCitations, FactFields, ReactiveFormsModule, HlmAlert, HlmButton, HlmDialogImports],
+  imports: [CitationChooser, FactFields, ReactiveFormsModule, HlmAlert, HlmButton, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
@@ -70,7 +77,7 @@ export function factContext(fact: FactView, title: string): FactContext {
     <form class="grid gap-6" novalidate [formGroup]="form" (submit)="save($event)">
       <app-fact-fields [form]="form" [type]="context.type" [boxes]="boxes" />
       @if (context.citations; as citations) {
-        <app-dialog-citations [citations]="citations" (changed)="context.savedWhileOpen?.()" />
+        <app-citation-chooser [people]="context.people ?? []" [links]="citations" (wrote)="context.savedWhileOpen?.()" />
       }
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
@@ -93,6 +100,7 @@ export class FactDialog {
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<FactContext & SavesWhileOpen>();
   private readonly fields = viewChild.required(FactFields);
+  private readonly chooser = viewChild(CitationChooser);
 
   protected readonly form = factFieldsForm();
   /** The boxes the fact's type uses, and any it already holds something in, so that it can be cleared. */
@@ -127,6 +135,7 @@ export class FactDialog {
     event.preventDefault();
     const form = this.form.getRawValue();
     const date = textOrNull(form.date);
+    const chooser = this.chooser();
     if (date !== null && readableDate(date) === null) {
       this.fields().revealDateError();
       return;
@@ -141,6 +150,7 @@ export class FactDialog {
               date,
               placeId,
               notes: textOrNull(form.notes),
+              ...chooser?.changes(),
             }),
           ),
         ),

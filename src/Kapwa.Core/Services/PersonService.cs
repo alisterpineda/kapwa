@@ -85,9 +85,10 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
         Guid[] citationIds = citationLinks.Select(l => l.CitationId).Concat(citationNames.Select(n => n.CitationId)).Distinct().ToArray();
         Dictionary<Guid, string> recordEvents = await ReadQueries.RecordEventsAsync(db, citationIds, ct);
         ILookup<Guid, CitationHoldingView> copies = await ReadQueries.CopiesAsync(db, citationIds, ct);
+        CitedNames named = await ReadQueries.CitedNamesAsync(db, citationIds, ct);
 
         List<CitationLinkView> CitationsOf(Guid relationshipId) =>
-            ReadQueries.ViewCitationLinks(citationLinks.Where(l => l.RelationshipId == relationshipId), cited, recordEvents, copies);
+            ReadQueries.ViewCitationLinks(citationLinks.Where(l => l.RelationshipId == relationshipId), cited, recordEvents, copies, named);
 
         RelatedPersonView RelatedPerson(Guid id) => new(id, otherSexes.GetValueOrDefault(id), new UntrustedName(otherNames.GetValueOrDefault(id)), LifeOf(id));
 

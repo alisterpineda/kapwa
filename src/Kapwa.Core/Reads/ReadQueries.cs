@@ -172,6 +172,7 @@ internal static class ReadQueries
         Dictionary<Guid, (Citation Citation, Source Source)> cited = await CitationsWithSourcesAsync(db, citationIds, ct);
         Dictionary<Guid, string> recordEvents = await RecordEventsAsync(db, citationIds, ct);
         ILookup<Guid, CitationHoldingView> copies = await CopiesAsync(db, citationIds, ct);
+        CitedNames named = await CitedNamesAsync(db, citationIds, ct);
 
         Guid[] placeIds = facts.Where(f => f.PlaceId is not null).Select(f => f.PlaceId!.Value).Distinct().ToArray();
         Dictionary<Guid, Place> places = await db.Places.AsNoTracking()
@@ -182,7 +183,7 @@ internal static class ReadQueries
             .Select(f =>
             {
                 CitedFactView said = ViewFact(f, participants, firstNames, sexes, places);
-                List<CitationLinkView> citations = ViewCitationLinks(links.Where(l => l.FactId == f.Id), cited, recordEvents, copies);
+                List<CitationLinkView> citations = ViewCitationLinks(links.Where(l => l.FactId == f.Id), cited, recordEvents, copies, named);
                 return new FactView(
                     f.Id,
                     f.Type,
@@ -198,9 +199,16 @@ internal static class ReadQueries
             .ToList();
     }
 
+    // The names shown with each citation, in the order the citation writes them.
+    public const int NamesPerCitation = 4;
+
     // The views of these citation links whose citation and source are readable, by citation, then position, then ID.
     public static List<CitationLinkView> ViewCitationLinks(
-        IEnumerable<CitationLink> links, Dictionary<Guid, (Citation Citation, Source Source)> cited, Dictionary<Guid, string> recordEvents, ILookup<Guid, CitationHoldingView> copies) =>
+        IEnumerable<CitationLink> links,
+        Dictionary<Guid, (Citation Citation, Source Source)> cited,
+        Dictionary<Guid, string> recordEvents,
+        ILookup<Guid, CitationHoldingView> copies,
+        CitedNames named) =>
         links
             .Where(l => cited.ContainsKey(l.CitationId))
             .OrderBy(l => l.CitationId)
@@ -209,7 +217,15 @@ internal static class ReadQueries
             .Select(l =>
             {
                 (Citation citation, Source source) = cited[l.CitationId];
-                return new CitationLinkView(l.Id, citation.Id, source.Id, new UntrustedCitationLinkText(source.Title), RecordDate(citation, source), ViewLocator(citation, copies), recordEvents.GetValueOrDefault(citation.Id));
+                return new CitationLinkView(
+                    l.Id,
+                    citation.Id,
+                    source.Id,
+                    new UntrustedCitationLinkText(source.Title, named.Names[citation.Id].Take(NamesPerCitation).ToList()),
+                    RecordDate(citation, source),
+                    ViewLocator(citation, copies),
+                    recordEvents.GetValueOrDefault(citation.Id),
+                    named.Persons[citation.Id].ToList());
             })
             .ToList();
 
@@ -301,6 +317,36 @@ internal static class ReadQueries
             .ToDictionary(c => c.Id, c => (c, sources[c.SourceId]));
     }
 
+    // The names these citations write and the persons those names are linked to, by citation.
+    public static async Task<CitedNames> CitedNamesAsync(KapwaDbContext db, Guid[] citationIds, CancellationToken ct)
+    {
+        IQueryable<CitationName> names = db.CitationNames.Where(n => citationIds.Contains(n.CitationId));
+        return new CitedNames(await NamesByCitationAsync(names, ct), await PersonsByCitationAsync(names, ct));
+    }
+
+    // The names the given citation names write, by citation, in the order each citation writes them.
+    public static async Task<ILookup<Guid, string>> NamesByCitationAsync(IQueryable<CitationName> citationNames, CancellationToken ct)
+    {
+        var names = await citationNames.AsNoTracking()
+            .Where(n => n.NameAsWritten != null)
+            .OrderBy(n => n.Position)
+            .ThenBy(n => n.Id)
+            .Select(n => new { n.CitationId, n.NameAsWritten })
+            .ToListAsync(ct);
+        return names.ToLookup(n => n.CitationId, n => n.NameAsWritten!);
+    }
+
+    // The persons the given citation names are linked to, by citation, each once.
+    public static async Task<ILookup<Guid, Guid>> PersonsByCitationAsync(IQueryable<CitationName> citationNames, CancellationToken ct)
+    {
+        var links = await citationNames.AsNoTracking()
+            .Where(n => n.PersonId != null)
+            .Select(n => new { n.CitationId, PersonId = n.PersonId!.Value })
+            .Distinct()
+            .ToListAsync(ct);
+        return links.ToLookup(n => n.CitationId, n => n.PersonId);
+    }
+
     // The type of each citation's first fact link, by position, whose fact is a baptism, birth, marriage, death or burial;
     // a citation with no such link has no item.
     public static async Task<Dictionary<Guid, string>> RecordEventsAsync(KapwaDbContext db, Guid[] citationIds, CancellationToken ct)
@@ -317,3 +363,6 @@ internal static class ReadQueries
             .ToDictionary(g => g.Key, g => g.First().Type);
     }
 }
+
+// The names citations write and the persons those names are linked to, by citation.
+internal sealed record CitedNames(ILookup<Guid, string> Names, ILookup<Guid, Guid> Persons);

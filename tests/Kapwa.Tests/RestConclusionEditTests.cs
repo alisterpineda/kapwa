@@ -180,4 +180,103 @@ public class RestConclusionEditTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(birth, new { value = (string?)null, date = "1890" })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(occupation, new { value = "carpintero" })).StatusCode);
     }
+
+    [Fact]
+    public async Task An_update_adds_the_citations_given_and_removes_only_the_links_named()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        LoadedCitation marriage = await TestCitations.LoadMarriageAsync(client, ct);
+        LoadedCitation baptism = await TestCitations.LoadBaptismAsync(client, ct);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Guid groom = marriage.Persons["groom"];
+        Guid groomFather = marriage.Persons["groomFather"];
+        Task<JsonElement> PersonAsync(Guid id) => WebTestClient.GetOkAsync(web, $"/api/persons/{id}", ct);
+        Task<HttpResponseMessage> PutAsync(string url, object body) => WebTestClient.SendJsonAsync(web, HttpMethod.Put, url, body, ct);
+        Guid factId = Guid.Empty;
+        async Task<JsonElement> ResidenceAsync() =>
+            (await PersonAsync(groom)).GetProperty("facts").EnumerateArray().Single(f => f.GetProperty("id").GetGuid() == factId);
+        async Task<JsonElement> TieAsync() =>
+            (await PersonAsync(groomFather)).GetProperty("relationships").EnumerateArray()
+                .Single(r => r.GetProperty("otherPerson").GetProperty("personId").GetGuid() == groom);
+        static Guid[] CitationIds(JsonElement conclusion) =>
+            conclusion.GetProperty("citations").EnumerateArray().Select(l => l.GetProperty("citationId").GetGuid()).ToArray();
+        static Guid LinkTo(JsonElement conclusion, Guid citationId) =>
+            conclusion.GetProperty("citations").EnumerateArray()
+                .Single(l => l.GetProperty("citationId").GetGuid() == citationId).GetProperty("citationLinkId").GetGuid();
+
+        // Each link says the names its citation writes and the persons they are linked to.
+        JsonElement residence = (await PersonAsync(groom)).GetProperty("facts").EnumerateArray()
+            .Single(f => f.GetProperty("type").GetString() == "residence" && CitationIds(f).Contains(marriage.CitationId));
+        factId = residence.GetProperty("id").GetGuid();
+        JsonElement marriageLink = Assert.Single(residence.GetProperty("citations").EnumerateArray());
+        Assert.Contains(groom, marriageLink.GetProperty("personIds").EnumerateArray().Select(p => p.GetGuid()));
+        Assert.NotEmpty(marriageLink.GetProperty("untrusted").GetProperty("names").EnumerateArray());
+
+        // The marriage link goes and a baptism link comes, with the fact's other details saved in the same write.
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync($"/api/facts/{factId}", new
+        {
+            value = (string?)null,
+            notes = "Moved by 1916.",
+            addCitations = new[] { new { citationId = baptism.CitationId } },
+            removeCitationLinkIds = new[] { marriageLink.GetProperty("citationLinkId").GetGuid() },
+        })).StatusCode);
+        residence = await ResidenceAsync();
+        Assert.Equal([baptism.CitationId], CitationIds(residence));
+        Assert.Equal("Moved by 1916.", residence.GetProperty("untrusted").GetProperty("notes").GetString());
+
+        // With no changes given, the links stay as they are; a citation already linked is not linked twice.
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync($"/api/facts/{factId}", new { value = (string?)null })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync($"/api/facts/{factId}", new
+        {
+            value = (string?)null,
+            addCitations = new[] { new { citationId = baptism.CitationId } },
+        })).StatusCode);
+        Assert.Equal([baptism.CitationId], CitationIds(await ResidenceAsync()));
+
+        // An editor who read the relationship with its marriage link removes that link while another write has added a
+        // second link meanwhile: only the link named goes.
+        JsonElement tie = await TieAsync();
+        Guid tieId = tie.GetProperty("id").GetGuid();
+        string relationshipType = tie.GetProperty("relationshipType").GetString()!;
+        string status = tie.GetProperty("status").GetString()!;
+        Guid tieMarriageLink = LinkTo(tie, marriage.CitationId);
+        Assert.Contains(baptism.CitationId, CitationIds(tie));
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync($"/api/relationships/{tieId}", new
+        {
+            relationshipType,
+            status,
+            removeCitationLinkIds = new[] { tieMarriageLink },
+        })).StatusCode);
+        tie = await TieAsync();
+        Assert.Equal([baptism.CitationId], CitationIds(tie));
+
+        // A link already gone is passed over; a link of another record is refused, and so is an unknown citation, each
+        // writing nothing.
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync($"/api/relationships/{tieId}", new
+        {
+            relationshipType,
+            status,
+            removeCitationLinkIds = new[] { tieMarriageLink },
+        })).StatusCode);
+        Guid residenceLink = LinkTo(await ResidenceAsync(), baptism.CitationId);
+        foreach (object refused in new object[]
+        {
+            new { relationshipType, status = "challenged", removeCitationLinkIds = new[] { residenceLink } },
+            new { relationshipType, status = "challenged", addCitations = new[] { new { citationId = Guid.NewGuid() } } },
+        })
+        {
+            HttpResponseMessage response = await PutAsync($"/api/relationships/{tieId}", refused);
+            Assert.True((int)response.StatusCode is >= 400 and < 500);
+        }
+
+        tie = await TieAsync();
+        Assert.Equal(status, tie.GetProperty("status").GetString());
+        Assert.Equal([baptism.CitationId], CitationIds(tie));
+        Assert.Equal([baptism.CitationId], CitationIds(await ResidenceAsync()));
+    }
 }

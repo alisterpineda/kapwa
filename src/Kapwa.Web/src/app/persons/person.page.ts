@@ -129,11 +129,11 @@ export class PersonPage {
   }
 
   protected editFact(person: PersonView, fact: Fact): void {
-    this.open(FactDialog, factContext(fact, factTitle(person, fact)));
+    this.open(FactDialog, factContext(fact, factTitle(person, fact), person.id));
   }
 
-  protected editRelationship(rel: PersonView['relationships'][number]): void {
-    this.open(RelationshipDialog, relationshipContext(rel));
+  protected editRelationship(person: PersonView, rel: PersonView['relationships'][number]): void {
+    this.open(RelationshipDialog, relationshipContext(rel, { id: person.id, name: personName(person) }));
   }
 
   protected deletePerson(person: PersonView): void {

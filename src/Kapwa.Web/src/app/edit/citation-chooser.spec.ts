@@ -2,7 +2,7 @@ import '../testing/layout';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { CitationListItem } from '../core/models';
+import { CitationLinkView, CitationListItem } from '../core/models';
 import { CitationChooser } from './citation-chooser';
 
 function item(id: string, title: string, locator: string, names: string[], personIds: string[] = []): CitationListItem {
@@ -70,6 +70,31 @@ describe('CitationChooser', () => {
 
     // Focusing again asks nothing more.
     box().dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+  });
+
+  it('starts from the citations its links cite and gives back only what was changed', () => {
+    const { fixture, chooser, el, options, typeIn } = create();
+    const link = (id: string, citationId: string, title: string): CitationLinkView => ({
+      citationLinkId: id,
+      citationId,
+      sourceId: `s-${citationId}`,
+      personIds: ['p1'],
+      untrusted: { sourceTitle: title, names: ['Anna Lindqvist'] },
+    });
+    fixture.componentRef.setInput('links', [link('l1', 'c1', 'Uppsala births'), link('l2', 'c2', 'Gävle marriages'), link('l3', 'c1', 'Uppsala births')]);
+    fixture.detectChanges();
+    const chosen = () => Array.from(el.querySelectorAll('[data-chosen-citation]')).map((c) => c.getAttribute('data-chosen-citation'));
+    expect(chosen()).toEqual(['c1', 'c2']);
+    expect(chooser.changes()).toEqual({ addCitations: [], removeCitationLinkIds: [] });
+
+    el.querySelector<HTMLButtonElement>('[data-chosen-citation="c2"] button[aria-label="Remove Gävle marriages"]')!.click();
+    typeIn('Visby');
+    http.expectOne('/api/citations?q=Visby&limit=8').flush({ truncated: false, results: [item('c3', 'Visby deaths', 'f. 9', [])] });
+    fixture.detectChanges();
+    options()[0].click();
+    fixture.detectChanges();
+    expect(chosen()).toEqual(['c1', 'c3']);
+    expect(chooser.changes()).toEqual({ addCitations: [{ citationId: 'c3' }], removeCitationLinkIds: ['l2'] });
   });
 
   it('keeps several citations, offers none twice, and lets each be removed', () => {

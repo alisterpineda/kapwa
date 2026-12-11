@@ -37,7 +37,7 @@ function openEdit<T>(dialogs: HlmDialogService, component: ComponentType<unknown
 
 /** What an edit dialog opened by `openReloadingDialog` finds in its context, besides its own. */
 export interface SavesWhileOpen {
-  /** Says the dialog has saved a change and stays open, as it does when one of its citation links is changed. */
+  /** Says the dialog has saved a change and stays open, as its citations box does when it adds a person or a citation. */
   savedWhileOpen?: () => void;
 }
 

@@ -106,7 +106,10 @@ export interface CitationLinkView {
   locator?: CitationLocatorView | null;
   /** The fact type of the citation's first cited event (baptism, birth, marriage, death or burial), if any. */
   recordEvent?: string | null;
-  untrusted: { sourceTitle: string | null };
+  /** The persons the citation's names are linked to. */
+  personIds?: string[];
+  /** The first few names the citation writes, in its order. */
+  untrusted: { sourceTitle: string | null; names?: string[] };
 }
 
 export interface NamedInCitationView {
@@ -495,7 +498,14 @@ export interface FactEdit {
   date: string | null;
   placeId: string | null;
   notes: string | null;
+  /** Citations the fact is to be cited by too; one it already cites is not linked again. */
+  addCitations?: { citationId: string }[];
+  /** The IDs of the fact's citation links to remove; its other links stay as they are. */
+  removeCitationLinkIds?: string[];
 }
+
+/** What changes to a fact's or relationship's citation links: those added, and the IDs of those removed. */
+export type CitationChanges = Required<Pick<FactEdit, 'addCitations' | 'removeCitationLinkIds'>>;
 
 /** A place directly under another, with how many facts are at it and how many people (in a role other than parent) those facts name. */
 export interface PlaceChildView extends PlaceView {

@@ -12,6 +12,7 @@ import { label } from '../core/labels';
 import { NewRelative } from '../core/models';
 import { parentChildStatuses, parentChildTypes } from '../core/vocabulary';
 import { CitationChooser } from '../edit/citation-chooser';
+import { SavesWhileOpen } from '../edit/open-dialog';
 import { PersonPicker } from '../edit/person-picker';
 import { SaveState } from '../edit/save-state';
 
@@ -59,7 +60,7 @@ export interface RelativeContext {
             }
           </div>
         </div>
-        <app-citation-chooser [people]="people()" />
+        <app-citation-chooser [people]="people()" (wrote)="context.savedWhileOpen?.()" />
       }
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
@@ -74,7 +75,7 @@ export interface RelativeContext {
 export class RelativeDialog {
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
-  protected readonly context = injectBrnDialogContext<RelativeContext>();
+  protected readonly context = injectBrnDialogContext<RelativeContext & SavesWhileOpen>();
   private readonly picker = viewChild.required(PersonPicker);
   private readonly chooser = viewChild(CitationChooser);
   /** The people a citation of the tie should name: the person whose page this is, and the relative once one in the tree is chosen. */

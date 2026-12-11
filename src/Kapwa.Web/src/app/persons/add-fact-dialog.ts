@@ -13,6 +13,7 @@ import { label } from '../core/labels';
 import { NewPersonFact } from '../core/models';
 import { factBoxes, factTypeDefinitions } from '../core/vocabulary';
 import { CitationChooser } from '../edit/citation-chooser';
+import { SavesWhileOpen } from '../edit/open-dialog';
 import { FactFields, factFieldsForm } from '../edit/fact-fields';
 import { SaveState, textOrNull } from '../edit/save-state';
 
@@ -44,7 +45,7 @@ const types = factTypeDefinitions.filter((definition) => definition.people === '
         </hlm-native-select>
       </div>
       <app-fact-fields [form]="form" [type]="type()" [boxes]="boxes()" />
-      <app-citation-chooser [people]="people" />
+      <app-citation-chooser [people]="people" (wrote)="context.savedWhileOpen?.()" />
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
@@ -58,7 +59,7 @@ const types = factTypeDefinitions.filter((definition) => definition.people === '
 export class AddFactDialog {
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
-  protected readonly context = injectBrnDialogContext<AddFactContext>();
+  protected readonly context = injectBrnDialogContext<AddFactContext & SavesWhileOpen>();
   private readonly chooser = viewChild.required(CitationChooser);
   private readonly fields = viewChild.required(FactFields);
 

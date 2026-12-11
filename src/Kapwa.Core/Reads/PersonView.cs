@@ -42,9 +42,10 @@ public sealed record RelatedPersonView(Guid PersonId, string? Sex, UntrustedName
 
 public sealed record LifeDatesView(DateView? Birth, DateView? Death);
 
-public sealed record CitationLinkView(Guid CitationLinkId, Guid CitationId, Guid SourceId, UntrustedCitationLinkText Untrusted, DateView? RecordDate = null, CitationLocatorView? Locator = null, string? RecordEvent = null);
+// PersonIds are the persons the citation's names are linked to; Untrusted.Names the first few names it writes.
+public sealed record CitationLinkView(Guid CitationLinkId, Guid CitationId, Guid SourceId, UntrustedCitationLinkText Untrusted, DateView? RecordDate = null, CitationLocatorView? Locator = null, string? RecordEvent = null, IReadOnlyList<Guid>? PersonIds = null);
 
-public sealed record UntrustedCitationLinkText(string SourceTitle);
+public sealed record UntrustedCitationLinkText(string SourceTitle, IReadOnlyList<string>? Names = null);
 
 public sealed record NamedInCitationView(Guid CitationNameId, Guid CitationId, Guid SourceId, UntrustedCitationName Untrusted, DateView? RecordDate = null, CitationLocatorView? Locator = null, string? RecordEvent = null);
 

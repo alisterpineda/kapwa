@@ -8,8 +8,6 @@ namespace Kapwa.Core.Services;
 // The lists the browser starts from: the citations, persons, places, sources and repositories of the tree, newest first.
 public class BrowseService(KapwaDbContext db, IReadProjection projection)
 {
-    // The names shown with each citation, in the order the citation writes them.
-    public const int NamesPerCitation = 4;
 
     // The newest citations, or with a query the newest citations whose source title or one of whose names contains it;
     // with a person, only those with a name linked to that person.
@@ -45,8 +43,8 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
 
         Guid[] citationIds = rows.Select(r => r.Citation.Id).ToArray();
         IQueryable<CitationName> names = db.CitationNames.Where(n => citationIds.Contains(n.CitationId));
-        ILookup<Guid, string> namesByCitation = await NamesByCitationAsync(names, ct);
-        ILookup<Guid, Guid> personsByCitation = await PersonsByCitationAsync(names, ct);
+        ILookup<Guid, string> namesByCitation = await ReadQueries.NamesByCitationAsync(names, ct);
+        ILookup<Guid, Guid> personsByCitation = await ReadQueries.PersonsByCitationAsync(names, ct);
 
         List<CitationListItem> items = rows.Select(r => CitationRow(r.Citation, r.Source, namesByCitation, personsByCitation)).ToList();
         return projection.Project(actor, new CitationListResult(items, truncated));
@@ -66,36 +64,13 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
 
         // Filtered by the source, not by a list of citation IDs, since a source's citations have no cap.
         IQueryable<CitationName> names = db.CitationNames.Where(n => db.Citations.Any(c => c.Id == n.CitationId && c.SourceId == sourceId));
-        ILookup<Guid, string> namesByCitation = await NamesByCitationAsync(names, ct);
-        ILookup<Guid, Guid> personsByCitation = await PersonsByCitationAsync(names, ct);
+        ILookup<Guid, string> namesByCitation = await ReadQueries.NamesByCitationAsync(names, ct);
+        ILookup<Guid, Guid> personsByCitation = await ReadQueries.PersonsByCitationAsync(names, ct);
 
         List<CitationListItem> items = citations.Select(c => CitationRow(c, source, namesByCitation, personsByCitation)).ToList();
         return projection.Project(
             actor,
             new SourcePageView(source.Id, source.Version, ReadQueries.ViewDate(source), new UntrustedSourceText(source.Title, source.Notes, source.DateAsWritten), await ReadQueries.HoldingsOfAsync(db, source.Id, ct), items));
-    }
-
-    // The names the given citation names write, by citation, in the order each citation writes them.
-    private static async Task<ILookup<Guid, string>> NamesByCitationAsync(IQueryable<CitationName> citationNames, CancellationToken ct)
-    {
-        var names = await citationNames.AsNoTracking()
-            .Where(n => n.NameAsWritten != null)
-            .OrderBy(n => n.Position)
-            .ThenBy(n => n.Id)
-            .Select(n => new { n.CitationId, n.NameAsWritten })
-            .ToListAsync(ct);
-        return names.ToLookup(n => n.CitationId, n => n.NameAsWritten!);
-    }
-
-    // The persons the given citation names are linked to, by citation, each once.
-    private static async Task<ILookup<Guid, Guid>> PersonsByCitationAsync(IQueryable<CitationName> citationNames, CancellationToken ct)
-    {
-        var links = await citationNames.AsNoTracking()
-            .Where(n => n.PersonId != null)
-            .Select(n => new { n.CitationId, PersonId = n.PersonId!.Value })
-            .Distinct()
-            .ToListAsync(ct);
-        return links.ToLookup(n => n.CitationId, n => n.PersonId);
     }
 
     private static CitationListItem CitationRow(
@@ -109,7 +84,7 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
             new UntrustedCitationListText(
                 source.Title,
                 citation.Locator,
-                namesByCitation[citation.Id].Take(NamesPerCitation).ToList()));
+                namesByCitation[citation.Id].Take(ReadQueries.NamesPerCitation).ToList()));
 
     // The persons added last, each with their preferred name.
     public Task<SearchResult> RecentPersonsAsync(Actor actor, int limit, CancellationToken ct) =>

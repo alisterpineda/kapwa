@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  CitationChanges,
   CitationNameDetails,
   CitationSaveRequest,
   FactEdit,
@@ -176,7 +177,11 @@ export class EditService {
     return this.http.delete<void>(`/api/facts/${factId}`);
   }
 
-  updateRelationship(relationshipId: string, relationship: { relationshipType: string; status: string | null; notes: string | null }): Observable<void> {
+  /** Saves a relationship, with the changes to its citation links when given. */
+  updateRelationship(
+    relationshipId: string,
+    relationship: { relationshipType: string; status: string | null; notes: string | null } & Partial<CitationChanges>,
+  ): Observable<void> {
     return this.http.put<void>(`/api/relationships/${relationshipId}`, relationship);
   }
 

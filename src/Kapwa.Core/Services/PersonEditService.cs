@@ -16,9 +16,6 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
     private const string FactRef = "fact";
     private const string LinkRef = "link";
 
-    // The most citations a fact or relationship added from a person's page can cite in its first batch.
-    public const int MaxCitations = 20;
-
     public async Task UpdateAsync(Actor actor, Guid personId, string sex, string livingStatus, CancellationToken ct)
     {
         await executor.ExecuteAsync(actor, Batch(new UpdatePersonOperation(null, new RecordRef(personId, null), sex, livingStatus)), ct);
@@ -331,37 +328,11 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
 
     // Cites the fact or relationship the batch creates by each existing citation given, once each, after that citation's
     // last link of its kind; answers the batch references of the links, in the order the citations were given.
-    private async Task<List<string>> CiteAsync(List<BatchOperation> operations, IReadOnlyList<ExistingCitation>? citations, bool fact, CancellationToken ct)
-    {
-        if (citations is null)
-        {
-            return [];
-        }
-
-        if (citations.Any(c => c is null))
-        {
-            throw new BatchRejectedException("invalid_value", "Each citation must give its ID.");
-        }
-
-        List<Guid> citationIds = citations.Select(c => c.CitationId).Distinct().ToList();
-        if (citationIds.Count > MaxCitations)
-        {
-            throw new BatchRejectedException("invalid_value", $"Cite at most {MaxCitations} citations at once.");
-        }
-
-        RecordRef created = new(null, fact ? FactRef : RelationshipRef);
-        List<string> refs = [];
-        foreach (Guid citationId in citationIds)
-        {
-            int position = await EvidenceService.NextLinkPositionAsync(db, citationId, fact, ct);
-            string linkRef = $"{LinkRef}{refs.Count}";
-            operations.Add(new CreateCitationLinkOperation(
-                linkRef, new RecordRef(citationId, null), position, fact ? created : null, fact ? null : created, CreatedTarget: true));
-            refs.Add(linkRef);
-        }
-
-        return refs;
-    }
+    private Task<List<string>> CiteAsync(List<BatchOperation> operations, IReadOnlyList<ExistingCitation>? citations, bool fact, CancellationToken ct) =>
+        citations is null
+            ? Task.FromResult<List<string>>([])
+            : CitingLinks.AddLinksAsync(
+                db, operations, CitingLinks.CitationIds(citations), new RecordRef(null, fact ? FactRef : RelationshipRef), fact, createdTarget: true, LinkRef, ct);
 
     private static List<Guid> LinkIds(BatchResult batch, List<string> linkRefs) =>
         linkRefs.Select(linkRef => batch.Results.First(r => r.Ref == linkRef).RecordId).ToList();

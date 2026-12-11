@@ -1,4 +1,4 @@
-import { Component, Injector, OnDestroy, afterNextRender, computed, effect, inject, input, signal, viewChild } from '@angular/core';
+import { Component, Injector, OnDestroy, afterNextRender, computed, effect, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideFileText, lucidePlus, lucideTriangleAlert, lucideX } from '@ng-icons/lucide';
 import { BrnAutocomplete } from '@spartan-ng/brain/autocomplete';
@@ -10,7 +10,7 @@ import { ApiService } from '../core/api.service';
 import { formatDate } from '../core/dates';
 import { EditService, writeMessage } from '../core/edit.service';
 import { citationLocator } from '../core/locator';
-import { CitationListItem } from '../core/models';
+import { CitationChanges, CitationLinkView, CitationListItem } from '../core/models';
 import { NewCitationContext, NewCitationDialog, PersonToName } from './new-citation-dialog';
 import { openEditDialog } from './open-dialog';
 import { TypedSearch } from './picker-search';
@@ -23,6 +23,26 @@ const suggestionCount = 5;
 /** The value of the row that makes a new citation; every other row's value is a citation ID. */
 const newCitationRow = 'new-citation';
 
+/** The citations a fact or tie is already cited by, from its links, each once, as the chooser shows them. */
+function chosenCitations(links: CitationLinkView[]): CitationListItem[] {
+  return links.filter((link, i) => links.findIndex((l) => l.citationId === link.citationId) === i).map(chosenCitation);
+}
+
+function chosenCitation(link: CitationLinkView): CitationListItem {
+  return {
+    citationId: link.citationId,
+    sourceId: link.sourceId,
+    createdAt: '',
+    date: link.recordDate ?? null,
+    personIds: link.personIds ?? [],
+    untrusted: {
+      sourceTitle: link.untrusted.sourceTitle ?? '',
+      locator: link.locator?.untrusted.locator ?? null,
+      names: link.untrusted.names ?? [],
+    },
+  };
+}
+
 /** Citations the list shows together, under a heading or none. */
 interface OptionGroup {
   heading: string | null;
@@ -30,11 +50,13 @@ interface OptionGroup {
 }
 
 /**
- * Chooses the citations a new fact or tie is cited by. Before anything is typed it offers the citations that name the
- * first of `people` and the newest citations; typing searches by source title or by a name a citation writes; the last
- * row makes a new citation. The list floats over the page, so a dialog it opens in does not grow or clip it. A chosen
- * citation that does not name one of `people` says so and offers to add them to it. It sends no write of the fact or
- * tie; the dialog around it asks for `value()` when the user saves.
+ * Chooses the citations a fact or tie is cited by, starting from those its `links` cite. Before anything is typed it
+ * offers the citations that name the first of `people` and the newest citations; typing searches by source title or by
+ * a name a citation writes; the last row makes a new citation. The list floats over the page, so a dialog it opens in
+ * does not grow or clip it. A chosen citation that does not name one of `people` says so and offers to add them to it.
+ * It sends no write of the fact or tie; the dialog around it asks for `value()`, or for `changes()` to the links it
+ * started from, when the user saves. Adding a person to a citation and making a new citation are saved at once, and
+ * `wrote` says so.
  */
 @Component({
   selector: 'app-citation-chooser',
@@ -48,7 +70,7 @@ interface OptionGroup {
         <span class="text-muted-foreground text-xs">{{ chosen().length === 0 ? 'Optional' : chosen().length + ' chosen' }}</span>
       </div>
       @for (citation of chosen(); track citation.citationId) {
-        <div class="rounded-md border px-3 py-2 text-sm" data-chosen-citation>
+        <div class="rounded-md border px-3 py-2 text-sm" [attr.data-chosen-citation]="citation.citationId">
           <div class="flex items-start gap-2">
             <ng-icon name="lucideFileText" class="text-muted-foreground mt-0.5 shrink-0" aria-hidden="true" />
             <div class="min-w-0 flex-1">
@@ -138,6 +160,10 @@ interface OptionGroup {
 export class CitationChooser implements OnDestroy {
   /** The people the chosen citations should name; the first is the one whose citations are suggested. */
   readonly people = input<PersonToName[]>([]);
+  /** The citation links of the fact or tie being edited, whose citations are chosen to begin with. */
+  readonly links = input<CitationLinkView[]>([]);
+  /** Fires when the chooser has saved something itself: a person added to a citation, or a new citation. */
+  readonly wrote = output<void>();
 
   protected readonly inputId = `citation-chooser-${nextId++}`;
   protected readonly newCitationRow = newCitationRow;
@@ -150,7 +176,7 @@ export class CitationChooser implements OnDestroy {
 
   protected readonly text = signal('');
   protected readonly failed = this.search.failed;
-  protected readonly chosen = signal<CitationListItem[]>([]);
+  protected readonly chosen = linkedSignal(() => chosenCitations(this.links()));
   /** The ID of the citation a person is being added to, while that write is open. */
   protected readonly adding = signal<string | null>(null);
   protected readonly addFailed = signal<string | null>(null);
@@ -220,6 +246,19 @@ export class CitationChooser implements OnDestroy {
     return this.chosen().map((c) => ({ citationId: c.citationId }));
   }
 
+  /**
+   * The citations chosen that `links` does not cite, and the links to citations no longer chosen: only what the user
+   * changed, so that a link made elsewhere since the links were read is left alone.
+   */
+  changes(): CitationChanges {
+    const chosen = new Set(this.chosen().map((c) => c.citationId));
+    const linked = new Set(this.links().map((l) => l.citationId));
+    return {
+      addCitations: [...chosen].filter((id) => !linked.has(id)).map((citationId) => ({ citationId })),
+      removeCitationLinkIds: this.links().filter((l) => !chosen.has(l.citationId)).map((l) => l.citationLinkId),
+    };
+  }
+
   ngOnDestroy(): void {
     this.search.cancel();
     this.suggesting?.unsubscribe();
@@ -280,6 +319,7 @@ export class CitationChooser implements OnDestroy {
     this.edits.addCitationName(citation.citationId, { nameAsWritten: person.name, description: null, personId: person.id }).subscribe({
       next: () => {
         this.adding.set(null);
+        this.wrote.emit();
         this.chosen.update((chosen) =>
           chosen.map((c) =>
             c.citationId === citation.citationId
@@ -302,7 +342,16 @@ export class CitationChooser implements OnDestroy {
   /** Opens the dialog that makes a citation, over the one this chooser is in, and chooses the citation it makes. */
   private openNew(typed: string): void {
     const context: NewCitationContext = { sourceText: typed, people: this.people() };
-    openEditDialog<CitationListItem>(this.dialogs, NewCitationDialog, context, (made) => this.add(made), 'sm:max-w-md');
+    openEditDialog<CitationListItem>(
+      this.dialogs,
+      NewCitationDialog,
+      context,
+      (made) => {
+        this.wrote.emit();
+        this.add(made);
+      },
+      'sm:max-w-md',
+    );
   }
 
   /** Asks once for the citations that name the first person and the newest citations. */

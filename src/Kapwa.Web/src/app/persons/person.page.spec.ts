@@ -1517,7 +1517,7 @@ describe('PersonPage', () => {
       const dialog = () => document.body.querySelector('app-relative-dialog')!;
       expect(dialog().querySelector('h2')!.textContent!.trim()).toBe('Add parent of Eleuterio Alagon');
       expect(['Proven', 'Challenged', 'Disproven'].map((n) => statusButton(n).getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false']);
-      expect(dialog().querySelector('app-citation-chooser')!.textContent).toContain('Optional');
+      expect(dialog().querySelector('app-citation-chooser label')!.textContent!.trim()).toBe('Citations');
 
       type('#person-picker-search', 'luis');
       dialog().querySelector<HTMLButtonElement>('#person-picker-search + button')!.click();
@@ -1560,7 +1560,7 @@ describe('PersonPage', () => {
       document.body.querySelector<HTMLElement>('[role="option"]')!.click();
       TestBed.tick();
       // The citation names the person whose page this is, but not the parent chosen.
-      expect(dialog().querySelector('app-citation-chooser')!.textContent).toContain('1 chosen');
+      expect(dialog().querySelectorAll('[data-chosen-citation]').length).toBe(1);
       expect(dialog().querySelector('[data-chosen-citation]')!.textContent).toContain("This citation doesn't name Luis Cruz.");
       expect(dialog().querySelector('[data-chosen-citation]')!.textContent).not.toContain('Eleuterio Alagon.');
       expect(dialog().querySelector('app-citation-chooser textarea')).toBeNull();

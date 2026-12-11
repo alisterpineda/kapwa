@@ -65,10 +65,7 @@ interface OptionGroup {
   host: { class: 'block' },
   template: `
     <div class="grid gap-2">
-      <div class="flex items-baseline justify-between gap-2">
-        <label hlmLabel [for]="inputId">Citations</label>
-        <span class="text-muted-foreground text-xs">{{ chosen().length === 0 ? 'Optional' : chosen().length + ' chosen' }}</span>
-      </div>
+      <label hlmLabel [for]="inputId">Citations</label>
       @for (citation of chosen(); track citation.citationId) {
         <div class="rounded-md border px-3 py-2 text-sm" [attr.data-chosen-citation]="citation.citationId">
           <div class="flex items-start gap-2">

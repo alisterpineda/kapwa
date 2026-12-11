@@ -51,7 +51,6 @@ describe('CitationChooser', () => {
   it('offers the citations that name the person and the newest ones before anything is typed', () => {
     const { fixture, el, box, options } = create();
     expect(el.querySelector(`label[for="${box().id}"]`)?.textContent?.trim()).toBe('Citations');
-    expect(el.textContent).toContain('Optional');
 
     box().dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
     http.expectOne('/api/citations?limit=5&personId=p1').flush({ truncated: false, results: [item('c1', 'Uppsala births', 'p. 42', ['Anna Lindqvist'], ['p1'])] });
@@ -112,7 +111,7 @@ describe('CitationChooser', () => {
     options()[0].click();
     fixture.detectChanges();
     expect(chooser.value()).toEqual([{ citationId: 'c1' }]);
-    expect(el.textContent).toContain('1 chosen');
+    expect(el.querySelectorAll('[data-chosen-citation]').length).toBe(1);
 
     typeIn('Uppsala');
     http.expectOne('/api/citations?q=Uppsala&limit=8').flush({

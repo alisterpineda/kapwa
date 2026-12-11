@@ -22,7 +22,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         citation = new { locator },
         names = new object[]
         {
-            new { @ref = "child", nameAsWritten = "Vicente", description = "the baptised", person = new { nameAsWritten = "Vicente Pantillana", sex = "male" } },
+            new { @ref = "child", nameAsWritten = "Vicente", notes = "the baptised", person = new { nameAsWritten = "Vicente Pantillana", sex = "male" } },
             new { @ref = "father", nameAsWritten = "Antonio", personId = father },
             new { @ref = "mother", nameAsWritten = "Josefa", person = new { nameAsWritten = "Josefa Cruz", sex = "female" } },
             new { @ref = "witness", nameAsWritten = "Pedro" },
@@ -78,7 +78,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
 
         JsonElement[] names = read.GetProperty("names").EnumerateArray().OrderBy(n => n.GetProperty("position").GetInt32()).ToArray();
         Assert.Equal(["Vicente", "Antonio", "Josefa", "Pedro"], names.Select(n => n.GetProperty("untrusted").GetProperty("nameAsWritten").GetString()));
-        Assert.Equal("the baptised", names[0].GetProperty("untrusted").GetProperty("description").GetString());
+        Assert.Equal("the baptised", names[0].GetProperty("untrusted").GetProperty("notes").GetString());
         Assert.Equal(father, names[1].GetProperty("person").GetProperty("personId").GetGuid());
         Assert.Equal(JsonValueKind.Null, names[3].GetProperty("person").ValueKind);
         Guid childId = names[0].GetProperty("person").GetProperty("personId").GetGuid();

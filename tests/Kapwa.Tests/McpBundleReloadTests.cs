@@ -238,7 +238,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
         ["NewCitation.Notes"] = (b, _) => b["citation"]!["notes"] = "Fee: 2",
         ["NewCitation.Repositories"] = (b, _) => b["citation"]!["repositories"]![0]!["locator"] = "film 1, image 2",
         ["NewCitationName.NameAsWritten"] = (b, _) => b["names"]![0]!["nameAsWritten"] = "Anna",
-        ["NewCitationName.Description"] = (b, _) => b["names"]![0]!["description"] = "otra",
+        ["NewCitationName.Notes"] = (b, _) => b["names"]![0]!["notes"] = "otra",
         ["NewCitationName.PersonId"] = (b, existing) => b["names"]![2]!["personId"] = existing.Person.ToString(),
         ["NewCitationName.Person"] = (b, _) => b["names"]![3]!["person"] = new JsonObject { ["nameAsWritten"] = "Maria" },
         ["NewCitationFact.Value"] = (b, _) => b["facts"]![0]!["value"] = "2",
@@ -307,7 +307,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
               "citation": {"date": "1917-10-14", "locator": "bk. 1, f. 1r, no. 1",
                 "repositories": [{"repositoryName": "FamilySearch", "locator": "film 1, image 1", "url": "https://example.org/copy/1"}]},
               "names": [
-                {"ref": "a", "nameAsWritten": "Ana", "description": "niña", "person": {"nameAsWritten": "Ana"}},
+                {"ref": "a", "nameAsWritten": "Ana", "notes": "niña", "person": {"nameAsWritten": "Ana"}},
                 {"ref": "b", "nameAsWritten": "Luis", "person": {"nameAsWritten": "Luis"}},
                 {"ref": "c", "nameAsWritten": "Pedro"},
                 {"ref": "d", "nameAsWritten": "Maria"}],
@@ -394,7 +394,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
               "citation": {"locator": "no. 1", "repositories": [{"repositoryName": "FamilySearch", "url": "https://records.example/n"}]},
               "names": [
                 {"ref": "ana", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}},
-                {"ref": "luis", "nameAsWritten": "Luis", "description": "padrino", "person": {"nameAsWritten": "Luis", "externalId": {"system": "familysearch", "value": "T-2"}}},
+                {"ref": "luis", "nameAsWritten": "Luis", "notes": "padrino", "person": {"nameAsWritten": "Luis", "externalId": {"system": "familysearch", "value": "T-2"}}},
                 {"ref": "pedro", "nameAsWritten": "Pedro"}
               ],
               "facts": [
@@ -545,7 +545,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
             "add_source_bundle",
             CitationJson(birth, root =>
             {
-                root["names"]![1]!["description"] = "padrino de pila";
+                root["names"]![1]!["notes"] = "padrino de pila";
                 root["facts"]![0]!["date"] = "1918";
                 root["relationships"]![0]!["status"] = "challenged";
             }),
@@ -559,7 +559,7 @@ public class McpBundleReloadTests(PostgresFixture postgres)
                 """SELECT count(*) FROM "AuditEntries" WHERE "BatchId" = @id AND "OperationType" = 'Update' AND "VersionAfter" = 2 AND "RecordType" IN ('citation_name', 'fact', 'relationship')""",
                 ct,
                 ("id", batchId)));
-        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "CitationNames" WHERE "Version" = 2 AND "Description" = 'padrino de pila'""", ct));
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "CitationNames" WHERE "Version" = 2 AND "Notes" = 'padrino de pila'""", ct));
         Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "CitationNames" WHERE "Version" = 1""", ct));
         Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Facts" WHERE "Type" = 'baptism' AND "Version" = 2 AND "Date" = '1918'""", ct));
         Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Relationships" WHERE "Version" = 2 AND "Status" = 'challenged'""", ct));

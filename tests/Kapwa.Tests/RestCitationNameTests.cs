@@ -38,14 +38,14 @@ public class RestCitationNameTests(PostgresFixture postgres)
         Guid existingPerson = await OkIdAsync(await SendAsync(HttpMethod.Post, "/api/persons", new { nameAsWritten = "Antonio Molinsa" }));
 
         Guid first = await OkIdAsync(await SendAsync(HttpMethod.Post, $"/api/citations/{citationId}/names", new { nameAsWritten = "Antonio" }));
-        Guid second = await OkIdAsync(await SendAsync(HttpMethod.Post, $"/api/citations/{citationId}/names", new { nameAsWritten = "Vicente", description = "padrino" }));
+        Guid second = await OkIdAsync(await SendAsync(HttpMethod.Post, $"/api/citations/{citationId}/names", new { nameAsWritten = "Vicente", notes = "padrino" }));
         Guid third = await OkIdAsync(await SendAsync(HttpMethod.Post, $"/api/citations/{citationId}/names", new { nameAsWritten = "Josefa" }));
 
         JsonElement[] Names(JsonElement citation) => citation.GetProperty("names").EnumerateArray().ToArray();
         JsonElement[] names = Names(await CitationAsync(citationId));
         Assert.Equal([first, second, third], names.Select(n => n.GetProperty("id").GetGuid()));
         Assert.Equal([0, 1, 2], names.Select(n => n.GetProperty("position").GetInt32()));
-        Assert.Equal("padrino", names[1].GetProperty("untrusted").GetProperty("description").GetString());
+        Assert.Equal("padrino", names[1].GetProperty("untrusted").GetProperty("notes").GetString());
 
         // The old routes are gone, and the stored name stays as it was.
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Put, $"/api/citation-names/{first}/person", new { personId = existingPerson })).StatusCode);

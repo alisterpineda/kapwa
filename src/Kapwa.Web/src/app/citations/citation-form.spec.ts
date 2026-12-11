@@ -96,6 +96,17 @@ describe('citation form', () => {
     ]);
   });
 
+  it('reads a draft kept when a name had a description as the same row with notes', () => {
+    const key = draftKey('draft-name-notes');
+    const current = { ...emptyForm(), names: [{ ...name(0, 'Vicente Pantillana', 'none'), notes: 'padrino' }, emptyName(1)] };
+    const old = JSON.parse(JSON.stringify(current));
+    old.names = old.names.map((row: Record<string, unknown>) =>
+      Object.fromEntries(Object.entries(row).map(([field, value]) => (field === 'notes' ? ['description', value] : [field, value]))),
+    );
+    writePreference(key, JSON.stringify({ form: old, savedAt: 1 }));
+    expect(JSON.stringify(readDraft(key)!.form.names)).toBe(JSON.stringify(current.names));
+  });
+
   it('heads a stored fact about a person with no name as written as an unnamed person', () => {
     const cite: CitedConclusionView = {
       citationLinkId: 'l1',

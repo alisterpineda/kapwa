@@ -62,13 +62,13 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
         return (citationId, sourceId);
     }
 
-    public async Task<AddedCitationName> AddNameAsync(Actor actor, Guid citationId, string nameAsWritten, string? description, PersonChoice? person, CancellationToken ct)
+    public async Task<AddedCitationName> AddNameAsync(Actor actor, Guid citationId, string nameAsWritten, string? notes, PersonChoice? person, CancellationToken ct)
     {
         await RequireCitationAsync(citationId, ct);
         List<BatchOperation> operations = [];
         RecordRef? personRef = await PersonOperationsAsync(person, operations, ct);
         int position = await EvidenceService.NextNamePositionAsync(db, citationId, ct);
-        operations.Add(new CreateCitationNameOperation(CitationNameRef, new RecordRef(citationId, null), position, nameAsWritten, description, personRef));
+        operations.Add(new CreateCitationNameOperation(CitationNameRef, new RecordRef(citationId, null), position, nameAsWritten, notes, personRef));
 
         BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations, null), ct);
         return new AddedCitationName(batch.Results.First(r => r.Ref == CitationNameRef).RecordId, PersonIdOf(batch, person));
@@ -147,9 +147,9 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
             created);
     }
 
-    public async Task UpdateNameAsync(Actor actor, Guid citationNameId, string nameAsWritten, string? description, CancellationToken ct)
+    public async Task UpdateNameAsync(Actor actor, Guid citationNameId, string nameAsWritten, string? notes, CancellationToken ct)
     {
-        await executor.ExecuteAsync(actor, new BatchRequest([new UpdateCitationNameOperation(null, new RecordRef(citationNameId, null), nameAsWritten, description)], null), ct);
+        await executor.ExecuteAsync(actor, new BatchRequest([new UpdateCitationNameOperation(null, new RecordRef(citationNameId, null), nameAsWritten, notes)], null), ct);
     }
 
     public async Task DeleteNameAsync(Actor actor, Guid citationNameId, CancellationToken ct)

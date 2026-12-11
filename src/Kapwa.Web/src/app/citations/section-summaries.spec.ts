@@ -22,9 +22,9 @@ describe('section summaries', () => {
     expect(nameCounts(rows)).toEqual({ names: '3 names', unlinked: 1 });
     expect(nameCounts([name(0, 'Eleuterio', 'person'), name(1, 'Ana', 'new'), emptyName(2)])).toEqual({ names: '2 names', unlinked: 0 });
     expect(nameCounts([name(0, 'Eleuterio', 'person'), emptyName(1)]).names).toBe('1 name');
-    const describedOnly = { ...emptyName(1), description: 'padrino' };
+    const notesOnly = { ...emptyName(1), notes: 'padrino' };
     const clearedStored = { ...name(2, '  ', 'none'), id: 'n2' };
-    expect(nameCounts([name(0, 'Antonio', 'none'), describedOnly, clearedStored, emptyName(3)])).toEqual({ names: '1 name', unlinked: 1 });
+    expect(nameCounts([name(0, 'Antonio', 'none'), notesOnly, clearedStored, emptyName(3)])).toEqual({ names: '1 name', unlinked: 1 });
   });
 
   it('puts where a citation is in one line, the source first only when asked', () => {

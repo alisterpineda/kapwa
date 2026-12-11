@@ -62,7 +62,7 @@ public class McpBaptismCitationTests(PostgresFixture postgres)
         JsonElement[] names = Items(citation.GetProperty("names"));
         Assert.Equal(12, names.Length);
         JsonElement godfather = Assert.Single(names, n => n.GetProperty("untrusted").GetProperty("nameAsWritten").GetString() == "Vicente Pantillana");
-        Assert.Equal("padrino", godfather.GetProperty("untrusted").GetProperty("description").GetString());
+        Assert.Equal("Godfather. \"padrino\"", godfather.GetProperty("untrusted").GetProperty("notes").GetString());
         Assert.False(godfather.TryGetProperty("person", out JsonElement godfatherPerson) && godfatherPerson.ValueKind == JsonValueKind.Object);
         Assert.Contains("396, struck through", citation.GetProperty("untrusted").GetProperty("notes").GetString());
         Assert.Contains("Diocese: Cebú", citation.GetProperty("source").GetProperty("untrusted").GetProperty("notes").GetString());

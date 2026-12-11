@@ -166,12 +166,12 @@ public partial class BatchExecutor
                 break;
             case CreateCitationNameOperation citationName:
                 CheckText(citationName.NameAsWritten, TextLimits.Short);
-                CheckText(citationName.Description, TextLimits.Long);
+                CheckText(citationName.Notes, TextLimits.Notes);
                 CheckNotNegative(citationName.Position, "The position");
                 break;
             case UpdateCitationNameOperation citationName:
                 CheckText(citationName.NameAsWritten, TextLimits.Short);
-                CheckText(citationName.Description, TextLimits.Long);
+                CheckText(citationName.Notes, TextLimits.Notes);
                 break;
         }
     }
@@ -298,7 +298,7 @@ public partial class BatchExecutor
         new { citationHoldingId = media.CitationHoldingId, contentType = media.ContentType, byteSize = media.ByteSize, sha256 = media.Sha256 };
 
     private static object CitationNameValues(CitationName citationName) =>
-        new { citationId = citationName.CitationId, position = citationName.Position, nameAsWritten = citationName.NameAsWritten, description = citationName.Description, personId = citationName.PersonId };
+        new { citationId = citationName.CitationId, position = citationName.Position, nameAsWritten = citationName.NameAsWritten, notes = citationName.Notes, personId = citationName.PersonId };
 
     private async Task<Applied> ApplyEvidenceAsync(BatchOperation operation, BatchState state, CancellationToken ct)
     {
@@ -448,7 +448,7 @@ public partial class BatchExecutor
                         CreatedAt = now,
                         CitationId = citationId,
                         Position = create.Position,
-                        Description = create.Description,
+                        Notes = create.Notes,
                         PersonId = personId,
                     };
                     SetCitationNameSpelling(citationName, create.NameAsWritten);
@@ -461,7 +461,7 @@ public partial class BatchExecutor
                     CitationName citationName = await LoadAsync<CitationName>(update.CitationName, state, ct);
                     object before = CitationNameValues(citationName);
                     SetCitationNameSpelling(citationName, update.NameAsWritten);
-                    citationName.Description = update.Description;
+                    citationName.Notes = update.Notes;
                     return Updated(CitationNameRecordType, citationName, before, CitationNameValues(citationName));
                 }
 

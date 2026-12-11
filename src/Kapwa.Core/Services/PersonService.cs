@@ -173,7 +173,7 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
             .ThenBy(x => x.Citation.Id)
             .ThenBy(x => x.Name.Position)
             .ThenBy(x => x.Name.Id)
-            .Select(x => new NamedInCitationView(x.Name.Id, x.Citation.Id, x.Source.Id, new UntrustedCitationName(x.Name.NameAsWritten, x.Name.Description, x.Source.Title), ReadQueries.RecordDate(x.Citation, x.Source), ReadQueries.ViewLocator(x.Citation, copies), recordEvents.GetValueOrDefault(x.Citation.Id)))
+            .Select(x => new NamedInCitationView(x.Name.Id, x.Citation.Id, x.Source.Id, new UntrustedCitationName(x.Name.NameAsWritten, x.Name.Notes, x.Source.Title), ReadQueries.RecordDate(x.Citation, x.Source), ReadQueries.ViewLocator(x.Citation, copies), recordEvents.GetValueOrDefault(x.Citation.Id)))
             .ToList();
 
         return projection.Project(actor, new PersonView(person.Id, person.Sex, person.LivingStatus, person.Version, names, factViews, relationshipViews, externalIds, namedIn, siblings, familyEvents));

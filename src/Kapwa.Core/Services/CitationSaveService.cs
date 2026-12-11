@@ -423,15 +423,15 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
 
             if (name.Id is not { } id)
             {
-                operations.Add(new CreateCitationNameOperation(null, citation, position++, name.NameAsWritten, name.Description, namePeople[name.Ref]));
+                operations.Add(new CreateCitationNameOperation(null, citation, position++, name.NameAsWritten, name.Notes, namePeople[name.Ref]));
                 continue;
             }
 
             CitationName row = stored!.Names[id];
             RecordRef citationName = new(id, null);
-            if (row.NameAsWritten != name.NameAsWritten || row.Description != name.Description)
+            if (row.NameAsWritten != name.NameAsWritten || row.Notes != name.Notes)
             {
-                operations.Add(new UpdateCitationNameOperation(null, citationName, name.NameAsWritten, name.Description));
+                operations.Add(new UpdateCitationNameOperation(null, citationName, name.NameAsWritten, name.Notes));
             }
 
             if (name.Person is null && name.PersonId == row.PersonId)

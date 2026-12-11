@@ -10,7 +10,7 @@ public sealed record UntrustedCitationText(string? Locator = null, string? Notes
 
 public sealed record CitationNameView(Guid Id, int Position, UntrustedCitationNameText Untrusted, RelatedPersonView? Person);
 
-public sealed record UntrustedCitationNameText(string? NameAsWritten, string? Description);
+public sealed record UntrustedCitationNameText(string? NameAsWritten, string? Notes);
 
 public sealed record CitedConclusionView(Guid CitationLinkId, int Position, string TargetType, Guid TargetId, string? ConclusionType, bool TargetDeleted, IReadOnlyList<RelatedPersonView> Persons, CitedFactView? Fact = null, CitedRelationshipView? Relationship = null, int CitedByCount = 0);
 

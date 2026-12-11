@@ -120,7 +120,7 @@ export interface NamedInCitationView {
   locator?: CitationLocatorView | null;
   /** The fact type of the citation's first cited event (baptism, birth, marriage, death or burial), if any. */
   recordEvent?: string | null;
-  untrusted: { nameAsWritten: string | null; description: string | null; sourceTitle: string | null };
+  untrusted: { nameAsWritten: string | null; notes: string | null; sourceTitle: string | null };
 }
 
 /** Where the citation is in its source. */
@@ -183,7 +183,7 @@ export interface CitationView {
 export interface CitationNameView {
   id: string;
   position: number;
-  untrusted: { nameAsWritten: string | null; description: string | null };
+  untrusted: { nameAsWritten: string | null; notes: string | null };
   person: RelatedPersonView | null;
 }
 
@@ -418,10 +418,10 @@ export interface NewCitationFields {
   repositories?: CitationRepositoryRow[];
 }
 
-/** A citation name's spelling and description. */
+/** A citation name's spelling and notes. */
 export interface CitationNameDetails {
   nameAsWritten: string;
-  description: string | null;
+  notes: string | null;
 }
 
 /** A source as the browser saves it whole: its title, its notes and every holding it keeps. */
@@ -454,7 +454,7 @@ export interface CitationSaveName {
   ref: string;
   id?: string;
   nameAsWritten?: string | null;
-  description?: string;
+  notes?: string;
   personId?: string;
   person?: NewPerson;
 }

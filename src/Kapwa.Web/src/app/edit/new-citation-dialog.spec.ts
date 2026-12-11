@@ -76,7 +76,7 @@ describe('NewCitationDialog', () => {
       untrusted: { locator: 'line 12', notes: null },
       repositories: [],
       media: [],
-      names: [{ id: 'n1', position: 0, untrusted: { nameAsWritten: 'Anna Lindqvist', description: null }, person: { personId: 'p1', sex: null, untrusted: { nameAsWritten: 'Anna Lindqvist' } } }],
+      names: [{ id: 'n1', position: 0, untrusted: { nameAsWritten: 'Anna Lindqvist', notes: null }, person: { personId: 'p1', sex: null, untrusted: { nameAsWritten: 'Anna Lindqvist' } } }],
       cites: [],
     });
     expect(close).toHaveBeenCalledWith(

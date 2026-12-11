@@ -166,8 +166,8 @@ public class RestBrowseCitationsTests(PostgresFixture postgres)
                 new[] { baptism.CitationId, marriage.CitationId }.Order(),
                 citations.Select(e => e.GetProperty("citationId").GetGuid()).Order());
             Assert.Equivalent(
-                new[] { "Cura Párroco de Maribojoc", "Cura Párroco de este pueblo de Maribojoc" },
-                citations.Select(e => e.GetProperty("untrusted").GetProperty("description").GetString()!).ToArray());
+                new[] { "Signed the record. \"Cura Párroco de Maribojoc\"", "Married the couple and signed the record. \"Cura Párroco de este pueblo de Maribojoc\"" },
+                citations.Select(e => e.GetProperty("untrusted").GetProperty("notes").GetString()!).ToArray());
 
             JsonElement[] occupations = priest.GetProperty("facts").EnumerateArray()
                 .Where(f => f.GetProperty("type").GetString() == "occupation").ToArray();

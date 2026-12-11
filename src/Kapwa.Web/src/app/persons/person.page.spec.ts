@@ -82,13 +82,13 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
         citationNameId: 'en1',
         citationId: 'cit1',
         sourceId: 'src-cit1',
-        untrusted: { nameAsWritten: 'Juan Krus', description: 'padrino', sourceTitle: 'Libro cit1' },
+        untrusted: { nameAsWritten: 'Juan Krus', notes: 'padrino', sourceTitle: 'Libro cit1' },
       },
       {
         citationNameId: 'en2',
         citationId: 'cit3',
         sourceId: 'src-cit3',
-        untrusted: { nameAsWritten: 'Juan Cruz Sr', description: null, sourceTitle: 'Libro cit3' },
+        untrusted: { nameAsWritten: 'Juan Cruz Sr', notes: null, sourceTitle: 'Libro cit3' },
       },
     ],
     ...overrides,
@@ -391,7 +391,7 @@ describe('PersonPage', () => {
       citationNameId: 'en1',
       citationId: 'c9',
       sourceId: 'src-c9',
-      untrusted: { nameAsWritten: 'Juan', description: null, sourceTitle: 'Libro c9' },
+      untrusted: { nameAsWritten: 'Juan', notes: null, sourceTitle: 'Libro c9' },
     };
     const el = await open(
       person({
@@ -775,7 +775,7 @@ describe('PersonPage', () => {
       citationNameId: id,
       citationId: `cit-${id}`,
       sourceId: `src-${id}`,
-      untrusted: { nameAsWritten: name, description: null, sourceTitle: `Libro ${id}` },
+      untrusted: { nameAsWritten: name, notes: null, sourceTitle: `Libro ${id}` },
     });
     const el = await open(
       person({
@@ -815,7 +815,7 @@ describe('PersonPage', () => {
     const el = await open(
       person({
         namedIn: [
-          { citationNameId: 'en1', citationId: 'cit1', sourceId: 'src-cit1', untrusted: { nameAsWritten: 'JUAN CRUZ', description: null, sourceTitle: 'Libro cit1' } },
+          { citationNameId: 'en1', citationId: 'cit1', sourceId: 'src-cit1', untrusted: { nameAsWritten: 'JUAN CRUZ', notes: null, sourceTitle: 'Libro cit1' } },
         ],
       }),
     );
@@ -825,7 +825,7 @@ describe('PersonPage', () => {
   it('lists the citations that name the person', async () => {
     const el = await open(person());
     await pressCitations(el);
-    expect(textOf(el.querySelector('#citation-cit1')!)).toContain('Writes the name as “Juan Krus”, described as “padrino”');
+    expect(textOf(el.querySelector('#citation-cit1')!)).toContain('Writes the name as “Juan Krus”. Notes: padrino');
     expect(el.querySelector('.named-in')).toBeNull();
     await press(el, 'Show them');
     const named = el.querySelector('ul.named-in')!;
@@ -840,7 +840,7 @@ describe('PersonPage', () => {
       citationNameId: 'en9',
       citationId: 'cit9',
       sourceId: 'src-cit9',
-      untrusted: { nameAsWritten: null, description: 'padrino', sourceTitle: 'Libro cit9' },
+      untrusted: { nameAsWritten: null, notes: 'padrino', sourceTitle: 'Libro cit9' },
     };
     const el = await open(person({ namedIn: [citation] }));
     await pressCitations(el);
@@ -872,11 +872,11 @@ describe('PersonPage', () => {
     const father = relationship('r1', 'child', { id: 'p2', name: 'Agustin Alagon', sex: 'male' }, {
       citations: [{ ...link('l3', 'c14'), ...recordOf1914 }],
     });
-    const named = (id: string, citationId: string, name: string, description: string | null) => ({
+    const named = (id: string, citationId: string, name: string, notes: string | null) => ({
       citationNameId: id,
       citationId,
       sourceId: `src-${citationId}`,
-      untrusted: { nameAsWritten: name, description, sourceTitle: `Libro ${citationId}` },
+      untrusted: { nameAsWritten: name, notes, sourceTitle: `Libro ${citationId}` },
     });
     const el = await open(
       person({
@@ -901,7 +901,7 @@ describe('PersonPage', () => {
       'Libro c14',
       'Birth: about 1891',
       'Son of Agustin Alagon',
-      'Writes the name as “Antonio Alagon”, described as “soltero”',
+      'Writes the name as “Antonio Alagon”. Notes: soltero',
     ]) {
       expect(card).toContain(said);
     }
@@ -1350,7 +1350,7 @@ describe('PersonPage', () => {
       citationId: `cit${id}`,
       sourceId: `src-cit${id}`,
       recordDate,
-      untrusted: { nameAsWritten: 'Juan', description: null, sourceTitle: 'Maribojoc marriages' },
+      untrusted: { nameAsWritten: 'Juan', notes: null, sourceTitle: 'Maribojoc marriages' },
     });
     const el = await open(person({ namedIn: [named('7', dated('1914-11-17', '1914-11-17')), named('8', null)] }));
     await pressCitations(el);
@@ -1358,6 +1358,26 @@ describe('PersonPage', () => {
     const lines = Array.from(el.querySelectorAll('.named-in li')).map((li) => (li.textContent ?? '').replace(/\s+/g, ' ').trim());
     expect(lines[0].endsWith('in Maribojoc marriages, 17 November 1914')).toBe(true);
     expect(lines[1].endsWith('in Maribojoc marriages')).toBe(true);
+  });
+
+  it('puts a named-in line’s notes after its source and date', async () => {
+    const el = await open(
+      person({
+        namedIn: [
+          {
+            citationNameId: 'en7',
+            citationId: 'cit7',
+            sourceId: 'src-cit7',
+            recordDate: dated('1914-11-17', '1914-11-17'),
+            untrusted: { nameAsWritten: 'Juan', notes: 'Groom’s father. "del Barrio de Jandig"', sourceTitle: 'Maribojoc marriages' },
+          },
+        ],
+      }),
+    );
+    await pressCitations(el);
+    await press(el, 'Show them');
+    const line = (el.querySelector('.named-in li')!.textContent ?? '').replace(/\s+/g, ' ').trim();
+    expect(line).toBe('Juan in Maribojoc marriages, 17 November 1914. Notes: Groom’s father. "del Barrio de Jandig"');
   });
 
   describe('editing', () => {

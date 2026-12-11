@@ -10,7 +10,7 @@ public class CitationName : TreeRecord
 
     public string SearchText { get; set; } = "";
 
-    public string? Description { get; set; }
+    public string? Notes { get; set; }
 
     public Guid? PersonId { get; set; }
 }

@@ -23,7 +23,7 @@ public sealed record NewCitation(string? Locator = null, string? Notes = null, s
 // A copy of a citation's source at one repository, given by the repository's name or ID. Id names a stored copy and is only for the browser's save.
 public sealed record NewCitationRepository(string? RepositoryName = null, Guid? RepositoryId = null, string? Locator = null, string? Url = null, Guid? Id = null);
 
-public sealed record NewCitationName(string Ref, string? NameAsWritten = null, string? Description = null, Guid? PersonId = null, NewCitationPerson? Person = null);
+public sealed record NewCitationName(string Ref, string? NameAsWritten = null, string? Notes = null, Guid? PersonId = null, NewCitationPerson? Person = null);
 
 public sealed record NewCitationPerson(string NameAsWritten, string? Sex = null, string? LivingStatus = null, IReadOnlyList<NewNamePart>? NameParts = null, NewExternalId? ExternalId = null);
 

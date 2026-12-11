@@ -82,7 +82,7 @@ public sealed record CreateCitationOperation(string? Ref, RecordRef Source, stri
     internal override IReadOnlyList<RecordRef> References => [Source];
 }
 
-public sealed record CreateCitationNameOperation(string? Ref, RecordRef Citation, int Position, string? NameAsWritten, string? Description, RecordRef? Person = null) : BatchOperation(Ref)
+public sealed record CreateCitationNameOperation(string? Ref, RecordRef Citation, int Position, string? NameAsWritten, string? Notes, RecordRef? Person = null) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [Citation, .. Person is { } person ? [person] : Array.Empty<RecordRef>()];
 }
@@ -92,7 +92,7 @@ public sealed record UpdateFactOrderOperation(string? Ref, RecordRef Fact, int O
     internal override IReadOnlyList<RecordRef> References => [Fact];
 }
 
-public sealed record UpdateCitationNameOperation(string? Ref, RecordRef CitationName, string? NameAsWritten, string? Description) : BatchOperation(Ref)
+public sealed record UpdateCitationNameOperation(string? Ref, RecordRef CitationName, string? NameAsWritten, string? Notes) : BatchOperation(Ref)
 {
     internal override IReadOnlyList<RecordRef> References => [CitationName];
 }

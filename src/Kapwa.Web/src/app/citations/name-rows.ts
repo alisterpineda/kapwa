@@ -41,7 +41,7 @@ interface RowSearch {
         <thead>
           <tr class="text-muted-foreground border-b text-left">
             <th class="px-2 py-2 font-medium">Name as written</th>
-            <th class="px-2 py-2 font-medium">Described as</th>
+            <th class="px-2 py-2 font-medium">Notes</th>
             <th class="px-2 py-2 font-medium">Person</th>
             <td class="w-10"></td>
           </tr>
@@ -69,15 +69,15 @@ interface RowSearch {
               <td class="px-2 py-2">
                 <input
                   hlmInput
-                  data-description-box
+                  data-notes-box
                   type="text"
                   class="w-full"
-                  [id]="'described-' + row.key"
-                  [attr.aria-label]="'Described as, row ' + (index + 1)"
-                  [value]="row.description"
+                  [id]="'name-notes-' + row.key"
+                  [attr.aria-label]="'Notes, row ' + (index + 1)"
+                  [value]="row.notes"
                   [disabled]="row.removed"
                   [class.line-through]="row.removed"
-                  (input)="typeDescription(row, $event)"
+                  (input)="typeNotes(row, $event)"
                   (keydown.enter)="nextRow($event, row)"
                 />
               </td>
@@ -200,8 +200,8 @@ export class NameRows implements OnDestroy {
     }
   }
 
-  protected typeDescription(row: NameRow, event: Event): void {
-    this.update(row, { description: (event.target as HTMLInputElement).value });
+  protected typeNotes(row: NameRow, event: Event): void {
+    this.update(row, { notes: (event.target as HTMLInputElement).value });
   }
 
   protected nextRow(event: Event, row: NameRow): void {

@@ -53,4 +53,4 @@ public sealed record CitationLocatorView(UntrustedLocatorText Untrusted, IReadOn
 
 public sealed record UntrustedLocatorText(string? Locator);
 
-public sealed record UntrustedCitationName(string? NameAsWritten, string? Description, string? SourceTitle);
+public sealed record UntrustedCitationName(string? NameAsWritten, string? Notes, string? SourceTitle);

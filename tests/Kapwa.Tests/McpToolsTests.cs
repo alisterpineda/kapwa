@@ -82,7 +82,7 @@ public class McpToolsTests(PostgresFixture postgres)
         IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
 
         McpClientTool bundle = Assert.Single(tools, t => t.Name == "add_source_bundle");
-        foreach (string rule in new[] { "leave the name unlinked", "clear match", "do not disagree", "the facts and relationships are about" })
+        foreach (string rule in new[] { "who the person is in the record", "leave the name unlinked", "clear match", "do not disagree", "the facts and relationships are about" })
         {
             Assert.Contains(rule, bundle.Description, StringComparison.Ordinal);
         }

@@ -74,7 +74,7 @@ public class CitationService(KapwaDbContext db, IReadProjection projection)
             .Select(n => new CitationNameView(
                 n.Id,
                 n.Position,
-                new UntrustedCitationNameText(n.NameAsWritten, n.Description),
+                new UntrustedCitationNameText(n.NameAsWritten, n.Notes),
                 n.PersonId is { } linkedId ? NamedPerson(linkedId) : null))
             .ToList();
 

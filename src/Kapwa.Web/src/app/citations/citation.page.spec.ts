@@ -389,7 +389,7 @@ describe('CitationPage', () => {
     return root.querySelectorAll<HTMLElement>('[data-name-row]')[index];
   }
 
-  async function typeName(index: number, text: string, hits: ReturnType<typeof personHit>[], description?: string): Promise<void> {
+  async function typeName(index: number, text: string, hits: ReturnType<typeof personHit>[], notes?: string): Promise<void> {
     const row = nameRow(index);
     const box = row.querySelector<HTMLInputElement>('[data-name-box]')!;
     box.value = text;
@@ -400,10 +400,10 @@ describe('CitationPage', () => {
     );
     request.flush({ kind: 'person', truncated: false, results: hits });
     harness.detectChanges();
-    if (description !== undefined) {
-      const described = nameRow(index).querySelector<HTMLInputElement>('[data-description-box]')!;
-      described.value = description;
-      described.dispatchEvent(new Event('input'));
+    if (notes !== undefined) {
+      const notesBox = nameRow(index).querySelector<HTMLInputElement>('[data-notes-box]')!;
+      notesBox.value = notes;
+      notesBox.dispatchEvent(new Event('input'));
       harness.detectChanges();
     }
   }
@@ -449,7 +449,7 @@ describe('CitationPage', () => {
     expect(post.request.body.names).toEqual([
       { ref: 'n0', nameAsWritten: 'Eleuterio Alagon', person: { nameAsWritten: 'Eleuterio Alagon', sex: 'male' } },
       { ref: 'n1', nameAsWritten: 'Antonio Alagon', personId: 'p1' },
-      { ref: 'n2', nameAsWritten: 'Vicente Pantillana', description: 'padrino' },
+      { ref: 'n2', nameAsWritten: 'Vicente Pantillana', notes: 'padrino' },
     ]);
     post.flush({ citationId: 'c9', sourceId: 's1' });
     await opened('c9');
@@ -472,16 +472,16 @@ describe('CitationPage', () => {
     await opened('c9');
   });
 
-  it('says how many people share a name and a description with no name blocks saving', async () => {
+  it('says how many people share a name and notes with no name block saving', async () => {
     await chooseFoundSource();
     typeLocators();
     await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon'), personHit('p2', 'antonio alagon'), personHit('p3', 'Antonio Alagon Sr')]);
     expect(nameExtra(0).textContent).toContain('2 people in the tree have this name');
     expect(nameExtra(0)?.textContent ?? '').not.toContain('Same person?');
 
-    const described = nameRow(1).querySelector<HTMLInputElement>('[data-description-box]')!;
-    described.value = 'padrino';
-    described.dispatchEvent(new Event('input'));
+    const notesBox = nameRow(1).querySelector<HTMLInputElement>('[data-notes-box]')!;
+    notesBox.value = 'padrino';
+    notesBox.dispatchEvent(new Event('input'));
     harness.detectChanges();
     press('Save citation');
     http.expectNone('/api/citations');
@@ -1198,8 +1198,8 @@ describe('CitationPage on an existing citation', () => {
       repositories: [],
       media: [{ mediaId: 'm1', citationId: 'c1', citationHoldingId: 'h1', contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { caption: null } }],
       names: [
-        { id: 'n1', position: 0, untrusted: { nameAsWritten: 'Eleuterio Alagon', description: null }, person: alagon },
-        { id: 'n2', position: 1, untrusted: { nameAsWritten: 'Vicente Pantillana', description: 'padrino' }, person: null },
+        { id: 'n1', position: 0, untrusted: { nameAsWritten: 'Eleuterio Alagon', notes: null }, person: alagon },
+        { id: 'n2', position: 1, untrusted: { nameAsWritten: 'Vicente Pantillana', notes: 'padrino' }, person: null },
       ],
       cites: [
         {
@@ -1357,12 +1357,12 @@ describe('CitationPage on an existing citation', () => {
     await open('', {
       ...stored(),
       names: [
-        { id: 'n1', position: 0, untrusted: { nameAsWritten: 'Antonio Alagon', description: null }, person: linked },
-        { id: 'n2', position: 1, untrusted: { nameAsWritten: 'Vicente Pantillana', description: 'padrino' }, person: null },
+        { id: 'n1', position: 0, untrusted: { nameAsWritten: 'Antonio Alagon', notes: null }, person: linked },
+        { id: 'n2', position: 1, untrusted: { nameAsWritten: 'Vicente Pantillana', notes: 'padrino' }, person: null },
       ],
     });
     const table = root.querySelector('table')!;
-    expect(Array.from(table.querySelectorAll('th')).map((h) => h.textContent?.trim())).toEqual(['Name as written', 'Described as', 'Person']);
+    expect(Array.from(table.querySelectorAll('th')).map((h) => h.textContent?.trim())).toEqual(['Name as written', 'Notes', 'Person']);
     const heading = root.querySelector('[data-section="names"] h2')!;
     expect(heading.querySelector('[data-summary]')!.textContent).toBe('2 names');
     expect(heading.textContent).toContain('1 not linked');
@@ -1392,7 +1392,7 @@ describe('CitationPage on an existing citation', () => {
 
     expect(rows[2].querySelector<HTMLInputElement>('[data-name-box]')!.placeholder).toBe('Add another name…');
     expect(rows[1].querySelector('[data-name-box]')!.getAttribute('aria-label')).toBe('Name as written, row 2');
-    expect(rows[1].querySelector('[data-description-box]')!.getAttribute('aria-label')).toBe('Described as, row 2');
+    expect(rows[1].querySelector('[data-notes-box]')!.getAttribute('aria-label')).toBe('Notes, row 2');
   });
 
   it('editing the source from a citation keeps its holdings', async () => {
@@ -1996,8 +1996,8 @@ describe('CitationPage on an existing citation', () => {
     await open('', {
       ...body,
       names: [
-        { id: 'n1', position: 0, untrusted: { nameAsWritten: 'Antonio Alagon', description: null }, person: antonio },
-        { id: 'n2', position: 1, untrusted: { nameAsWritten: 'Aleja Ramasola', description: null }, person: aleja },
+        { id: 'n1', position: 0, untrusted: { nameAsWritten: 'Antonio Alagon', notes: null }, person: antonio },
+        { id: 'n2', position: 1, untrusted: { nameAsWritten: 'Aleja Ramasola', notes: null }, person: aleja },
       ],
       cites: [
         cite('l1', 'marriage', 0, [antonio, aleja]),
@@ -2344,7 +2344,7 @@ describe('CitationPage draft', () => {
       untrusted: { locator: 'f. 84, no. 461', notes: null },
       repositories: [],
       media: [],
-      names: [{ id: `n-${id}`, position: 0, untrusted: { nameAsWritten: `Name of ${id}`, description: null }, person: null }],
+      names: [{ id: `n-${id}`, position: 0, untrusted: { nameAsWritten: `Name of ${id}`, notes: null }, person: null }],
       cites: [],
     };
   }

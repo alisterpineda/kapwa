@@ -50,7 +50,7 @@ public class CitationReadTests(PostgresFixture postgres)
         Assert.Equal("no. 9", view.Untrusted.Locator);
         Assert.Equal(["Ana", "Pedro", "Rosa"], view.Names.Select(n => n.Untrusted.NameAsWritten).ToArray());
         Assert.Equal([0, 1, 2], view.Names.Select(n => n.Position).ToArray());
-        Assert.Equal("niña", view.Names[0].Untrusted.Description);
+        Assert.Equal("niña", view.Names[0].Untrusted.Notes);
         Assert.Null(view.Names[1].Person);
         Assert.Equal(result.Names[0].PersonId, view.Names[0].Person!.PersonId);
         Assert.Equal("Ana", view.Names[0].Person!.Untrusted.NameAsWritten);

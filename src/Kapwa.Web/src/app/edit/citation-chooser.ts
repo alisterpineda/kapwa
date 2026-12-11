@@ -313,7 +313,7 @@ export class CitationChooser implements OnDestroy {
   protected addPerson(citation: CitationListItem, person: PersonToName): void {
     this.adding.set(citation.citationId);
     this.addFailed.set(null);
-    this.edits.addCitationName(citation.citationId, { nameAsWritten: person.name, description: null, personId: person.id }).subscribe({
+    this.edits.addCitationName(citation.citationId, { nameAsWritten: person.name, notes: null, personId: person.id }).subscribe({
       next: () => {
         this.adding.set(null);
         this.wrote.emit();

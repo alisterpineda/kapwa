@@ -45,7 +45,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
               "names": [
                 {"ref": {{{JsonSerializer.Serialize(nameRef)}}}, "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}},
                 {"ref": "dad", "nameAsWritten": "Luis", "person": {"nameAsWritten": "Luis"}},
-                {"ref": "gp", "description": "madrina"}
+                {"ref": "gp", "notes": "madrina"}
               ],
               "facts": [
                 {"type": "{{{factType}}}", "date": "1890", "participants": [
@@ -379,7 +379,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Assert.Equal("f. 3v, no. 12", citation.Locator);
         Assert.Equal(source.Id, citation.SourceId);
         Assert.Equal("baptism", (await db.Set<Fact>().SingleAsync(f => f.Id == factId, ct)).Type);
-        CitationName godparent = await db.Set<CitationName>().SingleAsync(n => n.Description == "madrina", ct);
+        CitationName godparent = await db.Set<CitationName>().SingleAsync(n => n.Notes == "madrina", ct);
         Assert.Equal(gpId, godparent.Id);
         Assert.Null(godparent.PersonId);
         Assert.Equal(2, await db.Set<CitationLink>().CountAsync(l => l.CitationId == citationId, ct));

@@ -12,7 +12,7 @@ public sealed record CitationSave(
     IReadOnlyList<CitationSaveRelationship>? Relationships,
     CitationSaveRemovals? Remove);
 
-public sealed record CitationSaveName(string Ref, Guid? Id, string? NameAsWritten, string? Description, Guid? PersonId, NewPerson? Person);
+public sealed record CitationSaveName(string Ref, Guid? Id, string? NameAsWritten, string? Notes, Guid? PersonId, NewPerson? Person);
 
 public sealed record CitationSaveParticipant(string Name, string Role);
 

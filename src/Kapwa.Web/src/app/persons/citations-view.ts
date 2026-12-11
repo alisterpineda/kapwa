@@ -30,9 +30,9 @@ import { factLine, longLocator, namingOnly, otherParticipants, ownRole, citation
             @for (name of card.names; track name.citationNameId) {
               <p class="writes-name mt-1 text-sm">
                 @if (name.untrusted.nameAsWritten) {
-                  Writes the name as “{{ name.untrusted.nameAsWritten }}”@if (name.untrusted.description) {, described as “{{ name.untrusted.description }}”}
+                  Writes the name as “{{ name.untrusted.nameAsWritten }}”@if (name.untrusted.notes) {. Notes: {{ name.untrusted.notes }}}
                 } @else {
-                  Names the person, the name not transcribed@if (name.untrusted.description) {, described as “{{ name.untrusted.description }}”}
+                  Names the person, the name not transcribed@if (name.untrusted.notes) {. Notes: {{ name.untrusted.notes }}}
                 }
               </p>
             }
@@ -78,10 +78,7 @@ import { factLine, longLocator, namingOnly, otherParticipants, ownRole, citation
             @for (citation of naming(); track citation.citationNameId) {
               <li class="py-1.5">
                 <a class="no-underline hover:underline" [routerLink]="['/citations', citation.citationId]">{{ citation.untrusted.nameAsWritten ?? 'name not transcribed' }}</a>
-                @if (citation.untrusted.description) {
-                  <span>, {{ citation.untrusted.description }}</span>
-                }
-                in {{ citation.untrusted.sourceTitle }}@if (citation.recordDate; as recordDate) {, {{ formatDate(recordDate.normalized) }}}
+                in {{ citation.untrusted.sourceTitle }}@if (citation.recordDate; as recordDate) {, {{ formatDate(recordDate.normalized) }}}@if (citation.untrusted.notes) {. Notes: {{ citation.untrusted.notes }}}
               </li>
             }
           </ul>

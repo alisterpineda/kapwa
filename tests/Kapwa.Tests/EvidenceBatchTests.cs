@@ -74,7 +74,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             List<CitationName> names = await read.CitationNames.OrderBy(n => n.Position).ToListAsync(ct);
             Assert.Equal(
                 [("Pedro Cruz", "the groom, a widower", personId, 3), ("Ana", null, personId, 1)],
-                names.Select(n => (n.NameAsWritten, n.Description, n.PersonId, n.Version)));
+                names.Select(n => (n.NameAsWritten, n.Notes, n.PersonId, n.Version)));
             Assert.Equal(first.Results[1].RecordId, names[0].CitationId);
 
             List<AuditEntry> created = await read.AuditEntries.Where(a => a.BatchId == first.BatchId && a.RecordType == "citation_name").ToListAsync(ct);

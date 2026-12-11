@@ -1,6 +1,6 @@
 # Vocabulary
 
-Every fixed term list in Kapwa is a set of lowercase snake_case strings. The same strings are stored in the database, written to audit rows and exchanged over MCP. There is one list of fact types and one of participant roles, shared by facts and relationships. The record's own word (father, mother, padrino, Fiscal and the like) is kept as written: in `roleAsWritten` beside the fixed role, or in a name's description on the citation's list.
+Every fixed term list in Kapwa is a set of lowercase snake_case strings. The same strings are stored in the database, written to audit rows and exchanged over MCP. There is one list of fact types and one of participant roles, shared by facts and relationships. The record's own word (father, mother, padrino, Fiscal and the like) is kept as written: in `roleAsWritten` beside the fixed role, or in a name's notes on the citation's list.
 
 The lists are defined in code in `Vocabulary` (`src/Kapwa.Core/Vocabulary.cs`), and a test fails when this document and the code differ.
 
@@ -126,7 +126,7 @@ These are working words, not stored terms. The documents use each in one sense o
 | Repository | An archive, church, library or website that holds sources. It can carry a URL for its own website. |
 | Holding | One source held at one repository, with a note saying what is held there and an optional URL that links to that repository's copy of the source. A source lists each repository that holds it through a holding. |
 | Citation | One item in a source, such as a baptism or a marriage in a register, with where it sits in the source as one free-text line, the date the record was made, and the repositories whose copies of it were read (each with where in that copy it sits, an optional link that also identifies the citation on a reload, and its images). It lists the names it writes and is what a fact or relationship cites. |
-| Citation name | One name a citation writes: the spelling, a description in the citation's own words, and an optional link to a person. |
+| Citation name | One name a citation writes: the spelling, notes saying who the person is in the record and what else it says of them, and an optional link to a person. |
 | Citation link | The tie from a fact or relationship to a citation it rests on. It carries no words of its own: the citation is one entry, with the images on its copies. |
 | Bundle | What is sent for one citation in a single `add_source_bundle` call: the source with its holdings, the citation with its repositories and names, and the facts and relationships it states. |
 | Batch | One write the server applies in a single transaction, all or nothing. Its rows share a batch ID in the audit table. It is the only unit the server records, shows or reverts. |
@@ -142,9 +142,9 @@ The server stores what it is given and computes none of the following. They are 
 1. "Natural y vecino" (native and resident) gives the person a residence fact at that place. It also cites the person's birth fact, which gains the place if it had none.
 2. A stated age backs a birth year. An age is never stored as a fact or a value. The loader subtracts it from the year of the citation's record date, puts the age in the citation's notes, and cites the citation on the person's birth fact. The age goes on the citation because a birth fact cited by several records keeps its notes as first written. When the person has no birth fact, the loader writes one dated "about" that year. When the person already has one whose date does not disagree, the citation link is added to it and its date is left alone.
 3. A state (residence or occupation) keeps a date only when the record gives one of its own. Otherwise it has no date, and reads as of the record dates of the citations it cites. A state is one fact, and each record that states it cites it. A different value or place is a new fact. Notable legitimacy details (such as *hijo natural*, *expósito*, *legitimado*, or conflicting records) belong in birth/baptism, relationship, or citation notes rather than a separate fact.
-4. Every name goes on the citation's list. The people the facts and relationships are about are linked to a person, and the person is created if missing. Other names are linked only when a clear match is already in the tree. When the loader cannot tell whether a name is someone already in the tree, it leaves the name unlinked, writes no facts or relationships for that person, and says so in the citation's notes.
+4. Every name goes on the citation's list. The people the facts and relationships are about are linked to a person, and the person is created if missing. Other names are linked only when a clear match is already in the tree. When the loader cannot tell whether a name is someone already in the tree, it leaves the name unlinked, writes no facts or relationships for that person, and says so in the citation's notes. Each name's notes say first who the person is in the record, in the loader's own words (the groom's father, a godmother, a witness), even where the record shows it only by where it writes the name, then what else the record says of them, its own words in quotes.
 5. When a citation states something the tree already holds, the loader cites the existing row and creates nothing. For a fact, the loader points at it with `factId`; this is done for an event whose date and place do not disagree, and for a state with the same value and place, and a pointed-at fact only has its blanks filled. For a relationship, the server reuses a live one from the same parent to the same child on its own. A citation cites a fact or a relationship once: a second link to the same one is refused with `already_cited`, so what else the record says about it goes on the same item.
-6. Marital status is not stored as a fact; it follows from `marriage` and spouse `death` events (and future `divorce`). Keep the record's own word (*soltero*, *soltera*, *casado*, *casada*, *viudo*, *viuda*) in the citation name's description. *Soltero*/*soltera* on a marriage record creates no extra fact. *Casado*/*casada* on a non-marriage record with no marriage on file creates a `marriage` fact dated `before` the record date, citing the record, when the record names the spouse; the name is linked to a person as rule 4 says, to someone already in the tree only on a clear match. The loader never infers an unnamed spouse from the tree, such as from a child the person shares with someone. *Viudo*/*viuda* (as in *viuda de X*) creates a `marriage` to the late spouse and a `death` for that spouse, both dated `before` the record date and citing the record, under the same condition. A marriage always has two spouses, so when the record does not name the spouse, the loader creates no fact: the word stays in the description, and the citation's notes say the record states an earlier marriage to an unnamed spouse, and for *viudo*/*viuda* that spouse's death. Conflicting statuses (such as *soltero* after a recorded marriage) go in the citation's notes.
+6. Marital status is not stored as a fact; it follows from `marriage` and spouse `death` events (and future `divorce`). Keep the record's own word (*soltero*, *soltera*, *casado*, *casada*, *viudo*, *viuda*) in the citation name's notes. *Soltero*/*soltera* on a marriage record creates no extra fact. *Casado*/*casada* on a non-marriage record with no marriage on file creates a `marriage` fact dated `before` the record date, citing the record, when the record names the spouse; the name is linked to a person as rule 4 says, to someone already in the tree only on a clear match. The loader never infers an unnamed spouse from the tree, such as from a child the person shares with someone. *Viudo*/*viuda* (as in *viuda de X*) creates a `marriage` to the late spouse and a `death` for that spouse, both dated `before` the record date and citing the record, under the same condition. A marriage always has two spouses, so when the record does not name the spouse, the loader creates no fact: the word stays in the name's notes, and the citation's notes say the record states an earlier marriage to an unnamed spouse, and for *viudo*/*viuda* that spouse's death. Conflicting statuses (such as *soltero* after a recorded marriage) go in the citation's notes.
 
 ## Example: Maribojoc baptism, f. 84, no. 461, 1917
 
@@ -152,22 +152,22 @@ The register is "Maribojoc. Baptism Records December 1915–October 1918". The s
 
 Its "where in the source" is `f. 84, no. 461`, and its FamilySearch repository row holds "where in this copy" `film 007768837, image 113` linked to `https://www.familysearch.org/ark:/61903/1:1:66KN-15FR`. Its date is 14 October 1917, the day the record was made. It records the baptism of Eleuterio Alagon on "catorce de Octubre de mil novecientos diez y siete" in "esta Iglesia de mi cargo, Maribojoc, Provincia de Bohol, Diócesis de Cebú". The parish priest who signs the citation is Geronimo Sofranco, "Cura Párroco de Maribojoc". He did not baptise the child, but his name is on the citation's list like every other. The citation's notes hold what it says that no fact or relationship holds, along with when it was consulted and the date in the page's words: "Printed number: 396, struck through. Margin name: Alagon, Eleuterio. Birth order: el segundo. Fees: P 0.30 to the cura, P 0.05 to the iglesia. Indexed as: Eleuterio Mayon." plus `Accessed: 2026-11-30` and `Date as written: catorce de Octubre de mil novecientos diez y siete`.
 
-The citation lists twelve names. Each has the name as written and, where the citation gives one, a description. Eight are linked to a person:
+The citation lists twelve names. Each has the name as written and notes. Eight are linked to a person:
 
-- Eleuterio Alagon, "niño", linked.
-- Antonio Alagon, linked.
-- Aleja Ramasola, linked.
-- Agustin Alagon, "Abuelos paternos", linked.
-- Tomasa Molina, "Abuelos paternos", linked.
-- Fulgencio Ramasola, "y maternos", linked.
-- Fermina Faviosa, "y maternos", linked.
-- Vicente Pantillana, "padrino", not linked.
-- Pbro. D. Silvestre Martinez, "con mi licencia bautizó solemnemente", not linked.
-- Pantaleon Descallar, "Fiscal", not linked.
-- Pedro Echavez, "Sacristán mayor de esta Parroquia", not linked.
-- Geronimo Sofranco, "Cura Párroco de Maribojoc", linked. He is found by name in the tree, since he has no FamilySearch ID, and the loader links the name to that person.
+- Eleuterio Alagon: The child baptised. "niño" Linked.
+- Antonio Alagon: Father. Linked.
+- Aleja Ramasola: Mother. Linked.
+- Agustin Alagon: Paternal grandfather. "Abuelos paternos" Linked.
+- Tomasa Molina: Paternal grandmother. "Abuelos paternos" Linked.
+- Fulgencio Ramasola: Maternal grandfather. "y maternos" Linked.
+- Fermina Faviosa: Maternal grandmother. "y maternos" Linked.
+- Vicente Pantillana: Godfather. "padrino" Not linked.
+- Pbro. D. Silvestre Martinez: Baptised the child. "con mi licencia bautizó solemnemente" Not linked.
+- Pantaleon Descallar: Church officer. "Fiscal" Not linked.
+- Pedro Echavez: Church officer. "Sacristán mayor de esta Parroquia" Not linked.
+- Geronimo Sofranco: Signed the record. "Cura Párroco de Maribojoc" Linked. He is found by name in the tree, since he has no FamilySearch ID, and the loader links the name to that person.
 
-The four names without a link are the godfather, the priest who baptised and the two officers of the church. They are on the list with their offices in the descriptions, and no fact is about them.
+The four names without a link are the godfather, the priest who baptised and the two officers of the church. They are on the list with their part in the record and their offices in their notes, and no fact is about them.
 
 The citation states five facts, each citing it:
 
@@ -196,15 +196,15 @@ Its "where in the source" is `f. 153, no. 85`, and its FamilySearch copy has "wh
 
 The citation lists nine names. Seven are linked to a person:
 
-- Antonio Alagon, "soltero", linked.
-- Aleja Ramasola, "soltera", linked.
-- Agustin Alagon, "del Barrio de Jandig", linked.
-- Tomasa Molinsa, "del Barrio de Jandig", linked to the person Tomasa Molina.
-- Fulgencio Ramasola, "del Barrio de Jandig", linked.
-- Fermina Favioso, "del Barrio de Jandig", linked to the person Fermina Faviosa.
-- Geronimo Sofranco, "Cura Párroco de este pueblo de Maribojoc", linked.
-- José Cabanura, "testigos de este matrimonio, ambos naturales y vecinos de este pueblo", not linked.
-- Josefa Molmisa, "testigos de este matrimonio, ambos naturales y vecinos de este pueblo", not linked.
+- Antonio Alagon: Groom. "soltero" Linked.
+- Aleja Ramasola: Bride. "soltera" Linked.
+- Agustin Alagon: Groom's father. "del Barrio de Jandig" Linked.
+- Tomasa Molinsa: Groom's mother. "del Barrio de Jandig" Linked to the person Tomasa Molina.
+- Fulgencio Ramasola: Bride's father. "del Barrio de Jandig" Linked.
+- Fermina Favioso: Bride's mother. "del Barrio de Jandig" Linked to the person Fermina Faviosa.
+- Geronimo Sofranco: Married the couple and signed the record. "Cura Párroco de este pueblo de Maribojoc" Linked.
+- José Cabanura: Witness. "testigos de este matrimonio, ambos naturales y vecinos de este pueblo" Not linked.
+- Josefa Molmisa: Witness. "testigos de este matrimonio, ambos naturales y vecinos de este pueblo" Not linked.
 
 The citation states these facts, each citing it. The groom's profile already holds an unsourced birth fact, "about 1891", from FamilySearch.
 

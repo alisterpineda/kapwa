@@ -114,7 +114,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
               "names": [
                 {"ref": "kid", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}},
                 {"ref": "dad", "nameAsWritten": "Luis", "person": {"nameAsWritten": "Luis"}},
-                {"ref": "gp", "nameAsWritten": "Rosa", "description": "madrina", "person": {"nameAsWritten": "Rosa"}}
+                {"ref": "gp", "nameAsWritten": "Rosa", "notes": "madrina", "person": {"nameAsWritten": "Rosa"}}
               ],
               "facts": [
                 {"type": "baptism", "date": "1890", "factNotes": "bautizó",
@@ -187,7 +187,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
         JsonElement rosaView = await GetPersonAsync(client, rosa, ct);
         Assert.Empty(rosaView.GetProperty("facts").EnumerateArray());
         Assert.Empty(rosaView.GetProperty("relationships").EnumerateArray());
-        Assert.Equal("madrina", Assert.Single(rosaView.GetProperty("namedIn").EnumerateArray()).GetProperty("untrusted").GetProperty("description").GetString());
+        Assert.Equal("madrina", Assert.Single(rosaView.GetProperty("namedIn").EnumerateArray()).GetProperty("untrusted").GetProperty("notes").GetString());
 
         await AssertNotFoundAsync(client, Guid.NewGuid(), ct);
         Assert.Equal(ana, (await GetPersonAsync(otherClient, ana, ct)).GetProperty("id").GetGuid());
@@ -326,7 +326,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
               "source": {"title": "Register A"},
               "citation": {"locator": "no. 1"},
               "names": [
-                {"ref": "ana", "nameAsWritten": "Ana", "description": "niña", "personId": "{{{ana}}}"},
+                {"ref": "ana", "nameAsWritten": "Ana", "notes": "niña", "personId": "{{{ana}}}"},
                 {"ref": "rosa", "nameAsWritten": "Rosa", "person": {"nameAsWritten": "Rosa"}}
               ],
               "facts": [{"type": "baptism", "participants": [{"name": "ana", "role": "child"}]}],
@@ -342,7 +342,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
             {
               "source": {"title": "Register B"},
               "citation": {"locator": "no. 2"},
-              "names": [{"ref": "ana", "nameAsWritten": "Anna", "description": "soltera", "personId": "{{{ana}}}"}],
+              "names": [{"ref": "ana", "nameAsWritten": "Anna", "notes": "soltera", "personId": "{{{ana}}}"}],
               "facts": [{"factId": "{{{baptismId}}}"}]
             }
             """,
@@ -377,7 +377,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
         JsonElement[] citations = view.GetProperty("namedIn").EnumerateArray().ToArray();
         Assert.Equal(
             [("Ana", "niña", "Register A"), ("Anna", "soltera", "Register B")],
-            citations.Select(e => (e.GetProperty("untrusted").GetProperty("nameAsWritten").GetString(), e.GetProperty("untrusted").GetProperty("description").GetString(), e.GetProperty("untrusted").GetProperty("sourceTitle").GetString())).ToArray());
+            citations.Select(e => (e.GetProperty("untrusted").GetProperty("nameAsWritten").GetString(), e.GetProperty("untrusted").GetProperty("notes").GetString(), e.GetProperty("untrusted").GetProperty("sourceTitle").GetString())).ToArray());
         Assert.Equal(first.GetProperty("citationId").GetGuid(), citations[0].GetProperty("citationId").GetGuid());
         AssertRecordTextOnlyUnderUntrusted(view, false);
     }

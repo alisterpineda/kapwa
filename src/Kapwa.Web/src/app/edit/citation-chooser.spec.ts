@@ -186,7 +186,7 @@ describe('CitationChooser', () => {
     expect(card().textContent).toContain("This citation doesn't name Anna Lindqvist.");
     Array.from(card().querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Add Anna Lindqvist to it')!.click();
     const post = http.expectOne('/api/citations/c2/names');
-    expect(post.request.body).toEqual({ nameAsWritten: 'Anna Lindqvist', description: null, personId: 'p1' });
+    expect(post.request.body).toEqual({ nameAsWritten: 'Anna Lindqvist', notes: null, personId: 'p1' });
     post.flush({ id: 'n9', personId: 'p1' });
     fixture.detectChanges();
     expect(card().textContent).not.toContain("doesn't name");

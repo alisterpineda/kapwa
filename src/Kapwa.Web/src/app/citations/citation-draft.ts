@@ -53,6 +53,7 @@ export function readDraft(key: string): CitationDraft | null {
     withoutCouples(draft?.form);
     withoutQuotes(draft?.form);
     withPlaceChoices(draft?.form);
+    withNameNotes(draft?.form);
     if (draft && typeof draft.savedAt === 'number' && hasFormShape(draft.form)) {
       return { form: draft.form, savedAt: draft.savedAt };
     }
@@ -149,6 +150,22 @@ function withRelationshipNotes(form: unknown): void {
       (item as Record<string, unknown>)['notes'] = '';
     }
   }
+}
+
+/**
+ * A draft kept when a citation name had a description gets it as the name's notes, in the same place among the row's
+ * fields, so the row compares equal to the same row as read.
+ */
+function withNameNotes(form: unknown): void {
+  const names = typeof form === 'object' && form !== null ? (form as Record<string, unknown>)['names'] : null;
+  if (!Array.isArray(names)) {
+    return;
+  }
+  names.forEach((item: unknown, at) => {
+    if (typeof item === 'object' && item !== null && 'description' in item && !('notes' in item)) {
+      names[at] = Object.fromEntries(Object.entries(item).map(([field, value]) => (field === 'description' ? ['notes', value] : [field, value])));
+    }
+  });
 }
 
 /**

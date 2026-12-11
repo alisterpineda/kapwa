@@ -69,7 +69,7 @@ public class McpMarriageCitationTests(PostgresFixture postgres)
         {
             JsonElement name = Assert.Single(Items(citation.GetProperty("names")), n => n.GetProperty("untrusted").GetProperty("nameAsWritten").GetString() == witness);
             Assert.False(name.TryGetProperty("person", out JsonElement person) && person.ValueKind == JsonValueKind.Object);
-            Assert.Contains("testigos de este matrimonio", name.GetProperty("untrusted").GetProperty("description").GetString());
+            Assert.Contains("testigos de este matrimonio", name.GetProperty("untrusted").GetProperty("notes").GetString());
         }
 
         long[] before = await testDb.CountRecordRowsAsync(ct, withAudit: true);

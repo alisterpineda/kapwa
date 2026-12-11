@@ -1314,7 +1314,7 @@ public class SchemaTests(PostgresFixture postgres)
             await testDb.CountAsync(
                 """
                 SELECT count(*) FROM "CitationNames"
-                WHERE "Id" = @id AND "CitationId" = @citation AND "NameAsWritten" = 'Pedro' AND "Description" = 'padrino'
+                WHERE "Id" = @id AND "CitationId" = @citation AND "NameAsWritten" = 'Pedro' AND "Notes" = 'padrino'
                 """,
                 ct,
                 ("id", nameId),

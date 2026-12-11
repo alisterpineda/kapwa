@@ -422,14 +422,14 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 
             if (row is null)
             {
-                operations.Add(new CreateCitationNameOperation(null, citation, index, name.NameAsWritten, name.Description, person));
+                operations.Add(new CreateCitationNameOperation(null, citation, index, name.NameAsWritten, name.Notes, person));
             }
             else
             {
                 RecordRef rowReference = new(row.Id, null);
-                if (row.NameAsWritten != name.NameAsWritten || row.Description != name.Description)
+                if (row.NameAsWritten != name.NameAsWritten || row.Notes != name.Notes)
                 {
-                    operations.Add(new UpdateCitationNameOperation(null, rowReference, name.NameAsWritten, name.Description));
+                    operations.Add(new UpdateCitationNameOperation(null, rowReference, name.NameAsWritten, name.Notes));
                 }
 
                 if (row.PersonId is null && person is { } toLink)
@@ -463,7 +463,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         }
 
         bool wouldChange = deleted || made
-            || row.NameAsWritten != name.NameAsWritten || row.Description != name.Description
+            || row.NameAsWritten != name.NameAsWritten || row.Notes != name.Notes
             || (row.PersonId is null && (name.PersonId is not null || name.Person is not null));
         if (wouldChange)
         {

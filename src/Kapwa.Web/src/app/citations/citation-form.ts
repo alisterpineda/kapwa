@@ -90,7 +90,7 @@ export interface NameRow {
   /** The ID of the stored name the row stands for, or null for a row written in this form. */
   id: string | null;
   nameAsWritten: string;
-  description: string;
+  notes: string;
   /** Whether the row is a name only, linked to a person in the tree, or makes a new person when saved. */
   link: 'none' | 'person' | 'new';
   personId: string | null;
@@ -107,7 +107,7 @@ export interface NameRow {
 }
 
 export function emptyName(key: number): NameRow {
-  return { key, id: null, nameAsWritten: '', description: '', link: 'none', personId: null, personName: '', sex: 'unknown', match: null, declined: null, removed: false };
+  return { key, id: null, nameAsWritten: '', notes: '', link: 'none', personId: null, personName: '', sex: 'unknown', match: null, declined: null, removed: false };
 }
 
 /** The key for the next row or line of a list: one above the highest in use. */
@@ -116,7 +116,7 @@ export function nextKey(items: readonly { key: number }[]): number {
 }
 
 function isEmptyName(row: NameRow): boolean {
-  return row.id === null && row.nameAsWritten.trim() === '' && row.description.trim() === '' && row.link === 'none';
+  return row.id === null && row.nameAsWritten.trim() === '' && row.notes.trim() === '' && row.link === 'none';
 }
 
 /** The rows with an empty one after them, so there is always a row to type the next name in. */
@@ -465,7 +465,7 @@ export function problems(form: CitationForm): Problems {
     if (row.removed) {
       continue;
     }
-    if (row.id === null && row.nameAsWritten.trim() === '' && (row.description.trim() !== '' || row.link !== 'none')) {
+    if (row.id === null && row.nameAsWritten.trim() === '' && (row.notes.trim() !== '' || row.link !== 'none')) {
       found[nameKey(row)] = nameNeededMessage;
     } else if (row.link === 'none' && row.match !== null && row.match.count === 1) {
       found[nameKey(row)] = nameUnansweredMessage;
@@ -570,9 +570,9 @@ function saveNames(rows: NameRow[], refs: Map<number, string>): CitationSaveName
       if (row.id !== null) {
         name.id = row.id;
       }
-      const description = textOrNull(row.description);
-      if (description !== null) {
-        name.description = description;
+      const notes = textOrNull(row.notes);
+      if (notes !== null) {
+        name.notes = notes;
       }
       if (row.link === 'person' && row.personId) {
         name.personId = row.personId;
@@ -947,7 +947,7 @@ export function formFromCitation(view: CitationView): CitationForm {
       ...emptyName(key),
       id: name.id,
       nameAsWritten: name.untrusted.nameAsWritten ?? '',
-      description: name.untrusted.description ?? '',
+      notes: name.untrusted.notes ?? '',
       ...(name.person
         ? { link: 'person' as const, personId: name.person.personId, personName: name.person.untrusted.nameAsWritten ?? name.person.personId }
         : {}),

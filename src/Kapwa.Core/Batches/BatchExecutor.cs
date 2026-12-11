@@ -1,13 +1,10 @@
-using System.Text.Json;
-
 using Kapwa.Core.Model;
 
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
+using Kapwa.Core.Writes;
 
 namespace Kapwa.Core.Batches;
 
-public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
+public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock, TreeWriter writer, WriteRun run)
 {
     public const int MaxOperations = 200;
 
@@ -22,68 +19,33 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
     {
         Validate(request, capOperations);
 
-        Guid batchId = Guid.CreateVersion7();
-
-        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
-        try
-        {
-            // Taken before any read or write, so the batch's checks read the rows the batch before it left.
-            await RecordLocks.LockTreeWritesAsync(db, ct);
-
-            BatchState state = new();
-            List<OperationResult> results = new(request.Operations.Count);
-            for (int sequence = 0; sequence < request.Operations.Count; sequence++)
+        BatchState state = new();
+        List<OperationResult> results = new(request.Operations.Count);
+        Guid? batchId = await writer.RunAsync(
+            actor,
+            async ct =>
             {
-                BatchOperation operation = request.Operations[sequence];
-                // Each group of operations hands the types it does not know to the next: evidence, conclusions, links.
-                Applied applied = await ApplyEvidenceAsync(operation, state, ct);
-
-                if (operation.Ref is not null)
+                foreach (BatchOperation operation in request.Operations)
                 {
-                    state.Created[operation.Ref] = (applied.RecordType, applied.RecordId);
+                    // Each group of operations hands the types it does not know to the next: evidence, conclusions, links.
+                    Applied applied = await ApplyEvidenceAsync(operation, state, ct);
+
+                    if (operation.Ref is not null)
+                    {
+                        state.Created[operation.Ref] = (applied.RecordType, applied.RecordId);
+                    }
+
+
+                    // Saved inside the transaction so a later operation's checks can query this one's rows; the save
+                    // writes the operation's audit row and raises the row's version.
+                    await db.SaveChangesAsync(ct);
+                    results.Add(new OperationResult(operation.Ref, applied.RecordType, applied.RecordId, applied.Row.Version));
                 }
+            },
+            ct);
 
-                db.AuditEntries.Add(new AuditEntry
-                {
-                    ActorUserId = actor.UserId,
-                    ClientId = actor.ClientId,
-                    Timestamp = clock.GetUtcNow(),
-                    OperationType = applied.Type,
-                    BatchId = batchId,
-                    Sequence = sequence,
-                    RecordType = applied.RecordType,
-                    RecordId = applied.RecordId,
-                    VersionAfter = applied.VersionAfter,
-                    Before = applied.Before,
-                    After = applied.After,
-                });
-                results.Add(new OperationResult(operation.Ref, applied.RecordType, applied.RecordId, applied.VersionAfter));
-
-                // Saved inside the transaction so a later operation's checks can query this one's rows.
-                await db.SaveChangesAsync(ct);
-            }
-
-            await CheckNamesKeptAsync(state, ct);
-
-            BatchResult result = new(batchId, results);
-            await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
-            return result;
-        }
-        catch (Exception)
-        {
-            db.ChangeTracker.Clear();
-            try
-            {
-                await transaction.RollbackAsync(CancellationToken.None);
-            }
-            catch (Exception)
-            {
-                // The failure that ended the batch is the one to report; disposing the transaction discards it.
-            }
-
-            throw;
-        }
+        // A batch holds at least one operation, and every operation writes a row.
+        return new BatchResult(batchId ?? throw new InvalidOperationException("The batch wrote nothing."), results);
     }
 
     // Refuses more operations than a batch from a client may hold. A service that runs a batch uncapped checks what its client sent with it.
@@ -141,12 +103,15 @@ public partial class BatchExecutor(KapwaDbContext db, TimeProvider clock)
     }
 }
 
-internal sealed record Applied(AuditOperationType Type, string RecordType, Guid RecordId, int VersionAfter, string? Before, string After);
+// The row an operation created or changed, which the operation reports once it is saved.
+internal sealed record Applied(TreeRecord Row)
+{
+    public string RecordType => RecordTypes.For(Row.GetType());
+
+    public Guid RecordId => Row.Id;
+}
 
 internal sealed class BatchState
 {
     public Dictionary<string, (string RecordType, Guid Id)> Created { get; } = new(StringComparer.Ordinal);
-
-    // The persons a name of whom the batch removed, checked at its end for a name left.
-    public HashSet<Guid> PersonsWhoLostAName { get; } = [];
 }

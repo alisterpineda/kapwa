@@ -188,9 +188,8 @@ public class McpSearchTests(PostgresFixture postgres)
 
         Assert.Empty(Ids(await SearchAsync("molinsay")));
 
-        using (IServiceScope scope = factory.Services.CreateScope())
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
         {
-            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
             Citation citation = await db.Citations.SingleAsync(c => c.Id == citationId, ct);
             citation.DeletedAt = DateTimeOffset.UtcNow;
             await db.SaveChangesAsync(ct);

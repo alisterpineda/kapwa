@@ -149,9 +149,8 @@ public class RestPersonWriteTests(PostgresFixture postgres)
 
         // Ana is a parent in her child's birth: it is the child's fact, not hers, even where she is also on it in another role.
         Guid childBirth = await AddFactAsync("birth", "1920", child, "child", 0);
-        using (IServiceScope scope = factory.Services.CreateScope())
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
         {
-            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
             db.FactParticipants.Add(new FactParticipant { FactId = childBirth, PersonId = ana, Role = Vocabulary.Parent });
             db.FactParticipants.Add(new FactParticipant { FactId = childBirth, PersonId = ana, Role = Vocabulary.Child });
             await db.SaveChangesAsync(ct);

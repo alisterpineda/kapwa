@@ -5,6 +5,7 @@ using Kapwa.Core.Conclusions;
 using Kapwa.Core.ExternalIds;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -29,7 +30,7 @@ public class ExternalIdService(KapwaDbContext db, BatchExecutor executor, Conclu
         }
 
         List<BatchOperation> operations = conclusions.PersonOperations(person);
-        operations.Add(new CreateExternalIdOperation(null, BatchExecutor.PersonRecordType, new RecordRef(null, ConclusionService.MainRef), externalId.System, externalId.Value));
+        operations.Add(new CreateExternalIdOperation(null, RecordTypes.Person, new RecordRef(null, ConclusionService.MainRef), externalId.System, externalId.Value));
 
         BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
         return Created(batch);
@@ -48,7 +49,7 @@ public class ExternalIdService(KapwaDbContext db, BatchExecutor executor, Conclu
             return null;
         }
 
-        return existing.RecordType == BatchExecutor.PersonRecordType
+        return existing.RecordType == RecordTypes.Person
             ? existing.RecordId
             : throw new BatchRejectedException("external_id_exists", "The external ID belongs to a record that is not a person.");
     }

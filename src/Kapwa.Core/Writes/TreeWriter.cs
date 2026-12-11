@@ -1,0 +1,65 @@
+using Kapwa.Core.Batches;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+
+namespace Kapwa.Core.Writes;
+
+// Runs a write to tree records: one transaction under the tree write lock, all or nothing, whose audit rows share one batch ID.
+public sealed class TreeWriter(KapwaDbContext db, WriteRun run)
+{
+    // Returns the run's batch ID, or null when the work saved no tree record. A run opened inside another joins it.
+    public async Task<Guid?> RunAsync(Actor actor, Func<CancellationToken, Task> work, CancellationToken ct)
+    {
+        if (run.Active)
+        {
+            await work(ct);
+            return run.BatchId;
+        }
+
+        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            // Taken before any read or write, so the run's checks read the rows the run before it left.
+            await RecordLocks.LockTreeWritesAsync(db, ct);
+            run.Start(actor);
+
+            await work(ct);
+            await db.SaveChangesAsync(ct);
+            await CheckNamesKeptAsync(ct);
+            await transaction.CommitAsync(ct);
+            return run.Wrote ? run.BatchId : null;
+        }
+        catch (Exception)
+        {
+            db.ChangeTracker.Clear();
+            try
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+            }
+            catch (Exception)
+            {
+                // The failure that ended the run is the one to report; disposing the transaction discards it.
+            }
+
+            throw;
+        }
+        finally
+        {
+            run.Clear();
+        }
+    }
+
+    // A person keeps one name: a run that removes a name of a person it does not also delete must leave them another.
+    private async Task CheckNamesKeptAsync(CancellationToken ct)
+    {
+        foreach (Guid personId in run.PersonsWhoLostAName.Order())
+        {
+            if (await db.Persons.AsNoTracking().AnyAsync(p => p.Id == personId, ct)
+                && !await db.PersonNames.AsNoTracking().AnyAsync(n => n.PersonId == personId, ct))
+            {
+                throw new BatchRejectedException("name_required", "A person must keep one name.");
+            }
+        }
+    }
+}

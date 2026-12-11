@@ -1,5 +1,6 @@
 using Kapwa.Core.Batches;
 using Kapwa.Core.Evidence;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -103,10 +104,10 @@ internal static class HoldingOperations
                 List<Guid> files = await db.Media.AsNoTracking().Where(m => m.HoldingId == holding.Id).OrderBy(m => m.CreatedAt).ThenBy(m => m.Id).Select(m => m.Id).ToListAsync(ct);
                 foreach (Guid fileId in files)
                 {
-                    operations.Add(new DeleteRecordOperation(null, BatchExecutor.MediaRecordType, new RecordRef(fileId, null)));
+                    operations.Add(new DeleteRecordOperation(null, RecordTypes.Media, new RecordRef(fileId, null)));
                 }
 
-                operations.Add(new DeleteRecordOperation(null, BatchExecutor.HoldingRecordType, new RecordRef(holding.Id, null)));
+                operations.Add(new DeleteRecordOperation(null, RecordTypes.Holding, new RecordRef(holding.Id, null)));
             }
         }
 

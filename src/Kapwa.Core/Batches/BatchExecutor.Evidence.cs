@@ -1,9 +1,9 @@
-using System.Text.Json;
 
 using Kapwa.Core.Dates;
 using Kapwa.Core.Media;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -11,40 +11,6 @@ namespace Kapwa.Core.Batches;
 
 public partial class BatchExecutor
 {
-    internal const string SourceRecordType = "source";
-    internal const string CitationRecordType = "citation";
-    internal const string CitationNameRecordType = "citation_name";
-    internal const string CitationLinkRecordType = "citation_link";
-    internal const string RepositoryRecordType = "repository";
-    internal const string HoldingRecordType = "holding";
-    internal const string PlaceRecordType = "place";
-    internal const string PlaceNameRecordType = "place_name";
-    internal const string NamePartRecordType = "name_part";
-    internal const string ExternalIdRecordType = "external_id";
-    internal const string MediaRecordType = "media";
-    internal const string CitationHoldingRecordType = "citation_holding";
-
-    // The record type each entity is audited and referenced as.
-    private static readonly Dictionary<Type, string> RecordTypes = new()
-    {
-        [typeof(Source)] = SourceRecordType,
-        [typeof(Citation)] = CitationRecordType,
-        [typeof(CitationName)] = CitationNameRecordType,
-        [typeof(CitationLink)] = CitationLinkRecordType,
-        [typeof(CitationHolding)] = CitationHoldingRecordType,
-        [typeof(Person)] = PersonRecordType,
-        [typeof(PersonName)] = PersonNameRecordType,
-        [typeof(Fact)] = FactRecordType,
-        [typeof(FactParticipant)] = FactParticipantRecordType,
-        [typeof(Relationship)] = RelationshipRecordType,
-        [typeof(Repository)] = RepositoryRecordType,
-        [typeof(Holding)] = HoldingRecordType,
-        [typeof(Place)] = PlaceRecordType,
-        [typeof(PlaceName)] = PlaceNameRecordType,
-        [typeof(NamePart)] = NamePartRecordType,
-        [typeof(ExternalId)] = ExternalIdRecordType,
-        [typeof(MediaItem)] = MediaRecordType,
-    };
 
     internal static void CheckText(string? value, int max)
     {
@@ -235,7 +201,7 @@ public partial class BatchExecutor
     private async Task<Guid> ResolveAsync<T>(RecordRef reference, BatchState state, CancellationToken ct)
         where T : TreeRecord
     {
-        string recordType = RecordTypes[typeof(T)];
+        string recordType = RecordTypes.For(typeof(T));
         if (reference.Id is { } id)
         {
             if (!await db.Set<T>().AnyAsync(e => e.Id == id, ct))
@@ -275,47 +241,6 @@ public partial class BatchExecutor
         return await db.Set<T>().SingleAsync(e => e.Id == id, ct);
     }
 
-    // A dated row's audit values: its own, then the columns of its date.
-    private static Dictionary<string, object?> WithDate(Dictionary<string, object?> values, IDated row)
-    {
-        if (row is IRecordDated recordDated)
-        {
-            values["dateAsWritten"] = recordDated.DateAsWritten;
-        }
-
-        values["date"] = row.Date;
-        values["sortDate"] = row.SortDate;
-        values["sortDateEnd"] = row.SortDateEnd;
-        values["dateQualifier"] = row.DateQualifier;
-        values["calendar"] = row.Calendar;
-        return values;
-    }
-
-    private static object SourceValues(Source source) =>
-        WithDate(new() { ["title"] = source.Title, ["notes"] = source.Notes }, source);
-
-    private static object RepositoryValues(Repository repository) =>
-        new { name = repository.Name, notes = repository.Notes, url = repository.Url };
-
-    private static object HoldingValues(Holding holding) =>
-        new { sourceId = holding.SourceId, repositoryId = holding.RepositoryId, note = holding.Note, url = holding.Url };
-
-    private static object CitationHoldingValues(CitationHolding copy) =>
-        new { citationId = copy.CitationId, holdingId = copy.HoldingId, locator = copy.Locator, url = copy.Url };
-
-    private static object CitationValues(Citation citation) =>
-        WithDate(
-            new()
-            {
-                ["sourceId"] = citation.SourceId,
-                ["locator"] = citation.Locator,
-                ["notes"] = citation.Notes,
-            },
-            citation);
-
-    private static object MediaValues(MediaItem media) =>
-        new { holdingId = media.HoldingId, citationHoldingId = media.CitationHoldingId, fileName = media.FileName, contentType = media.ContentType, byteSize = media.ByteSize, sha256 = media.Sha256, caption = media.Caption };
-
     private static string MediaSearchText(string? fileName, string? caption) =>
         TextNormalizer.Normalize(fileName ?? "") + "\n" + TextNormalizer.Normalize(caption ?? "");
 
@@ -329,20 +254,8 @@ public partial class BatchExecutor
         }
 
         db.Media.Add(media);
-        Dictionary<string, object?> after = new()
-        {
-            [media.HoldingId is null ? "citationHoldingId" : "holdingId"] = media.HoldingId ?? media.CitationHoldingId,
-            ["contentType"] = media.ContentType,
-            ["byteSize"] = media.ByteSize,
-            ["sha256"] = media.Sha256,
-            ["fileName"] = media.FileName,
-            ["caption"] = media.Caption,
-        };
-        return Created(MediaRecordType, media.Id, after);
+        return Created(media);
     }
-
-    private static object CitationNameValues(CitationName citationName) =>
-        new { citationId = citationName.CitationId, position = citationName.Position, nameAsWritten = citationName.NameAsWritten, notes = citationName.Notes, personId = citationName.PersonId };
 
     private async Task<Applied> ApplyEvidenceAsync(BatchOperation operation, BatchState state, CancellationToken ct)
     {
@@ -388,10 +301,9 @@ public partial class BatchExecutor
             case UpdateMediaOperation update:
                 {
                     MediaItem media = await LoadAsync<MediaItem>(update.Media, state, ct);
-                    object before = MediaValues(media);
                     media.Caption = update.Caption;
                     media.SearchText = MediaSearchText(media.FileName, update.Caption);
-                    return Updated(MediaRecordType, media, before, MediaValues(media));
+                    return Updated(media);
                 }
 
             case CreateRepositoryOperation create:
@@ -403,7 +315,7 @@ public partial class BatchExecutor
 
                     Repository repository = new() { CreatedAt = now, Name = create.Name, Notes = create.Notes, Url = create.Url, SearchText = TextNormalizer.Normalize(create.Name) };
                     db.Repositories.Add(repository);
-                    return Created(RepositoryRecordType, repository.Id, RepositoryValues(repository));
+                    return Created(repository);
                 }
 
             case UpdateRepositoryOperation update:
@@ -414,12 +326,11 @@ public partial class BatchExecutor
                         throw RepositoryExists();
                     }
 
-                    object before = RepositoryValues(repository);
                     repository.Name = update.Name;
                     repository.Notes = update.Notes;
                     repository.Url = update.Url;
                     repository.SearchText = TextNormalizer.Normalize(update.Name);
-                    return Updated(RepositoryRecordType, repository, before, RepositoryValues(repository));
+                    return Updated(repository);
                 }
 
             case CreateHoldingOperation create:
@@ -433,16 +344,15 @@ public partial class BatchExecutor
 
                     Holding holding = new() { CreatedAt = now, SourceId = sourceId, RepositoryId = repositoryId, Note = create.Note, Url = create.Url };
                     db.Holdings.Add(holding);
-                    return Created(HoldingRecordType, holding.Id, HoldingValues(holding));
+                    return Created(holding);
                 }
 
             case UpdateHoldingOperation update:
                 {
                     Holding holding = await LoadAsync<Holding>(update.Holding, state, ct);
-                    object before = HoldingValues(holding);
                     holding.Note = update.Note;
                     holding.Url = update.Url;
-                    return Updated(HoldingRecordType, holding, before, HoldingValues(holding));
+                    return Updated(holding);
                 }
 
             case CreateCitationHoldingOperation create:
@@ -462,16 +372,15 @@ public partial class BatchExecutor
 
                     CitationHolding copy = new() { CreatedAt = now, CitationId = citationId, HoldingId = holdingId, Locator = create.Locator, Url = create.Url };
                     db.CitationHoldings.Add(copy);
-                    return Created(CitationHoldingRecordType, copy.Id, CitationHoldingValues(copy));
+                    return Created(copy);
                 }
 
             case UpdateCitationHoldingOperation update:
                 {
                     CitationHolding copy = await LoadAsync<CitationHolding>(update.CitationHolding, state, ct);
-                    object before = CitationHoldingValues(copy);
                     copy.Locator = update.Locator;
                     copy.Url = update.Url;
-                    return Updated(CitationHoldingRecordType, copy, before, CitationHoldingValues(copy));
+                    return Updated(copy);
                 }
 
             case CreateSourceOperation create:
@@ -479,15 +388,14 @@ public partial class BatchExecutor
                     Source source = new() { CreatedAt = now, Title = create.Title };
                     SetSource(source, create.Title, create.Notes, create.DateAsWritten, create.Date);
                     db.Sources.Add(source);
-                    return Created(SourceRecordType, source.Id, SourceValues(source));
+                    return Created(source);
                 }
 
             case UpdateSourceOperation update:
                 {
                     Source source = await LoadAsync<Source>(update.Source, state, ct);
-                    object before = SourceValues(source);
                     SetSource(source, update.Title, update.Notes, update.DateAsWritten, update.Date);
-                    return Updated(SourceRecordType, source, before, SourceValues(source));
+                    return Updated(source);
                 }
 
             case CreateCitationOperation create:
@@ -496,15 +404,14 @@ public partial class BatchExecutor
                     Citation citation = new() { CreatedAt = now, SourceId = sourceId };
                     SetCitation(citation, create.Locator, create.Notes, create.Date);
                     db.Citations.Add(citation);
-                    return Created(CitationRecordType, citation.Id, CitationValues(citation));
+                    return Created(citation);
                 }
 
             case UpdateCitationOperation update:
                 {
                     Citation citation = await LoadAsync<Citation>(update.Citation, state, ct);
-                    object before = CitationValues(citation);
                     SetCitation(citation, update.Locator, update.Notes, update.Date);
-                    return Updated(CitationRecordType, citation, before, CitationValues(citation));
+                    return Updated(citation);
                 }
 
             case CreateCitationNameOperation create:
@@ -521,16 +428,15 @@ public partial class BatchExecutor
                     };
                     SetCitationNameSpelling(citationName, create.NameAsWritten);
                     db.CitationNames.Add(citationName);
-                    return Created(CitationNameRecordType, citationName.Id, CitationNameValues(citationName));
+                    return Created(citationName);
                 }
 
             case UpdateCitationNameOperation update:
                 {
                     CitationName citationName = await LoadAsync<CitationName>(update.CitationName, state, ct);
-                    object before = CitationNameValues(citationName);
                     SetCitationNameSpelling(citationName, update.NameAsWritten);
                     citationName.Notes = update.Notes;
-                    return Updated(CitationNameRecordType, citationName, before, CitationNameValues(citationName));
+                    return Updated(citationName);
                 }
 
             case LinkCitationNameOperation link:
@@ -542,9 +448,8 @@ public partial class BatchExecutor
                         throw CitationNameAlreadyLinked();
                     }
 
-                    object before = CitationNameValues(citationName);
                     citationName.PersonId = personId;
-                    return Updated(CitationNameRecordType, citationName, before, CitationNameValues(citationName), AuditOperationType.Link);
+                    return Updated(citationName);
                 }
 
             default:
@@ -574,14 +479,13 @@ public partial class BatchExecutor
         SetDate(citation, date);
     }
 
-    private static Applied Created(string recordType, Guid id, object after) =>
-        new(AuditOperationType.Create, recordType, id, 1, null, JsonSerializer.Serialize(after));
+    private static Applied Created(TreeRecord row) => new(row);
 
-    // Raises the row's version and reports the values before and after the change.
-    private static Applied Updated(string recordType, TreeRecord row, object before, object after, AuditOperationType operationType = AuditOperationType.Update)
+    // Marks the row changed, so it is saved, its version raised and an audit row written even when no value changed.
+    private Applied Updated(TreeRecord row)
     {
-        row.Version++;
-        return new Applied(operationType, recordType, row.Id, row.Version, JsonSerializer.Serialize(before), JsonSerializer.Serialize(after));
+        db.Update(row);
+        return new Applied(row);
     }
 
     private static BatchRejectedException CitationNameAlreadyLinked() =>

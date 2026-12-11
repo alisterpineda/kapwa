@@ -2,6 +2,7 @@ using Kapwa.Core.Batches;
 using Kapwa.Core.Media;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,9 +14,13 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddKapwaCore(this IServiceCollection services, string connectionString, string mediaPath, long maxHoldingFileBytes = MediaLimits.DefaultMaxHoldingFileBytes)
     {
-        services.AddDbContext<KapwaDbContext>(options => options.UseNpgsql(connectionString));
+        // The interceptor is scoped, so each scope's context audits under that scope's write run.
+        services.AddScoped<AuditInterceptor>();
+        services.AddDbContext<KapwaDbContext>((sp, options) => options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<UserService>();
+        services.AddScoped<WriteRun>();
+        services.AddScoped<TreeWriter>();
         services.AddScoped<BatchExecutor>();
         services.TryAddScoped<IReadProjection, PassThroughReadProjection>();
         services.AddScoped<IdentityService>();

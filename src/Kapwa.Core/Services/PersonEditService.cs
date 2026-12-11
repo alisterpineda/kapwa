@@ -2,6 +2,7 @@ using Kapwa.Core.Batches;
 using Kapwa.Core.Conclusions;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -50,7 +51,7 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
             && old.Select((p, i) => p.Type == parts[i].Type && p.Value == parts[i].Value).All(x => x);
         if (!same)
         {
-            operations.AddRange(old.Select(p => new DeleteRecordOperation(null, BatchExecutor.NamePartRecordType, new RecordRef(p.Id, null))));
+            operations.AddRange(old.Select(p => new DeleteRecordOperation(null, RecordTypes.NamePart, new RecordRef(p.Id, null))));
             operations.AddRange(ConclusionService.PartOperations(parts, reference));
         }
 
@@ -62,9 +63,9 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
         PersonName stored = await db.PersonNames.FirstOrDefaultAsync(n => n.Id == nameId, ct)
             ?? throw new BatchRejectedException("record_not_found", "The name does not exist.");
         List<BatchOperation> operations = await db.NameParts.Where(p => p.PersonNameId == nameId)
-            .Select(p => (BatchOperation)new DeleteRecordOperation(null, BatchExecutor.NamePartRecordType, new RecordRef(p.Id, null)))
+            .Select(p => (BatchOperation)new DeleteRecordOperation(null, RecordTypes.NamePart, new RecordRef(p.Id, null)))
             .ToListAsync(ct);
-        operations.Add(new DeleteRecordOperation(null, BatchExecutor.PersonNameRecordType, new RecordRef(nameId, null)));
+        operations.Add(new DeleteRecordOperation(null, RecordTypes.PersonName, new RecordRef(nameId, null)));
         await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
     }
 
@@ -94,17 +95,17 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
             operations.AddRange(await ConclusionEditService.RelationshipDeleteOperationsAsync(db, relationshipId, ct));
         }
 
-        operations.AddRange((await db.ExternalIds.Where(e => e.RecordType == BatchExecutor.PersonRecordType && e.RecordId == personId).Select(e => e.Id).ToListAsync(ct))
-            .Select(id => (BatchOperation)new DeleteRecordOperation(null, BatchExecutor.ExternalIdRecordType, At(id))));
+        operations.AddRange((await db.ExternalIds.Where(e => e.RecordType == RecordTypes.Person && e.RecordId == personId).Select(e => e.Id).ToListAsync(ct))
+            .Select(id => (BatchOperation)new DeleteRecordOperation(null, RecordTypes.ExternalId, At(id))));
 
         foreach (Guid nameId in await db.PersonNames.Where(n => n.PersonId == personId).Select(n => n.Id).ToListAsync(ct))
         {
             operations.AddRange((await db.NameParts.Where(p => p.PersonNameId == nameId).Select(p => p.Id).ToListAsync(ct))
-                .Select(id => (BatchOperation)new DeleteRecordOperation(null, BatchExecutor.NamePartRecordType, At(id))));
-            operations.Add(new DeleteRecordOperation(null, BatchExecutor.PersonNameRecordType, At(nameId)));
+                .Select(id => (BatchOperation)new DeleteRecordOperation(null, RecordTypes.NamePart, At(id))));
+            operations.Add(new DeleteRecordOperation(null, RecordTypes.PersonName, At(nameId)));
         }
 
-        operations.Add(new DeleteRecordOperation(null, BatchExecutor.PersonRecordType, At(personId)));
+        operations.Add(new DeleteRecordOperation(null, RecordTypes.Person, At(personId)));
 
         try
         {

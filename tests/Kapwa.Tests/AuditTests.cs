@@ -76,6 +76,56 @@ public class AuditTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_tree_write_outside_a_run_is_refused_and_saves_nothing()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+
+        db.Repositories.Add(new Repository { Name = "Unaudited archive", SearchText = "unaudited archive" });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync(ct));
+
+        await using KapwaDbContext read = database.CreateDbContext();
+        Assert.False(await read.Repositories.IgnoreQueryFilters().AnyAsync(ct));
+        Assert.False(await read.AuditEntries.AnyAsync(ct));
+    }
+
+    [Fact]
+    public async Task Audit_values_hold_every_column_under_its_property_name()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
+        Actor actor = await TestActors.CreateAsync(scope.ServiceProvider, $"user-{Guid.NewGuid():N}", ct);
+
+        await executor.ExecuteAsync(
+            actor,
+            new BatchRequest([new CreateSourceOperation("s", "Parish register"), new UpdateSourceOperation(null, new RecordRef(null, "s"), "Parish register, 1850")]),
+            ct);
+
+        await using KapwaDbContext read = database.CreateDbContext();
+        List<AuditEntry> rows = await read.AuditEntries.OrderBy(a => a.Sequence).ToListAsync(ct);
+        Assert.Equal([AuditOperationType.Create, AuditOperationType.Update], rows.Select(r => r.OperationType));
+
+        System.Text.Json.JsonElement created = System.Text.Json.JsonDocument.Parse(rows[0].After!).RootElement;
+        foreach (string column in new[] { "title", "notes", "date", "createdAt", "deletedAt" })
+        {
+            Assert.True(created.TryGetProperty(column, out _), $"The create row's values lack {column}.");
+        }
+
+        Assert.False(created.TryGetProperty("id", out _));
+        Assert.False(created.TryGetProperty("version", out _));
+
+        Assert.Equal("Parish register", Title(rows[1].Before));
+        Assert.Equal("Parish register, 1850", Title(rows[1].After));
+        Assert.Equal(2, rows[1].VersionAfter);
+    }
+
+    [Fact]
     public async Task An_audit_row_has_no_tree_column()
     {
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();

@@ -1,6 +1,7 @@
 using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -161,7 +162,7 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
             .ToList();
 
         List<ExternalIdView> externalIds = await db.ExternalIds.AsNoTracking()
-            .Where(e => e.RecordType == BatchExecutor.PersonRecordType && e.RecordId == personId)
+            .Where(e => e.RecordType == RecordTypes.Person && e.RecordId == personId)
             .OrderBy(e => e.Id)
             .Select(e => new ExternalIdView(e.System, new UntrustedExternalId(e.Value)))
             .ToListAsync(ct);

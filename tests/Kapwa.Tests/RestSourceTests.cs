@@ -512,9 +512,8 @@ public class RestSourceTests(PostgresFixture postgres)
         Assert.Equal(8, pdf.GetProperty("byteSize").GetInt64());
         Assert.Equal("film.zip", Assert.Single(page.GetProperty("holdings")[1].GetProperty("files").EnumerateArray()).GetProperty("untrusted").GetProperty("fileName").GetString());
 
-        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
         {
-            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
             MediaItem row = await db.Media.SingleAsync(m => m.Id == nine, ct);
             row.DeletedAt = DateTimeOffset.UtcNow;
             await db.SaveChangesAsync(ct);

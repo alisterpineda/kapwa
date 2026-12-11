@@ -2,6 +2,7 @@ using Kapwa.Core.Batches;
 using Kapwa.Core.Conclusions;
 using Kapwa.Core.Evidence;
 using Kapwa.Core.Model;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -73,7 +74,7 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
         // Links removed on their own go before new lines, so a new line may cite what a removed one cited.
         foreach (Guid linkId in removals.LinkIds)
         {
-            operations.Add(new DeleteRecordOperation(null, BatchExecutor.CitationLinkRecordType, new RecordRef(linkId, null)));
+            operations.Add(new DeleteRecordOperation(null, RecordTypes.CitationLink, new RecordRef(linkId, null)));
         }
 
         int nextFact = await EvidenceService.NextLinkPositionAsync(db, citationId, fact: true, ct);
@@ -83,7 +84,7 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
 
         foreach (Guid nameId in removals.NameIds)
         {
-            operations.Add(new DeleteRecordOperation(null, BatchExecutor.CitationNameRecordType, new RecordRef(nameId, null)));
+            operations.Add(new DeleteRecordOperation(null, RecordTypes.CitationName, new RecordRef(nameId, null)));
         }
 
         foreach (Guid factId in removals.Facts)
@@ -141,7 +142,7 @@ public class CitationSaveService(BatchExecutor executor, ConclusionService concl
             AddDeletes(recordType, (await ids(db, citationId).ToListAsync(ct)).Where(id => !covered.Contains(id)));
         }
 
-        AddDeletes(BatchExecutor.CitationRecordType, [citationId]);
+        AddDeletes(RecordTypes.Citation, [citationId]);
 
         await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
 

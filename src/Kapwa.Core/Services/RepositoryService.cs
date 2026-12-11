@@ -1,6 +1,7 @@
 using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -44,6 +45,6 @@ public class RepositoryService(BatchExecutor executor, KapwaDbContext db, IReadP
 
     public async Task DeleteAsync(Actor actor, Guid repositoryId, CancellationToken ct)
     {
-        await executor.ExecuteAsync(actor, new BatchRequest([new DeleteRecordOperation(null, BatchExecutor.RepositoryRecordType, new RecordRef(repositoryId, null))]), ct);
+        await executor.ExecuteAsync(actor, new BatchRequest([new DeleteRecordOperation(null, RecordTypes.Repository, new RecordRef(repositoryId, null))]), ct);
     }
 }

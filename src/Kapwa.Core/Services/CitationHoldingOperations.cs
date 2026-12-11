@@ -1,6 +1,7 @@
 using Kapwa.Core.Batches;
 using Kapwa.Core.Evidence;
 using Kapwa.Core.Reads;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -102,10 +103,10 @@ internal static class CitationHoldingOperations
             {
                 if (bundleEdits is not null && source.Id is { } heldSource)
                 {
-                    await bundleEdits.LoadAsync(BatchExecutor.SourceRecordType, [heldSource], ct);
-                    if (bundleEdits.Edited(BatchExecutor.SourceRecordType, heldSource))
+                    await bundleEdits.LoadAsync(RecordTypes.Source, [heldSource], ct);
+                    if (bundleEdits.Edited(RecordTypes.Source, heldSource))
                     {
-                        bundleEdits.Skip(new SkippedRow(BatchExecutor.SourceRecordType, heldSource, HandEdits.EditedByHand));
+                        bundleEdits.Skip(new SkippedRow(RecordTypes.Source, heldSource, HandEdits.EditedByHand));
                         continue;
                     }
                 }
@@ -137,10 +138,10 @@ internal static class CitationHoldingOperations
 
                 if (bundleEdits is not null)
                 {
-                    await bundleEdits.LoadAsync(BatchExecutor.CitationHoldingRecordType, [storedCopy.Id], ct);
-                    if (bundleEdits.Edited(BatchExecutor.CitationHoldingRecordType, storedCopy.Id))
+                    await bundleEdits.LoadAsync(RecordTypes.CitationHolding, [storedCopy.Id], ct);
+                    if (bundleEdits.Edited(RecordTypes.CitationHolding, storedCopy.Id))
                     {
-                        bundleEdits.Skip(new SkippedRow(BatchExecutor.CitationHoldingRecordType, storedCopy.Id, HandEdits.EditedByHand));
+                        bundleEdits.Skip(new SkippedRow(RecordTypes.CitationHolding, storedCopy.Id, HandEdits.EditedByHand));
                         continue;
                     }
                 }
@@ -223,10 +224,10 @@ internal static class CitationHoldingOperations
         {
             foreach (Guid mediaId in await db.Media.AsNoTracking().Where(m => m.CitationHoldingId == copyId).Select(m => m.Id).ToListAsync(ct))
             {
-                operations.Add(new DeleteRecordOperation(null, BatchExecutor.MediaRecordType, new RecordRef(mediaId, null)));
+                operations.Add(new DeleteRecordOperation(null, RecordTypes.Media, new RecordRef(mediaId, null)));
             }
 
-            operations.Add(new DeleteRecordOperation(null, BatchExecutor.CitationHoldingRecordType, new RecordRef(copyId, null)));
+            operations.Add(new DeleteRecordOperation(null, RecordTypes.CitationHolding, new RecordRef(copyId, null)));
         }
 
         if (listed is not null)

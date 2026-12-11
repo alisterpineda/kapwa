@@ -7,6 +7,7 @@ using Kapwa.Core.Evidence;
 using Kapwa.Core.ExternalIds;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -57,8 +58,8 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         if (found is not null && bundle.Source is not null && existingSource?.Id != found.SourceId)
         {
             // A citation found by a copy's link stays with its source when that source was edited in the browser, whatever title the bundle gives.
-            await edits.LoadAsync(BatchExecutor.SourceRecordType, [found.SourceId], ct);
-            if (edits.Edited(BatchExecutor.SourceRecordType, found.SourceId))
+            await edits.LoadAsync(RecordTypes.Source, [found.SourceId], ct);
+            if (edits.Edited(RecordTypes.Source, found.SourceId))
             {
                 existingSource = await db.Sources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == found.SourceId, ct) ?? existingSource;
             }
@@ -279,10 +280,10 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         NewCitation citation = bundle.Citation;
         RecordRef citationReference = new(found.Id, null);
         bool citationDiffers = found.Locator != citation.Locator || found.Notes != citation.Notes || found.Date != citation.Date;
-        await edits.LoadAsync(BatchExecutor.CitationRecordType, [found.Id], ct);
-        if (citationDiffers && edits.Edited(BatchExecutor.CitationRecordType, found.Id))
+        await edits.LoadAsync(RecordTypes.Citation, [found.Id], ct);
+        if (citationDiffers && edits.Edited(RecordTypes.Citation, found.Id))
         {
-            edits.Skip(new SkippedRow(BatchExecutor.CitationRecordType, found.Id, HandEdits.EditedByHand));
+            edits.Skip(new SkippedRow(RecordTypes.Citation, found.Id, HandEdits.EditedByHand));
         }
         else if (citationDiffers)
         {
@@ -333,10 +334,10 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         bool sourceDiffers = existingSource.Notes != source.Notes || existingSource.DateAsWritten != source.DateAsWritten || existingSource.Date != source.Date;
         if (sourceDiffers || holdingOperations.Count > 0)
         {
-            await edits.LoadAsync(BatchExecutor.SourceRecordType, [existingSource.Id], ct);
-            if (edits.Edited(BatchExecutor.SourceRecordType, existingSource.Id))
+            await edits.LoadAsync(RecordTypes.Source, [existingSource.Id], ct);
+            if (edits.Edited(RecordTypes.Source, existingSource.Id))
             {
-                edits.Skip(new SkippedRow(BatchExecutor.SourceRecordType, existingSource.Id, HandEdits.EditedByHand));
+                edits.Skip(new SkippedRow(RecordTypes.Source, existingSource.Id, HandEdits.EditedByHand));
                 holdingsByRepository.Clear();
                 return (existing, holdingsByRepository);
             }
@@ -369,8 +370,8 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             stored.TryGetValue(index, out CitationName? row);
             if (row is not null
                 && (row.DeletedAt is not null
-                    || edits.Edited(BatchExecutor.CitationNameRecordType, row.Id)
-                    || edits.Made(BatchExecutor.CitationNameRecordType, row.Id)))
+                    || edits.Edited(RecordTypes.CitationName, row.Id)
+                    || edits.Made(RecordTypes.CitationName, row.Id)))
             {
                 namePeople[name.Ref] = LeaveNameAlone(name, row, edits);
                 continue;
@@ -398,7 +399,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
                     person = new RecordRef(null, personRef);
                     if (externalId is not null)
                     {
-                        operations.Add(new CreateExternalIdOperation(null, BatchExecutor.PersonRecordType, person.Value, externalId.System, externalId.Value));
+                        operations.Add(new CreateExternalIdOperation(null, RecordTypes.Person, person.Value, externalId.System, externalId.Value));
                     }
                 }
 
@@ -438,9 +439,9 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     private static RecordRef? LeaveNameAlone(NewCitationName name, CitationName row, HandEdits edits)
     {
         bool deleted = row.DeletedAt is not null;
-        bool made = !deleted && edits.Made(BatchExecutor.CitationNameRecordType, row.Id);
+        bool made = !deleted && edits.Made(RecordTypes.CitationName, row.Id);
         RecordRef? held = !deleted && !made && row.PersonId is { } personId ? new RecordRef(personId, null) : null;
-        SkippedRow skipped = new(BatchExecutor.CitationNameRecordType, row.Id, deleted ? HandEdits.DeletedByHand : HandEdits.EditedByHand);
+        SkippedRow skipped = new(RecordTypes.CitationName, row.Id, deleted ? HandEdits.DeletedByHand : HandEdits.EditedByHand);
         if (held is null)
         {
             edits.NamesForNobody[name.Ref] = skipped;
@@ -526,8 +527,8 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         SkippedRow? LinkReason(CitationLink? link) => link switch
         {
             null => null,
-            { DeletedAt: not null } => new SkippedRow(BatchExecutor.CitationLinkRecordType, link.Id, HandEdits.DeletedByHand),
-            _ when edits.Made(BatchExecutor.CitationLinkRecordType, link.Id) => new SkippedRow(BatchExecutor.CitationLinkRecordType, link.Id, HandEdits.EditedByHand),
+            { DeletedAt: not null } => new SkippedRow(RecordTypes.CitationLink, link.Id, HandEdits.DeletedByHand),
+            _ when edits.Made(RecordTypes.CitationLink, link.Id) => new SkippedRow(RecordTypes.CitationLink, link.Id, HandEdits.EditedByHand),
             _ => null,
         };
 
@@ -670,10 +671,10 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
                     string? notes = item.RelationshipNotes ?? stored.Notes;
                     if (relationshipType != stored.RelationshipType || status != stored.Status || notes != stored.Notes)
                     {
-                        await edits.LoadAsync(BatchExecutor.RelationshipRecordType, [stored.Id], ct);
-                        if (edits.Edited(BatchExecutor.RelationshipRecordType, stored.Id))
+                        await edits.LoadAsync(RecordTypes.Relationship, [stored.Id], ct);
+                        if (edits.Edited(RecordTypes.Relationship, stored.Id))
                         {
-                            edits.Skip(new SkippedRow(BatchExecutor.RelationshipRecordType, stored.Id, HandEdits.EditedByHand));
+                            edits.Skip(new SkippedRow(RecordTypes.Relationship, stored.Id, HandEdits.EditedByHand));
                         }
                         else
                         {
@@ -743,7 +744,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         plan.Restore(before, changed);
         if (differs)
         {
-            edits.Skip(new SkippedRow(BatchExecutor.FactRecordType, plan.Target.Id!.Value, HandEdits.EditedByHand));
+            edits.Skip(new SkippedRow(RecordTypes.Fact, plan.Target.Id!.Value, HandEdits.EditedByHand));
         }
     }
 
@@ -859,8 +860,8 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 
         Fact fact = await db.Facts.AsNoTracking().FirstOrDefaultAsync(f => f.Id == factId, ct)
             ?? throw new BatchRejectedException("record_not_found", $"The fact {factId} does not exist in this tree.");
-        await edits.LoadAsync(BatchExecutor.FactRecordType, [factId], ct);
-        FactPlan plan = new(target, false, FactDetails.Of(fact)) { Type = fact.Type, Edited = edits.Edited(BatchExecutor.FactRecordType, factId) };
+        await edits.LoadAsync(RecordTypes.Fact, [factId], ct);
+        FactPlan plan = new(target, false, FactDetails.Of(fact)) { Type = fact.Type, Edited = edits.Edited(RecordTypes.Fact, factId) };
         plans.Add(plan);
         plansByTarget[target] = plan;
         return plan;
@@ -948,15 +949,15 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             citationId,
             created,
             names.Select((n, index) => (Name: n, Index: index))
-                .Where(item => nameRows.TryGetValue(item.Index, out CitationName? row) && !edits.Made(BatchExecutor.CitationNameRecordType, row.Id))
+                .Where(item => nameRows.TryGetValue(item.Index, out CitationName? row) && !edits.Made(RecordTypes.CitationName, row.Id))
                 .Select(item => new CitationNameId(item.Name.Ref, nameRows[item.Index].Id, nameRows[item.Index].PersonId))
                 .ToList(),
             Enumerable.Range(0, bundle.Facts?.Count ?? 0)
-                .Where(i => factLinks.TryGetValue(i, out CitationLink? link) && !edits.SkippedFacts.Contains(i) && !edits.Made(BatchExecutor.CitationLinkRecordType, link.Id))
+                .Where(i => factLinks.TryGetValue(i, out CitationLink? link) && !edits.SkippedFacts.Contains(i) && !edits.Made(RecordTypes.CitationLink, link.Id))
                 .Select(i => new CitationFactId(factLinks[i].FactId!.Value, factLinks[i].Id, factLinks[i].CreatedTarget))
                 .ToList(),
             Enumerable.Range(0, bundle.Relationships?.Count ?? 0)
-                .Where(i => relationshipLinks.TryGetValue(i, out CitationLink? link) && !edits.SkippedRelationships.Contains(i) && !edits.Made(BatchExecutor.CitationLinkRecordType, link.Id))
+                .Where(i => relationshipLinks.TryGetValue(i, out CitationLink? link) && !edits.SkippedRelationships.Contains(i) && !edits.Made(RecordTypes.CitationLink, link.Id))
                 .Select(i => new CitationRelationshipId(relationshipLinks[i].RelationshipId!.Value, relationshipLinks[i].Id, relationshipLinks[i].CreatedTarget))
                 .ToList(),
             edits.Skipped);
@@ -971,10 +972,10 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         CancellationToken ct)
     {
         List<CitationLink> links = [.. factLinks.Values, .. relationshipLinks.Values];
-        await edits.LoadAsync(BatchExecutor.CitationNameRecordType, nameRows.Values.Select(n => n.Id), ct);
-        await edits.LoadAsync(BatchExecutor.CitationLinkRecordType, links.Select(l => l.Id), ct);
-        await edits.LoadAsync(BatchExecutor.FactRecordType, factLinks.Values.Select(l => l.FactId!.Value), ct);
-        await edits.LoadAsync(BatchExecutor.RelationshipRecordType, relationshipLinks.Values.Select(l => l.RelationshipId!.Value), ct);
+        await edits.LoadAsync(RecordTypes.CitationName, nameRows.Values.Select(n => n.Id), ct);
+        await edits.LoadAsync(RecordTypes.CitationLink, links.Select(l => l.Id), ct);
+        await edits.LoadAsync(RecordTypes.Fact, factLinks.Values.Select(l => l.FactId!.Value), ct);
+        await edits.LoadAsync(RecordTypes.Relationship, relationshipLinks.Values.Select(l => l.RelationshipId!.Value), ct);
     }
 
     // A citation's stored names by position, and its citation links by position: those to a fact and those to a relationship are numbered separately.

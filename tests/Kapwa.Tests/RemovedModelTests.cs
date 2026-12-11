@@ -52,7 +52,8 @@ public static partial class RemovedModelTests
     // What may still say entry in the server source: the entry number, the audit entries and Entity Framework's own names.
     private static readonly string[] AllowedServerEntry =
     [
-        "entrynumber", "entry number", "auditentr", "audit entr", "changetracker.entries", "removeemptyentries",
+        "entrynumber", "entry number", "auditentr", "audit entr", "changetracker.entries", "removeemptyentries", "entityentry",
+        "propertyentry",
     ];
 
     private static bool IsAllowedServerEntry(string line) =>

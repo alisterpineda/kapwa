@@ -4,6 +4,7 @@ using Kapwa.Core.Batches;
 using Kapwa.Core.Media;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -167,7 +168,7 @@ public class MediaService(KapwaDbContext db, BatchExecutor executor, IMediaStora
 
         await executor.ExecuteAsync(
             actor,
-            new BatchRequest([new DeleteRecordOperation(null, BatchExecutor.MediaRecordType, new RecordRef(mediaId, null))]),
+            new BatchRequest([new DeleteRecordOperation(null, RecordTypes.Media, new RecordRef(mediaId, null))]),
             ct);
     }
 

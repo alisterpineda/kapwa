@@ -1,6 +1,7 @@
 using Kapwa.Core.Batches;
 using Kapwa.Core.Conclusions;
 using Kapwa.Core.Model;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -58,7 +59,7 @@ public class ConclusionEditService(BatchExecutor executor, KapwaDbContext db)
 
     public async Task DeleteCitationLinkAsync(Actor actor, Guid linkId, CancellationToken ct)
     {
-        await RunAsync(actor, [new DeleteRecordOperation(null, BatchExecutor.CitationLinkRecordType, new RecordRef(linkId, null))], ct);
+        await RunAsync(actor, [new DeleteRecordOperation(null, RecordTypes.CitationLink, new RecordRef(linkId, null))], ct);
     }
 
     /// <summary>The operations that delete a fact: its citation links, its participants, then the fact, since a record still in use is refused.</summary>
@@ -66,10 +67,10 @@ public class ConclusionEditService(BatchExecutor executor, KapwaDbContext db)
     {
         List<BatchOperation> operations = [];
         operations.AddRange((await db.CitationLinks.Where(l => l.FactId == factId).Select(l => l.Id).ToListAsync(ct))
-            .Select(id => (BatchOperation)new DeleteRecordOperation(null, BatchExecutor.CitationLinkRecordType, new RecordRef(id, null))));
+            .Select(id => (BatchOperation)new DeleteRecordOperation(null, RecordTypes.CitationLink, new RecordRef(id, null))));
         operations.AddRange((await db.FactParticipants.Where(p => p.FactId == factId).Select(p => p.Id).ToListAsync(ct))
-            .Select(id => (BatchOperation)new DeleteRecordOperation(null, BatchExecutor.FactParticipantRecordType, new RecordRef(id, null))));
-        operations.Add(new DeleteRecordOperation(null, BatchExecutor.FactRecordType, new RecordRef(factId, null)));
+            .Select(id => (BatchOperation)new DeleteRecordOperation(null, RecordTypes.FactParticipant, new RecordRef(id, null))));
+        operations.Add(new DeleteRecordOperation(null, RecordTypes.Fact, new RecordRef(factId, null)));
         return operations;
     }
 
@@ -78,8 +79,8 @@ public class ConclusionEditService(BatchExecutor executor, KapwaDbContext db)
     {
         List<BatchOperation> operations = [];
         operations.AddRange((await db.CitationLinks.Where(l => l.RelationshipId == relationshipId).Select(l => l.Id).ToListAsync(ct))
-            .Select(id => (BatchOperation)new DeleteRecordOperation(null, BatchExecutor.CitationLinkRecordType, new RecordRef(id, null))));
-        operations.Add(new DeleteRecordOperation(null, BatchExecutor.RelationshipRecordType, new RecordRef(relationshipId, null)));
+            .Select(id => (BatchOperation)new DeleteRecordOperation(null, RecordTypes.CitationLink, new RecordRef(id, null))));
+        operations.Add(new DeleteRecordOperation(null, RecordTypes.Relationship, new RecordRef(relationshipId, null)));
         return operations;
     }
 
@@ -108,7 +109,7 @@ public class ConclusionEditService(BatchExecutor executor, KapwaDbContext db)
 
         List<BatchOperation> operations = links
             .Where(l => removed.Contains(l.Id))
-            .Select(l => (BatchOperation)new DeleteRecordOperation(null, BatchExecutor.CitationLinkRecordType, new RecordRef(l.Id, null)))
+            .Select(l => (BatchOperation)new DeleteRecordOperation(null, RecordTypes.CitationLink, new RecordRef(l.Id, null)))
             .ToList();
         HashSet<Guid> kept = links.Where(l => !removed.Contains(l.Id)).Select(l => l.CitationId).ToHashSet();
         await CitingLinks.AddLinksAsync(

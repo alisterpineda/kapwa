@@ -212,9 +212,8 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Assert.Contains("repositories", tool.ProtocolTool.InputSchema.GetProperty("properties").GetProperty("citation").GetRawText(), StringComparison.Ordinal);
 
         Guid parishId;
-        using (IServiceScope scope = factory.Services.CreateScope())
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
         {
-            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
             Repository parish = new() { Name = "Parish of Maribojoc", CreatedAt = DateTimeOffset.UtcNow };
             db.Repositories.Add(parish);
             await db.SaveChangesAsync(ct);

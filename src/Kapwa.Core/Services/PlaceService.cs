@@ -1,6 +1,7 @@
 using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -90,8 +91,8 @@ public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjec
     public async Task DeleteAsync(Actor actor, Guid placeId, CancellationToken ct)
     {
         List<Guid> nameIds = await db.PlaceNames.AsNoTracking().Where(n => n.PlaceId == placeId).OrderBy(n => n.Order).ThenBy(n => n.Id).Select(n => n.Id).ToListAsync(ct);
-        List<BatchOperation> operations = nameIds.Select(id => (BatchOperation)new DeleteRecordOperation(null, BatchExecutor.PlaceNameRecordType, new RecordRef(id, null))).ToList();
-        operations.Add(new DeleteRecordOperation(null, BatchExecutor.PlaceRecordType, new RecordRef(placeId, null)));
+        List<BatchOperation> operations = nameIds.Select(id => (BatchOperation)new DeleteRecordOperation(null, RecordTypes.PlaceName, new RecordRef(id, null))).ToList();
+        operations.Add(new DeleteRecordOperation(null, RecordTypes.Place, new RecordRef(placeId, null)));
         await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
     }
 
@@ -133,7 +134,7 @@ public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjec
             }
             else
             {
-                operations.Add(new DeleteRecordOperation(null, BatchExecutor.PlaceNameRecordType, new RecordRef(name.Id, null)));
+                operations.Add(new DeleteRecordOperation(null, RecordTypes.PlaceName, new RecordRef(name.Id, null)));
             }
         }
 
@@ -165,7 +166,7 @@ public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjec
 
         List<BatchOperation> operations = [];
         operations.AddRange(rows.Where(r => !kept.Contains(r.SearchText) || byText[r.SearchText] != r)
-            .Select(r => new DeleteRecordOperation(null, BatchExecutor.PlaceNameRecordType, new RecordRef(r.Id, null))));
+            .Select(r => new DeleteRecordOperation(null, RecordTypes.PlaceName, new RecordRef(r.Id, null))));
         operations.Add(update);
         for (int i = 0; i < listed.Count; i++)
         {

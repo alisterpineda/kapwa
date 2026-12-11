@@ -3,6 +3,7 @@ using Kapwa.Core.Conclusions;
 using Kapwa.Core.Evidence;
 using Kapwa.Core.Links;
 using Kapwa.Core.Model;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -154,7 +155,7 @@ public class CitationEditService(BatchExecutor executor, ConclusionService concl
 
     public async Task DeleteNameAsync(Actor actor, Guid citationNameId, CancellationToken ct)
     {
-        await executor.ExecuteAsync(actor, new BatchRequest([new DeleteRecordOperation(null, BatchExecutor.CitationNameRecordType, new RecordRef(citationNameId, null))]), ct);
+        await executor.ExecuteAsync(actor, new BatchRequest([new DeleteRecordOperation(null, RecordTypes.CitationName, new RecordRef(citationNameId, null))]), ct);
     }
 
     public async Task<Guid> LinkNameAsync(Actor actor, Guid citationNameId, PersonChoice person, CancellationToken ct)

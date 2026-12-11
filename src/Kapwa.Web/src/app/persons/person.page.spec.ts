@@ -826,7 +826,8 @@ describe('PersonPage', () => {
   it('lists the citations that name the person', async () => {
     const el = await open(person());
     await pressCitations(el);
-    expect(textOf(el.querySelector('#citation-cit1')!)).toContain('Writes the name as “Juan Krus”. Notes: padrino');
+    expect(textOf(el.querySelector('#citation-cit1 .writes-name')!)).toBe('Writes the name as “Juan Krus”');
+    expect(textOf(el.querySelector('#citation-cit1 app-clamped-notes .notes')!)).toBe('padrino');
     expect(el.querySelector('.named-in')).toBeNull();
     await press(el, 'Show them');
     const named = el.querySelector('ul.named-in')!;
@@ -902,7 +903,8 @@ describe('PersonPage', () => {
       'Libro c14',
       'Birth: about 1891',
       'Son of Agustin Alagon',
-      'Writes the name as “Antonio Alagon”. Notes: soltero',
+      'Writes the name as “Antonio Alagon”',
+      'soltero',
     ]) {
       expect(card).toContain(said);
     }
@@ -1086,7 +1088,7 @@ describe('PersonPage', () => {
     expect(textOf(rail.querySelector('#relationship-r4')!)).toContain('Ana Cruz b. 1915 Daughter');
 
     expect(textOf(units[1].querySelector('.co-parents a')!)).toBe('Rosa Cruz');
-    expect(textOf(units[1].querySelector('.co-parents .meta')!)).toBe('Other parent · no marriage recorded');
+    expect(textOf(units[1].querySelector('.co-parents .meta')!)).toBe('No marriage recorded');
     expect(Array.from(units[1].querySelectorAll('.children article')).map((a) => a.id)).toEqual(['relationship-r5']);
     expect(textOf(rail.querySelector('#relationship-r5')!)).toContain('Ben Cruz d. 1930 Son');
 
@@ -1173,8 +1175,8 @@ describe('PersonPage', () => {
       ...Array.from(unit.querySelectorAll('.children article')).map((a) => a.id),
     ]);
     expect(units).toEqual([
-      ['Aleja Ramasola / Other parent · no marriage recorded', 'relationship-r1', 'relationship-r2'],
-      ['Maria Lopez / Other parent · no marriage recorded', 'relationship-r4'],
+      ['Aleja Ramasola / No marriage recorded', 'relationship-r1', 'relationship-r2'],
+      ['Maria Lopez / No marriage recorded', 'relationship-r4'],
       ['Other parent not recorded', 'relationship-r3'],
     ]);
   });

@@ -7,7 +7,7 @@ import { HlmCardImports } from '@spartan-ng/helm/card';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { formatDate } from '../core/dates';
 import { kinWord, label } from '../core/labels';
-import { CitationLinkView, FactView, NewRelative, PersonView, RelatedPersonView, RelationshipView } from '../core/models';
+import { CitationLinkView, FactView, NewRelative, PersonView, RelationshipView } from '../core/models';
 import { RecordRef } from '../core/record-ref';
 import { LinkChips } from './link-chips';
 import { conclusionsCiting, distinctCitations, families, Family, hasParent, lifeYears, relatedName, SiblingRow, siblingRows } from './person-lines';
@@ -146,13 +146,16 @@ import { conclusionsCiting, distinctCitations, families, Family, hasParent, life
 
     <ng-template #coParentsRow let-family>
       <div class="co-parents">
+        <span class="text-muted-foreground">With </span>
         @for (coParent of family.coParents; track coParent.personId; let first = $first) {
           {{ first ? '' : ' and ' }}<a class="no-underline hover:underline" [routerLink]="['/persons', coParent.personId]">{{ name(coParent) }}</a>
         }
         @if (family.coParents.length === 1) {
           <ng-container *ngTemplateOutlet="years; context: { $implicit: family.coParents[0].life }" />
         }
-        <div class="meta text-sm text-muted-foreground">{{ coParentsMeta(family.coParents, family.noMarriage) }}</div>
+        @if (family.noMarriage) {
+          <div class="meta text-sm text-muted-foreground">No marriage recorded</div>
+        }
       </div>
     </ng-template>
 
@@ -235,10 +238,6 @@ export class FamilyRail {
     return joinMeta([kinWord('sibling', row.sibling.sex), row.through ? `through ${row.through}` : null, ...row.types]);
   }
 
-  /** The second line of other parents the person has children with. */
-  protected coParentsMeta(coParents: RelatedPersonView[], noMarriage: boolean): string {
-    return joinMeta([coParents.length === 1 ? 'Other parent' : 'Other parents', noMarriage ? 'no marriage recorded' : null]);
-  }
 
   /** What the evidence toggle says, or null when there are no citations and no notes to open. */
   protected evidenceOf(links: CitationLinkView[], notes: string | null): string | null {

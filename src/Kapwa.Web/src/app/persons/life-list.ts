@@ -30,9 +30,6 @@ const linksShown = 3;
   providers: [provideIcons({ lucideChevronDown, lucideChevronRight })],
   template: `
     <section class="life">
-      <div class="mb-2 flex justify-end gap-2">
-        <button hlmBtn type="button" variant="outline" size="sm" (click)="add.emit()">Add fact</button>
-      </div>
       <div class="divide-y divide-border">
         @for (row of rows(); track rowId(row)) {
           <article
@@ -189,8 +186,6 @@ export class LifeList {
   readonly person = input.required<PersonView>();
   protected readonly backing = computed(() => conclusionsCiting(this.person()));
   readonly edit = output<FactView>();
-  /** The Add fact button was pressed. */
-  readonly add = output<void>();
   /** A fact recorded as an alternative asks to be the person's preferred one of its type. */
   readonly makePreferred = output<FactView>();
 

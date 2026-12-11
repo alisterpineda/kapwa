@@ -45,13 +45,18 @@
       <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div class="min-w-0">
           <div hlmTabs class="gap-3" [tab]="showCitations() ? 'citations' : 'life'" (tabActivated)="showView($event)">
-            <div hlmTabsList class="view-switch" aria-label="Show the conclusions">
-              <button hlmTabsTrigger="life">Life</button>
-              <button hlmTabsTrigger="citations">Citations ({{ citationCount(person) }})</button>
+            <div class="flex items-center justify-between gap-2">
+              <div hlmTabsList class="view-switch" aria-label="Show the conclusions">
+                <button hlmTabsTrigger="life">Life</button>
+                <button hlmTabsTrigger="citations">Citations ({{ citationCount(person) }})</button>
+              </div>
+              @if (!showCitations()) {
+                <button hlmBtn type="button" variant="outline" size="sm" (click)="addFact(person)">Add fact</button>
+              }
             </div>
             <div hlmTabsContent="life" class="text-base">
               @if (!showCitations()) {
-                <app-life-list [person]="person" (edit)="editFact(person, $event)" (add)="addFact(person)" (makePreferred)="makeFactPreferred(person, $event)" />
+                <app-life-list [person]="person" (edit)="editFact(person, $event)" (makePreferred)="makeFactPreferred(person, $event)" />
               }
             </div>
             <div hlmTabsContent="citations" class="text-base">
@@ -72,7 +77,7 @@
           <div hlmCardContent>
           <ul class="divide-y divide-border">
             @for (name of person.names; track name.id; let first = $first) {
-              <li class="flex items-start gap-2 py-1.5">
+              <li class="name-row flex items-start gap-2 py-1.5">
                 <div class="min-w-0 flex-1">
                 <p>
                   {{ name.untrusted.nameAsWritten }}
@@ -92,7 +97,7 @@
                 }
                 <app-record-ref class="block" recordType="person_name" [recordId]="name.id" />
                 </div>
-                <app-row-menu [label]="'Actions for the name ' + name.untrusted.nameAsWritten" [menu]="nameMenu" [data]="{ $implicit: name, person: person, first: first }" />
+                <app-row-menu class="row-action" [label]="'Actions for the name ' + name.untrusted.nameAsWritten" [menu]="nameMenu" [data]="{ $implicit: name, person: person, first: first }" />
               </li>
             }
           </ul>

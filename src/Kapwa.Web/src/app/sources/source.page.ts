@@ -12,12 +12,12 @@ import { SourcePageView } from '../core/models';
 import { WebLink } from '../core/web-link';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
 import { openEditDialog } from '../edit/open-dialog';
-import { HoldingFiles } from './holding-files';
+import { HoldingCard } from './holding-card';
 import { holdingInputs } from './holding-rows';
 
 /** One source and every citation under it, in the order the server gives them. */
 @Component({
-  imports: [LoadFailed, RouterLink, WebLink, HlmButton, HoldingFiles],
+  imports: [LoadFailed, RouterLink, WebLink, HlmButton, HoldingCard],
   template: `
     @switch (state().status) {
       @case ('missing') {
@@ -39,19 +39,24 @@ import { holdingInputs } from './holding-rows';
             <p><button hlmBtn type="button" variant="outline" size="sm" (click)="edit(source)">Edit</button></p>
           </header>
           @if (source.holdings.length > 0) {
-            <section class="holdings mb-4">
-              <h2 class="font-semibold">Held at</h2>
-              <ul>
+            <section class="holdings mb-6">
+              <h2 class="mb-2 font-semibold">Held at</h2>
+              <ul class="space-y-3">
                 @for (holding of source.holdings; track holding.id) {
                   <li>
-                    <a class="no-underline hover:underline" [routerLink]="['/repositories', holding.repositoryId]">{{ holding.untrusted.repositoryName }}</a>
-                    @if (holding.untrusted.note; as note) {
-                      <span class="note ml-2 text-muted-foreground">{{ note }}</span>
-                    }
-                    @if (holding.untrusted.url; as url) {
-                      <app-web-link class="link ml-2" [url]="url" />
-                    }
-                    <app-holding-files [holding]="holding" (changed)="saved.next()" />
+                    <app-holding-card [holding]="holding" (changed)="saved.next()">
+                      <a class="font-medium no-underline hover:underline" [routerLink]="['/repositories', holding.repositoryId]">{{ holding.untrusted.repositoryName }}</a>
+                      @if (holding.untrusted.note || holding.untrusted.url) {
+                        <div class="text-sm text-muted-foreground">
+                          @if (holding.untrusted.note; as note) {
+                            <span class="note">{{ note }}</span>
+                          }
+                          @if (holding.untrusted.url; as url) {
+                            <app-web-link class="link break-all" [class.ml-2]="holding.untrusted.note" [url]="url" />
+                          }
+                        </div>
+                      }
+                    </app-holding-card>
                   </li>
                 }
               </ul>

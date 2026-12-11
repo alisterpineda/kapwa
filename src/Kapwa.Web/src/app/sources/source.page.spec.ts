@@ -6,7 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { SourcePage } from './source.page';
 import { CitationListItem, MediaView, SourcePageView } from '../core/models';
 import { PageNames } from '../core/page-names';
-import { dialogDrawn, findButton, noContent, typeInto } from '../testing/dialog';
+import { dialogDrawn, findButton, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
 
 const url = '/api/sources/s1';
@@ -419,9 +419,9 @@ describe('SourcePage', () => {
     return { mediaId: id, citationId: null, citationHoldingId: null, holdingId: 'h1', contentType, byteSize, sha256: id, untrusted: { caption, fileName } };
   }
 
-  /** Chooses the file in the file input, as the file picker would. */
-  function choose(input: HTMLInputElement, file: File): void {
-    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+  /** Chooses the files in the file input, as the file picker would. */
+  function choose(input: HTMLInputElement, ...files: File[]): void {
+    Object.defineProperty(input, 'files', { value: files, configurable: true });
     input.dispatchEvent(new Event('change'));
   }
 
@@ -430,164 +430,293 @@ describe('SourcePage', () => {
     return { ...base, holdings: [{ ...base.holdings[0], files }] };
   }
 
-  it("lists a holding's files and uploads one with its progress", async () => {
+  const picker = (el: HTMLElement) => el.querySelector<HTMLInputElement>('input[aria-label="Files for Diocese of Tagbilaran"]')!;
+  const uploadPosts = () => http.match((r) => r.url === '/api/holdings/h1/media');
+  const sheet = () => document.body.querySelector<HTMLElement>('.file-sheet')!;
+  const captionBox = () => sheet().querySelector<HTMLTextAreaElement>('textarea.caption-box')!;
+
+  function typeCaption(text: string): void {
+    captionBox().value = text;
+    captionBox().dispatchEvent(new Event('input'));
+    TestBed.tick();
+  }
+
+  async function openSheet(el: HTMLElement, title: string): Promise<void> {
+    Array.from(el.querySelectorAll<HTMLButtonElement>('.holdings .open-file'))
+      .find((b) => b.querySelector('.file-title')!.textContent!.trim() === title)!
+      .click();
+    await dialogDrawn('.file-sheet');
+  }
+
+  it("lists a holding's files, titled by caption or else by name", async () => {
     const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Cover'), fileView('m2', 'page9.jpg', 'image/jpeg', 1_500_000)]));
+    expect(el.querySelector('.holdings .saved-from')!.textContent!.trim()).toBe('2 files saved from this copy');
     const rows = Array.from(el.querySelectorAll('.holdings .file'));
-    expect(rows.map((row) => row.querySelector('.file-name')!.textContent!.trim())).toEqual(['Page2.pdf', 'page9.jpg']);
-    expect(el.querySelector('.holdings .saved-from')!.textContent!.trim()).toBe('Files saved from this copy');
-    expect(rows[0].textContent).toContain('PDF');
-    expect(rows[0].textContent).toContain('2.0 KB');
-    expect(rows[0].textContent).toContain('Cover');
+    expect(rows.map((row) => row.querySelector('.file-title')!.textContent!.trim())).toEqual(['Cover', 'page9.jpg']);
+    expect(rows.map((row) => row.querySelector('.file-meta')!.textContent!.trim())).toEqual(['Page2.pdf · PDF, 2.0 KB', 'JPEG, 1.4 MB']);
     expect(rows[0].querySelector('img')).toBeNull();
     const thumbnail = rows[1].querySelector('img')!;
     expect(thumbnail.getAttribute('src')).toBe('/api/media/m2');
     expect(thumbnail.getAttribute('loading')).toBe('lazy');
-    expect(rows.map((row) => row.querySelector('a.download')!.getAttribute('href'))).toEqual(['/api/media/m1', '/api/media/m2']);
+    expect(el.querySelector('.holdings .drop-hint')).toBeNull();
+  });
 
-    typeInto('input[aria-label="Caption for Diocese of Tagbilaran"]', 'Baptisms 1890');
-    TestBed.tick();
-    const input = el.querySelector<HTMLInputElement>('input[aria-label="File for Diocese of Tagbilaran"]')!;
-    const file = new File(['abc'], 'page10.jpg', { type: 'image/jpeg' });
-    choose(input, file);
+  it('says a holding has no files and where to drop them', async () => {
+    const el = await open(withFiles([]));
+    expect(el.querySelector('.holdings .saved-from')!.textContent!.trim()).toBe('No files saved from this copy');
+    expect(el.querySelector('.holdings .drop-hint')!.textContent).toContain('Drop files here');
+  });
+
+  it('uploads the files chosen one after another, each with its progress', async () => {
+    const el = await open(withFiles([]));
+    const first = new File(['abc'], 'page10.jpg', { type: 'image/jpeg' });
+    const second = new File(['def'], 'page11.jpg', { type: 'image/jpeg' });
+    choose(picker(el), first, second);
     TestBed.tick();
 
-    const post = http.expectOne((r) => r.url === '/api/holdings/h1/media');
+    const [post] = uploadPosts();
     expect(post.request.method).toBe('POST');
-    expect(post.request.urlWithParams).toBe('/api/holdings/h1/media?fileName=page10.jpg&caption=Baptisms%201890');
-    expect(post.request.body).toBe(file);
-    TestBed.tick();
-    expect(el.querySelector<HTMLInputElement>('input[aria-label="Caption for Diocese of Tagbilaran"]')!.value).toBe('');
-
+    expect(post.request.urlWithParams).toBe('/api/holdings/h1/media?fileName=page10.jpg');
+    expect(post.request.body).toBe(first);
     post.event({ type: HttpEventType.UploadProgress, loaded: 40, total: 100 });
     TestBed.tick();
-    expect(el.querySelector('.holdings')!.textContent).toContain('40%');
+    const uploads = () => Array.from(el.querySelectorAll('.holdings .upload'));
+    expect(uploads().map((row) => row.querySelector('.upload-status')!.textContent!.trim())).toEqual(['40%', 'Waiting']);
 
     post.flush({ id: 'm3', created: true });
-    (await pendingRequest(http, url)).flush(withFiles([]));
+    TestBed.tick();
+    (await pendingRequest(http, url)).flush(withFiles([fileView('m3', 'page10.jpg', 'image/jpeg', 3)]));
+    const [next] = uploadPosts();
+    expect(next.request.body).toBe(second);
+    next.flush({ id: 'm4', created: true });
+    (await pendingRequest(http, url)).flush(withFiles([fileView('m3', 'page10.jpg', 'image/jpeg', 3), fileView('m4', 'page11.jpg', 'image/jpeg', 3)]));
     await vi.waitFor(() => {
       TestBed.tick();
-      expect(el.querySelector('.holdings')!.textContent).not.toContain('40%');
+      expect(uploads()).toEqual([]);
+      expect(el.querySelectorAll('.holdings .file').length).toBe(2);
     });
   });
 
-  it('shows why an upload failed', async () => {
+  it('uploads files dropped on the card', async () => {
     const el = await open(withFiles([]));
-    const input = el.querySelector<HTMLInputElement>('input[aria-label="File for Diocese of Tagbilaran"]')!;
-    choose(input, new File(['abc'], 'big.zip'));
+    const file = new File(['abc'], 'scan.tif', { type: 'image/tiff' });
+    // The test browser has no DataTransfer, so the drop carries a stand-in with the files.
+    const drop = Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer: { files: [file], types: ['Files'] } });
+    el.querySelector('app-holding-card')!.dispatchEvent(drop);
     TestBed.tick();
-    http
-      .expectOne((r) => r.url === '/api/holdings/h1/media')
-      .flush({ code: 'media_too_large', message: 'That file is too large.' }, { status: 400, statusText: 'Bad Request' });
-    TestBed.tick();
-    expect(el.querySelector('.holdings [role="alert"]')!.textContent).toContain('That file is too large.');
+    const [post] = uploadPosts();
+    expect(post.request.body).toBe(file);
+    post.flush({ id: 'm1', created: true });
+    (await pendingRequest(http, url)).flush(withFiles([]));
   });
 
-  it('puts the caption back when an upload fails', async () => {
+  it('says why an upload failed, and tries it again or sets it aside', async () => {
     const el = await open(withFiles([]));
-    const captionBox = () => el.querySelector<HTMLInputElement>('input[aria-label="Caption for Diocese of Tagbilaran"]')!;
-    typeInto('input[aria-label="Caption for Diocese of Tagbilaran"]', '  Baptisms 1890 ');
+    choose(picker(el), new File(['abc'], 'big.zip'));
     TestBed.tick();
-    choose(el.querySelector<HTMLInputElement>('input[aria-label="File for Diocese of Tagbilaran"]')!, new File(['abc'], 'big.zip'));
+    uploadPosts()[0].flush({ code: 'media_too_large', message: 'That file is too large.' }, { status: 400, statusText: 'Bad Request' });
     TestBed.tick();
-    expect(captionBox().value).toBe('');
-    http
-      .expectOne((r) => r.url === '/api/holdings/h1/media')
-      .flush({ code: 'media_too_large', message: 'That file is too large.' }, { status: 400, statusText: 'Bad Request' });
+    expect(el.querySelector('.holdings .upload [role="alert"]')!.textContent).toContain('That file is too large.');
+
+    el.querySelector<HTMLButtonElement>('.holdings .upload button.retry')!.click();
     TestBed.tick();
-    expect(captionBox().value).toBe('Baptisms 1890');
+    uploadPosts()[0].flush({ code: 'media_too_large', message: 'That file is too large.' }, { status: 400, statusText: 'Bad Request' });
+    TestBed.tick();
+    expect(el.querySelector('.holdings .upload button.dismiss')!.getAttribute('aria-label')).toBe('Dismiss big.zip');
+    el.querySelector<HTMLButtonElement>('.holdings .upload button.dismiss')!.click();
+    TestBed.tick();
+    expect(el.querySelector('.holdings .upload')).toBeNull();
+    http.expectNone(url);
   });
 
-  it('keeps a caption typed during an upload that then fails', async () => {
+  it('cancels an upload being sent and goes on to the next', async () => {
     const el = await open(withFiles([]));
-    typeInto('input[aria-label="Caption for Diocese of Tagbilaran"]', 'First');
+    choose(picker(el), new File(['abc'], 'a.pdf'), new File(['def'], 'b.pdf'));
     TestBed.tick();
-    choose(el.querySelector<HTMLInputElement>('input[aria-label="File for Diocese of Tagbilaran"]')!, new File(['abc'], 'big.zip'));
+    const [post] = uploadPosts();
+    const cancel = el.querySelector<HTMLButtonElement>('.holdings .upload button.dismiss')!;
+    expect(cancel.getAttribute('aria-label')).toBe('Cancel a.pdf');
+    cancel.click();
     TestBed.tick();
-    typeInto('input[aria-label="Caption for Diocese of Tagbilaran"]', 'Second');
-    TestBed.tick();
-    http
-      .expectOne((r) => r.url === '/api/holdings/h1/media')
-      .flush({ code: 'media_too_large', message: 'That file is too large.' }, { status: 400, statusText: 'Bad Request' });
-    TestBed.tick();
-    expect(el.querySelector<HTMLInputElement>('input[aria-label="Caption for Diocese of Tagbilaran"]')!.value).toBe('Second');
+    expect(post.cancelled).toBe(true);
+    // The cancelled file may have reached the server already, so the page loads again to show it if it did.
+    (await pendingRequest(http, url)).flush(withFiles([]));
+    const [next] = uploadPosts();
+    expect(next.request.urlWithParams).toBe('/api/holdings/h1/media?fileName=b.pdf');
+    next.flush({ id: 'm2', created: true });
+    (await pendingRequest(http, url)).flush(withFiles([]));
   });
 
-  it("edits a file's caption in place", async () => {
+  it('says when a file is already saved from the copy', async () => {
     const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Cover')]));
-    const box = () => el.querySelector<HTMLInputElement>('input[aria-label="Caption of Page2.pdf"]');
-    expect(box()).toBeNull();
-
-    findButton(el, 'Edit caption')!.click();
+    choose(picker(el), new File(['abc'], 'Page2 copy.pdf'));
     TestBed.tick();
-    expect(box()!.value).toBe('Cover');
-    await vi.waitFor(() => expect(document.activeElement).toBe(box()));
-    expect(findButton(el, 'Edit caption')).toBeUndefined();
-    expect(el.querySelector('.holdings .caption')).toBeNull();
-
-    typeInto('input[aria-label="Caption of Page2.pdf"]', '  Cover and index  ');
+    uploadPosts()[0].flush({ id: 'm1', created: false });
     TestBed.tick();
-    findButton(el, 'Save')!.click();
+    expect(el.querySelector('.holdings .upload .upload-message')!.textContent).toContain('Already saved from this copy as Cover.');
+    http.expectNone(url);
+  });
+
+  it('opens a file in the sheet and saves its caption with Enter', async () => {
+    const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Cover')]));
+    await openSheet(el, 'Cover');
+    expect(sheet().querySelector('[hlmSheetTitle]')!.textContent!.trim()).toBe('Cover');
+    expect(sheet().querySelector('.sheet-position')!.textContent!.trim()).toBe('1 of 1, saved from Diocese of Tagbilaran');
+    expect(sheet().querySelector('.no-preview')!.textContent).toContain('No preview for PDF files.');
+    expect(sheet().querySelector('.details')!.textContent).toContain('Page2.pdf');
+    expect(sheet().querySelector('a.sheet-download')!.getAttribute('href')).toBe('/api/media/m1');
+    expect(captionBox().value).toBe('Cover');
+
+    captionBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    http.expectNone('/api/media/m1');
+
+    typeCaption('  Cover and index  ');
+    captionBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     const put = http.expectOne('/api/media/m1');
     expect(put.request.method).toBe('PUT');
     expect(put.request.body).toEqual({ caption: 'Cover and index' });
     put.flush(null, noContent);
     TestBed.tick();
-    expect(box()).toBeNull();
+    expect(sheet().querySelector('.caption-state')!.textContent!.trim()).toBe('Saved');
     (await pendingRequest(http, url)).flush(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Cover and index')]));
     await vi.waitFor(() => {
       TestBed.tick();
-      expect(el.querySelector('.holdings .caption')!.textContent).toBe('Cover and index');
+      expect(el.querySelector('.holdings .file-title')!.textContent!.trim()).toBe('Cover and index');
     });
   });
 
-  it('adds a caption with Enter, and Escape or an unchanged caption sends nothing', async () => {
-    const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048)]));
-    const box = () => el.querySelector<HTMLInputElement>('input[aria-label="Caption of Page2.pdf"]');
-
-    findButton(el, 'Add caption')!.click();
-    TestBed.tick();
-    expect(box()!.value).toBe('');
-    typeInto('input[aria-label="Caption of Page2.pdf"]', 'Draft');
-    box()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    TestBed.tick();
-    expect(box()).toBeNull();
-    http.expectNone('/api/media/m1');
-
-    findButton(el, 'Add caption')!.click();
-    TestBed.tick();
-    box()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-    TestBed.tick();
-    expect(box()).toBeNull();
-    http.expectNone('/api/media/m1');
-
-    findButton(el, 'Add caption')!.click();
-    TestBed.tick();
-    typeInto('input[aria-label="Caption of Page2.pdf"]', 'Index');
-    box()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-    const put = http.expectOne('/api/media/m1');
-    expect(put.request.body).toEqual({ caption: 'Index' });
-    put.flush(null, noContent);
-    (await pendingRequest(http, url)).flush(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Index')]));
-  });
-
-  it('clears a caption, and keeps the box open when the save fails', async () => {
+  it('saves a changed caption when the box loses focus, and a blank one clears it', async () => {
     const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Cover')]));
-    findButton(el, 'Edit caption')!.click();
-    TestBed.tick();
-    typeInto('input[aria-label="Caption of Page2.pdf"]', '   ');
-    TestBed.tick();
-    findButton(el, 'Save')!.click();
+    await openSheet(el, 'Cover');
+    typeCaption('   ');
+    captionBox().dispatchEvent(new Event('blur'));
     const put = http.expectOne('/api/media/m1');
     expect(put.request.body).toEqual({ caption: '' });
     put.flush({ code: 'record_not_found', message: 'The media does not exist.' }, { status: 404, statusText: 'Not Found' });
     TestBed.tick();
-    expect(el.querySelector('.holdings [role="alert"]')!.textContent).toContain('The media does not exist.');
-    expect(el.querySelector<HTMLInputElement>('input[aria-label="Caption of Page2.pdf"]')!.value).toBe('   ');
+    expect(sheet().querySelector('[role="alert"]')!.textContent).toContain('The media does not exist.');
+    expect(captionBox().value).toBe('   ');
   });
 
-  it('removes a file after asking', async () => {
+  it("steps through the copy's files, saving the caption typed before each step", async () => {
+    const files = [fileView('m1', 'a.pdf', 'application/pdf', 10), fileView('m2', 'b.pdf', 'application/pdf', 10)];
+    const el = await open(withFiles(files));
+    await openSheet(el, 'a.pdf');
+    expect(sheet().querySelector<HTMLButtonElement>('button[aria-label="Previous file"]')!.disabled).toBe(true);
+    typeCaption('First');
+    sheet().querySelector<HTMLButtonElement>('button[aria-label="Next file"]')!.click();
+    TestBed.tick();
+    const put = http.expectOne('/api/media/m1');
+    expect(put.request.body).toEqual({ caption: 'First' });
+    expect(sheet().querySelector('.sheet-position')!.textContent!.trim()).toBe('2 of 2, saved from Diocese of Tagbilaran');
+    expect(captionBox().value).toBe('');
+    put.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(withFiles([{ ...files[0], untrusted: { caption: 'First', fileName: 'a.pdf' } }, files[1]]));
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(sheet().querySelector('.sheet-position')!.textContent!.trim()).toBe('2 of 2, saved from Diocese of Tagbilaran');
+    });
+  });
+
+  it('sends text typed while a caption is saving once that save is done, after the sheet has stepped on', async () => {
+    const files = [fileView('m1', 'a.pdf', 'application/pdf', 10), fileView('m2', 'b.pdf', 'application/pdf', 10)];
+    const el = await open(withFiles(files));
+    await openSheet(el, 'a.pdf');
+    typeCaption('Cover');
+    captionBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    const first = http.expectOne('/api/media/m1');
+    TestBed.tick();
+    expect(sheet().querySelector('.caption-state')!.textContent!.trim()).toBe('Saving…');
+    typeCaption('Cover and index');
+    sheet().querySelector<HTMLButtonElement>('button[aria-label="Next file"]')!.click();
+    TestBed.tick();
+    http.expectNone('/api/media/m1');
+
+    first.flush(null, noContent);
+    const second = http.expectOne('/api/media/m1');
+    expect(second.request.body).toEqual({ caption: 'Cover and index' });
+    second.flush(null, noContent);
+    // The second save's reload replaces the first's, which is cancelled.
+    for (const reload of http.match(url).filter((request) => !request.cancelled)) {
+      reload.flush(withFiles([{ ...files[0], untrusted: { caption: 'Cover and index', fileName: 'a.pdf' } }, files[1]]));
+    }
+  });
+
+  it('offers the caption being saved on a file shown again before the page loads, and sends no change for it', async () => {
+    const files = [fileView('m1', 'a.pdf', 'application/pdf', 10), fileView('m2', 'b.pdf', 'application/pdf', 10)];
+    const el = await open(withFiles(files));
+    await openSheet(el, 'a.pdf');
+    const next = () => sheet().querySelector<HTMLButtonElement>('button[aria-label="Next file"]')!;
+    const previous = () => sheet().querySelector<HTMLButtonElement>('button[aria-label="Previous file"]')!;
+    typeCaption('Cover');
+    captionBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    const put = http.expectOne('/api/media/m1');
+    next().click();
+    TestBed.tick();
+    previous().click();
+    TestBed.tick();
+    expect(captionBox().value).toBe('Cover');
+
+    put.flush(null, noContent);
+    TestBed.tick();
+    next().click();
+    TestBed.tick();
+    http.expectNone('/api/media/m1');
+    (await pendingRequest(http, url)).flush(withFiles([{ ...files[0], untrusted: { caption: 'Cover', fileName: 'a.pdf' } }, files[1]]));
+  });
+
+  it("keeps each file's caption typed during a save, and sends them in turn", async () => {
+    const files = [fileView('m1', 'a.pdf', 'application/pdf', 10), fileView('m2', 'b.pdf', 'application/pdf', 10), fileView('m3', 'c.pdf', 'application/pdf', 10)];
+    const el = await open(withFiles(files));
+    await openSheet(el, 'a.pdf');
+    const next = () => sheet().querySelector<HTMLButtonElement>('button[aria-label="Next file"]')!;
+    typeCaption('A');
+    next().click();
+    TestBed.tick();
+    const first = http.expectOne('/api/media/m1');
+    typeCaption('B');
+    next().click();
+    TestBed.tick();
+    captionBox().dispatchEvent(new Event('blur'));
+    http.expectNone('/api/media/m2');
+
+    first.flush(null, noContent);
+    const second = http.expectOne('/api/media/m2');
+    expect(second.request.body).toEqual({ caption: 'B' });
+    second.flush(null, noContent);
+    http.expectNone('/api/media/m3');
+    for (const reload of http.match(url).filter((request) => !request.cancelled)) {
+      reload.flush(withFiles(files));
+    }
+  });
+
+  it('shows a small file of no known type as text', async () => {
+    const el = await open(withFiles([fileView('m1', 'notes.txt', 'application/octet-stream', 20)]));
+    await openSheet(el, 'notes.txt');
+    const get = http.expectOne('/api/media/m1');
+    expect(get.request.responseType).toBe('arraybuffer');
+    get.flush(Uint8Array.from(new TextEncoder().encode('<b>Molina</b>, f. 41')).buffer);
+    TestBed.tick();
+    const text = sheet().querySelector('.preview-text')!;
+    expect(text.textContent).toBe('<b>Molina</b>, f. 41');
+    expect(text.querySelector('b')).toBeNull();
+  });
+
+  it('shows no text for bytes that are not UTF-8', async () => {
+    const el = await open(withFiles([fileView('m1', 'data.bin', 'application/octet-stream', 4)]));
+    await openSheet(el, 'data.bin');
+    http.expectOne('/api/media/m1').flush(new Uint8Array([0xff, 0xfe, 0x00, 0x01]).buffer);
+    TestBed.tick();
+    expect(sheet().querySelector('.preview-text')).toBeNull();
+    expect(sheet().querySelector('.no-preview')!.textContent).toContain('No preview for this file.');
+  });
+
+  it('removes a file from its menu after asking', async () => {
     const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048)]));
-    findButton(el, 'Remove')!.click();
+    const row = el.querySelector('.holdings .file')!;
+    const items = openRowMenu(row);
+    expect(items.map((item) => item.textContent!.trim())).toEqual(['Open', 'Download', 'Add caption', 'Remove']);
+    items[3].click();
     await dialogDrawn('app-confirm-dialog');
     const dialog = document.body.querySelector('app-confirm-dialog')!;
     expect(dialog.textContent).toContain('Remove Page2.pdf, saved from Diocese of Tagbilaran?');
@@ -597,12 +726,26 @@ describe('SourcePage', () => {
     await vi.waitFor(() => expect(document.body.querySelector('app-confirm-dialog')).toBeNull());
     http.expectNone('/api/media/m1');
 
-    findButton(el, 'Remove')!.click();
+    menuItem(row, 'Remove')!.click();
     await dialogDrawn('app-confirm-dialog');
     findButton(document.body.querySelector('app-confirm-dialog')!, 'Remove')!.click();
     const del = await pendingRequest(http, '/api/media/m1');
     expect(del.request.method).toBe('DELETE');
     del.flush(null, noContent);
     (await pendingRequest(http, url)).flush(withFiles([]));
+  });
+
+  it('removes a file from the sheet, which then closes', async () => {
+    const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048)]));
+    await openSheet(el, 'Page2.pdf');
+    sheet().querySelector<HTMLButtonElement>('button.sheet-remove')!.click();
+    await dialogDrawn('app-confirm-dialog');
+    findButton(document.body.querySelector('app-confirm-dialog')!, 'Remove')!.click();
+    (await pendingRequest(http, '/api/media/m1')).flush(null, noContent);
+    (await pendingRequest(http, url)).flush(withFiles([]));
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(document.body.querySelector('.file-sheet')).toBeNull();
+    });
   });
 });

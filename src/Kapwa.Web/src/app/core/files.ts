@@ -1,3 +1,5 @@
+import { lucideFile, lucideFileArchive, lucideFileImage, lucideFileText } from '@ng-icons/lucide';
+
 /** The image types the app shows in the page; any other file is only downloaded. */
 export const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
 
@@ -32,4 +34,34 @@ const typeLabels: Record<string, string> = {
 /** A file's type in a word, from its content type; "File" when it is none of the known ones. */
 export function fileTypeLabel(contentType: string): string {
   return typeLabels[contentType] ?? 'File';
+}
+
+/** The most bytes a file of no known type may have for the page to try showing it as text. */
+export const textPreviewBytes = 256 * 1024;
+
+/** The bytes as text when they read as UTF-8 with no NUL character, as a plain-text file does; null otherwise. */
+export function asText(bytes: ArrayBuffer): string | null {
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return text.includes('\0') ? null : text;
+  } catch {
+    return null;
+  }
+}
+
+/** The icons `fileIconName` names, for a component that shows them to register. */
+export const fileIcons = { lucideFile, lucideFileArchive, lucideFileImage, lucideFileText };
+
+/** The name of the Lucide icon that stands for a file of this content type where it has no thumbnail. */
+export function fileIconName(contentType: string): string {
+  if (contentType.startsWith('image/')) {
+    return 'lucideFileImage';
+  }
+  if (contentType === 'application/zip') {
+    return 'lucideFileArchive';
+  }
+  if (contentType === 'application/pdf') {
+    return 'lucideFileText';
+  }
+  return 'lucideFile';
 }

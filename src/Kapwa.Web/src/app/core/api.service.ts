@@ -12,6 +12,11 @@ export function mediaUrl(mediaId: string): string {
 export class ApiService {
   private readonly http = inject(HttpClient);
 
+  /** The bytes of one stored file, for a preview the page draws itself. */
+  mediaBytes(mediaId: string): Observable<ArrayBuffer> {
+    return this.http.get(mediaUrl(mediaId), { responseType: 'arraybuffer' });
+  }
+
   person(personId: string): Observable<PersonView> {
     return this.http.get<PersonView>(`/api/persons/${personId}`);
   }

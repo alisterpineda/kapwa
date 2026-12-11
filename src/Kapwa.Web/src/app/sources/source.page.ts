@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Subject } from 'rxjs';
-import { SourceDialog, sourceDateOf } from '../citations/source-dialog';
+import { SourceDialog, sourceDateOf, storedHoldingsOf } from '../citations/source-dialog';
 import { ApiService } from '../core/api.service';
 import { formatDate } from '../core/dates';
 import { citationLocator } from '../core/locator';
@@ -12,11 +12,12 @@ import { SourcePageView } from '../core/models';
 import { WebLink } from '../core/web-link';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
 import { openEditDialog } from '../edit/open-dialog';
+import { HoldingFiles } from './holding-files';
 import { holdingInputs } from './holding-rows';
 
 /** One source and every citation under it, in the order the server gives them. */
 @Component({
-  imports: [LoadFailed, RouterLink, WebLink, HlmButton],
+  imports: [LoadFailed, RouterLink, WebLink, HlmButton, HoldingFiles],
   template: `
     @switch (state().status) {
       @case ('missing') {
@@ -50,6 +51,7 @@ import { holdingInputs } from './holding-rows';
                     @if (holding.untrusted.url; as url) {
                       <app-web-link class="link ml-2" [url]="url" />
                     }
+                    <app-holding-files [holding]="holding" (changed)="saved.next()" />
                   </li>
                 }
               </ul>
@@ -79,7 +81,7 @@ export class SourcePage {
   private readonly api = inject(ApiService);
   private readonly dialogs = inject(HlmDialogService);
   /** Fires when a write has succeeded, so the page loads again. */
-  private readonly saved = new Subject<void>();
+  protected readonly saved = new Subject<void>();
 
   protected readonly state = loadByRoute((params) => this.api.source(params.get('sourceId') ?? ''), this.saved);
   protected readonly ready = readyValue(this.state);
@@ -100,6 +102,7 @@ export class SourcePage {
         notes: source.untrusted.notes,
         ...sourceDateOf(source),
         holdings: holdingInputs(source.holdings),
+        storedHoldings: storedHoldingsOf(source.holdings),
       },
       () => this.saved.next(),
     );

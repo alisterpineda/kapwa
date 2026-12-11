@@ -1,10 +1,10 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpEventType, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { SourcePage } from './source.page';
-import { CitationListItem, SourcePageView } from '../core/models';
+import { CitationListItem, MediaView, SourcePageView } from '../core/models';
 import { PageNames } from '../core/page-names';
 import { dialogDrawn, findButton, noContent, typeInto } from '../testing/dialog';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
@@ -27,7 +27,7 @@ function source(overrides: Partial<SourcePageView> = {}): SourcePageView {
     id: 's1',
     version: 1,
     untrusted: { title: 'Maribojoc baptisms', notes: 'Bound volume', dateAsWritten: null },
-    holdings: [{ id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Diocese of Tagbilaran', note: 'Shelf 4', url: null } }],
+    holdings: [{ id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Diocese of Tagbilaran', note: 'Shelf 4', url: null }, files: [] }],
     citations: [
       citation('c9', { locator: 'f. 10, no. 12' }, ['Ana Reyes', 'Jose Reyes']),
       citation('c2', {}),
@@ -86,8 +86,8 @@ describe('SourcePage', () => {
     const el = await open(
       source({
         holdings: [
-          { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'FamilySearch', note: 'film 1', url: null } },
-          { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Parish archive', note: null, url: null } },
+          { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'FamilySearch', note: 'film 1', url: null }, files: [] },
+          { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Parish archive', note: null, url: null }, files: [] },
         ],
       }),
     );
@@ -209,8 +209,8 @@ describe('SourcePage', () => {
     const el = await open(
       source({
         holdings: [
-          { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: 'original', url: null } },
-          { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Old film', note: null, url: null } },
+          { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: 'original', url: null }, files: [] },
+          { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Old film', note: null, url: null }, files: [] },
         ],
       }),
     );
@@ -261,10 +261,88 @@ describe('SourcePage', () => {
     (await pendingRequest(http, url)).flush(source());
   });
 
+  describe('a save that drops a holding that has files', () => {
+    const twoFiles = [fileView('m1', 'a.pdf', 'application/pdf', 10), fileView('m2', 'b.pdf', 'application/pdf', 10)];
+    const holdings = () => [
+      { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Archive A', note: null, url: null }, files: twoFiles },
+      { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Archive B', note: null, url: null }, files: [] },
+    ];
+
+    async function openEdit(): Promise<HTMLElement> {
+      const el = await open(source({ holdings: holdings() }));
+      findButton(el, 'Edit')!.click();
+      await dialogDrawn('app-source-dialog');
+      return el;
+    }
+
+    function removeRow(index: number): void {
+      const buttons = Array.from(document.body.querySelectorAll<HTMLButtonElement>('app-source-dialog app-holding-rows button')).filter(
+        (b) => b.textContent?.trim() === 'Remove',
+      );
+      buttons[index].click();
+      TestBed.tick();
+    }
+
+    function save(): void {
+      document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
+      TestBed.tick();
+    }
+
+    it('asks before a save drops a holding that has files', async () => {
+      await openEdit();
+      removeRow(0);
+      save();
+      await dialogDrawn('app-confirm-dialog');
+      const confirm = document.body.querySelector('app-confirm-dialog')!;
+      expect(confirm.textContent).toContain('Saving will remove Archive A from this source, and its 2 files with it.');
+      http.expectNone(url);
+
+      findButton(confirm, 'Cancel')!.click();
+      TestBed.tick();
+      await vi.waitFor(() => expect(document.body.querySelector('app-confirm-dialog')).toBeNull());
+      http.expectNone(url);
+
+      save();
+      await dialogDrawn('app-confirm-dialog');
+      findButton(document.body.querySelector('app-confirm-dialog')!, 'Remove')!.click();
+      const put = await pendingRequest(http, url);
+      expect(put.request.method).toBe('PUT');
+      expect(put.request.body.holdings).toEqual([{ repositoryName: 'Archive B', note: null, url: null }]);
+      put.flush(null, noContent);
+      (await pendingRequest(http, url)).flush(source());
+    });
+
+    it('asks the same when the row is pointed at another repository', async () => {
+      await openEdit();
+      typeIntoBox(dialogBoxes()[0], 'Fam');
+      await answerRepositorySearch(http, 'Fam', ['FamilySearch']);
+      TestBed.tick();
+      option(0).click();
+      TestBed.tick();
+      save();
+      await dialogDrawn('app-confirm-dialog');
+      expect(document.body.querySelector('app-confirm-dialog')!.textContent).toContain(
+        'Saving will remove Archive A from this source, and its 2 files with it.',
+      );
+      http.expectNone(url);
+    });
+
+    it('saves with no question when the holding removed has no files', async () => {
+      await openEdit();
+      removeRow(1);
+      save();
+      const put = await pendingRequest(http, url);
+      expect(put.request.body.holdings).toEqual([{ repositoryName: 'Archive A', note: null, url: null }]);
+      expect(document.body.querySelector('app-confirm-dialog')).toBeNull();
+      put.flush(null, noContent);
+      await pendingRequest(http, url);
+    });
+  });
+
   it("edits a holding's link and sends back the links it did not touch", async () => {
-    const parish = { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: null, url: 'https://example.org/parish' } };
+    const parish = { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: null, url: 'https://example.org/parish' }, files: [] };
     const el = await open(
-      source({ holdings: [parish, { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null, url: null } }] }),
+      source({ holdings: [parish, { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null, url: null }, files: [] }] }),
     );
     findButton(el, 'Edit')!.click();
     await dialogDrawn('app-source-dialog');
@@ -281,7 +359,7 @@ describe('SourcePage', () => {
     first.flush(null, noContent);
     (await pendingRequest(http, url)).flush(
       source({
-        holdings: [parish, { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null, url: 'https://example.org/fs' } }],
+        holdings: [parish, { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null, url: 'https://example.org/fs' }, files: [] }],
       }),
     );
     await vi.waitFor(() => expect(document.body.querySelectorAll('app-source-dialog').length).toBe(0));
@@ -305,9 +383,9 @@ describe('SourcePage', () => {
     const el = await open(
       source({
         holdings: [
-          { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'FamilySearch', note: null, url: 'https://example.org/catalog/1' } },
-          { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Parish archive', note: null, url: 'javascript:alert(1)' } },
-          { id: 'h3', repositoryId: 'r3', untrusted: { repositoryName: 'Diocese', note: null, url: null } },
+          { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'FamilySearch', note: null, url: 'https://example.org/catalog/1' }, files: [] },
+          { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Parish archive', note: null, url: 'javascript:alert(1)' }, files: [] },
+          { id: 'h3', repositoryId: 'r3', untrusted: { repositoryName: 'Diocese', note: null, url: null }, files: [] },
         ],
       }),
     );
@@ -335,5 +413,92 @@ describe('SourcePage', () => {
     TestBed.tick();
     http.expectNone(url);
     expect(dialog.textContent).toContain('Choose a repository or add a new one.');
+  });
+
+  function fileView(id: string, fileName: string, contentType: string, byteSize: number, caption: string | null = null): MediaView {
+    return { mediaId: id, citationId: null, citationHoldingId: null, holdingId: 'h1', contentType, byteSize, sha256: id, untrusted: { caption, fileName } };
+  }
+
+  /** Chooses the file in the file input, as the file picker would. */
+  function choose(input: HTMLInputElement, file: File): void {
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new Event('change'));
+  }
+
+  function withFiles(files: MediaView[]): SourcePageView {
+    const base = source();
+    return { ...base, holdings: [{ ...base.holdings[0], files }] };
+  }
+
+  it("lists a holding's files and uploads one with its progress", async () => {
+    const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Cover'), fileView('m2', 'page9.jpg', 'image/jpeg', 1_500_000)]));
+    const rows = Array.from(el.querySelectorAll('.holdings .file'));
+    expect(rows.map((row) => row.querySelector('.file-name')!.textContent!.trim())).toEqual(['Page2.pdf', 'page9.jpg']);
+    expect(rows[0].textContent).toContain('PDF');
+    expect(rows[0].textContent).toContain('2.0 KB');
+    expect(rows[0].textContent).toContain('Cover');
+    expect(rows[0].querySelector('img')).toBeNull();
+    const thumbnail = rows[1].querySelector('img')!;
+    expect(thumbnail.getAttribute('src')).toBe('/api/media/m2');
+    expect(thumbnail.getAttribute('loading')).toBe('lazy');
+    expect(rows.map((row) => row.querySelector('a.download')!.getAttribute('href'))).toEqual(['/api/media/m1', '/api/media/m2']);
+
+    typeInto('input[aria-label="Caption for Diocese of Tagbilaran"]', 'Baptisms 1890');
+    TestBed.tick();
+    const input = el.querySelector<HTMLInputElement>('input[aria-label="File for Diocese of Tagbilaran"]')!;
+    const file = new File(['abc'], 'page10.jpg', { type: 'image/jpeg' });
+    choose(input, file);
+    TestBed.tick();
+
+    const post = http.expectOne((r) => r.url === '/api/holdings/h1/media');
+    expect(post.request.method).toBe('POST');
+    expect(post.request.urlWithParams).toBe('/api/holdings/h1/media?fileName=page10.jpg&caption=Baptisms%201890');
+    expect(post.request.body).toBe(file);
+    TestBed.tick();
+    expect(el.querySelector<HTMLInputElement>('input[aria-label="Caption for Diocese of Tagbilaran"]')!.value).toBe('');
+
+    post.event({ type: HttpEventType.UploadProgress, loaded: 40, total: 100 });
+    TestBed.tick();
+    expect(el.querySelector('.holdings')!.textContent).toContain('40%');
+
+    post.flush({ id: 'm3', created: true });
+    (await pendingRequest(http, url)).flush(withFiles([]));
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(el.querySelector('.holdings')!.textContent).not.toContain('40%');
+    });
+  });
+
+  it('shows why an upload failed', async () => {
+    const el = await open(withFiles([]));
+    const input = el.querySelector<HTMLInputElement>('input[aria-label="File for Diocese of Tagbilaran"]')!;
+    choose(input, new File(['abc'], 'big.zip'));
+    TestBed.tick();
+    http
+      .expectOne((r) => r.url === '/api/holdings/h1/media')
+      .flush({ code: 'media_too_large', message: 'That file is too large.' }, { status: 400, statusText: 'Bad Request' });
+    TestBed.tick();
+    expect(el.querySelector('.holdings [role="alert"]')!.textContent).toContain('That file is too large.');
+  });
+
+  it('removes a file after asking', async () => {
+    const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048)]));
+    findButton(el, 'Remove')!.click();
+    await dialogDrawn('app-confirm-dialog');
+    const dialog = document.body.querySelector('app-confirm-dialog')!;
+    expect(dialog.textContent).toContain('Remove Page2.pdf from Diocese of Tagbilaran?');
+
+    findButton(dialog, 'Cancel')!.click();
+    TestBed.tick();
+    await vi.waitFor(() => expect(document.body.querySelector('app-confirm-dialog')).toBeNull());
+    http.expectNone('/api/media/m1');
+
+    findButton(el, 'Remove')!.click();
+    await dialogDrawn('app-confirm-dialog');
+    findButton(document.body.querySelector('app-confirm-dialog')!, 'Remove')!.click();
+    const del = await pendingRequest(http, '/api/media/m1');
+    expect(del.request.method).toBe('DELETE');
+    del.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(withFiles([]));
   });
 });

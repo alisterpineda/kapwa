@@ -1204,7 +1204,7 @@ describe('CitationPage on an existing citation', () => {
       source: { id: 's1', holdings: [], untrusted: { title: 'Libro de bautismos', notes: null, dateAsWritten: null } },
       untrusted: { locator: 'f. 84, no. 461', notes: null },
       repositories: [],
-      media: [{ mediaId: 'm1', citationId: 'c1', citationHoldingId: 'h1', contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { caption: null } }],
+      media: [{ mediaId: 'm1', citationId: 'c1', citationHoldingId: 'h1', holdingId: null, contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { caption: null, fileName: null } }],
       names: [
         { id: 'n1', position: 0, untrusted: { nameAsWritten: 'Eleuterio Alagon', notes: null }, person: alagon },
         { id: 'n2', position: 1, untrusted: { nameAsWritten: 'Vicente Pantillana', notes: 'padrino' }, person: null },
@@ -1408,7 +1408,7 @@ describe('CitationPage on an existing citation', () => {
 
   it('editing the source from a citation keeps its holdings', async () => {
     const base = stored();
-    const parish = { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: 'original', url: null } };
+    const parish = { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: 'original', url: null }, files: [] };
     await open('', { ...base, source: { ...base.source, holdings: [parish] } });
     citationMenuItem('Edit source').click();
     await dialogDrawn('app-source-dialog');
@@ -1420,7 +1420,7 @@ describe('CitationPage on an existing citation', () => {
     expect(first.request.method).toBe('PUT');
     expect(first.request.body.holdings).toEqual([{ repositoryName: 'Parish', note: 'original', url: null }]);
     first.flush(null, noContent);
-    const filmSearch = { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null, url: null } };
+    const filmSearch = { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null, url: null }, files: [] };
     (await pendingRequest(http, '/api/citations/c1')).flush({
       ...base,
       source: { ...base.source, holdings: [parish, filmSearch], untrusted: { title: 'Libro de bautismos 1917', notes: null, dateAsWritten: null } },
@@ -1438,6 +1438,23 @@ describe('CitationPage on an existing citation', () => {
     ]);
     second.flush(null, noContent);
     await pendingRequest(http, '/api/citations/c1');
+  });
+
+  it('asks before a source save from a citation drops a holding that has files', async () => {
+    const base = stored();
+    const file = { mediaId: 'm1', citationId: null, citationHoldingId: null, holdingId: 'h1', contentType: 'application/pdf', byteSize: 10, sha256: 'm1', untrusted: { caption: null, fileName: 'a.pdf' } };
+    const parish = { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: null, url: null }, files: [file] };
+    await open('', { ...base, source: { ...base.source, holdings: [parish] } });
+    citationMenuItem('Edit source').click();
+    await dialogDrawn('app-source-dialog');
+    const remove = Array.from(document.body.querySelectorAll<HTMLButtonElement>('app-source-dialog app-holding-rows button')).find(
+      (b) => b.textContent?.trim() === 'Remove',
+    )!;
+    remove.click();
+    document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
+    await dialogDrawn('app-confirm-dialog');
+    expect(document.body.querySelector('app-confirm-dialog')!.textContent).toContain('Saving will remove Parish from this source, and its 1 file with it.');
+    http.expectNone('/api/sources/s1');
   });
 
   it('editing the source from a citation sends its date back', async () => {
@@ -1462,7 +1479,7 @@ describe('CitationPage on an existing citation', () => {
 
   it("editing the source from a citation keeps its holdings' links", async () => {
     const base = stored();
-    const parish = { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: null, url: 'https://example.org/parish' } };
+    const parish = { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: null, url: 'https://example.org/parish' }, files: [] };
     await open('', { ...base, source: { ...base.source, holdings: [parish] } });
     citationMenuItem('Edit source').click();
     await dialogDrawn('app-source-dialog');
@@ -1833,7 +1850,7 @@ describe('CitationPage on an existing citation', () => {
     expect(upload.request.method).toBe('POST');
     expect(upload.request.body).toBe(file);
     upload.flush({ id: 'm2', created: true });
-    const media = { mediaId: 'm2', citationId: 'c1', citationHoldingId: 'h1', contentType: 'image/png', byteSize: 3, sha256: 'y', untrusted: { caption: null } };
+    const media = { mediaId: 'm2', citationId: 'c1', citationHoldingId: 'h1', holdingId: null, contentType: 'image/png', byteSize: 3, sha256: 'y', untrusted: { caption: null, fileName: null } };
     (await pendingRequest(http, '/api/citations/c1')).flush(stored({ media: [...stored().media, media] }));
     await vi.waitFor(() => {
       harness.detectChanges();
@@ -1851,7 +1868,7 @@ describe('CitationPage on an existing citation', () => {
       untrusted: { repositoryName: name, locator: null, url: null, holdingUrl: null },
     });
     const withCopies = (copies: ReturnType<typeof copy>[], holdingId = 'h1') => {
-      const media = { mediaId: 'm1', citationId: 'c1', citationHoldingId: holdingId, contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { caption: null } };
+      const media = { mediaId: 'm1', citationId: 'c1', citationHoldingId: holdingId, holdingId: null, contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { caption: null, fileName: null } };
       return stored({ repositories: copies, media: copies.length ? [media] : [] });
     };
     const dropped = (file: File) => {
@@ -1902,7 +1919,7 @@ describe('CitationPage on an existing citation', () => {
       repositoryId: 'r1',
       untrusted: { repositoryName: 'FamilySearch', locator: null, url: null, holdingUrl: null },
     };
-    const image = { mediaId: 'm2', citationId: 'c1', citationHoldingId: 'h1', contentType: 'image/png', byteSize: 3, sha256: 'y', untrusted: { caption: null } };
+    const image = { mediaId: 'm2', citationId: 'c1', citationHoldingId: 'h1', holdingId: null, contentType: 'image/png', byteSize: 3, sha256: 'y', untrusted: { caption: null, fileName: null } };
     const dropped = () => {
       const drop = new Event('drop', { bubbles: true, cancelable: true });
       Object.defineProperty(drop, 'dataTransfer', { value: { files: [new File([new Uint8Array([1, 2, 3])], 'page.png', { type: 'image/png' })] } });

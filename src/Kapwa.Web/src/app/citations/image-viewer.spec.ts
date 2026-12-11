@@ -4,7 +4,7 @@ import { ImageViewer } from './image-viewer';
 import { MediaView } from '../core/models';
 
 function media(id: string, caption: string | null = null, citationHoldingId = 'h1'): MediaView {
-  return { mediaId: id, citationId: 'cit1', citationHoldingId, contentType: 'image/png', byteSize: 10, sha256: 'x', untrusted: { caption } };
+  return { mediaId: id, citationId: 'cit1', citationHoldingId, holdingId: null, contentType: 'image/png', byteSize: 10, sha256: 'x', untrusted: { caption, fileName: null } };
 }
 
 @Component({

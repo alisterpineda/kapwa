@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpEvent } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
@@ -24,6 +24,11 @@ import { serverMessage } from './server-message';
 /** What to tell the user about a write that failed: the server's own message when it gave one. */
 export function writeMessage(error: unknown): string {
   return serverMessage(error) ?? 'Could not save. Try again.';
+}
+
+/** The header that sends a file with its own type, or none when the browser gave it none. */
+function typeHeader(file: Blob): Record<string, string> {
+  return file.type ? { 'Content-Type': file.type } : {};
 }
 
 /** The writes the app sends. The session's antiforgery token goes with each of them. */
@@ -84,6 +89,21 @@ export class EditService {
     return this.http.delete<void>(`/api/citations/${citationId}`, { params: { conclusions } });
   }
 
+  /** Sends a whole file as the request body, reporting upload progress as events. */
+  uploadHoldingFile(holdingId: string, file: File, caption?: string): Observable<HttpEvent<{ id: string; created: boolean }>> {
+    return this.http.post<{ id: string; created: boolean }>(`/api/holdings/${holdingId}/media`, file, {
+      params: caption ? { fileName: file.name, caption } : { fileName: file.name },
+      headers: typeHeader(file),
+      reportUploadProgress: true,
+      observe: 'events',
+    });
+  }
+
+  /** Removes one stored file or image. */
+  deleteMedia(mediaId: string): Observable<void> {
+    return this.http.delete<void>(`/api/media/${mediaId}`);
+  }
+
   /**
    * Sends the image itself as the request body, with its own type, the caption in the query string, and the copy it is
    * of; the server takes the citation's only copy when none is named.
@@ -98,7 +118,7 @@ export class EditService {
     }
     return this.http.post<{ id: string; created: boolean }>(`/api/citations/${citationId}/media`, file, {
       params,
-      headers: file.type ? { 'Content-Type': file.type } : {},
+      headers: typeHeader(file),
     });
   }
 

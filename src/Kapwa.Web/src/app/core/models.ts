@@ -215,12 +215,13 @@ export interface CitedRelationshipView {
 
 export interface MediaView {
   mediaId: string;
-  citationId: string;
-  citationHoldingId: string;
+  citationId: string | null;
+  citationHoldingId: string | null;
+  holdingId: string | null;
   contentType: string;
   byteSize: number;
   sha256: string;
-  untrusted: { caption: string | null };
+  untrusted: { caption: string | null; fileName: string | null };
 }
 
 /** A source's hold at one repository: the repository it is kept at, and a note on it. */
@@ -228,6 +229,7 @@ export interface HoldingView {
   id: string;
   repositoryId: string;
   untrusted: { repositoryName: string; note: string | null; url: string | null };
+  files: MediaView[];
 }
 
 export interface SourceSummaryView {

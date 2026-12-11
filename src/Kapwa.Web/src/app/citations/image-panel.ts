@@ -3,10 +3,9 @@ import { Component, OnDestroy, computed, input, model, output, signal } from '@a
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { ImageCopy, ImageViewer } from '../citations/image-viewer';
+import { imageTypes } from '../core/files';
 import { MediaView } from '../core/models';
 import { noImageRepositoryMessage, pickImageRepositoryMessage } from './citation-form';
-
-const accepted = ['image/jpeg', 'image/png', 'image/webp'];
 
 /**
  * The image side of the citation screen: a drop area with a file picker while no image is held, and a preview of the
@@ -25,7 +24,7 @@ const accepted = ['image/jpeg', 'image/png', 'image/webp'];
         #picker
         class="hidden"
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        [accept]="accept"
         aria-label="Image file"
         (change)="onPick($event)"
       />
@@ -73,6 +72,7 @@ const accepted = ['image/jpeg', 'image/png', 'image/webp'];
 })
 export class ImagePanel implements OnDestroy {
   protected readonly noRepositoryMessage = noImageRepositoryMessage;
+  protected readonly accept = imageTypes.join(',');
   /** The images a stored citation already has. */
   readonly media = input<MediaView[]>([]);
   /** The repositories an image can belong to: a stored citation's copies, or a new citation's chosen rows. */
@@ -140,7 +140,7 @@ export class ImagePanel implements OnDestroy {
     if (!file || this.busy() || this.targets().length === 0) {
       return;
     }
-    if (!accepted.includes(file.type)) {
+    if (!imageTypes.includes(file.type)) {
       this.message.set('Use a JPEG, PNG or WebP image.');
       return;
     }

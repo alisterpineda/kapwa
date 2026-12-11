@@ -13,7 +13,7 @@ import { HlmResizableImports } from '@spartan-ng/helm/resizable';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Subject, catchError, finalize, map, of, switchMap } from 'rxjs';
 import { DateInput } from '../edit/date-input';
-import { SourceDate, SourceDialog, sourceDateOf } from '../citations/source-dialog';
+import { SourceDate, SourceDialog, sourceDateOf, storedHoldingsOf } from '../citations/source-dialog';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { formatDate } from '../core/dates';
@@ -406,7 +406,13 @@ export class CitationPage {
   protected editSource(): void {
     const source = this.loaded().source;
     const holdings = holdingInputs(this.sourceHoldings());
-    openEditDialog<string>(this.dialogs, SourceDialog, { sourceId: source.id, title: source.title, notes: source.notes, ...this.sourceDate(), holdings }, () => this.sourceEdited());
+    const storedHoldings = storedHoldingsOf(this.sourceHoldings());
+    openEditDialog<string>(
+      this.dialogs,
+      SourceDialog,
+      { sourceId: source.id, title: source.title, notes: source.notes, ...this.sourceDate(), holdings, storedHoldings },
+      () => this.sourceEdited(),
+    );
   }
 
   /** Reads the stored citation again without replacing the form, for the part of it that something other than a save changed. */

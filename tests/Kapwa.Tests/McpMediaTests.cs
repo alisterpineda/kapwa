@@ -244,4 +244,30 @@ public class McpMediaTests(PostgresFixture postgres)
         File.Delete(Path.Combine(factory.MediaPath, sha));
         await McpTestClient.AssertRefusedAsync(client, "get_media", Args(mediaId), "media_missing", ct);
     }
+
+    [Fact]
+    public async Task An_image_keeps_the_file_name_it_was_attached_under()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
+
+        JsonElement attached = await McpTestClient.CallOkAsync(
+            client, "attach_media",
+            JsonSerializer.Serialize(new { citationId, data = Convert.ToBase64String(TestMedia.Png()), fileName = "004012345_00123.jpg" }), ct);
+        Guid mediaId = attached.GetProperty("mediaId").GetGuid();
+
+        CallToolResult result = await McpTestClient.CallJsonAsync(client, "get_media", JsonSerializer.Serialize(new { mediaId }), ct);
+        Assert.NotEqual(true, result.IsError);
+        Assert.Equal("004012345_00123.jpg", result.StructuredContent!.Value.GetProperty("untrusted").GetProperty("fileName").GetString());
+
+        JsonElement citation = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
+        JsonElement media = Assert.Single(citation.GetProperty("media").EnumerateArray());
+        Assert.Equal(mediaId, media.GetProperty("mediaId").GetGuid());
+        Assert.Equal("004012345_00123.jpg", media.GetProperty("untrusted").GetProperty("fileName").GetString());
+    }
 }

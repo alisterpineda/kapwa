@@ -114,6 +114,30 @@ public class RestMediaTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_browser_upload_keeps_its_file_name()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        HttpResponseMessage uploaded = await WebTestClient.SendBytesAsync(
+            web, $"/api/citations/{citationId}/media?fileName=scan.png", TestMedia.Png(), "image/png", true, ct);
+        Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);
+        Guid mediaId = (await uploaded.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+        MediaItem row = await db.Media.IgnoreQueryFilters().SingleAsync(m => m.Id == mediaId, ct);
+        Assert.Equal("scan.png", row.FileName);
+        Assert.NotNull(row.CitationHoldingId);
+        Assert.Null(row.HoldingId);
+    }
+
+    [Fact]
     public async Task An_image_is_uploaded_to_the_copy_named_by_its_id_when_the_citation_has_several()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

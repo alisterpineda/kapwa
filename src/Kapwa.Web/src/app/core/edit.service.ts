@@ -116,6 +116,9 @@ export class EditService {
     if (citationHoldingId) {
       params['citationHoldingId'] = citationHoldingId;
     }
+    if (file instanceof File && file.name) {
+      params['fileName'] = file.name;
+    }
     return this.http.post<{ id: string; created: boolean }>(`/api/citations/${citationId}/media`, file, {
       params,
       headers: typeHeader(file),

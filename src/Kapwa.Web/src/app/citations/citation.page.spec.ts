@@ -176,7 +176,7 @@ describe('CitationPage', () => {
     post.flush({ citationId: 'c9', sourceId: 's1' });
     // With one row the server takes the only copy, so the upload names none and nothing more is read.
     http.expectNone('/api/citations/c9');
-    const upload = http.expectOne('/api/citations/c9/media');
+    const upload = http.expectOne('/api/citations/c9/media?fileName=page.png');
     expect(upload.request.method).toBe('POST');
     expect(upload.request.body).toBe(file);
     upload.flush({ id: 'm1', created: true });
@@ -198,7 +198,7 @@ describe('CitationPage', () => {
     expect(post.request.body.source).toEqual({ title: 'Libro de bautismos', notes: 'Damaged cover' });
     expect('sourceId' in post.request.body).toBe(false);
     post.flush({ citationId: 'c9', sourceId: 's2' });
-    http.expectNone('/api/citations/c9/media');
+    http.expectNone((r) => r.url.startsWith('/api/citations/c9/media'));
     await opened('c9');
   });
 
@@ -290,7 +290,7 @@ describe('CitationPage', () => {
       ...formlessCitation('c9'),
       repositories: [copy('h1', 'r0', 'FamilySearch'), copy('h3', 'r8', 'PARISH ARCHIVE'), copy('h2', 'r7', 'Parish archive')],
     });
-    const upload = await pendingRequest(http, '/api/citations/c9/media?citationHoldingId=h2');
+    const upload = await pendingRequest(http, '/api/citations/c9/media?citationHoldingId=h2&fileName=page.png');
     expect(upload.request.body).toBe(file);
     upload.flush({ id: 'm1', created: true });
     await opened('c9');
@@ -1170,7 +1170,7 @@ describe('CitationPage', () => {
       drop(new File([new Uint8Array([1])], 'page.png', { type: 'image/png' }));
       press('Save and start the next citation');
       http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
-      http.expectOne('/api/citations/c9/media').flush({ message: 'no' }, { status: 500, statusText: 'Server Error' });
+      http.expectOne('/api/citations/c9/media?fileName=page.png').flush({ message: 'no' }, { status: 500, statusText: 'Server Error' });
       await settle();
 
       expect(TestBed.inject(Router).url).toBe('/citations/new');
@@ -1185,11 +1185,11 @@ describe('CitationPage', () => {
       drop(new File([new Uint8Array([1])], 'page.png', { type: 'image/png' }));
       press('Save and start the next citation');
       http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
-      http.expectOne('/api/citations/c9/media').flush({ id: 'm1', created: true });
+      http.expectOne('/api/citations/c9/media?fileName=page.png').flush({ id: 'm1', created: true });
       await settle();
       press('Save and start the next citation');
       http.expectOne('/api/citations').flush({ citationId: 'c10', sourceId: 's1' });
-      http.expectNone('/api/citations/c10/media');
+      http.expectNone((r) => r.url.startsWith('/api/citations/c10/media'));
       await settle();
     });
   });
@@ -1846,7 +1846,7 @@ describe('CitationPage on an existing citation', () => {
     const drop = new Event('drop', { bubbles: true, cancelable: true });
     Object.defineProperty(drop, 'dataTransfer', { value: { files: [file] } });
     area.dispatchEvent(drop);
-    const upload = http.expectOne('/api/citations/c1/media?citationHoldingId=h1');
+    const upload = http.expectOne('/api/citations/c1/media?citationHoldingId=h1&fileName=page.png');
     expect(upload.request.method).toBe('POST');
     expect(upload.request.body).toBe(file);
     upload.flush({ id: 'm2', created: true });
@@ -1888,7 +1888,7 @@ describe('CitationPage on an existing citation', () => {
     select.value = 'h2';
     select.dispatchEvent(new Event('change'));
     harness.detectChanges();
-    const upload = http.expectOne('/api/citations/c1/media?citationHoldingId=h2');
+    const upload = http.expectOne('/api/citations/c1/media?citationHoldingId=h2&fileName=page.png');
     expect(upload.request.method).toBe('POST');
     expect(upload.request.body).toBe(file);
     upload.flush({ id: 'm2', created: true });
@@ -1900,7 +1900,7 @@ describe('CitationPage on an existing citation', () => {
     await open('', withCopies([copy('h1', 'FamilySearch')]));
     expect(root.querySelector('#image-repository')).toBeNull();
     dropped(file);
-    http.expectOne('/api/citations/c1/media?citationHoldingId=h1').flush({ id: 'm2', created: true });
+    http.expectOne('/api/citations/c1/media?citationHoldingId=h1&fileName=page.png').flush({ id: 'm2', created: true });
     (await pendingRequest(http, '/api/citations/c1')).flush(withCopies([copy('h1', 'FamilySearch')]));
 
     // No copy: it says to add a repository, and takes nothing.
@@ -1928,7 +1928,7 @@ describe('CitationPage on an existing citation', () => {
     };
     await open('', stored({ repositories: [familySearch], media: [] }));
     dropped();
-    http.expectOne('/api/citations/c1/media?citationHoldingId=h1').flush({ id: 'm2', created: true });
+    http.expectOne('/api/citations/c1/media?citationHoldingId=h1&fileName=page.png').flush({ id: 'm2', created: true });
     (await pendingRequest(http, '/api/citations/c1')).flush(stored({ repositories: [familySearch], media: [image] }));
     await settle();
 

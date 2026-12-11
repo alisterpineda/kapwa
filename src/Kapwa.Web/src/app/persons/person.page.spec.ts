@@ -513,17 +513,28 @@ describe('PersonPage', () => {
 
     const rows = Array.from(el.querySelectorAll('section.life > div > article.life-row')).map((r) => r.id);
     expect(rows).toEqual(['fact-b1', 'fact-m1', 'fact-m3', 'fact-s1', 'fact-s2']);
-    expect(el.querySelector('#fact-b1 .alternative #fact-b2')).not.toBeNull();
-    expect(el.querySelector('#fact-m1 .alternative #fact-m2')).not.toBeNull();
-    expect(textOf(el.querySelector('#fact-b1 .alternative')!)).toContain('Also recorded · not preferred');
-    expect(el.querySelector('#fact-b1 .alternative app-record-ref')).not.toBeNull();
-    expect(el.querySelector('#fact-m1 .alternative')!.textContent).toContain('Aleja');
-    expect(el.querySelector('#fact-m3 .alternative')).toBeNull();
+    const toggle = (id: string) => el.querySelector<HTMLButtonElement>(`#fact-${id} button.versions-toggle`);
+    expect(textOf(toggle('b1')!)).toBe('2 versions of this birth');
+    expect(toggle('b1')!.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle('m3')).toBeNull();
+    expect(el.querySelector('#fact-b2')).toBeNull();
+
+    toggle('b1')!.click();
+    toggle('m1')!.click();
+    TestBed.tick();
+    expect(toggle('b1')!.getAttribute('aria-expanded')).toBe('true');
+    const versions = Array.from(el.querySelectorAll('#fact-b1 .versions tr.version'));
+    expect(versions.map((v) => v.id)).toEqual(['', 'fact-b2']);
+    expect(textOf(versions[0])).toContain('Preferred');
+    expect(textOf(versions[1])).not.toContain('Preferred');
+    expect(textOf(versions[1])).toContain('not given');
+    expect(el.querySelector('#fact-m1 .versions #fact-m2')).not.toBeNull();
     expect(el.querySelector('#fact-m2 .life-year')).toBeNull();
     expect(textOf(el.querySelector('app-person-header .life-line')!)).toBe('Born about 1891');
     expect(textOf(el.querySelector('#fact-m1 .life-year .age')!)).toBe('age ~23');
 
-    findButton(el.querySelector('#fact-b2')!, 'Make preferred')!.click();
+    expect(openRowMenu(versions[0]).map((item) => item.textContent?.trim())).toEqual(['Edit fact']);
+    menuItem(el.querySelector('#fact-b2')!, 'Make preferred')!.click();
     const put = http.expectOne('/api/persons/p1/fact-order');
     expect(put.request.method).toBe('PUT');
     expect(put.request.body).toEqual({ factIds: ['b2', 'b1'] });

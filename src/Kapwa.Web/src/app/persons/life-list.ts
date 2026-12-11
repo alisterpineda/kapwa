@@ -1,14 +1,19 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideChevronDown, lucideChevronRight } from '@ng-icons/lucide';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { formatDate } from '../core/dates';
+import { RowMenu } from '../edit/row-menu';
 import { RecordRef } from '../core/record-ref';
 import { CitationLinkView, FactView, PersonView } from '../core/models';
 import { ClampedNotes } from './clamped-notes';
 import { LinkChips } from './link-chips';
-import { factLine, conclusionsCiting, factTitle, familyEventKin, familyEventVerb, LifeRow, lifeRows, LinePiece, OwnLifeRow, otherParticipants, ownRole, preferredFact, relatedName } from './person-lines';
+import { factLine, conclusionsCiting, factDate, factPlace, factTitle, familyEventKin, familyEventVerb, LifeRow, lifeRows, LinePiece, OwnLifeRow, otherParticipants, ownRole, preferredFact, relatedName } from './person-lines';
 
 /** How many citation links of a conclusion show before "+N more" is pressed. */
 const linksShown = 3;
@@ -16,11 +21,13 @@ const linksShown = 3;
 /**
  * The person's facts in one list by date: a year column with any qualifier word above the year and the age at the time,
  * and for each fact its line, notes and citation links. A state cited by several citations is one row from its first to
- * its last "as of" date.
+ * its last "as of" date. A fact with alternatives has a line under it that opens a read-only table of every version, the
+ * preferred one first; each version's menu makes it preferred or edits it.
  */
 @Component({
   selector: 'app-life-list',
-  imports: [NgTemplateOutlet, RouterLink, HlmBadge, HlmButton, RecordRef, LinkChips, ClampedNotes],
+  imports: [NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmDropdownMenuImports, RecordRef, RowMenu, LinkChips, ClampedNotes],
+  providers: [provideIcons({ lucideChevronDown, lucideChevronRight })],
   template: `
     <section class="life">
       <div class="mb-2 flex justify-end gap-2">
@@ -50,14 +57,75 @@ const linksShown = 3;
             </div>
             @if (row.kind === 'own') {
                 <div class="min-w-0">
-                  <ng-container *ngTemplateOutlet="factBody; context: { $implicit: row, alternative: false }" />
-                  @for (alt of row.alternatives; track alt.fact.id) {
-                    <div class="alternative mt-2 border-l-2 border-border pl-3">
-                      <p class="text-sm text-muted-foreground">Also recorded · not preferred</p>
-                      <article [id]="rowId(alt)">
-                        <ng-container *ngTemplateOutlet="factBody; context: { $implicit: alt, alternative: true }" />
-                      </article>
-                    </div>
+                  <ng-container *ngTemplateOutlet="factBody; context: { $implicit: row }" />
+                  @if (row.alternatives.length > 0) {
+                    <button
+                      type="button"
+                      class="versions-toggle mt-1 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground hover:underline"
+                      [attr.aria-expanded]="isOpen(row)"
+                      [attr.aria-controls]="'versions-' + row.fact.id"
+                      (click)="toggle(row)"
+                    >
+                      <ng-icon [name]="isOpen(row) ? 'lucideChevronDown' : 'lucideChevronRight'" aria-hidden="true" />
+                      {{ row.alternatives.length + 1 }} versions of this {{ versionsNoun(row) }}
+                    </button>
+                    @if (isOpen(row)) {
+                      <div class="versions mt-2 overflow-x-auto rounded-md border border-border px-2 py-1" [id]="'versions-' + row.fact.id">
+                        <table class="w-full text-sm">
+                          <thead>
+                            <tr class="text-left text-muted-foreground">
+                              <th scope="col" class="px-2 py-1 font-normal">Date</th>
+                              <th scope="col" class="px-2 py-1 font-normal">Place</th>
+                              @if (hasDetails(row)) {
+                                <th scope="col" class="px-2 py-1 font-normal">Details</th>
+                              }
+                              <th scope="col" class="px-2 py-1 font-normal">Cited by</th>
+                              <th scope="col" class="w-8 px-0 py-1"><span class="sr-only">Actions</span></th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            @for (version of versions(row); track version.fact.id; let first = $first) {
+                              <tr class="version border-t border-border align-top" [class.alternative]="!first" [attr.id]="first ? null : rowId(version)">
+                                <td class="whitespace-nowrap px-2 py-2">
+                                  @if (factDate(version.fact); as date) {
+                                    {{ date }}
+                                  } @else {
+                                    <span class="italic text-muted-foreground">not given</span>
+                                  }
+                                  @if (first) {
+                                    <span class="mt-1 block"><span hlmBadge variant="secondary">Preferred</span></span>
+                                  }
+                                  <app-record-ref class="block" recordType="fact" [recordId]="version.fact.id" />
+                                </td>
+                                <td class="px-2 py-2">
+                                  @if (version.fact.place; as place) {
+                                    <a class="hover:underline" [routerLink]="['/places', place.id]">{{ factPlace(version.fact) }}</a>
+                                  } @else {
+                                    <span class="italic text-muted-foreground">not given</span>
+                                  }
+                                </td>
+                                @if (hasDetails(row)) {
+                                  <td class="px-2 py-2">{{ details(version.fact) }}</td>
+                                }
+                                <td class="px-2 py-2">
+                                  @if (version.fact.citations.length > 0) {
+                                    <app-link-chips [links]="version.fact.citations" [backing]="backing()" />
+                                  } @else {
+                                    <span hlmBadge variant="outline">No citation</span>
+                                  }
+                                  @if (version.fact.untrusted.notes) {
+                                    <app-clamped-notes class="mt-1" [notes]="version.fact.untrusted.notes" />
+                                  }
+                                </td>
+                                <td class="px-0 py-1">
+                                  <app-row-menu [label]="'Actions for ' + versionLabel(version)" [menu]="versionMenu" [data]="{ $implicit: version.fact, first: first }" />
+                                </td>
+                              </tr>
+                            }
+                          </tbody>
+                        </table>
+                      </div>
+                    }
                   }
                 </div>
             } @else {
@@ -77,7 +145,15 @@ const linksShown = 3;
         <p class="gap mt-2 rounded border border-dashed border-border px-3 py-2 text-sm text-muted-foreground">No death or burial recorded</p>
       }
     </section>
-    <ng-template #factBody let-row let-alternative="alternative">
+    <ng-template #versionMenu let-fact let-first="first">
+      <hlm-dropdown-menu class="min-w-40">
+        @if (!first) {
+          <button hlmDropdownMenuItem type="button" (triggered)="prefer(fact)">Make preferred</button>
+        }
+        <button hlmDropdownMenuItem type="button" (triggered)="edit.emit(fact)">Edit fact</button>
+      </hlm-dropdown-menu>
+    </ng-template>
+    <ng-template #factBody let-row>
       <div class="flex items-start gap-2">
         <div class="life-line min-w-0 flex-1">
           @for (piece of lineOf(row.fact); track $index) {@if (piece.placeId) {<a class="hover:underline" [routerLink]="['/places', piece.placeId]">{{ piece.text }}</a>} @else {{{ piece.text }}}}@if (row.fact.kind === 'event') {
@@ -93,9 +169,6 @@ const linksShown = 3;
           }
           <app-record-ref class="block" recordType="fact" [recordId]="row.fact.id" />
         </div>
-        @if (alternative) {
-          <button hlmBtn type="button" variant="outline" size="sm" class="-my-1" (click)="makePreferred.emit(row.fact)">Make preferred</button>
-        }
         <button hlmBtn type="button" variant="ghost" size="sm" class="row-action -my-1" [attr.aria-label]="editLabel(row)" (click)="edit.emit(row.fact)">Edit</button>
       </div>
       @if (row.fact.citations.length > 0) {
@@ -119,6 +192,10 @@ export class LifeList {
   /** A fact recorded as an alternative asks to be the person's preferred one of its type. */
   readonly makePreferred = output<FactView>();
 
+  /** The rows whose versions table was opened (true) or closed (false) by hand, by the preferred fact's ID. */
+  private readonly toggled = signal<ReadonlyMap<string, boolean>>(new Map());
+  private readonly fragment = toSignal(inject(ActivatedRoute).fragment);
+
   /** The facts whose links are all shown, not only the first three. */
   private readonly expanded = signal<ReadonlySet<string>>(new Set());
 
@@ -136,6 +213,48 @@ export class LifeList {
   protected editLabel(row: OwnLifeRow): string {
     const year = row.year ? [row.year.word, row.year.year].filter((p) => p).join(' ') : null;
     return `Edit ${factTitle(this.person(), row.fact)}, ${year ?? row.fact.untrusted.value ?? 'undated'}`;
+  }
+
+  /** Whether a row's versions table is open: as toggled by hand, else open only when the URL names one of its alternatives. */
+  protected isOpen(row: OwnLifeRow): boolean {
+    return this.toggled().get(row.fact.id) ?? row.alternatives.some((alt) => this.fragment() === this.rowId(alt));
+  }
+
+  protected toggle(row: OwnLifeRow): void {
+    const open = this.isOpen(row);
+    this.toggled.update((map) => new Map(map).set(row.fact.id, !open));
+  }
+
+  /** Asks for a version to be preferred, its table staying open when the row comes back with it first. */
+  protected prefer(fact: FactView): void {
+    this.toggled.update((map) => new Map(map).set(fact.id, true));
+    this.makePreferred.emit(fact);
+  }
+
+  /** The preferred fact, then its alternatives in the server's order. */
+  protected versions(row: OwnLifeRow): OwnLifeRow[] {
+    return [row, ...row.alternatives];
+  }
+
+  /** What the versions line calls the fact: its type in lower case, as in "2 versions of this baptism". */
+  protected versionsNoun(row: OwnLifeRow): string {
+    return factTitle(this.person(), row.fact).toLowerCase();
+  }
+
+  /** A version's value and the role the record writes for the person, apart by a comma. */
+  protected details(fact: FactView): string {
+    const role = ownRole(fact, this.person().id);
+    return [fact.untrusted.value, role ? `"${role}"` : null].filter((p) => p).join(', ');
+  }
+
+  /** Whether any version of a row has a value or a written role, so the table needs its Details column. */
+  protected hasDetails(row: OwnLifeRow): boolean {
+    return this.versions(row).some((version) => this.details(version.fact) !== '');
+  }
+
+  /** What a version's menu button names it: the type and the date, else "undated". */
+  protected versionLabel(version: OwnLifeRow): string {
+    return `${factTitle(this.person(), version.fact)}, ${factDate(version.fact) ?? 'undated'}`;
   }
 
   protected rowId(row: LifeRow | OwnLifeRow): string {
@@ -158,6 +277,8 @@ export class LifeList {
   protected readonly familyVerb = familyEventVerb;
   protected readonly relatedName = relatedName;
   protected readonly formatDate = formatDate;
+  protected readonly factDate = factDate;
+  protected readonly factPlace = factPlace;
   /** A fact's line: an event's type, date, place and value, or a state's type, value and place. */
   protected lineOf(fact: FactView): LinePiece[] {
     return factLine(this.person(), fact);

@@ -27,7 +27,8 @@ function source(overrides: Partial<SourcePageView> = {}): SourcePageView {
     id: 's1',
     version: 1,
     untrusted: { title: 'Maribojoc baptisms', notes: 'Bound volume', dateAsWritten: null },
-    holdings: [{ id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Diocese of Tagbilaran', note: 'Shelf 4', url: null }, files: [] }],
+    holdings: [{ id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Diocese of Tagbilaran', note: 'Shelf 4', url: null } }],
+    files: [],
     citations: [
       citation('c9', { locator: 'f. 10, no. 12' }, ['Ana Reyes', 'Jose Reyes']),
       citation('c2', {}),
@@ -86,8 +87,8 @@ describe('SourcePage', () => {
     const el = await open(
       source({
         holdings: [
-          { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'FamilySearch', note: 'film 1', url: null }, files: [] },
-          { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Parish archive', note: null, url: null }, files: [] },
+          { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'FamilySearch', note: 'film 1', url: null } },
+          { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Parish archive', note: null, url: null } },
         ],
       }),
     );
@@ -209,8 +210,8 @@ describe('SourcePage', () => {
     const el = await open(
       source({
         holdings: [
-          { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: 'original', url: null }, files: [] },
-          { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Old film', note: null, url: null }, files: [] },
+          { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: 'original', url: null } },
+          { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Old film', note: null, url: null } },
         ],
       }),
     );
@@ -261,88 +262,36 @@ describe('SourcePage', () => {
     (await pendingRequest(http, url)).flush(source());
   });
 
-  describe('a save that drops a holding that has files', () => {
-    const twoFiles = [fileView('m1', 'a.pdf', 'application/pdf', 10), fileView('m2', 'b.pdf', 'application/pdf', 10)];
-    const holdings = () => [
-      { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Archive A', note: null, url: null }, files: twoFiles },
-      { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Archive B', note: null, url: null }, files: [] },
-    ];
-
-    async function openEdit(): Promise<HTMLElement> {
-      const el = await open(source({ holdings: holdings() }));
-      findButton(el, 'Edit')!.click();
-      await dialogDrawn('app-source-dialog');
-      return el;
-    }
-
-    function removeRow(index: number): void {
-      const buttons = Array.from(document.body.querySelectorAll<HTMLButtonElement>('app-source-dialog app-holding-rows button')).filter(
-        (b) => b.textContent?.trim() === 'Remove',
-      );
-      buttons[index].click();
-      TestBed.tick();
-    }
-
-    function save(): void {
-      document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
-      TestBed.tick();
-    }
-
-    it('asks before a save drops a holding that has files', async () => {
-      await openEdit();
-      removeRow(0);
-      save();
-      await dialogDrawn('app-confirm-dialog');
-      const confirm = document.body.querySelector('app-confirm-dialog')!;
-      expect(confirm.textContent).toContain('Saving will remove Archive A from this source, and its 2 files with it.');
-      http.expectNone(url);
-
-      findButton(confirm, 'Cancel')!.click();
-      TestBed.tick();
-      await vi.waitFor(() => expect(document.body.querySelector('app-confirm-dialog')).toBeNull());
-      http.expectNone(url);
-
-      save();
-      await dialogDrawn('app-confirm-dialog');
-      findButton(document.body.querySelector('app-confirm-dialog')!, 'Remove')!.click();
-      const put = await pendingRequest(http, url);
-      expect(put.request.method).toBe('PUT');
-      expect(put.request.body.holdings).toEqual([{ repositoryName: 'Archive B', note: null, url: null }]);
-      put.flush(null, noContent);
-      (await pendingRequest(http, url)).flush(source());
-    });
-
-    it('asks the same when the row is pointed at another repository', async () => {
-      await openEdit();
-      typeIntoBox(dialogBoxes()[0], 'Fam');
-      await answerRepositorySearch(http, 'Fam', ['FamilySearch']);
-      TestBed.tick();
-      option(0).click();
-      TestBed.tick();
-      save();
-      await dialogDrawn('app-confirm-dialog');
-      expect(document.body.querySelector('app-confirm-dialog')!.textContent).toContain(
-        'Saving will remove Archive A from this source, and its 2 files with it.',
-      );
-      http.expectNone(url);
-    });
-
-    it('saves with no question when the holding removed has no files', async () => {
-      await openEdit();
-      removeRow(1);
-      save();
-      const put = await pendingRequest(http, url);
-      expect(put.request.body.holdings).toEqual([{ repositoryName: 'Archive A', note: null, url: null }]);
-      expect(document.body.querySelector('app-confirm-dialog')).toBeNull();
-      put.flush(null, noContent);
-      await pendingRequest(http, url);
-    });
+  it('saves a source without a holding whose files stay, without asking', async () => {
+    const el = await open(
+      source({
+        holdings: [
+          { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish office', note: null, url: null } },
+          { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null, url: null } },
+        ],
+        files: [fileView('m1', 'a.pdf', 'application/pdf', 10, null, ['h1'])],
+      }),
+    );
+    findButton(el, 'Edit')!.click();
+    await dialogDrawn('app-source-dialog');
+    Array.from(document.body.querySelectorAll<HTMLButtonElement>('app-source-dialog app-holding-rows button'))
+      .filter((b) => b.textContent?.trim() === 'Remove')[0]
+      .click();
+    TestBed.tick();
+    document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
+    TestBed.tick();
+    const put = http.expectOne(url);
+    expect(put.request.method).toBe('PUT');
+    expect(put.request.body.holdings).toEqual([{ repositoryName: 'FamilySearch', note: null, url: null }]);
+    expect(document.body.querySelector('app-confirm-dialog')).toBeNull();
+    put.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(source());
   });
 
   it("edits a holding's link and sends back the links it did not touch", async () => {
-    const parish = { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: null, url: 'https://example.org/parish' }, files: [] };
+    const parish = { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: null, url: 'https://example.org/parish' } };
     const el = await open(
-      source({ holdings: [parish, { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null, url: null }, files: [] }] }),
+      source({ holdings: [parish, { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null, url: null } }] }),
     );
     findButton(el, 'Edit')!.click();
     await dialogDrawn('app-source-dialog');
@@ -359,7 +308,7 @@ describe('SourcePage', () => {
     first.flush(null, noContent);
     (await pendingRequest(http, url)).flush(
       source({
-        holdings: [parish, { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null, url: 'https://example.org/fs' }, files: [] }],
+        holdings: [parish, { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null, url: 'https://example.org/fs' } }],
       }),
     );
     await vi.waitFor(() => expect(document.body.querySelectorAll('app-source-dialog').length).toBe(0));
@@ -383,9 +332,9 @@ describe('SourcePage', () => {
     const el = await open(
       source({
         holdings: [
-          { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'FamilySearch', note: null, url: 'https://example.org/catalog/1' }, files: [] },
-          { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Parish archive', note: null, url: 'javascript:alert(1)' }, files: [] },
-          { id: 'h3', repositoryId: 'r3', untrusted: { repositoryName: 'Diocese', note: null, url: null }, files: [] },
+          { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'FamilySearch', note: null, url: 'https://example.org/catalog/1' } },
+          { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Parish archive', note: null, url: 'javascript:alert(1)' } },
+          { id: 'h3', repositoryId: 'r3', untrusted: { repositoryName: 'Diocese', note: null, url: null } },
         ],
       }),
     );
@@ -415,8 +364,8 @@ describe('SourcePage', () => {
     expect(dialog.textContent).toContain('Choose a repository or add a new one.');
   });
 
-  function fileView(id: string, fileName: string, contentType: string, byteSize: number, caption: string | null = null): MediaView {
-    return { mediaId: id, citationId: null, citationHoldingId: null, holdingId: 'h1', contentType, byteSize, sha256: id, untrusted: { caption, fileName } };
+  function fileView(id: string, fileName: string, contentType: string, byteSize: number, caption: string | null = null, holdingIds: string[] = []): MediaView {
+    return { mediaId: id, citationId: null, citationHoldingId: null, sourceId: 's1', holdingIds, contentType, byteSize, sha256: id, untrusted: { caption, fileName } };
   }
 
   /** Chooses the files in the file input, as the file picker would. */
@@ -426,12 +375,18 @@ describe('SourcePage', () => {
   }
 
   function withFiles(files: MediaView[]): SourcePageView {
-    const base = source();
-    return { ...base, holdings: [{ ...base.holdings[0], files }] };
+    return { ...source(), files };
   }
 
-  const picker = (el: HTMLElement) => el.querySelector<HTMLInputElement>('input[aria-label="Files for Diocese of Tagbilaran"]')!;
-  const uploadPosts = () => http.match((r) => r.url === '/api/holdings/h1/media');
+  const familySearch = { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'FamilySearch', note: null, url: null } };
+  const parishOffice = { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Parish office', note: null, url: null } };
+
+  function heldAtTwo(files: MediaView[]): SourcePageView {
+    return { ...source(), holdings: [familySearch, parishOffice], files };
+  }
+
+  const picker = (el: HTMLElement) => el.querySelector<HTMLInputElement>('input[aria-label="Files for this source"]')!;
+  const uploadPosts = () => http.match((r) => r.url === '/api/sources/s1/files');
   const sheet = () => document.body.querySelector<HTMLElement>('.file-sheet')!;
   const captionBox = () => sheet().querySelector<HTMLTextAreaElement>('textarea.caption-box')!;
 
@@ -442,29 +397,51 @@ describe('SourcePage', () => {
   }
 
   async function openSheet(el: HTMLElement, title: string): Promise<void> {
-    Array.from(el.querySelectorAll<HTMLButtonElement>('.holdings .open-file'))
+    Array.from(el.querySelectorAll<HTMLButtonElement>('.source-files .open-file'))
       .find((b) => b.querySelector('.file-title')!.textContent!.trim() === title)!
       .click();
     await dialogDrawn('.file-sheet');
   }
 
-  it("lists a holding's files, titled by caption or else by name", async () => {
+  function chooseFrom(el: HTMLElement, repositoryName: string): void {
+    const select = el.querySelector<HTMLSelectElement>('.source-files select.from')!;
+    select.value = Array.from(select.options).find((option) => option.textContent!.trim() === repositoryName)!.value;
+    select.dispatchEvent(new Event('change'));
+    TestBed.tick();
+  }
+
+  it("lists the source's files once, titled by caption or else by name", async () => {
     const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Cover'), fileView('m2', 'page9.jpg', 'image/jpeg', 1_500_000)]));
-    expect(el.querySelector('.holdings .saved-from')!.textContent!.trim()).toBe('2 files saved from this copy');
-    const rows = Array.from(el.querySelectorAll('.holdings .file'));
+    const rows = Array.from(el.querySelectorAll('.source-files .file'));
     expect(rows.map((row) => row.querySelector('.file-title')!.textContent!.trim())).toEqual(['Cover', 'page9.jpg']);
     expect(rows.map((row) => row.querySelector('.file-meta')!.textContent!.trim())).toEqual(['Page2.pdf · PDF, 2.0 KB', 'JPEG, 1.4 MB']);
     expect(rows[0].querySelector('img')).toBeNull();
     const thumbnail = rows[1].querySelector('img')!;
     expect(thumbnail.getAttribute('src')).toBe('/api/media/m2');
     expect(thumbnail.getAttribute('loading')).toBe('lazy');
-    expect(el.querySelector('.holdings .drop-hint')).toBeNull();
+    expect(el.querySelector('.source-files .drop-hint')).toBeNull();
   });
 
-  it('says a holding has no files and where to drop them', async () => {
-    const el = await open(withFiles([]));
-    expect(el.querySelector('.holdings .saved-from')!.textContent!.trim()).toBe('No files saved from this copy');
-    expect(el.querySelector('.holdings .drop-hint')!.textContent).toContain('Drop files here');
+  it('lists the source\'s files once with the repositories each came from', async () => {
+    const el = await open(heldAtTwo([fileView('m1', 'scan 9.png', 'image/png', 10, null, ['h1', 'h2']), fileView('m2', 'letter.pdf', 'application/pdf', 10)]));
+    expect(el.querySelector('.source-files h2')!.textContent!.trim()).toBe('Files');
+    const rows = Array.from(el.querySelectorAll('.source-files .file'));
+    expect(rows.length).toBe(2);
+    expect(rows[0].querySelector('.file-from')!.textContent!.trim()).toBe('From FamilySearch, Parish office');
+    expect(rows[1].querySelector('.file-from')).toBeNull();
+    expect(el.querySelectorAll('.holdings .file').length).toBe(0);
+  });
+
+  it('shows the Files section on a source with no holdings and no files, and says where to drop them', async () => {
+    const el = await open(source({ holdings: [] }));
+    expect(el.querySelector('.source-files h2')!.textContent!.trim()).toBe('Files');
+    expect(el.querySelector('.source-files .drop-hint')!.textContent).toContain('No files yet. Drop files here to save them on this source.');
+    expect(el.querySelector('.source-files select.from')).toBeNull();
+  });
+
+  it('skips a holding the source does not have when naming where a file came from', async () => {
+    const el = await open(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 10, null, ['gone', 'h2'])]));
+    expect(el.querySelector('.source-files .file-from')!.textContent!.trim()).toBe('From Parish office');
   });
 
   it('uploads the files chosen one after another, each with its progress', async () => {
@@ -476,11 +453,11 @@ describe('SourcePage', () => {
 
     const [post] = uploadPosts();
     expect(post.request.method).toBe('POST');
-    expect(post.request.urlWithParams).toBe('/api/holdings/h1/media?fileName=page10.jpg');
+    expect(post.request.urlWithParams).toBe('/api/sources/s1/files?fileName=page10.jpg');
     expect(post.request.body).toBe(first);
     post.event({ type: HttpEventType.UploadProgress, loaded: 40, total: 100 });
     TestBed.tick();
-    const uploads = () => Array.from(el.querySelectorAll('.holdings .upload'));
+    const uploads = () => Array.from(el.querySelectorAll('.source-files .upload'));
     expect(uploads().map((row) => row.querySelector('.upload-status')!.textContent!.trim())).toEqual(['40%', 'Waiting']);
 
     post.flush({ id: 'm3', created: true });
@@ -493,16 +470,64 @@ describe('SourcePage', () => {
     await vi.waitFor(() => {
       TestBed.tick();
       expect(uploads()).toEqual([]);
-      expect(el.querySelectorAll('.holdings .file').length).toBe(2);
+      expect(el.querySelectorAll('.source-files .file').length).toBe(2);
     });
   });
 
-  it('uploads files dropped on the card', async () => {
-    const el = await open(withFiles([]));
+  it('uploads a batch from the holding chosen in From and the next batch from none', async () => {
+    const el = await open(heldAtTwo([]));
+    const select = el.querySelector<HTMLSelectElement>('.source-files select.from')!;
+    expect(Array.from(select.options).map((option) => option.textContent!.trim())).toEqual(['Not said', 'FamilySearch', 'Parish office']);
+    expect(select.value).toBe('');
+
+    chooseFrom(el, 'Parish office');
+    const a = new File(['abc'], 'a.pdf');
+    const b = new File(['def'], 'b.pdf');
+    choose(picker(el), a, b);
+    TestBed.tick();
+    const [first] = uploadPosts();
+    expect(first.request.params.get('holdingId')).toBe('h2');
+    expect(first.request.params.get('fileName')).toBe('a.pdf');
+    // Changing the choice while the batch is sent does not change the batch.
+    chooseFrom(el, 'FamilySearch');
+    first.flush({ id: 'm1', created: true });
+    (await pendingRequest(http, url)).flush(heldAtTwo([]));
+    const [second] = uploadPosts();
+    expect(second.request.params.get('holdingId')).toBe('h2');
+    expect(second.request.params.get('fileName')).toBe('b.pdf');
+    second.flush({ id: 'm2', created: true });
+    (await pendingRequest(http, url)).flush(heldAtTwo([]));
+
+    chooseFrom(el, 'Not said');
+    choose(picker(el), new File(['ghi'], 'c.pdf'));
+    TestBed.tick();
+    const [third] = uploadPosts();
+    expect(third.request.params.has('holdingId')).toBe(false);
+    expect(third.request.urlWithParams).toBe('/api/sources/s1/files?fileName=c.pdf');
+    third.flush({ id: 'm3', created: true });
+    (await pendingRequest(http, url)).flush(heldAtTwo([]));
+  });
+
+  it('uploads files dropped on the Files section from the holding chosen', async () => {
+    const el = await open(heldAtTwo([]));
+    chooseFrom(el, 'FamilySearch');
     const file = new File(['abc'], 'scan.tif', { type: 'image/tiff' });
     // The test browser has no DataTransfer, so the drop carries a stand-in with the files.
     const drop = Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer: { files: [file], types: ['Files'] } });
-    el.querySelector('app-holding-card')!.dispatchEvent(drop);
+    el.querySelector('app-source-files')!.dispatchEvent(drop);
+    TestBed.tick();
+    const [post] = uploadPosts();
+    expect(post.request.body).toBe(file);
+    expect(post.request.params.get('holdingId')).toBe('h1');
+    post.flush({ id: 'm1', created: true });
+    (await pendingRequest(http, url)).flush(heldAtTwo([]));
+  });
+
+  it('uploads files pasted on the Files section', async () => {
+    const el = await open(withFiles([]));
+    const file = new File(['abc'], 'shot.png', { type: 'image/png' });
+    const paste = Object.assign(new Event('paste', { bubbles: true, cancelable: true }), { clipboardData: { files: [file] } });
+    el.querySelector('app-source-files')!.dispatchEvent(paste);
     TestBed.tick();
     const [post] = uploadPosts();
     expect(post.request.body).toBe(file);
@@ -516,16 +541,16 @@ describe('SourcePage', () => {
     TestBed.tick();
     uploadPosts()[0].flush({ code: 'media_too_large', message: 'That file is too large.' }, { status: 400, statusText: 'Bad Request' });
     TestBed.tick();
-    expect(el.querySelector('.holdings .upload [role="alert"]')!.textContent).toContain('That file is too large.');
+    expect(el.querySelector('.source-files .upload [role="alert"]')!.textContent).toContain('That file is too large.');
 
-    el.querySelector<HTMLButtonElement>('.holdings .upload button.retry')!.click();
+    el.querySelector<HTMLButtonElement>('.source-files .upload button.retry')!.click();
     TestBed.tick();
     uploadPosts()[0].flush({ code: 'media_too_large', message: 'That file is too large.' }, { status: 400, statusText: 'Bad Request' });
     TestBed.tick();
-    expect(el.querySelector('.holdings .upload button.dismiss')!.getAttribute('aria-label')).toBe('Dismiss big.zip');
-    el.querySelector<HTMLButtonElement>('.holdings .upload button.dismiss')!.click();
+    expect(el.querySelector('.source-files .upload button.dismiss')!.getAttribute('aria-label')).toBe('Dismiss big.zip');
+    el.querySelector<HTMLButtonElement>('.source-files .upload button.dismiss')!.click();
     TestBed.tick();
-    expect(el.querySelector('.holdings .upload')).toBeNull();
+    expect(el.querySelector('.source-files .upload')).toBeNull();
     http.expectNone(url);
   });
 
@@ -534,7 +559,7 @@ describe('SourcePage', () => {
     choose(picker(el), new File(['abc'], 'a.pdf'), new File(['def'], 'b.pdf'));
     TestBed.tick();
     const [post] = uploadPosts();
-    const cancel = el.querySelector<HTMLButtonElement>('.holdings .upload button.dismiss')!;
+    const cancel = el.querySelector<HTMLButtonElement>('.source-files .upload button.dismiss')!;
     expect(cancel.getAttribute('aria-label')).toBe('Cancel a.pdf');
     cancel.click();
     TestBed.tick();
@@ -542,26 +567,43 @@ describe('SourcePage', () => {
     // The cancelled file may have reached the server already, so the page loads again to show it if it did.
     (await pendingRequest(http, url)).flush(withFiles([]));
     const [next] = uploadPosts();
-    expect(next.request.urlWithParams).toBe('/api/holdings/h1/media?fileName=b.pdf');
+    expect(next.request.urlWithParams).toBe('/api/sources/s1/files?fileName=b.pdf');
     next.flush({ id: 'm2', created: true });
     (await pendingRequest(http, url)).flush(withFiles([]));
   });
 
-  it('says when a file is already saved from the copy', async () => {
+  it('says when a file is already saved on the source', async () => {
     const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Cover')]));
     choose(picker(el), new File(['abc'], 'Page2 copy.pdf'));
     TestBed.tick();
     uploadPosts()[0].flush({ id: 'm1', created: false });
     TestBed.tick();
-    expect(el.querySelector('.holdings .upload .upload-message')!.textContent).toContain('Already saved from this copy as Cover.');
+    expect(el.querySelector('.source-files .upload .upload-message')!.textContent).toContain('Already saved on this source as Cover.');
     http.expectNone(url);
+  });
+
+  it('loads the source again when bytes already saved arrive from a holding, which the file now lists', async () => {
+    const el = await open(heldAtTwo([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Cover', ['h1'])]));
+    chooseFrom(el, 'Parish office');
+    choose(picker(el), new File(['abc'], 'Page2 copy.pdf'));
+    TestBed.tick();
+    const [post] = uploadPosts();
+    expect(post.request.params.get('holdingId')).toBe('h2');
+    post.flush({ id: 'm1', created: false });
+    TestBed.tick();
+    expect(el.querySelector('.source-files .upload .upload-message')!.textContent).toContain('Already saved on this source as Cover.');
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Cover', ['h1', 'h2'])]));
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(el.querySelector('.source-files .file-from')!.textContent!.trim()).toBe('From FamilySearch, Parish office');
+    });
   });
 
   it('opens a file in the sheet and saves its caption with Enter', async () => {
     const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Cover')]));
     await openSheet(el, 'Cover');
     expect(sheet().querySelector('[hlmSheetTitle]')!.textContent!.trim()).toBe('Cover');
-    expect(sheet().querySelector('.sheet-position')!.textContent!.trim()).toBe('1 of 1, saved from Diocese of Tagbilaran');
+    expect(sheet().querySelector('.sheet-position')!.textContent!.trim()).toBe('1 of 1');
     expect(sheet().querySelector('.no-preview')!.textContent).toContain('No preview for PDF files.');
     expect(sheet().querySelector('.details')!.textContent).toContain('Page2.pdf');
     expect(sheet().querySelector('a.sheet-download')!.getAttribute('href')).toBe('/api/media/m1');
@@ -574,14 +616,14 @@ describe('SourcePage', () => {
     captionBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     const put = http.expectOne('/api/media/m1');
     expect(put.request.method).toBe('PUT');
-    expect(put.request.body).toEqual({ caption: 'Cover and index' });
+    expect(put.request.body).toEqual({ caption: 'Cover and index', holdingIds: [] });
     put.flush(null, noContent);
     TestBed.tick();
     expect(sheet().querySelector('.caption-state')!.textContent!.trim()).toBe('Saved');
     (await pendingRequest(http, url)).flush(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Cover and index')]));
     await vi.waitFor(() => {
       TestBed.tick();
-      expect(el.querySelector('.holdings .file-title')!.textContent!.trim()).toBe('Cover and index');
+      expect(el.querySelector('.source-files .file-title')!.textContent!.trim()).toBe('Cover and index');
     });
   });
 
@@ -591,14 +633,14 @@ describe('SourcePage', () => {
     typeCaption('   ');
     captionBox().dispatchEvent(new Event('blur'));
     const put = http.expectOne('/api/media/m1');
-    expect(put.request.body).toEqual({ caption: '' });
+    expect(put.request.body).toEqual({ caption: '', holdingIds: [] });
     put.flush({ code: 'record_not_found', message: 'The media does not exist.' }, { status: 404, statusText: 'Not Found' });
     TestBed.tick();
     expect(sheet().querySelector('[role="alert"]')!.textContent).toContain('The media does not exist.');
     expect(captionBox().value).toBe('   ');
   });
 
-  it("steps through the copy's files, saving the caption typed before each step", async () => {
+  it("steps through the source's files, saving the caption typed before each step", async () => {
     const files = [fileView('m1', 'a.pdf', 'application/pdf', 10), fileView('m2', 'b.pdf', 'application/pdf', 10)];
     const el = await open(withFiles(files));
     await openSheet(el, 'a.pdf');
@@ -607,14 +649,14 @@ describe('SourcePage', () => {
     sheet().querySelector<HTMLButtonElement>('button[aria-label="Next file"]')!.click();
     TestBed.tick();
     const put = http.expectOne('/api/media/m1');
-    expect(put.request.body).toEqual({ caption: 'First' });
-    expect(sheet().querySelector('.sheet-position')!.textContent!.trim()).toBe('2 of 2, saved from Diocese of Tagbilaran');
+    expect(put.request.body).toEqual({ caption: 'First', holdingIds: [] });
+    expect(sheet().querySelector('.sheet-position')!.textContent!.trim()).toBe('2 of 2');
     expect(captionBox().value).toBe('');
     put.flush(null, noContent);
     (await pendingRequest(http, url)).flush(withFiles([{ ...files[0], untrusted: { caption: 'First', fileName: 'a.pdf' } }, files[1]]));
     await vi.waitFor(() => {
       TestBed.tick();
-      expect(sheet().querySelector('.sheet-position')!.textContent!.trim()).toBe('2 of 2, saved from Diocese of Tagbilaran');
+      expect(sheet().querySelector('.sheet-position')!.textContent!.trim()).toBe('2 of 2');
     });
   });
 
@@ -634,7 +676,7 @@ describe('SourcePage', () => {
 
     first.flush(null, noContent);
     const second = http.expectOne('/api/media/m1');
-    expect(second.request.body).toEqual({ caption: 'Cover and index' });
+    expect(second.request.body).toEqual({ caption: 'Cover and index', holdingIds: [] });
     second.flush(null, noContent);
     // The second save's reload replaces the first's, which is cancelled.
     for (const reload of http.match(url).filter((request) => !request.cancelled)) {
@@ -682,12 +724,50 @@ describe('SourcePage', () => {
 
     first.flush(null, noContent);
     const second = http.expectOne('/api/media/m2');
-    expect(second.request.body).toEqual({ caption: 'B' });
+    expect(second.request.body).toEqual({ caption: 'B', holdingIds: [] });
     second.flush(null, noContent);
     http.expectNone('/api/media/m3');
     for (const reload of http.match(url).filter((request) => !request.cancelled)) {
       reload.flush(withFiles(files));
     }
+  });
+
+  it("changes a file's holdings from the sheet", async () => {
+    const files = [fileView('m1', 'scan 9.png', 'image/png', 10, 'Cover', ['h1', 'h2']), fileView('m2', 'b.pdf', 'application/pdf', 10)];
+    const el = await open(heldAtTwo(files));
+    await openSheet(el, 'Cover');
+    const boxes = () => Array.from(sheet().querySelectorAll<HTMLInputElement>('.file-holdings input[type="checkbox"]'));
+    expect(Array.from(sheet().querySelectorAll('.file-holdings label')).map((label) => label.textContent!.trim())).toEqual(['FamilySearch', 'Parish office']);
+    expect(boxes().map((box) => box.checked)).toEqual([true, true]);
+
+    boxes()[0].click();
+    TestBed.tick();
+    const put = http.expectOne('/api/media/m1');
+    expect(put.request.method).toBe('PUT');
+    expect(put.request.body).toEqual({ caption: 'Cover', holdingIds: ['h2'] });
+    expect(sheet().querySelector('.holdings-state')!.textContent!.trim()).toBe('Saving…');
+    put.flush(null, noContent);
+    TestBed.tick();
+    expect(sheet().querySelector('.holdings-state')!.textContent!.trim()).toBe('Saved');
+    (await pendingRequest(http, url)).flush(heldAtTwo([{ ...files[0], holdingIds: ['h2'] }, files[1]]));
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(el.querySelector('.source-files .file-from')!.textContent!.trim()).toBe('From Parish office');
+    });
+    expect(boxes().map((box) => box.checked)).toEqual([false, true]);
+
+    boxes()[0].click();
+    TestBed.tick();
+    const again = http.expectOne('/api/media/m1');
+    expect(again.request.body).toEqual({ caption: 'Cover', holdingIds: ['h1', 'h2'] });
+    again.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(heldAtTwo(files));
+  });
+
+  it('offers no holdings in the sheet of a source that has none', async () => {
+    const el = await open(source({ holdings: [], files: [fileView('m1', 'a.pdf', 'application/pdf', 10)] }));
+    await openSheet(el, 'a.pdf');
+    expect(sheet().querySelector('.file-holdings')).toBeNull();
   });
 
   it('shows a small file of no known type as text', async () => {
@@ -713,13 +793,13 @@ describe('SourcePage', () => {
 
   it('removes a file from its menu after asking', async () => {
     const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048)]));
-    const row = el.querySelector('.holdings .file')!;
+    const row = el.querySelector('.source-files .file')!;
     const items = openRowMenu(row);
     expect(items.map((item) => item.textContent!.trim())).toEqual(['Open', 'Download', 'Add caption', 'Remove']);
     items[3].click();
     await dialogDrawn('app-confirm-dialog');
     const dialog = document.body.querySelector('app-confirm-dialog')!;
-    expect(dialog.textContent).toContain('Remove Page2.pdf, saved from Diocese of Tagbilaran?');
+    expect(dialog.textContent).toContain('Remove Page2.pdf from this source?');
 
     findButton(dialog, 'Cancel')!.click();
     TestBed.tick();

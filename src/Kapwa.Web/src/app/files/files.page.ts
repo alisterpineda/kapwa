@@ -9,7 +9,7 @@ import { RecordList } from '../core/record-list';
 /** How many files the page lists before a search. */
 export const filesListed = 50;
 
-/** Lists the holding files uploaded last, and searches them by file name or caption. A file is changed on its source's page. */
+/** Lists the source files uploaded last, and searches them by file name or caption. A file is changed on its source's page. */
 @Component({
   imports: [RecordList],
   template: `
@@ -40,7 +40,7 @@ export class FilesPage {
       header: 'Source',
       cell: ({ row }) => recordLink(['/sources', row.original.sourceId ?? ''], row.original.untrusted.sourceTitle ?? ''),
     },
-    { id: 'repository', header: 'Repository', cell: ({ row }) => row.original.untrusted.repositoryName ?? '' },
+    { id: 'repository', header: 'Repository', cell: ({ row }) => (row.original.untrusted.repositoryNames ?? []).join(', ') },
   ];
   protected readonly rowId = (hit: SearchHit) => hit.id;
 }

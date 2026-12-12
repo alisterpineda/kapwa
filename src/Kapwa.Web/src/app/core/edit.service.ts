@@ -89,19 +89,23 @@ export class EditService {
     return this.http.delete<void>(`/api/citations/${citationId}`, { params: { conclusions } });
   }
 
-  /** Sends a whole file as the request body, reporting upload progress as events. */
-  uploadHoldingFile(holdingId: string, file: File, caption?: string): Observable<HttpEvent<{ id: string; created: boolean }>> {
-    return this.http.post<{ id: string; created: boolean }>(`/api/holdings/${holdingId}/media`, file, {
-      params: caption ? { fileName: file.name, caption } : { fileName: file.name },
+  /** Sends a whole file as the request body, reporting upload progress as events; a holding says which of the source's holdings it came from. */
+  uploadSourceFile(sourceId: string, file: File, holdingId: string | null): Observable<HttpEvent<{ id: string; created: boolean }>> {
+    const params: Record<string, string> = { fileName: file.name };
+    if (holdingId) {
+      params['holdingId'] = holdingId;
+    }
+    return this.http.post<{ id: string; created: boolean }>(`/api/sources/${sourceId}/files`, file, {
+      params,
       headers: typeHeader(file),
       reportUploadProgress: true,
       observe: 'events',
     });
   }
 
-  /** Sets the caption of one holding file; a blank caption clears it. A citation image goes through updateCitationImage, which keeps its copy. */
-  updateFileCaption(mediaId: string, caption: string): Observable<void> {
-    return this.http.put<void>(`/api/media/${mediaId}`, { caption });
+  /** Sets the caption and the holdings of one source file, replacing both; a blank caption clears it. A citation image goes through updateCitationImage, which keeps its copy. */
+  updateFile(mediaId: string, caption: string, holdingIds: string[]): Observable<void> {
+    return this.http.put<void>(`/api/media/${mediaId}`, { caption, holdingIds });
   }
 
   /** Sets the caption and the copy of one citation image; a null copy says none, and the caption is kept as given. */

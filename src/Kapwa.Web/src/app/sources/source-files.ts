@@ -13,6 +13,7 @@ import {
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
+import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmSheet, HlmSheetImports } from '@spartan-ng/helm/sheet';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
@@ -22,32 +23,39 @@ import { EditService, writeMessage } from '../core/edit.service';
 import { fileIconName, fileIcons, fileTypeLabel, formatBytes, imageTypes, shownFileName } from '../core/files';
 import { HoldingView, MediaView } from '../core/models';
 import { askToConfirm } from '../edit/open-dialog';
-import { countText } from '../places/place-lines';
 import { RowMenu } from '../edit/row-menu';
 import { FilePreview } from './file-preview';
 
-/** A file chosen, dropped or pasted onto the card, from when it is taken until it is saved or set aside. */
+/** A file chosen, dropped or pasted onto the section, from when it is taken until it is saved or set aside. */
 interface Upload {
   key: number;
   file: File;
-  /** Waiting for the uploads before it, being sent, refused by the server, or found already saved from this copy. */
+  /** Waiting for the uploads before it, being sent, refused by the server, or found already saved on the source. */
   state: 'waiting' | 'sending' | 'failed' | 'duplicate';
   /** How much of it has been sent, while that is known. */
   percent: number | null;
+  /** The holding of the source it is said to come from, as chosen when it was taken, or none. */
+  holdingId: string | null;
   /** Why it failed, or which file already holds its bytes. */
   message: string | null;
 }
 
+/** What the server holds for a source file that the sheet changes: its caption and the holdings it came from. */
+interface FileState {
+  caption: string;
+  holdingIds: string[];
+}
+
 /**
- * One holding of a source, that is, one repository's copy of it, as a card on the source page: what the page puts
- * inside it heads the card, and under that are the files saved from the copy and kept in Kapwa. Files are added with
- * the Add files button, by dropping them on the card or by pasting them while the card has focus, several at a time;
- * they are sent one after another, each with its own progress, and one can be cancelled. A file opens in a sheet at the
- * side of the page, which shows it, edits its caption and steps through the copy's other files.
+ * The files of a source, each tagged with the holdings it came from. Files are added with the Add files button, by
+ * dropping them on the section or by pasting them while it has focus, several at a time; a From choice names the
+ * holding the whole batch came from. They are sent one after another, each with its own progress, and one can be
+ * cancelled. A file opens in a sheet at the side of the page, which shows it, edits its caption and the holdings it
+ * came from, and steps through the source's other files.
  */
 @Component({
-  selector: 'app-holding-card',
-  imports: [HlmButton, HlmDropdownMenuImports, HlmLabel, HlmSheetImports, HlmTextarea, NgIcon, RowMenu, FilePreview],
+  selector: 'app-source-files',
+  imports: [HlmButton, HlmDropdownMenuImports, HlmInput, HlmLabel, HlmSheetImports, HlmTextarea, NgIcon, RowMenu, FilePreview],
   providers: [
     provideIcons({
       lucideChevronLeft,
@@ -73,25 +81,28 @@ interface Upload {
     '(paste)': 'onPaste($event)',
   },
   template: `
-    <div class="flex items-start gap-3">
-      <div class="min-w-0 flex-1"><ng-content /></div>
+    <div class="flex flex-wrap items-center gap-3">
+      <h2 class="mr-auto font-semibold">Files</h2>
+      @if (holdings().length > 0) {
+        <label class="flex items-center gap-2 text-sm">
+          From
+          <select hlmInput class="from w-auto" [value]="fromId() ?? ''" (change)="from.set($any($event.target).value)">
+            <option value="" [selected]="fromId() === null">Not said</option>
+            @for (holding of holdings(); track holding.id) {
+              <option [value]="holding.id" [selected]="holding.id === fromId()">{{ holding.untrusted.repositoryName }}</option>
+            }
+          </select>
+        </label>
+      }
       <button hlmBtn type="button" variant="outline" size="sm" class="add-files" (click)="picker.click()">
         <ng-icon name="lucideUpload" />
         Add files
       </button>
-      <input
-        #picker
-        type="file"
-        multiple
-        class="hidden"
-        [attr.aria-label]="'Files for ' + holding().untrusted.repositoryName"
-        (change)="chosen(picker)"
-      />
+      <input #picker type="file" multiple class="hidden" aria-label="Files for this source" (change)="chosen(picker)" />
     </div>
-    <p class="saved-from mt-3 text-sm text-muted-foreground">{{ countLabel() }}</p>
-    @if (holding().files.length > 0 || uploads().length > 0) {
-      <ul class="files mt-1 divide-y divide-border">
-        @for (file of holding().files; track file.mediaId) {
+    @if (files().length > 0 || uploads().length > 0) {
+      <ul class="mt-2 divide-y divide-border">
+        @for (file of files(); track file.mediaId) {
           <li class="file flex items-center gap-3 py-2">
             <button type="button" class="open-file flex min-w-0 flex-1 items-center gap-3 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50" (click)="open(file)">
               @if (isImage(file)) {
@@ -104,6 +115,9 @@ interface Upload {
               <span class="min-w-0">
                 <span class="file-title block break-words font-medium hover:underline">{{ titleOf(file) }}</span>
                 <span class="file-meta block break-all text-sm text-muted-foreground">{{ metaOf(file) }}</span>
+                @if (fromOf(file); as from) {
+                  <span class="file-from block break-words text-sm text-muted-foreground">{{ from }}</span>
+                }
               </span>
             </button>
             <app-row-menu [label]="'Actions for ' + nameOf(file)" [menu]="fileMenu" [data]="{ $implicit: file }" />
@@ -149,7 +163,7 @@ interface Upload {
         }
       </ul>
     } @else {
-      <p class="drop-hint mt-1 rounded-md border border-dashed p-3 text-center text-sm text-muted-foreground">Drop files here to save them from this copy.</p>
+      <p class="drop-hint mt-2 rounded-md border border-dashed p-3 text-center text-sm text-muted-foreground">No files yet. Drop files here to save them on this source.</p>
     }
     @if (message(); as text) {
       <p class="text-destructive mt-2 text-sm" role="alert">{{ text }}</p>
@@ -171,12 +185,12 @@ interface Upload {
           <div hlmSheetHeader class="pr-12">
             <h2 hlmSheetTitle class="break-words">{{ titleOf(file) }}</h2>
             <div class="flex items-center gap-1">
-              <p hlmSheetDescription class="sheet-position flex-1">{{ shownIndex() + 1 }} of {{ holding().files.length }}, saved from {{ holding().untrusted.repositoryName }}</p>
-              @if (holding().files.length > 1) {
+              <p hlmSheetDescription class="sheet-position flex-1">{{ shownIndex() + 1 }} of {{ files().length }}</p>
+              @if (files().length > 1) {
                 <button hlmBtn type="button" variant="ghost" size="icon-sm" aria-label="Previous file" [disabled]="shownIndex() === 0" (click)="step(-1)">
                   <ng-icon name="lucideChevronLeft" />
                 </button>
-                <button hlmBtn type="button" variant="ghost" size="icon-sm" aria-label="Next file" [disabled]="shownIndex() === holding().files.length - 1" (click)="step(1)">
+                <button hlmBtn type="button" variant="ghost" size="icon-sm" aria-label="Next file" [disabled]="shownIndex() === files().length - 1" (click)="step(1)">
                   <ng-icon name="lucideChevronRight" />
                 </button>
               }
@@ -199,10 +213,21 @@ interface Upload {
                 (keydown.escape)="saveCaption()"
               ></textarea>
               <p class="caption-state min-h-5 text-sm text-muted-foreground" role="status">{{ captionStateText() }}</p>
-              @if (sheetMessage(); as text) {
-                <p class="text-destructive text-sm" role="alert">{{ text }}</p>
-              }
             </div>
+            @if (holdings().length > 0) {
+              <fieldset class="file-holdings space-y-1.5">
+                <legend class="mb-1.5 text-sm font-medium">Came from</legend>
+                @for (holding of holdings(); track holding.id) {
+                  <label class="flex items-center gap-2 text-sm">
+                    <input type="checkbox" [checked]="intendedState(file).holdingIds.includes(holding.id)" (change)="toggleHolding(file, holding.id)" />{{ holding.untrusted.repositoryName }}
+                  </label>
+                }
+                <p class="holdings-state min-h-5 text-sm text-muted-foreground" role="status">{{ holdingsStateText() }}</p>
+              </fieldset>
+            }
+            @if (sheetMessage(); as text) {
+              <p class="text-destructive text-sm" role="alert">{{ text }}</p>
+            }
             <dl class="details grid grid-cols-[6rem_1fr] gap-x-3 gap-y-1 border-t pt-4 text-sm">
               <dt class="text-muted-foreground">File name</dt>
               <dd class="break-all">{{ nameOf(file) }}</dd>
@@ -227,13 +252,16 @@ interface Upload {
     </hlm-sheet>
   `,
 })
-export class HoldingCard {
+export class SourceFiles {
   private readonly edits = inject(EditService);
   private readonly dialogs = inject(HlmDialogService);
   private readonly injector = inject(Injector);
 
-  readonly holding = input.required<HoldingView>();
-  /** Fires when a file has been added, removed or captioned, so the page can load again. */
+  readonly sourceId = input.required<string>();
+  readonly files = input.required<MediaView[]>();
+  /** The holdings of the source, in the order the page shows them. */
+  readonly holdings = input.required<HoldingView[]>();
+  /** Fires when a file has been added, removed or changed, so the page can load again. */
   readonly changed = output<void>();
 
   protected readonly formatBytes = formatBytes;
@@ -245,11 +273,15 @@ export class HoldingCard {
   private nextKey = 0;
   private sending: Subscription | null = null;
 
+  /** The holding chosen in From, which goes with every file taken while it is chosen. */
+  protected readonly from = signal('');
+  protected readonly fromId = computed(() => (this.holdings().some((holding) => holding.id === this.from()) ? this.from() : null));
+
   private readonly sheet = viewChild.required(HlmSheet);
   /** The file the sheet shows, while it is open. */
   protected readonly shownId = signal<string | null>(null);
-  protected readonly shown = computed(() => this.holding().files.find((file) => file.mediaId === this.shownId()) ?? null);
-  protected readonly shownIndex = computed(() => this.holding().files.findIndex((file) => file.mediaId === this.shownId()));
+  protected readonly shown = computed(() => this.files().find((file) => file.mediaId === this.shownId()) ?? null);
+  protected readonly shownIndex = computed(() => this.files().findIndex((file) => file.mediaId === this.shownId()));
   protected readonly captionId = `caption-${Math.random().toString(36).slice(2)}`;
   /**
    * The caption being typed for the shown file. Whenever another file is shown it starts from the newest caption that
@@ -259,26 +291,29 @@ export class HoldingCard {
     source: this.shownId,
     computation: () => untracked(() => {
       const file = this.shown();
-      return file ? this.intendedCaption(file) : '';
+      return file ? this.intendedState(file).caption : '';
     }),
   });
-  /** The caption being sent: one at a time, so the server keeps them in the order they were typed. */
-  private readonly sendingCaption = signal<{ mediaId: string; caption: string } | null>(null);
-  /** The newest caption of each file asked to be saved while another was being sent, sent one after another. */
-  private readonly waitingCaptions = signal<ReadonlyMap<string, { file: MediaView; caption: string }>>(new Map());
-  /** The captions saved here that the page has not loaded again yet, so a file shown meanwhile does not offer its old one. */
-  private readonly sentCaptions = new Map<string, string>();
+  /** The change being sent: one at a time, so the server keeps them in the order they were made. */
+  private readonly sendingState = signal<{ mediaId: string; state: FileState } | null>(null);
+  /** The newest change of each file asked to be saved while another was being sent, sent one after another. */
+  private readonly waitingStates = signal<ReadonlyMap<string, { file: MediaView; state: FileState }>>(new Map());
+  /** The changes saved here that the page has not loaded again yet, so a file shown meanwhile does not offer its old state. */
+  private readonly sentStates = new Map<string, FileState>();
   /** The file whose caption was saved last, until something is typed in it again. */
   private readonly captionSavedId = signal<string | null>(null);
+  /** The file whose holdings were saved last, until they are changed again. */
+  private readonly holdingsSavedId = signal<string | null>(null);
   protected readonly sheetMessage = signal<string | null>(null);
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.sending?.unsubscribe());
-    // Once the page has loaded a saved caption again, the file's own caption says it.
+    // Once the page has loaded a saved change again, the file itself says it.
     effect(() => {
-      for (const file of this.holding().files) {
-        if (this.sentCaptions.get(file.mediaId) === (file.untrusted.caption ?? '')) {
-          this.sentCaptions.delete(file.mediaId);
+      for (const file of this.files()) {
+        const sent = this.sentStates.get(file.mediaId);
+        if (sent && sent.caption === (file.untrusted.caption ?? '') && sameIds(sent.holdingIds, file.holdingIds)) {
+          this.sentStates.delete(file.mediaId);
         }
       }
     });
@@ -288,11 +323,6 @@ export class HoldingCard {
         untracked(() => this.sheet().close());
       }
     });
-  }
-
-  protected countLabel(): string {
-    const count = this.holding().files.length;
-    return count === 0 ? 'No files saved from this copy' : `${countText(count, 'file')} saved from this copy`;
   }
 
   protected url(file: MediaView): string {
@@ -320,6 +350,14 @@ export class HoldingCard {
   protected metaOf(file: MediaView): string {
     const kind = `${fileTypeLabel(file.contentType)}, ${formatBytes(file.byteSize)}`;
     return file.untrusted.caption ? `${this.nameOf(file)} · ${kind}` : kind;
+  }
+
+  /** The line under a file's title naming the repositories of the holdings it came from, in the source's order, or nothing. */
+  protected fromOf(file: MediaView): string {
+    const names = this.holdings()
+      .filter((holding) => file.holdingIds.includes(holding.id))
+      .map((holding) => holding.untrusted.repositoryName);
+    return names.length === 0 ? '' : `From ${names.join(', ')}`;
   }
 
   protected statusOf(upload: Upload): string {
@@ -381,7 +419,8 @@ export class HoldingCard {
       return;
     }
     this.message.set(null);
-    this.uploads.update((list) => [...list, ...files.map((file): Upload => ({ key: this.nextKey++, file, state: 'waiting', percent: null, message: null }))]);
+    const holdingId = this.fromId();
+    this.uploads.update((list) => [...list, ...files.map((file): Upload => ({ key: this.nextKey++, file, state: 'waiting', percent: null, holdingId, message: null }))]);
     this.sendNext();
   }
 
@@ -395,7 +434,7 @@ export class HoldingCard {
       return;
     }
     this.patch(upload.key, { state: 'sending', percent: null, message: null });
-    this.sending = this.edits.uploadHoldingFile(this.holding().id, upload.file).subscribe({
+    this.sending = this.edits.uploadSourceFile(this.sourceId(), upload.file, upload.holdingId).subscribe({
       next: (event) => this.sent(upload.key, event),
       error: (error: unknown) => {
         this.sending = null;
@@ -412,11 +451,16 @@ export class HoldingCard {
       this.sending = null;
       const body = event.body;
       if (body && !body.created) {
-        const existing = this.holding().files.find((file) => file.mediaId === body.id);
+        const existing = this.files().find((file) => file.mediaId === body.id);
+        const fromHolding = this.uploads().find((item) => item.key === key)?.holdingId ?? null;
         this.patch(key, {
           state: 'duplicate',
-          message: existing ? `Already saved from this copy as ${this.titleOf(existing)}.` : 'Already saved from this copy.',
+          message: existing ? `Already saved on this source as ${this.titleOf(existing)}.` : 'Already saved on this source.',
         });
+        // Bytes already saved that arrive from a holding add that holding to the file's list, so the page loads again to show it.
+        if (fromHolding !== null) {
+          this.changed.emit();
+        }
       } else {
         this.uploads.update((list) => list.filter((item) => item.key !== key));
         this.changed.emit();
@@ -462,7 +506,7 @@ export class HoldingCard {
   }
 
   protected step(by: number): void {
-    const next = this.holding().files[this.shownIndex() + by];
+    const next = this.files()[this.shownIndex() + by];
     if (next) {
       this.saveCaption();
       this.show(next.mediaId);
@@ -486,85 +530,121 @@ export class HoldingCard {
   }
 
   protected captionStateText(): string {
-    const shown = this.shownId();
-    if (shown === null) {
+    const file = this.shown();
+    if (!file) {
       return '';
     }
-    if (this.sendingCaption()?.mediaId === shown || this.waitingCaptions().has(shown)) {
+    const saved = this.savedState(file);
+    if (this.pendingStates(file).some((state) => state.caption !== saved.caption)) {
       return 'Saving…';
     }
-    return this.captionSavedId() === shown ? 'Saved' : '';
+    return this.captionSavedId() === file.mediaId ? 'Saved' : '';
+  }
+
+  protected holdingsStateText(): string {
+    const file = this.shown();
+    if (!file) {
+      return '';
+    }
+    const saved = this.savedState(file);
+    if (this.pendingStates(file).some((state) => !sameIds(state.holdingIds, saved.holdingIds))) {
+      return 'Saving…';
+    }
+    return this.holdingsSavedId() === file.mediaId ? 'Saved' : '';
   }
 
   /** Saves the shown file's caption when it differs from the stored one; a blank caption clears it. */
   protected saveCaption(): void {
     const file = this.shown();
     if (file) {
-      this.sendCaption(file, this.draft().trim());
+      this.sendChange(file, { caption: this.draft().trim() });
     }
   }
 
-  /** The caption the server holds for a file, as far as this card knows: one saved here, else the one loaded. */
-  private savedCaption(file: MediaView): string {
-    return this.sentCaptions.get(file.mediaId) ?? file.untrusted.caption ?? '';
+  /** Adds the holding to the shown file's holdings, or takes it off, and saves them at once. */
+  protected toggleHolding(file: MediaView, holdingId: string): void {
+    const held = new Set(this.intendedState(file).holdingIds);
+    if (!held.delete(holdingId)) {
+      held.add(holdingId);
+    }
+    if (this.holdingsSavedId() === file.mediaId) {
+      this.holdingsSavedId.set(null);
+    }
+    this.sendChange(file, { holdingIds: this.holdings().filter((holding) => held.has(holding.id)).map((holding) => holding.id) });
   }
 
-  /** The caption a file is to have once every save asked for is done. */
-  private intendedCaption(file: MediaView): string {
-    const waiting = this.waitingCaptions().get(file.mediaId);
-    if (waiting) {
-      return waiting.caption;
-    }
-    const sending = this.sendingCaption();
-    return sending?.mediaId === file.mediaId ? sending.caption : this.savedCaption(file);
+  /** What the server holds for a file, as far as this section knows: a change saved here, else what was loaded. */
+  private savedState(file: MediaView): FileState {
+    return this.sentStates.get(file.mediaId) ?? { caption: file.untrusted.caption ?? '', holdingIds: file.holdingIds };
+  }
+
+  /** What the server is being sent or is to be sent for a file, which the file will hold once every save asked for is done. */
+  private pendingStates(file: MediaView): FileState[] {
+    const sending = this.sendingState();
+    const waiting = this.waitingStates().get(file.mediaId);
+    return [...(sending?.mediaId === file.mediaId ? [sending.state] : []), ...(waiting ? [waiting.state] : [])];
+  }
+
+  /** The caption and holdings a file is to have once every save asked for is done. */
+  protected intendedState(file: MediaView): FileState {
+    return this.pendingStates(file).at(-1) ?? this.savedState(file);
   }
 
   /**
-   * Saves a file's caption unless it is the one the file is to have already. Captions are sent one at a time: one
-   * asked for while another is being sent waits, the newest for each file, so nothing typed is lost when the sheet
-   * steps or closes during a save.
+   * Saves a change to a file's caption or holdings unless it leaves what the file is to have already. Changes are sent
+   * one at a time: one asked for while another is being sent waits, the newest for each file, so nothing typed is lost
+   * when the sheet steps or closes during a save.
    */
-  private sendCaption(file: MediaView, caption: string): void {
-    if (caption === this.intendedCaption(file)) {
+  private sendChange(file: MediaView, change: Partial<FileState>): void {
+    const current = this.intendedState(file);
+    const state = { ...current, ...change };
+    if (state.caption === current.caption && sameIds(state.holdingIds, current.holdingIds)) {
       return;
     }
-    if (this.sendingCaption() !== null) {
-      this.waitingCaptions.update((waiting) => new Map(waiting).set(file.mediaId, { file, caption }));
+    if (this.sendingState() !== null) {
+      this.waitingStates.update((waiting) => new Map(waiting).set(file.mediaId, { file, state }));
       return;
     }
-    this.put(file, caption);
+    this.put(file, state);
   }
 
-  private put(file: MediaView, caption: string): void {
+  private put(file: MediaView, state: FileState): void {
+    const before = this.savedState(file);
     this.sheetMessage.set(null);
-    this.sendingCaption.set({ mediaId: file.mediaId, caption });
-    this.edits.updateFileCaption(file.mediaId, caption).subscribe({
+    this.sendingState.set({ mediaId: file.mediaId, state });
+    this.edits.updateFile(file.mediaId, state.caption, state.holdingIds).subscribe({
       next: () => {
-        this.sentCaptions.set(file.mediaId, caption);
-        this.sendingCaption.set(null);
-        this.captionSavedId.set(file.mediaId);
+        this.sentStates.set(file.mediaId, state);
+        this.sendingState.set(null);
+        if (state.caption !== before.caption) {
+          this.captionSavedId.set(file.mediaId);
+        }
+        if (!sameIds(state.holdingIds, before.holdingIds)) {
+          this.holdingsSavedId.set(file.mediaId);
+        }
         this.changed.emit();
         this.sendWaiting();
       },
       error: (error: unknown) => {
-        this.sendingCaption.set(null);
-        const text = `Could not save the caption of ${this.nameOf(file)}. ${writeMessage(error)}`;
+        this.sendingState.set(null);
+        const text = `Could not save ${this.nameOf(file)}. ${writeMessage(error)}`;
         (this.shownId() === file.mediaId ? this.sheetMessage : this.message).set(text);
         this.sendWaiting();
       },
     });
   }
 
-  /** Sends the first caption waiting, skipping any that the server already holds. */
+  /** Sends the first change waiting, skipping any that the server already holds. */
   private sendWaiting(): void {
-    for (const [mediaId, next] of this.waitingCaptions()) {
-      this.waitingCaptions.update((waiting) => {
+    for (const [mediaId, next] of this.waitingStates()) {
+      this.waitingStates.update((waiting) => {
         const rest = new Map(waiting);
         rest.delete(mediaId);
         return rest;
       });
-      if (next.caption !== this.savedCaption(next.file)) {
-        this.put(next.file, next.caption);
+      const saved = this.savedState(next.file);
+      if (next.state.caption !== saved.caption || !sameIds(next.state.holdingIds, saved.holdingIds)) {
+        this.put(next.file, next.state);
         return;
       }
     }
@@ -584,7 +664,7 @@ export class HoldingCard {
     this.sheetMessage.set(null);
     askToConfirm(
       this.dialogs,
-      { title: 'Remove file', text: `Remove ${this.nameOf(file)}, saved from ${this.holding().untrusted.repositoryName}?`, confirmLabel: 'Remove' },
+      { title: 'Remove file', text: `Remove ${this.nameOf(file)} from this source?`, confirmLabel: 'Remove' },
       () =>
         this.edits.deleteMedia(file.mediaId).subscribe({
           next: () => this.changed.emit(),
@@ -597,4 +677,9 @@ export class HoldingCard {
 /** Whether a drag holds files, rather than text or a link dragged from the page. */
 function carriesFiles(event: DragEvent): boolean {
   return Array.from(event.dataTransfer?.types ?? []).includes('Files');
+}
+
+/** Whether two lists name the same holdings, whatever their order. */
+function sameIds(a: string[], b: string[]): boolean {
+  return a.length === b.length && [...a].sort().join('\n') === [...b].sort().join('\n');
 }

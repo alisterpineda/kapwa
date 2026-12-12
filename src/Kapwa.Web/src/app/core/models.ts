@@ -219,7 +219,10 @@ export interface MediaView {
   mediaId: string;
   citationId: string | null;
   citationHoldingId: string | null;
-  holdingId: string | null;
+  /** The source a file belongs to; null for a citation image. */
+  sourceId: string | null;
+  /** The holdings of its source a file came from; empty for a citation image. */
+  holdingIds: string[];
   contentType: string;
   byteSize: number;
   sha256: string;
@@ -231,7 +234,6 @@ export interface HoldingView {
   id: string;
   repositoryId: string;
   untrusted: { repositoryName: string; note: string | null; url: string | null };
-  files: MediaView[];
 }
 
 export interface SourceSummaryView {
@@ -252,13 +254,13 @@ export interface SearchHit {
   sex: string | null;
   livingStatus: string | null;
   parentPlaceId: string | null;
-  /** A file hit comes with these four: its type and size in bytes, and the source and repository that hold it. */
+  /** A file hit comes with these four: its type and size in bytes, the source that holds it, and the repositories of the holdings it came from, empty when it lists none. */
   contentType?: string;
   byteSize?: number;
   sourceId?: string;
-  repositoryId?: string;
+  repositoryIds?: string[];
   /** `parentNames` comes with a place only: the places it sits in, its parent first and the root last. */
-  untrusted: { nameAsWritten: string | null; writtenAs: string | null; writtenInSourceTitle: string | null; parentNames?: string[] | null; newNames?: string[] | null; caption?: string | null; sourceTitle?: string; repositoryName?: string };
+  untrusted: { nameAsWritten: string | null; writtenAs: string | null; writtenInSourceTitle: string | null; parentNames?: string[] | null; newNames?: string[] | null; caption?: string | null; sourceTitle?: string; repositoryNames?: string[] };
 }
 
 /** The ways a typed place path, most specific name first and separated by commas, reads against the tree. */
@@ -304,6 +306,7 @@ export interface SourcePageView {
   untrusted: { title: string; notes: string | null; dateAsWritten: string | null };
   date?: DateView | null;
   holdings: HoldingView[];
+  files: MediaView[];
   citations: CitationListItem[];
 }
 

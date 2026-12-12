@@ -143,6 +143,7 @@ describe('App', () => {
       id: 's1',
       version: 1,
       holdings: [],
+      files: [],
       untrusted: { title: 'Maribojoc baptisms', notes: null },
       citations: [],
     });

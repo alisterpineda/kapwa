@@ -3,15 +3,14 @@ import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports, HlmDialogService } from '@spartan-ng/helm/dialog';
+import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { dateFormsMessage } from './citation-form';
 import { readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
-import { DateView, HoldingView, SourceSave } from '../core/models';
+import { DateView } from '../core/models';
 import { DateInput } from '../edit/date-input';
-import { askToConfirm } from '../edit/open-dialog';
 import { SaveState, textOrNull } from '../edit/save-state';
 import { HoldingInput, HoldingRows } from '../sources/holding-rows';
 
@@ -27,19 +26,6 @@ export interface SourceContext extends SourceDate {
   title: string;
   notes: string | null;
   holdings: HoldingInput[];
-  /** The stored holdings and how many files each has, for the question before a save drops one; absent reads as none. */
-  storedHoldings?: StoredHolding[];
-}
-
-/** A stored holding as the dialog needs it to warn before a save removes it. */
-export interface StoredHolding {
-  repositoryName: string;
-  fileCount: number;
-}
-
-/** A source's stored holdings as the dialog's context takes them. */
-export function storedHoldingsOf(holdings: HoldingView[]): StoredHolding[] {
-  return holdings.map((h) => ({ repositoryName: h.untrusted.repositoryName, fileCount: h.files.length }));
 }
 
 /** The date of a source as read, for the dialog's context. */
@@ -89,7 +75,6 @@ export function sourceDateOf(source: { date?: DateView | null; untrusted: { date
 })
 export class SourceDialog {
   private readonly edits = inject(EditService);
-  private readonly dialogs = inject(HlmDialogService);
   protected readonly ref = inject<BrnDialogRef<string>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<SourceContext>();
   private readonly rows = viewChild.required(HoldingRows);
@@ -128,20 +113,6 @@ export class SourceDialog {
       return;
     }
     const source = { title: text, notes: textOrNull(notes), dateAsWritten: textOrNull(dateAsWritten), date: dateText, holdings: this.rows().value() };
-    const dropped = (this.context.storedHoldings ?? []).filter(
-      (stored) => stored.fileCount > 0 && !source.holdings.some((row) => row.repositoryName === stored.repositoryName),
-    );
-    if (dropped.length === 0) {
-      this.send(source);
-      return;
-    }
-    const question = dropped
-      .map((h) => `Saving will remove ${h.repositoryName} from this source, and its ${h.fileCount === 1 ? '1 file' : `${h.fileCount} files`} with it.`)
-      .join(' ');
-    askToConfirm(this.dialogs, { title: 'Remove repository', text: question, confirmLabel: 'Remove' }, () => this.send(source));
-  }
-
-  private send(source: SourceSave): void {
     const id = this.context.sourceId;
     if (id === undefined) {
       this.write.run(this.edits.createSource(source), ({ id: created }) => this.ref.close(created));

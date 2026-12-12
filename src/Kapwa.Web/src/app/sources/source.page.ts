@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Subject } from 'rxjs';
-import { SourceDialog, sourceDateOf, storedHoldingsOf } from '../citations/source-dialog';
+import { SourceDialog, sourceDateOf } from '../citations/source-dialog';
 import { ApiService } from '../core/api.service';
 import { formatDate } from '../core/dates';
 import { citationLocator } from '../core/locator';
@@ -12,12 +12,12 @@ import { SourcePageView } from '../core/models';
 import { WebLink } from '../core/web-link';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
 import { openEditDialog } from '../edit/open-dialog';
-import { HoldingCard } from './holding-card';
 import { holdingInputs } from './holding-rows';
+import { SourceFiles } from './source-files';
 
 /** One source and every citation under it, in the order the server gives them. */
 @Component({
-  imports: [LoadFailed, RouterLink, WebLink, HlmButton, HoldingCard],
+  imports: [LoadFailed, RouterLink, WebLink, HlmButton, SourceFiles],
   template: `
     @switch (state().status) {
       @case ('missing') {
@@ -44,7 +44,7 @@ import { holdingInputs } from './holding-rows';
               <ul class="space-y-3">
                 @for (holding of source.holdings; track holding.id) {
                   <li>
-                    <app-holding-card [holding]="holding" (changed)="saved.next()">
+                    <div class="rounded-lg border p-4">
                       <a class="font-medium no-underline hover:underline" [routerLink]="['/repositories', holding.repositoryId]">{{ holding.untrusted.repositoryName }}</a>
                       @if (holding.untrusted.note || holding.untrusted.url) {
                         <div class="text-sm text-muted-foreground">
@@ -56,12 +56,13 @@ import { holdingInputs } from './holding-rows';
                           }
                         </div>
                       }
-                    </app-holding-card>
+                    </div>
                   </li>
                 }
               </ul>
             </section>
           }
+          <app-source-files class="source-files mb-6" [sourceId]="source.id" [files]="source.files" [holdings]="source.holdings" (changed)="saved.next()" />
           <p class="mb-2">{{ source.citations.length === 1 ? '1 citation' : source.citations.length + ' citations' }}</p>
           @if (source.citations.length === 0) {
             <p class="text-muted-foreground">No citations.</p>
@@ -107,7 +108,6 @@ export class SourcePage {
         notes: source.untrusted.notes,
         ...sourceDateOf(source),
         holdings: holdingInputs(source.holdings),
-        storedHoldings: storedHoldingsOf(source.holdings),
       },
       () => this.saved.next(),
     );

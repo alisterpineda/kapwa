@@ -24,7 +24,7 @@ describe('FilesPage', () => {
     root = harness.routeNativeElement as HTMLElement;
   });
 
-  const hit = (id: string, name: string | null, caption: string | null, contentType: string, byteSize: number, sourceId: string, sourceTitle: string, repositoryName: string) => ({
+  const hit = (id: string, name: string | null, caption: string | null, contentType: string, byteSize: number, sourceId: string, sourceTitle: string, ...repositoryNames: string[]) => ({
     id,
     sex: null,
     livingStatus: null,
@@ -32,8 +32,8 @@ describe('FilesPage', () => {
     contentType,
     byteSize,
     sourceId,
-    repositoryId: 'r1',
-    untrusted: { nameAsWritten: name, writtenAs: null, writtenInSourceTitle: null, caption, sourceTitle, repositoryName },
+    repositoryIds: repositoryNames.map((_, i) => `r${i + 1}`),
+    untrusted: { nameAsWritten: name, writtenAs: null, writtenInSourceTitle: null, caption, sourceTitle, repositoryNames },
   });
 
   const rows = () => Array.from(root.querySelectorAll('.files tbody tr'));
@@ -61,6 +61,19 @@ describe('FilesPage', () => {
     expect(cells(second)[2]).toBe('File');
     expect(second.querySelector('a')!.getAttribute('download')).toBe('');
     expect(root.textContent).toContain('There are more files than shown. Search to find the others.');
+  });
+
+  it('lists every repository of a file and none for a file without a holding', async () => {
+    (await pendingRequest(http, '/api/files?limit=50')).flush({
+      kind: 'file',
+      truncated: false,
+      results: [
+        hit('m1', 'scan 9.png', null, 'image/png', 100, 's1', 'Burial Records', 'Alpha Library', 'Zeta Archive'),
+        hit('m2', 'letter.pdf', null, 'application/pdf', 100, 's1', 'Burial Records'),
+      ],
+    });
+    harness.detectChanges();
+    expect(rows().map((row) => cells(row)[5])).toEqual(['Alpha Library, Zeta Archive', '']);
   });
 
   it('says when there are no files yet', async () => {

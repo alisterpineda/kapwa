@@ -214,9 +214,12 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             media.Property(m => m.Caption).HasMaxLength(TextLimits.Long);
             media.HasOne<CitationHolding>().WithMany().HasForeignKey(m => m.CitationHoldingId).OnDelete(DeleteBehavior.Restrict);
             media.HasIndex(m => m.CitationHoldingId);
-            media.HasIndex(m => new { m.CitationHoldingId, m.Sha256 })
+            media.HasOne<Citation>().WithMany().HasForeignKey(m => m.CitationId).OnDelete(DeleteBehavior.Restrict);
+            media.HasIndex(m => m.CitationId);
+            media.HasIndex(m => new { m.CitationId, m.Sha256 })
                 .IsUnique()
-                .HasFilter("\"DeletedAt\" IS NULL");
+                .HasDatabaseName("IX_Media_CitationId_Sha256")
+                .HasFilter("\"DeletedAt\" IS NULL AND \"CitationId\" IS NOT NULL");
             media.Property(m => m.FileName).HasMaxLength(TextLimits.Short);
             media.HasOne<Holding>().WithMany().HasForeignKey(m => m.HoldingId).OnDelete(DeleteBehavior.Restrict);
             media.HasIndex(m => m.HoldingId);
@@ -224,7 +227,11 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
                 .IsUnique()
                 .HasDatabaseName("IX_Media_HoldingId_Sha256")
                 .HasFilter("\"DeletedAt\" IS NULL AND \"HoldingId\" IS NOT NULL");
-            media.ToTable(t => t.HasCheckConstraint("CK_Media_OneOwner", "(\"CitationHoldingId\" IS NULL) <> (\"HoldingId\" IS NULL)"));
+            media.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Media_OneOwner", "(\"CitationId\" IS NULL) <> (\"HoldingId\" IS NULL)");
+                t.HasCheckConstraint("CK_Media_CopyOnCitation", "\"CitationHoldingId\" IS NULL OR \"CitationId\" IS NOT NULL");
+            });
         });
     }
 

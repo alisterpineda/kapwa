@@ -152,7 +152,7 @@ public partial class TreeWrites
     [
         (RecordTypes.CitationLink, (db, citationId) => db.CitationLinks.Where(l => l.CitationId == citationId).Select(l => l.Id)),
         (RecordTypes.CitationName, (db, citationId) => db.CitationNames.Where(e => e.CitationId == citationId).Select(e => e.Id)),
-        (RecordTypes.Media, (db, citationId) => db.Media.Where(m => db.CitationHoldings.Any(c => c.Id == m.CitationHoldingId && c.CitationId == citationId)).Select(m => m.Id)),
+        (RecordTypes.Media, (db, citationId) => db.Media.Where(m => m.CitationId == citationId).Select(m => m.Id)),
         (RecordTypes.CitationHolding, (db, citationId) => db.CitationHoldings.Where(c => c.CitationId == citationId).Select(c => c.Id)),
     ];
 

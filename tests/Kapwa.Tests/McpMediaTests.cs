@@ -95,7 +95,7 @@ public class McpMediaTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Attach_media_stores_an_image_on_the_copy_named_or_the_only_one_and_refuses_a_citation_with_none()
+    public async Task Attach_media_names_the_copy_given_or_the_only_one_and_takes_an_image_on_a_citation_with_none()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -135,31 +135,35 @@ public class McpMediaTests(PostgresFixture postgres)
         Assert.Equal(stored.GetProperty("mediaId").GetGuid(), oneMedia.GetProperty("mediaId").GetGuid());
         Assert.Equal(CopyAt(oneRead, "Only Archive"), oneMedia.GetProperty("citationHoldingId").GetGuid());
 
-        // Two copies: the repository must be named, and the image is kept once per copy.
+        // Two copies: the image names the copy given or none, and is kept once per citation.
         Guid two = await LoadAsync(
             "TWO",
             """{"repositoryName": "Archive A", "url": "https://a.example/2"}, {"repositoryName": "Parish B", "url": "https://b.example/2"}""");
         byte[] png = TestMedia.Png(40);
-        await McpTestClient.AssertRefusedAsync(client, "attach_media", Args(two, png), "repository_required", ct);
         JsonElement onParish = await McpTestClient.CallOkAsync(client, "attach_media", Args(two, png, "Parish B"), ct);
         Assert.True(onParish.GetProperty("created").GetBoolean());
         JsonElement repeated = await McpTestClient.CallOkAsync(client, "attach_media", Args(two, png, "Parish B"), ct);
         Assert.False(repeated.GetProperty("created").GetBoolean());
         Assert.Equal(onParish.GetProperty("mediaId").GetGuid(), repeated.GetProperty("mediaId").GetGuid());
         JsonElement onArchive = await McpTestClient.CallOkAsync(client, "attach_media", Args(two, png, "Archive A"), ct);
-        Assert.True(onArchive.GetProperty("created").GetBoolean());
-        Assert.NotEqual(onParish.GetProperty("mediaId").GetGuid(), onArchive.GetProperty("mediaId").GetGuid());
+        Assert.False(onArchive.GetProperty("created").GetBoolean());
+        Assert.Equal(onParish.GetProperty("mediaId").GetGuid(), onArchive.GetProperty("mediaId").GetGuid());
         await McpTestClient.AssertRefusedAsync(client, "attach_media", Args(two, png, "Nowhere"), "record_not_found", ct);
 
         JsonElement twoRead = await ReadAsync(two);
-        Dictionary<Guid, Guid> copyOf = twoRead.GetProperty("media").EnumerateArray()
-            .ToDictionary(m => m.GetProperty("mediaId").GetGuid(), m => m.GetProperty("citationHoldingId").GetGuid());
-        Assert.Equal(2, copyOf.Count);
-        Assert.Equal(CopyAt(twoRead, "Parish B"), copyOf[onParish.GetProperty("mediaId").GetGuid()]);
-        Assert.Equal(CopyAt(twoRead, "Archive A"), copyOf[onArchive.GetProperty("mediaId").GetGuid()]);
+        JsonElement parishImage = Assert.Single(twoRead.GetProperty("media").EnumerateArray());
+        Assert.Equal(onParish.GetProperty("mediaId").GetGuid(), parishImage.GetProperty("mediaId").GetGuid());
+        Assert.Equal(CopyAt(twoRead, "Parish B"), parishImage.GetProperty("citationHoldingId").GetGuid());
 
-        // No copy: nothing to attach to.
-        Guid none = (await McpTestClient.CallOkAsync(
+        // Naming no repository on two copies names none.
+        JsonElement unnamed = await McpTestClient.CallOkAsync(client, "attach_media", Args(two, TestMedia.Png(41)), ct);
+        Assert.True(unnamed.GetProperty("created").GetBoolean());
+        JsonElement unnamedImage = (await ReadAsync(two)).GetProperty("media").EnumerateArray()
+            .Single(m => m.GetProperty("mediaId").GetGuid() == unnamed.GetProperty("mediaId").GetGuid());
+        Assert.Null(TestMedia.CopyOf(unnamedImage));
+
+        // No copy: the image is on the citation and names no copy.
+        Guid noCopies = (await McpTestClient.CallOkAsync(
             client,
             "add_source_bundle",
             """
@@ -170,8 +174,11 @@ public class McpMediaTests(PostgresFixture postgres)
             }
             """,
             ct)).GetProperty("citationId").GetGuid();
-        await McpTestClient.AssertRefusedAsync(client, "attach_media", Args(none, png), "repository_required", ct);
-        Assert.Empty((await ReadAsync(none)).GetProperty("media").EnumerateArray());
+        JsonElement bare = await McpTestClient.CallOkAsync(client, "attach_media", Args(noCopies, png), ct);
+        Assert.True(bare.GetProperty("created").GetBoolean());
+        JsonElement bareImage = Assert.Single((await ReadAsync(noCopies)).GetProperty("media").EnumerateArray());
+        Assert.Equal(bare.GetProperty("mediaId").GetGuid(), bareImage.GetProperty("mediaId").GetGuid());
+        Assert.Null(TestMedia.CopyOf(bareImage));
     }
 
     [Fact]

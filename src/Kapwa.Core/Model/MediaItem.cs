@@ -2,7 +2,9 @@ namespace Kapwa.Core.Model;
 
 public class MediaItem : TreeRecord
 {
-    // The citation copy this image is a page of, or the holding this file is a whole copy on: exactly one is set.
+    // A citation image has the citation it is an image of and maybe the copy it was taken from; a holding file has the holding it is a whole copy on. Exactly one of the citation and the holding is set.
+    public Guid? CitationId { get; set; }
+
     public Guid? CitationHoldingId { get; set; }
 
     public Guid? HoldingId { get; set; }

@@ -48,9 +48,9 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
             throw new WriteRejectedException("record_not_found", "The citation does not exist.");
         }
 
-        Guid copyId = await FindCopyAsync(citationId, repositoryName, citationHoldingId, ct);
+        Guid? copyId = await FindCopyAsync(citationId, repositoryName, citationHoldingId, ct);
         string sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
-        MediaItem? existing = await db.Media.AsNoTracking().FirstOrDefaultAsync(m => m.CitationHoldingId == copyId && m.Sha256 == sha256, ct);
+        MediaItem? existing = await db.Media.AsNoTracking().FirstOrDefaultAsync(m => m.CitationId == citationId && m.Sha256 == sha256, ct);
         if (existing is not null)
         {
             return ToResult(null, existing, citationId, false);
@@ -60,7 +60,7 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
 
         (Guid? batchId, Guid mediaId) = await writer.RunAsync(
             actor,
-            ct => writes.CreateMediaAsync(copyId, contentType, bytes.Length, sha256, caption, name, ct),
+            ct => writes.CreateMediaAsync(citationId, copyId, contentType, bytes.Length, sha256, caption, name, ct),
             ct);
         return new MediaResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), mediaId, citationId, contentType, bytes.Length, sha256, true);
     }
@@ -135,27 +135,38 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
     // The file as a stream from disk, for serving without reading it whole into memory.
     public async Task<(MediaView View, Stream Content)> OpenAsync(Actor actor, Guid mediaId, CancellationToken ct)
     {
-        (MediaItem row, Guid? citationId) = await FindWithCitationAsync(mediaId, ct)
+        MediaItem row = await db.Media.AsNoTracking().FirstOrDefaultAsync(m => m.Id == mediaId, ct)
             ?? throw new WriteRejectedException("media_not_found", "No such media.");
         Stream content = storage.OpenRead(row.Sha256)
             ?? throw new WriteRejectedException("media_missing", "The file for this media is no longer stored.");
-        return (projection.Project(actor, ReadQueries.MediaViewOf(row, citationId)), content);
+        return (projection.Project(actor, ReadQueries.MediaViewOf(row)), content);
     }
 
-    // Sets the caption of a stored image or file; a blank caption clears it.
-    public async Task UpdateCaptionAsync(Actor actor, Guid mediaId, string? caption, CancellationToken ct)
+    // Sets the caption of a stored image or file, and for a citation image the copy it was taken from; a blank caption clears it and no copy clears the copy.
+    public async Task UpdateAsync(Actor actor, Guid mediaId, string? caption, Guid? citationHoldingId, CancellationToken ct)
     {
         string? kept = string.IsNullOrWhiteSpace(caption) ? null : caption.Trim();
         await writer.RunAsync(
             actor,
             async ct =>
             {
-                if (!await db.Media.AnyAsync(m => m.Id == mediaId, ct))
+                MediaItem media = await db.Media.AsNoTracking().FirstOrDefaultAsync(m => m.Id == mediaId, ct)
+                    ?? throw new WriteRejectedException("record_not_found", "The media does not exist.");
+
+                if (media.CitationId is not { } citationId)
                 {
-                    throw new WriteRejectedException("record_not_found", "The media does not exist.");
+                    if (citationHoldingId is not null)
+                    {
+                        throw new WriteRejectedException("invalid_value", "A file on a holding cannot name a repository copy.");
+                    }
+                }
+                else if (citationHoldingId is { } copyId
+                    && !await db.CitationHoldings.AnyAsync(c => c.Id == copyId && c.CitationId == citationId, ct))
+                {
+                    throw new WriteRejectedException("record_not_found", "The citation has no such repository copy.");
                 }
 
-                await writes.UpdateMediaAsync(mediaId, kept, ct);
+                await writes.UpdateMediaAsync(mediaId, kept, citationHoldingId, ct);
             },
             ct);
     }
@@ -176,21 +187,8 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
             ct);
     }
 
-    // The media with its citation when it is on a citation copy; a holding file has no citation. A file on a removed copy is not found.
-    private async Task<(MediaItem Media, Guid? CitationId)?> FindWithCitationAsync(Guid mediaId, CancellationToken ct)
-    {
-        var found = await (
-            from m in db.Media.AsNoTracking()
-            join c in db.CitationHoldings.AsNoTracking() on m.CitationHoldingId equals (Guid?)c.Id into copies
-            from c in copies.DefaultIfEmpty()
-            where m.Id == mediaId
-            select new { Media = m, CitationId = (Guid?)c.CitationId })
-            .FirstOrDefaultAsync(ct);
-        return found is null || (found.Media.CitationHoldingId is not null && found.CitationId is null) ? null : (found.Media, found.CitationId);
-    }
-
-    // The copy an image goes on: the one named by its ID or its repository's name, else the citation's only copy.
-    private async Task<Guid> FindCopyAsync(Guid citationId, string? repositoryName, Guid? citationHoldingId, CancellationToken ct)
+    // The copy an image was taken from: the one named by its ID or its repository's name, else the citation's only copy, else none.
+    private async Task<Guid?> FindCopyAsync(Guid citationId, string? repositoryName, Guid? citationHoldingId, CancellationToken ct)
     {
         List<CitationHoldingView> copies = (await ReadQueries.CopiesAsync(db, [citationId], ct))[citationId].ToList();
 
@@ -208,16 +206,7 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
                 ?? throw new WriteRejectedException("record_not_found", $"The citation has no copy at the repository {wanted}.");
         }
 
-        if (copies.Count == 1)
-        {
-            return copies[0].Id;
-        }
-
-        throw new WriteRejectedException(
-            "repository_required",
-            copies.Count == 0
-                ? "The citation has no repository: add one before attaching an image."
-                : "The citation has several repositories: name the one the image belongs to.");
+        return copies.Count == 1 ? copies[0].Id : null;
     }
 
     private static byte[] Decode(string data)

@@ -8,7 +8,7 @@ namespace Kapwa.Core.Writes;
 public partial class TreeWrites
 {
     public async Task<Guid> CreateMediaAsync(
-        Guid citationHolding, string contentType, long byteSize, string sha256, string? caption, string? fileName, CancellationToken ct)
+        Guid citationId, Guid? citationHolding, string contentType, long byteSize, string sha256, string? caption, string? fileName, CancellationToken ct)
     {
         RequireRun();
         CheckMember(contentType, MediaSniffer.ContentTypes, "unsupported_media_type", "The media type");
@@ -21,12 +21,25 @@ public partial class TreeWrites
 
         CheckSha256(sha256);
 
-        CitationHolding copy = await LoadAsync<CitationHolding>(citationHolding, ct);
+        Citation citation = await LoadAsync<Citation>(citationId, ct);
+        Guid? copyId = null;
+        if (citationHolding is { } named)
+        {
+            CitationHolding copy = await LoadAsync<CitationHolding>(named, ct);
+            if (copy.CitationId != citation.Id)
+            {
+                throw new WriteRejectedException("record_not_found", "The citation has no such repository copy.");
+            }
+
+            copyId = copy.Id;
+        }
+
         return await AddMediaAsync(
             new MediaItem
             {
                 CreatedAt = clock.GetUtcNow(),
-                CitationHoldingId = copy.Id,
+                CitationId = citation.Id,
+                CitationHoldingId = copyId,
                 ContentType = contentType,
                 ByteSize = byteSize,
                 Sha256 = sha256,
@@ -68,13 +81,15 @@ public partial class TreeWrites
     }
 
     // Changes what a stored image or file says about itself; its bytes, name and owner stay as they are.
-    public async Task UpdateMediaAsync(Guid mediaId, string? caption, CancellationToken ct)
+    // A citation image names the copy it was taken from, or none; the copy is checked by the caller.
+    public async Task UpdateMediaAsync(Guid mediaId, string? caption, Guid? citationHoldingId, CancellationToken ct)
     {
         RequireRun();
         CheckText(caption, TextLimits.Long);
 
         MediaItem media = await LoadAsync<MediaItem>(mediaId, ct);
         media.Caption = caption;
+        media.CitationHoldingId = citationHoldingId;
         media.SearchText = MediaSearchText(media.FileName, caption);
         MarkUpdated(media);
         await db.SaveChangesAsync(ct);
@@ -318,11 +333,11 @@ public partial class TreeWrites
     private static string MediaSearchText(string? fileName, string? caption) =>
         TextNormalizer.Normalize(fileName ?? "") + "\n" + TextNormalizer.Normalize(caption ?? "");
 
-    // Adds a media row on its owner, a citation copy or a holding, unless that owner already holds a live row with the same bytes.
+    // Adds a media row on its owner, a citation or a holding, unless that owner already holds a live row with the same bytes.
     private async Task<Guid> AddMediaAsync(MediaItem media, CancellationToken ct)
     {
         if (await db.Media.AnyAsync(
-            m => m.CitationHoldingId == media.CitationHoldingId && m.HoldingId == media.HoldingId && m.Sha256 == media.Sha256, ct))
+            m => m.CitationId == media.CitationId && m.HoldingId == media.HoldingId && m.Sha256 == media.Sha256, ct))
         {
             throw MediaExists();
         }

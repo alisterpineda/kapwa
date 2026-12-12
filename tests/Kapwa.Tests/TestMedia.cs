@@ -12,6 +12,10 @@ public static class TestMedia
 
     public static byte[] Png(int padding = 16) => [.. PngSignature, .. new byte[padding]];
 
+    // The copy a citation image read over the API was taken from, or null when it names none.
+    public static Guid? CopyOf(JsonElement image) =>
+        image.TryGetProperty("citationHoldingId", out JsonElement copy) && copy.ValueKind != JsonValueKind.Null ? copy.GetGuid() : null;
+
     public static async Task<Guid> LoadCitationAsync(McpClient client, CancellationToken ct) =>
         (await McpTestClient.CallOkAsync(
             client,

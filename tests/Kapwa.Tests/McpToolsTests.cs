@@ -71,6 +71,20 @@ public class McpToolsTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Attach_media_describes_no_repository_requirement()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        McpClientTool tool = (await client.ListToolsAsync(cancellationToken: ct)).Single(t => t.Name == "attach_media");
+
+        Assert.DoesNotContain("repository_required", tool.Description + JsonSerializer.Serialize(tool.ProtocolTool.InputSchema));
+    }
+
+    [Fact]
     public async Task The_bundle_tool_tells_an_agent_which_names_to_link_and_when_to_reuse_a_fact()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

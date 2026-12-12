@@ -40,6 +40,19 @@ public class RestCitationDeleteTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.OK, attached.StatusCode);
         Guid mediaId = (await attached.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
 
+        // An image on the citation alone names no copy, and the same bytes on another citation are another image.
+        Guid bareId = Guid.CreateVersion7();
+        await new TestDb(connectionString).ExecuteAsync(
+            """
+            INSERT INTO "Media" ("Id", "Version", "CreatedAt", "CitationId", "ContentType", "ByteSize", "Sha256", "SearchText")
+            SELECT @bare, 1, "CreatedAt", "CitationId", "ContentType", "ByteSize", repeat('b', 64), "SearchText" FROM "Media" WHERE "Id" = @media
+            """,
+            ct,
+            ("bare", bareId),
+            ("media", mediaId));
+        HttpResponseMessage elsewhere = await WebTestClient.SendBytesAsync(web, $"/api/citations/{marriage.CitationId}/media", TestMedia.Png(), "image/png", true, ct);
+        Guid elsewhereId = (await elsewhere.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+
         JsonElement before = await WebTestClient.GetOkAsync(web, $"/api/citations/{baptism.CitationId}", ct);
         Guid sourceId = before.GetProperty("source").GetProperty("id").GetGuid();
         string sourceTitle = before.GetProperty("source").GetProperty("untrusted").GetProperty("title").GetString()!;
@@ -71,16 +84,16 @@ public class RestCitationDeleteTests(PostgresFixture postgres)
         KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
         List<CitationName> names = await db.CitationNames.IgnoreQueryFilters().Where(n => n.CitationId == baptism.CitationId).ToListAsync(ct);
         List<CitationLink> links = await db.CitationLinks.IgnoreQueryFilters().Where(l => l.CitationId == baptism.CitationId).ToListAsync(ct);
-        List<MediaItem> media = await db.Media.IgnoreQueryFilters()
-            .Where(m => db.CitationHoldings.IgnoreQueryFilters().Any(c => c.Id == m.CitationHoldingId && c.CitationId == baptism.CitationId))
-            .ToListAsync(ct);
+        List<MediaItem> media = await db.Media.IgnoreQueryFilters().Where(m => m.CitationId == baptism.CitationId).ToListAsync(ct);
         Assert.NotEmpty(names);
         Assert.NotEmpty(links);
-        Assert.Single(media);
+        Assert.Equal(2, media.Count);
+        Assert.Contains(media, m => m.Id == bareId);
         Assert.All(names, n => Assert.NotNull(n.DeletedAt));
         Assert.All(links, l => Assert.NotNull(l.DeletedAt));
         Assert.All(media, m => Assert.NotNull(m.DeletedAt));
         Assert.NotNull((await db.Citations.IgnoreQueryFilters().SingleAsync(c => c.Id == baptism.CitationId, ct)).DeletedAt);
+        Assert.Null((await db.Media.SingleAsync(m => m.Id == elsewhereId, ct)).DeletedAt);
 
         List<AuditEntry> audit = await db.AuditEntries.Where(a => a.RecordId == baptism.CitationId && a.OperationType == AuditOperationType.Delete).ToListAsync(ct);
         Guid batchId = Assert.Single(audit).BatchId;

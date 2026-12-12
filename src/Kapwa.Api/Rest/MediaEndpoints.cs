@@ -23,11 +23,11 @@ public static class MediaEndpoints
         return app;
     }
 
-    public sealed record MediaDetails(string? Caption);
+    public sealed record MediaDetails(string? Caption, Guid? CitationHoldingId);
 
     private static async Task<IResult> UpdateAsync(ClaimsPrincipal user, MediaService media, Guid mediaId, MediaDetails details, CancellationToken ct)
     {
-        await media.UpdateCaptionAsync(ActorClaims.ToWebActor(user), mediaId, details.Caption, ct);
+        await media.UpdateAsync(ActorClaims.ToWebActor(user), mediaId, details.Caption, details.CitationHoldingId, ct);
         return Results.NoContent();
     }
 

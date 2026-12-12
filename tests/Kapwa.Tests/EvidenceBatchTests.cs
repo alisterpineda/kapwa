@@ -546,7 +546,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         await TestWrites.RunAsync(
             scope.ServiceProvider,
             actor,
-            async (writes, ct) => mediaId = await writes.CreateMediaAsync(copyId, "image/jpeg", 100, new string('a', 64), null, null, ct),
+            async (writes, ct) => mediaId = await writes.CreateMediaAsync(citationId, copyId, "image/jpeg", 100, new string('a', 64), null, null, ct),
             ct);
         await Refuse((writes, ct) => writes.DeleteAsync("citation_holding", copyId, ct), "record_in_use");
 
@@ -635,7 +635,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             async (writes, ct) =>
             {
                 copyId = await writes.CreateCitationHoldingAsync(citationId, first, null, null, ct);
-                imageId = await writes.CreateMediaAsync(copyId, "image/jpeg", 100, new string('d', 64), null, "page.jpg", ct);
+                imageId = await writes.CreateMediaAsync(citationId, copyId, "image/jpeg", 100, new string('d', 64), null, "page.jpg", ct);
             },
             ct);
         await using (KapwaDbContext read = database.CreateDbContext())

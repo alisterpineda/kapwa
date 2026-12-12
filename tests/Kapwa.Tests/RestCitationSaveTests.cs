@@ -679,7 +679,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
 
         // A copy that is not the citation's, a changed repository on a stored copy, and invalid removals are refused and write nothing.
         int copyRows = await CountAsync(factory, db => db.CitationHoldings.Where(c => c.DeletedAt == null), ct);
-        int mediaRows = await CountAsync(factory, db => db.Media.Where(m => m.DeletedAt == null), ct);
+        int mediaRows = await CountAsync(factory, db => db.CitationImages.Where(m => m.DeletedAt == null), ct);
         HttpResponseMessage stranger = await PutAsync(web, citationId, new
         {
             citation = new { locator = "f. 84, no. 461", repositories = new object[] { new { id = Guid.NewGuid(), repositoryId = archiveRepository } } },
@@ -718,7 +718,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.BadRequest, keptAndRemoved.StatusCode);
         Assert.Equal("invalid_value", (await keptAndRemoved.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
         Assert.Equal(copyRows, await CountAsync(factory, db => db.CitationHoldings.Where(c => c.DeletedAt == null), ct));
-        Assert.Equal(mediaRows, await CountAsync(factory, db => db.Media.Where(m => m.DeletedAt == null), ct));
+        Assert.Equal(mediaRows, await CountAsync(factory, db => db.CitationImages.Where(m => m.DeletedAt == null), ct));
 
         // Omitting a stored copy from repositories without listing it under remove leaves it and its images untouched.
         HttpResponseMessage omitted = await PutAsync(web, citationId, new
@@ -869,7 +869,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         Guid batchId = (await db.AuditEntries.SingleAsync(a => a.RecordType == "citation_holding" && a.RecordId == parishCopy && a.OperationType == AuditOperationType.Delete, ct)).BatchId;
         Assert.Equal(
             parishImages.Order(),
-            (await db.AuditEntries.Where(a => a.BatchId == batchId && a.RecordType == "media").ToListAsync(ct)).Select(a => a.RecordId).Order());
+            (await db.AuditEntries.Where(a => a.BatchId == batchId && a.RecordType == "citation_image").ToListAsync(ct)).Select(a => a.RecordId).Order());
     }
 
     [Fact]

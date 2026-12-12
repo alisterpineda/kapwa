@@ -45,6 +45,8 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
     public DbSet<MediaItem> Media => Set<MediaItem>();
 
+    public DbSet<CitationImage> CitationImages => Set<CitationImage>();
+
     public DbSet<SourceFileHolding> SourceFileHoldings => Set<SourceFileHolding>();
 
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
@@ -121,8 +123,6 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         {
             person.Property(p => p.Sex).HasMaxLength(TextLimits.Short);
             person.Property(p => p.LivingStatus).HasMaxLength(TextLimits.Short);
-            person.HasOne<MediaItem>().WithMany().HasForeignKey(p => p.PortraitMediaId).OnDelete(DeleteBehavior.Restrict);
-            person.HasIndex(p => p.PortraitMediaId);
         });
 
         ConfigureTreeRecord<PersonName>(modelBuilder, name =>
@@ -214,14 +214,6 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             media.Property(m => m.ContentType).HasMaxLength(TextLimits.Short);
             media.Property(m => m.Sha256).HasMaxLength(64);
             media.Property(m => m.Caption).HasMaxLength(TextLimits.Long);
-            media.HasOne<CitationHolding>().WithMany().HasForeignKey(m => m.CitationHoldingId).OnDelete(DeleteBehavior.Restrict);
-            media.HasIndex(m => m.CitationHoldingId);
-            media.HasOne<Citation>().WithMany().HasForeignKey(m => m.CitationId).OnDelete(DeleteBehavior.Restrict);
-            media.HasIndex(m => m.CitationId);
-            media.HasIndex(m => new { m.CitationId, m.Sha256 })
-                .IsUnique()
-                .HasDatabaseName("IX_Media_CitationId_Sha256")
-                .HasFilter("\"DeletedAt\" IS NULL AND \"CitationId\" IS NOT NULL");
             media.Property(m => m.FileName).HasMaxLength(TextLimits.Short);
             media.HasOne<Source>().WithMany().HasForeignKey(m => m.SourceId).OnDelete(DeleteBehavior.Restrict);
             media.HasIndex(m => m.SourceId);
@@ -229,11 +221,21 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
                 .IsUnique()
                 .HasDatabaseName("IX_Media_SourceId_Sha256")
                 .HasFilter("\"DeletedAt\" IS NULL AND \"SourceId\" IS NOT NULL");
-            media.ToTable(t =>
-            {
-                t.HasCheckConstraint("CK_Media_OneOwner", "(\"CitationId\" IS NULL) <> (\"SourceId\" IS NULL)");
-                t.HasCheckConstraint("CK_Media_CopyOnCitation", "\"CitationHoldingId\" IS NULL OR \"CitationId\" IS NOT NULL");
-            });
+        });
+
+        ConfigureTreeRecord<CitationImage>(modelBuilder, image =>
+        {
+            image.Property(i => i.ContentType).HasMaxLength(TextLimits.Short);
+            image.Property(i => i.Sha256).HasMaxLength(64);
+            image.Property(i => i.Caption).HasMaxLength(TextLimits.Long);
+            image.Property(i => i.FileName).HasMaxLength(TextLimits.Short);
+            image.HasOne<Citation>().WithMany().HasForeignKey(i => i.CitationId).OnDelete(DeleteBehavior.Restrict);
+            image.HasIndex(i => i.CitationId);
+            image.HasOne<CitationHolding>().WithMany().HasForeignKey(i => i.CitationHoldingId).OnDelete(DeleteBehavior.Restrict);
+            image.HasIndex(i => i.CitationHoldingId);
+            image.HasIndex(i => new { i.CitationId, i.Sha256 })
+                .IsUnique()
+                .HasFilter("\"DeletedAt\" IS NULL");
         });
 
         ConfigureTreeRecord<SourceFileHolding>(modelBuilder, link =>

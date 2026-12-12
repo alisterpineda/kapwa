@@ -37,7 +37,7 @@ public class McpMediaTests(PostgresFixture postgres)
         {
             await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
             KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
-            return await db.Media.IgnoreQueryFilters().CountAsync(ct);
+            return await db.CitationImages.IgnoreQueryFilters().CountAsync(ct);
         }
 
         byte[] png = TestMedia.Png();
@@ -53,7 +53,7 @@ public class McpMediaTests(PostgresFixture postgres)
         await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
         {
             KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
-            AuditEntry audit = await db.AuditEntries.IgnoreQueryFilters().SingleAsync(a => a.RecordType == "media", ct);
+            AuditEntry audit = await db.AuditEntries.IgnoreQueryFilters().SingleAsync(a => a.RecordType == "citation_image", ct);
             Assert.Equal(batchId, audit.BatchId);
             Assert.Equal(first.GetProperty("mediaId").GetGuid(), audit.RecordId);
         }

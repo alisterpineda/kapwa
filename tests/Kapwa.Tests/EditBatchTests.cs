@@ -40,7 +40,7 @@ public class EditBatchTests(PostgresFixture postgres)
             actor,
             async (writes, ct) =>
             {
-                await writes.UpdatePersonAsync(personId, "female", "deceased", null, ct);
+                await writes.UpdatePersonAsync(personId, "female", "deceased", ct);
                 await writes.UpdatePersonNameAsync(nameId, "Ána Réyes Cruz", 1, null, ct);
             },
             ct);
@@ -66,7 +66,7 @@ public class EditBatchTests(PostgresFixture postgres)
         await WriteAssert.RejectedAsync(
             scope.ServiceProvider,
             actor,
-            (writes, ct) => writes.UpdatePersonAsync(personId, "robot", "deceased", null, ct),
+            (writes, ct) => writes.UpdatePersonAsync(personId, "robot", "deceased", ct),
             "invalid_value",
             ct);
     }

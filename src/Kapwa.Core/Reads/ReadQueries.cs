@@ -75,11 +75,6 @@ internal static class ReadQueries
         return links.ToLookup(l => l.MediaId, l => l.HoldingId);
     }
 
-    // The images a person's photo may be: live images on live citations with a live name linked to the person.
-    public static IQueryable<MediaItem> PortraitChoices(KapwaDbContext db, Guid personId) =>
-        db.Media.Where(m => db.Citations.Any(c => c.Id == m.CitationId)
-            && db.CitationNames.Any(n => n.CitationId == m.CitationId && n.PersonId == personId));
-
     // The live source files, each with its source; citation images are not among them.
     public static IQueryable<SourceFileRow> SourceFiles(KapwaDbContext db) =>
         from m in db.Media.AsNoTracking()
@@ -127,9 +122,13 @@ internal static class ReadQueries
         public required Source Source { get; init; }
     }
 
-    // A media item's view: a citation image names its citation, a source file names its source and the holdings it came from.
+    // A source file's view: it names its source and the holdings it came from, and no citation.
     public static MediaView MediaViewOf(MediaItem m, IReadOnlyList<Guid> holdingIds) =>
-        new(m.Id, m.CitationId, m.CitationHoldingId, m.SourceId, holdingIds, m.ContentType, m.ByteSize, m.Sha256, new UntrustedMediaText(m.Caption, m.FileName));
+        new(m.Id, null, null, m.SourceId, holdingIds, m.ContentType, m.ByteSize, m.Sha256, new UntrustedMediaText(m.Caption, m.FileName));
+
+    // A citation image's view: it names its citation and the copy it was taken from, and no source or holdings.
+    public static MediaView MediaViewOf(CitationImage i) =>
+        new(i.Id, i.CitationId, i.CitationHoldingId, null, [], i.ContentType, i.ByteSize, i.Sha256, new UntrustedMediaText(i.Caption, i.FileName));
 
     // Natural order of file names; a file with no name comes last.
     private static int CompareFileNames(string? a, string? b) =>

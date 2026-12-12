@@ -9,9 +9,6 @@
     @if (readyPerson(); as person) {
       <header class="mb-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div class="flex min-w-0 items-start gap-4">
-          @if (person.portraitMediaId; as photo) {
-            <img class="size-24 shrink-0 rounded-md object-cover" loading="lazy" [src]="mediaUrl(photo)" [alt]="'Photo of ' + personName(person)" />
-          }
           <div class="min-w-0 space-y-1">
             <h1 class="text-2xl font-semibold">{{ personName(person) }}</h1>
             <app-person-header class="block space-y-1" [person]="person" />

@@ -25,6 +25,7 @@ public partial class TreeWrites
         [RecordTypes.Citation] = (w, id, ct) => w.DeleteRowAsync<Citation>(id, w.CitationInUseAsync, ct),
         [RecordTypes.SourceFileHolding] = (w, id, ct) => w.DeleteRowAsync<SourceFileHolding>(id, null, ct),
         [RecordTypes.Media] = (w, id, ct) => w.DeleteFileAsync(id, ct),
+        [RecordTypes.CitationImage] = (w, id, ct) => w.DeleteRowAsync<CitationImage>(id, null, ct),
         [RecordTypes.CitationHolding] = async (w, id, ct) =>
         {
             await w.ClearMediaCopyAsync(id, ct);
@@ -169,7 +170,7 @@ public partial class TreeWrites
     [
         (RecordTypes.CitationLink, (db, citationId) => db.CitationLinks.Where(l => l.CitationId == citationId).Select(l => l.Id)),
         (RecordTypes.CitationName, (db, citationId) => db.CitationNames.Where(e => e.CitationId == citationId).Select(e => e.Id)),
-        (RecordTypes.Media, (db, citationId) => db.Media.Where(m => m.CitationId == citationId).Select(m => m.Id)),
+        (RecordTypes.CitationImage, (db, citationId) => db.CitationImages.Where(i => i.CitationId == citationId).Select(i => i.Id)),
         (RecordTypes.CitationHolding, (db, citationId) => db.CitationHoldings.Where(c => c.CitationId == citationId).Select(c => c.Id)),
     ];
 

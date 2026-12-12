@@ -86,6 +86,16 @@ public class SchemaTests(PostgresFixture postgres)
                 """,
                 ct));
         Assert.Equal(
+            0,
+            await testDb.CountAsync(
+                """
+                SELECT count(*) FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND ((table_name = 'Media' AND column_name IN ('CitationId', 'CitationHoldingId'))
+                    OR (table_name = 'Persons' AND column_name = 'PortraitMediaId'))
+                """,
+                ct));
+        Assert.Equal(
             2,
             await testDb.CountAsync(
                 """
@@ -439,7 +449,7 @@ public class SchemaTests(PostgresFixture postgres)
             CreatedAt = now,
         };
         ExternalId externalId = NewExternalId("L1", now);
-        MediaItem media = new()
+        CitationImage media = new()
         {
             CitationId = citation.Id,
             CitationHoldingId = copy.Id,
@@ -478,7 +488,7 @@ public class SchemaTests(PostgresFixture postgres)
         {
             db.NameParts.Add(part);
             db.ExternalIds.Add(externalId);
-            db.Media.Add(media);
+            db.CitationImages.Add(media);
             await db.SaveChangesAsync(ct);
         }
 
@@ -488,8 +498,8 @@ public class SchemaTests(PostgresFixture postgres)
             Assert.Equal(2, await db.Places.CountAsync(ct));
             Assert.Equal(1, await db.NameParts.CountAsync(ct));
             Assert.Equal(1, await db.ExternalIds.CountAsync(ct));
-            Assert.Equal(1, await db.Media.CountAsync(ct));
-            Assert.Equal(3_000_000_000L, (await db.Media.SingleAsync(ct)).ByteSize);
+            Assert.Equal(1, await db.CitationImages.CountAsync(ct));
+            Assert.Equal(3_000_000_000L, (await db.CitationImages.SingleAsync(ct)).ByteSize);
         }
 
 
@@ -504,7 +514,7 @@ public class SchemaTests(PostgresFixture postgres)
             (await db.Repositories.SingleAsync(ct)).DeletedAt = now;
             (await db.Places.SingleAsync(p => p.Id == place.Id, ct)).DeletedAt = now;
             (await db.NameParts.SingleAsync(ct)).DeletedAt = now;
-            (await db.Media.SingleAsync(ct)).DeletedAt = now;
+            (await db.CitationImages.SingleAsync(ct)).DeletedAt = now;
             await db.SaveChangesAsync(ct);
         }
 
@@ -513,7 +523,7 @@ public class SchemaTests(PostgresFixture postgres)
             Assert.Equal(0, await db.Repositories.CountAsync(ct));
             Assert.Equal([parent.Id], await db.Places.Select(p => p.Id).ToListAsync(ct));
             Assert.Equal(0, await db.NameParts.CountAsync(ct));
-            Assert.Equal(0, await db.Media.CountAsync(ct));
+            Assert.Equal(0, await db.CitationImages.CountAsync(ct));
         }
 
         await using (KapwaDbContext db = database.CreateDbContext())
@@ -1073,7 +1083,7 @@ public class SchemaTests(PostgresFixture postgres)
 
         await using (KapwaDbContext db = new TestDatabase(firstConnection).CreateDbContext())
         {
-            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+            await db.GetService<IMigrator>().MigrateAsync("20261211221039_DropIdempotencyRecords", ct);
         }
 
         Assert.Equal(["bk. 2, f. 153v, no. 85"], await firstDb.QueryStringsAsync($"""SELECT "Locator" FROM "Citations" WHERE "Id" = '{full}'""", ct));
@@ -1184,7 +1194,7 @@ public class SchemaTests(PostgresFixture postgres)
 
         await using (KapwaDbContext db = new TestDatabase(secondConnection).CreateDbContext())
         {
-            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+            await db.GetService<IMigrator>().MigrateAsync("20261211221039_DropIdempotencyRecords", ct);
         }
 
         Assert.Equal(1, await secondDb.CountAsync("""SELECT count(*) FROM "Repositories" WHERE "Name" = 'FamilySearch' AND "DeletedAt" IS NULL""", ct));
@@ -1286,7 +1296,7 @@ public class SchemaTests(PostgresFixture postgres)
 
         await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
         {
-            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+            await db.GetService<IMigrator>().MigrateAsync("20261212163723_MoveImagesOntoCitations", ct);
         }
 
         Assert.Equal(
@@ -1324,6 +1334,96 @@ public class SchemaTests(PostgresFixture postgres)
             await db.GetService<IMigrator>().MigrateAsync("20261211221039_DropIdempotencyRecords", ct);
         });
         Assert.Contains("names no copy", refused.ToString());
+    }
+
+    [Fact]
+    public async Task Citation_images_move_into_their_own_table_with_their_history_and_photos_are_cleared_when_the_database_is_migrated()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        Guid repository = Guid.CreateVersion7();
+        Guid source = Guid.CreateVersion7();
+        Guid holding = Guid.CreateVersion7();
+        Guid citation = Guid.CreateVersion7();
+        Guid copy = Guid.CreateVersion7();
+        Guid imageA = Guid.CreateVersion7();
+        Guid imageB = Guid.CreateVersion7();
+        Guid fileF = Guid.CreateVersion7();
+        Guid person = Guid.CreateVersion7();
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("MoveFilesOntoSources", ct);
+        }
+
+        await testDb.ExecuteAsync(
+            """
+            INSERT INTO "Repositories" ("Id", "Name", "SearchText", "CreatedAt") VALUES (@repository, 'Archive', 'archive', now());
+            INSERT INTO "Sources" ("Id", "Title", "SearchText", "CreatedAt") VALUES (@source, 'Register', 'register', now());
+            INSERT INTO "Holdings" ("Id", "SourceId", "RepositoryId", "CreatedAt") VALUES (@holding, @source, @repository, now());
+            INSERT INTO "Citations" ("Id", "SourceId", "CreatedAt") VALUES (@citation, @source, now());
+            INSERT INTO "CitationHoldings" ("Id", "CitationId", "HoldingId", "CreatedAt") VALUES (@copy, @citation, @holding, now());
+            INSERT INTO "Media" ("Id", "CitationId", "CitationHoldingId", "FileName", "ContentType", "ByteSize", "Sha256", "Caption", "SearchText", "CreatedAt", "DeletedAt", "Version") VALUES
+                (@imageA, @citation, @copy, 'front.png', 'image/png', 10, 'a', 'front', E'front.png\nfront', now(), NULL, 3),
+                (@imageB, @citation, NULL, NULL, 'image/png', 11, 'b', NULL, E'\n', now(), now(), 2);
+            INSERT INTO "Media" ("Id", "SourceId", "FileName", "ContentType", "ByteSize", "Sha256", "SearchText", "CreatedAt") VALUES
+                (@fileF, @source, 'index.pdf', 'application/pdf', 12, 'c', E'index.pdf\n', now());
+            INSERT INTO "AuditEntries" ("Id", "ActorUserId", "ClientId", "Timestamp", "OperationType", "BatchId", "Sequence", "RecordType", "RecordId", "VersionAfter")
+            VALUES
+                (gen_random_uuid(), '00000000-0000-0000-0000-000000000000', 'test', now(), 'Create', gen_random_uuid(), 1, 'media', @imageA, 1),
+                (gen_random_uuid(), '00000000-0000-0000-0000-000000000000', 'test', now(), 'Create', gen_random_uuid(), 1, 'media', @fileF, 1);
+            INSERT INTO "Persons" ("Id", "Sex", "LivingStatus", "PortraitMediaId", "CreatedAt") VALUES (@person, 'unknown', 'unknown', @imageA, now());
+            """,
+            ct,
+            ("repository", repository),
+            ("source", source),
+            ("holding", holding),
+            ("citation", citation),
+            ("copy", copy),
+            ("imageA", imageA),
+            ("imageB", imageB),
+            ("fileF", fileF),
+            ("person", person));
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("MoveCitationImagesApart", ct);
+        }
+
+        Assert.Equal(
+            new[]
+            {
+                $"{imageA}/{citation}/{copy}/front.png/front/live/3",
+                $"{imageB}/{citation}////deleted/2",
+            }.Order(StringComparer.Ordinal).ToList(),
+            (await testDb.QueryStringsAsync(
+                """
+                SELECT "Id"::text || '/' || "CitationId"::text || '/' || COALESCE("CitationHoldingId"::text, '') || '/' || COALESCE("FileName", '') || '/' || COALESCE("Caption", '')
+                    || '/' || CASE WHEN "DeletedAt" IS NULL THEN 'live' ELSE 'deleted' END || '/' || "Version"::text
+                FROM "CitationImages"
+                """,
+                ct)).Order(StringComparer.Ordinal).ToList());
+        Assert.Equal([fileF.ToString()], await testDb.QueryStringsAsync("""SELECT "Id"::text FROM "Media" """, ct));
+        Assert.Equal([source.ToString()], await testDb.QueryStringsAsync("""SELECT "SourceId"::text FROM "Media" """, ct));
+        Assert.Equal(["citation_image"], await testDb.QueryStringsAsync($"""SELECT "RecordType" FROM "AuditEntries" WHERE "RecordId" = '{imageA}'""", ct));
+        Assert.Equal(["media"], await testDb.QueryStringsAsync($"""SELECT "RecordType" FROM "AuditEntries" WHERE "RecordId" = '{fileF}'""", ct));
+        Assert.Equal(0, await testDb.CountAsync("""SELECT count(*) FROM information_schema.columns WHERE table_name = 'Persons' AND column_name = 'PortraitMediaId'""", ct));
+        Assert.Equal(1, await testDb.CountAsync($"""SELECT count(*) FROM "Persons" WHERE "Id" = '{person}'""", ct));
+
+        // Rolling back moves the images and their history back and leaves the photo column empty.
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("MoveFilesOntoSources", ct);
+        }
+
+        Assert.Equal(
+            new[] { $"{imageA}/{citation}/{copy}", $"{imageB}/{citation}/" }.Order(StringComparer.Ordinal).ToList(),
+            (await testDb.QueryStringsAsync(
+                """SELECT "Id"::text || '/' || "CitationId"::text || '/' || COALESCE("CitationHoldingId"::text, '') FROM "Media" WHERE "CitationId" IS NOT NULL""",
+                ct)).Order(StringComparer.Ordinal).ToList());
+        Assert.Equal(["media"], await testDb.QueryStringsAsync($"""SELECT "RecordType" FROM "AuditEntries" WHERE "RecordId" = '{imageA}'""", ct));
+        Assert.Equal(1, await testDb.CountAsync($"""SELECT count(*) FROM "Persons" WHERE "Id" = '{person}' AND "PortraitMediaId" IS NULL""", ct));
     }
 
     [Fact]
@@ -2090,6 +2190,7 @@ public class SchemaTests(PostgresFixture postgres)
                 "AspNetUserTokens",
                 "AuditEntries",
                 "CitationHoldings",
+                "CitationImages",
                 "CitationLinks",
                 "CitationNames",
                 "Citations",
@@ -2132,7 +2233,7 @@ public class SchemaTests(PostgresFixture postgres)
         };
 
     [Fact]
-    public async Task A_media_row_belongs_to_exactly_one_citation_or_holding_and_names_a_copy_only_on_a_citation()
+    public async Task A_citation_image_names_a_copy_of_its_citation_and_a_file_is_kept_once_per_source_and_bytes()
     {
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -2163,11 +2264,19 @@ public class SchemaTests(PostgresFixture postgres)
             await db.SaveChangesAsync(ct);
         }
 
-        MediaItem NewMedia(Guid? citationId, Guid? copyId, Guid? sourceId, char hash) => new()
+        CitationImage NewImage(Guid? copyId, char hash) => new()
         {
-            CitationId = citationId,
+            CitationId = citation.Id,
             CitationHoldingId = copyId,
-            SourceId = sourceId,
+            ContentType = "image/png",
+            ByteSize = 10,
+            Sha256 = new string(hash, 64),
+            CreatedAt = now,
+        };
+
+        MediaItem NewFile(char hash) => new()
+        {
+            SourceId = source.Id,
             ContentType = "application/pdf",
             ByteSize = 10,
             Sha256 = new string(hash, 64),
@@ -2176,53 +2285,44 @@ public class SchemaTests(PostgresFixture postgres)
 
         await using (KapwaDbContext db = database.CreateDbContext())
         {
-            db.Media.Add(NewMedia(citation.Id, copy.Id, null, 'a'));
-            db.Media.Add(NewMedia(null, null, source.Id, 'b'));
+            db.CitationImages.Add(NewImage(copy.Id, 'a'));
+            db.CitationImages.Add(NewImage(null, 'f'));
+            db.Media.Add(NewFile('b'));
             await db.SaveChangesAsync(ct);
         }
 
         await using (KapwaDbContext db = database.CreateDbContext())
         {
-            db.Media.Add(NewMedia(citation.Id, copy.Id, source.Id, 'c'));
+            db.CitationImages.Add(NewImage(Guid.CreateVersion7(), 'c'));
             await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
         }
 
         await using (KapwaDbContext db = database.CreateDbContext())
         {
-            db.Media.Add(NewMedia(null, null, null, 'd'));
+            db.CitationImages.Add(NewImage(null, 'a'));
             await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
         }
 
         await using (KapwaDbContext db = database.CreateDbContext())
         {
-            db.Media.Add(NewMedia(null, copy.Id, source.Id, 'e'));
-            DbUpdateException refused = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
-            Assert.Contains("CK_Media_CopyOnCitation", refused.InnerException?.Message);
-        }
-
-        await using (KapwaDbContext db = database.CreateDbContext())
-        {
-            db.Media.Add(NewMedia(citation.Id, null, null, 'f'));
-            await db.SaveChangesAsync(ct);
-        }
-
-        await using (KapwaDbContext db = database.CreateDbContext())
-        {
-            db.Media.Add(NewMedia(null, null, source.Id, 'b'));
+            db.Media.Add(NewFile('b'));
             await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
         }
 
         await using (KapwaDbContext db = database.CreateDbContext())
         {
+            (await db.CitationImages.SingleAsync(i => i.CitationHoldingId == copy.Id, ct)).DeletedAt = now;
             (await db.Media.SingleAsync(m => m.SourceId == source.Id, ct)).DeletedAt = now;
             await db.SaveChangesAsync(ct);
         }
 
         await using (KapwaDbContext db = database.CreateDbContext())
         {
-            db.Media.Add(NewMedia(null, null, source.Id, 'b'));
+            db.CitationImages.Add(NewImage(null, 'a'));
+            db.Media.Add(NewFile('b'));
             await db.SaveChangesAsync(ct);
-            Assert.Equal(1, await db.Media.CountAsync(m => m.SourceId == source.Id, ct));
+            Assert.Equal(2, await db.CitationImages.CountAsync(ct));
+            Assert.Equal(1, await db.Media.CountAsync(ct));
         }
     }
 

@@ -7,7 +7,7 @@ namespace Kapwa.Core.Writes;
 
 public partial class TreeWrites
 {
-    public async Task<Guid> CreateMediaAsync(
+    public async Task<Guid> CreateCitationImageAsync(
         Guid citationId, Guid? citationHolding, string contentType, long byteSize, string sha256, string? caption, string? fileName, CancellationToken ct)
     {
         RequireRun();
@@ -34,20 +34,26 @@ public partial class TreeWrites
             copyId = copy.Id;
         }
 
-        return await AddMediaAsync(
-            new MediaItem
-            {
-                CreatedAt = clock.GetUtcNow(),
-                CitationId = citation.Id,
-                CitationHoldingId = copyId,
-                ContentType = contentType,
-                ByteSize = byteSize,
-                Sha256 = sha256,
-                Caption = caption,
-                FileName = fileName,
-                SearchText = MediaSearchText(fileName, caption),
-            },
-            ct);
+        if (await db.CitationImages.AnyAsync(i => i.CitationId == citation.Id && i.Sha256 == sha256, ct))
+        {
+            throw MediaExists();
+        }
+
+        CitationImage image = new()
+        {
+            CreatedAt = clock.GetUtcNow(),
+            CitationId = citation.Id,
+            CitationHoldingId = copyId,
+            ContentType = contentType,
+            ByteSize = byteSize,
+            Sha256 = sha256,
+            Caption = caption,
+            FileName = fileName,
+            SearchText = MediaSearchText(fileName, caption),
+        };
+        db.CitationImages.Add(image);
+        await db.SaveChangesAsync(ct);
+        return image.Id;
     }
 
     // Keeps a file on a source, listing the holding it came from when one is given.
@@ -94,7 +100,7 @@ public partial class TreeWrites
     {
         RequireRun();
         MediaItem media = await LoadAsync<MediaItem>(mediaId, ct);
-        Holding holding = await LoadHoldingOfSourceAsync(holdingId, media.SourceId ?? throw new WriteRejectedException("record_not_found", "The file is not on a source."), ct);
+        Holding holding = await LoadHoldingOfSourceAsync(holdingId, media.SourceId, ct);
         if (await db.SourceFileHoldings.AnyAsync(l => l.MediaId == mediaId && l.HoldingId == holding.Id, ct))
         {
             return;
@@ -109,7 +115,7 @@ public partial class TreeWrites
     {
         RequireRun();
         MediaItem media = await LoadAsync<MediaItem>(mediaId, ct);
-        Guid sourceId = media.SourceId ?? throw new WriteRejectedException("record_not_found", "The file is not on a source.");
+        Guid sourceId = media.SourceId;
         List<Guid> wanted = holdingIds.Distinct().ToList();
         foreach (Guid holdingId in wanted)
         {
@@ -142,26 +148,39 @@ public partial class TreeWrites
             : throw new WriteRejectedException("record_not_found", "The source has no such holding.");
     }
 
-    // Changes what a stored image or file says about itself; its bytes, name and owner stay as they are.
-    // A citation image names the copy it was taken from, or none; the copy is checked by the caller.
-    public async Task UpdateMediaAsync(Guid mediaId, string? caption, Guid? citationHoldingId, CancellationToken ct)
+    // Changes the caption of a source file; its bytes, name and source stay as they are.
+    public async Task UpdateMediaAsync(Guid mediaId, string? caption, CancellationToken ct)
     {
         RequireRun();
         CheckText(caption, TextLimits.Long);
 
         MediaItem media = await LoadAsync<MediaItem>(mediaId, ct);
         media.Caption = caption;
-        media.CitationHoldingId = citationHoldingId;
         media.SearchText = MediaSearchText(media.FileName, caption);
         MarkUpdated(media);
+        await db.SaveChangesAsync(ct);
+    }
+
+    // Changes what a citation image says about itself: its caption and the copy it was taken from, or none.
+    // The copy is checked by the caller; the bytes, name and citation stay as they are.
+    public async Task UpdateCitationImageAsync(Guid imageId, string? caption, Guid? citationHoldingId, CancellationToken ct)
+    {
+        RequireRun();
+        CheckText(caption, TextLimits.Long);
+
+        CitationImage image = await LoadAsync<CitationImage>(imageId, ct);
+        image.Caption = caption;
+        image.CitationHoldingId = citationHoldingId;
+        image.SearchText = MediaSearchText(image.FileName, caption);
+        MarkUpdated(image);
         await db.SaveChangesAsync(ct);
     }
 
     // Lets go of a copy in the live images that name it: each stays on its citation and names no copy.
     private async Task ClearMediaCopyAsync(Guid copyId, CancellationToken ct)
     {
-        List<MediaItem> images = await db.Media.Where(m => m.CitationHoldingId == copyId).ToListAsync(ct);
-        foreach (MediaItem image in images)
+        List<CitationImage> images = await db.CitationImages.Where(i => i.CitationHoldingId == copyId).ToListAsync(ct);
+        foreach (CitationImage image in images)
         {
             image.CitationHoldingId = null;
             MarkUpdated(image);
@@ -411,11 +430,10 @@ public partial class TreeWrites
     private static string MediaSearchText(string? fileName, string? caption) =>
         TextNormalizer.Normalize(fileName ?? "") + "\n" + TextNormalizer.Normalize(caption ?? "");
 
-    // Adds a media row on its owner, a citation or a source, unless that owner already holds a live row with the same bytes.
+    // Adds a file to its source, unless the source already holds a live file with the same bytes.
     private async Task<Guid> AddMediaAsync(MediaItem media, CancellationToken ct)
     {
-        if (await db.Media.AnyAsync(
-            m => m.CitationId == media.CitationId && m.SourceId == media.SourceId && m.Sha256 == media.Sha256, ct))
+        if (await db.Media.AnyAsync(m => m.SourceId == media.SourceId && m.Sha256 == media.Sha256, ct))
         {
             throw MediaExists();
         }

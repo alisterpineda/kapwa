@@ -1,13 +1,9 @@
 namespace Kapwa.Core.Model;
 
+// A file kept on a source; the holdings it came from are listed by its SourceFileHolding rows.
 public class MediaItem : TreeRecord
 {
-    // A citation image has the citation it is an image of and maybe the copy it was taken from; a source file has the source it is kept on, and the holdings it came from are listed by its SourceFileHolding rows. Exactly one of the citation and the source is set.
-    public Guid? CitationId { get; set; }
-
-    public Guid? CitationHoldingId { get; set; }
-
-    public Guid? SourceId { get; set; }
+    public Guid SourceId { get; set; }
 
     public string? FileName { get; set; }
 

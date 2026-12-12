@@ -71,7 +71,7 @@ public class RestPersonWriteTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_person_s_photo_is_an_image_on_a_citation_naming_them()
+    public async Task A_person_s_details_take_no_photo_and_the_photo_choices_route_is_gone()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -82,37 +82,19 @@ public class RestPersonWriteTests(PostgresFixture postgres)
 
         Guid person = await WebTestClient.CreateAsync(web, "/api/persons", new { nameAsWritten = "Ana Reyes", sex = "female" }, ct);
         Guid naming = await TestMedia.LoadCitationAsync(client, ct);
-        Guid other = await TestMedia.LoadCitationAsync(client, ct);
         Assert.Equal(HttpStatusCode.OK, (await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/citations/{naming}/names", new { nameAsWritten = "Ana", personId = person }, ct)).StatusCode);
+        Guid image = await TestMedia.UploadToCitationAsync(web, naming, TestMedia.Png(16), ct);
 
-        Guid i1 = await TestMedia.UploadToCitationAsync(web, naming, TestMedia.Png(16), ct);
-        Guid i2 = await TestMedia.UploadToCitationAsync(web, other, TestMedia.Png(32), ct);
-        (Guid fileSource, Guid[] holdings) = await RestMediaTests.CreateSourceAsync(web, ["Archive A"], ct);
-        Guid file = await TestMedia.UploadToSourceAsync(web, fileSource, holdings[0], TestMedia.Png(48), "scan.png", ct);
+        HttpResponseMessage put = await WebTestClient.SendJsonAsync(
+            web, HttpMethod.Put, $"/api/persons/{person}", new { sex = "male", livingStatus = "deceased", portraitMediaId = image }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
 
-        Task<HttpResponseMessage> PutAsync(object? portraitMediaId) =>
-            WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/persons/{person}", new { sex = "female", livingStatus = "unknown", portraitMediaId }, ct);
+        JsonElement read = await WebTestClient.GetOkAsync(web, $"/api/persons/{person}", ct);
+        Assert.Equal("male", read.GetProperty("sex").GetString());
+        Assert.Equal("deceased", read.GetProperty("livingStatus").GetString());
+        Assert.False(read.TryGetProperty("portraitMediaId", out _));
 
-        async Task<JsonElement> PortraitAsync() => (await WebTestClient.GetOkAsync(web, $"/api/persons/{person}", ct)).GetProperty("portraitMediaId");
-
-        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(i1)).StatusCode);
-        Assert.Equal(i1, (await PortraitAsync()).GetGuid());
-
-        foreach (Guid refused in new[] { i2, file, Guid.NewGuid() })
-        {
-            HttpResponseMessage response = await PutAsync(refused);
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-            Assert.Equal("invalid_value", (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
-            Assert.Equal(i1, (await PortraitAsync()).GetGuid());
-        }
-
-        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/persons/{person}", new { sex = "female", livingStatus = "unknown" }, ct)).StatusCode);
-        Assert.Equal(JsonValueKind.Null, (await PortraitAsync()).ValueKind);
-
-        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(i1)).StatusCode);
-        Assert.Equal(i1, (await PortraitAsync()).GetGuid());
-        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/media/{i1}", null, ct)).StatusCode);
-        Assert.Equal(JsonValueKind.Null, (await PortraitAsync()).ValueKind);
+        Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync($"/api/persons/{person}/images", ct)).StatusCode);
     }
 
     [Fact]

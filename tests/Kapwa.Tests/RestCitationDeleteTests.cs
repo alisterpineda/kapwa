@@ -44,8 +44,8 @@ public class RestCitationDeleteTests(PostgresFixture postgres)
         Guid bareId = Guid.CreateVersion7();
         await new TestDb(connectionString).ExecuteAsync(
             """
-            INSERT INTO "Media" ("Id", "Version", "CreatedAt", "CitationId", "ContentType", "ByteSize", "Sha256", "SearchText")
-            SELECT @bare, 1, "CreatedAt", "CitationId", "ContentType", "ByteSize", repeat('b', 64), "SearchText" FROM "Media" WHERE "Id" = @media
+            INSERT INTO "CitationImages" ("Id", "Version", "CreatedAt", "CitationId", "ContentType", "ByteSize", "Sha256", "SearchText")
+            SELECT @bare, 1, "CreatedAt", "CitationId", "ContentType", "ByteSize", repeat('b', 64), "SearchText" FROM "CitationImages" WHERE "Id" = @media
             """,
             ct,
             ("bare", bareId),
@@ -84,7 +84,7 @@ public class RestCitationDeleteTests(PostgresFixture postgres)
         KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
         List<CitationName> names = await db.CitationNames.IgnoreQueryFilters().Where(n => n.CitationId == baptism.CitationId).ToListAsync(ct);
         List<CitationLink> links = await db.CitationLinks.IgnoreQueryFilters().Where(l => l.CitationId == baptism.CitationId).ToListAsync(ct);
-        List<MediaItem> media = await db.Media.IgnoreQueryFilters().Where(m => m.CitationId == baptism.CitationId).ToListAsync(ct);
+        List<CitationImage> media = await db.CitationImages.IgnoreQueryFilters().Where(m => m.CitationId == baptism.CitationId).ToListAsync(ct);
         Assert.NotEmpty(names);
         Assert.NotEmpty(links);
         Assert.Equal(2, media.Count);
@@ -93,7 +93,7 @@ public class RestCitationDeleteTests(PostgresFixture postgres)
         Assert.All(links, l => Assert.NotNull(l.DeletedAt));
         Assert.All(media, m => Assert.NotNull(m.DeletedAt));
         Assert.NotNull((await db.Citations.IgnoreQueryFilters().SingleAsync(c => c.Id == baptism.CitationId, ct)).DeletedAt);
-        Assert.Null((await db.Media.SingleAsync(m => m.Id == elsewhereId, ct)).DeletedAt);
+        Assert.Null((await db.CitationImages.SingleAsync(m => m.Id == elsewhereId, ct)).DeletedAt);
 
         List<AuditEntry> audit = await db.AuditEntries.Where(a => a.RecordId == baptism.CitationId && a.OperationType == AuditOperationType.Delete).ToListAsync(ct);
         Guid batchId = Assert.Single(audit).BatchId;

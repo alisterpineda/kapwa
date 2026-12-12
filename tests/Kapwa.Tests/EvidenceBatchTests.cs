@@ -546,17 +546,17 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         await TestWrites.RunAsync(
             scope.ServiceProvider,
             actor,
-            async (writes, ct) => mediaId = await writes.CreateMediaAsync(citationId, copyId, "image/jpeg", 100, new string('a', 64), null, null, ct),
+            async (writes, ct) => mediaId = await writes.CreateCitationImageAsync(citationId, copyId, "image/jpeg", 100, new string('a', 64), null, null, ct),
             ct);
         Guid copyDeleteBatchId = await TestWrites.RunAsync(scope.ServiceProvider, actor, (writes, ct) => writes.DeleteAsync("citation_holding", copyId, ct), ct);
         await using (KapwaDbContext read = database.CreateDbContext())
         {
-            MediaItem kept = await read.Media.SingleAsync(m => m.Id == mediaId, ct);
+            CitationImage kept = await read.CitationImages.SingleAsync(m => m.Id == mediaId, ct);
             Assert.Equal(citationId, kept.CitationId);
             Assert.Null(kept.CitationHoldingId);
             Assert.False(await read.CitationHoldings.AnyAsync(c => c.Id == copyId, ct));
             Assert.Equal(
-                [("citation_holding", AuditOperationType.Delete), ("media", AuditOperationType.Update)],
+                [("citation_holding", AuditOperationType.Delete), ("citation_image", AuditOperationType.Update)],
                 (await read.AuditEntries.Where(a => a.BatchId == copyDeleteBatchId).ToListAsync(ct)).Select(a => (a.RecordType, a.OperationType)).Order());
         }
 
@@ -564,7 +564,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
 
         await using (KapwaDbContext read = database.CreateDbContext())
         {
-            Assert.False(await read.Media.AnyAsync(m => m.Id == mediaId, ct));
+            Assert.False(await read.CitationImages.AnyAsync(m => m.Id == mediaId, ct));
             Assert.False(await read.CitationHoldings.AnyAsync(c => c.Id == copyId, ct));
             Assert.NotNull((await read.CitationHoldings.IgnoreQueryFilters().SingleAsync(c => c.Id == copyId, ct)).DeletedAt);
             Assert.Equal(AuditOperationType.Delete, (await read.AuditEntries.SingleAsync(a => a.RecordType == "citation_holding" && a.RecordId == copyId && a.OperationType == AuditOperationType.Delete, ct)).OperationType);
@@ -621,7 +621,6 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             MediaItem media = await read.Media.SingleAsync(m => m.Id == mediaId, ct);
             Assert.Equal(sourceId, media.SourceId);
             Assert.Equal([first], await read.SourceFileHoldings.Where(l => l.MediaId == mediaId).Select(l => l.HoldingId).ToArrayAsync(ct));
-            Assert.Null(media.CitationHoldingId);
             Assert.Equal("004012345_00123.pdf", media.FileName);
             Assert.Equal("Baptisms 1890", media.Caption);
             Assert.Equal(3_000_000_000, media.ByteSize);
@@ -650,12 +649,12 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             async (writes, ct) =>
             {
                 copyId = await writes.CreateCitationHoldingAsync(citationId, first, null, null, ct);
-                imageId = await writes.CreateMediaAsync(citationId, copyId, "image/jpeg", 100, new string('d', 64), null, "page.jpg", ct);
+                imageId = await writes.CreateCitationImageAsync(citationId, copyId, "image/jpeg", 100, new string('d', 64), null, "page.jpg", ct);
             },
             ct);
         await using (KapwaDbContext read = database.CreateDbContext())
         {
-            Assert.Equal("page.jpg", (await read.Media.SingleAsync(m => m.Id == imageId, ct)).FileName);
+            Assert.Equal("page.jpg", (await read.CitationImages.SingleAsync(m => m.Id == imageId, ct)).FileName);
         }
 
         await Refuse((writes, ct) => writes.CreateSourceFileAsync(sourceId, first, "application/pdf", 10, new string('e', 64), new string('x', 513), null, ct), "invalid_text");

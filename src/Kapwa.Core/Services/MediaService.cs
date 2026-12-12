@@ -50,17 +50,17 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
 
         Guid? copyId = await FindCopyAsync(citationId, repositoryName, citationHoldingId, ct);
         string sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
-        MediaItem? existing = await db.Media.AsNoTracking().FirstOrDefaultAsync(m => m.CitationId == citationId && m.Sha256 == sha256, ct);
+        CitationImage? existing = await db.CitationImages.AsNoTracking().FirstOrDefaultAsync(i => i.CitationId == citationId && i.Sha256 == sha256, ct);
         if (existing is not null)
         {
-            return ToResult(null, existing, citationId, false);
+            return new MediaResult(null, existing.Id, citationId, existing.ContentType, existing.ByteSize, existing.Sha256, false);
         }
 
         await storage.SaveAsync(sha256, bytes, ct);
 
         (Guid? batchId, Guid mediaId) = await writer.RunAsync(
             actor,
-            ct => writes.CreateMediaAsync(citationId, copyId, contentType, bytes.Length, sha256, caption, name, ct),
+            ct => writes.CreateCitationImageAsync(citationId, copyId, contentType, bytes.Length, sha256, caption, name, ct),
             ct);
         return new MediaResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), mediaId, citationId, contentType, bytes.Length, sha256, true);
     }
@@ -133,7 +133,7 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
             batchId = await writer.RunAsync(actor, ct => writes.LinkFileHoldingAsync(file.Id, named, ct), ct);
         }
 
-        return ToResult(batchId, file, null, false);
+        return new MediaResult(batchId, file.Id, null, file.ContentType, file.ByteSize, file.Sha256, false);
     }
 
     // The details of any stored file, with its bytes only for an image small enough to send inline.
@@ -153,15 +153,17 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
         }
     }
 
-    // The file as a stream from disk, for serving without reading it whole into memory.
+    // The file as a stream from disk, for serving without reading it whole into memory. The ID names a source file or a citation image.
     public async Task<(MediaView View, Stream Content)> OpenAsync(Actor actor, Guid mediaId, CancellationToken ct)
     {
-        MediaItem row = await db.Media.AsNoTracking().FirstOrDefaultAsync(m => m.Id == mediaId, ct)
-            ?? throw new WriteRejectedException("media_not_found", "No such media.");
-        Stream content = storage.OpenRead(row.Sha256)
+        (MediaItem? file, CitationImage? image) = await FindAsync(mediaId, ct);
+        string sha256 = file?.Sha256 ?? image?.Sha256 ?? throw new WriteRejectedException("media_not_found", "No such media.");
+        Stream content = storage.OpenRead(sha256)
             ?? throw new WriteRejectedException("media_missing", "The file for this media is no longer stored.");
-        IReadOnlyList<Guid> holdingIds = row.SourceId is null ? [] : (await ReadQueries.HoldingIdsOfAsync(db, [row.Id], ct))[row.Id].ToList();
-        return (projection.Project(actor, ReadQueries.MediaViewOf(row, holdingIds)), content);
+        MediaView view = file is not null
+            ? ReadQueries.MediaViewOf(file, (await ReadQueries.HoldingIdsOfAsync(db, [file.Id], ct))[file.Id].ToList())
+            : ReadQueries.MediaViewOf(image!);
+        return (projection.Project(actor, view), content);
     }
 
     // Sets the caption of a stored image or file. A citation image also takes the copy it was taken from, and a source file the
@@ -173,35 +175,33 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
             actor,
             async ct =>
             {
-                MediaItem media = await db.Media.AsNoTracking().FirstOrDefaultAsync(m => m.Id == mediaId, ct)
-                    ?? throw new WriteRejectedException("record_not_found", "The media does not exist.");
-
-                if (media.CitationId is not { } citationId)
+                (MediaItem? file, CitationImage? found) = await FindAsync(mediaId, ct);
+                if (file is not null)
                 {
                     if (citationHoldingId is not null)
                     {
                         throw new WriteRejectedException("invalid_value", "A file on a source cannot name a repository copy.");
                     }
-                }
-                else
-                {
-                    if (holdingIds.Count > 0)
-                    {
-                        throw new WriteRejectedException("invalid_value", "An image on a citation cannot list holdings.");
-                    }
 
-                    if (citationHoldingId is { } copyId
-                        && !await db.CitationHoldings.AnyAsync(c => c.Id == copyId && c.CitationId == citationId, ct))
-                    {
-                        throw new WriteRejectedException("record_not_found", "The citation has no such repository copy.");
-                    }
-                }
-
-                await writes.UpdateMediaAsync(mediaId, kept, citationHoldingId, ct);
-                if (media.SourceId is not null)
-                {
+                    await writes.UpdateMediaAsync(mediaId, kept, ct);
                     await writes.SetFileHoldingsAsync(mediaId, holdingIds, ct);
+                    return;
                 }
+
+                CitationImage image = found
+                    ?? throw new WriteRejectedException("record_not_found", "The media does not exist.");
+                if (holdingIds.Count > 0)
+                {
+                    throw new WriteRejectedException("invalid_value", "An image on a citation cannot list holdings.");
+                }
+
+                if (citationHoldingId is { } copyId
+                    && !await db.CitationHoldings.AnyAsync(c => c.Id == copyId && c.CitationId == image.CitationId, ct))
+                {
+                    throw new WriteRejectedException("record_not_found", "The citation has no such repository copy.");
+                }
+
+                await writes.UpdateCitationImageAsync(mediaId, kept, citationHoldingId, ct);
             },
             ct);
     }
@@ -212,14 +212,21 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
             actor,
             async ct =>
             {
-                if (!await db.Media.AnyAsync(m => m.Id == mediaId, ct))
-                {
-                    throw new WriteRejectedException("record_not_found", "The media does not exist.");
-                }
-
-                await writes.DeleteAsync(RecordTypes.Media, mediaId, ct);
+                (MediaItem? file, CitationImage? image) = await FindAsync(mediaId, ct);
+                string recordType = file is not null ? RecordTypes.Media
+                    : image is not null ? RecordTypes.CitationImage
+                    : throw new WriteRejectedException("record_not_found", "The media does not exist.");
+                await writes.DeleteAsync(recordType, mediaId, ct);
             },
             ct);
+    }
+
+    // The live source file or citation image a media ID names, looking among the files first; both are null when neither holds it.
+    private async Task<(MediaItem? File, CitationImage? Image)> FindAsync(Guid mediaId, CancellationToken ct)
+    {
+        MediaItem? file = await db.Media.AsNoTracking().FirstOrDefaultAsync(m => m.Id == mediaId, ct);
+        CitationImage? image = file is null ? await db.CitationImages.AsNoTracking().FirstOrDefaultAsync(i => i.Id == mediaId, ct) : null;
+        return (file, image);
     }
 
     // The copy an image was taken from: the one named by its ID or its repository's name, else the citation's only copy, else none.
@@ -255,7 +262,4 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
 
         return buffer.AsSpan(0, written).ToArray();
     }
-
-    private static MediaResult ToResult(Guid? batchId, MediaItem row, Guid? citationId, bool created) =>
-        new(batchId, row.Id, citationId, row.ContentType, row.ByteSize, row.Sha256, created);
 }

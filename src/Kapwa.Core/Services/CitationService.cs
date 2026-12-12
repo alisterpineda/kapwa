@@ -23,11 +23,11 @@ public class CitationService(KapwaDbContext db, IReadProjection projection)
         }
 
         List<CitationHoldingView> copies = (await ReadQueries.CopiesAsync(db, [citationId], ct))[citationId].ToList();
-        List<MediaView> media = (await db.Media.AsNoTracking()
-            .Where(m => m.CitationId == citationId)
-            .OrderBy(m => m.Id)
+        List<MediaView> media = (await db.CitationImages.AsNoTracking()
+            .Where(i => i.CitationId == citationId)
+            .OrderBy(i => i.Id)
             .ToListAsync(ct))
-            .Select(m => ReadQueries.MediaViewOf(m, []))
+            .Select(ReadQueries.MediaViewOf)
             .ToList();
 
         List<CitationName> citationNames = await db.CitationNames.AsNoTracking()

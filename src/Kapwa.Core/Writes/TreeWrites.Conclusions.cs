@@ -18,7 +18,7 @@ public partial class TreeWrites
         return person.Id;
     }
 
-    public async Task UpdatePersonAsync(Guid personId, string sex, string livingStatus, Guid? portraitMediaId, CancellationToken ct)
+    public async Task UpdatePersonAsync(Guid personId, string sex, string livingStatus, CancellationToken ct)
     {
         RequireRun();
         CheckPerson(sex, livingStatus);
@@ -26,16 +26,6 @@ public partial class TreeWrites
         Person person = await LoadAsync<Person>(personId, ct);
         person.Sex = sex;
         person.LivingStatus = livingStatus;
-        if (portraitMediaId is { } portraitId && portraitId != person.PortraitMediaId)
-        {
-            bool onNamingCitation = await ReadQueries.PortraitChoices(db, person.Id).AnyAsync(m => m.Id == portraitId, ct);
-            if (!onNamingCitation)
-            {
-                throw new WriteRejectedException("invalid_value", "The photo must be an image on a citation that names this person.");
-            }
-        }
-
-        person.PortraitMediaId = portraitMediaId;
         MarkUpdated(person);
         await db.SaveChangesAsync(ct);
     }

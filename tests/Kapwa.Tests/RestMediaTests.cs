@@ -131,11 +131,10 @@ public class RestMediaTests(PostgresFixture postgres)
 
         await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
         KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
-        MediaItem row = await db.Media.IgnoreQueryFilters().SingleAsync(m => m.Id == mediaId, ct);
+        CitationImage row = await db.CitationImages.IgnoreQueryFilters().SingleAsync(m => m.Id == mediaId, ct);
         Assert.Equal("scan.png", row.FileName);
         Assert.Equal(citationId, row.CitationId);
         Assert.NotNull(row.CitationHoldingId);
-        Assert.Null(row.SourceId);
     }
 
     [Fact]
@@ -234,7 +233,6 @@ public class RestMediaTests(PostgresFixture postgres)
             Assert.Equal(mediaId, row.Id);
             Assert.Equal(sourceId, row.SourceId);
             Assert.Equal([holdingId], await db.SourceFileHoldings.Where(l => l.MediaId == mediaId).Select(l => l.HoldingId).ToArrayAsync(ct));
-            Assert.Null(row.CitationHoldingId);
             Assert.Equal("application/pdf", row.ContentType);
             Assert.Equal(600, row.ByteSize);
             Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(pdf)), row.Sha256);
@@ -528,6 +526,65 @@ public class RestMediaTests(PostgresFixture postgres)
         JsonElement page = await WebTestClient.GetOkAsync(web, $"/api/sources/{sourceId}", ct);
         JsonElement stored = page.GetProperty("files")[0];
         Assert.Equal("kept", stored.GetProperty("untrusted").GetProperty("caption").GetString());
+    }
+
+    [Fact]
+    public async Task A_citation_image_is_kept_apart_from_the_source_s_files_and_still_served_changed_and_removed_by_its_id()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
+        JsonElement citation = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
+        Guid sourceId = citation.GetProperty("source").GetProperty("id").GetGuid();
+        Guid copyId = citation.GetProperty("repositories")[0].GetProperty("id").GetGuid();
+        Guid holdingId = (await WebTestClient.GetOkAsync(web, $"/api/sources/{sourceId}", ct)).GetProperty("holdings")[0].GetProperty("id").GetGuid();
+
+        byte[] png = TestMedia.Png();
+        HttpResponseMessage uploaded = await WebTestClient.SendBytesAsync(web, $"/api/citations/{citationId}/media?fileName=baptism.png", png, "image/png", true, ct);
+        Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);
+        Guid imageId = (await uploaded.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+        Guid fileId = await TestMedia.UploadToSourceAsync(web, sourceId, holdingId, png, "baptism.png", ct);
+        Assert.NotEqual(imageId, fileId);
+
+        async Task<Guid[]> FilesOfSourceAsync() =>
+            (await WebTestClient.GetOkAsync(web, $"/api/sources/{sourceId}", ct)).GetProperty("files").EnumerateArray().Select(f => f.GetProperty("mediaId").GetGuid()).ToArray();
+        async Task<Guid[]> IdsAsync(string url) =>
+            (await WebTestClient.GetOkAsync(web, url, ct)).GetProperty("results").EnumerateArray().Select(h => h.GetProperty("id").GetGuid()).ToArray();
+
+        Assert.Equal([fileId], await FilesOfSourceAsync());
+        Assert.Equal([fileId], await IdsAsync("/api/files"));
+        Assert.Equal([fileId], await IdsAsync("/api/search?kind=file&q=baptism"));
+
+        JsonElement read = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
+        Assert.Equal([imageId], read.GetProperty("media").EnumerateArray().Select(m => m.GetProperty("mediaId").GetGuid()).ToArray());
+
+        HttpResponseMessage served = await web.GetAsync($"/api/media/{imageId}", ct);
+        Assert.Equal(HttpStatusCode.OK, served.StatusCode);
+        Assert.Equal(png, await served.Content.ReadAsByteArrayAsync(ct));
+        Assert.Equal("inline", served.Content.Headers.ContentDisposition?.DispositionType);
+
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/media/{imageId}", new { caption = "front", citationHoldingId = copyId }, ct)).StatusCode);
+        JsonElement changed = (await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct)).GetProperty("media")[0];
+        Assert.Equal("front", changed.GetProperty("untrusted").GetProperty("caption").GetString());
+        Assert.Equal(copyId, TestMedia.CopyOf(changed));
+
+        HttpResponseMessage refused = await WebTestClient.SendJsonAsync(
+            web, HttpMethod.Put, $"/api/media/{imageId}", new { caption = "front", holdingIds = new[] { holdingId } }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("invalid_value", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        Assert.Empty(await IdsAsync("/api/search?kind=file&q=front"));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/media/{imageId}", null, ct)).StatusCode);
+        await AssertNotFoundAsync(web, $"/api/media/{imageId}", ct);
+        Assert.Empty((await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct)).GetProperty("media").EnumerateArray());
+        Assert.Equal([fileId], await FilesOfSourceAsync());
+        Assert.Equal(HttpStatusCode.OK, (await web.GetAsync($"/api/media/{fileId}", ct)).StatusCode);
     }
 
     [Fact]

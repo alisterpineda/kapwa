@@ -3,7 +3,6 @@ using System.Security.Claims;
 using Kapwa.Api.Auth;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
-using Kapwa.Core.Writes;
 
 namespace Kapwa.Api.Rest;
 
@@ -42,51 +41,39 @@ public static class PlaceEndpoints
             : RestResults.NotFound("place_not_found", "No such place.");
     }
 
-    private static Task<IResult> CreateAsync(ClaimsPrincipal user, PlaceService places, PlaceDetails details, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            Guid id = await places.CreateAsync(ActorClaims.ToWebActor(user), details.Name, details.ParentPlaceId, details.AlternativeNames, ct);
-            return Results.Ok(new { id });
-        });
+    private static async Task<IResult> CreateAsync(ClaimsPrincipal user, PlaceService places, PlaceDetails details, CancellationToken ct)
+    {
+        Guid id = await places.CreateAsync(ActorClaims.ToWebActor(user), details.Name, details.ParentPlaceId, details.AlternativeNames, ct);
+        return Results.Ok(new { id });
+    }
 
-    private static Task<IResult> UpdateAsync(ClaimsPrincipal user, PlaceService places, Guid placeId, PlaceDetails details, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            await places.UpdateAsync(ActorClaims.ToWebActor(user), placeId, details.Name, details.ParentPlaceId, details.AlternativeNames, ct);
-            return Results.NoContent();
-        });
+    private static async Task<IResult> UpdateAsync(ClaimsPrincipal user, PlaceService places, Guid placeId, PlaceDetails details, CancellationToken ct)
+    {
+        await places.UpdateAsync(ActorClaims.ToWebActor(user), placeId, details.Name, details.ParentPlaceId, details.AlternativeNames, ct);
+        return Results.NoContent();
+    }
 
-    private static Task<IResult> DeleteAsync(ClaimsPrincipal user, PlaceService places, Guid placeId, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            await places.DeleteAsync(ActorClaims.ToWebActor(user), placeId, ct);
-            return Results.NoContent();
-        });
+    private static async Task<IResult> DeleteAsync(ClaimsPrincipal user, PlaceService places, Guid placeId, CancellationToken ct)
+    {
+        await places.DeleteAsync(ActorClaims.ToWebActor(user), placeId, ct);
+        return Results.NoContent();
+    }
 
-    private static Task<IResult> MergeAsync(ClaimsPrincipal user, PlaceService places, Guid placeId, PlaceMerge merge, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            await places.MergeAsync(ActorClaims.ToWebActor(user), placeId, merge.IntoPlaceId, ct);
-            return Results.NoContent();
-        });
+    private static async Task<IResult> MergeAsync(ClaimsPrincipal user, PlaceService places, Guid placeId, PlaceMerge merge, CancellationToken ct)
+    {
+        await places.MergeAsync(ActorClaims.ToWebActor(user), placeId, merge.IntoPlaceId, ct);
+        return Results.NoContent();
+    }
 
     // The ways the typed path in q, most specific name first and separated by commas, reads against the places in the tree.
     private static async Task<IResult> MatchAsync(ClaimsPrincipal user, PlaceService places, string? q, CancellationToken ct)
     {
-        try
-        {
-            return Results.Ok(await places.MatchPathAsync(ActorClaims.ToWebActor(user), q ?? "", ct));
-        }
-        catch (WriteRejectedException rejected)
-        {
-            return RestResults.Rejected(rejected);
-        }
+        return Results.Ok(await places.MatchPathAsync(ActorClaims.ToWebActor(user), q ?? "", ct));
     }
 
-    private static Task<IResult> CreatePathAsync(ClaimsPrincipal user, PlaceService places, PlacePath path, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            Guid id = await places.CreatePathAsync(ActorClaims.ToWebActor(user), path.ParentPlaceId, path.Names ?? [], ct);
-            return Results.Ok(new { id });
-        });
+    private static async Task<IResult> CreatePathAsync(ClaimsPrincipal user, PlaceService places, PlacePath path, CancellationToken ct)
+    {
+        Guid id = await places.CreatePathAsync(ActorClaims.ToWebActor(user), path.ParentPlaceId, path.Names ?? [], ct);
+        return Results.Ok(new { id });
+    }
 }

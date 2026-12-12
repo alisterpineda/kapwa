@@ -1,5 +1,6 @@
 using System.Security.Claims;
 
+using Kapwa.Api.Rest;
 using Kapwa.Core;
 using Kapwa.Core.Model;
 
@@ -33,8 +34,9 @@ public static class AuthEndpoints
     }
 
     // Only the session cookie opens the endpoint, and a caller without one gets 401, not a redirect to sign in.
+    // The endpoint's refusals are answered here too, by RestRefusalFilter, so no handler catches its own.
     public static RouteHandlerBuilder RequireWebSession(this RouteHandlerBuilder builder) =>
-        builder.RequireAuthorization(WebSessionPolicy).DisableCookieRedirect();
+        builder.RequireAuthorization(WebSessionPolicy).DisableCookieRedirect().AddEndpointFilter<RestRefusalFilter>();
 
     // A write also needs the antiforgery token, which the middleware in Program.cs checks for endpoints carrying this marker.
     public static RouteHandlerBuilder RequireWebWrite(this RouteHandlerBuilder builder) =>

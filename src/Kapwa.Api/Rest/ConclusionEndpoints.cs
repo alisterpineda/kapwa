@@ -17,38 +17,33 @@ public static class ConclusionEndpoints
         return app;
     }
 
-    private static Task<IResult> UpdateFactAsync(ClaimsPrincipal user, ConclusionEditService edits, Guid factId, FactEdit edit, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            await edits.UpdateFactAsync(ActorClaims.ToWebActor(user), factId, edit, ct);
-            return Results.NoContent();
-        });
+    private static async Task<IResult> UpdateFactAsync(ClaimsPrincipal user, ConclusionEditService edits, Guid factId, FactEdit edit, CancellationToken ct)
+    {
+        await edits.UpdateFactAsync(ActorClaims.ToWebActor(user), factId, edit, ct);
+        return Results.NoContent();
+    }
 
-    private static Task<IResult> DeleteFactAsync(ClaimsPrincipal user, ConclusionEditService edits, Guid factId, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            await edits.DeleteFactAsync(ActorClaims.ToWebActor(user), factId, ct);
-            return Results.NoContent();
-        });
+    private static async Task<IResult> DeleteFactAsync(ClaimsPrincipal user, ConclusionEditService edits, Guid factId, CancellationToken ct)
+    {
+        await edits.DeleteFactAsync(ActorClaims.ToWebActor(user), factId, ct);
+        return Results.NoContent();
+    }
 
-    private static Task<IResult> UpdateRelationshipAsync(ClaimsPrincipal user, ConclusionEditService edits, Guid relationshipId, RelationshipEdit edit, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            await edits.UpdateRelationshipAsync(ActorClaims.ToWebActor(user), relationshipId, edit, ct);
-            return Results.NoContent();
-        });
+    private static async Task<IResult> UpdateRelationshipAsync(ClaimsPrincipal user, ConclusionEditService edits, Guid relationshipId, RelationshipEdit edit, CancellationToken ct)
+    {
+        await edits.UpdateRelationshipAsync(ActorClaims.ToWebActor(user), relationshipId, edit, ct);
+        return Results.NoContent();
+    }
 
-    private static Task<IResult> DeleteRelationshipAsync(ClaimsPrincipal user, ConclusionEditService edits, Guid relationshipId, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            await edits.DeleteRelationshipAsync(ActorClaims.ToWebActor(user), relationshipId, ct);
-            return Results.NoContent();
-        });
+    private static async Task<IResult> DeleteRelationshipAsync(ClaimsPrincipal user, ConclusionEditService edits, Guid relationshipId, CancellationToken ct)
+    {
+        await edits.DeleteRelationshipAsync(ActorClaims.ToWebActor(user), relationshipId, ct);
+        return Results.NoContent();
+    }
 
-    private static Task<IResult> DeleteCitationLinkAsync(ClaimsPrincipal user, ConclusionEditService edits, Guid linkId, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            await edits.DeleteCitationLinkAsync(ActorClaims.ToWebActor(user), linkId, ct);
-            return Results.NoContent();
-        });
+    private static async Task<IResult> DeleteCitationLinkAsync(ClaimsPrincipal user, ConclusionEditService edits, Guid linkId, CancellationToken ct)
+    {
+        await edits.DeleteCitationLinkAsync(ActorClaims.ToWebActor(user), linkId, ct);
+        return Results.NoContent();
+    }
 }

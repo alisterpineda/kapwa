@@ -49,85 +49,79 @@ public static class CitationEndpoints
         return view is null ? RestResults.NotFound("source_not_found", "No such source.") : Results.Ok(view);
     }
 
-    private static Task<IResult> CreateAsync(ClaimsPrincipal user, CitationSaveService citations, CitationSave save, CancellationToken ct) =>
-        RestResults.WriteAsync(async () => Results.Ok(await citations.CreateAsync(ActorClaims.ToWebActor(user), save, ct)));
+    private static async Task<IResult> CreateAsync(ClaimsPrincipal user, CitationSaveService citations, CitationSave save, CancellationToken ct)
+    {
+        return Results.Ok(await citations.CreateAsync(ActorClaims.ToWebActor(user), save, ct));
+    }
 
-    private static Task<IResult> UpdateAsync(ClaimsPrincipal user, CitationSaveService citations, Guid citationId, CitationSave save, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
+    private static async Task<IResult> UpdateAsync(ClaimsPrincipal user, CitationSaveService citations, Guid citationId, CitationSave save, CancellationToken ct)
+    {
+        await citations.UpdateAsync(ActorClaims.ToWebActor(user), citationId, save, ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> DeleteAsync(ClaimsPrincipal user, CitationSaveService citations, Guid citationId, string? conclusions, CancellationToken ct)
+    {
+        if (conclusions is not (null or "keep" or "remove"))
         {
-            await citations.UpdateAsync(ActorClaims.ToWebActor(user), citationId, save, ct);
-            return Results.NoContent();
-        });
+            throw new WriteRejectedException("invalid_value", "conclusions is keep or remove.");
+        }
 
-    private static Task<IResult> DeleteAsync(ClaimsPrincipal user, CitationSaveService citations, Guid citationId, string? conclusions, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            if (conclusions is not (null or "keep" or "remove"))
-            {
-                throw new WriteRejectedException("invalid_value", "conclusions is keep or remove.");
-            }
+        await citations.DeleteAsync(ActorClaims.ToWebActor(user), citationId, conclusions == "remove", ct);
+        return Results.NoContent();
+    }
 
-            await citations.DeleteAsync(ActorClaims.ToWebActor(user), citationId, conclusions == "remove", ct);
-            return Results.NoContent();
-        });
+    private static async Task<IResult> CreateSourceAsync(ClaimsPrincipal user, SourceService sources, NewSource source, CancellationToken ct)
+    {
+        return Results.Ok(new { id = await sources.CreateAsync(ActorClaims.ToWebActor(user), source, ct) });
+    }
 
-    private static Task<IResult> CreateSourceAsync(ClaimsPrincipal user, SourceService sources, NewSource source, CancellationToken ct) =>
-        RestResults.WriteAsync(async () => Results.Ok(new { id = await sources.CreateAsync(ActorClaims.ToWebActor(user), source, ct) }));
+    private static async Task<IResult> UpdateSourceAsync(ClaimsPrincipal user, SourceService sources, Guid sourceId, NewSource source, CancellationToken ct)
+    {
+        await sources.UpdateAsync(ActorClaims.ToWebActor(user), sourceId, source, ct);
+        return Results.NoContent();
+    }
 
-    private static Task<IResult> UpdateSourceAsync(ClaimsPrincipal user, SourceService sources, Guid sourceId, NewSource source, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            await sources.UpdateAsync(ActorClaims.ToWebActor(user), sourceId, source, ct);
-            return Results.NoContent();
-        });
+    private static async Task<IResult> AddNameAsync(ClaimsPrincipal user, CitationEditService edits, Guid citationId, NewName name, CancellationToken ct)
+    {
+        PersonChoice? person = name.PersonId is null && name.Person is null ? null : name;
+        AddedCitationName added = await edits.AddNameAsync(ActorClaims.ToWebActor(user), citationId, name.NameAsWritten, name.Notes, person, ct);
+        return Results.Ok(new { id = added.Id, personId = added.PersonId });
+    }
 
-    private static Task<IResult> AddNameAsync(ClaimsPrincipal user, CitationEditService edits, Guid citationId, NewName name, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            PersonChoice? person = name.PersonId is null && name.Person is null ? null : name;
-            AddedCitationName added = await edits.AddNameAsync(ActorClaims.ToWebActor(user), citationId, name.NameAsWritten, name.Notes, person, ct);
-            return Results.Ok(new { id = added.Id, personId = added.PersonId });
-        });
+    private static async Task<IResult> AddFactAsync(ClaimsPrincipal user, CitationEditService edits, Guid citationId, NewCitedFact fact, CancellationToken ct)
+    {
+        AddedCitedConclusion added = await edits.AddFactAsync(ActorClaims.ToWebActor(user), citationId, fact, ct);
+        return Results.Ok(new { factId = added.TargetId, citationLinkId = added.CitationLinkId, created = added.Created });
+    }
 
-    private static Task<IResult> AddFactAsync(ClaimsPrincipal user, CitationEditService edits, Guid citationId, NewCitedFact fact, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            AddedCitedConclusion added = await edits.AddFactAsync(ActorClaims.ToWebActor(user), citationId, fact, ct);
-            return Results.Ok(new { factId = added.TargetId, citationLinkId = added.CitationLinkId, created = added.Created });
-        });
+    private static async Task<IResult> AddRelationshipAsync(ClaimsPrincipal user, CitationEditService edits, Guid citationId, NewCitedRelationship relationship, CancellationToken ct)
+    {
+        AddedCitedConclusion added = await edits.AddRelationshipAsync(ActorClaims.ToWebActor(user), citationId, relationship, ct);
+        return Results.Ok(new { relationshipId = added.TargetId, citationLinkId = added.CitationLinkId, created = added.Created });
+    }
 
-    private static Task<IResult> AddRelationshipAsync(ClaimsPrincipal user, CitationEditService edits, Guid citationId, NewCitedRelationship relationship, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            AddedCitedConclusion added = await edits.AddRelationshipAsync(ActorClaims.ToWebActor(user), citationId, relationship, ct);
-            return Results.Ok(new { relationshipId = added.TargetId, citationLinkId = added.CitationLinkId, created = added.Created });
-        });
+    private static async Task<IResult> UpdateNameAsync(ClaimsPrincipal user, CitationEditService edits, Guid citationNameId, NameDetails name, CancellationToken ct)
+    {
+        await edits.UpdateNameAsync(ActorClaims.ToWebActor(user), citationNameId, name.NameAsWritten, name.Notes, ct);
+        return Results.NoContent();
+    }
 
-    private static Task<IResult> UpdateNameAsync(ClaimsPrincipal user, CitationEditService edits, Guid citationNameId, NameDetails name, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            await edits.UpdateNameAsync(ActorClaims.ToWebActor(user), citationNameId, name.NameAsWritten, name.Notes, ct);
-            return Results.NoContent();
-        });
+    private static async Task<IResult> DeleteNameAsync(ClaimsPrincipal user, CitationEditService edits, Guid citationNameId, CancellationToken ct)
+    {
+        await edits.DeleteNameAsync(ActorClaims.ToWebActor(user), citationNameId, ct);
+        return Results.NoContent();
+    }
 
-    private static Task<IResult> DeleteNameAsync(ClaimsPrincipal user, CitationEditService edits, Guid citationNameId, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            await edits.DeleteNameAsync(ActorClaims.ToWebActor(user), citationNameId, ct);
-            return Results.NoContent();
-        });
+    private static async Task<IResult> LinkNameAsync(ClaimsPrincipal user, CitationEditService edits, Guid citationNameId, PersonChoice person, CancellationToken ct)
+    {
+        Guid personId = await edits.LinkNameAsync(ActorClaims.ToWebActor(user), citationNameId, person, ct);
+        return Results.Ok(new { personId });
+    }
 
-    private static Task<IResult> LinkNameAsync(ClaimsPrincipal user, CitationEditService edits, Guid citationNameId, PersonChoice person, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            Guid personId = await edits.LinkNameAsync(ActorClaims.ToWebActor(user), citationNameId, person, ct);
-            return Results.Ok(new { personId });
-        });
-
-    private static Task<IResult> UnlinkNameAsync(ClaimsPrincipal user, CitationEditService edits, Guid citationNameId, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            await edits.UnlinkNameAsync(ActorClaims.ToWebActor(user), citationNameId, ct);
-            return Results.NoContent();
-        });
+    private static async Task<IResult> UnlinkNameAsync(ClaimsPrincipal user, CitationEditService edits, Guid citationNameId, CancellationToken ct)
+    {
+        await edits.UnlinkNameAsync(ActorClaims.ToWebActor(user), citationNameId, ct);
+        return Results.NoContent();
+    }
 }

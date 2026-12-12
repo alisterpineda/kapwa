@@ -4,7 +4,6 @@ using Kapwa.Api.Auth;
 using Kapwa.Core.Conclusions;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
-using Kapwa.Core.Writes;
 
 namespace Kapwa.Api.Rest;
 
@@ -29,13 +28,12 @@ public static class PersonEndpoints
         return app;
     }
 
-    private static Task<IResult> CreateAsync(ClaimsPrincipal user, ConclusionService conclusions, NewPerson person, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            CreateConclusionResult created = await conclusions.CreateAsync(
-                ActorClaims.ToWebActor(user), new NewConclusion("person", Person: person), ct);
-            return Results.Ok(new { id = created.Id });
-        });
+    private static async Task<IResult> CreateAsync(ClaimsPrincipal user, ConclusionService conclusions, NewPerson person, CancellationToken ct)
+    {
+        CreateConclusionResult created = await conclusions.CreateAsync(
+            ActorClaims.ToWebActor(user), new NewConclusion("person", Person: person), ct);
+        return Results.Ok(new { id = created.Id });
+    }
 
     public sealed record PersonDetails(string Sex, string LivingStatus, Guid? PortraitMediaId = null);
 
@@ -43,65 +41,58 @@ public static class PersonEndpoints
 
     public sealed record FactOrder(IReadOnlyList<Guid> FactIds);
 
-    private static Task<IResult> UpdateAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, PersonDetails details, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            await edits.UpdateAsync(ActorClaims.ToWebActor(user), personId, details.Sex, details.LivingStatus, details.PortraitMediaId, ct);
-            return Results.NoContent();
-        });
+    private static async Task<IResult> UpdateAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, PersonDetails details, CancellationToken ct)
+    {
+        await edits.UpdateAsync(ActorClaims.ToWebActor(user), personId, details.Sex, details.LivingStatus, details.PortraitMediaId, ct);
+        return Results.NoContent();
+    }
 
-    private static Task<IResult> DeleteAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            await edits.DeleteAsync(ActorClaims.ToWebActor(user), personId, ct);
-            return Results.NoContent();
-        });
+    private static async Task<IResult> DeleteAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, CancellationToken ct)
+    {
+        await edits.DeleteAsync(ActorClaims.ToWebActor(user), personId, ct);
+        return Results.NoContent();
+    }
 
-    private static Task<IResult> AddRelativeAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, NewRelative relative, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            AddedRelative added = await edits.AddRelativeAsync(ActorClaims.ToWebActor(user), personId, relative, ct);
-            return Results.Ok(new { relationshipId = added.RelationshipId, factId = added.FactId, personId = added.PersonId });
-        });
+    private static async Task<IResult> AddRelativeAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, NewRelative relative, CancellationToken ct)
+    {
+        AddedRelative added = await edits.AddRelativeAsync(ActorClaims.ToWebActor(user), personId, relative, ct);
+        return Results.Ok(new { relationshipId = added.RelationshipId, factId = added.FactId, personId = added.PersonId });
+    }
 
-    private static Task<IResult> AddFactAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, NewPersonFact fact, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            AddedPersonFact added = await edits.AddFactAsync(ActorClaims.ToWebActor(user), personId, fact, ct);
-            return Results.Ok(new { factId = added.FactId, citationLinkIds = added.CitationLinkIds });
-        });
+    private static async Task<IResult> AddFactAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, NewPersonFact fact, CancellationToken ct)
+    {
+        AddedPersonFact added = await edits.AddFactAsync(ActorClaims.ToWebActor(user), personId, fact, ct);
+        return Results.Ok(new { factId = added.FactId, citationLinkIds = added.CitationLinkIds });
+    }
 
-    private static Task<IResult> AddNameAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, NewPersonName name, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-            Results.Ok(new { id = await edits.AddNameAsync(ActorClaims.ToWebActor(user), personId, name, ct) }));
+    private static async Task<IResult> AddNameAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, NewPersonName name, CancellationToken ct)
+    {
+        return Results.Ok(new { id = await edits.AddNameAsync(ActorClaims.ToWebActor(user), personId, name, ct) });
+    }
 
-    private static Task<IResult> UpdateNameAsync(ClaimsPrincipal user, PersonEditService edits, Guid nameId, NewPersonName name, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            await edits.UpdateNameAsync(ActorClaims.ToWebActor(user), nameId, name, ct);
-            return Results.NoContent();
-        });
+    private static async Task<IResult> UpdateNameAsync(ClaimsPrincipal user, PersonEditService edits, Guid nameId, NewPersonName name, CancellationToken ct)
+    {
+        await edits.UpdateNameAsync(ActorClaims.ToWebActor(user), nameId, name, ct);
+        return Results.NoContent();
+    }
 
-    private static Task<IResult> DeleteNameAsync(ClaimsPrincipal user, PersonEditService edits, Guid nameId, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            await edits.DeleteNameAsync(ActorClaims.ToWebActor(user), nameId, ct);
-            return Results.NoContent();
-        });
+    private static async Task<IResult> DeleteNameAsync(ClaimsPrincipal user, PersonEditService edits, Guid nameId, CancellationToken ct)
+    {
+        await edits.DeleteNameAsync(ActorClaims.ToWebActor(user), nameId, ct);
+        return Results.NoContent();
+    }
 
-    private static Task<IResult> OrderNamesAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, NameOrder order, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            await edits.OrderNamesAsync(ActorClaims.ToWebActor(user), personId, order.NameIds, ct);
-            return Results.NoContent();
-        });
+    private static async Task<IResult> OrderNamesAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, NameOrder order, CancellationToken ct)
+    {
+        await edits.OrderNamesAsync(ActorClaims.ToWebActor(user), personId, order.NameIds, ct);
+        return Results.NoContent();
+    }
 
-    private static Task<IResult> OrderFactsAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, FactOrder order, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            await edits.OrderFactsAsync(ActorClaims.ToWebActor(user), personId, order.FactIds, ct);
-            return Results.NoContent();
-        });
+    private static async Task<IResult> OrderFactsAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, FactOrder order, CancellationToken ct)
+    {
+        await edits.OrderFactsAsync(ActorClaims.ToWebActor(user), personId, order.FactIds, ct);
+        return Results.NoContent();
+    }
 
     private static async Task<IResult> GetAsync(ClaimsPrincipal user, PersonService persons, Guid personId, CancellationToken ct)
     {
@@ -119,28 +110,14 @@ public static class PersonEndpoints
     // The person's ancestors, the person counting as the first of the generations; 400 when generations is out of range.
     private static async Task<IResult> GetPedigreeAsync(ClaimsPrincipal user, PedigreeService pedigrees, Guid personId, int? generations, CancellationToken ct)
     {
-        try
-        {
-            PedigreeView? view = await pedigrees.GetAsync(ActorClaims.ToWebActor(user), personId, generations ?? PedigreeService.DefaultGenerations, ct);
-            return view is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(view);
-        }
-        catch (WriteRejectedException rejected)
-        {
-            return RestResults.Rejected(rejected);
-        }
+        PedigreeView? view = await pedigrees.GetAsync(ActorClaims.ToWebActor(user), personId, generations ?? PedigreeService.DefaultGenerations, ct);
+        return view is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(view);
     }
 
     // The person's descendants, generations down; 400 when generations is out of range.
     private static async Task<IResult> GetDescendantsAsync(ClaimsPrincipal user, DescendantsService descendants, Guid personId, int? generations, CancellationToken ct)
     {
-        try
-        {
-            DescendantsView? view = await descendants.GetAsync(ActorClaims.ToWebActor(user), personId, generations ?? DescendantsService.DefaultGenerations, ct);
-            return view is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(view);
-        }
-        catch (WriteRejectedException rejected)
-        {
-            return RestResults.Rejected(rejected);
-        }
+        DescendantsView? view = await descendants.GetAsync(ActorClaims.ToWebActor(user), personId, generations ?? DescendantsService.DefaultGenerations, ct);
+        return view is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(view);
     }
 }

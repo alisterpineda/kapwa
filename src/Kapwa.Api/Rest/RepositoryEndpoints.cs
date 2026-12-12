@@ -25,24 +25,21 @@ public static class RepositoryEndpoints
         return view is null ? RestResults.NotFound("repository_not_found", "No such repository.") : Results.Ok(view);
     }
 
-    private static Task<IResult> CreateAsync(ClaimsPrincipal user, RepositoryService repositories, RepositoryDetails details, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            Guid id = await repositories.CreateAsync(ActorClaims.ToWebActor(user), details.Name, details.Notes, details.Url, ct);
-            return Results.Ok(new { id });
-        });
+    private static async Task<IResult> CreateAsync(ClaimsPrincipal user, RepositoryService repositories, RepositoryDetails details, CancellationToken ct)
+    {
+        Guid id = await repositories.CreateAsync(ActorClaims.ToWebActor(user), details.Name, details.Notes, details.Url, ct);
+        return Results.Ok(new { id });
+    }
 
-    private static Task<IResult> UpdateAsync(ClaimsPrincipal user, RepositoryService repositories, Guid repositoryId, RepositoryDetails details, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            await repositories.UpdateAsync(ActorClaims.ToWebActor(user), repositoryId, details.Name, details.Notes, details.Url, ct);
-            return Results.NoContent();
-        });
+    private static async Task<IResult> UpdateAsync(ClaimsPrincipal user, RepositoryService repositories, Guid repositoryId, RepositoryDetails details, CancellationToken ct)
+    {
+        await repositories.UpdateAsync(ActorClaims.ToWebActor(user), repositoryId, details.Name, details.Notes, details.Url, ct);
+        return Results.NoContent();
+    }
 
-    private static Task<IResult> DeleteAsync(ClaimsPrincipal user, RepositoryService repositories, Guid repositoryId, CancellationToken ct) =>
-        RestResults.WriteAsync(async () =>
-        {
-            await repositories.DeleteAsync(ActorClaims.ToWebActor(user), repositoryId, ct);
-            return Results.NoContent();
-        });
+    private static async Task<IResult> DeleteAsync(ClaimsPrincipal user, RepositoryService repositories, Guid repositoryId, CancellationToken ct)
+    {
+        await repositories.DeleteAsync(ActorClaims.ToWebActor(user), repositoryId, ct);
+        return Results.NoContent();
+    }
 }

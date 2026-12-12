@@ -9,11 +9,12 @@ function media(id: string, caption: string | null = null, citationHoldingId = 'h
 
 @Component({
   imports: [ImageViewer],
-  template: '<app-image-viewer [media]="media" [copies]="copies" />',
+  template: '<app-image-viewer [media]="media" [copies]="copies" (copyChosen)="chosen.push($event)" />',
 })
 class Host {
   media: MediaView[] = [];
   copies: { id: string; name: string }[] = [];
+  chosen: { mediaId: string; citationHoldingId: string | null }[] = [];
 }
 
 describe('ImageViewer', () => {
@@ -55,18 +56,26 @@ describe('ImageViewer', () => {
     expect(v.button('Previous').disabled).toBe(false);
   });
 
-  it('labels each image with the repository of its copy, and leaves an image of an unknown copy unlabelled', async () => {
-    const onCopy = (id: string, holding: string): MediaView => ({ ...media(id), citationHoldingId: holding });
-    const v = await render([onCopy('m1', 'h1'), onCopy('m2', 'h2'), onCopy('m3', 'h-other')], [
+  it('shows the copy each image was taken from in a From choice and reports a change', async () => {
+    const onCopy = (id: string, holding: string | null): MediaView => ({ ...media(id), citationHoldingId: holding });
+    const v = await render([onCopy('m1', 'h1'), onCopy('m2', null)], [
       { id: 'h1', name: 'FamilySearch' },
       { id: 'h2', name: 'Parish B' },
     ]);
-    const label = () => v.el.querySelector('[data-image-repository]')?.textContent?.trim() ?? null;
-    expect(label()).toBe('FamilySearch');
+    const select = () => v.el.querySelector<HTMLSelectElement>('select[data-image-copy]')!;
+    const shown = () => select().selectedOptions[0].textContent!.trim();
+    expect(v.el.textContent).toContain('From');
+    expect(shown()).toBe('FamilySearch');
     await v.click('Next');
-    expect(label()).toBe('Parish B');
-    await v.click('Next');
-    expect(label()).toBeNull();
+    expect(shown()).toBe('Not said');
+    select().value = 'h2';
+    select().dispatchEvent(new Event('change'));
+    expect(v.fixture.componentInstance.chosen).toEqual([{ mediaId: 'm2', citationHoldingId: 'h2' }]);
+  });
+
+  it('offers no From choice without copies', async () => {
+    const v = await render([media('m1')]);
+    expect(v.el.querySelector('select[data-image-copy]')).toBeNull();
   });
 
   it('draws its controls as SpartanNG buttons', async () => {

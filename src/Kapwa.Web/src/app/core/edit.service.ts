@@ -99,9 +99,14 @@ export class EditService {
     });
   }
 
-  /** Sets the caption of one stored file or image; a blank caption clears it. */
-  updateMediaCaption(mediaId: string, caption: string): Observable<void> {
+  /** Sets the caption of one holding file; a blank caption clears it. A citation image goes through updateCitationImage, which keeps its copy. */
+  updateFileCaption(mediaId: string, caption: string): Observable<void> {
     return this.http.put<void>(`/api/media/${mediaId}`, { caption });
+  }
+
+  /** Sets the caption and the copy of one citation image; a null copy says none, and the caption is kept as given. */
+  updateCitationImage(mediaId: string, caption: string | null, citationHoldingId: string | null): Observable<void> {
+    return this.http.put<void>(`/api/media/${mediaId}`, { caption, citationHoldingId });
   }
 
   /** Removes one stored file or image. */

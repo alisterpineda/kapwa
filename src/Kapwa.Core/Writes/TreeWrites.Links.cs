@@ -24,7 +24,11 @@ public partial class TreeWrites
         [RecordTypes.PlaceName] = (w, id, ct) => w.DeleteRowAsync<PlaceName>(id, null, ct),
         [RecordTypes.Citation] = (w, id, ct) => w.DeleteRowAsync<Citation>(id, w.CitationInUseAsync, ct),
         [RecordTypes.Media] = (w, id, ct) => w.DeleteRowAsync<MediaItem>(id, null, ct),
-        [RecordTypes.CitationHolding] = (w, id, ct) => w.DeleteRowAsync<CitationHolding>(id, w.CitationHoldingInUseAsync, ct),
+        [RecordTypes.CitationHolding] = async (w, id, ct) =>
+        {
+            await w.ClearMediaCopyAsync(id, ct);
+            await w.DeleteRowAsync<CitationHolding>(id, null, ct);
+        },
         [RecordTypes.Holding] = (w, id, ct) => w.DeleteRowAsync<Holding>(id, w.HoldingInUseAsync, ct),
         [RecordTypes.Repository] = (w, id, ct) => w.DeleteRowAsync<Repository>(id, w.RepositoryInUseAsync, ct),
     };
@@ -168,9 +172,6 @@ public partial class TreeWrites
 
         return false;
     }
-
-    private Task<bool> CitationHoldingInUseAsync(CitationHolding copy) =>
-        db.Media.AnyAsync(m => m.CitationHoldingId == copy.Id);
 
     private async Task<bool> HoldingInUseAsync(Holding holding) =>
         await db.CitationHoldings.AnyAsync(c => c.HoldingId == holding.Id)

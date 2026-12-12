@@ -779,8 +779,10 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         Assert.Equal(archiveCopy, after[0].GetProperty("id").GetGuid());
         Assert.Equal("https://archive.example/changed", after[0].GetProperty("untrusted").GetProperty("url").GetString());
         Assert.Equal("folio 3", after[1].GetProperty("untrusted").GetProperty("locator").GetString());
-        Assert.Empty(updated.GetProperty("media").EnumerateArray());
-        Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync($"/api/media/{imageId}", ct)).StatusCode);
+        JsonElement keptImage = Assert.Single(updated.GetProperty("media").EnumerateArray());
+        Assert.Equal(imageId, keptImage.GetProperty("mediaId").GetGuid());
+        Assert.Equal(JsonValueKind.Null, keptImage.GetProperty("citationHoldingId").ValueKind);
+        Assert.Equal(HttpStatusCode.OK, (await web.GetAsync($"/api/media/{imageId}", ct)).StatusCode);
 
         // A save that gives no repositories leaves the copies as they were and still writes a changed locator.
         HttpResponseMessage relocated = await PutAsync(web, citationId, new { citation = new { locator = "f. 85, no. 462" } }, ct);
@@ -790,10 +792,11 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         Assert.Equal(2, last.GetProperty("repositories").GetArrayLength());
         Assert.Equal("https://archive.example/changed", last.GetProperty("repositories")[0].GetProperty("untrusted").GetProperty("url").GetString());
 
-        // Sending remove.citationHoldingIds without citation.repositories deletes the listed copy and its images.
+        // Sending remove.citationHoldingIds without citation.repositories deletes the listed copy and keeps its images on the citation.
         Guid dioceseCopy = last.GetProperty("repositories")[1].GetProperty("id").GetGuid();
-        Assert.Equal(HttpStatusCode.OK, (await WebTestClient.SendBytesAsync(web, $"/api/citations/{citationId}/media?citationHoldingId={dioceseCopy}", TestMedia.Png(), "image/png", true, ct)).StatusCode);
-        Guid dioceseImageId = (await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct)).GetProperty("media")[0].GetProperty("mediaId").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await WebTestClient.SendBytesAsync(web, $"/api/citations/{citationId}/media?citationHoldingId={dioceseCopy}", TestMedia.Png(40), "image/png", true, ct)).StatusCode);
+        Guid dioceseImageId = (await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct)).GetProperty("media").EnumerateArray()
+            .Single(m => m.GetProperty("citationHoldingId").ValueKind == JsonValueKind.String).GetProperty("mediaId").GetGuid();
         HttpResponseMessage removedWithoutList = await PutAsync(web, citationId, new
         {
             citation = new { locator = "f. 85, no. 462" },
@@ -802,8 +805,71 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NoContent, removedWithoutList.StatusCode);
         JsonElement remaining = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
         Assert.Equal(["Archive A"], remaining.GetProperty("repositories").EnumerateArray().Select(c => c.GetProperty("untrusted").GetProperty("repositoryName").GetString()));
-        Assert.Empty(remaining.GetProperty("media").EnumerateArray());
-        Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync($"/api/media/{dioceseImageId}", ct)).StatusCode);
+        Assert.Equal(2, remaining.GetProperty("media").GetArrayLength());
+        Assert.All(remaining.GetProperty("media").EnumerateArray(), m => Assert.Equal(JsonValueKind.Null, m.GetProperty("citationHoldingId").ValueKind));
+        Assert.Equal(HttpStatusCode.OK, (await web.GetAsync($"/api/media/{dioceseImageId}", ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_removed_copy_leaves_its_images_on_the_citation_naming_no_copy()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        HttpResponseMessage saved = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", new
+        {
+            source = new { title = "Register Copies" },
+            citation = new
+            {
+                locator = "f. 1",
+                repositories = new object[] { new { repositoryName = "Archive A" }, new { repositoryName = "Parish B" } },
+            },
+        }, ct);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Guid citationId = (await saved.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("citationId").GetGuid();
+        JsonElement[] copies = (await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct)).GetProperty("repositories").EnumerateArray().ToArray();
+        Guid archiveCopy = copies[0].GetProperty("id").GetGuid();
+        Guid parishCopy = copies[1].GetProperty("id").GetGuid();
+
+        foreach ((Guid copy, int size) in new[] { (parishCopy, 20), (parishCopy, 30), (archiveCopy, 40) })
+        {
+            Assert.Equal(HttpStatusCode.OK, (await WebTestClient.SendBytesAsync(web, $"/api/citations/{citationId}/media?citationHoldingId={copy}", TestMedia.Png(size), "image/png", true, ct)).StatusCode);
+        }
+
+        JsonElement[] before = (await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct)).GetProperty("media").EnumerateArray().ToArray();
+        Guid[] parishImages = before.Where(m => m.GetProperty("citationHoldingId").ValueKind == JsonValueKind.String && m.GetProperty("citationHoldingId").GetGuid() == parishCopy)
+            .Select(m => m.GetProperty("mediaId").GetGuid()).ToArray();
+        Guid archiveImage = before.Single(m => m.GetProperty("citationHoldingId").ValueKind == JsonValueKind.String && m.GetProperty("citationHoldingId").GetGuid() == archiveCopy).GetProperty("mediaId").GetGuid();
+        Assert.Equal(2, parishImages.Length);
+
+        HttpResponseMessage removed = await PutAsync(web, citationId, new
+        {
+            citation = new { locator = "f. 1" },
+            remove = new { citationHoldingIds = new[] { parishCopy } },
+        }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+
+        JsonElement after = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
+        Assert.Equal(["Archive A"], after.GetProperty("repositories").EnumerateArray().Select(c => c.GetProperty("untrusted").GetProperty("repositoryName").GetString()));
+        JsonElement[] media = after.GetProperty("media").EnumerateArray().ToArray();
+        Assert.Equal(3, media.Length);
+        foreach (Guid id in parishImages)
+        {
+            Assert.Equal(JsonValueKind.Null, media.Single(m => m.GetProperty("mediaId").GetGuid() == id).GetProperty("citationHoldingId").ValueKind);
+            Assert.Equal(HttpStatusCode.OK, (await web.GetAsync($"/api/media/{id}", ct)).StatusCode);
+        }
+
+        Assert.Equal(archiveCopy, media.Single(m => m.GetProperty("mediaId").GetGuid() == archiveImage).GetProperty("citationHoldingId").GetGuid());
+
+        using IServiceScope scope = factory.Services.CreateScope();
+        KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+        Guid batchId = (await db.AuditEntries.SingleAsync(a => a.RecordType == "citation_holding" && a.RecordId == parishCopy && a.OperationType == AuditOperationType.Delete, ct)).BatchId;
+        Assert.Equal(
+            parishImages.Order(),
+            (await db.AuditEntries.Where(a => a.BatchId == batchId && a.RecordType == "media").ToListAsync(ct)).Select(a => a.RecordId).Order());
     }
 
     [Fact]

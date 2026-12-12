@@ -13,18 +13,17 @@ import { HlmResizableImports } from '@spartan-ng/helm/resizable';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Subject, catchError, finalize, map, of, switchMap } from 'rxjs';
 import { DateInput } from '../edit/date-input';
-import { SourceDate, SourceDialog, sourceDateOf, storedHoldingsOf } from '../citations/source-dialog';
+import { SourceDate, sourceDateOf } from '../citations/source-dialog';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { formatDate } from '../core/dates';
 import { label } from '../core/labels';
 import { LoadFailed } from '../core/load-failed';
-import { CitationHoldingView, CitationView, HoldingView, MediaView, SearchHit } from '../core/models';
+import { CitationHoldingView, CitationView, MediaView, SearchHit } from '../core/models';
 import { loadByRoute, namePageWhenLoaded, scrollToFragmentWhenReady } from '../core/route-load';
 import { WebLink } from '../core/web-link';
-import { askToConfirm, openEditDialog } from '../edit/open-dialog';
+import { openEditDialog } from '../edit/open-dialog';
 import { RowMenu } from '../edit/row-menu';
-import { holdingInputs } from '../sources/holding-rows';
 import {
   CitationForm,
   FactLine,
@@ -39,9 +38,6 @@ import {
   formFromCitation,
   nextCitationForm,
   nextKey,
-  namesRepository,
-  noImageRepositoryMessage,
-  pickImageRepositoryMessage,
   problems,
   toSaveRequest,
   withCitedPersonsFrom,
@@ -58,7 +54,7 @@ import { CitationPersons } from './citation-persons';
 import { FactLines } from './fact-lines';
 import { FamilyLines } from './family-lines';
 import { ImagePanel } from './image-panel';
-import { ImageCopy } from './image-viewer';
+import { ImageCopy, ImageCopyChoice } from './image-viewer';
 import { NameRows } from './name-rows';
 import { Section, factsSummary, nameCounts, relationshipsSummary, sectionsWith, whereSummary } from './section-summaries';
 import { Typeahead } from './typeahead';
@@ -66,17 +62,6 @@ import { Typeahead } from './typeahead';
 /** Where the share of the width the user gave the scan and the form is kept, for every citation. */
 export const splitKey = 'kapwa.citationSplit';
 const defaultSplit = [50, 50];
-
-/**
- * The ID of the citation's copy at the row's repository: by the repository's ID when the row has one, else by its name
- * exactly as the save matched it, since names that differ only in case are different repositories.
- */
-function copyOf(view: CitationView, row: RepositoryRow): string | undefined {
-  const name = row.repositoryName.trim();
-  return (view.repositories ?? []).find((copy) =>
-    row.repositoryId !== null ? copy.repositoryId === row.repositoryId : copy.untrusted.repositoryName.trim() === name,
-  )?.id;
-}
 
 /** The split kept from an earlier visit, or the even one when none was kept or it cannot be read. */
 function readSplit(): number[] {
@@ -159,8 +144,6 @@ export class CitationPage {
   /** The form as the stored citation was read, which what is typed is compared with. */
   protected readonly loaded = signal<CitationForm>(this.blank);
   protected readonly media = signal<MediaView[]>([]);
-  /** The stored citation's source holdings, kept outside the form so the source dialog can send them all back. */
-  private readonly sourceHoldings = signal<HoldingView[]>([]);
   /** The stored citation's source date, kept outside the form so the draft's shape does not change. */
   protected readonly sourceDate = signal<SourceDate>({ dateAsWritten: null, date: null });
   protected readonly uploading = signal(false);
@@ -188,25 +171,10 @@ export class CitationPage {
   private readonly file = signal<File | null>(null);
   /** Whether leaving now would lose anything: a change to the form, or a new citation's chosen image. */
   protected readonly unsaved = computed(() => this.changed() || this.file() !== null);
-  /**
-   * The repositories an image can be of: a stored citation's copies still in the form, since a copy removed there goes
-   * with its images on the next save, or a new citation's rows with a repository chosen.
-   */
-  protected readonly imageTargets = computed<ImageCopy[]>(() =>
-    this.existing()
-      ? this.copies()
-          .filter((copy) => this.form().locator.repositories.some((row) => row.id === copy.id))
-          .map((copy) => ({ id: copy.id, name: copy.untrusted.repositoryName }))
-      : this.form()
-          .locator.repositories.filter(namesRepository)
-          .map((row) => ({ id: String(row.key), name: row.repositoryName.trim() })),
+  /** The copies the From choice lists: the stored citation's, as loaded, since a copy must exist to be named. */
+  protected readonly imageCopies = computed<ImageCopy[]>(() =>
+    this.copies().map((copy) => ({ id: copy.id, name: copy.untrusted.repositoryName })),
   );
-  /** Every stored copy, so an image keeps its repository's name while its copy is removed in the form and not yet saved. */
-  protected readonly imageLabels = computed<ImageCopy[] | undefined>(() =>
-    this.existing() ? this.copies().map((copy) => ({ id: copy.id, name: copy.untrusted.repositoryName })) : undefined,
-  );
-  /** The one the image panel has picked while there are several. */
-  protected readonly imageTarget = signal<string | null>(null);
   private readonly imagePanel = viewChild.required(ImagePanel);
   private readonly formPanel = viewChild.required('formPanel', { read: ElementRef<HTMLElement> });
   /** The share of the width, in percent, the scan and the form opened with. */
@@ -336,7 +304,6 @@ export class CitationPage {
     }
     this.media.set(view.media);
     this.copies.set(view.repositories ?? []);
-    this.sourceHoldings.set(view.source.holdings);
     this.sourceDate.set(sourceDateOf(view.source));
   }
 
@@ -384,9 +351,7 @@ export class CitationPage {
     }
     this.uploadMessage.set(null);
     this.uploading.set(true);
-    const targets = this.imageTargets();
-    const holding = targets.length === 1 ? targets[0].id : this.imageTarget();
-    this.edits.uploadMedia(id, file, undefined, holding ?? undefined).subscribe({
+    this.edits.uploadMedia(id, file).subscribe({
       next: () => {
         this.uploading.set(false);
         if (this.imageFailed()) {
@@ -403,16 +368,18 @@ export class CitationPage {
     });
   }
 
-  protected editSource(): void {
-    const source = this.loaded().source;
-    const holdings = holdingInputs(this.sourceHoldings());
-    const storedHoldings = storedHoldingsOf(this.sourceHoldings());
-    openEditDialog<string>(
-      this.dialogs,
-      SourceDialog,
-      { sourceId: source.id, title: source.title, notes: source.notes, ...this.sourceDate(), holdings, storedHoldings },
-      () => this.sourceEdited(),
-    );
+  /** Names the copy a stored image was taken from, or none, keeping its caption. */
+  protected imageCopyChosen(choice: ImageCopyChoice): void {
+    this.uploadMessage.set(null);
+    const caption = this.media().find((item) => item.mediaId === choice.mediaId)?.untrusted?.caption ?? null;
+    this.edits.updateCitationImage(choice.mediaId, caption, choice.citationHoldingId).subscribe({
+      next: () => this.readAgain((view) => this.media.set(view.media)),
+      error: (error: unknown) => {
+        this.uploadMessage.set(writeMessage(error));
+        // The choice shows the stored copy again.
+        this.readAgain((view) => this.media.set(view.media));
+      },
+    });
   }
 
   /** Reads the stored citation again without replacing the form, for the part of it that something other than a save changed. */
@@ -428,18 +395,6 @@ export class CitationPage {
     this.readAgain((view) => {
       this.form.update((form) => take(form, view));
       this.loaded.update((form) => take(form, view));
-    });
-  }
-
-  /** Takes the source's new title, notes and holdings, and only those. */
-  private sourceEdited(): void {
-    this.readAgain((view) => {
-      const { title, notes } = view.source.untrusted;
-      const take = (form: CitationForm): CitationForm => ({ ...form, source: { ...form.source, title, notes: notes ?? '' } });
-      this.form.update(take);
-      this.loaded.update(take);
-      this.sourceHoldings.set(view.source.holdings);
-      this.sourceDate.set(sourceDateOf(view.source));
     });
   }
 
@@ -536,26 +491,9 @@ export class CitationPage {
     this.changeRepository(key, { repositoryName, repositoryId: null, chosen: true });
   }
 
-  /** Takes the row out of the list, after asking when it is a stored copy that holds images, which go with it when the citation is saved. */
+  /** Takes the row out of the list; a stored copy's images stay on the citation when it is saved. */
   protected removeRepository(row: RepositoryRow): void {
-    const drop = () =>
-      this.form.update((form) => ({ ...form, locator: { ...form.locator, repositories: form.locator.repositories.filter((r) => r.key !== row.key) } }));
-    // Counted from the images shown now, which include any uploaded since the citation was read.
-    const count = row.id === null ? 0 : this.media().filter((item) => item.citationHoldingId === row.id).length;
-    if (count === 0) {
-      drop();
-      return;
-    }
-    const images = `${count} ${count === 1 ? 'image' : 'images'}`;
-    askToConfirm(
-      this.dialogs,
-      {
-        title: 'Remove repository',
-        text: `Saving will remove ${row.repositoryName} from this citation, and its ${images} with it.`,
-        confirmLabel: 'Remove',
-      },
-      drop,
-    );
+    this.form.update((form) => ({ ...form, locator: { ...form.locator, repositories: form.locator.repositories.filter((r) => r.key !== row.key) } }));
   }
 
   protected save(event: Event, startNext = false): void {
@@ -577,13 +515,6 @@ export class CitationPage {
     }
     const id = this.citationId();
     const file = id === null ? this.file() : null;
-    const rows = form.locator.repositories.filter(namesRepository);
-    // With several rows the image goes to the one picked in the panel; with one the server takes the only copy.
-    const row = rows.length > 1 ? rows.find((r) => String(r.key) === this.imageTarget()) : undefined;
-    if (file && (rows.length === 0 || (rows.length > 1 && !row))) {
-      this.message.set(rows.length === 0 ? noImageRepositoryMessage : pickImageRepositoryMessage);
-      return;
-    }
     this.message.set(null);
     this.saving.set(true);
     // New places a fact line typed are created first; the form then holds them, so a save that fails does not create them twice.
@@ -604,7 +535,7 @@ export class CitationPage {
         if (id !== null) {
           this.saveChanges(id, ready);
         } else {
-          this.saveNew(ready, file, row, startNext);
+          this.saveNew(ready, file, startNext);
         }
       },
       error: (error: unknown) => {
@@ -614,21 +545,15 @@ export class CitationPage {
     });
   }
 
-  private saveNew(form: CitationForm, file: File | null, row: RepositoryRow | undefined, startNext: boolean): void {
+  private saveNew(form: CitationForm, file: File | null, startNext: boolean): void {
     this.imageNotSaved.set(null);
     this.saving.set(true);
-    const upload = (citationId: string) =>
-      file && row
-        ? this.api.citation(citationId).pipe(
-            switchMap((view) => this.edits.uploadMedia(citationId, file, undefined, copyOf(view, row))),
-          )
-        : this.edits.uploadMedia(citationId, file!);
     this.edits
       .saveNewCitation(toSaveRequest(form))
       .pipe(
         switchMap(({ citationId, sourceId }) =>
           file
-            ? upload(citationId).pipe(
+            ? this.edits.uploadMedia(citationId, file).pipe(
                 map(() => ({ citationId, sourceId, imageFailed: false })),
                 catchError(() => of({ citationId, sourceId, imageFailed: true })),
               )
@@ -674,7 +599,6 @@ export class CitationPage {
     this.persons.forget();
     this.file.set(null);
     this.imagePanel().clear();
-    this.imageTarget.set(null);
     this.attempted.set(false);
     this.round.update((n) => n + 1);
     const next = nextCitationForm(saved, sourceId);

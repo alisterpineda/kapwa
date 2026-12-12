@@ -436,8 +436,6 @@ export function nextCitationForm(saved: CitationForm, sourceId: string): Citatio
 export type Problems = Record<string, string>;
 
 export const noSourceMessage = 'Choose a source or add a new one.';
-export const noImageRepositoryMessage = 'Add a repository to attach an image.';
-export const pickImageRepositoryMessage = 'Choose the repository the image is from.';
 export const noRepositoryMessage = 'Choose a repository or add a new one.';
 export const nameNeededMessage = 'Type the name, or clear this row.';
 export const nameUnansweredMessage = 'Answer whether this is the same person.';

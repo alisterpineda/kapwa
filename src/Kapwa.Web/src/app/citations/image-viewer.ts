@@ -1,6 +1,7 @@
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmTooltip } from '@spartan-ng/helm/tooltip';
-import { Component, computed, input, signal } from '@angular/core';
+import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronLeft, lucideChevronRight, lucideMinus, lucidePlus } from '@ng-icons/lucide';
 import { mediaUrl } from '../core/api.service';
@@ -34,13 +35,19 @@ export interface ImageCopy {
   name: string;
 }
 
+/** A stored image's new copy: its ID and the copy's ID, or null for no copy named. */
+export interface ImageCopyChoice {
+  mediaId: string;
+  citationHoldingId: string | null;
+}
+
 /**
  * One image at a time from a citation's media, with zoom, pan and stepping. Its toolbar is one row, and what is put
  * inside the element goes at the row's end, so the page's own buttons for the image share it.
  */
 @Component({
   selector: 'app-image-viewer',
-  imports: [HlmButton, HlmTooltip, NgIcon],
+  imports: [HlmButton, HlmInput, HlmTooltip, NgIcon],
   // From the wide layout the viewer fills the height its column leaves it, so a toolbar that wraps shrinks the frame
   // rather than pushing it below the window.
   host: { class: 'lg:flex lg:min-h-0 lg:flex-1 lg:flex-col' },
@@ -72,6 +79,17 @@ export interface ImageCopy {
             <button hlmBtn variant="ghost" size="sm" type="button" (click)="reset()">Fit</button>
           </div>
           <div class="ml-auto flex flex-wrap items-center gap-2">
+            @if (copies().length > 0 && !localUrl() && current(); as image) {
+              <label class="flex items-center gap-2 text-sm">
+                From
+                <select hlmInput class="w-auto" data-image-copy [value]="copyShown()" (change)="onCopy($event, image.mediaId)">
+                  @for (copy of copies(); track copy.id) {
+                    <option [value]="copy.id" [selected]="copy.id === copyShown()">{{ copy.name }}</option>
+                  }
+                  <option value="" [selected]="copyShown() === ''">Not said</option>
+                </select>
+              </label>
+            }
             <ng-content />
           </div>
         </div>
@@ -108,9 +126,6 @@ export interface ImageCopy {
                 Hold ⌘ or Ctrl and scroll to zoom
               </p>
             }
-            @if (repository(); as name) {
-              <p class="mt-1 text-sm text-muted-foreground" data-image-repository>{{ name }}</p>
-            }
             @if (current()?.untrusted?.caption; as caption) {
               <figcaption class="mt-1 text-sm text-muted-foreground">{{ caption }}</figcaption>
             }
@@ -122,12 +137,15 @@ export interface ImageCopy {
 })
 export class ImageViewer {
   readonly media = input<MediaView[]>([]);
-  /** The citation's copies, which name the repository each stored image is of. */
+  /** The citation's copies, which a stored image can be said to be taken from. */
   readonly copies = input<ImageCopy[]>([]);
   /** An image held in the browser and not yet saved, shown in place of the stored ones. */
   readonly localUrl = input<string | null>(null);
   /** Whether, below the wide layout, the image and its controls are folded away, leaving only what was put inside. */
   readonly collapsed = input(false);
+
+  /** The copy the user chose for a stored image, or null for none. */
+  readonly copyChosen = output<ImageCopyChoice>();
 
   protected readonly zoomStep = zoomStep;
   protected readonly index = signal(0);
@@ -135,11 +153,11 @@ export class ImageViewer {
   protected readonly x = signal(0);
   protected readonly y = signal(0);
   protected readonly current = computed(() => this.media()[this.index()] ?? null);
-  /** The repository of the shown stored image's copy; none for an image held in the browser or one that sits on no copy. */
-  protected readonly repository = computed(() => {
-    const holding = this.localUrl() === null ? this.current()?.citationHoldingId : null;
-    return holding ? (this.copies().find((copy) => copy.id === holding)?.name ?? null) : null;
-  });
+  /**
+   * The copy the From choice shows: the one picked, until the media are read again, when it is the stored one, so a
+   * refused change goes back to what is stored.
+   */
+  protected readonly copyShown = linkedSignal(() => this.current()?.citationHoldingId ?? '');
   protected readonly hasImage = computed(() => this.localUrl() !== null || this.media().length > 0);
   protected readonly src = computed(() => {
     const local = this.localUrl();
@@ -163,6 +181,12 @@ export class ImageViewer {
   private pinchFrom: { distance: number; scale: number } | null = null;
   /** The scale when Safari's pinch gesture began, while one is under way. */
   private gestureFrom: number | null = null;
+
+  protected onCopy(event: Event, mediaId: string): void {
+    const value = (event.target as HTMLSelectElement).value;
+    this.copyShown.set(value);
+    this.copyChosen.emit({ mediaId, citationHoldingId: value || null });
+  }
 
   protected step(by: number): void {
     const next = this.index() + by;

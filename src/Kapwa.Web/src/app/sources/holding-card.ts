@@ -538,7 +538,7 @@ export class HoldingCard {
   private put(file: MediaView, caption: string): void {
     this.sheetMessage.set(null);
     this.sendingCaption.set({ mediaId: file.mediaId, caption });
-    this.edits.updateMediaCaption(file.mediaId, caption).subscribe({
+    this.edits.updateFileCaption(file.mediaId, caption).subscribe({
       next: () => {
         this.sentCaptions.set(file.mediaId, caption);
         this.sendingCaption.set(null);

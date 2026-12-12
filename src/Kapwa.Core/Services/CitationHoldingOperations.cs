@@ -143,7 +143,7 @@ internal static class CitationHoldingOperations
     }
 
     // Updates a stored citation's copies from the browser's list and explicit removals, writing as it goes. Each ID in removeCopyIds must be
-    // a live copy of the citation and goes with its live images, each image before its copy; a live copy left out of listed stays as it is.
+    // a live copy of the citation and is deleted, its live images staying on the citation naming no copy; a live copy left out of listed stays as it is.
     // A listed ID must be a live copy of the citation not in removeCopyIds, at the repository it already has; the rest is AddAsync's:
     // a copy whose text or link differs is updated and a row with no ID is made. Does nothing when listed is null and removeCopyIds is null or empty.
     internal static async Task UpdateAsync(
@@ -162,11 +162,6 @@ internal static class CitationHoldingOperations
         HashSet<Guid> removed = await CheckUpdateAsync(db, citation, listed, removeCopyIds, ct);
         foreach (Guid copyId in removed)
         {
-            foreach (Guid mediaId in await db.Media.AsNoTracking().Where(m => m.CitationHoldingId == copyId).Select(m => m.Id).ToListAsync(ct))
-            {
-                await writes.DeleteAsync(RecordTypes.Media, mediaId, ct);
-            }
-
             await writes.DeleteAsync(RecordTypes.CitationHolding, copyId, ct);
         }
 

@@ -95,6 +95,22 @@ public partial class TreeWrites
         await db.SaveChangesAsync(ct);
     }
 
+    // Lets go of a copy in the live images that name it: each stays on its citation and names no copy.
+    private async Task ClearMediaCopyAsync(Guid copyId, CancellationToken ct)
+    {
+        List<MediaItem> images = await db.Media.Where(m => m.CitationHoldingId == copyId).ToListAsync(ct);
+        foreach (MediaItem image in images)
+        {
+            image.CitationHoldingId = null;
+            MarkUpdated(image);
+        }
+
+        if (images.Count > 0)
+        {
+            await db.SaveChangesAsync(ct);
+        }
+    }
+
     public async Task<Guid> CreateRepositoryAsync(string name, string? notes, string? url, CancellationToken ct)
     {
         RequireRun();

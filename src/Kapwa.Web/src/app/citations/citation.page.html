@@ -61,7 +61,7 @@
 
   <hlm-resizable-group class="min-h-0 flex-1 max-lg:flex-col" (layoutChange)="keepSplit($event)">
     <hlm-resizable-panel class="flex flex-col p-4 max-lg:flex-none! max-lg:overflow-visible! md:px-6" [defaultSize]="split[0]" [minSize]="25">
-      <app-image-panel class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" [holds]="!existing()" [media]="media()" [targets]="imageTargets()" [labels]="imageLabels()" [(target)]="imageTarget" [busy]="uploading()" (chosen)="imageChosen($event)" />
+      <app-image-panel class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" [holds]="!existing()" [media]="media()" [copies]="imageCopies()" [busy]="uploading()" (chosen)="imageChosen($event)" (copyChosen)="imageCopyChosen($event)" />
       @if (uploadMessage(); as text) {
         <p class="text-destructive mt-2 text-sm" role="alert">{{ text }}</p>
       }
@@ -267,8 +267,6 @@
 
 <ng-template #citationMenu>
   <hlm-dropdown-menu class="min-w-44">
-    <button hlmDropdownMenuItem type="button" (triggered)="editSource()">Edit source</button>
-    <div hlmDropdownMenuSeparator></div>
     <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="deleteCitation()">Delete citation</button>
   </hlm-dropdown-menu>
 </ng-template>

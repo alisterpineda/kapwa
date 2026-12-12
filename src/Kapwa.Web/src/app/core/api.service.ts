@@ -57,9 +57,16 @@ export class ApiService {
     return this.http.get<PlacePathMatches>(`/api/places/match`, { params: { q } });
   }
 
-  /** Searches persons unless `kind` says `place`, `source`, `repository` or `file`; the kind is sent only when it is given. */
-  search(q: string, kind?: string): Observable<SearchResult> {
-    return this.http.get<SearchResult>(`/api/search`, { params: kind ? { q, kind } : { q } });
+  /**
+   * Searches persons unless `kind` says `place`, `source`, `repository` or `file`; the kind is sent only when it is
+   * given, and `limit` only when it is given.
+   */
+  search(q: string, kind?: string, limit?: number): Observable<SearchResult> {
+    const params: Record<string, string | number> = kind ? { q, kind } : { q };
+    if (limit !== undefined) {
+      params['limit'] = limit;
+    }
+    return this.http.get<SearchResult>(`/api/search`, { params });
   }
 
   /**

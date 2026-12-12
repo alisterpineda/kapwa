@@ -104,6 +104,9 @@ describe('NewCitationDialog', () => {
     fixture.detectChanges();
     Array.from(el.querySelectorAll<HTMLElement>('[role="option"]')).find((o) => o.textContent?.trim() === 'Gävle marriages')!.click();
     fixture.detectChanges();
+    // The source picked shows as chosen, in place of the search.
+    expect(el.querySelector('[data-chosen-source]')!.textContent).toContain('Gävle marriages');
+    expect(el.querySelector('app-typeahead')).toBeNull();
 
     save().click();
     const post = http.expectOne('/api/citations');
@@ -127,5 +130,64 @@ describe('NewCitationDialog', () => {
       cites: [],
     });
     expect(close).toHaveBeenCalledWith(expect.objectContaining({ citationId: 'c7' }));
+  });
+
+  it('saves each name as the record writes it, and asks for one left blank', () => {
+    const { fixture, el, save } = create({ sourceText: '', source: { id: 's1', title: 'Ellis Island manifests' }, people: [{ id: 'p1', name: 'Anna Lindqvist' }, { id: 'p2', name: 'Karl Berg' }] });
+    const spelling = (id: string) => el.querySelector<HTMLInputElement>(`[data-name-for="${id}"] input`)!;
+    const spell = (id: string, text: string) => {
+      spelling(id).value = text;
+      spelling(id).dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    expect(el.querySelector('#new-citation-names-label')!.textContent).toBe('Names on this record');
+    expect(spelling('p1').value).toBe('Anna Lindqvist');
+    expect(spelling('p1').getAttribute('aria-label')).toBe('Anna Lindqvist, as the record writes it');
+
+    spell('p1', '  Anna Lindqvists ');
+    expect(el.querySelector('[data-name-for="p1"]')!.textContent).toContain('For Anna Lindqvist');
+    spell('p2', ' ');
+    save().click();
+    fixture.detectChanges();
+    expect(el.querySelector('[role="alert"]')!.textContent).toContain('Type each name as the record writes it, or untick it.');
+
+    // Unticked, Karl's box is left out, and so is its blank name.
+    el.querySelectorAll<HTMLButtonElement>('hlm-checkbox button')[1].click();
+    fixture.detectChanges();
+    expect(spelling('p2').disabled).toBe(true);
+    save().click();
+    expect(http.expectOne('/api/citations').request.body).toEqual({
+      sourceId: 's1',
+      citation: {},
+      names: [{ ref: 'name0', nameAsWritten: 'Anna Lindqvists', personId: 'p1' }],
+    });
+  });
+
+  it('starts with the source given chosen, and lets it be changed for another', () => {
+    const { fixture, el, save } = create({ sourceText: '', source: { id: 's1', title: 'Ellis Island manifests' }, people: [] });
+    const chosen = () => el.querySelector('[data-chosen-source]');
+    expect(chosen()!.textContent).toContain('Ellis Island manifests');
+    expect(el.querySelector('app-typeahead')).toBeNull();
+    expect(el.querySelector('#new-citation-locator')!.hasAttribute('cdkfocusinitial')).toBe(true);
+
+    el.querySelector<HTMLButtonElement>('button[aria-label="Change source"]')!.click();
+    fixture.detectChanges();
+    expect(chosen()).toBeNull();
+    const search = el.querySelector<HTMLInputElement>('app-typeahead input')!;
+    expect(search.value).toBe('');
+    save().click();
+    fixture.detectChanges();
+    expect(el.querySelector('[role="alert"]')!.textContent).toContain('Choose a source or add a new one.');
+  });
+
+  it('saves the citation in the source given', () => {
+    const { fixture, el, save } = create({ sourceText: '', source: { id: 's1', title: 'Ellis Island manifests' }, people: [] });
+    const locator = el.querySelector<HTMLInputElement>('#new-citation-locator')!;
+    locator.value = 'line 13';
+    locator.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    save().click();
+    const post = http.expectOne('/api/citations');
+    expect(post.request.body).toEqual({ sourceId: 's1', citation: { locator: 'line 13' }, names: [] });
   });
 });

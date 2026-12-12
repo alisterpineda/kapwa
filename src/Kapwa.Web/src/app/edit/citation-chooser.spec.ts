@@ -2,7 +2,7 @@ import '../testing/layout';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { CitationLinkView, CitationListItem } from '../core/models';
+import { CitationLinkView, CitationListItem, SearchHit } from '../core/models';
 import { CitationChooser } from './citation-chooser';
 
 function item(id: string, title: string, locator: string, names: string[], personIds: string[] = []): CitationListItem {
@@ -14,6 +14,10 @@ function item(id: string, title: string, locator: string, names: string[], perso
     personIds,
     untrusted: { sourceTitle: title, locator, names },
   };
+}
+
+function source(id: string, title: string): SearchHit {
+  return { id, sex: null, livingStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: title, writtenAs: null, writtenInSourceTitle: null } };
 }
 
 const anna = { id: 'p1', name: 'Anna Lindqvist' };
@@ -39,13 +43,19 @@ describe('CitationChooser', () => {
     const box = () => el.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     // The list floats in an overlay on the page, not inside the chooser.
     const options = () => Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]'));
-    const typeIn = (text: string) => {
+    /** Answers the source search for the text, which runs beside the citation search. */
+    const answerSources = (text: string, sources: SearchHit[] = []) =>
+      http
+        .expectOne(`/api/search?q=${encodeURIComponent(text)}&kind=source&limit=3`)
+        .flush({ kind: 'source', truncated: false, results: sources });
+    const typeIn = (text: string, sources: SearchHit[] = []) => {
       box().value = text;
       box().dispatchEvent(new Event('input'));
       vi.advanceTimersByTime(250);
+      answerSources(text, sources);
       fixture.detectChanges();
     };
-    return { fixture, chooser: fixture.componentInstance, el, box, options, typeIn };
+    return { fixture, chooser: fixture.componentInstance, el, box, options, typeIn, answerSources };
   }
 
   it('offers the citations that name the person and the newest ones before anything is typed', () => {
@@ -142,7 +152,7 @@ describe('CitationChooser', () => {
   });
 
   it('offers nothing to choose while a new search has not answered the text', async () => {
-    const { fixture, chooser, box, options } = create();
+    const { fixture, chooser, box, options, answerSources } = create();
     const enter = () => {
       box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       fixture.detectChanges();
@@ -156,6 +166,7 @@ describe('CitationChooser', () => {
     typeIn('Uppsala');
     vi.advanceTimersByTime(250);
     http.expectOne('/api/citations?q=Uppsala&limit=8').flush({ truncated: false, results: [item('c1', 'Uppsala births', 'p. 42', [], ['p1'])] });
+    answerSources('Uppsala');
     fixture.detectChanges();
     await fixture.whenStable();
 
@@ -167,6 +178,10 @@ describe('CitationChooser', () => {
 
     vi.advanceTimersByTime(250);
     http.expectOne('/api/citations?q=Uppsala%20marriages&limit=8').flush({ truncated: false, results: [item('c3', 'Uppsala marriages', 'vol. 1', [])] });
+    // The citation search has answered, the source search not yet: still nothing to choose.
+    fixture.detectChanges();
+    expect(options()).toEqual([]);
+    answerSources('Uppsala marriages');
     fixture.detectChanges();
     await fixture.whenStable();
     box().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
@@ -200,5 +215,51 @@ describe('CitationChooser', () => {
     fixture.detectChanges();
     expect(document.body.querySelector('[role="listbox"]')!.textContent).toContain('No citations match.');
     expect(options().map((o) => o.textContent?.trim())).toEqual(['New citation…']);
+  });
+
+  it('still offers the citations found and New citation when the source search fails', () => {
+    const { fixture, el, box, options } = create();
+    box().value = 'Uppsala';
+    box().dispatchEvent(new Event('input'));
+    vi.advanceTimersByTime(250);
+    http.expectOne('/api/citations?q=Uppsala&limit=8').flush({ truncated: false, results: [item('c1', 'Uppsala births', 'p. 42', [], ['p1'])] });
+    http.expectOne('/api/search?q=Uppsala&kind=source&limit=3').flush({ message: 'Down' }, { status: 503, statusText: 'Service Unavailable' });
+    fixture.detectChanges();
+    expect(options().map((o) => o.textContent?.trim().split(' · ')[0])).toEqual(['Uppsala births', 'New citation…']);
+    expect(el.querySelector('[role="alert"]')!.textContent).toContain('The search failed.');
+  });
+
+  it('takes back the failure once the suggestions load', () => {
+    const { fixture, el, box } = create();
+    const focus = () => box().dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    focus();
+    http.expectOne('/api/citations?limit=5&personId=p1').flush({ message: 'Down' }, { status: 503, statusText: 'Service Unavailable' });
+    http.expectOne('/api/citations?limit=5');
+    fixture.detectChanges();
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('The search failed.');
+
+    focus();
+    http.expectOne('/api/citations?limit=5&personId=p1').flush({ truncated: false, results: [] });
+    http.expectOne('/api/citations?limit=5').flush({ truncated: false, results: [] });
+    fixture.detectChanges();
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('offers a new citation in each source whose title matches, and opens it with the source chosen', () => {
+    const { fixture, options, typeIn } = create();
+    typeIn('ellis', [source('s1', 'Ellis Island manifests')]);
+    http.expectOne('/api/citations?q=ellis&limit=8').flush({ truncated: false, results: [item('c1', 'Ellis Island manifests', 'line 12', ['María Alagon'])] });
+    fixture.detectChanges();
+    expect(options().map((o) => o.textContent?.trim().replace(/\s+/g, ' '))).toEqual([
+      'Ellis Island manifests · line 12María Alagon',
+      'New citation in Ellis Island manifests',
+      'New citation in another source…',
+    ]);
+
+    options()[1].click();
+    fixture.detectChanges();
+    const dialog = document.body.querySelector('app-new-citation-dialog')!;
+    expect(dialog.querySelector('[data-chosen-source]')!.textContent).toContain('Ellis Island manifests');
+    expect(dialog.querySelector('app-typeahead')).toBeNull();
   });
 });

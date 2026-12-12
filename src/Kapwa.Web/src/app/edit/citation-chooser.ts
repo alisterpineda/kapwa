@@ -10,7 +10,7 @@ import { ApiService } from '../core/api.service';
 import { formatDate } from '../core/dates';
 import { EditService, writeMessage } from '../core/edit.service';
 import { citationLocator } from '../core/locator';
-import { CitationChanges, CitationLinkView, CitationListItem } from '../core/models';
+import { CitationChanges, CitationLinkView, CitationListItem, SearchHit } from '../core/models';
 import { NewCitationContext, NewCitationDialog, PersonToName } from './new-citation-dialog';
 import { openEditDialog } from './open-dialog';
 import { TypedSearch } from './picker-search';
@@ -20,8 +20,15 @@ let nextId = 0;
 /** How many citations of each kind the list offers before anything is typed. */
 const suggestionCount = 5;
 
-/** The value of the row that makes a new citation; every other row's value is a citation ID. */
+/** How many sources the list offers a new citation in, once something is typed. */
+const sourceCount = 3;
+
+/**
+ * The value of the row that makes a new citation in a source still to be chosen. A row that makes one in a source the
+ * list offers has the source's ID after `sourceRowPrefix`; every other row's value is a citation ID.
+ */
 const newCitationRow = 'new-citation';
+const sourceRowPrefix = 'new-citation-in:';
 
 /** The citations a fact or tie is already cited by, from its links, each once, as the chooser shows them. */
 function chosenCitations(links: CitationLinkView[]): CitationListItem[] {
@@ -52,7 +59,8 @@ interface OptionGroup {
 /**
  * Chooses the citations a fact or tie is cited by, starting from those its `links` cite. Before anything is typed it
  * offers the citations that name the first of `people` and the newest citations; typing searches by source title or by
- * a name a citation writes; the last row makes a new citation. The list floats over the page, so a dialog it opens in
+ * a name a citation writes, and offers a new citation in each source whose title matches; the last row makes a new
+ * citation in a source still to be chosen. The list floats over the page, so a dialog it opens in
  * does not grow or clip it. A chosen citation that does not name one of `people` says so and offers to add them to it.
  * It sends no write of the fact or tie; the dialog around it asks for `value()`, or for `changes()` to the links it
  * started from, when the user saves. Adding a person to a citation and making a new citation are saved at once, and
@@ -140,9 +148,17 @@ interface OptionGroup {
               <div class="text-muted-foreground px-2 py-1.5 text-sm">No citations match.</div>
             }
             @if (!pending()) {
+              @for (source of sourceRows(); track source.id) {
+                <hlm-autocomplete-item [value]="sourceRowPrefix + source.id" class="text-primary" [attr.data-new-citation-in]="source.id">
+                  <ng-icon name="lucidePlus" aria-hidden="true" />
+                  <span class="min-w-0 truncate">
+                    New citation in <span class="font-medium">{{ sourceTitle(source) }}</span>
+                  </span>
+                </hlm-autocomplete-item>
+              }
               <hlm-autocomplete-item [value]="newCitationRow" class="text-primary">
                 <ng-icon name="lucidePlus" aria-hidden="true" />
-                New citation…
+                {{ sourceRows().length > 0 ? 'New citation in another source…' : 'New citation…' }}
               </hlm-autocomplete-item>
             }
           </div>
@@ -164,15 +180,19 @@ export class CitationChooser implements OnDestroy {
 
   protected readonly inputId = `citation-chooser-${nextId++}`;
   protected readonly newCitationRow = newCitationRow;
+  protected readonly sourceRowPrefix = sourceRowPrefix;
 
   private readonly api = inject(ApiService);
   private readonly edits = inject(EditService);
   private readonly dialogs = inject(HlmDialogService);
   private readonly search = new TypedSearch<CitationListItem>((q) => this.api.citations(q, 8));
+  private readonly sources = new TypedSearch<SearchHit>((q) => this.api.search(q, 'source', sourceCount));
   private readonly autocomplete = viewChild.required<BrnAutocomplete<string>>(BrnAutocomplete);
 
   protected readonly text = signal('');
-  protected readonly failed = this.search.failed;
+  /** Whether asking for the suggestions failed. */
+  private readonly suggestFailed = signal(false);
+  protected readonly failed = computed(() => this.search.failed() || this.sources.failed() || this.suggestFailed());
   protected readonly chosen = linkedSignal(() => chosenCitations(this.links()));
   /** The ID of the citation a person is being added to, while that write is open. */
   protected readonly adding = signal<string | null>(null);
@@ -189,7 +209,15 @@ export class CitationChooser implements OnDestroy {
    * Whether a search is still to answer the text in the box. Until it does, the hits are the last search's, so the list
    * offers no row: Enter would otherwise take a hit for text no longer there, or New citation.
    */
-  protected readonly pending = computed(() => this.searching() && this.search.answered() !== this.text().trim());
+  protected readonly pending = computed(() => {
+    const text = this.text().trim();
+    // A source search that failed counts as answered with no sources, so the citations found are still offered.
+    return this.searching() && (this.search.answered() !== text || (!this.sources.failed() && this.sources.answered() !== text));
+  });
+  /** The sources whose title matches the text, each offered as a row that makes a new citation in it. */
+  protected readonly sourceRows = computed<SearchHit[]>(() =>
+    this.searching() && !this.pending() && this.sources.answered() === this.text().trim() ? (this.sources.hits() ?? []) : [],
+  );
 
   protected readonly groups = computed<OptionGroup[]>(() => {
     const taken = new Set(this.chosen().map((c) => c.citationId));
@@ -258,6 +286,7 @@ export class CitationChooser implements OnDestroy {
 
   ngOnDestroy(): void {
     this.search.cancel();
+    this.sources.cancel();
     this.suggesting?.unsubscribe();
   }
 
@@ -269,6 +298,10 @@ export class CitationChooser implements OnDestroy {
   /** The people the citation does not name. */
   protected unnamed(citation: CitationListItem): PersonToName[] {
     return this.people().filter((person) => !citation.personIds.includes(person.id));
+  }
+
+  protected sourceTitle(source: SearchHit): string {
+    return source.untrusted.nameAsWritten ?? '(untitled)';
   }
 
   /** The record date and the names the citation writes, as one line, or null when it has neither. */
@@ -286,6 +319,7 @@ export class CitationChooser implements OnDestroy {
   protected onSearch(text: string): void {
     this.text.set(text);
     this.search.runSoon(text);
+    this.sources.runSoon(text);
   }
 
   /** Takes the row chosen, then empties the box for the next one. */
@@ -297,9 +331,12 @@ export class CitationChooser implements OnDestroy {
     const citation = this.groups()
       .flatMap((group) => group.items)
       .find((item) => item.citationId === value);
+    const source = value.startsWith(sourceRowPrefix) ? this.sourceRows().find((hit) => sourceRowPrefix + hit.id === value) : undefined;
     this.autocomplete().resetValue();
     if (value === newCitationRow) {
-      this.openNew(typed);
+      this.openNew(typed, null);
+    } else if (source) {
+      this.openNew('', { id: source.id, title: this.sourceTitle(source) });
     } else if (citation) {
       this.add(citation);
     }
@@ -336,9 +373,12 @@ export class CitationChooser implements OnDestroy {
     this.chosen.update((chosen) => (chosen.some((c) => c.citationId === citation.citationId) ? chosen : [...chosen, citation]));
   }
 
-  /** Opens the dialog that makes a citation, over the one this chooser is in, and chooses the citation it makes. */
-  private openNew(typed: string): void {
-    const context: NewCitationContext = { sourceText: typed, people: this.people() };
+  /**
+   * Opens the dialog that makes a citation, over the one this chooser is in, and chooses the citation it makes. The
+   * source is the one given, or one still to choose that starts from the text typed.
+   */
+  private openNew(typed: string, source: NewCitationContext['source']): void {
+    const context: NewCitationContext = { sourceText: typed, source, people: this.people() };
     openEditDialog<CitationListItem>(
       this.dialogs,
       NewCitationDialog,
@@ -357,6 +397,7 @@ export class CitationChooser implements OnDestroy {
       return;
     }
     const person = this.people()[0];
+    this.suggestFailed.set(false);
     this.suggesting = forkJoin({
       naming: person ? this.api.citations(null, suggestionCount, person.id) : of({ results: [], truncated: false }),
       recent: this.api.citations(null, suggestionCount),
@@ -364,7 +405,7 @@ export class CitationChooser implements OnDestroy {
       next: ({ naming, recent }) => this.suggestions.set({ naming: naming.results, recent: recent.results }),
       error: () => {
         this.suggesting = null;
-        this.failed.set(true);
+        this.suggestFailed.set(true);
       },
     });
   }

@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
@@ -24,11 +24,16 @@ export interface PersonToName {
 }
 
 export interface NewCitationContext {
-  /** What was typed in the search that found nothing, offered as the source's title. */
+  /** What was typed in the search, offered as the source's title when no source is given. */
   sourceText: string;
+  /** The source the citation is in, already chosen, or null to choose one in the dialog. */
+  source?: { id: string; title: string } | null;
   /** The people the new citation is offered to name, each linked to them. */
   people: PersonToName[];
 }
+
+/** What a Save says when a person ticked has no name typed. */
+const blankNameMessage = 'Type each name as the record writes it, or untick it.';
 
 /** How many names a citation list row shows, as the server's list does. */
 const namesShown = 4;
@@ -54,8 +59,9 @@ function listItem(view: CitationView): CitationListItem {
 
 /**
  * Makes a citation from inside another dialog: its source, where in it the record is, its record date and the people
- * it names. Closes with the citation as a citation list shows it once the server has saved it. Anything more, such as
- * its copies, its image or the facts it states, is added on the citation's own page.
+ * it names, each as the record writes them, which starts as their name in the tree. Closes with the citation as a
+ * citation list shows it once the server has saved it. Anything more, such as its copies, its image or the facts it
+ * states, is added on the citation's own page.
  */
 @Component({
   selector: 'app-new-citation-dialog',
@@ -66,26 +72,43 @@ function listItem(view: CitationView): CitationListItem {
       <h2 hlmDialogTitle>New citation</h2>
     </hlm-dialog-header>
     <form class="grid gap-6" novalidate [formGroup]="form" (submit)="save($event)">
-      <div class="grid gap-2">
-        <app-typeahead
-          kind="source"
-          label="Source"
-          placeholder="Search sources by title"
-          extra="New source"
-          [text]="context.sourceText"
-          (typed)="source.set({ mode: 'none', title: $event })"
-          (picked)="picked($event)"
-          (extraPicked)="source.set({ mode: 'new', title: $event })"
-        />
-        @if (source(); as chosen) {
-          @if (chosen.mode === 'new') {
-            <p class="text-muted-foreground text-sm">A new source, "{{ chosen.title }}", is made when you save.</p>
-          }
+      @if (source(); as chosen) {
+        @if (chosen.mode === 'existing') {
+          <div class="grid gap-2" role="group" aria-labelledby="new-citation-source-label">
+            <span hlmLabel id="new-citation-source-label">Source</span>
+            <div class="flex min-h-9 items-center gap-2 rounded-md border py-1 ps-2.5 pe-1 text-sm" data-chosen-source>
+              <span class="min-w-0 flex-1 truncate font-medium">{{ chosen.title }}</span>
+              <button hlmBtn type="button" variant="ghost" size="sm" aria-label="Change source" (click)="changeSource()">Change</button>
+            </div>
+          </div>
+        } @else {
+          <div class="grid gap-2">
+            <app-typeahead
+              kind="source"
+              label="Source"
+              placeholder="Search sources by title"
+              extra="New source"
+              [text]="typeaheadText"
+              (typed)="source.set({ mode: 'none', title: $event })"
+              (picked)="picked($event)"
+              (extraPicked)="source.set({ mode: 'new', title: $event })"
+            />
+            @if (chosen.mode === 'new') {
+              <p class="text-muted-foreground text-sm">A new source, "{{ chosen.title }}", is made when you save.</p>
+            }
+          </div>
         }
-      </div>
+      }
       <div class="grid gap-2">
         <label hlmLabel for="new-citation-locator">Where in the source</label>
-        <input hlmInput id="new-citation-locator" type="text" placeholder="p. 42, entry 7" formControlName="locator" />
+        <input
+          hlmInput
+          id="new-citation-locator"
+          type="text"
+          placeholder="p. 42, entry 7"
+          formControlName="locator"
+          [attr.cdkFocusInitial]="context.source ? '' : null"
+        />
       </div>
       <div class="grid gap-2">
         <label hlmLabel for="new-citation-date">Record date</label>
@@ -93,14 +116,32 @@ function listItem(view: CitationView): CitationListItem {
       </div>
       @if (context.people.length > 0) {
         <div class="grid gap-2" role="group" aria-labelledby="new-citation-names-label">
-          <span hlmLabel id="new-citation-names-label">Names</span>
+          <span hlmLabel id="new-citation-names-label">Names on this record</span>
           @for (person of context.people; track person.id) {
-            <label class="flex items-center gap-2 text-sm">
-              <hlm-checkbox [checked]="naming().includes(person.id)" (checkedChange)="toggle(person.id, $event)" />
-              {{ person.name }}
-            </label>
+            <div class="grid gap-1" [attr.data-name-for]="person.id">
+              <div class="flex items-center gap-2">
+                <hlm-checkbox
+                  [aria-label]="'Name ' + person.name"
+                  [checked]="naming().includes(person.id)"
+                  (checkedChange)="toggle(person.id, $event)"
+                />
+                <input
+                  hlmInput
+                  type="text"
+                  class="h-8 flex-1"
+                  autocomplete="off"
+                  [attr.aria-label]="person.name + ', as the record writes it'"
+                  [value]="writtenAs()[person.id]"
+                  [disabled]="!naming().includes(person.id)"
+                  (input)="spell(person.id, $event)"
+                />
+              </div>
+              @if (naming().includes(person.id) && writtenAs()[person.id].trim() !== person.name) {
+                <p class="text-muted-foreground ps-6 text-xs">For {{ person.name }}</p>
+              }
+            </div>
           }
-          <p class="text-muted-foreground text-xs">Add the other names it writes on the citation's page.</p>
+          <p class="text-muted-foreground text-xs">As the record writes them. Add other names on the citation's page.</p>
         </div>
       }
       @if (message(); as text) {
@@ -118,13 +159,21 @@ export class NewCitationDialog {
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<CitationListItem>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<NewCitationContext>();
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   protected readonly form = new FormGroup({
     locator: new FormControl('', { nonNullable: true }),
     date: new FormControl('', { nonNullable: true }),
   });
-  protected readonly source = signal<SourcePick>({ mode: 'none', title: this.context.sourceText });
+  protected readonly source = signal<SourcePick>(
+    this.context.source ? { mode: 'existing', ...this.context.source } : { mode: 'none', title: this.context.sourceText },
+  );
+  /** The text the source search starts with: what was typed in the chooser, until the user changes the source. */
+  protected typeaheadText = this.context.sourceText;
   protected readonly naming = signal(this.context.people.map((person) => person.id));
+  /** Each person's name as the record writes it, by person ID: their name in the tree until the user changes it. */
+  protected readonly writtenAs = signal<Record<string, string>>(Object.fromEntries(this.context.people.map((person) => [person.id, person.name])));
 
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
@@ -132,8 +181,27 @@ export class NewCitationDialog {
   /** The citation the server has made, once it has: a Save after its read failed reads it again rather than making another. */
   private made: string | null = null;
 
+  /** Shows the source picked in place of the search, and moves on to where in it the citation is. */
   protected picked(hit: SearchHit): void {
     this.source.set({ mode: 'existing', id: hit.id, title: hit.untrusted.nameAsWritten ?? '' });
+    this.focusSoon('#new-citation-locator');
+  }
+
+  /** Puts the source search back in place of the source chosen, empty and focused, to choose another. */
+  protected changeSource(): void {
+    this.typeaheadText = '';
+    this.source.set({ mode: 'none', title: '' });
+    this.focusSoon('app-typeahead input');
+  }
+
+  /** Focuses the element once it is drawn: the one that had focus has just been taken off the page. */
+  private focusSoon(selector: string): void {
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
+  }
+
+  protected spell(personId: string, event: Event): void {
+    const text = (event.target as HTMLInputElement).value;
+    this.writtenAs.update((written) => ({ ...written, [personId]: text }));
   }
 
   protected toggle(personId: string, checked: boolean): void {
@@ -153,13 +221,16 @@ export class NewCitationDialog {
       this.message.set(dateFormsMessage);
       return;
     }
+    const named = this.context.people.filter((person) => this.naming().includes(person.id));
+    if (named.some((person) => this.writtenAs()[person.id].trim() === '')) {
+      this.message.set(blankNameMessage);
+      return;
+    }
     const locatorText = textOrNull(locator);
     const request: CitationSaveRequest = {
       ...(source.mode === 'existing' ? { sourceId: source.id } : { source: { title: source.title.trim() } }),
       citation: { ...(locatorText ? { locator: locatorText } : {}), ...(dateText ? { date: dateText } : {}) },
-      names: this.context.people
-        .filter((person) => this.naming().includes(person.id))
-        .map((person, index) => ({ ref: `name${index}`, nameAsWritten: person.name, personId: person.id })),
+      names: named.map((person, index) => ({ ref: `name${index}`, nameAsWritten: this.writtenAs()[person.id].trim(), personId: person.id })),
     };
     const saved: Observable<string> =
       this.made !== null

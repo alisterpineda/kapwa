@@ -1652,6 +1652,7 @@ describe('PersonPage', () => {
           },
         ],
       });
+      (await vi.waitFor(() => http.expectOne('/api/search?q=Maribojoc&kind=source&limit=3'))).flush({ kind: 'source', truncated: false, results: [] });
       await vi.waitFor(() => {
         TestBed.tick();
         expect(document.body.querySelectorAll('[role="option"]').length).toBe(2);
@@ -1950,6 +1951,7 @@ describe('PersonPage', () => {
             },
           ],
         });
+        (await vi.waitFor(() => http.expectOne('/api/search?q=Maribojoc&kind=source&limit=3'))).flush({ kind: 'source', truncated: false, results: [] });
         await vi.waitFor(() => {
           TestBed.tick();
           expect(document.body.querySelectorAll('[role="option"]').length).toBe(2);

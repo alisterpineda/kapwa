@@ -1,9 +1,9 @@
 using Kapwa.Core;
-using Kapwa.Core.Batches;
 using Kapwa.Core.Evidence;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -1116,18 +1116,17 @@ public class SchemaTests(PostgresFixture postgres)
         ];
         Assert.Equal(expectedAudits.Order(StringComparer.Ordinal).ToList(), audits);
 
-        // After migrating, a CreateExternalIdOperation with record type citation is refused with invalid_value.
+        // After migrating, an external ID on a citation record is refused with invalid_value.
         await using (ServiceProvider provider = TestServices.Build(firstConnection))
         await using (AsyncServiceScope scope = provider.CreateAsyncScope())
         {
-            BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
             Actor actor = new(Guid.CreateVersion7(), "test-user", "test");
-            BatchRejectedException rejected = await Assert.ThrowsAsync<BatchRejectedException>(() =>
-                executor.ExecuteAsync(
-                    actor,
-                    new BatchRequest([new CreateExternalIdOperation(null, "citation", new RecordRef(full, null), "familysearch", "1:1:NEW")]),
-                    ct));
-            Assert.Equal("invalid_value", rejected.Code);
+            await WriteAssert.RejectedAsync(
+                scope.ServiceProvider,
+                actor,
+                (writes, ct) => writes.CreateExternalIdAsync("citation", full, "familysearch", "1:1:NEW", ct),
+                "invalid_value",
+                ct);
         }
 
         // Second database: already has a live FamilySearch repository held by the source.

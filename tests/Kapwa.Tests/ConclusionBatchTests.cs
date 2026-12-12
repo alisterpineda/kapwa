@@ -1,7 +1,7 @@
 using Kapwa.Core;
-using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,29 +19,26 @@ public class ConclusionBatchTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         UserService users = scope.ServiceProvider.GetRequiredService<UserService>();
         string id = Guid.NewGuid().ToString("N");
         await users.CreateAsync($"owner-{id}", ct);
         Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, $"owner-{id}", ct);
 
-        BatchResult result = await executor.ExecuteAsync(
+        Guid p1 = Guid.Empty;
+        Guid p2 = Guid.Empty;
+        Guid batchId = await TestWrites.RunAsync(
+            scope.ServiceProvider,
             actor,
-            new BatchRequest(
-                [
-                    new CreatePersonOperation("p1", "male", "deceased"),
-                    new CreatePersonOperation("p2", "female", "unknown"),
-                    new CreatePersonNameOperation(null, new RecordRef(null, "p2"), "Ana Cruz", 0),
-                    new CreateFactOperation("f", "birth", null, null, null),
-                    new CreateFactParticipantOperation(null, new RecordRef(null, "f"), new RecordRef(null, "p2"), "child", null),
-                    new CreateRelationshipOperation(null, new RecordRef(null, "p1"), new RecordRef(null, "p2"), "birth", "proven"),
-                ]),
+            async (writes, ct) =>
+            {
+                p1 = await writes.CreatePersonAsync("male", "deceased", ct);
+                p2 = await writes.CreatePersonAsync("female", "unknown", ct);
+                await writes.CreatePersonNameAsync(p2, "Ana Cruz", 0, null, ct);
+                Guid fact = await writes.CreateFactAsync("birth", null, null, null, 0, null, ct);
+                await writes.CreateFactParticipantAsync(fact, p2, "child", null, ct);
+                await writes.CreateRelationshipAsync(p1, p2, "birth", "proven", 0, null, ct);
+            },
             ct);
-
-        Assert.Equal(["person", "person", "person_name", "fact", "fact_participant", "relationship"], result.Results.Select(r => r.RecordType));
-        Assert.All(result.Results, r => Assert.Equal(1, r.Version));
-        Guid p1 = result.Results[0].RecordId;
-        Guid p2 = result.Results[1].RecordId;
 
         await using (KapwaDbContext read = database.CreateDbContext())
         {
@@ -53,19 +50,21 @@ public class ConclusionBatchTests(PostgresFixture postgres)
             Assert.Equal(p2, (await read.FactParticipants.SingleAsync(ct)).PersonId);
             Assert.Equal("Ana Cruz", (await read.PersonNames.SingleAsync(ct)).NameAsWritten);
 
-            List<AuditEntry> audit = await read.AuditEntries.Where(a => a.BatchId == result.BatchId).ToListAsync(ct);
+            List<AuditEntry> audit = await read.AuditEntries.Where(a => a.BatchId == batchId).ToListAsync(ct);
             Assert.Equal(6, audit.Count);
             Assert.All(audit, a => Assert.Equal(AuditOperationType.Create, a.OperationType));
+            Assert.Equal(["person", "person", "person_name", "fact", "fact_participant", "relationship"], audit.OrderBy(a => a.Sequence).Select(a => a.RecordType));
+            Assert.All(audit, a => Assert.Equal(1, a.VersionAfter));
         }
 
-        Task Refuse(BatchOperation operation, string code) =>
-            BatchAssert.RejectedAsync(executor, actor, [operation], code, ct);
+        Task Refuse(Func<TreeWrites, CancellationToken, Task> work, string code) =>
+            WriteAssert.RejectedAsync(scope.ServiceProvider, actor, work, code, ct);
 
-        await Refuse(new CreateRelationshipOperation(null, new RecordRef(p1, null), new RecordRef(p1, null), "birth", "proven"), "invalid_relationship");
-        await Refuse(new CreateFactOperation(null, "parent_child", null, null, null), "unknown_type");
-        await Refuse(new CreatePersonOperation(null, "m", "unknown"), "invalid_value");
-        await Refuse(new CreatePersonNameOperation(null, new RecordRef(p1, null), "   ", 0), "invalid_text");
-        await Refuse(new CreateRelationshipOperation(null, new RecordRef(p1, null), new RecordRef(p2, null), "sibling", "proven"), "invalid_value");
+        await Refuse((writes, ct) => writes.CreateRelationshipAsync(p1, p1, "birth", "proven", 0, null, ct), "invalid_relationship");
+        await Refuse((writes, ct) => writes.CreateFactAsync("parent_child", null, null, null, 0, null, ct), "unknown_type");
+        await Refuse((writes, ct) => writes.CreatePersonAsync("m", "unknown", ct), "invalid_value");
+        await Refuse((writes, ct) => writes.CreatePersonNameAsync(p1, "   ", 0, null, ct), "invalid_text");
+        await Refuse((writes, ct) => writes.CreateRelationshipAsync(p1, p2, "sibling", "proven", 0, null, ct), "invalid_value");
 
         await using KapwaDbContext after = database.CreateDbContext();
         Assert.Equal(2, await after.Persons.CountAsync(ct));
@@ -79,32 +78,30 @@ public class ConclusionBatchTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         string id = Guid.NewGuid().ToString("N");
         Actor actor = await TestActors.CreateAsync(scope.ServiceProvider, $"owner-{id}", ct);
 
-        BatchResult first = await executor.ExecuteAsync(
+        Guid citationId = Guid.Empty;
+        Guid factId = Guid.Empty;
+        Guid relationshipId = Guid.Empty;
+        Guid factLinkId = Guid.Empty;
+        Guid relationshipLinkId = Guid.Empty;
+        Guid firstBatchId = await TestWrites.RunAsync(
+            scope.ServiceProvider,
             actor,
-            new BatchRequest(
-                [
-                    new CreateSourceOperation("s", $"Register {id}"),
-                    new CreateCitationOperation("c", new RecordRef(null, "s"), "no. 1"),
-                    new CreatePersonOperation("p1", "male", "unknown"),
-                    new CreatePersonOperation("p2", "female", "unknown"),
-                    new CreateFactOperation("f", "birth", null, null, null),
-                    new CreateFactParticipantOperation(null, new RecordRef(null, "f"), new RecordRef(null, "p2"), "child", null),
-                    new CreateRelationshipOperation("r", new RecordRef(null, "p1"), new RecordRef(null, "p2"), "birth", "proven"),
-                    new CreateCitationLinkOperation("lf", new RecordRef(null, "c"), 0, new RecordRef(null, "f"), null, true),
-                    new CreateCitationLinkOperation("lr", new RecordRef(null, "c"), 1, null, new RecordRef(null, "r"), false),
-                ]),
+            async (writes, ct) =>
+            {
+                Guid sourceId = await writes.CreateSourceAsync($"Register {id}", null, null, null, ct);
+                citationId = await writes.CreateCitationAsync(sourceId, "no. 1", null, null, ct);
+                Guid p1 = await writes.CreatePersonAsync("male", "unknown", ct);
+                Guid p2 = await writes.CreatePersonAsync("female", "unknown", ct);
+                factId = await writes.CreateFactAsync("birth", null, null, null, 0, null, ct);
+                await writes.CreateFactParticipantAsync(factId, p2, "child", null, ct);
+                relationshipId = await writes.CreateRelationshipAsync(p1, p2, "birth", "proven", 0, null, ct);
+                factLinkId = await writes.CreateCitationLinkAsync(citationId, 0, factId, null, true, ct);
+                relationshipLinkId = await writes.CreateCitationLinkAsync(citationId, 1, null, relationshipId, false, ct);
+            },
             ct);
-
-        Guid citationId = first.Results[1].RecordId;
-        Guid factId = first.Results[4].RecordId;
-        Guid relationshipId = first.Results[6].RecordId;
-        Guid factLinkId = first.Results[7].RecordId;
-        Guid relationshipLinkId = first.Results[8].RecordId;
-        Assert.Equal(["citation_link", "citation_link"], first.Results.Skip(7).Select(r => r.RecordType));
 
         await using (KapwaDbContext read = database.CreateDbContext())
         {
@@ -113,28 +110,30 @@ public class ConclusionBatchTests(PostgresFixture postgres)
             CitationLink relationshipLink = await read.CitationLinks.SingleAsync(l => l.Id == relationshipLinkId, ct);
             Assert.Equal((relationshipId, (Guid?)null, false), (relationshipLink.RelationshipId, relationshipLink.FactId, relationshipLink.CreatedTarget));
 
-            List<AuditEntry> linked = await read.AuditEntries.Where(a => a.BatchId == first.BatchId && a.RecordType == "citation_link").ToListAsync(ct);
+            List<AuditEntry> linked = await read.AuditEntries.Where(a => a.BatchId == firstBatchId && a.RecordType == "citation_link").ToListAsync(ct);
             Assert.Equal(2, linked.Count);
             Assert.All(linked, a => Assert.Equal(AuditOperationType.Link, a.OperationType));
         }
 
-        BatchResult second = await executor.ExecuteAsync(
+        Guid secondBatchId = await TestWrites.RunAsync(
+            scope.ServiceProvider,
             actor,
-            new BatchRequest(
-                [
-                    new UpdateFactOperation(null, new RecordRef(factId, null), null, "1890"),
-                    new UpdateRelationshipOperation(null, new RecordRef(relationshipId, null), "birth", "challenged"),
-                ]),
+            async (writes, ct) =>
+            {
+                await writes.UpdateFactAsync(factId, null, "1890", null, null, ct);
+                await writes.UpdateRelationshipAsync(relationshipId, "birth", "challenged", null, ct);
+            },
             ct);
-        Assert.Equal(["fact", "relationship"], second.Results.Select(r => r.RecordType));
-        Assert.All(second.Results, r => Assert.Equal(2, r.Version));
 
         await using (KapwaDbContext read = database.CreateDbContext())
         {
-            Assert.Equal("1890", (await read.Facts.SingleAsync(ct)).Date);
-            Assert.Equal("challenged", (await read.Relationships.SingleAsync(ct)).Status);
+            Fact updatedFact = await read.Facts.SingleAsync(ct);
+            Assert.Equal(("1890", 2), (updatedFact.Date, updatedFact.Version));
+            Relationship updatedRelationship = await read.Relationships.SingleAsync(ct);
+            Assert.Equal(("challenged", 2), (updatedRelationship.Status, updatedRelationship.Version));
 
-            List<AuditEntry> audit = await read.AuditEntries.Where(a => a.BatchId == second.BatchId).OrderBy(a => a.Sequence).ToListAsync(ct);
+            List<AuditEntry> audit = await read.AuditEntries.Where(a => a.BatchId == secondBatchId).OrderBy(a => a.Sequence).ToListAsync(ct);
+            Assert.Equal(["fact", "relationship"], audit.Select(a => a.RecordType));
             Assert.All(audit, a => Assert.Equal(AuditOperationType.Update, a.OperationType));
             Assert.Contains("\"date\": null", audit[0].Before);
             Assert.Contains("1890", audit[0].After);
@@ -142,16 +141,17 @@ public class ConclusionBatchTests(PostgresFixture postgres)
             Assert.Contains("challenged", audit[1].After);
         }
 
-        Task Refuse(BatchOperation operation, string code) => BatchAssert.RejectedAsync(executor, actor, [operation], code, ct);
+        Task Refuse(Func<TreeWrites, CancellationToken, Task> work, string code) =>
+            WriteAssert.RejectedAsync(scope.ServiceProvider, actor, work, code, ct);
 
-        await Refuse(new CreateCitationLinkOperation(null, new RecordRef(citationId, null), 2, new RecordRef(factId, null), new RecordRef(relationshipId, null), false), "invalid_value");
-        await Refuse(new CreateCitationLinkOperation(null, new RecordRef(citationId, null), 2, null, null, false), "invalid_value");
-        await Refuse(new CreateCitationLinkOperation(null, new RecordRef(citationId, null), 2, new RecordRef(factId, null), null, false), "already_cited");
-        await Refuse(new CreateCitationLinkOperation(null, new RecordRef(citationId, null), 2, null, new RecordRef(relationshipId, null), false), "already_cited");
-        await Refuse(new UpdateRelationshipOperation(null, new RecordRef(relationshipId, null), "sibling", "proven"), "invalid_value");
-        await Refuse(new UpdateRelationshipOperation(null, new RecordRef(relationshipId, null), "birth", null), "invalid_value");
+        await Refuse((writes, ct) => writes.CreateCitationLinkAsync(citationId, 2, factId, relationshipId, false, ct), "invalid_value");
+        await Refuse((writes, ct) => writes.CreateCitationLinkAsync(citationId, 2, null, null, false, ct), "invalid_value");
+        await Refuse((writes, ct) => writes.CreateCitationLinkAsync(citationId, 2, factId, null, false, ct), "already_cited");
+        await Refuse((writes, ct) => writes.CreateCitationLinkAsync(citationId, 2, null, relationshipId, false, ct), "already_cited");
+        await Refuse((writes, ct) => writes.UpdateRelationshipAsync(relationshipId, "sibling", "proven", null, ct), "invalid_value");
+        await Refuse((writes, ct) => writes.UpdateRelationshipAsync(relationshipId, "birth", null, null, ct), "invalid_value");
 
-        await Refuse(new CreateFactOperation(null, "marital_status", "single", null, null), "unknown_type");
+        await Refuse((writes, ct) => writes.CreateFactAsync("marital_status", "single", null, null, 0, null, ct), "unknown_type");
     }
 
     [Fact]
@@ -161,22 +161,24 @@ public class ConclusionBatchTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         string id = Guid.NewGuid().ToString("N");
         Actor actor = await TestActors.CreateAsync(scope.ServiceProvider, $"owner-{id}", ct);
 
-        BatchResult created = await executor.ExecuteAsync(
+        Guid factId = Guid.Empty;
+        Guid relationshipId = Guid.Empty;
+        Guid firstPersonId = Guid.Empty;
+        Guid secondPersonId = Guid.Empty;
+        Guid createdBatchId = await TestWrites.RunAsync(
+            scope.ServiceProvider,
             actor,
-            new BatchRequest(
-                [
-                    new CreatePersonOperation("p1", "male", "deceased"),
-                    new CreatePersonOperation("p2", "female", "unknown"),
-                    new CreateFactOperation("f", "birth", null, null, null, Notes: "fact reasoning"),
-                    new CreateRelationshipOperation("r", new RecordRef(null, "p1"), new RecordRef(null, "p2"), "birth", "proven", Notes: "relationship reasoning"),
-                ]),
+            async (writes, ct) =>
+            {
+                firstPersonId = await writes.CreatePersonAsync("male", "deceased", ct);
+                secondPersonId = await writes.CreatePersonAsync("female", "unknown", ct);
+                factId = await writes.CreateFactAsync("birth", null, null, null, 0, "fact reasoning", ct);
+                relationshipId = await writes.CreateRelationshipAsync(firstPersonId, secondPersonId, "birth", "proven", 0, "relationship reasoning", ct);
+            },
             ct);
-        Guid factId = created.Results[2].RecordId;
-        Guid relationshipId = created.Results[3].RecordId;
 
         async Task<(string? Fact, string? Relationship)> StoredAsync()
         {
@@ -189,23 +191,24 @@ public class ConclusionBatchTests(PostgresFixture postgres)
         Assert.Equal(("fact reasoning", "relationship reasoning"), await StoredAsync());
         await using (KapwaDbContext read = database.CreateDbContext())
         {
-            List<AuditEntry> audit = await read.AuditEntries.Where(a => a.BatchId == created.BatchId).ToListAsync(ct);
+            List<AuditEntry> audit = await read.AuditEntries.Where(a => a.BatchId == createdBatchId).ToListAsync(ct);
             Assert.Contains("\"notes\": \"fact reasoning\"", audit.Single(a => a.RecordId == factId).After);
             Assert.Contains("\"notes\": \"relationship reasoning\"", audit.Single(a => a.RecordId == relationshipId).After);
         }
 
-        BatchResult changed = await executor.ExecuteAsync(
+        Guid changedBatchId = await TestWrites.RunAsync(
+            scope.ServiceProvider,
             actor,
-            new BatchRequest(
-                [
-                    new UpdateFactOperation(null, new RecordRef(factId, null), null, null, null, Notes: "new fact reasoning"),
-                    new UpdateRelationshipOperation(null, new RecordRef(relationshipId, null), "birth", "proven", "new relationship reasoning"),
-                ]),
+            async (writes, ct) =>
+            {
+                await writes.UpdateFactAsync(factId, null, null, null, "new fact reasoning", ct);
+                await writes.UpdateRelationshipAsync(relationshipId, "birth", "proven", "new relationship reasoning", ct);
+            },
             ct);
         Assert.Equal(("new fact reasoning", "new relationship reasoning"), await StoredAsync());
         await using (KapwaDbContext read = database.CreateDbContext())
         {
-            List<AuditEntry> audit = await read.AuditEntries.Where(a => a.BatchId == changed.BatchId).ToListAsync(ct);
+            List<AuditEntry> audit = await read.AuditEntries.Where(a => a.BatchId == changedBatchId).ToListAsync(ct);
             AuditEntry fact = audit.Single(a => a.RecordId == factId);
             Assert.Contains("fact reasoning", fact.Before);
             Assert.DoesNotContain("new fact reasoning", fact.Before);
@@ -215,24 +218,25 @@ public class ConclusionBatchTests(PostgresFixture postgres)
             Assert.Contains("new relationship reasoning", relationship.After);
         }
 
-        await executor.ExecuteAsync(
+        await TestWrites.RunAsync(
+            scope.ServiceProvider,
             actor,
-            new BatchRequest(
-                [
-                    new UpdateFactOperation(null, new RecordRef(factId, null), null, null, null),
-                    new UpdateRelationshipOperation(null, new RecordRef(relationshipId, null), "birth", "proven"),
-                ]),
+            async (writes, ct) =>
+            {
+                await writes.UpdateFactAsync(factId, null, null, null, null, ct);
+                await writes.UpdateRelationshipAsync(relationshipId, "birth", "proven", null, ct);
+            },
             ct);
         Assert.Equal((null, null), await StoredAsync());
 
         string tooLong = new('x', 65537);
-        await BatchAssert.RejectedAsync(executor, actor, [new CreateFactOperation(null, "birth", null, null, null, Notes: tooLong)], "invalid_text", ct);
-        await BatchAssert.RejectedAsync(executor, actor, [new UpdateFactOperation(null, new RecordRef(factId, null), null, null, null, Notes: tooLong)], "invalid_text", ct);
-        await BatchAssert.RejectedAsync(
-            executor, actor,
-            [new CreateRelationshipOperation(null, new RecordRef(null, "p1"), new RecordRef(null, "p2"), "birth", "proven", Notes: tooLong)],
-            "invalid_text", ct);
-        await BatchAssert.RejectedAsync(executor, actor, [new UpdateRelationshipOperation(null, new RecordRef(relationshipId, null), "birth", "proven", tooLong)], "invalid_text", ct);
+        Task Refuse(Func<TreeWrites, CancellationToken, Task> work) =>
+            WriteAssert.RejectedAsync(scope.ServiceProvider, actor, work, "invalid_text", ct);
+
+        await Refuse((writes, ct) => writes.CreateFactAsync("birth", null, null, null, 0, tooLong, ct));
+        await Refuse((writes, ct) => writes.UpdateFactAsync(factId, null, null, null, tooLong, ct));
+        await Refuse((writes, ct) => writes.CreateRelationshipAsync(firstPersonId, secondPersonId, "birth", "proven", 0, tooLong, ct));
+        await Refuse((writes, ct) => writes.UpdateRelationshipAsync(relationshipId, "birth", "proven", tooLong, ct));
     }
 
     [Fact]
@@ -242,7 +246,6 @@ public class ConclusionBatchTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         string id = Guid.NewGuid().ToString("N");
         Actor first = await TestActors.CreateAsync(scope.ServiceProvider, $"first-{id}", ct);
         Actor second = await TestActors.CreateAsync(scope.ServiceProvider, $"second-{id}", ct);
@@ -250,20 +253,22 @@ public class ConclusionBatchTests(PostgresFixture postgres)
 
         Guid theirs = await TestTrees.AddPersonAsync(scope.ServiceProvider, first, "Ana", "female", ct);
 
-        BatchResult result = await executor.ExecuteAsync(
+        Guid child = Guid.Empty;
+        Guid batchId = await TestWrites.RunAsync(
+            scope.ServiceProvider,
             second,
-            new BatchRequest(
-                [
-                    new CreatePersonOperation("child", "male", "unknown"),
-                    new CreateRelationshipOperation(null, new RecordRef(theirs, null), new RecordRef(null, "child"), "birth", "proven"),
-                ]),
+            async (writes, ct) =>
+            {
+                child = await writes.CreatePersonAsync("male", "unknown", ct);
+                await writes.CreateRelationshipAsync(theirs, child, "birth", "proven", 0, null, ct);
+            },
             ct);
 
         await using KapwaDbContext read = database.CreateDbContext();
         Relationship relationship = await read.Relationships.SingleAsync(ct);
         Assert.Equal(theirs, relationship.FromPersonId);
-        Assert.Equal(result.Results[0].RecordId, relationship.ToPersonId);
-        List<AuditEntry> audit = await read.AuditEntries.Where(a => a.BatchId == result.BatchId).ToListAsync(ct);
+        Assert.Equal(child, relationship.ToPersonId);
+        List<AuditEntry> audit = await read.AuditEntries.Where(a => a.BatchId == batchId).ToListAsync(ct);
         Assert.Equal(2, audit.Count);
         Assert.All(audit, a => Assert.Equal(second.UserId, a.ActorUserId));
     }

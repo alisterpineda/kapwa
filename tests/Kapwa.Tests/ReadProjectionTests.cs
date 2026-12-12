@@ -1,5 +1,4 @@
 using Kapwa.Core;
-using Kapwa.Core.Batches;
 using Kapwa.Core.Conclusions;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
@@ -54,15 +53,16 @@ public class ReadProjectionTests(PostgresFixture postgres)
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         await new UserService(scope.ServiceProvider.GetRequiredService<KapwaDbContext>(), TimeProvider.System).CreateAsync($"owner-{id}", ct);
         Actor owner = await TestActors.ForUserAsync(scope.ServiceProvider, $"owner-{id}", ct);
-        BatchResult evidence = await scope.ServiceProvider.GetRequiredService<BatchExecutor>().ExecuteAsync(
+        Guid citationId = default;
+        await TestWrites.RunAsync(
+            scope.ServiceProvider,
             owner,
-            new BatchRequest(
-                [
-                    new CreateSourceOperation("s", $"Libro-{id}"),
-                    new CreateCitationOperation("cit", new RecordRef(null, "s"), "no. 7"),
-                ]),
+            async (writes, token) =>
+            {
+                Guid source = await writes.CreateSourceAsync($"Libro-{id}", null, null, null, token);
+                citationId = await writes.CreateCitationAsync(source, "no. 7", null, null, token);
+            },
             ct);
-        Guid citationId = evidence.Results[1].RecordId;
 
         CitationView? view = await scope.ServiceProvider.GetRequiredService<CitationService>().GetAsync(owner, citationId, ct);
 

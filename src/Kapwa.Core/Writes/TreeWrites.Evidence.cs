@@ -1,0 +1,371 @@
+using Kapwa.Core.Media;
+using Kapwa.Core.Model;
+
+using Microsoft.EntityFrameworkCore;
+
+namespace Kapwa.Core.Writes;
+
+public partial class TreeWrites
+{
+    public async Task<Guid> CreateMediaAsync(
+        Guid citationHolding, string contentType, long byteSize, string sha256, string? caption, string? fileName, CancellationToken ct)
+    {
+        RequireRun();
+        CheckMember(contentType, MediaSniffer.ContentTypes, "unsupported_media_type", "The media type");
+        CheckText(caption, TextLimits.Long);
+        CheckText(fileName, TextLimits.Short);
+        if (byteSize is < 1 or > MediaSniffer.MaxBytes)
+        {
+            throw new WriteRejectedException("media_too_large", $"An image holds from 1 to {MediaSniffer.MaxBytes} bytes.");
+        }
+
+        CheckSha256(sha256);
+
+        CitationHolding copy = await LoadAsync<CitationHolding>(citationHolding, ct);
+        return await AddMediaAsync(
+            new MediaItem
+            {
+                CreatedAt = clock.GetUtcNow(),
+                CitationHoldingId = copy.Id,
+                ContentType = contentType,
+                ByteSize = byteSize,
+                Sha256 = sha256,
+                Caption = caption,
+                FileName = fileName,
+                SearchText = MediaSearchText(fileName, caption),
+            },
+            ct);
+    }
+
+    public async Task<Guid> CreateHoldingMediaAsync(
+        Guid holdingId, string contentType, long byteSize, string sha256, string? fileName, string? caption, CancellationToken ct)
+    {
+        RequireRun();
+        CheckRequiredText(contentType, TextLimits.Short, "A file needs a content type.");
+        CheckText(fileName, TextLimits.Short);
+        CheckText(caption, TextLimits.Long);
+        if (byteSize < 1)
+        {
+            throw new WriteRejectedException("invalid_media", "A file holds at least 1 byte.");
+        }
+
+        CheckSha256(sha256);
+
+        Holding holding = await LoadAsync<Holding>(holdingId, ct);
+        return await AddMediaAsync(
+            new MediaItem
+            {
+                CreatedAt = clock.GetUtcNow(),
+                HoldingId = holding.Id,
+                ContentType = contentType,
+                ByteSize = byteSize,
+                Sha256 = sha256,
+                Caption = caption,
+                FileName = fileName,
+                SearchText = MediaSearchText(fileName, caption),
+            },
+            ct);
+    }
+
+    // Changes what a stored image or file says about itself; its bytes, name and owner stay as they are.
+    public async Task UpdateMediaAsync(Guid mediaId, string? caption, CancellationToken ct)
+    {
+        RequireRun();
+        CheckText(caption, TextLimits.Long);
+
+        MediaItem media = await LoadAsync<MediaItem>(mediaId, ct);
+        media.Caption = caption;
+        media.SearchText = MediaSearchText(media.FileName, caption);
+        MarkUpdated(media);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<Guid> CreateRepositoryAsync(string name, string? notes, string? url, CancellationToken ct)
+    {
+        RequireRun();
+        ValidateRepository(name, notes, url);
+
+        if (await db.Repositories.AnyAsync(r => r.Name == name, ct))
+        {
+            throw RepositoryExists();
+        }
+
+        Repository repository = new() { CreatedAt = clock.GetUtcNow(), Name = name, Notes = notes, Url = url, SearchText = TextNormalizer.Normalize(name) };
+        db.Repositories.Add(repository);
+        await db.SaveChangesAsync(ct);
+        return repository.Id;
+    }
+
+    public async Task UpdateRepositoryAsync(Guid repositoryId, string name, string? notes, string? url, CancellationToken ct)
+    {
+        RequireRun();
+        ValidateRepository(name, notes, url);
+
+        Repository repository = await LoadAsync<Repository>(repositoryId, ct);
+        if (await db.Repositories.AnyAsync(r => r.Name == name && r.Id != repository.Id, ct))
+        {
+            throw RepositoryExists();
+        }
+
+        repository.Name = name;
+        repository.Notes = notes;
+        repository.Url = url;
+        repository.SearchText = TextNormalizer.Normalize(name);
+        MarkUpdated(repository);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<Guid> CreateHoldingAsync(Guid source, Guid repository, string? note, string? url, CancellationToken ct)
+    {
+        RequireRun();
+        ValidateHolding(note, url);
+
+        Guid sourceId = await ResolveAsync<Source>(source, ct);
+        Guid repositoryId = await ResolveAsync<Repository>(repository, ct);
+        if (await db.Holdings.AnyAsync(h => h.SourceId == sourceId && h.RepositoryId == repositoryId, ct))
+        {
+            throw HoldingExists();
+        }
+
+        Holding holding = new() { CreatedAt = clock.GetUtcNow(), SourceId = sourceId, RepositoryId = repositoryId, Note = note, Url = url };
+        db.Holdings.Add(holding);
+        await db.SaveChangesAsync(ct);
+        return holding.Id;
+    }
+
+    public async Task UpdateHoldingAsync(Guid holdingId, string? note, string? url, CancellationToken ct)
+    {
+        RequireRun();
+        ValidateHolding(note, url);
+
+        Holding holding = await LoadAsync<Holding>(holdingId, ct);
+        holding.Note = note;
+        holding.Url = url;
+        MarkUpdated(holding);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<Guid> CreateCitationHoldingAsync(Guid citation, Guid holding, string? locator, string? url, CancellationToken ct)
+    {
+        RequireRun();
+        ValidateCitationHolding(locator, url);
+
+        Guid citationId = await ResolveAsync<Citation>(citation, ct);
+        Guid holdingId = await ResolveAsync<Holding>(holding, ct);
+        Guid citationSourceId = await db.Citations.Where(c => c.Id == citationId).Select(c => c.SourceId).SingleAsync(ct);
+        if (!await db.Holdings.AnyAsync(h => h.Id == holdingId && h.SourceId == citationSourceId, ct))
+        {
+            throw new WriteRejectedException("holding_not_of_source", "The repository does not hold the citation's source.");
+        }
+
+        if (await db.CitationHoldings.AnyAsync(c => c.CitationId == citationId && c.HoldingId == holdingId, ct))
+        {
+            throw CitationHoldingExists();
+        }
+
+        CitationHolding copy = new() { CreatedAt = clock.GetUtcNow(), CitationId = citationId, HoldingId = holdingId, Locator = locator, Url = url };
+        db.CitationHoldings.Add(copy);
+        await db.SaveChangesAsync(ct);
+        return copy.Id;
+    }
+
+    public async Task UpdateCitationHoldingAsync(Guid citationHoldingId, string? locator, string? url, CancellationToken ct)
+    {
+        RequireRun();
+        ValidateCitationHolding(locator, url);
+
+        CitationHolding copy = await LoadAsync<CitationHolding>(citationHoldingId, ct);
+        copy.Locator = locator;
+        copy.Url = url;
+        MarkUpdated(copy);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<Guid> CreateSourceAsync(string title, string? notes, string? dateAsWritten, string? date, CancellationToken ct)
+    {
+        RequireRun();
+        ValidateSource(title, notes);
+        CheckRecordDate(dateAsWritten, date);
+
+        Source source = new() { CreatedAt = clock.GetUtcNow(), Title = title };
+        SetSource(source, title, notes, dateAsWritten, date);
+        db.Sources.Add(source);
+        await db.SaveChangesAsync(ct);
+        return source.Id;
+    }
+
+    public async Task UpdateSourceAsync(Guid sourceId, string title, string? notes, string? dateAsWritten, string? date, CancellationToken ct)
+    {
+        RequireRun();
+        ValidateSource(title, notes);
+        CheckRecordDate(dateAsWritten, date);
+
+        Source source = await LoadAsync<Source>(sourceId, ct);
+        SetSource(source, title, notes, dateAsWritten, date);
+        MarkUpdated(source);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<Guid> CreateCitationAsync(Guid source, string? locator, string? notes, string? date, CancellationToken ct)
+    {
+        RequireRun();
+        ValidateCitation(locator, notes);
+        CheckDate(date);
+
+        Guid sourceId = await ResolveAsync<Source>(source, ct);
+        Citation citation = new() { CreatedAt = clock.GetUtcNow(), SourceId = sourceId };
+        SetCitation(citation, locator, notes, date);
+        db.Citations.Add(citation);
+        await db.SaveChangesAsync(ct);
+        return citation.Id;
+    }
+
+    public async Task UpdateCitationAsync(Guid citationId, string? locator, string? notes, string? date, CancellationToken ct)
+    {
+        RequireRun();
+        ValidateCitation(locator, notes);
+        CheckDate(date);
+
+        Citation citation = await LoadAsync<Citation>(citationId, ct);
+        SetCitation(citation, locator, notes, date);
+        MarkUpdated(citation);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<Guid> CreateCitationNameAsync(Guid citation, int position, string? nameAsWritten, string? notes, Guid? person, CancellationToken ct)
+    {
+        RequireRun();
+        CheckText(nameAsWritten, TextLimits.Short);
+        CheckText(notes, TextLimits.Notes);
+        CheckNotNegative(position, "The position");
+
+        Guid citationId = await ResolveAsync<Citation>(citation, ct);
+        Guid? personId = person is { } named ? await ResolveAsync<Person>(named, ct) : null;
+        CitationName citationName = new()
+        {
+            CreatedAt = clock.GetUtcNow(),
+            CitationId = citationId,
+            Position = position,
+            Notes = notes,
+            PersonId = personId,
+        };
+        SetCitationNameSpelling(citationName, nameAsWritten);
+        db.CitationNames.Add(citationName);
+        await db.SaveChangesAsync(ct);
+        return citationName.Id;
+    }
+
+    public async Task UpdateCitationNameAsync(Guid citationNameId, string? nameAsWritten, string? notes, CancellationToken ct)
+    {
+        RequireRun();
+        CheckText(nameAsWritten, TextLimits.Short);
+        CheckText(notes, TextLimits.Notes);
+
+        CitationName citationName = await LoadAsync<CitationName>(citationNameId, ct);
+        SetCitationNameSpelling(citationName, nameAsWritten);
+        citationName.Notes = notes;
+        MarkUpdated(citationName);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task LinkCitationNameAsync(Guid citationNameId, Guid person, CancellationToken ct)
+    {
+        RequireRun();
+
+        CitationName citationName = await LoadAsync<CitationName>(citationNameId, ct);
+        Guid personId = await ResolveAsync<Person>(person, ct);
+        if (citationName.PersonId is not null)
+        {
+            throw CitationNameAlreadyLinked();
+        }
+
+        citationName.PersonId = personId;
+        MarkUpdated(citationName);
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static void ValidateRepository(string name, string? notes, string? url)
+    {
+        CheckText(notes, TextLimits.Notes);
+        CheckText(url, TextLimits.Short);
+        CheckRequiredText(name, TextLimits.Short, "A repository needs a name.");
+    }
+
+    internal static void ValidateHolding(string? note, string? url)
+    {
+        CheckText(note, TextLimits.Notes);
+        CheckText(url, TextLimits.Short);
+    }
+
+    internal static void ValidateCitationHolding(string? locator, string? url)
+    {
+        CheckText(locator, TextLimits.Short);
+        CheckText(url, TextLimits.Short);
+    }
+
+    private static void ValidateSource(string title, string? notes)
+    {
+        CheckText(notes, TextLimits.Notes);
+        CheckRequiredText(title, TextLimits.Short, "A source needs a title.");
+    }
+
+    private static void ValidateCitation(string? locator, string? notes)
+    {
+        CheckText(notes, TextLimits.Notes);
+        CheckText(locator, TextLimits.Short);
+    }
+
+    private static string MediaSearchText(string? fileName, string? caption) =>
+        TextNormalizer.Normalize(fileName ?? "") + "\n" + TextNormalizer.Normalize(caption ?? "");
+
+    // Adds a media row on its owner, a citation copy or a holding, unless that owner already holds a live row with the same bytes.
+    private async Task<Guid> AddMediaAsync(MediaItem media, CancellationToken ct)
+    {
+        if (await db.Media.AnyAsync(
+            m => m.CitationHoldingId == media.CitationHoldingId && m.HoldingId == media.HoldingId && m.Sha256 == media.Sha256, ct))
+        {
+            throw MediaExists();
+        }
+
+        db.Media.Add(media);
+        await db.SaveChangesAsync(ct);
+        return media.Id;
+    }
+
+    private static void SetCitationNameSpelling(CitationName citationName, string? nameAsWritten)
+    {
+        citationName.NameAsWritten = nameAsWritten;
+        citationName.SearchText = TextNormalizer.Normalize(nameAsWritten ?? "");
+    }
+
+    private static void SetSource(Source source, string title, string? notes, string? dateAsWritten, string? date)
+    {
+        source.Title = title;
+        source.Notes = notes;
+        source.DateAsWritten = dateAsWritten;
+        SetDate(source, date);
+        source.SearchText = TextNormalizer.Normalize(title);
+    }
+
+    private static void SetCitation(Citation citation, string? locator, string? notes, string? date)
+    {
+        citation.Locator = locator;
+        citation.Notes = notes;
+        SetDate(citation, date);
+    }
+
+    private static WriteRejectedException CitationNameAlreadyLinked() =>
+        new("already_linked", "The citation name is already linked to a person.");
+
+    private static WriteRejectedException CitationHoldingExists() =>
+        new("citation_holding_exists", "The citation already lists this repository.");
+
+    private static WriteRejectedException RepositoryExists() =>
+        new("repository_exists", "The tree already has a repository with this name.");
+
+    private static WriteRejectedException HoldingExists() =>
+        new("holding_exists", "The source already lists this repository.");
+
+    private static WriteRejectedException MediaExists() =>
+        new("media_exists", "The citation already holds this image.");
+}

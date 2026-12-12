@@ -1,9 +1,9 @@
 using System.Security.Claims;
 
 using Kapwa.Api.Auth;
-using Kapwa.Core.Batches;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 
 namespace Kapwa.Api.Rest;
 
@@ -77,7 +77,7 @@ public static class PlaceEndpoints
         {
             return Results.Ok(await places.MatchPathAsync(ActorClaims.ToWebActor(user), q ?? "", ct));
         }
-        catch (BatchRejectedException rejected)
+        catch (WriteRejectedException rejected)
         {
             return RestResults.Rejected(rejected);
         }

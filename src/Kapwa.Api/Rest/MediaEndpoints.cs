@@ -1,10 +1,10 @@
 using System.Security.Claims;
 
 using Kapwa.Api.Auth;
-using Kapwa.Core.Batches;
 using Kapwa.Core.Media;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 
 using Microsoft.AspNetCore.Mvc;
 
@@ -78,7 +78,7 @@ public static class MediaEndpoints
             response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox allow-downloads";
             return Results.File(content, view.ContentType, view.Untrusted.FileName ?? view.Sha256, enableRangeProcessing: true);
         }
-        catch (BatchRejectedException rejected) when (rejected.Code is "media_not_found" or "media_missing")
+        catch (WriteRejectedException rejected) when (rejected.Code is "media_not_found" or "media_missing")
         {
             return RestResults.NotFound(rejected.Code, rejected.Message);
         }

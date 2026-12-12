@@ -3,11 +3,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 
 using Kapwa.Core;
-using Kapwa.Core.Batches;
 using Kapwa.Core.Conclusions;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -79,8 +79,8 @@ public class PedigreeTests(PostgresFixture postgres)
         Assert.True(Assert.Single(one!.Slots).ParentsBeyond);
         Assert.All((await pedigree.GetAsync(actor, root, PedigreeService.DefaultGenerations, ct))!.Slots, s => Assert.False(s.ParentsBeyond));
 
-        Assert.Equal("invalid_generations", (await Assert.ThrowsAsync<BatchRejectedException>(() => pedigree.GetAsync(actor, root, 0, ct))).Code);
-        Assert.Equal("invalid_generations", (await Assert.ThrowsAsync<BatchRejectedException>(() => pedigree.GetAsync(actor, root, PedigreeService.MaxGenerations + 1, ct))).Code);
+        Assert.Equal("invalid_generations", (await Assert.ThrowsAsync<WriteRejectedException>(() => pedigree.GetAsync(actor, root, 0, ct))).Code);
+        Assert.Equal("invalid_generations", (await Assert.ThrowsAsync<WriteRejectedException>(() => pedigree.GetAsync(actor, root, PedigreeService.MaxGenerations + 1, ct))).Code);
     }
 
     [Fact]
@@ -338,9 +338,16 @@ public class PedigreeTests(PostgresFixture postgres)
         CancellationToken ct,
         params (Guid Parent, Guid Child, int Order, string Status, string Type)[] links)
     {
-        BatchOperation[] operations = links
-            .Select(l => (BatchOperation)new CreateRelationshipOperation(null, new RecordRef(l.Parent, null), new RecordRef(l.Child, null), l.Type, l.Status, l.Order))
-            .ToArray();
-        await services.GetRequiredService<BatchExecutor>().ExecuteAsync(actor, new BatchRequest(operations), ct);
+        await TestWrites.RunAsync(
+            services,
+            actor,
+            async (writes, token) =>
+            {
+                foreach (var l in links)
+                {
+                    await writes.CreateRelationshipAsync(l.Parent, l.Child, l.Type, l.Status, l.Order, null, token);
+                }
+            },
+            ct);
     }
 }

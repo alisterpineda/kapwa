@@ -1,4 +1,3 @@
-using Kapwa.Core.Batches;
 using Kapwa.Core.Conclusions;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
@@ -8,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class PersonEditService(BatchExecutor executor, ConclusionService conclusions, KapwaDbContext db)
+public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionService conclusions, KapwaDbContext db)
 {
     private const string NameRef = "name";
     private const string RelativeRef = "relative";
@@ -19,102 +18,119 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
 
     public async Task UpdateAsync(Actor actor, Guid personId, string sex, string livingStatus, Guid? portraitMediaId, CancellationToken ct)
     {
-        await executor.ExecuteAsync(actor, Batch(new UpdatePersonOperation(null, new RecordRef(personId, null), sex, livingStatus, portraitMediaId)), ct);
+        WritePlan plan = new();
+        plan.Add(ct => writes.UpdatePersonAsync(personId, sex, livingStatus, portraitMediaId, ct));
+        await writer.RunAsync(actor, plan.RunAsync, ct);
     }
 
     public async Task<Guid> AddNameAsync(Actor actor, Guid personId, NewPersonName name, CancellationToken ct)
     {
         IReadOnlyList<NewNamePart> parts = ConclusionService.CheckedParts(name.NameParts);
-        int order = (await db.PersonNames.Where(n => n.PersonId == personId).Select(n => (int?)n.Order).MaxAsync(ct)) + 1 ?? 0;
-        List<BatchOperation> operations =
-        [
-            new CreatePersonNameOperation(NameRef, new RecordRef(personId, null), name.NameAsWritten, order, ConclusionService.SortKey(parts)),
-        ];
-        operations.AddRange(ConclusionService.PartOperations(parts, new RecordRef(null, NameRef)));
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
-        return batch.Results.First(r => r.Ref == NameRef).RecordId;
+        WritePlan plan = new();
+        await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                int order = (await db.PersonNames.Where(n => n.PersonId == personId).Select(n => (int?)n.Order).MaxAsync(ct)) + 1 ?? 0;
+                string? sortKey = ConclusionService.SortKey(parts);
+                plan.Add(async ct => plan.Ids[NameRef] = await writes.CreatePersonNameAsync(personId, name.NameAsWritten, order, sortKey, ct));
+                ConclusionService.AddParts(plan, writes, parts, new PlanId(null, NameRef));
+                await plan.RunAsync(ct);
+            },
+            ct);
+        return plan.Ids[NameRef];
     }
 
     public async Task UpdateNameAsync(Actor actor, Guid nameId, NewPersonName name, CancellationToken ct)
     {
         IReadOnlyList<NewNamePart> parts = ConclusionService.CheckedParts(name.NameParts);
-        PersonName stored = await db.PersonNames.FirstOrDefaultAsync(n => n.Id == nameId, ct)
-            ?? throw new BatchRejectedException("record_not_found", "The name does not exist.");
-        List<NamePart> old = await db.NameParts.Where(p => p.PersonNameId == nameId).OrderBy(p => p.Position).ToListAsync(ct);
+        await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                PersonName stored = await db.PersonNames.FirstOrDefaultAsync(n => n.Id == nameId, ct)
+                    ?? throw new WriteRejectedException("record_not_found", "The name does not exist.");
+                List<NamePart> old = await db.NameParts.Where(p => p.PersonNameId == nameId).OrderBy(p => p.Position).ToListAsync(ct);
 
-        RecordRef reference = new(nameId, null);
-        List<BatchOperation> operations =
-        [
-            new UpdatePersonNameOperation(null, reference, name.NameAsWritten, stored.Order, ConclusionService.SortKey(parts)),
-        ];
-        bool same = old.Count == parts.Count
-            && old.Select((p, i) => p.Type == parts[i].Type && p.Value == parts[i].Value).All(x => x);
-        if (!same)
-        {
-            operations.AddRange(old.Select(p => new DeleteRecordOperation(null, RecordTypes.NamePart, new RecordRef(p.Id, null))));
-            operations.AddRange(ConclusionService.PartOperations(parts, reference));
-        }
+                WritePlan plan = new();
+                string? sortKey = ConclusionService.SortKey(parts);
+                plan.Add(ct => writes.UpdatePersonNameAsync(nameId, name.NameAsWritten, stored.Order, sortKey, ct));
+                bool same = old.Count == parts.Count
+                    && old.Select((p, i) => p.Type == parts[i].Type && p.Value == parts[i].Value).All(x => x);
+                if (!same)
+                {
+                    foreach (NamePart part in old)
+                    {
+                        Guid partId = part.Id;
+                        plan.Add(ct => writes.DeleteAsync(RecordTypes.NamePart, partId, ct));
+                    }
 
-        await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
+                    ConclusionService.AddParts(plan, writes, parts, new PlanId(nameId, null));
+                }
+
+                await plan.RunAsync(ct);
+            },
+            ct);
     }
 
     public async Task DeleteNameAsync(Actor actor, Guid nameId, CancellationToken ct)
     {
-        PersonName stored = await db.PersonNames.FirstOrDefaultAsync(n => n.Id == nameId, ct)
-            ?? throw new BatchRejectedException("record_not_found", "The name does not exist.");
-        List<BatchOperation> operations = await db.NameParts.Where(p => p.PersonNameId == nameId)
-            .Select(p => (BatchOperation)new DeleteRecordOperation(null, RecordTypes.NamePart, new RecordRef(p.Id, null)))
-            .ToListAsync(ct);
-        operations.Add(new DeleteRecordOperation(null, RecordTypes.PersonName, new RecordRef(nameId, null)));
-        await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
+        await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                PersonName stored = await db.PersonNames.FirstOrDefaultAsync(n => n.Id == nameId, ct)
+                    ?? throw new WriteRejectedException("record_not_found", "The name does not exist.");
+                WritePlan plan = new();
+                await AddNameDeleteAsync(plan, nameId, ct);
+                await plan.RunAsync(ct);
+            },
+            ct);
     }
 
     public async Task DeleteAsync(Actor actor, Guid personId, CancellationToken ct)
     {
-        if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
-        {
-            throw new BatchRejectedException("record_not_found", "The person does not exist.");
-        }
+        await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
+                {
+                    throw new WriteRejectedException("record_not_found", "The person does not exist.");
+                }
 
-        List<BatchOperation> operations = [];
-        static RecordRef At(Guid id) => new(id, null);
+                WritePlan plan = new();
+                foreach (Guid citationNameId in await db.CitationNames.Where(e => e.PersonId == personId).Select(e => e.Id).ToListAsync(ct))
+                {
+                    plan.Add(ct => writes.UnlinkCitationNameAsync(citationNameId, ct));
+                }
 
-        foreach (Guid citationNameId in await db.CitationNames.Where(e => e.PersonId == personId).Select(e => e.Id).ToListAsync(ct))
-        {
-            operations.Add(new UnlinkCitationNameOperation(null, At(citationNameId)));
-        }
+                List<Guid> factIds = await db.FactParticipants.Where(p => p.PersonId == personId).Select(p => p.FactId).Distinct().ToListAsync(ct);
+                foreach (Guid factId in factIds)
+                {
+                    await ConclusionEditService.AddFactDeleteAsync(plan, writes, db, factId, ct);
+                }
 
-        List<Guid> factIds = await db.FactParticipants.Where(p => p.PersonId == personId).Select(p => p.FactId).Distinct().ToListAsync(ct);
-        foreach (Guid factId in factIds)
-        {
-            operations.AddRange(await ConclusionEditService.FactDeleteOperationsAsync(db, factId, ct));
-        }
+                foreach (Guid relationshipId in await db.Relationships.Where(r => r.FromPersonId == personId || r.ToPersonId == personId).Select(r => r.Id).ToListAsync(ct))
+                {
+                    await ConclusionEditService.AddRelationshipDeleteAsync(plan, writes, db, relationshipId, ct);
+                }
 
-        foreach (Guid relationshipId in await db.Relationships.Where(r => r.FromPersonId == personId || r.ToPersonId == personId).Select(r => r.Id).ToListAsync(ct))
-        {
-            operations.AddRange(await ConclusionEditService.RelationshipDeleteOperationsAsync(db, relationshipId, ct));
-        }
+                foreach (Guid externalIdId in await db.ExternalIds.Where(e => e.RecordType == RecordTypes.Person && e.RecordId == personId).Select(e => e.Id).ToListAsync(ct))
+                {
+                    plan.Add(ct => writes.DeleteAsync(RecordTypes.ExternalId, externalIdId, ct));
+                }
 
-        operations.AddRange((await db.ExternalIds.Where(e => e.RecordType == RecordTypes.Person && e.RecordId == personId).Select(e => e.Id).ToListAsync(ct))
-            .Select(id => (BatchOperation)new DeleteRecordOperation(null, RecordTypes.ExternalId, At(id))));
+                foreach (Guid nameId in await db.PersonNames.Where(n => n.PersonId == personId).Select(n => n.Id).ToListAsync(ct))
+                {
+                    await AddNameDeleteAsync(plan, nameId, ct);
+                }
 
-        foreach (Guid nameId in await db.PersonNames.Where(n => n.PersonId == personId).Select(n => n.Id).ToListAsync(ct))
-        {
-            operations.AddRange((await db.NameParts.Where(p => p.PersonNameId == nameId).Select(p => p.Id).ToListAsync(ct))
-                .Select(id => (BatchOperation)new DeleteRecordOperation(null, RecordTypes.NamePart, At(id))));
-            operations.Add(new DeleteRecordOperation(null, RecordTypes.PersonName, At(nameId)));
-        }
+                plan.Add(ct => writes.DeleteAsync(RecordTypes.Person, personId, ct));
 
-        operations.Add(new DeleteRecordOperation(null, RecordTypes.Person, At(personId)));
-
-        try
-        {
-            await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
-        }
-        catch (BatchRejectedException rejected) when (rejected.Code == "too_many_operations")
-        {
-            throw new BatchRejectedException(rejected.Code, "This person has too much attached to delete in one go. Remove some facts first.");
-        }
+                await plan.RunAsync(ct);
+            },
+            ct);
     }
 
     // A fact about one person, in the role its type gives them, cited in the same batch by each existing citation given.
@@ -122,58 +138,72 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
     {
         if (fact is null)
         {
-            throw new BatchRejectedException("invalid_value", "The fact is missing.");
+            throw new WriteRejectedException("invalid_value", "The fact is missing.");
         }
 
-        if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
-        {
-            throw new BatchRejectedException("record_not_found", "The person does not exist.");
-        }
+        WritePlan plan = new();
+        List<string> linkRefs = [];
+        await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
+                {
+                    throw new WriteRejectedException("record_not_found", "The person does not exist.");
+                }
 
-        BatchExecutor.CheckMember(fact.Type, Vocabulary.FactTypes, "unknown_type", "The fact type");
-        FactTypeDefinition definition = Vocabulary.FactTypeDefinitionOf(fact.Type)!;
-        if (definition.People == Vocabulary.Pair)
-        {
-            throw new BatchRejectedException("invalid_value", "A marriage is added with Add spouse.");
-        }
+                TreeWrites.CheckMember(fact.Type, Vocabulary.FactTypes, "unknown_type", "The fact type");
+                FactTypeDefinition definition = Vocabulary.FactTypeDefinitionOf(fact.Type)!;
+                if (definition.People == Vocabulary.Pair)
+                {
+                    throw new WriteRejectedException("invalid_value", "A marriage is added with Add spouse.");
+                }
 
-        int order = await EvidenceService.NextOrderAsync(db, new RecordRef(personId, null), fact.Type, [], ct);
-        List<BatchOperation> operations =
-        [
-            .. ConclusionService.FactOperations(
-                new NewFact(fact.Type, [new NewFactParticipant(personId, definition.Role)], fact.Value, fact.Date, fact.PlaceId, null, fact.Notes), FactRef, order),
-        ];
-        List<string> linkRefs = await CiteAsync(operations, fact.Citations, fact: true, ct);
+                int order = await EvidenceService.NextOrderAsync(db, new PlanId(personId, null), fact.Type, [], ct);
+                ConclusionService.AddFact(
+                    plan, writes, new NewFact(fact.Type, [new NewFactParticipant(personId, definition.Role)], fact.Value, fact.Date, fact.PlaceId, null, fact.Notes), FactRef, order);
+                linkRefs = await CiteAsync(plan, fact.Citations, fact: true, ct);
 
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
-        return new AddedPersonFact(batch.Results.First(r => r.Ref == FactRef).RecordId, LinkIds(batch, linkRefs));
+                await plan.RunAsync(ct);
+            },
+            ct);
+        return new AddedPersonFact(plan.Ids[FactRef], LinkIds(plan, linkRefs));
     }
 
     public async Task<AddedRelative> AddRelativeAsync(Actor actor, Guid personId, NewRelative relative, CancellationToken ct)
     {
-        if (relative.Relation is not (Vocabulary.Parent or Vocabulary.Spouse or Vocabulary.Child))
-        {
-            throw new BatchRejectedException("invalid_value", "The relation must be parent, spouse or child.");
-        }
+        AddedRelative? result = null;
+        await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                if (relative.Relation is not (Vocabulary.Parent or Vocabulary.Spouse or Vocabulary.Child))
+                {
+                    throw new WriteRejectedException("invalid_value", "The relation must be parent, spouse or child.");
+                }
 
-        if ((relative.PersonId is null) == (relative.Person is null))
-        {
-            throw new BatchRejectedException("invalid_value", "Give either an existing person or a new person, not both and not neither.");
-        }
+                if ((relative.PersonId is null) == (relative.Person is null))
+                {
+                    throw new WriteRejectedException("invalid_value", "Give either an existing person or a new person, not both and not neither.");
+                }
 
-        if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
-        {
-            throw new BatchRejectedException("record_not_found", "The person does not exist.");
-        }
+                if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
+                {
+                    throw new WriteRejectedException("record_not_found", "The person does not exist.");
+                }
 
-        if (relative.PersonId is { } existingId && !await db.Persons.AnyAsync(p => p.Id == existingId, ct))
-        {
-            throw new BatchRejectedException("record_not_found", "The relative does not exist.");
-        }
+                if (relative.PersonId is { } existingId && !await db.Persons.AnyAsync(p => p.Id == existingId, ct))
+                {
+                    throw new WriteRejectedException("record_not_found", "The relative does not exist.");
+                }
 
-        return relative.Relation == Vocabulary.Spouse
-            ? await AddSpouseAsync(actor, personId, relative, ct)
-            : await AddParentOrChildAsync(actor, personId, relative, ct);
+                result = relative.Relation == Vocabulary.Spouse
+                    ? await AddSpouseAsync(actor, personId, relative, ct)
+                    : await AddParentOrChildAsync(actor, personId, relative, ct);
+    
+            },
+            ct);
+        return result!;
     }
 
     // A spouse is added as an undated marriage fact that cites nothing, with the two people as its spouses.
@@ -181,19 +211,19 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
     {
         if (relative.RelationshipType is not null || relative.Status is not null)
         {
-            throw new BatchRejectedException("invalid_value", "A marriage has no relationship type or status.");
+            throw new WriteRejectedException("invalid_value", "A marriage has no relationship type or status.");
         }
 
         if (relative.Citations is { Count: > 0 })
         {
-            throw new BatchRejectedException("invalid_value", "A marriage added here cites nothing; cite it from the citation's page.");
+            throw new WriteRejectedException("invalid_value", "A marriage added here cites nothing; cite it from the citation's page.");
         }
 
         if (relative.PersonId is { } existingId)
         {
             if (existingId == personId)
             {
-                throw new BatchRejectedException("invalid_participants", "A marriage needs two different people.");
+                throw new WriteRejectedException("invalid_participants", "A marriage needs two different people.");
             }
 
             if (await db.Facts.AnyAsync(f => f.Type == Vocabulary.Marriage
@@ -204,15 +234,22 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
             }
         }
 
-        (List<BatchOperation> operations, RecordRef other) = RelativeOperations(relative);
-        RecordRef page = new(personId, null);
-        int order = await EvidenceService.NextOrderAsync(db, page, Vocabulary.Marriage, [], ct);
-        operations.AddRange(ConclusionService.FactOperations(
-            new CreateFactOperation(FactRef, Vocabulary.Marriage, null, null, null, Order: order),
-            [(page, Vocabulary.Spouse, null), (other, Vocabulary.Spouse, null)]));
+        WritePlan plan = new();
+        await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                PlanId other = AddRelative(plan, relative);
+                PlanId page = new(personId, null);
+                int order = await EvidenceService.NextOrderAsync(db, page, Vocabulary.Marriage, [], ct);
+                ConclusionService.AddFact(
+                    plan, writes, FactRef, Vocabulary.Marriage, null, null, null, order, null,
+                    [(page, Vocabulary.Spouse, null), (other, Vocabulary.Spouse, null)]);
 
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
-        return new AddedRelative(null, batch.Results.First(r => r.Ref == FactRef).RecordId, RelativeId(relative, batch));
+                await plan.RunAsync(ct);
+            },
+            ct);
+        return new AddedRelative(null, plan.Ids[FactRef], RelativeId(relative, plan));
     }
 
     private async Task<AddedRelative> AddParentOrChildAsync(Actor actor, Guid personId, NewRelative relative, CancellationToken ct)
@@ -227,53 +264,78 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
             }
         }
 
-        (List<BatchOperation> operations, RecordRef other) = RelativeOperations(relative);
-        RecordRef page = new(personId, null);
-        (RecordRef from, RecordRef to) = isParent ? (other, page) : (page, other);
-        operations.Add(new CreateRelationshipOperation(
-            RelationshipRef,
-            from,
-            to,
-            relative.RelationshipType ?? Vocabulary.DefaultRelationshipType,
-            relative.Status ?? Vocabulary.DefaultRelationshipStatus));
+        WritePlan plan = new();
+        await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                PlanId other = AddRelative(plan, relative);
+                PlanId page = new(personId, null);
+                (PlanId from, PlanId to) = isParent ? (other, page) : (page, other);
+                plan.Add(async ct => plan.Ids[RelationshipRef] = await writes.CreateRelationshipAsync(
+                    from.Resolve(plan),
+                    to.Resolve(plan),
+                    relative.RelationshipType ?? Vocabulary.DefaultRelationshipType,
+                    relative.Status ?? Vocabulary.DefaultRelationshipStatus,
+                    0,
+                    null,
+                    ct));
 
-        await CiteAsync(operations, relative.Citations, fact: false, ct);
+                await CiteAsync(plan, relative.Citations, fact: false, ct);
 
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
-        return new AddedRelative(batch.Results.First(r => r.Ref == RelationshipRef).RecordId, null, RelativeId(relative, batch));
+                await plan.RunAsync(ct);
+            },
+            ct);
+        return new AddedRelative(plan.Ids[RelationshipRef], null, RelativeId(relative, plan));
     }
 
-    // The operations that create the relative when they are new, and the reference the rest of the batch names them by.
-    private (List<BatchOperation> Operations, RecordRef Other) RelativeOperations(NewRelative relative) =>
-        relative.Person is { } person
-            ? ([.. conclusions.PersonOperations(person, RelativeRef, RelativeNameRef)], new RecordRef(null, RelativeRef))
-            : ([], new RecordRef(relative.PersonId, null));
+    // Adds the steps that create the relative when they are new, and returns the reference the rest of the write names them by.
+    private PlanId AddRelative(WritePlan plan, NewRelative relative)
+    {
+        if (relative.Person is not { } person)
+        {
+            return new PlanId(relative.PersonId, null);
+        }
 
-    private static Guid RelativeId(NewRelative relative, BatchResult batch) =>
-        relative.PersonId ?? batch.Results.First(r => r.Ref == RelativeRef).RecordId;
+        conclusions.AddPerson(plan, person, RelativeRef, RelativeNameRef);
+        return new PlanId(null, RelativeRef);
+    }
 
-    private static BatchRejectedException AlreadyRelated() =>
+    private static Guid RelativeId(NewRelative relative, WritePlan plan) =>
+        relative.PersonId ?? plan.Ids[RelativeRef];
+
+    private static WriteRejectedException AlreadyRelated() =>
         new("relationship_exists", "That person already has this relationship with them.");
 
     public async Task OrderNamesAsync(Actor actor, Guid personId, IReadOnlyList<Guid> nameIds, CancellationToken ct)
     {
         if (nameIds is null)
         {
-            throw new BatchRejectedException("invalid_value", "The order must list the person's names.");
+            throw new WriteRejectedException("invalid_value", "The order must list the person's names.");
         }
 
-        if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
-        {
-            throw new BatchRejectedException("record_not_found", "The person does not exist.");
-        }
-
-        Dictionary<Guid, PersonName> names = await db.PersonNames.Where(n => n.PersonId == personId).ToDictionaryAsync(n => n.Id, ct);
-        List<(Guid Id, int Order)> moved = MovedPositions(nameIds, names.Values.Select(n => (n.Id, n.Order)).ToList())
-            ?? throw new BatchRejectedException("invalid_value", "The order must list each of the person's names exactly once.");
-
-        await ExecuteIfAnyAsync(
+        await writer.RunAsync(
             actor,
-            moved.Select(m => new UpdatePersonNameOperation(null, new RecordRef(m.Id, null), names[m.Id].NameAsWritten, m.Order, names[m.Id].SortKey)),
+            async ct =>
+            {
+                if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
+                {
+                    throw new WriteRejectedException("record_not_found", "The person does not exist.");
+                }
+
+                Dictionary<Guid, PersonName> names = await db.PersonNames.Where(n => n.PersonId == personId).ToDictionaryAsync(n => n.Id, ct);
+                List<(Guid Id, int Order)> moved = MovedPositions(nameIds, names.Values.Select(n => (n.Id, n.Order)).ToList())
+                    ?? throw new WriteRejectedException("invalid_value", "The order must list each of the person's names exactly once.");
+
+                WritePlan plan = new();
+                foreach ((Guid id, int order) in moved)
+                {
+                    PersonName stored = names[id];
+                    plan.Add(ct => writes.UpdatePersonNameAsync(id, stored.NameAsWritten, order, stored.SortKey, ct));
+                }
+
+                await plan.RunAsync(ct);
+            },
             ct);
     }
 
@@ -281,23 +343,35 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
     {
         if (factIds is null || factIds.Count == 0)
         {
-            throw new BatchRejectedException("invalid_value", "The order must list the person's facts of one type.");
+            throw new WriteRejectedException("invalid_value", "The order must list the person's facts of one type.");
         }
 
-        if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
-        {
-            throw new BatchRejectedException("record_not_found", "The person does not exist.");
-        }
+        await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
+                {
+                    throw new WriteRejectedException("record_not_found", "The person does not exist.");
+                }
 
-        List<Fact> facts = await ReadQueries.OwnFactParticipants(db, [personId])
-            .Join(db.Facts.AsNoTracking(), p => p.FactId, f => f.Id, (p, f) => f)
-            .Distinct()
-            .ToListAsync(ct);
-        string? type = facts.FirstOrDefault(f => f.Id == factIds[0])?.Type;
-        List<(Guid Id, int Order)> moved = MovedPositions(factIds, facts.Where(f => f.Type == type).Select(f => (f.Id, f.Order)).ToList())
-            ?? throw new BatchRejectedException("invalid_value", "The order must list each of the person's facts of one type exactly once.");
+                List<Fact> facts = await ReadQueries.OwnFactParticipants(db, [personId])
+                    .Join(db.Facts.AsNoTracking(), p => p.FactId, f => f.Id, (p, f) => f)
+                    .Distinct()
+                    .ToListAsync(ct);
+                string? type = facts.FirstOrDefault(f => f.Id == factIds[0])?.Type;
+                List<(Guid Id, int Order)> moved = MovedPositions(factIds, facts.Where(f => f.Type == type).Select(f => (f.Id, f.Order)).ToList())
+                    ?? throw new WriteRejectedException("invalid_value", "The order must list each of the person's facts of one type exactly once.");
 
-        await ExecuteIfAnyAsync(actor, moved.Select(m => new UpdateFactOrderOperation(null, new RecordRef(m.Id, null), m.Order)), ct);
+                WritePlan plan = new();
+                foreach ((Guid id, int order) in moved)
+                {
+                    plan.Add(ct => writes.UpdateFactOrderAsync(id, order, ct));
+                }
+
+                await plan.RunAsync(ct);
+            },
+            ct);
     }
 
     // The items whose position in a requested order differs from their order now, each with its new position; null unless
@@ -315,28 +389,27 @@ public class PersonEditService(BatchExecutor executor, ConclusionService conclus
             .ToList();
     }
 
-    // Runs the operations as one batch, and nothing when there are none.
-    private async Task ExecuteIfAnyAsync(Actor actor, IEnumerable<BatchOperation> operations, CancellationToken ct)
-    {
-        List<BatchOperation> list = operations.ToList();
-        if (list.Count > 0)
-        {
-            await executor.ExecuteAsync(actor, new BatchRequest(list), ct);
-        }
-    }
-
-    private static BatchRequest Batch(BatchOperation operation) => new([operation]);
-
     // Cites the fact or relationship the batch creates by each existing citation given, once each, after that citation's
-    // last link of its kind; answers the batch references of the links, in the order the citations were given.
-    private Task<List<string>> CiteAsync(List<BatchOperation> operations, IReadOnlyList<ExistingCitation>? citations, bool fact, CancellationToken ct) =>
+    // last link of its kind; answers the plan keys of the links, in the order the citations were given.
+    private Task<List<string>> CiteAsync(WritePlan plan, IReadOnlyList<ExistingCitation>? citations, bool fact, CancellationToken ct) =>
         citations is null
             ? Task.FromResult<List<string>>([])
             : CitingLinks.AddLinksAsync(
-                db, operations, CitingLinks.CitationIds(citations), new RecordRef(null, fact ? FactRef : RelationshipRef), fact, createdTarget: true, LinkRef, ct);
+                db, plan, writes, CitingLinks.CitationIds(citations), new PlanId(null, fact ? FactRef : RelationshipRef), fact, createdTarget: true, LinkRef, ct);
 
-    private static List<Guid> LinkIds(BatchResult batch, List<string> linkRefs) =>
-        linkRefs.Select(linkRef => batch.Results.First(r => r.Ref == linkRef).RecordId).ToList();
+    // Deletes a name and its parts, the parts first.
+    private async Task AddNameDeleteAsync(WritePlan plan, Guid nameId, CancellationToken ct)
+    {
+        foreach (Guid partId in await db.NameParts.Where(p => p.PersonNameId == nameId).Select(p => p.Id).ToListAsync(ct))
+        {
+            plan.Add(ct => writes.DeleteAsync(RecordTypes.NamePart, partId, ct));
+        }
+
+        plan.Add(ct => writes.DeleteAsync(RecordTypes.PersonName, nameId, ct));
+    }
+
+    private static List<Guid> LinkIds(WritePlan plan, List<string> linkRefs) =>
+        linkRefs.Select(linkRef => plan.Ids[linkRef]).ToList();
 }
 
 public sealed record AddedRelative(Guid? RelationshipId, Guid? FactId, Guid PersonId);

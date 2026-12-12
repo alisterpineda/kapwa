@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 
 using Kapwa.Core;
-using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -120,20 +119,22 @@ public class RestPlaceTests(PostgresFixture postgres)
         using (IServiceScope scope = factory.Services.CreateScope())
         {
             Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, user.UserName!, ct);
-            BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
-            BatchResult batch = await executor.ExecuteAsync(
+            Guid childId = default;
+            Guid parentId = default;
+            await TestWrites.RunAsync(
+                scope.ServiceProvider,
                 actor,
-                new BatchRequest(
-                [
-                    new CreatePersonOperation("child", "female", "unknown"),
-                    new CreatePersonOperation("parent", "male", "unknown"),
-                    new CreateFactOperation("baptism", "baptism", null, null, Place: new RecordRef(maribojoc, null)),
-                    new CreateFactParticipantOperation(null, new RecordRef(null, "baptism"), new RecordRef(null, "child"), "child", null),
-                    new CreateFactParticipantOperation(null, new RecordRef(null, "baptism"), new RecordRef(null, "parent"), "parent", null),
-                ]),
+                async (writes, token) =>
+                {
+                    childId = await writes.CreatePersonAsync("female", "unknown", token);
+                    parentId = await writes.CreatePersonAsync("male", "unknown", token);
+                    Guid baptism = await writes.CreateFactAsync("baptism", null, null, maribojoc, 0, null, token);
+                    await writes.CreateFactParticipantAsync(baptism, childId, "child", null, token);
+                    await writes.CreateFactParticipantAsync(baptism, parentId, "parent", null, token);
+                },
                 ct);
-            baptised = batch.Results.Single(r => r.Ref == "child").RecordId;
-            onlyParent = batch.Results.Single(r => r.Ref == "parent").RecordId;
+            baptised = childId;
+            onlyParent = parentId;
         }
 
         JsonElement page = await PlaceAsync(maribojoc);

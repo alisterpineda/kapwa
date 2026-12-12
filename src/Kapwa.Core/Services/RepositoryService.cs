@@ -1,4 +1,3 @@
-using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Writes;
@@ -7,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class RepositoryService(BatchExecutor executor, KapwaDbContext db, IReadProjection projection)
+public class RepositoryService(TreeWriter writer, TreeWrites writes, KapwaDbContext db, IReadProjection projection)
 {
     private const string RepositoryRef = "repository";
 
@@ -34,17 +33,23 @@ public class RepositoryService(BatchExecutor executor, KapwaDbContext db, IReadP
 
     public async Task<Guid> CreateAsync(Actor actor, string name, string? notes, string? url, CancellationToken ct)
     {
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest([new CreateRepositoryOperation(RepositoryRef, name, notes, url)]), ct);
-        return batch.Results.First(r => r.Ref == RepositoryRef).RecordId;
+        WritePlan plan = new();
+        plan.Add(async ct => plan.Ids[RepositoryRef] = await writes.CreateRepositoryAsync(name, notes, url, ct));
+        await writer.RunAsync(actor, plan.RunAsync, ct);
+        return plan.Ids[RepositoryRef];
     }
 
     public async Task UpdateAsync(Actor actor, Guid repositoryId, string name, string? notes, string? url, CancellationToken ct)
     {
-        await executor.ExecuteAsync(actor, new BatchRequest([new UpdateRepositoryOperation(null, new RecordRef(repositoryId, null), name, notes, url)]), ct);
+        WritePlan plan = new();
+        plan.Add(ct => writes.UpdateRepositoryAsync(repositoryId, name, notes, url, ct));
+        await writer.RunAsync(actor, plan.RunAsync, ct);
     }
 
     public async Task DeleteAsync(Actor actor, Guid repositoryId, CancellationToken ct)
     {
-        await executor.ExecuteAsync(actor, new BatchRequest([new DeleteRecordOperation(null, RecordTypes.Repository, new RecordRef(repositoryId, null))]), ct);
+        WritePlan plan = new();
+        plan.Add(ct => writes.DeleteAsync(RecordTypes.Repository, repositoryId, ct));
+        await writer.RunAsync(actor, plan.RunAsync, ct);
     }
 }

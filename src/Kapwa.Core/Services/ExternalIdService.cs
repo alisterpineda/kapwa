@@ -1,6 +1,5 @@
 using System.Text.Json;
 
-using Kapwa.Core.Batches;
 using Kapwa.Core.Conclusions;
 using Kapwa.Core.ExternalIds;
 using Kapwa.Core.Model;
@@ -11,33 +10,43 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class ExternalIdService(KapwaDbContext db, BatchExecutor executor, ConclusionService conclusions)
+public class ExternalIdService(KapwaDbContext db, TreeWriter writer, TreeWrites writes, ConclusionService conclusions)
 {
     public async Task<FindOrCreatePersonResult> FindOrCreatePersonAsync(
         Actor actor, NewExternalId externalId, NewPerson person, CancellationToken ct)
     {
         if (externalId is null || person is null)
         {
-            throw new BatchRejectedException("invalid_value", "An external ID and a person are required.");
+            throw new WriteRejectedException("invalid_value", "An external ID and a person are required.");
         }
 
         // The lookup below uses the external ID, so it is checked first as the batch would check it.
-        BatchExecutor.CheckExternalId(externalId.System, externalId.Value);
+        TreeWrites.CheckExternalId(externalId.System, externalId.Value);
 
-        if (await FindPersonAsync(db, externalId, ct) is { } existingId)
-        {
-            return new FindOrCreatePersonResult(null, existingId, false);
-        }
+        Guid? found = null;
+        Guid created = Guid.Empty;
+        Guid? batchId = await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                if (await FindPersonAsync(db, externalId, ct) is { } existingId)
+                {
+                    found = existingId;
+                    return;
+                }
 
-        List<BatchOperation> operations = conclusions.PersonOperations(person);
-        operations.Add(new CreateExternalIdOperation(null, RecordTypes.Person, new RecordRef(null, ConclusionService.MainRef), externalId.System, externalId.Value));
+                WritePlan plan = new();
+                conclusions.AddPerson(plan, person);
+                plan.Add(ct => writes.CreateExternalIdAsync(RecordTypes.Person, plan.Ids[ConclusionService.MainRef], externalId.System, externalId.Value, ct));
+                await plan.RunAsync(ct);
+                created = plan.Ids[ConclusionService.MainRef];
+            },
+            ct);
 
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
-        return Created(batch);
+        return found is { } existing
+            ? new FindOrCreatePersonResult(null, existing, false)
+            : new FindOrCreatePersonResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), created, true);
     }
-
-    private static FindOrCreatePersonResult Created(BatchResult batch) =>
-        new(batch.BatchId, batch.Results.First(r => r.Ref == ConclusionService.MainRef).RecordId, true);
 
     // The person that carries the external ID, or null when nothing carries it. Refused when another kind of record carries it.
     internal static async Task<Guid?> FindPersonAsync(KapwaDbContext db, NewExternalId externalId, CancellationToken ct)
@@ -51,6 +60,6 @@ public class ExternalIdService(KapwaDbContext db, BatchExecutor executor, Conclu
 
         return existing.RecordType == RecordTypes.Person
             ? existing.RecordId
-            : throw new BatchRejectedException("external_id_exists", "The external ID belongs to a record that is not a person.");
+            : throw new WriteRejectedException("external_id_exists", "The external ID belongs to a record that is not a person.");
     }
 }

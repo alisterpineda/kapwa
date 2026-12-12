@@ -1,6 +1,6 @@
-using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -18,7 +18,7 @@ public class PedigreeService(KapwaDbContext db, IReadProjection projection, Tree
     {
         if (generations is < 1 or > MaxGenerations)
         {
-            throw new BatchRejectedException("invalid_generations", $"A pedigree reads 1 to {MaxGenerations} generations.");
+            throw new WriteRejectedException("invalid_generations", $"A pedigree reads 1 to {MaxGenerations} generations.");
         }
 
         Person? root = await db.Persons.AsNoTracking().FirstOrDefaultAsync(p => p.Id == personId, ct);

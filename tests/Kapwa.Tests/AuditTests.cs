@@ -1,5 +1,4 @@
 using Kapwa.Core;
-using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
 
@@ -22,26 +21,29 @@ public class AuditTests(PostgresFixture postgres)
         TestClock clock = new() { UtcNow = t1 };
         await using ServiceProvider provider = TestServices.Build(database.ConnectionString, s => s.AddSingleton<TimeProvider>(clock));
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         string id = Guid.NewGuid().ToString("N");
 
         UserService users = scope.ServiceProvider.GetRequiredService<UserService>();
         await users.CreateAsync($"user-{id}", ct);
         Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, $"user-{id}", ct, "audit-client");
 
-        BatchResult first = await executor.ExecuteAsync(
+        Guid sourceId = Guid.Empty;
+        Guid firstBatchId = await TestWrites.RunAsync(
+            scope.ServiceProvider,
             actor,
-            new BatchRequest([new CreateSourceOperation("s", $"A-{id}"), new UpdateSourceOperation(null, new RecordRef(null, "s"), $"B-{id}")]),
+            async (writes, ct) =>
+            {
+                sourceId = await writes.CreateSourceAsync($"A-{id}", null, null, null, ct);
+                await writes.UpdateSourceAsync(sourceId, $"B-{id}", null, null, null, ct);
+            },
             ct);
-        Assert.Equal([1, 2], first.Results.Select(r => r.Version));
-        Guid sourceId = first.Results[0].RecordId;
 
         clock.UtcNow = t2;
-        BatchResult second = await executor.ExecuteAsync(
+        Guid secondBatchId = await TestWrites.RunAsync(
+            scope.ServiceProvider,
             actor,
-            new BatchRequest([new UpdateSourceOperation(null, new RecordRef(sourceId, null), $"C-{id}")]),
+            (writes, ct) => writes.UpdateSourceAsync(sourceId, $"C-{id}", null, null, null, ct),
             ct);
-        Assert.Equal([3], second.Results.Select(r => r.Version));
 
         await using KapwaDbContext read = database.CreateDbContext();
         Source source = await read.Sources.SingleAsync(ct);
@@ -51,10 +53,10 @@ public class AuditTests(PostgresFixture postgres)
         List<AuditEntry> rows = await read.AuditEntries.OrderBy(a => a.VersionAfter).ToListAsync(ct);
         Assert.Equal([1, 2, 3], rows.Select(r => r.VersionAfter));
         Assert.Equal([AuditOperationType.Create, AuditOperationType.Update, AuditOperationType.Update], rows.Select(r => r.OperationType));
-        Assert.Equal(first.BatchId, rows[0].BatchId);
-        Assert.Equal(first.BatchId, rows[1].BatchId);
-        Assert.Equal(second.BatchId, rows[2].BatchId);
-        Assert.NotEqual(first.BatchId, second.BatchId);
+        Assert.Equal(firstBatchId, rows[0].BatchId);
+        Assert.Equal(firstBatchId, rows[1].BatchId);
+        Assert.Equal(secondBatchId, rows[2].BatchId);
+        Assert.NotEqual(firstBatchId, secondBatchId);
         Assert.Equal([t1, t1, t2], rows.Select(r => r.Timestamp));
         Assert.All(rows, r =>
         {
@@ -99,12 +101,16 @@ public class AuditTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         Actor actor = await TestActors.CreateAsync(scope.ServiceProvider, $"user-{Guid.NewGuid():N}", ct);
 
-        await executor.ExecuteAsync(
+        await TestWrites.RunAsync(
+            scope.ServiceProvider,
             actor,
-            new BatchRequest([new CreateSourceOperation("s", "Parish register"), new UpdateSourceOperation(null, new RecordRef(null, "s"), "Parish register, 1850")]),
+            async (writes, ct) =>
+            {
+                Guid sourceId = await writes.CreateSourceAsync("Parish register", null, null, null, ct);
+                await writes.UpdateSourceAsync(sourceId, "Parish register, 1850", null, null, null, ct);
+            },
             ct);
 
         await using KapwaDbContext read = database.CreateDbContext();

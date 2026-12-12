@@ -1,4 +1,4 @@
-using Kapwa.Core.Batches;
+using Kapwa.Core.Writes;
 
 namespace Kapwa.Core.Services;
 
@@ -12,13 +12,13 @@ public static class ListRules
     {
         if (query.Length > TextLimits.Short || query.Contains('\0'))
         {
-            throw new BatchRejectedException("invalid_query", $"The query holds at most {TextLimits.Short} characters and no NUL character.");
+            throw new WriteRejectedException("invalid_query", $"The query holds at most {TextLimits.Short} characters and no NUL character.");
         }
 
         string normalized = TextNormalizer.Normalize(query);
         if (normalized.Length == 0)
         {
-            throw new BatchRejectedException("invalid_query", "The query must not be blank.");
+            throw new WriteRejectedException("invalid_query", "The query must not be blank.");
         }
 
         return normalized;
@@ -28,7 +28,7 @@ public static class ListRules
     {
         if (limit is < 1 or > MaxLimit)
         {
-            throw new BatchRejectedException("invalid_value", $"The limit must be from 1 to {MaxLimit}.");
+            throw new WriteRejectedException("invalid_value", $"The limit must be from 1 to {MaxLimit}.");
         }
     }
 }

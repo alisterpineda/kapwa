@@ -3,7 +3,6 @@ using System.Text.Json.Nodes;
 
 using Kapwa.Api.Auth;
 using Kapwa.Core;
-using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
 
 using Microsoft.EntityFrameworkCore;
@@ -299,9 +298,10 @@ public class McpSourceBundleTests(PostgresFixture postgres)
                 .Where(x => x.Name == "FamilySearch").Select(x => x.Id).SingleAsync(ct);
             Actor owner = await TestActors.CreateAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
             Actor web = ActorClaims.ToWebActor(ActorClaims.ToPrincipal(owner, "test"));
-            await scope.ServiceProvider.GetRequiredService<BatchExecutor>().ExecuteAsync(
+            await TestWrites.RunAsync(
+                scope.ServiceProvider,
                 web,
-                new BatchRequest([new UpdateCitationHoldingOperation(null, new RecordRef(familySearchCopy, null), null, "https://fs.example/edited")]),
+                (writes, token) => writes.UpdateCitationHoldingAsync(familySearchCopy, null, "https://fs.example/edited", token),
                 ct);
         }
 

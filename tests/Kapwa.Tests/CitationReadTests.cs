@@ -1,7 +1,6 @@
 using System.Text.Json;
 
 using Kapwa.Core;
-using Kapwa.Core.Batches;
 using Kapwa.Core.Evidence;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
@@ -214,34 +213,37 @@ public class CitationReadTests(PostgresFixture postgres)
             actor,
             new SourceBundle(null, new NewSource($"Libro-{id}"), new NewCitation(Locator: "no. 9"), [new NewCitationName("ana", "Ana")]),
             ct);
-        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
-        static RecordRef Ref(string name) => new(null, name);
-        static RecordRef Id(Guid value) => new(value, null);
-
-        BatchResult attached = await executor.ExecuteAsync(
+        Guid zeta = default;
+        Guid hz = default;
+        Guid alpha = default;
+        Guid ha = default;
+        await TestWrites.RunAsync(
+            scope.ServiceProvider,
             actor,
-            new BatchRequest(
-                [
-                    new CreateRepositoryOperation("zeta", $"Zeta-{id}"),
-                    new CreateHoldingOperation("hz", Id(result.SourceId), Ref("zeta"), "original register"),
-                ]),
+            async (writes, token) =>
+            {
+                zeta = await writes.CreateRepositoryAsync($"Zeta-{id}", null, null, token);
+                hz = await writes.CreateHoldingAsync(result.SourceId, zeta, "original register", null, token);
+            },
             ct);
-        BatchResult second = await executor.ExecuteAsync(
+        await TestWrites.RunAsync(
+            scope.ServiceProvider,
             actor,
-            new BatchRequest(
-                [
-                    new CreateRepositoryOperation("alpha", $"Alpha-{id}"),
-                    new CreateHoldingOperation("ha", Id(result.SourceId), Ref("alpha")),
-                ]),
+            async (writes, token) =>
+            {
+                alpha = await writes.CreateRepositoryAsync($"Alpha-{id}", null, null, token);
+                ha = await writes.CreateHoldingAsync(result.SourceId, alpha, null, null, token);
+            },
             ct);
-        await executor.ExecuteAsync(
+        await TestWrites.RunAsync(
+            scope.ServiceProvider,
             actor,
-            new BatchRequest(
-                [
-                    new CreateSourceOperation("other", $"Otro-{id}"),
-                    new CreateRepositoryOperation("third", $"Third-{id}"),
-                    new CreateHoldingOperation("ht", Ref("other"), Ref("third")),
-                ]),
+            async (writes, token) =>
+            {
+                Guid other = await writes.CreateSourceAsync($"Otro-{id}", null, null, null, token);
+                Guid third = await writes.CreateRepositoryAsync($"Third-{id}", null, null, token);
+                await writes.CreateHoldingAsync(other, third, null, null, token);
+            },
             ct);
 
         CitationView citation = (await scope.ServiceProvider.GetRequiredService<CitationService>().GetAsync(actor, result.CitationId, ct))!;
@@ -251,8 +253,8 @@ public class CitationReadTests(PostgresFixture postgres)
         {
             Assert.Equal(
                 [
-                    (attached.Results[1].RecordId, attached.Results[0].RecordId, $"Zeta-{id}", "original register"),
-                    (second.Results[1].RecordId, second.Results[0].RecordId, $"Alpha-{id}", null),
+                    (hz, zeta, $"Zeta-{id}", "original register"),
+                    (ha, alpha, $"Alpha-{id}", null),
                 ],
                 holdings.Select(h => (h.Id, h.RepositoryId, h.Untrusted.RepositoryName, h.Untrusted.Note)).ToArray());
         }
@@ -272,22 +274,19 @@ public class CitationReadTests(PostgresFixture postgres)
             actor,
             new SourceBundle(null, new NewSource($"Libro-{id}"), new NewCitation(Locator: "no. 9"), [new NewCitationName("ana", "Ana")]),
             ct);
-        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
-        static RecordRef Ref(string name) => new(null, name);
-        static RecordRef Id(Guid value) => new(value, null);
-
-        BatchResult written = await executor.ExecuteAsync(
+        Guid firstRepository = default;
+        Guid secondRepository = default;
+        await TestWrites.RunAsync(
+            scope.ServiceProvider,
             actor,
-            new BatchRequest(
-                [
-                    new CreateRepositoryOperation("first", $"First-{id}", null, "https://archive.example/"),
-                    new CreateRepositoryOperation("second", $"Second-{id}"),
-                    new CreateHoldingOperation("h1", Id(result.SourceId), Ref("first"), null, "https://example.org/catalog/1"),
-                    new CreateHoldingOperation("h2", Id(result.SourceId), Ref("second")),
-                ]),
+            async (writes, token) =>
+            {
+                firstRepository = await writes.CreateRepositoryAsync($"First-{id}", null, "https://archive.example/", token);
+                secondRepository = await writes.CreateRepositoryAsync($"Second-{id}", null, null, token);
+                await writes.CreateHoldingAsync(result.SourceId, firstRepository, null, "https://example.org/catalog/1", token);
+                await writes.CreateHoldingAsync(result.SourceId, secondRepository, null, null, token);
+            },
             ct);
-        Guid firstRepository = written.Results[0].RecordId;
-        Guid secondRepository = written.Results[1].RecordId;
 
         CitationView citation = (await scope.ServiceProvider.GetRequiredService<CitationService>().GetAsync(actor, result.CitationId, ct))!;
         SourcePageView page = (await scope.ServiceProvider.GetRequiredService<BrowseService>().SourceAsync(actor, result.SourceId, ct))!;

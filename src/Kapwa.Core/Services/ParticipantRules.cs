@@ -1,4 +1,4 @@
-using Kapwa.Core.Batches;
+using Kapwa.Core.Writes;
 
 namespace Kapwa.Core.Services;
 
@@ -10,7 +10,7 @@ internal static class ParticipantRules
     {
         if (participants is null || participants.Contains(null!))
         {
-            throw new BatchRejectedException("invalid_participants", $"{subject} needs a list of participants, none of them null.");
+            throw new WriteRejectedException("invalid_participants", $"{subject} needs a list of participants, none of them null.");
         }
     }
 
@@ -25,7 +25,7 @@ internal static class ParticipantRules
                 || participants.Any(p => roleOf(p) != role)
                 || EqualityComparer<TWho>.Default.Equals(whoOf(participants[0]), whoOf(participants[1])))
             {
-                throw new BatchRejectedException(
+                throw new WriteRejectedException(
                     "invalid_participants",
                     $"{subject} is a {type}, so it needs exactly two participants, both with the role {role} and not the same one twice.");
             }
@@ -35,7 +35,7 @@ internal static class ParticipantRules
 
         if (participants.Count != 1)
         {
-            throw new BatchRejectedException("invalid_participants", $"{subject} needs exactly one participant.");
+            throw new WriteRejectedException("invalid_participants", $"{subject} needs exactly one participant.");
         }
     }
 }

@@ -1,0 +1,204 @@
+using Kapwa.Core.Model;
+
+using Microsoft.EntityFrameworkCore;
+
+namespace Kapwa.Core.Writes;
+
+public partial class TreeWrites
+{
+    private delegate Task Deleter(TreeWrites writes, Guid id, CancellationToken ct);
+
+    // How each record type that can be deleted is deleted. A type with no item here cannot be.
+    private static readonly Dictionary<string, Deleter> Deleters = new()
+    {
+        [RecordTypes.Person] = (w, id, ct) => w.DeleteRowAsync<Person>(id, w.PersonInUseAsync, ct),
+        [RecordTypes.PersonName] = (w, id, ct) => w.DeleteRowAsync<PersonName>(id, w.PersonNameInUseAsync, ct),
+        [RecordTypes.NamePart] = (w, id, ct) => w.DeleteRowAsync<NamePart>(id, null, ct),
+        [RecordTypes.Fact] = (w, id, ct) => w.DeleteRowAsync<Fact>(id, w.FactInUseAsync, ct),
+        [RecordTypes.FactParticipant] = (w, id, ct) => w.DeleteRowAsync<FactParticipant>(id, null, ct),
+        [RecordTypes.Relationship] = (w, id, ct) => w.DeleteRowAsync<Relationship>(id, w.RelationshipInUseAsync, ct),
+        [RecordTypes.CitationName] = (w, id, ct) => w.DeleteRowAsync<CitationName>(id, null, ct),
+        [RecordTypes.CitationLink] = (w, id, ct) => w.DeleteRowAsync<CitationLink>(id, null, ct),
+        [RecordTypes.ExternalId] = (w, id, ct) => w.DeleteRowAsync<ExternalId>(id, null, ct),
+        [RecordTypes.Place] = (w, id, ct) => w.DeleteRowAsync<Place>(id, w.PlaceInUseAsync, ct),
+        [RecordTypes.PlaceName] = (w, id, ct) => w.DeleteRowAsync<PlaceName>(id, null, ct),
+        [RecordTypes.Citation] = (w, id, ct) => w.DeleteRowAsync<Citation>(id, w.CitationInUseAsync, ct),
+        [RecordTypes.Media] = (w, id, ct) => w.DeleteRowAsync<MediaItem>(id, null, ct),
+        [RecordTypes.CitationHolding] = (w, id, ct) => w.DeleteRowAsync<CitationHolding>(id, w.CitationHoldingInUseAsync, ct),
+        [RecordTypes.Holding] = (w, id, ct) => w.DeleteRowAsync<Holding>(id, w.HoldingInUseAsync, ct),
+        [RecordTypes.Repository] = (w, id, ct) => w.DeleteRowAsync<Repository>(id, w.RepositoryInUseAsync, ct),
+    };
+
+    private static readonly string[] DeletableRecordTypes = [.. Deleters.Keys];
+
+    public async Task<Guid> CreateCitationLinkAsync(Guid citation, int position, Guid? fact, Guid? relationship, bool createdTarget, CancellationToken ct)
+    {
+        RequireRun();
+        CheckNotNegative(position, "The position");
+        if ((fact is null) == (relationship is null))
+        {
+            throw new WriteRejectedException("invalid_value", "A citation link names exactly one of a fact and a relationship.");
+        }
+
+        Guid citationId = await ResolveAsync<Citation>(citation, ct);
+        Guid? factId = fact is { } cited ? await ResolveAsync<Fact>(cited, ct) : null;
+        Guid? relationshipId = relationship is { } citedRelationship ? await ResolveAsync<Relationship>(citedRelationship, ct) : null;
+        if (await db.CitationLinks.AnyAsync(l => l.CitationId == citationId && l.FactId == factId && l.RelationshipId == relationshipId, ct))
+        {
+            throw factId is not null ? FactAlreadyCited() : RelationshipAlreadyCited();
+        }
+
+        CitationLink link = new()
+        {
+            CreatedAt = clock.GetUtcNow(),
+            CitationId = citationId,
+            Position = position,
+            FactId = factId,
+            RelationshipId = relationshipId,
+            CreatedTarget = createdTarget,
+        };
+        db.CitationLinks.Add(link);
+        await db.SaveChangesAsync(ct);
+        return link.Id;
+    }
+
+    public async Task<Guid> CreateExternalIdAsync(string recordType, Guid record, string system, string value, CancellationToken ct)
+    {
+        RequireRun();
+        CheckMember(recordType, [RecordTypes.Person], "invalid_value", "The external ID's record type");
+        CheckExternalId(system, value);
+
+        Guid recordId = await ResolveAsync<Person>(record, ct);
+        if (await db.ExternalIds.AnyAsync(e => e.System == system && e.Value == value, ct))
+        {
+            throw ExternalIdExists();
+        }
+
+        ExternalId externalId = new()
+        {
+            CreatedAt = clock.GetUtcNow(),
+            RecordType = recordType,
+            RecordId = recordId,
+            System = system,
+            Value = value,
+        };
+        db.ExternalIds.Add(externalId);
+        await db.SaveChangesAsync(ct);
+        return externalId.Id;
+    }
+
+    public async Task UnlinkCitationNameAsync(Guid citationNameId, CancellationToken ct)
+    {
+        RequireRun();
+
+        CitationName citationName = await LoadAsync<CitationName>(citationNameId, ct);
+        if (citationName.PersonId is null)
+        {
+            throw new WriteRejectedException("not_linked", "The citation name is not linked to a person.");
+        }
+
+        citationName.PersonId = null;
+        MarkUpdated(citationName);
+        await db.SaveChangesAsync(ct);
+    }
+
+    // Soft-deletes the record of a type that can be deleted, refused while a live row still points at it.
+    public async Task DeleteAsync(string recordType, Guid id, CancellationToken ct)
+    {
+        RequireRun();
+        CheckDeletableType(recordType);
+
+        await Deleters[recordType](this, id, ct);
+    }
+
+    internal static void CheckDeletableType(string recordType) =>
+        CheckMember(recordType, DeletableRecordTypes, "invalid_value", "The record type");
+
+    // Rows deleted earlier in the run are already saved, so the query filter hides them from the in-use check.
+    private async Task DeleteRowAsync<T>(Guid id, Func<T, Task<bool>>? inUse, CancellationToken ct)
+        where T : TreeRecord
+    {
+        T row = await LoadAsync<T>(id, ct);
+        if (inUse is not null && await inUse(row))
+        {
+            throw new WriteRejectedException("record_in_use", $"The {RecordTypes.For(typeof(T))} is still used by other records and cannot be deleted.");
+        }
+
+        if (row is PersonName name)
+        {
+            run.PersonsWhoLostAName.Add(name.PersonId);
+        }
+
+        row.DeletedAt = clock.GetUtcNow();
+        MarkUpdated(row);
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task<bool> PersonInUseAsync(Person person) =>
+        await db.PersonNames.AnyAsync(n => n.PersonId == person.Id)
+        || await db.FactParticipants.AnyAsync(p => p.PersonId == person.Id)
+        || await db.Relationships.AnyAsync(r => r.FromPersonId == person.Id || r.ToPersonId == person.Id)
+        || await db.ExternalIds.AnyAsync(e => e.RecordType == RecordTypes.Person && e.RecordId == person.Id)
+        || await db.CitationNames.AnyAsync(e => e.PersonId == person.Id);
+
+    private Task<bool> PersonNameInUseAsync(PersonName name) =>
+        db.NameParts.AnyAsync(p => p.PersonNameId == name.Id);
+
+    private Task<bool> RelationshipInUseAsync(Relationship relationship) =>
+        db.CitationLinks.AnyAsync(l => l.RelationshipId == relationship.Id);
+
+    // The live rows that hang off a citation, by record type. A citation is in use while any is left, so deleting a citation deletes each of them first.
+    internal static readonly IReadOnlyList<(string RecordType, Func<KapwaDbContext, Guid, IQueryable<Guid>> Ids)> CitationDependents =
+    [
+        (RecordTypes.CitationLink, (db, citationId) => db.CitationLinks.Where(l => l.CitationId == citationId).Select(l => l.Id)),
+        (RecordTypes.CitationName, (db, citationId) => db.CitationNames.Where(e => e.CitationId == citationId).Select(e => e.Id)),
+        (RecordTypes.Media, (db, citationId) => db.Media.Where(m => db.CitationHoldings.Any(c => c.Id == m.CitationHoldingId && c.CitationId == citationId)).Select(m => m.Id)),
+        (RecordTypes.CitationHolding, (db, citationId) => db.CitationHoldings.Where(c => c.CitationId == citationId).Select(c => c.Id)),
+    ];
+
+    private async Task<bool> CitationInUseAsync(Citation citation)
+    {
+        foreach ((_, Func<KapwaDbContext, Guid, IQueryable<Guid>> ids) in CitationDependents)
+        {
+            if (await ids(db, citation.Id).AnyAsync())
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private Task<bool> CitationHoldingInUseAsync(CitationHolding copy) =>
+        db.Media.AnyAsync(m => m.CitationHoldingId == copy.Id);
+
+    private async Task<bool> HoldingInUseAsync(Holding holding) =>
+        await db.CitationHoldings.AnyAsync(c => c.HoldingId == holding.Id)
+        || await db.Media.AnyAsync(m => m.HoldingId == holding.Id);
+
+    private async Task<bool> PlaceInUseAsync(Place place) =>
+        await db.Facts.AnyAsync(f => f.PlaceId == place.Id)
+        || await db.Places.AnyAsync(p => p.ParentPlaceId == place.Id)
+        || await db.PlaceNames.AnyAsync(n => n.PlaceId == place.Id);
+
+    private Task<bool> RepositoryInUseAsync(Repository repository) =>
+        db.Holdings.AnyAsync(h => h.RepositoryId == repository.Id);
+
+    private async Task<bool> FactInUseAsync(Fact fact) =>
+        await db.FactParticipants.AnyAsync(p => p.FactId == fact.Id)
+        || await db.CitationLinks.AnyAsync(l => l.FactId == fact.Id);
+
+    private static WriteRejectedException FactAlreadyCited() => new("already_cited", "The citation already cites this fact.");
+
+    private static WriteRejectedException RelationshipAlreadyCited() => new("already_cited", "The citation already cites this relationship.");
+
+    // An external ID's system and value, checked as the write that creates it checks them.
+    internal static void CheckExternalId(string system, string? value)
+    {
+        CheckMember(system, Vocabulary.ExternalIdSystems, "invalid_value", "The external ID system");
+        CheckRequiredText(value, TextLimits.Short, "An external ID needs a value.");
+    }
+
+    private static WriteRejectedException ExternalIdExists() =>
+        new("external_id_exists", "The tree already has an external ID with this system and value.");
+}

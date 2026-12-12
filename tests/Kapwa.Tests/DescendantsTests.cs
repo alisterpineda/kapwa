@@ -3,10 +3,10 @@ using System.Net.Http.Json;
 using System.Text.Json;
 
 using Kapwa.Core;
-using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -112,8 +112,8 @@ public class DescendantsTests(PostgresFixture postgres)
         Assert.False(last.ChildrenBeyond);
 
         Assert.Null(await descendants.GetAsync(actor, Guid.NewGuid(), 1, ct));
-        Assert.Equal("invalid_generations", (await Assert.ThrowsAsync<BatchRejectedException>(() => descendants.GetAsync(actor, g1, 0, ct))).Code);
-        Assert.Equal("invalid_generations", (await Assert.ThrowsAsync<BatchRejectedException>(() => descendants.GetAsync(actor, g1, DescendantsService.MaxGenerations + 1, ct))).Code);
+        Assert.Equal("invalid_generations", (await Assert.ThrowsAsync<WriteRejectedException>(() => descendants.GetAsync(actor, g1, 0, ct))).Code);
+        Assert.Equal("invalid_generations", (await Assert.ThrowsAsync<WriteRejectedException>(() => descendants.GetAsync(actor, g1, DescendantsService.MaxGenerations + 1, ct))).Code);
     }
 
     [Fact]
@@ -182,19 +182,32 @@ public class DescendantsTests(PostgresFixture postgres)
 
     private static async Task FactAsync(IServiceProvider services, Actor actor, CancellationToken ct, string type, string? date, params (Guid Person, string Role)[] participants)
     {
-        BatchOperation[] operations =
-        [
-            new CreateFactOperation("f", type, null, date),
-            .. participants.Select(p => (BatchOperation)new CreateFactParticipantOperation(null, new RecordRef(null, "f"), new RecordRef(p.Person, null), p.Role, null)),
-        ];
-        await services.GetRequiredService<BatchExecutor>().ExecuteAsync(actor, new BatchRequest(operations), ct);
+        await TestWrites.RunAsync(
+            services,
+            actor,
+            async (writes, token) =>
+            {
+                Guid fact = await writes.CreateFactAsync(type, null, date, null, 0, null, token);
+                foreach ((Guid person, string role) in participants)
+                {
+                    await writes.CreateFactParticipantAsync(fact, person, role, null, token);
+                }
+            },
+            ct);
     }
 
     private static async Task LinkAsync(IServiceProvider services, Actor actor, CancellationToken ct, params (Guid Parent, Guid Child, string Status, string Type)[] links)
     {
-        BatchOperation[] operations = links
-            .Select((l, i) => (BatchOperation)new CreateRelationshipOperation(null, new RecordRef(l.Parent, null), new RecordRef(l.Child, null), l.Type, l.Status, i))
-            .ToArray();
-        await services.GetRequiredService<BatchExecutor>().ExecuteAsync(actor, new BatchRequest(operations), ct);
+        await TestWrites.RunAsync(
+            services,
+            actor,
+            async (writes, token) =>
+            {
+                for (int i = 0; i < links.Length; i++)
+                {
+                    await writes.CreateRelationshipAsync(links[i].Parent, links[i].Child, links[i].Type, links[i].Status, i, null, token);
+                }
+            },
+            ct);
     }
 }

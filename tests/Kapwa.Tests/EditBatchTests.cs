@@ -1,8 +1,8 @@
 using Kapwa.Core;
-using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,31 +20,30 @@ public class EditBatchTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         SearchService search = scope.ServiceProvider.GetRequiredService<SearchService>();
         Actor actor = await TestActors.CreateAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
 
-        BatchResult created = await executor.ExecuteAsync(
+        Guid personId = Guid.Empty;
+        Guid nameId = Guid.Empty;
+        await TestWrites.RunAsync(
+            scope.ServiceProvider,
             actor,
-            new BatchRequest(
-                [
-                    new CreatePersonOperation("p", "male", "unknown"),
-                    new CreatePersonNameOperation("n", new RecordRef(null, "p"), "Ana Reyes", 0),
-                ]),
+            async (writes, ct) =>
+            {
+                personId = await writes.CreatePersonAsync("male", "unknown", ct);
+                nameId = await writes.CreatePersonNameAsync(personId, "Ana Reyes", 0, null, ct);
+            },
             ct);
-        Guid personId = created.Results[0].RecordId;
-        Guid nameId = created.Results[1].RecordId;
 
-        BatchResult updated = await executor.ExecuteAsync(
+        Guid updatedBatchId = await TestWrites.RunAsync(
+            scope.ServiceProvider,
             actor,
-            new BatchRequest(
-                [
-                    new UpdatePersonOperation(null, new RecordRef(personId, null), "female", "deceased"),
-                    new UpdatePersonNameOperation(null, new RecordRef(nameId, null), "Ána Réyes Cruz", 1),
-                ]),
+            async (writes, ct) =>
+            {
+                await writes.UpdatePersonAsync(personId, "female", "deceased", null, ct);
+                await writes.UpdatePersonNameAsync(nameId, "Ána Réyes Cruz", 1, null, ct);
+            },
             ct);
-        Assert.Equal(["person", "person_name"], updated.Results.Select(r => r.RecordType));
-        Assert.All(updated.Results, r => Assert.Equal(2, r.Version));
 
         await using (KapwaDbContext read = database.CreateDbContext())
         {
@@ -53,7 +52,7 @@ public class EditBatchTests(PostgresFixture postgres)
             PersonName name = await read.PersonNames.SingleAsync(ct);
             Assert.Equal(("Ána Réyes Cruz", 1, 2), (name.NameAsWritten, name.Order, name.Version));
 
-            List<AuditEntry> audit = await read.AuditEntries.Where(a => a.BatchId == updated.BatchId).OrderBy(a => a.Sequence).ToListAsync(ct);
+            List<AuditEntry> audit = await read.AuditEntries.Where(a => a.BatchId == updatedBatchId).OrderBy(a => a.Sequence).ToListAsync(ct);
             Assert.All(audit, a => Assert.Equal(AuditOperationType.Update, a.OperationType));
             Assert.Contains("male", audit[0].Before);
             Assert.Contains("female", audit[0].After);
@@ -64,10 +63,10 @@ public class EditBatchTests(PostgresFixture postgres)
         SearchResult found = await search.SearchAsync(actor, "person", "reyes cruz", 10, ct);
         Assert.Equal([personId], found.Results.Select(h => h.Id));
 
-        await BatchAssert.RejectedAsync(
-            executor,
+        await WriteAssert.RejectedAsync(
+            scope.ServiceProvider,
             actor,
-            [new UpdatePersonOperation(null, new RecordRef(personId, null), "robot", "deceased")],
+            (writes, ct) => writes.UpdatePersonAsync(personId, "robot", "deceased", null, ct),
             "invalid_value",
             ct);
     }
@@ -79,46 +78,46 @@ public class EditBatchTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         Actor actor = await TestActors.CreateAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
 
-        BatchResult created = await executor.ExecuteAsync(
+        Guid personId = Guid.Empty;
+        Guid nameId = Guid.Empty;
+        await TestWrites.RunAsync(
+            scope.ServiceProvider,
             actor,
-            new BatchRequest(
-                [
-                    new CreatePersonOperation("p", "male", "unknown"),
-                    new CreatePersonNameOperation("n", new RecordRef(null, "p"), "Ana Reyes", 0),
-                ]),
+            async (writes, ct) =>
+            {
+                personId = await writes.CreatePersonAsync("male", "unknown", ct);
+                nameId = await writes.CreatePersonNameAsync(personId, "Ana Reyes", 0, null, ct);
+            },
             ct);
-        Guid personId = created.Results[0].RecordId;
-        Guid nameId = created.Results[1].RecordId;
         TestDb counts = new(database.ConnectionString);
         long[] before = await counts.CountRecordRowsAsync(ct, withAudit: true);
 
-        await BatchAssert.RejectedAsync(
-            executor,
+        await WriteAssert.RejectedAsync(
+            scope.ServiceProvider,
             actor,
-            [new DeleteRecordOperation(null, "person", new RecordRef(personId, null))],
+            (writes, ct) => writes.DeleteAsync("person", personId, ct),
             "record_in_use",
             ct);
         Assert.Equal(before, await counts.CountRecordRowsAsync(ct, withAudit: true));
 
-        await BatchAssert.RejectedAsync(
-            executor,
+        await WriteAssert.RejectedAsync(
+            scope.ServiceProvider,
             actor,
-            [new DeleteRecordOperation(null, "source", new RecordRef(personId, null))],
+            (writes, ct) => writes.DeleteAsync("source", personId, ct),
             "invalid_value",
             ct);
 
-        BatchResult deleted = await executor.ExecuteAsync(
+        Guid deletedBatchId = await TestWrites.RunAsync(
+            scope.ServiceProvider,
             actor,
-            new BatchRequest(
-                [
-                    new DeleteRecordOperation(null, "person_name", new RecordRef(nameId, null)),
-                    new DeleteRecordOperation(null, "person", new RecordRef(personId, null)),
-                ]),
+            async (writes, ct) =>
+            {
+                await writes.DeleteAsync("person_name", nameId, ct);
+                await writes.DeleteAsync("person", personId, ct);
+            },
             ct);
-        Assert.All(deleted.Results, r => Assert.Equal(2, r.Version));
 
         await using KapwaDbContext read = database.CreateDbContext();
         Assert.Empty(await read.Persons.ToListAsync(ct));
@@ -129,7 +128,7 @@ public class EditBatchTests(PostgresFixture postgres)
         Assert.NotNull(name.DeletedAt);
         Assert.Equal((2, 2), (person.Version, name.Version));
 
-        List<AuditEntry> audit = await read.AuditEntries.Where(a => a.BatchId == deleted.BatchId).OrderBy(a => a.Sequence).ToListAsync(ct);
+        List<AuditEntry> audit = await read.AuditEntries.Where(a => a.BatchId == deletedBatchId).OrderBy(a => a.Sequence).ToListAsync(ct);
         Assert.All(audit, a => Assert.Equal(AuditOperationType.Delete, a.OperationType));
         Assert.Contains("Ana Reyes", audit[0].Before);
         Assert.Contains("deletedAt", audit[1].After);
@@ -142,43 +141,44 @@ public class EditBatchTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         Actor actor = await TestActors.CreateAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
 
-        BatchResult created = await executor.ExecuteAsync(
+        Guid citationNameId = Guid.Empty;
+        Guid personId = Guid.Empty;
+        await TestWrites.RunAsync(
+            scope.ServiceProvider,
             actor,
-            new BatchRequest(
-                [
-                    new CreateSourceOperation("s", "Register"),
-                    new CreateCitationOperation("c", new RecordRef(null, "s"), "no. 1"),
-                    new CreatePersonOperation("p", "male", "unknown"),
-                    new CreateCitationNameOperation("e", new RecordRef(null, "c"), 0, "Ana Reyes", null),
-                    new LinkCitationNameOperation(null, new RecordRef(null, "e"), new RecordRef(null, "p")),
-                ]),
+            async (writes, ct) =>
+            {
+                Guid sourceId = await writes.CreateSourceAsync("Register", null, null, null, ct);
+                Guid citationId = await writes.CreateCitationAsync(sourceId, "no. 1", null, null, ct);
+                personId = await writes.CreatePersonAsync("male", "unknown", ct);
+                citationNameId = await writes.CreateCitationNameAsync(citationId, 0, "Ana Reyes", null, null, ct);
+                await writes.LinkCitationNameAsync(citationNameId, personId, ct);
+            },
             ct);
-        Guid citationNameId = created.Results[3].RecordId;
-        Guid personId = created.Results[2].RecordId;
 
-        BatchResult unlinked = await executor.ExecuteAsync(
+        Guid unlinkedBatchId = await TestWrites.RunAsync(
+            scope.ServiceProvider,
             actor,
-            new BatchRequest([new UnlinkCitationNameOperation(null, new RecordRef(citationNameId, null))]),
+            (writes, ct) => writes.UnlinkCitationNameAsync(citationNameId, ct),
             ct);
-        Assert.Equal(3, unlinked.Results[0].Version);
 
         await using (KapwaDbContext read = database.CreateDbContext())
         {
             CitationName citationName = await read.CitationNames.SingleAsync(ct);
             Assert.Null(citationName.PersonId);
             Assert.Equal("Ana Reyes", citationName.NameAsWritten);
-            AuditEntry audit = await read.AuditEntries.SingleAsync(a => a.BatchId == unlinked.BatchId, ct);
+            Assert.Equal(3, citationName.Version);
+            AuditEntry audit = await read.AuditEntries.SingleAsync(a => a.BatchId == unlinkedBatchId, ct);
             Assert.Equal(AuditOperationType.Unlink, audit.OperationType);
             Assert.Contains(personId.ToString(), audit.Before);
         }
 
-        await BatchAssert.RejectedAsync(
-            executor,
+        await WriteAssert.RejectedAsync(
+            scope.ServiceProvider,
             actor,
-            [new UnlinkCitationNameOperation(null, new RecordRef(citationNameId, null))],
+            (writes, ct) => writes.UnlinkCitationNameAsync(citationNameId, ct),
             "not_linked",
             ct);
     }

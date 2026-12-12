@@ -4,7 +4,6 @@ using System.Text.Json;
 
 using Kapwa.Api.Auth;
 using Kapwa.Core;
-using Kapwa.Core.Batches;
 using Kapwa.Core.Conclusions;
 using Kapwa.Core.Dates;
 using Kapwa.Core.Evidence;
@@ -12,6 +11,7 @@ using Kapwa.Core.ExternalIds;
 using Kapwa.Core.Links;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
@@ -127,7 +127,7 @@ public class KapwaTools
         {
             return Structured(await search.SearchAsync(ActorClaims.ToActor(user), kind, query, limit, ct));
         }
-        catch (BatchRejectedException ex)
+        catch (WriteRejectedException ex)
         {
             return Rejected(ex);
         }
@@ -165,7 +165,7 @@ public class KapwaTools
 
             return result;
         }
-        catch (BatchRejectedException ex)
+        catch (WriteRejectedException ex)
         {
             return Rejected(ex);
         }
@@ -181,7 +181,7 @@ public class KapwaTools
         };
     }
 
-    private static CallToolResult Rejected(BatchRejectedException ex) => Refused(ex.Code, ex.Message);
+    private static CallToolResult Rejected(WriteRejectedException ex) => Refused(ex.Code, ex.Message);
 
     private static CallToolResult Refused(string code, string message) =>
         new()
@@ -196,7 +196,7 @@ public class KapwaTools
         {
             return Structured(await call());
         }
-        catch (BatchRejectedException ex)
+        catch (WriteRejectedException ex)
         {
             return Rejected(ex);
         }

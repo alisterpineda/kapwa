@@ -1,10 +1,10 @@
-using Kapwa.Core.Batches;
 using Kapwa.Core.Conclusions;
 using Kapwa.Core.Reads;
+using Kapwa.Core.Writes;
 
 namespace Kapwa.Core.Services;
 
-public class ConclusionService(BatchExecutor executor)
+public class ConclusionService(TreeWriter writer, TreeWrites writes)
 {
     private const string PersonKind = "person";
     private const string FactKind = "fact";
@@ -27,59 +27,63 @@ public class ConclusionService(BatchExecutor executor)
         bool shaped = matching is not null && objects.Count(o => o is not null) == 1;
         if (!shaped)
         {
-            throw new BatchRejectedException("invalid_conclusion", "The kind must be person, fact, relationship or place, with exactly the matching object set and the others left out.");
+            throw new WriteRejectedException("invalid_conclusion", "The kind must be person, fact, relationship or place, with exactly the matching object set and the others left out.");
         }
 
-        List<BatchOperation> operations = [];
-        switch (conclusion.Kind)
-        {
-            case PersonKind:
-                operations.AddRange(PersonOperations(conclusion.Person!));
-                break;
-            case FactKind:
-                NewFact fact = conclusion.Fact!;
-                CheckParticipants(fact);
-                operations.AddRange(FactOperations(fact, MainRef, fact.Order ?? 0));
-                break;
-            case PlaceKind:
-                NewPlace place = conclusion.Place!;
-                operations.AddRange(PlaceService.NewPlaceOperations(MainRef, place.Name, place.ParentPlaceId, place.AlternativeNames));
-                break;
-            default:
-                NewRelationship relationship = conclusion.Relationship!;
-                operations.Add(new CreateRelationshipOperation(
-                    MainRef,
-                    new RecordRef(relationship.ParentPersonId, null),
-                    new RecordRef(relationship.ChildPersonId, null),
-                    relationship.RelationshipType ?? Vocabulary.DefaultRelationshipType,
-                    relationship.Status ?? Vocabulary.DefaultRelationshipStatus,
-                    relationship.Order ?? 0,
-                    relationship.Notes));
-                break;
-        }
+        WritePlan plan = new();
+        Guid? batchId = await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                switch (conclusion.Kind)
+                {
+                    case PersonKind:
+                        AddPerson(plan, conclusion.Person!);
+                        break;
+                    case FactKind:
+                        NewFact fact = conclusion.Fact!;
+                        CheckParticipants(fact);
+                        AddFact(plan, writes, fact, MainRef, fact.Order ?? 0);
+                        break;
+                    case PlaceKind:
+                        NewPlace place = conclusion.Place!;
+                        PlaceService.AddNewPlace(plan, writes, MainRef, place.Name, place.ParentPlaceId, place.AlternativeNames);
+                        break;
+                    default:
+                        NewRelationship relationship = conclusion.Relationship!;
+                        plan.Add(async ct => plan.Ids[MainRef] = await writes.CreateRelationshipAsync(
+                            relationship.ParentPersonId,
+                            relationship.ChildPersonId,
+                            relationship.RelationshipType ?? Vocabulary.DefaultRelationshipType,
+                            relationship.Status ?? Vocabulary.DefaultRelationshipStatus,
+                            relationship.Order ?? 0,
+                            relationship.Notes,
+                            ct));
+                        break;
+                }
 
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
+                await plan.RunAsync(ct);
+            },
+            ct);
 
-        Guid IdOf(string reference) => batch.Results.First(r => r.Ref == reference).RecordId;
         return new CreateConclusionResult(
-            batch.BatchId,
+            batchId ?? throw new InvalidOperationException("The write saved nothing."),
             conclusion.Kind,
-            IdOf(MainRef),
-            conclusion.Kind == PersonKind ? IdOf(NameRef) : null);
+            plan.Ids[MainRef],
+            conclusion.Kind == PersonKind ? plan.Ids[NameRef] : null);
     }
 
-    // The operations that make a person with its first name and the parts of that name; the person takes the ref given,
-    // MainRef unless the caller makes several people in one batch.
-    internal List<BatchOperation> PersonOperations(NewPerson person, string personRef = MainRef, string nameRef = NameRef)
+    // Adds the steps that make a person with its first name and the parts of that name; the person takes the ref given,
+    // MainRef unless the caller makes several people in one write.
+    internal void AddPerson(WritePlan plan, NewPerson person, string personRef = MainRef, string nameRef = NameRef)
     {
-        List<BatchOperation> operations =
-        [
-            new CreatePersonOperation(personRef, person.Sex ?? Vocabulary.Unknown, person.LivingStatus ?? Vocabulary.Unknown),
-        ];
+        string sex = person.Sex ?? Vocabulary.Unknown;
+        string livingStatus = person.LivingStatus ?? Vocabulary.Unknown;
+        plan.Add(async ct => plan.Ids[personRef] = await writes.CreatePersonAsync(sex, livingStatus, ct));
         IReadOnlyList<NewNamePart> parts = CheckedParts(person.NameParts);
-        operations.Add(new CreatePersonNameOperation(nameRef, new RecordRef(null, personRef), person.NameAsWritten, 0, SortKey(parts)));
-        operations.AddRange(PartOperations(parts, new RecordRef(null, nameRef)));
-        return operations;
+        string? sortKey = SortKey(parts);
+        plan.Add(async ct => plan.Ids[nameRef] = await writes.CreatePersonNameAsync(plan.Ids[personRef], person.NameAsWritten, 0, sortKey, ct));
+        AddParts(plan, writes, parts, new PlanId(null, nameRef));
     }
 
     // The parts a name was given, none when it was given no list; a list holding a null is refused.
@@ -87,15 +91,22 @@ public class ConclusionService(BatchExecutor executor)
     {
         if (parts?.Contains(null!) == true)
         {
-            throw new BatchRejectedException("invalid_value", "A name part must not be null.");
+            throw new WriteRejectedException("invalid_value", "A name part must not be null.");
         }
 
         return parts ?? [];
     }
 
-    // The operations that write a name's parts, in the order given.
-    internal static IEnumerable<BatchOperation> PartOperations(IReadOnlyList<NewNamePart> parts, RecordRef name) =>
-        parts.Select((part, index) => new CreateNamePartOperation(null, name, index, part.Type, part.Value));
+    // Adds the steps that write a name's parts, in the order given.
+    internal static void AddParts(WritePlan plan, TreeWrites writes, IReadOnlyList<NewNamePart> parts, PlanId name)
+    {
+        for (int index = 0; index < parts.Count; index++)
+        {
+            int position = index;
+            NewNamePart part = parts[index];
+            plan.Add(ct => writes.CreateNamePartAsync(name.Resolve(plan), position, part.Type, part.Value, ct));
+        }
+    }
 
     // The surname parts in the order given, then a comma, then the given and middle parts. A name with only one of the
     // two sides is that side alone, with no comma; null when no part contributes.
@@ -117,23 +128,30 @@ public class ConclusionService(BatchExecutor executor)
         ParticipantRules.RequireParticipants(fact.Participants, p => p.Role, p => p.PersonId, fact.Type, "A fact");
     }
 
-    // The operations that create a fact under the given reference at the given order, then its participants.
-    internal static IEnumerable<BatchOperation> FactOperations(NewFact fact, string factRef, int order) =>
-        FactOperations(
-            new CreateFactOperation(
-                factRef, fact.Type, fact.Value, fact.Date,
-                fact.PlaceId is { } placeId ? new RecordRef(placeId, null) : null, order, fact.Notes),
-            fact.Participants.Select(p => (new RecordRef(p.PersonId, null), p.Role, p.RoleAsWritten)));
+    // Adds the steps that create a fact under the given key at the given order, then its participants.
+    internal static void AddFact(WritePlan plan, TreeWrites writes, NewFact fact, string factRef, int order) =>
+        AddFact(
+            plan, writes, factRef, fact.Type, fact.Value, fact.Date, fact.PlaceId, order, fact.Notes,
+            fact.Participants.Select(p => (new PlanId(p.PersonId, null), p.Role, p.RoleAsWritten)));
 
-    // The operation that creates a fact, which must carry a reference, then one for each of its participants,
-    // who may be people the same batch creates.
-    internal static IEnumerable<BatchOperation> FactOperations(
-        CreateFactOperation fact, IEnumerable<(RecordRef Person, string Role, string? RoleAsWritten)> participants)
+    // Adds the step that creates a fact under the key given, then one for each of its participants, who may be people the
+    // same write creates.
+    internal static void AddFact(
+        WritePlan plan,
+        TreeWrites writes,
+        string factRef,
+        string type,
+        string? value,
+        string? date,
+        Guid? placeId,
+        int order,
+        string? notes,
+        IEnumerable<(PlanId Person, string Role, string? RoleAsWritten)> participants)
     {
-        yield return fact;
-        foreach ((RecordRef person, string role, string? roleAsWritten) in participants)
+        plan.Add(async ct => plan.Ids[factRef] = await writes.CreateFactAsync(type, value, date, placeId, order, notes, ct));
+        foreach ((PlanId person, string role, string? roleAsWritten) in participants)
         {
-            yield return new CreateFactParticipantOperation(null, new RecordRef(null, fact.Ref), person, role, roleAsWritten);
+            plan.Add(ct => writes.CreateFactParticipantAsync(plan.Ids[factRef], person.Resolve(plan), role, roleAsWritten, ct));
         }
     }
 }

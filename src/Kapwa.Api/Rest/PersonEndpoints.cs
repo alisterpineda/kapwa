@@ -1,10 +1,10 @@
 using System.Security.Claims;
 
 using Kapwa.Api.Auth;
-using Kapwa.Core.Batches;
 using Kapwa.Core.Conclusions;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 
 namespace Kapwa.Api.Rest;
 
@@ -124,7 +124,7 @@ public static class PersonEndpoints
             PedigreeView? view = await pedigrees.GetAsync(ActorClaims.ToWebActor(user), personId, generations ?? PedigreeService.DefaultGenerations, ct);
             return view is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(view);
         }
-        catch (BatchRejectedException rejected)
+        catch (WriteRejectedException rejected)
         {
             return RestResults.Rejected(rejected);
         }
@@ -138,7 +138,7 @@ public static class PersonEndpoints
             DescendantsView? view = await descendants.GetAsync(ActorClaims.ToWebActor(user), personId, generations ?? DescendantsService.DefaultGenerations, ct);
             return view is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(view);
         }
-        catch (BatchRejectedException rejected)
+        catch (WriteRejectedException rejected)
         {
             return RestResults.Rejected(rejected);
         }

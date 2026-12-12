@@ -1,4 +1,3 @@
-using Kapwa.Core.Batches;
 using Kapwa.Core.Media;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
@@ -21,7 +20,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<UserService>();
         services.AddScoped<WriteRun>();
         services.AddScoped<TreeWriter>();
-        services.AddScoped<BatchExecutor>();
+        services.AddScoped<TreeWrites>();
         services.TryAddScoped<IReadProjection, PassThroughReadProjection>();
         services.AddScoped<IdentityService>();
         services.AddScoped<EvidenceService>();

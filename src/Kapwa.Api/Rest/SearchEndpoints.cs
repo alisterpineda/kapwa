@@ -1,9 +1,9 @@
 using System.Security.Claims;
 
 using Kapwa.Api.Auth;
-using Kapwa.Core.Batches;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 
 namespace Kapwa.Api.Rest;
 
@@ -58,7 +58,7 @@ public static class SearchEndpoints
         {
             return Results.Ok(await read());
         }
-        catch (BatchRejectedException rejected)
+        catch (WriteRejectedException rejected)
         {
             return RestResults.Rejected(rejected);
         }

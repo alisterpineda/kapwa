@@ -1,12 +1,12 @@
 using System.Security.Claims;
 
 using Kapwa.Api.Auth;
-using Kapwa.Core.Batches;
 using Kapwa.Core.Conclusions;
 using Kapwa.Core.Evidence;
 using Kapwa.Core.Links;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 
 namespace Kapwa.Api.Rest;
 
@@ -64,7 +64,7 @@ public static class CitationEndpoints
         {
             if (conclusions is not (null or "keep" or "remove"))
             {
-                throw new BatchRejectedException("invalid_value", "conclusions is keep or remove.");
+                throw new WriteRejectedException("invalid_value", "conclusions is keep or remove.");
             }
 
             await citations.DeleteAsync(ActorClaims.ToWebActor(user), citationId, conclusions == "remove", ct);

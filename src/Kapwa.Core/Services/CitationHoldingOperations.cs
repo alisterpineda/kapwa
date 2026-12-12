@@ -1,4 +1,3 @@
-using Kapwa.Core.Batches;
 using Kapwa.Core.Evidence;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Writes;
@@ -22,44 +21,45 @@ internal static class CitationHoldingOperations
         {
             if (copy is null)
             {
-                throw new BatchRejectedException("invalid_value", "A repository of a citation must not be null.");
+                throw new WriteRejectedException("invalid_value", "A repository of a citation must not be null.");
             }
 
             if ((copy.RepositoryName is null) == (copy.RepositoryId is null))
             {
-                throw new BatchRejectedException("invalid_value", "A repository of a citation gives exactly one of repositoryName and repositoryId.");
+                throw new WriteRejectedException("invalid_value", "A repository of a citation gives exactly one of repositoryName and repositoryId.");
             }
 
             if (copy.RepositoryName is not null)
             {
-                BatchExecutor.CheckRequiredText(copy.RepositoryName, TextLimits.Short, "A repository of a citation needs a name.");
+                TreeWrites.CheckRequiredText(copy.RepositoryName, TextLimits.Short, "A repository of a citation needs a name.");
             }
 
             if (copy.Id is not null && !allowId)
             {
-                throw new BatchRejectedException("invalid_value", "A repository of a citation in a bundle takes no id.");
+                throw new WriteRejectedException("invalid_value", "A repository of a citation in a bundle takes no id.");
             }
 
-            BatchExecutor.ValidateCitationHolding(copy.Locator, copy.Url);
+            TreeWrites.ValidateCitationHolding(copy.Locator, copy.Url);
         }
     }
 
-    // Adds the operations that give the citation these copies: one made for a repository the citation lacks, and an update for one
+    // Adds the steps that give the citation these copies: one made for a repository the citation lacks, and an update for one
     // whose text or link differs. None is removed. A repository the source does not hold gets a holding with no note and no link, and
-    // a repository that does not exist is made. holdingsByRepository holds the holdings the batch already makes or updates for the source;
+    // a repository that does not exist is made. holdingsByRepository holds the holdings the write already makes or updates for the source;
     // the source's stored holdings are read here. A stored copy named in removedCopies counts as gone, so a row at its repository makes a new one.
     // A bundle load passes its edits: a copy edited in the browser is left alone and listed, and when the source was edited in the
     // browser no holding is added, so the copy that needs one is left out and the source is listed. A browser save passes none, and only updates
     // a copy when the row names it by Id: a row with no Id always creates a copy, so an omitted live copy at that repository is never overwritten.
     internal static async Task AddAsync(
         KapwaDbContext db,
-        RecordRef source,
-        RecordRef citation,
+        PlanId source,
+        PlanId citation,
         Guid? storedCitationId,
         IReadOnlyList<NewCitationRepository>? copies,
-        IReadOnlyDictionary<RepositoryKey, RecordRef> holdingsByRepository,
+        IReadOnlyDictionary<RepositoryKey, PlanId> holdingsByRepository,
         HandEdits? bundleEdits,
-        List<BatchOperation> operations,
+        WritePlan plan,
+        TreeWrites writes,
         CancellationToken ct,
         IReadOnlySet<Guid>? removedCopies = null)
     {
@@ -69,16 +69,16 @@ internal static class CitationHoldingOperations
             return;
         }
 
-        Dictionary<RepositoryKey, RecordRef> holdings = [];
+        Dictionary<RepositoryKey, PlanId> holdings = [];
         if (source.Id is { } sourceId)
         {
             foreach (var stored in await db.Holdings.AsNoTracking().Where(h => h.SourceId == sourceId).Select(h => new { h.Id, h.RepositoryId }).ToListAsync(ct))
             {
-                holdings[new RepositoryKey(stored.RepositoryId, null)] = new RecordRef(stored.Id, null);
+                holdings[new RepositoryKey(stored.RepositoryId, null)] = new PlanId(stored.Id, null);
             }
         }
 
-        foreach ((RepositoryKey key, RecordRef given) in holdingsByRepository)
+        foreach ((RepositoryKey key, PlanId given) in holdingsByRepository)
         {
             holdings[key] = given;
         }
@@ -96,10 +96,10 @@ internal static class CitationHoldingOperations
             RepositoryKey key = repositoryId is { } id ? new RepositoryKey(id, null) : new RepositoryKey(null, copy.RepositoryName);
             if (!seen.Add(key))
             {
-                throw new BatchRejectedException("invalid_value", "A citation lists a repository once.");
+                throw new WriteRejectedException("invalid_value", "A citation lists a repository once.");
             }
 
-            if (!holdings.TryGetValue(key, out RecordRef holding))
+            if (!holdings.TryGetValue(key, out PlanId holding))
             {
                 if (bundleEdits is not null && source.Id is { } heldSource)
                 {
@@ -111,21 +111,22 @@ internal static class CitationHoldingOperations
                     }
                 }
 
-                RecordRef repository;
+                PlanId repository;
                 if (repositoryId is { } existingId)
                 {
-                    repository = new RecordRef(existingId, null);
+                    repository = new PlanId(existingId, null);
                 }
                 else
                 {
                     string repositoryRef = $"copyRepository{index}";
-                    operations.Add(new CreateRepositoryOperation(repositoryRef, copy.RepositoryName!));
-                    repository = new RecordRef(null, repositoryRef);
+                    string repositoryName = copy.RepositoryName!;
+                    plan.Add(async ct => plan.Ids[repositoryRef] = await writes.CreateRepositoryAsync(repositoryName, null, null, ct));
+                    repository = new PlanId(null, repositoryRef);
                 }
 
                 string holdingRef = $"copyHolding{index}";
-                operations.Add(new CreateHoldingOperation(holdingRef, source, repository));
-                holding = new RecordRef(null, holdingRef);
+                plan.Add(async ct => plan.Ids[holdingRef] = await writes.CreateHoldingAsync(source.Resolve(plan), repository.Resolve(plan), null, null, ct));
+                holding = new PlanId(null, holdingRef);
                 holdings[key] = holding;
             }
 
@@ -146,11 +147,13 @@ internal static class CitationHoldingOperations
                     }
                 }
 
-                operations.Add(new UpdateCitationHoldingOperation(null, new RecordRef(storedCopy.Id, null), copy.Locator, copy.Url));
+                Guid storedCopyId = storedCopy.Id;
+                plan.Add(ct => writes.UpdateCitationHoldingAsync(storedCopyId, copy.Locator, copy.Url, ct));
             }
             else
             {
-                operations.Add(new CreateCitationHoldingOperation(null, citation, holding, copy.Locator, copy.Url));
+                PlanId copyHolding = holding;
+                plan.Add(ct => writes.CreateCitationHoldingAsync(citation.Resolve(plan), copyHolding.Resolve(plan), copy.Locator, copy.Url, ct));
             }
         }
     }
@@ -163,7 +166,8 @@ internal static class CitationHoldingOperations
         Model.Citation citation,
         IReadOnlyList<NewCitationRepository>? listed,
         IReadOnlyList<Guid>? removeCopyIds,
-        List<BatchOperation> operations,
+        WritePlan plan,
+        TreeWrites writes,
         CancellationToken ct)
     {
         if (listed is null && (removeCopyIds is null || removeCopyIds.Count == 0))
@@ -183,12 +187,12 @@ internal static class CitationHoldingOperations
             {
                 if (!storedRepositories.ContainsKey(copyId))
                 {
-                    throw new BatchRejectedException("record_not_found", "A repository to remove is not a repository of this citation.");
+                    throw new WriteRejectedException("record_not_found", "A repository to remove is not a repository of this citation.");
                 }
 
                 if (!removed.Add(copyId))
                 {
-                    throw new BatchRejectedException("invalid_value", "A repository is listed for removal more than once.");
+                    throw new WriteRejectedException("invalid_value", "A repository is listed for removal more than once.");
                 }
             }
         }
@@ -205,17 +209,17 @@ internal static class CitationHoldingOperations
 
                 if (!storedRepositories.TryGetValue(copyId, out Guid storedRepository))
                 {
-                    throw new BatchRejectedException("record_not_found", "A repository to keep is not a repository of this citation.");
+                    throw new WriteRejectedException("record_not_found", "A repository to keep is not a repository of this citation.");
                 }
 
                 if (removed.Contains(copyId))
                 {
-                    throw new BatchRejectedException("invalid_value", "A repository cannot be both kept in the request and listed for removal.");
+                    throw new WriteRejectedException("invalid_value", "A repository cannot be both kept in the request and listed for removal.");
                 }
 
                 if (await RepositoryIdAsync(db, row, ct) != storedRepository)
                 {
-                    throw new BatchRejectedException("invalid_value", "A stored repository of a citation cannot be changed; remove it and add another.");
+                    throw new WriteRejectedException("invalid_value", "A stored repository of a citation cannot be changed; remove it and add another.");
                 }
             }
         }
@@ -224,16 +228,16 @@ internal static class CitationHoldingOperations
         {
             foreach (Guid mediaId in await db.Media.AsNoTracking().Where(m => m.CitationHoldingId == copyId).Select(m => m.Id).ToListAsync(ct))
             {
-                operations.Add(new DeleteRecordOperation(null, RecordTypes.Media, new RecordRef(mediaId, null)));
+                plan.Add(ct => writes.DeleteAsync(RecordTypes.Media, mediaId, ct));
             }
 
-            operations.Add(new DeleteRecordOperation(null, RecordTypes.CitationHolding, new RecordRef(copyId, null)));
+            plan.Add(ct => writes.DeleteAsync(RecordTypes.CitationHolding, copyId, ct));
         }
 
         if (listed is not null)
         {
-            RecordRef reference = new(citation.Id, null);
-            await AddAsync(db, new RecordRef(citation.SourceId, null), reference, citation.Id, listed, new Dictionary<RepositoryKey, RecordRef>(), null, operations, ct, removed);
+            await AddAsync(
+                db, new PlanId(citation.SourceId, null), new PlanId(citation.Id, null), citation.Id, listed, new Dictionary<RepositoryKey, PlanId>(), null, plan, writes, ct, removed);
         }
     }
 

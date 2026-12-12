@@ -1,4 +1,3 @@
-using Kapwa.Core.Batches;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -58,7 +57,7 @@ public sealed class TreeWriter(KapwaDbContext db, WriteRun run)
             if (await db.Persons.AsNoTracking().AnyAsync(p => p.Id == personId, ct)
                 && !await db.PersonNames.AsNoTracking().AnyAsync(n => n.PersonId == personId, ct))
             {
-                throw new BatchRejectedException("name_required", "A person must keep one name.");
+                throw new WriteRejectedException("name_required", "A person must keep one name.");
             }
         }
     }

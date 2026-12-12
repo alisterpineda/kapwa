@@ -1,7 +1,7 @@
 using Kapwa.Core;
-using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,8 +12,6 @@ namespace Kapwa.Tests;
 
 public class PlaceMergeBatchTests(PostgresFixture postgres)
 {
-    private static RecordRef Id(Guid value) => new(value, null);
-
     [Fact]
     public async Task A_place_is_merged_only_once_nothing_is_left_in_it_and_its_row_is_audited_as_a_merge()
     {
@@ -21,51 +19,48 @@ public class PlaceMergeBatchTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         UserService users = scope.ServiceProvider.GetRequiredService<UserService>();
         string id = Guid.NewGuid().ToString("N");
         await users.CreateAsync($"owner-{id}", ct);
         Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, $"owner-{id}", ct);
 
-        Task<BatchResult> Run(params BatchOperation[] operations) =>
-            executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
+        Task<Guid> Run(Func<TreeWrites, CancellationToken, Task> work) => TestWrites.RunAsync(scope.ServiceProvider, actor, work, ct);
 
-        async Task RefusedAsync(string code, params BatchOperation[] operations)
+        Task RefusedAsync(string code, Func<TreeWrites, CancellationToken, Task> work) =>
+            WriteAssert.RejectedAsync(scope.ServiceProvider, actor, work, code, ct);
+
+        Guid a = Guid.Empty;
+        Guid b = Guid.Empty;
+        Guid child = Guid.Empty;
+        Guid fact = Guid.Empty;
+        await Run(async (writes, ct) =>
         {
-            BatchRejectedException ex = await Assert.ThrowsAsync<BatchRejectedException>(() => Run(operations));
-            Assert.Equal(code, ex.Code);
-        }
+            a = await writes.CreatePlaceAsync("Maribojoc", null, ct);
+            b = await writes.CreatePlaceAsync("Malabojoc", null, ct);
+            child = await writes.CreatePlaceAsync("Jandig", b, ct);
+            fact = await writes.CreateFactAsync("baptism", null, null, b, 0, null, ct);
+        });
 
-        BatchResult made = await Run(
-            new CreatePlaceOperation("a", "Maribojoc", null),
-            new CreatePlaceOperation("b", "Malabojoc", null),
-            new CreatePlaceOperation("child", "Jandig", new RecordRef(null, "b")),
-            new CreateFactOperation("fact", "baptism", null, null, Place: new RecordRef(null, "b")));
-        Guid a = made.Results.Single(r => r.Ref == "a").RecordId;
-        Guid b = made.Results.Single(r => r.Ref == "b").RecordId;
-        Guid child = made.Results.Single(r => r.Ref == "child").RecordId;
-        Guid fact = made.Results.Single(r => r.Ref == "fact").RecordId;
+        await RefusedAsync("record_in_use", (writes, ct) => writes.MergePlaceAsync(b, a, ct));
+        await RefusedAsync("invalid_merge", (writes, ct) => writes.MergePlaceAsync(a, a, ct));
+        await RefusedAsync("invalid_merge", (writes, ct) => writes.MergePlaceAsync(b, child, ct));
 
-        await RefusedAsync("record_in_use", new MergePlaceOperation(null, Id(b), Id(a)));
-        await RefusedAsync("invalid_merge", new MergePlaceOperation(null, Id(a), Id(a)));
-        await RefusedAsync("invalid_merge", new MergePlaceOperation(null, Id(b), Id(child)));
+        Guid bName = Guid.Empty;
+        await Run(async (writes, ct) => bName = await writes.CreatePlaceNameAsync(b, "Mariboxoc", 0, ct));
+        await Run((writes, ct) => writes.CreatePlaceNameAsync(a, "mariboxóc", 0, ct));
+        await RefusedAsync("duplicate_place_name", (writes, ct) => writes.MovePlaceNameAsync(bName, a, 1, ct));
 
-        BatchResult name = await Run(new CreatePlaceNameOperation(null, Id(b), "Mariboxoc", 0));
-        Guid bName = name.Results.Single().RecordId;
-        await Run(new CreatePlaceNameOperation(null, Id(a), "mariboxóc", 0));
-        await RefusedAsync("duplicate_place_name", new MovePlaceNameOperation(null, Id(bName), Id(a), 1));
+        await Run((writes, ct) => writes.MovePlaceNameAsync(bName, b, 3, ct));
+        await Run((writes, ct) => writes.MoveFactPlaceAsync(fact, a, ct));
+        await Run((writes, ct) => writes.MovePlaceAsync(child, a, ct));
+        await RefusedAsync("invalid_parent", (writes, ct) => writes.MovePlaceAsync(a, child, ct));
+        await RefusedAsync("record_in_use", (writes, ct) => writes.MergePlaceAsync(b, a, ct));
 
-        await Run(new MovePlaceNameOperation(null, Id(bName), Id(b), 3));
-        await Run(new MoveFactPlaceOperation(null, Id(fact), Id(a)));
-        await Run(new MovePlaceOperation(null, Id(child), Id(a)));
-        await RefusedAsync("invalid_parent", new MovePlaceOperation(null, Id(a), Id(child)));
-        await RefusedAsync("record_in_use", new MergePlaceOperation(null, Id(b), Id(a)));
+        await Run((writes, ct) => writes.DeleteAsync("place_name", bName, ct));
+        Guid mergedBatchId = await Run((writes, ct) => writes.MergePlaceAsync(b, a, ct));
+        Assert.Equal(AuditOperationType.Merge, (await ReadAuditAsync(mergedBatchId)).OperationType);
 
-        await Run(new DeleteRecordOperation(null, "place_name", Id(bName)));
-        BatchResult merged = await Run(new MergePlaceOperation(null, Id(b), Id(a)));
-        Assert.Equal(AuditOperationType.Merge, (await ReadAuditAsync(merged.BatchId)).OperationType);
-
-        await RefusedAsync("place_merged", new MergePlaceOperation(null, Id(b), Id(a)));
+        await RefusedAsync("place_merged", (writes, ct) => writes.MergePlaceAsync(b, a, ct));
 
         await using KapwaDbContext read = database.CreateDbContext();
         Assert.False(await read.Places.AnyAsync(p => p.Id == b, ct));
@@ -97,31 +92,28 @@ public class PlaceMergeBatchTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
         PlaceService places = scope.ServiceProvider.GetRequiredService<PlaceService>();
         UserService users = scope.ServiceProvider.GetRequiredService<UserService>();
         string id = Guid.NewGuid().ToString("N");
         await users.CreateAsync($"owner-{id}", ct);
         Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, $"owner-{id}", ct);
 
-        BatchResult made = await executor.ExecuteAsync(actor, new BatchRequest([new CreatePlaceOperation("a", "Maribojoc", null), new CreatePlaceOperation("b", "Malabojoc", null)]), ct);
-        Guid a = made.Results.Single(r => r.Ref == "a").RecordId;
-        Guid b = made.Results.Single(r => r.Ref == "b").RecordId;
-
+        Guid a = Guid.Empty;
+        Guid b = Guid.Empty;
         const int factCount = 201;
-        for (int created = 0; created < factCount; created += 200)
-        {
-            BatchOperation[] operations = Enumerable.Range(0, Math.Min(200, factCount - created))
-                .Select(_ => (BatchOperation)new CreateFactOperation(null, "baptism", null, null, Place: Id(b)))
-                .ToArray();
-            await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
-        }
-
-        BatchOperation[] tooMany = Enumerable.Range(0, factCount)
-            .Select(_ => (BatchOperation)new CreateFactOperation(null, "baptism", null, null, Place: Id(b)))
-            .ToArray();
-        BatchRejectedException capped = await Assert.ThrowsAsync<BatchRejectedException>(() => executor.ExecuteAsync(actor, new BatchRequest(tooMany), ct));
-        Assert.Equal("too_many_operations", capped.Code);
+        await TestWrites.RunAsync(
+            scope.ServiceProvider,
+            actor,
+            async (writes, ct) =>
+            {
+                a = await writes.CreatePlaceAsync("Maribojoc", null, ct);
+                b = await writes.CreatePlaceAsync("Malabojoc", null, ct);
+                for (int created = 0; created < factCount; created++)
+                {
+                    await writes.CreateFactAsync("baptism", null, null, b, 0, null, ct);
+                }
+            },
+            ct);
 
         await places.MergeAsync(actor, b, a, ct);
 

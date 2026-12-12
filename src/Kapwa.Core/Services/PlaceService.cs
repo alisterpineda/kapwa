@@ -1,4 +1,3 @@
-using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Writes;
@@ -7,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjection projection)
+public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext db, IReadProjection projection)
 {
     private const string PlaceRef = "place";
 
@@ -74,77 +73,110 @@ public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjec
 
     public async Task<Guid> CreateAsync(Actor actor, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames, CancellationToken ct)
     {
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(NewPlaceOperations(PlaceRef, name, parentPlaceId, alternativeNames)), ct);
-        return batch.Results.First(r => r.Ref == PlaceRef).RecordId;
+        WritePlan plan = new();
+        AddNewPlace(plan, writes, PlaceRef, name, parentPlaceId, alternativeNames);
+        await writer.RunAsync(actor, plan.RunAsync, ct);
+        return plan.Ids[PlaceRef];
     }
 
-    // Creates a place under the ref given, then its other names in the order listed.
-    internal static List<BatchOperation> NewPlaceOperations(string reference, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames)
+    // Adds the steps that create a place under the key given, then its other names in the order listed.
+    internal static void AddNewPlace(WritePlan plan, TreeWrites writes, string reference, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames)
     {
         List<string> others = ListedNames(alternativeNames);
-        List<BatchOperation> operations = [new CreatePlaceOperation(reference, name, ParentOf(parentPlaceId))];
-        operations.AddRange(others.Select((other, i) => new CreatePlaceNameOperation(null, new RecordRef(null, reference), other, i)));
-        return operations;
+        plan.Add(async ct => plan.Ids[reference] = await writes.CreatePlaceAsync(name, parentPlaceId, ct));
+        for (int i = 0; i < others.Count; i++)
+        {
+            string other = others[i];
+            int order = i;
+            plan.Add(ct => writes.CreatePlaceNameAsync(plan.Ids[reference], other, order, ct));
+        }
     }
 
     // Deletes a place nothing is in, with its other names: they go first so the check that nothing uses the place passes.
     public async Task DeleteAsync(Actor actor, Guid placeId, CancellationToken ct)
     {
-        List<Guid> nameIds = await db.PlaceNames.AsNoTracking().Where(n => n.PlaceId == placeId).OrderBy(n => n.Order).ThenBy(n => n.Id).Select(n => n.Id).ToListAsync(ct);
-        List<BatchOperation> operations = nameIds.Select(id => (BatchOperation)new DeleteRecordOperation(null, RecordTypes.PlaceName, new RecordRef(id, null))).ToList();
-        operations.Add(new DeleteRecordOperation(null, RecordTypes.Place, new RecordRef(placeId, null)));
-        await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
+        await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                List<Guid> nameIds = await db.PlaceNames.AsNoTracking().Where(n => n.PlaceId == placeId).OrderBy(n => n.Order).ThenBy(n => n.Id).Select(n => n.Id).ToListAsync(ct);
+                WritePlan plan = new();
+                foreach (Guid nameId in nameIds)
+                {
+                    plan.Add(ct => writes.DeleteAsync(RecordTypes.PlaceName, nameId, ct));
+                }
+
+                plan.Add(ct => writes.DeleteAsync(RecordTypes.Place, placeId, ct));
+                await plan.RunAsync(ct);
+            },
+            ct);
     }
 
     // Merges a place into another in one batch: its facts, child places and names move to the one that stays, its main
     // name joins that one's other names, and it is deleted with a pointer to it. A name the one that stays already has
-    // is dropped, not copied. The batch has no cap on its size, since it follows how much is in the place.
+    // is dropped, not copied.
     public async Task MergeAsync(Actor actor, Guid placeId, Guid intoPlaceId, CancellationToken ct)
     {
-        if (placeId == intoPlaceId || (await ReadQueries.PlacesUpFromAsync(db, intoPlaceId, ct)).Any(p => p.Id == placeId))
-        {
-            throw new BatchRejectedException("invalid_merge", "A place cannot be merged into itself or into a place below it.");
-        }
-
-        Place? place = await db.Places.AsNoTracking().FirstOrDefaultAsync(p => p.Id == placeId, ct);
-        Place? into = await db.Places.AsNoTracking().FirstOrDefaultAsync(p => p.Id == intoPlaceId, ct);
-        if (place is null || into is null)
-        {
-            // The batch refuses an unknown place with its own error.
-            await executor.ExecuteUncappedAsync(actor, new BatchRequest([new MergePlaceOperation(null, new RecordRef(placeId, null), new RecordRef(intoPlaceId, null))]), ct);
-            return;
-        }
-
-        List<Guid> factIds = await db.Facts.AsNoTracking().Where(f => f.PlaceId == placeId).OrderBy(f => f.Id).Select(f => f.Id).ToListAsync(ct);
-        List<Guid> childIds = await db.Places.AsNoTracking().Where(p => p.ParentPlaceId == placeId).OrderBy(p => p.Id).Select(p => p.Id).ToListAsync(ct);
-        List<PlaceName> names = await db.PlaceNames.AsNoTracking().Where(n => n.PlaceId == placeId).OrderBy(n => n.Order).ThenBy(n => n.Id).ToListAsync(ct);
-        List<PlaceName> keptNames = await db.PlaceNames.AsNoTracking().Where(n => n.PlaceId == intoPlaceId).ToListAsync(ct);
-        HashSet<string> kept = keptNames.Select(n => n.SearchText).Append(into.SearchText).ToHashSet();
-        int next = keptNames.Count == 0 ? 0 : keptNames.Max(n => n.Order) + 1;
-        RecordRef target = new(intoPlaceId, null);
-
-        List<BatchOperation> operations = [];
-        operations.AddRange(factIds.Select(id => new MoveFactPlaceOperation(null, new RecordRef(id, null), target)));
-        operations.AddRange(childIds.Select(id => new MovePlaceOperation(null, new RecordRef(id, null), target)));
-        foreach (PlaceName name in names)
-        {
-            if (kept.Add(name.SearchText))
+        await writer.RunAsync(
+            actor,
+            async ct =>
             {
-                operations.Add(new MovePlaceNameOperation(null, new RecordRef(name.Id, null), target, next++));
-            }
-            else
-            {
-                operations.Add(new DeleteRecordOperation(null, RecordTypes.PlaceName, new RecordRef(name.Id, null)));
-            }
-        }
+                if (placeId == intoPlaceId || (await ReadQueries.PlacesUpFromAsync(db, intoPlaceId, ct)).Any(p => p.Id == placeId))
+                {
+                    throw new WriteRejectedException("invalid_merge", "A place cannot be merged into itself or into a place below it.");
+                }
 
-        if (kept.Add(place.SearchText))
-        {
-            operations.Add(new CreatePlaceNameOperation(null, target, place.Name, next));
-        }
+                Place? place = await db.Places.AsNoTracking().FirstOrDefaultAsync(p => p.Id == placeId, ct);
+                Place? into = await db.Places.AsNoTracking().FirstOrDefaultAsync(p => p.Id == intoPlaceId, ct);
+                if (place is null || into is null)
+                {
+                    // The write refuses an unknown place with its own error.
+                    await writes.MergePlaceAsync(placeId, intoPlaceId, ct);
+                    return;
+                }
 
-        operations.Add(new MergePlaceOperation(null, new RecordRef(placeId, null), target));
-        await executor.ExecuteUncappedAsync(actor, new BatchRequest(operations), ct);
+                List<Guid> factIds = await db.Facts.AsNoTracking().Where(f => f.PlaceId == placeId).OrderBy(f => f.Id).Select(f => f.Id).ToListAsync(ct);
+                List<Guid> childIds = await db.Places.AsNoTracking().Where(p => p.ParentPlaceId == placeId).OrderBy(p => p.Id).Select(p => p.Id).ToListAsync(ct);
+                List<PlaceName> names = await db.PlaceNames.AsNoTracking().Where(n => n.PlaceId == placeId).OrderBy(n => n.Order).ThenBy(n => n.Id).ToListAsync(ct);
+                List<PlaceName> keptNames = await db.PlaceNames.AsNoTracking().Where(n => n.PlaceId == intoPlaceId).ToListAsync(ct);
+                HashSet<string> kept = keptNames.Select(n => n.SearchText).Append(into.SearchText).ToHashSet();
+                int next = keptNames.Count == 0 ? 0 : keptNames.Max(n => n.Order) + 1;
+
+                WritePlan plan = new();
+                foreach (Guid factId in factIds)
+                {
+                    plan.Add(ct => writes.MoveFactPlaceAsync(factId, intoPlaceId, ct));
+                }
+
+                foreach (Guid childId in childIds)
+                {
+                    plan.Add(ct => writes.MovePlaceAsync(childId, intoPlaceId, ct));
+                }
+
+                foreach (PlaceName name in names)
+                {
+                    Guid nameId = name.Id;
+                    if (kept.Add(name.SearchText))
+                    {
+                        int order = next++;
+                        plan.Add(ct => writes.MovePlaceNameAsync(nameId, intoPlaceId, order, ct));
+                    }
+                    else
+                    {
+                        plan.Add(ct => writes.DeleteAsync(RecordTypes.PlaceName, nameId, ct));
+                    }
+                }
+
+                if (kept.Add(place.SearchText))
+                {
+                    int order = next;
+                    plan.Add(ct => writes.CreatePlaceNameAsync(intoPlaceId, place.Name, order, ct));
+                }
+
+                plan.Add(ct => writes.MergePlaceAsync(placeId, intoPlaceId, ct));
+                await plan.RunAsync(ct);
+            },
+            ct);
     }
 
     // A null list leaves the place's other names as they are. Otherwise the rows no longer listed go first, so a name
@@ -152,38 +184,53 @@ public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjec
     // kept (their spelling or order changed) or created.
     public async Task UpdateAsync(Actor actor, Guid placeId, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames, CancellationToken ct)
     {
-        UpdatePlaceOperation update = new(null, new RecordRef(placeId, null), name, ParentOf(parentPlaceId));
-        if (alternativeNames is null)
-        {
-            await executor.ExecuteAsync(actor, new BatchRequest([update]), ct);
-            return;
-        }
-
-        List<string> listed = ListedNames(alternativeNames);
-        List<PlaceName> rows = await db.PlaceNames.AsNoTracking().Where(n => n.PlaceId == placeId).OrderBy(n => n.Order).ThenBy(n => n.Id).ToListAsync(ct);
-        HashSet<string> kept = listed.Select(TextNormalizer.Normalize).ToHashSet();
-        Dictionary<string, PlaceName> byText = rows.GroupBy(r => r.SearchText).ToDictionary(g => g.Key, g => g.First());
-
-        List<BatchOperation> operations = [];
-        operations.AddRange(rows.Where(r => !kept.Contains(r.SearchText) || byText[r.SearchText] != r)
-            .Select(r => new DeleteRecordOperation(null, RecordTypes.PlaceName, new RecordRef(r.Id, null))));
-        operations.Add(update);
-        for (int i = 0; i < listed.Count; i++)
-        {
-            if (byText.TryGetValue(TextNormalizer.Normalize(listed[i]), out PlaceName? row))
+        await writer.RunAsync(
+            actor,
+            async ct =>
             {
-                if (row.Name != listed[i] || row.Order != i)
+                Func<CancellationToken, Task> update = ct => writes.UpdatePlaceAsync(placeId, name, parentPlaceId, ct);
+                WritePlan plan = new();
+                if (alternativeNames is null)
                 {
-                    operations.Add(new UpdatePlaceNameOperation(null, new RecordRef(row.Id, null), listed[i], i));
+                    plan.Add(update);
+                    await plan.RunAsync(ct);
+                    return;
                 }
-            }
-            else
-            {
-                operations.Add(new CreatePlaceNameOperation(null, new RecordRef(placeId, null), listed[i], i));
-            }
-        }
 
-        await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
+                List<string> listed = ListedNames(alternativeNames);
+                List<PlaceName> rows = await db.PlaceNames.AsNoTracking().Where(n => n.PlaceId == placeId).OrderBy(n => n.Order).ThenBy(n => n.Id).ToListAsync(ct);
+                HashSet<string> kept = listed.Select(TextNormalizer.Normalize).ToHashSet();
+                Dictionary<string, PlaceName> byText = rows.GroupBy(r => r.SearchText).ToDictionary(g => g.Key, g => g.First());
+
+                foreach (PlaceName row in rows.Where(r => !kept.Contains(r.SearchText) || byText[r.SearchText] != r))
+                {
+                    Guid rowId = row.Id;
+                    plan.Add(ct => writes.DeleteAsync(RecordTypes.PlaceName, rowId, ct));
+                }
+
+                plan.Add(update);
+                for (int i = 0; i < listed.Count; i++)
+                {
+                    string listedName = listed[i];
+                    int order = i;
+                    if (byText.TryGetValue(TextNormalizer.Normalize(listedName), out PlaceName? row))
+                    {
+                        if (row.Name != listedName || row.Order != order)
+                        {
+                            Guid existingId = row.Id;
+                            plan.Add(ct => writes.UpdatePlaceNameAsync(existingId, listedName, order, ct));
+                        }
+                    }
+                    else
+                    {
+                        plan.Add(ct => writes.CreatePlaceNameAsync(placeId, listedName, order, ct));
+                    }
+                }
+
+                await plan.RunAsync(ct);
+    
+            },
+            ct);
     }
 
     // The names listed, trimmed and without blanks; two of them equal ignoring case and accents are refused.
@@ -192,7 +239,7 @@ public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjec
         List<string> listed = (names ?? []).Select(n => (n ?? "").Trim()).Where(n => n.Length > 0).ToList();
         if (listed.Select(TextNormalizer.Normalize).Distinct().Count() != listed.Count)
         {
-            throw new BatchRejectedException("duplicate_place_name", "A place cannot list the same name twice.");
+            throw new WriteRejectedException("duplicate_place_name", "A place cannot list the same name twice.");
         }
 
         return listed;
@@ -295,20 +342,22 @@ public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjec
     {
         if (names.Count is 0 or > MaxPathLength)
         {
-            throw new BatchRejectedException("invalid_value", $"A path needs from 1 to {MaxPathLength} place names.");
+            throw new WriteRejectedException("invalid_value", $"A path needs from 1 to {MaxPathLength} place names.");
         }
 
-        List<BatchOperation> operations = [];
-        RecordRef? parent = ParentOf(parentPlaceId);
+        WritePlan plan = new();
+        PlanId? parent = parentPlaceId is { } parentId ? new PlanId(parentId, null) : null;
         for (int i = 0; i < names.Count; i++)
         {
             string reference = $"{PlaceRef}{i}";
-            operations.Add(new CreatePlaceOperation(reference, (names[i] ?? "").Trim(), parent));
-            parent = new RecordRef(null, reference);
+            string name = (names[i] ?? "").Trim();
+            PlanId? parentOfThis = parent;
+            plan.Add(async ct => plan.Ids[reference] = await writes.CreatePlaceAsync(name, parentOfThis?.Resolve(plan), ct));
+            parent = new PlanId(null, reference);
         }
 
-        BatchResult batch = await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
-        return batch.Results.First(r => r.Ref == $"{PlaceRef}{names.Count - 1}").RecordId;
+        await writer.RunAsync(actor, plan.RunAsync, ct);
+        return plan.Ids[$"{PlaceRef}{names.Count - 1}"];
     }
 
     // The names of a typed path, most specific first, with blank ones dropped.
@@ -317,16 +366,14 @@ public class PlaceService(BatchExecutor executor, KapwaDbContext db, IReadProjec
         string[] parts = path.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length is 0 or > MaxPathLength)
         {
-            throw new BatchRejectedException("invalid_value", $"A path needs from 1 to {MaxPathLength} place names, separated by commas.");
+            throw new WriteRejectedException("invalid_value", $"A path needs from 1 to {MaxPathLength} place names, separated by commas.");
         }
 
         if (parts.Any(p => p.Length > TextLimits.Short))
         {
-            throw new BatchRejectedException("invalid_value", $"A place name can be at most {TextLimits.Short} characters.");
+            throw new WriteRejectedException("invalid_value", $"A place name can be at most {TextLimits.Short} characters.");
         }
 
         return parts;
     }
-
-    private static RecordRef? ParentOf(Guid? parentPlaceId) => parentPlaceId is { } id ? new RecordRef(id, null) : null;
 }

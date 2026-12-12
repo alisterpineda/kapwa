@@ -1,6 +1,6 @@
-using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -20,7 +20,7 @@ public class DescendantsService(KapwaDbContext db, IReadProjection projection, T
     {
         if (generations is < 1 or > MaxGenerations)
         {
-            throw new BatchRejectedException("invalid_generations", $"Descendants are read 1 to {MaxGenerations} generations down.");
+            throw new WriteRejectedException("invalid_generations", $"Descendants are read 1 to {MaxGenerations} generations down.");
         }
 
         if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))

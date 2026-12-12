@@ -3,8 +3,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 
 using Kapwa.Core;
-using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -336,6 +336,25 @@ public class RestSourceTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Updating_a_source_with_201_holdings_keeps_them_all()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Guid id = await WebTestClient.CreateAsync(web, "/api/sources", new { title = "Loon. Baptisms" }, ct);
+        var holdings = Enumerable.Range(0, 201).Select(i => new { repositoryName = $"Archive {i}" }).ToArray();
+
+        HttpResponseMessage saved = await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/sources/{id}", new { title = "Loon. Baptisms", holdings }, ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        JsonElement page = await WebTestClient.GetOkAsync(web, $"/api/sources/{id}", ct);
+        Assert.Equal(201, page.GetProperty("holdings").GetArrayLength());
+    }
+
+    [Fact]
     public async Task Saving_a_source_sets_changes_and_clears_each_holding_s_url()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -412,12 +431,15 @@ public class RestSourceTests(PostgresFixture postgres)
         // A holding a live citation copy uses is still refused, and nothing changes.
         await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
         {
-            BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
             Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, user.UserName!, ct);
-            BatchResult citation = await executor.ExecuteAsync(actor, new BatchRequest([new CreateCitationOperation(null, new RecordRef(sourceId, null), "no. 1")]), ct);
-            await executor.ExecuteAsync(
+            await TestWrites.RunAsync(
+                scope.ServiceProvider,
                 actor,
-                new BatchRequest([new CreateCitationHoldingOperation(null, new RecordRef(citation.Results[0].RecordId, null), new RecordRef(holdings[2], null), null, null)]),
+                async (writes, token) =>
+                {
+                    Guid citation = await writes.CreateCitationAsync(sourceId, "no. 1", null, null, token);
+                    await writes.CreateCitationHoldingAsync(citation, holdings[2], null, null, token);
+                },
                 ct);
         }
 
@@ -448,21 +470,22 @@ public class RestSourceTests(PostgresFixture postgres)
                 await db.AuditEntries.CountAsync(a => a.RecordType == "media" && a.OperationType == AuditOperationType.Delete && a.BatchId == holdingBatch, ct));
         }
 
-        // A holding with more files than a batch may hold is removed the same way.
+        // A holding with 201 files is removed the same way.
         (Guid manySource, Guid[] manyHoldings) = await RestMediaTests.CreateSourceAsync(web, ["Archive D"], ct);
         await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
         {
-            BatchExecutor executor = scope.ServiceProvider.GetRequiredService<BatchExecutor>();
             Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, user.UserName!, ct);
-            for (int start = 0; start < 201; start += 101)
-            {
-                int count = Math.Min(101, 201 - start);
-                await executor.ExecuteAsync(
-                    actor,
-                    new BatchRequest(
-                        [.. Enumerable.Range(start, count).Select(i => new CreateHoldingMediaOperation(null, new RecordRef(manyHoldings[0], null), "application/pdf", 1, i.ToString("x64"), null, null))]),
-                    ct);
-            }
+            await TestWrites.RunAsync(
+                scope.ServiceProvider,
+                actor,
+                async (writes, token) =>
+                {
+                    for (int i = 0; i < 201; i++)
+                    {
+                        await writes.CreateHoldingMediaAsync(manyHoldings[0], "application/pdf", 1, i.ToString("x64"), null, null, token);
+                    }
+                },
+                ct);
         }
 
         HttpResponseMessage cleared = await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/sources/{manySource}", new { title = "Register", holdings = Array.Empty<object>() }, ct);

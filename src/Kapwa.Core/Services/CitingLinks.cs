@@ -1,6 +1,6 @@
-using Kapwa.Core.Batches;
 using Kapwa.Core.Conclusions;
 using Kapwa.Core.Model;
+using Kapwa.Core.Writes;
 
 namespace Kapwa.Core.Services;
 
@@ -15,20 +15,21 @@ internal static class CitingLinks
     {
         if (citations.Any(c => c is null))
         {
-            throw new BatchRejectedException("invalid_value", "Each citation must give its ID.");
+            throw new WriteRejectedException("invalid_value", "Each citation must give its ID.");
         }
 
         return citations.Select(c => c.CitationId).Distinct().ToList();
     }
 
-    // Adds to the batch a link from each citation to the fact or relationship, after that citation's last link of its
-    // kind, refusing more than MaxCitations. Answers the links' batch references, named from refPrefix and numbered in
-    // order, or none when no prefix is given.
+    // Adds to the plan a link from each citation to the fact or relationship, after that citation's last link of its
+    // kind, refusing more than MaxCitations. Answers the keys of the links' IDs in the plan, named from refPrefix and
+    // numbered in order, or none when no prefix is given.
     public static async Task<List<string>> AddLinksAsync(
         KapwaDbContext db,
-        List<BatchOperation> operations,
+        WritePlan plan,
+        TreeWrites writes,
         IReadOnlyList<Guid> citationIds,
-        RecordRef target,
+        PlanId target,
         bool fact,
         bool createdTarget,
         string? refPrefix,
@@ -36,7 +37,7 @@ internal static class CitingLinks
     {
         if (citationIds.Count > MaxCitations)
         {
-            throw new BatchRejectedException("invalid_value", $"Cite at most {MaxCitations} citations at once.");
+            throw new WriteRejectedException("invalid_value", $"Cite at most {MaxCitations} citations at once.");
         }
 
         List<string> refs = [];
@@ -44,8 +45,17 @@ internal static class CitingLinks
         {
             int position = await EvidenceService.NextLinkPositionAsync(db, citationId, fact, ct);
             string? linkRef = refPrefix is null ? null : $"{refPrefix}{refs.Count}";
-            operations.Add(new CreateCitationLinkOperation(
-                linkRef, new RecordRef(citationId, null), position, fact ? target : null, fact ? null : target, createdTarget));
+            Guid linkedCitationId = citationId;
+            plan.Add(async ct =>
+            {
+                Guid targetId = target.Resolve(plan);
+                Guid linkId = await writes.CreateCitationLinkAsync(
+                    linkedCitationId, position, fact ? targetId : null, fact ? null : targetId, createdTarget, ct);
+                if (linkRef is not null)
+                {
+                    plan.Ids[linkRef] = linkId;
+                }
+            });
             if (linkRef is not null)
             {
                 refs.Add(linkRef);

@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-using Kapwa.Core.Batches;
 using Kapwa.Core.Conclusions;
 using Kapwa.Core.Evidence;
 using Kapwa.Core.ExternalIds;
@@ -13,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class EvidenceService(BatchExecutor executor, KapwaDbContext db, ConclusionService conclusions)
+public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContext db, ConclusionService conclusions)
 {
     private const string SourceRef = "source";
     private const string CitationRef = "citation";
@@ -22,17 +21,17 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     {
         if ((bundle.SourceId is null) == (bundle.Source is null))
         {
-            throw new BatchRejectedException("invalid_bundle", "Give exactly one of sourceId and source.");
+            throw new WriteRejectedException("invalid_bundle", "Give exactly one of sourceId and source.");
         }
 
         if (bundle.Citation is null)
         {
-            throw new BatchRejectedException("invalid_bundle", "A bundle needs a citation.");
+            throw new WriteRejectedException("invalid_bundle", "A bundle needs a citation.");
         }
 
         if (bundle.Names is null)
         {
-            throw new BatchRejectedException("invalid_bundle", "A bundle needs a list of names.");
+            throw new WriteRejectedException("invalid_bundle", "A bundle needs a list of names.");
         }
 
         ValidateNames(bundle);
@@ -40,57 +39,68 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         NewCitation citation = bundle.Citation;
         if (bundle.Source is { } newSource)
         {
-            BatchExecutor.CheckRequiredText(newSource.Title, TextLimits.Short, "A source needs a title.");
+            TreeWrites.CheckRequiredText(newSource.Title, TextLimits.Short, "A source needs a title.");
             HoldingOperations.Check(newSource.Holdings);
         }
 
         CitationHoldingOperations.Check(citation.Repositories, allowId: false);
 
-        // Several live sources can share the bundle's title. The one that already holds the citation is the bundle's source,
-        // and with no citation found it is the earliest.
-        List<Source> titledSources = bundle.Source is { } titled
-            ? await db.Sources.AsNoTracking().Where(s => s.Title == titled.Title).OrderBy(s => s.Id).ToListAsync(ct)
-            : [];
-
-        Citation? found = await FindCitationAsync(citation, ct);
-        Source? existingSource = titledSources.FirstOrDefault(s => s.Id == found?.SourceId) ?? titledSources.FirstOrDefault();
-        HandEdits edits = new(db);
-        if (found is not null && bundle.Source is not null && existingSource?.Id != found.SourceId)
-        {
-            // A citation found by a copy's link stays with its source when that source was edited in the browser, whatever title the bundle gives.
-            await edits.LoadAsync(RecordTypes.Source, [found.SourceId], ct);
-            if (edits.Edited(RecordTypes.Source, found.SourceId))
+        SourceBundleResult? result = null;
+        Guid? batchId = await writer.RunAsync(
+            actor,
+            async ct =>
             {
-                existingSource = await db.Sources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == found.SourceId, ct) ?? existingSource;
-            }
-        }
+                // Several live sources can share the bundle's title. The one that already holds the citation is the bundle's source,
+                // and with no citation found it is the earliest.
+                List<Source> titledSources = bundle.Source is { } titled
+                    ? await db.Sources.AsNoTracking().Where(s => s.Title == titled.Title).OrderBy(s => s.Id).ToListAsync(ct)
+                    : [];
 
-        Guid? knownSourceId = bundle.SourceId ?? existingSource?.Id;
-        if (found is not null && found.SourceId != knownSourceId)
-        {
-            throw new BatchRejectedException("citation_exists", "The citation already belongs to a different source.");
-        }
+                Citation? found = await FindCitationAsync(citation, ct);
+                Source? existingSource = titledSources.FirstOrDefault(s => s.Id == found?.SourceId) ?? titledSources.FirstOrDefault();
+                HandEdits edits = new(db);
+                if (found is not null && bundle.Source is not null && existingSource?.Id != found.SourceId)
+                {
+                    // A citation found by a copy's link stays with its source when that source was edited in the browser, whatever title the bundle gives.
+                    await edits.LoadAsync(RecordTypes.Source, [found.SourceId], ct);
+                    if (edits.Edited(RecordTypes.Source, found.SourceId))
+                    {
+                        existingSource = await db.Sources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == found.SourceId, ct) ?? existingSource;
+                    }
+                }
 
-        BatchResult? batch = null;
-        List<BatchOperation> operations = found is null
-            ? await NewBundleOperationsAsync(bundle, existingSource, edits, ct)
-            : await ReloadOperationsAsync(bundle, found, existingSource, edits, ct);
-        if (operations.Count > 0)
-        {
-            batch = await executor.ExecuteAsync(actor, new BatchRequest(operations), ct);
-        }
+                Guid? knownSourceId = bundle.SourceId ?? existingSource?.Id;
+                if (found is not null && found.SourceId != knownSourceId)
+                {
+                    throw new WriteRejectedException("citation_exists", "The citation already belongs to a different source.");
+                }
 
-        Guid citationId = found?.Id
-            ?? batch?.Results.FirstOrDefault(r => r.Ref == CitationRef)?.RecordId
-            ?? throw new InvalidOperationException("A bundle for a new citation always creates it.");
-        return await ResultAsync(bundle, batch?.BatchId, citationId, found is null, edits, ct);
+                WritePlan plan = new();
+                if (found is null)
+                {
+                    await AddNewBundleAsync(plan, bundle, existingSource, edits, ct);
+                }
+                else
+                {
+                    await AddReloadAsync(plan, bundle, found, existingSource, edits, ct);
+                }
+
+                await plan.RunAsync(ct);
+
+                Guid citationId = found?.Id
+                    ?? (plan.Ids.TryGetValue(CitationRef, out Guid madeId) ? madeId : throw new InvalidOperationException("A bundle for a new citation always creates it."));
+                result = await ResultAsync(bundle, null, citationId, found is null, edits, ct);
+    
+            },
+            ct);
+        return result! with { BatchId = batchId };
     }
 
     private static void ValidateNames(SourceBundle bundle)
     {
         if (bundle.Names.Contains(null!))
         {
-            throw new BatchRejectedException("invalid_bundle", "A name must not be null.");
+            throw new WriteRejectedException("invalid_bundle", "A name must not be null.");
         }
 
         HashSet<string> refs = new(StringComparer.Ordinal);
@@ -101,12 +111,12 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 
             if (name.PersonId is not null && name.Person is not null)
             {
-                throw new BatchRejectedException("invalid_name", $"The name {name.Ref} gives both personId and person; give one or neither.");
+                throw new WriteRejectedException("invalid_name", $"The name {name.Ref} gives both personId and person; give one or neither.");
             }
 
             if (name.Person?.ExternalId is { } externalId)
             {
-                BatchExecutor.CheckExternalId(externalId.System, externalId.Value);
+                TreeWrites.CheckExternalId(externalId.System, externalId.Value);
             }
         }
 
@@ -124,7 +134,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 
         if (facts.Contains(null!))
         {
-            throw new BatchRejectedException("invalid_bundle", "A fact must not be null.");
+            throw new WriteRejectedException("invalid_bundle", "A fact must not be null.");
         }
 
         HashSet<Guid> pointedAt = [];
@@ -135,14 +145,14 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             bool described = fact.Type is not null || fact.Participants is not null;
             if (pointing == described)
             {
-                throw new BatchRejectedException(
+                throw new WriteRejectedException(
                     "invalid_fact",
                     $"Fact {index} must either describe a new fact with a type and participants, or point at an existing one with factId.");
             }
 
             if (fact.FactId is { } factId && !pointedAt.Add(factId))
             {
-                throw new BatchRejectedException("already_cited", $"Fact {index} points at a fact an earlier item already cites. A citation cites a fact once.");
+                throw new WriteRejectedException("already_cited", $"Fact {index} points at a fact an earlier item already cites. A citation cites a fact once.");
             }
 
             if (described)
@@ -156,32 +166,32 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     {
         if (string.IsNullOrWhiteSpace(reference))
         {
-            throw new BatchRejectedException("invalid_text", $"A {label} ref must not be blank.");
+            throw new WriteRejectedException("invalid_text", $"A {label} ref must not be blank.");
         }
 
-        BatchExecutor.CheckText(reference, TextLimits.Short);
+        TreeWrites.CheckText(reference, TextLimits.Short);
     }
 
     private static void AddRef(HashSet<string> seen, string reference, string label)
     {
         if (!seen.Add(reference))
         {
-            throw new BatchRejectedException("duplicate_ref", $"The {label} ref {reference} is used more than once.");
+            throw new WriteRejectedException("duplicate_ref", $"The {label} ref {reference} is used more than once.");
         }
     }
 
     private static void ValidateNewFact(NewCitationFact fact, int index, HashSet<string> nameRefs)
     {
-        BatchExecutor.CheckMember(fact.Type ?? string.Empty, Vocabulary.FactTypes, "unknown_type", "The fact type");
+        TreeWrites.CheckMember(fact.Type ?? string.Empty, Vocabulary.FactTypes, "unknown_type", "The fact type");
         ParticipantRules.RequireList(fact.Participants, $"Fact {index}");
         foreach (NewCitationFactParticipant participant in fact.Participants!)
         {
             if (participant.Name is null || !nameRefs.Contains(participant.Name))
             {
-                throw new BatchRejectedException("unknown_ref", $"The name {participant.Name} in fact {index} is not a name of the bundle.");
+                throw new WriteRejectedException("unknown_ref", $"The name {participant.Name} in fact {index} is not a name of the bundle.");
             }
 
-            BatchExecutor.CheckMember(participant.Role ?? string.Empty, Vocabulary.Roles, "unknown_role", "The role");
+            TreeWrites.CheckMember(participant.Role ?? string.Empty, Vocabulary.Roles, "unknown_role", "The role");
         }
 
         ParticipantRules.RequireParticipants(fact.Participants, p => p.Role, p => p.Name, fact.Type!, $"Fact {index}");
@@ -196,7 +206,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 
         if (relationships.Contains(null!))
         {
-            throw new BatchRejectedException("invalid_bundle", "A relationship must not be null.");
+            throw new WriteRejectedException("invalid_bundle", "A relationship must not be null.");
         }
 
         HashSet<(string?, string?)> pairs = [];
@@ -205,7 +215,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             CheckRelationshipKind(relationship.Kind);
             if (!pairs.Add((relationship.From, relationship.To)))
             {
-                throw new BatchRejectedException(
+                throw new WriteRejectedException(
                     "already_cited",
                     $"Two relationships go from {relationship.From} to {relationship.To}. A citation cites a relationship once.");
             }
@@ -214,7 +224,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             {
                 if (name is null || !nameRefs.Contains(name))
                 {
-                    throw new BatchRejectedException("unknown_ref", $"The name {name} in a relationship is not a name of the bundle.");
+                    throw new WriteRejectedException("unknown_ref", $"The name {name} in a relationship is not a name of the bundle.");
                 }
             }
         }
@@ -249,36 +259,33 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 
         string place = citation.Locator?.Trim() ?? string.Empty;
         return holders.FirstOrDefault(c => (c.Locator?.Trim() ?? string.Empty) == place)
-            ?? throw new BatchRejectedException(
+            ?? throw new WriteRejectedException(
                 "citation_exists",
                 $"A citation with a copy at this link is at a different place in the source: \"{holders[0].Locator}\", not \"{citation.Locator}\".");
     }
 
-    // The operations that load a bundle whose citation is not in the tree yet.
-    private async Task<List<BatchOperation>> NewBundleOperationsAsync(SourceBundle bundle, Source? existingSource, HandEdits edits, CancellationToken ct)
+    // The steps that load a bundle whose citation is not in the tree yet.
+    private async Task AddNewBundleAsync(WritePlan plan, SourceBundle bundle, Source? existingSource, HandEdits edits, CancellationToken ct)
     {
-        List<BatchOperation> operations = [];
-        (RecordRef sourceReference, Dictionary<RepositoryKey, RecordRef> sourceHoldings) = await AddSourceOperationsAsync(bundle, existingSource, operations, edits, ct);
+        (PlanId sourceReference, Dictionary<RepositoryKey, PlanId> sourceHoldings) = await AddSourceAsync(bundle, existingSource, plan, edits, ct);
 
         NewCitation citation = bundle.Citation;
-        operations.Add(new CreateCitationOperation(CitationRef, sourceReference, citation.Locator, citation.Notes, citation.Date));
+        plan.Add(async ct => plan.Ids[CitationRef] = await writes.CreateCitationAsync(sourceReference.Resolve(plan), citation.Locator, citation.Notes, citation.Date, ct));
 
-        RecordRef citationReference = new(null, CitationRef);
-        await CitationHoldingOperations.AddAsync(db, sourceReference, citationReference, null, citation.Repositories, sourceHoldings, edits, operations, ct);
-        Dictionary<string, RecordRef?> people = await AddNameOperationsAsync(bundle.Names, citationReference, operations, new Dictionary<int, CitationName>(), edits, ct);
-        await AddFactAndRelationshipOperationsAsync(bundle, citationReference, people, operations, new Dictionary<int, CitationLink>(), new Dictionary<int, CitationLink>(), edits, ct);
-        return operations;
+        PlanId citationReference = new(null, CitationRef);
+        await CitationHoldingOperations.AddAsync(db, sourceReference, citationReference, null, citation.Repositories, sourceHoldings, edits, plan, writes, ct);
+        Dictionary<string, PlanId?> people = await AddNamesAsync(bundle.Names, citationReference, plan, new Dictionary<int, CitationName>(), edits, ct);
+        await AddFactsAndRelationshipsAsync(bundle, citationReference, people, plan, new Dictionary<int, CitationLink>(), new Dictionary<int, CitationLink>(), edits, ct);
     }
 
-    // The operations that bring a citation already in the tree up to the bundle: nothing for what is equal, an update for
+    // The steps that bring a citation already in the tree up to the bundle: nothing for what is equal, an update for
     // what differs and a create for a position the tree lacks. What the bundle does not mention is left alone.
-    private async Task<List<BatchOperation>> ReloadOperationsAsync(SourceBundle bundle, Citation found, Source? existingSource, HandEdits edits, CancellationToken ct)
+    private async Task AddReloadAsync(WritePlan plan, SourceBundle bundle, Citation found, Source? existingSource, HandEdits edits, CancellationToken ct)
     {
-        List<BatchOperation> operations = [];
-        (RecordRef sourceReference, Dictionary<RepositoryKey, RecordRef> sourceHoldings) = await AddSourceOperationsAsync(bundle, existingSource, operations, edits, ct);
+        (PlanId sourceReference, Dictionary<RepositoryKey, PlanId> sourceHoldings) = await AddSourceAsync(bundle, existingSource, plan, edits, ct);
 
         NewCitation citation = bundle.Citation;
-        RecordRef citationReference = new(found.Id, null);
+        PlanId citationReference = new(found.Id, null);
         bool citationDiffers = found.Locator != citation.Locator || found.Notes != citation.Notes || found.Date != citation.Date;
         await edits.LoadAsync(RecordTypes.Citation, [found.Id], ct);
         if (citationDiffers && edits.Edited(RecordTypes.Citation, found.Id))
@@ -287,16 +294,15 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         }
         else if (citationDiffers)
         {
-            operations.Add(new UpdateCitationOperation(null, citationReference, citation.Locator, citation.Notes, citation.Date));
+            plan.Add(ct => writes.UpdateCitationAsync(found.Id, citation.Locator, citation.Notes, citation.Date, ct));
         }
 
-        await CitationHoldingOperations.AddAsync(db, sourceReference, citationReference, found.Id, citation.Repositories, sourceHoldings, edits, operations, ct);
+        await CitationHoldingOperations.AddAsync(db, sourceReference, citationReference, found.Id, citation.Repositories, sourceHoldings, edits, plan, writes, ct);
 
         (Dictionary<int, CitationName> nameRows, Dictionary<int, CitationLink> factLinks, Dictionary<int, CitationLink> relationshipLinks) = await StoredCitationRowsAsync(found.Id, withDeleted: true, ct);
         await LoadCitationEditsAsync(edits, nameRows, factLinks, relationshipLinks, ct);
-        Dictionary<string, RecordRef?> people = await AddNameOperationsAsync(bundle.Names, citationReference, operations, nameRows, edits, ct);
-        await AddFactAndRelationshipOperationsAsync(bundle, citationReference, people, operations, factLinks, relationshipLinks, edits, ct);
-        return operations;
+        Dictionary<string, PlanId?> people = await AddNamesAsync(bundle.Names, citationReference, plan, nameRows, edits, ct);
+        await AddFactsAndRelationshipsAsync(bundle, citationReference, people, plan, factLinks, relationshipLinks, edits, ct);
     }
 
     // The live repository with this name, the same one wherever a source is given a repository by name.
@@ -311,43 +317,43 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     // notes or dates differ and given the holdings it lacks, or has a note changed. No holding is removed. A source edited in the browser is left
     // as it is with its holdings, and no repository is made for it. Returns the reference the citation uses, and the holdings the
     // batch makes or updates for the source, by repository.
-    private async Task<(RecordRef Source, Dictionary<RepositoryKey, RecordRef> Holdings)> AddSourceOperationsAsync(
-        SourceBundle bundle, Source? existingSource, List<BatchOperation> operations, HandEdits edits, CancellationToken ct)
+    private async Task<(PlanId Source, Dictionary<RepositoryKey, PlanId> Holdings)> AddSourceAsync(
+        SourceBundle bundle, Source? existingSource, WritePlan plan, HandEdits edits, CancellationToken ct)
     {
-        Dictionary<RepositoryKey, RecordRef> holdingsByRepository = [];
+        Dictionary<RepositoryKey, PlanId> holdingsByRepository = [];
         if (bundle.Source is not { } source)
         {
-            return (new RecordRef(bundle.SourceId, null), holdingsByRepository);
+            return (new PlanId(bundle.SourceId, null), []);
         }
 
         if (existingSource is null)
         {
-            operations.Add(new CreateSourceOperation(SourceRef, source.Title, source.Notes, source.DateAsWritten, source.Date));
-            RecordRef created = new(null, SourceRef);
-            await HoldingOperations.AddAsync(db, created, source.Holdings, removeMissing: false, operations, ct, holdingsByRepository);
+            plan.Add(async ct => plan.Ids[SourceRef] = await writes.CreateSourceAsync(source.Title, source.Notes, source.DateAsWritten, source.Date, ct));
+            PlanId created = new(null, SourceRef);
+            await HoldingOperations.AddAsync(db, created, source.Holdings, removeMissing: false, plan, writes, ct, holdingsByRepository);
             return (created, holdingsByRepository);
         }
 
-        RecordRef existing = new(existingSource.Id, null);
-        List<BatchOperation> holdingOperations = [];
-        await HoldingOperations.AddAsync(db, existing, source.Holdings, removeMissing: false, holdingOperations, ct, holdingsByRepository);
+        PlanId existing = new(existingSource.Id, null);
+        WritePlan holdingSteps = plan.Detached();
+        bool holdingsAdded = await HoldingOperations.AddAsync(db, existing, source.Holdings, removeMissing: false, holdingSteps, writes, ct, holdingsByRepository);
         bool sourceDiffers = existingSource.Notes != source.Notes || existingSource.DateAsWritten != source.DateAsWritten || existingSource.Date != source.Date;
-        if (sourceDiffers || holdingOperations.Count > 0)
+        if (sourceDiffers || holdingsAdded)
         {
             await edits.LoadAsync(RecordTypes.Source, [existingSource.Id], ct);
             if (edits.Edited(RecordTypes.Source, existingSource.Id))
             {
                 edits.Skip(new SkippedRow(RecordTypes.Source, existingSource.Id, HandEdits.EditedByHand));
                 holdingsByRepository.Clear();
-                return (existing, holdingsByRepository);
+                return (existing, []);
             }
 
             if (sourceDiffers)
             {
-                operations.Add(new UpdateSourceOperation(null, existing, source.Title, source.Notes, source.DateAsWritten, source.Date));
+                plan.Add(ct => writes.UpdateSourceAsync(existing.Resolve(plan), source.Title, source.Notes, source.DateAsWritten, source.Date, ct));
             }
 
-            operations.AddRange(holdingOperations);
+            plan.Append(holdingSteps);
         }
 
         return (existing, holdingsByRepository);
@@ -359,11 +365,11 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     // A name already stored at its position keeps the person it is linked to, is updated when its text differs, and is linked
     // when it has no person yet and the bundle gives one.
     // Returns the person each name's ref stands for, null for a name linked to nobody.
-    private async Task<Dictionary<string, RecordRef?>> AddNameOperationsAsync(
-        IReadOnlyList<NewCitationName> names, RecordRef citation, List<BatchOperation> operations, IReadOnlyDictionary<int, CitationName> stored, HandEdits edits, CancellationToken ct)
+    private async Task<Dictionary<string, PlanId?>> AddNamesAsync(
+        IReadOnlyList<NewCitationName> names, PlanId citation, WritePlan plan, IReadOnlyDictionary<int, CitationName> stored, HandEdits edits, CancellationToken ct)
     {
-        Dictionary<string, RecordRef?> namePeople = [];
-        Dictionary<(string System, string Value), RecordRef> peopleByExternalId = [];
+        Dictionary<string, PlanId?> namePeople = [];
+        Dictionary<(string System, string Value), PlanId> peopleByExternalId = [];
         for (int index = 0; index < names.Count; index++)
         {
             NewCitationName name = names[index];
@@ -377,29 +383,32 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
                 continue;
             }
 
-            RecordRef? person = row?.PersonId is { } linkedId
-                ? new RecordRef(linkedId, null)
-                : name.PersonId is { } personId ? new RecordRef(personId, null) : null;
+            PlanId? person = row?.PersonId is { } linkedId
+                ? new PlanId(linkedId, null)
+                : name.PersonId is { } personId ? new PlanId(personId, null) : null;
             if (row?.PersonId is null && name.Person is { } newPerson)
             {
                 NewExternalId? externalId = newPerson.ExternalId;
-                if (externalId is not null && peopleByExternalId.TryGetValue((externalId.System, externalId.Value), out RecordRef seen))
+                if (externalId is not null && peopleByExternalId.TryGetValue((externalId.System, externalId.Value), out PlanId seen))
                 {
                     person = seen;
                 }
                 else if (externalId is not null && await ExternalIdService.FindPersonAsync(db, externalId, ct) is { } existingId)
                 {
-                    person = new RecordRef(existingId, null);
+                    person = new PlanId(existingId, null);
                 }
                 else
                 {
                     string personRef = $"person:{index}";
-                    operations.AddRange(conclusions.PersonOperations(
-                        new NewPerson(newPerson.NameAsWritten, newPerson.Sex, newPerson.LivingStatus, newPerson.NameParts), personRef, $"person-name:{index}"));
-                    person = new RecordRef(null, personRef);
+                    conclusions.AddPerson(
+                        plan, new NewPerson(newPerson.NameAsWritten, newPerson.Sex, newPerson.LivingStatus, newPerson.NameParts), personRef, $"person-name:{index}");
+                    person = new PlanId(null, personRef);
                     if (externalId is not null)
                     {
-                        operations.Add(new CreateExternalIdOperation(null, RecordTypes.Person, person.Value, externalId.System, externalId.Value));
+                        PlanId newPersonId = person.Value;
+                        string system = externalId.System;
+                        string externalValue = externalId.Value;
+                        plan.Add(ct => writes.CreateExternalIdAsync(RecordTypes.Person, newPersonId.Resolve(plan), system, externalValue, ct));
                     }
                 }
 
@@ -411,19 +420,21 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 
             if (row is null)
             {
-                operations.Add(new CreateCitationNameOperation(null, citation, index, name.NameAsWritten, name.Notes, person));
+                int namePosition = index;
+                PlanId? namedPerson = person;
+                plan.Add(ct => writes.CreateCitationNameAsync(citation.Resolve(plan), namePosition, name.NameAsWritten, name.Notes, namedPerson?.Resolve(plan), ct));
             }
             else
             {
-                RecordRef rowReference = new(row.Id, null);
+                Guid rowId = row.Id;
                 if (row.NameAsWritten != name.NameAsWritten || row.Notes != name.Notes)
                 {
-                    operations.Add(new UpdateCitationNameOperation(null, rowReference, name.NameAsWritten, name.Notes));
+                    plan.Add(ct => writes.UpdateCitationNameAsync(rowId, name.NameAsWritten, name.Notes, ct));
                 }
 
                 if (row.PersonId is null && person is { } toLink)
                 {
-                    operations.Add(new LinkCitationNameOperation(null, rowReference, toLink));
+                    plan.Add(ct => writes.LinkCitationNameAsync(rowId, toLink.Resolve(plan), ct));
                 }
             }
 
@@ -436,11 +447,11 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     // A name deleted, edited or made in the browser gets no update and no link, and the bundle's person for it is ignored: no person is looked up,
     // made or given an external ID. A name made in the browser, or deleted, stands for nobody; an edited one for the person it holds, if any.
     // Returns the person the name's ref stands for.
-    private static RecordRef? LeaveNameAlone(NewCitationName name, CitationName row, HandEdits edits)
+    private static PlanId? LeaveNameAlone(NewCitationName name, CitationName row, HandEdits edits)
     {
         bool deleted = row.DeletedAt is not null;
         bool made = !deleted && edits.Made(RecordTypes.CitationName, row.Id);
-        RecordRef? held = !deleted && !made && row.PersonId is { } personId ? new RecordRef(personId, null) : null;
+        PlanId? held = !deleted && !made && row.PersonId is { } personId ? new PlanId(personId, null) : null;
         SkippedRow skipped = new(RecordTypes.CitationName, row.Id, deleted ? HandEdits.DeletedByHand : HandEdits.EditedByHand);
         if (held is null)
         {
@@ -463,10 +474,10 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     }
 
     // What a fact of the bundle is while the bundle is read: one the bundle creates, or an existing one it points at.
-    // A pointing item fills blanks in the working values, and the one batch writes them once.
-    private sealed class FactPlan(RecordRef target, bool created, FactDetails details)
+    // A pointing item fills blanks in the working values, and the load's plan writes them once.
+    private sealed class BundleFact(PlanId target, bool created, FactDetails details)
     {
-        public RecordRef Target { get; } = target;
+        public PlanId Target { get; } = target;
 
         public bool Created { get; } = created;
 
@@ -483,7 +494,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 
         public List<NewCitationFactParticipant> Participants { get; init; } = [];
 
-        public List<RecordRef> People { get; init; } = [];
+        public List<PlanId> People { get; init; } = [];
 
         public void Restore(FactDetails details, bool changed)
         {
@@ -507,18 +518,16 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         public static FactDetails Of(NewCitationFact item) => new(item.Value, item.Date, item.PlaceId, item.FactNotes);
 
         public static FactDetails Of(Fact fact) => new(fact.Value, fact.Date, fact.PlaceId, fact.Notes);
-
-        public RecordRef? Place => PlaceId is { } placeId ? new RecordRef(placeId, null) : null;
     }
 
     // The facts and relationships of the bundle, each with a link to the citation. An item whose position already has a link keeps
     // it: the fact or relationship it created is updated where the bundle differs, and one it only cites is left alone beyond
     // filling blanks. An item with no link at its position gets a new one.
-    private async Task AddFactAndRelationshipOperationsAsync(
+    private async Task AddFactsAndRelationshipsAsync(
         SourceBundle bundle,
-        RecordRef citation,
-        Dictionary<string, RecordRef?> namePeople,
-        List<BatchOperation> operations,
+        PlanId citation,
+        Dictionary<string, PlanId?> namePeople,
+        WritePlan plan,
         IReadOnlyDictionary<int, CitationLink> factLinks,
         IReadOnlyDictionary<int, CitationLink> relationshipLinks,
         HandEdits edits,
@@ -539,8 +548,8 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         SkippedRow? EditedNameReason(IEnumerable<string?> names) =>
             names.Select(n => n is not null && edits.NamesKeptAsEdited.TryGetValue(n, out SkippedRow? row) ? row : null).FirstOrDefault(row => row is not null);
 
-        RecordRef PersonOf(string name) =>
-            namePeople[name] ?? throw new BatchRejectedException("participant_not_linked", $"The name {name} is not linked to a person.");
+        PlanId PersonOf(string name) =>
+            namePeople[name] ?? throw new WriteRejectedException("participant_not_linked", $"The name {name} is not linked to a person.");
 
         void SkipFact(int index, SkippedRow reason)
         {
@@ -548,15 +557,15 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             edits.SkippedFacts.Add(index);
         }
 
-        List<FactPlan> plans = [];
-        Dictionary<RecordRef, FactPlan> plansByTarget = [];
-        Dictionary<(RecordRef Person, string Type), int> highestOrder = [];
-        List<(int Position, FactPlan Plan, NewCitationFact Item, bool Created, CitationLink? Link)> factItems = [];
+        List<BundleFact> bundleFacts = [];
+        Dictionary<PlanId, BundleFact> bundleFactsByTarget = [];
+        Dictionary<(PlanId Person, string Type), int> highestOrder = [];
+        List<(int Position, BundleFact Fact, NewCitationFact Item, bool Created, CitationLink? Link)> factItems = [];
         IReadOnlyList<NewCitationFact> facts = bundle.Facts ?? [];
         for (int index = 0; index < facts.Count; index++)
         {
             NewCitationFact item = facts[index];
-            FactPlan plan;
+            BundleFact bundleFact;
             bool created = item.Type is not null;
             factLinks.TryGetValue(index, out CitationLink? factLink);
 
@@ -572,67 +581,73 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             if (factLink is not null)
             {
                 SkippedRow? editedName = EditedNameReason((item.Participants ?? []).Select(p => p.Name));
-                FactPlan? storedPlan = await StoredFactPlanAsync(factLink, item, index, PersonOf, editedName is not null, plans, plansByTarget, edits, ct);
-                if (storedPlan is null)
+                BundleFact? storedFact = await StoredBundleFactAsync(factLink, item, index, PersonOf, editedName is not null, bundleFacts, bundleFactsByTarget, edits, ct);
+                if (storedFact is null)
                 {
                     SkipFact(index, editedName!);
                     continue;
                 }
 
-                plan = storedPlan;
-                ApplyUnlessEdited(plan, edits, () => ApplyGiven(plan, item, factLink.CreatedTarget));
+                bundleFact = storedFact;
+                ApplyUnlessEdited(bundleFact, edits, () => ApplyGiven(bundleFact, item, factLink.CreatedTarget));
             }
             else if (created)
             {
-                List<RecordRef> people = item.Participants!.Select(p => PersonOf(p.Name)).ToList();
+                List<PlanId> people = item.Participants!.Select(p => PersonOf(p.Name)).ToList();
                 if (item.Type == Vocabulary.Marriage && people[0] == people[1])
                 {
-                    throw new BatchRejectedException("invalid_participants", $"Fact {index} is a marriage, so its two spouses must be different people.");
+                    throw new WriteRejectedException("invalid_participants", $"Fact {index} is a marriage, so its two spouses must be different people.");
                 }
 
                 int order = item.Order ?? await NextOrderAsync(db, people[0], item.Type!, highestOrder, ct);
                 highestOrder[(people[0], item.Type!)] = order;
-                plan = new FactPlan(new RecordRef(null, FactRef(index)), true, FactDetails.Of(item))
+                bundleFact = new BundleFact(new PlanId(null, FactRef(index)), true, FactDetails.Of(item))
                 {
                     Type = item.Type,
                     Order = order,
                     Participants = [.. item.Participants!],
                     People = people,
                 };
-                plans.Add(plan);
-                plansByTarget[plan.Target] = plan;
+                bundleFacts.Add(bundleFact);
+                bundleFactsByTarget[bundleFact.Target] = bundleFact;
             }
             else
             {
-                plan = await ExistingFactPlanAsync(item.FactId!.Value, plans, plansByTarget, edits, ct);
-                ApplyUnlessEdited(plan, edits, () => FillBlanks(plan, item));
+                bundleFact = await ExistingBundleFactAsync(item.FactId!.Value, bundleFacts, bundleFactsByTarget, edits, ct);
+                ApplyUnlessEdited(bundleFact, edits, () => FillBlanks(bundleFact, item));
             }
 
-            factItems.Add((index, plan, item, created, factLink));
+            factItems.Add((index, bundleFact, item, created, factLink));
         }
 
-        foreach (FactPlan plan in plans)
+        foreach (BundleFact bundleFact in bundleFacts)
         {
-            if (plan.Created)
+            if (bundleFact.Created)
             {
-                string reference = plan.Target.Ref!;
-                operations.Add(new CreateFactOperation(
-                    reference, plan.Type!, plan.Details.Value, plan.Details.Date, plan.Details.Place, plan.Order, plan.Details.Notes));
-                for (int position = 0; position < plan.Participants.Count; position++)
+                string reference = bundleFact.Target.Key!;
+                string type = bundleFact.Type!;
+                int order = bundleFact.Order;
+                FactDetails details = bundleFact.Details;
+                plan.Add(async ct => plan.Ids[reference] = await writes.CreateFactAsync(
+                    type, details.Value, details.Date, details.PlaceId, order, details.Notes, ct));
+                for (int position = 0; position < bundleFact.Participants.Count; position++)
                 {
-                    operations.Add(new CreateFactParticipantOperation(
-                        null, plan.Target, plan.People[position], plan.Participants[position].Role, plan.Participants[position].RoleAsWritten));
+                    PlanId person = bundleFact.People[position];
+                    NewCitationFactParticipant participant = bundleFact.Participants[position];
+                    plan.Add(ct => writes.CreateFactParticipantAsync(
+                        plan.Ids[reference], person.Resolve(plan), participant.Role, participant.RoleAsWritten, ct));
                 }
             }
-            else if (plan.Changed)
+            else if (bundleFact.Changed)
             {
-                operations.Add(new UpdateFactOperation(
-                    null, plan.Target, plan.Details.Value, plan.Details.Date, plan.Details.Place, plan.Details.Notes));
+                PlanId target = bundleFact.Target;
+                FactDetails details = bundleFact.Details;
+                plan.Add(ct => writes.UpdateFactAsync(target.Resolve(plan), details.Value, details.Date, details.PlaceId, details.Notes, ct));
             }
         }
 
-        List<(int Position, RecordRef Target, NewCitationRelationship Item, bool Created, CitationLink? Link)> relationshipItems = [];
-        List<(RecordRef From, RecordRef To, RecordRef Target)> relationships = [];
+        List<(int Position, PlanId Target, NewCitationRelationship Item, bool Created, CitationLink? Link)> relationshipItems = [];
+        List<(PlanId From, PlanId To, PlanId Target)> relationships = [];
         IReadOnlyList<NewCitationRelationship> bundleRelationships = bundle.Relationships ?? [];
         for (int index = 0; index < bundleRelationships.Count; index++)
         {
@@ -646,11 +661,11 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
                 continue;
             }
 
-            RecordRef from = PersonOf(item.From);
-            RecordRef to = PersonOf(item.To);
+            PlanId from = PersonOf(item.From);
+            PlanId to = PersonOf(item.To);
             if (from == to)
             {
-                throw new BatchRejectedException("invalid_participants", $"Relationship {index} joins one person to themself.");
+                throw new WriteRejectedException("invalid_participants", $"Relationship {index} joins one person to themself.");
             }
 
             if (relationshipLink is not null)
@@ -678,12 +693,13 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
                         }
                         else
                         {
-                            operations.Add(new UpdateRelationshipOperation(null, new RecordRef(stored.Id, null), relationshipType, status, notes));
+                            Guid storedId = stored.Id;
+                            plan.Add(ct => writes.UpdateRelationshipAsync(storedId, relationshipType, status, notes, ct));
                         }
                     }
                 }
 
-                RecordRef storedReference = new(stored.Id, null);
+                PlanId storedReference = new(stored.Id, null);
                 if (!relationships.Any(r => r.Target == storedReference))
                 {
                     relationships.Add((from, to, storedReference));
@@ -693,69 +709,71 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
                 continue;
             }
 
-            RecordRef? target = relationships
+            PlanId? target = relationships
                 .Where(r => SamePair(r.From, r.To, from, to))
-                .Select(r => (RecordRef?)r.Target)
+                .Select(r => (PlanId?)r.Target)
                 .FirstOrDefault();
             target ??= await ExistingRelationshipAsync(db, from, to, ct);
             bool created = target is null;
             if (created)
             {
-                target = new RecordRef(null, RelationshipRef(index));
-                operations.Add(new CreateRelationshipOperation(
-                    target.Value.Ref,
-                    from,
-                    to,
+                string relationshipRef = RelationshipRef(index);
+                target = new PlanId(null, relationshipRef);
+                plan.Add(async ct => plan.Ids[relationshipRef] = await writes.CreateRelationshipAsync(
+                    from.Resolve(plan),
+                    to.Resolve(plan),
                     item.RelationshipType ?? Vocabulary.DefaultRelationshipType,
                     item.Status ?? Vocabulary.DefaultRelationshipStatus,
                     item.Order ?? 0,
-                    item.RelationshipNotes));
+                    item.RelationshipNotes,
+                    ct));
                 relationships.Add((from, to, target.Value));
             }
 
             relationshipItems.Add((index, target!.Value, item, created, null));
         }
 
-        foreach ((int position, FactPlan plan, _, bool created, _) in factItems.Where(i => i.Link is null))
+        foreach ((int position, BundleFact bundleFact, _, bool created, _) in factItems.Where(i => i.Link is null))
         {
-            operations.Add(new CreateCitationLinkOperation(null, citation, position, plan.Target, null, created));
+            PlanId target = bundleFact.Target;
+            plan.Add(ct => writes.CreateCitationLinkAsync(citation.Resolve(plan), position, target.Resolve(plan), null, created, ct));
         }
 
-        foreach ((int position, RecordRef target, _, bool created, _) in relationshipItems.Where(i => i.Link is null))
+        foreach ((int position, PlanId target, _, bool created, _) in relationshipItems.Where(i => i.Link is null))
         {
-            operations.Add(new CreateCitationLinkOperation(null, citation, position, null, target, created));
+            plan.Add(ct => writes.CreateCitationLinkAsync(citation.Resolve(plan), position, null, target.Resolve(plan), created, ct));
         }
     }
 
     // Applies what an item gives to a fact's working values. A fact edited in the browser keeps its values: the change is
     // undone, and the fact is listed when the item would have made one.
-    private static void ApplyUnlessEdited(FactPlan plan, HandEdits edits, Action apply)
+    private static void ApplyUnlessEdited(BundleFact bundleFact, HandEdits edits, Action apply)
     {
-        if (!plan.Edited)
+        if (!bundleFact.Edited)
         {
             apply();
             return;
         }
 
-        FactDetails before = plan.Details;
-        bool changed = plan.Changed;
+        FactDetails before = bundleFact.Details;
+        bool changed = bundleFact.Changed;
         apply();
-        bool differs = plan.Details != before;
-        plan.Restore(before, changed);
+        bool differs = bundleFact.Details != before;
+        bundleFact.Restore(before, changed);
         if (differs)
         {
-            edits.Skip(new SkippedRow(RecordTypes.Fact, plan.Target.Id!.Value, HandEdits.EditedByHand));
+            edits.Skip(new SkippedRow(RecordTypes.Fact, bundleFact.Target.Id!.Value, HandEdits.EditedByHand));
         }
     }
 
     // A pointing item fills what the fact leaves blank, a value, a date or a place, and changes nothing else.
-    private static void FillBlanks(FactPlan plan, NewCitationFact item)
+    private static void FillBlanks(BundleFact bundleFact, NewCitationFact item)
     {
-        FactDetails stored = plan.Details;
+        FactDetails stored = bundleFact.Details;
         bool fillValue = string.IsNullOrEmpty(stored.Value) && !string.IsNullOrEmpty(item.Value);
         bool fillDate = string.IsNullOrEmpty(stored.Date) && !string.IsNullOrEmpty(item.Date);
         bool fillPlace = stored.PlaceId is null && item.PlaceId is not null;
-        plan.Set(new FactDetails(
+        bundleFact.Set(new FactDetails(
             fillValue ? item.Value : stored.Value,
             fillDate ? item.Date : stored.Date,
             fillPlace ? item.PlaceId : stored.PlaceId,
@@ -763,39 +781,39 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     }
 
     // The fact a bundle created updates in the fields the item gives that differ.
-    private static void ApplyGiven(FactPlan plan, NewCitationFact item, bool createdByCitation)
+    private static void ApplyGiven(BundleFact bundleFact, NewCitationFact item, bool createdByCitation)
     {
         if (!createdByCitation)
         {
-            FillBlanks(plan, item);
+            FillBlanks(bundleFact, item);
             return;
         }
 
-        FactDetails stored = plan.Details;
-        plan.Set(new FactDetails(
+        FactDetails stored = bundleFact.Details;
+        bundleFact.Set(new FactDetails(
             item.Value ?? stored.Value,
             item.Date ?? stored.Date,
             item.PlaceId ?? stored.PlaceId,
             item.FactNotes ?? stored.Notes));
     }
 
-    // The plan of the fact a stored link cites, once the item is shown to be that fact: the same type and people for a new fact,
+    // The bundle fact for the fact a stored link cites, once the item is shown to be that fact: the same type and people for a new fact,
     // the same ID for one that points at a fact.
     // Null when the people differ and one of the item's names was linked to its person in the browser: the item is then skipped, not refused.
-    private async Task<FactPlan?> StoredFactPlanAsync(
+    private async Task<BundleFact?> StoredBundleFactAsync(
         CitationLink link,
         NewCitationFact item,
         int index,
-        Func<string, RecordRef> personOf,
+        Func<string, PlanId> personOf,
         bool aboutAnEditedName,
-        List<FactPlan> plans,
-        Dictionary<RecordRef, FactPlan> plansByTarget,
+        List<BundleFact> bundleFacts,
+        Dictionary<PlanId, BundleFact> bundleFactsByTarget,
         HandEdits edits,
         CancellationToken ct)
     {
         Guid factId = link.FactId!.Value;
         Fact fact = await db.Facts.AsNoTracking().FirstOrDefaultAsync(f => f.Id == factId, ct)
-            ?? throw new BatchRejectedException("fact_mismatch", $"The fact stored at position {index} no longer exists.");
+            ?? throw new WriteRejectedException("fact_mismatch", $"The fact stored at position {index} no longer exists.");
         bool same;
         if (item.Type is not null)
         {
@@ -818,22 +836,22 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 
         if (!same)
         {
-            throw new BatchRejectedException(
+            throw new WriteRejectedException(
                 "fact_mismatch",
                 $"Fact {index} is not the fact this citation stored at that position. A bundle loaded again keeps its facts in the same order; add new ones at the end.");
         }
 
-        return await ExistingFactPlanAsync(factId, plans, plansByTarget, edits, ct);
+        return await ExistingBundleFactAsync(factId, bundleFacts, bundleFactsByTarget, edits, ct);
     }
 
     // The relationship a stored link cites, once the item is shown to be that relationship: the same parent and the same child.
     // Null when the people differ and one of the item's names was linked to its person in the browser: the item is then skipped, not refused.
     private async Task<Relationship?> CheckStoredRelationshipAsync(
-        CitationLink link, NewCitationRelationship item, RecordRef from, RecordRef to, bool aboutAnEditedName, CancellationToken ct)
+        CitationLink link, NewCitationRelationship item, PlanId from, PlanId to, bool aboutAnEditedName, CancellationToken ct)
     {
         Guid relationshipId = link.RelationshipId!.Value;
         Relationship relationship = await db.Relationships.AsNoTracking().FirstOrDefaultAsync(r => r.Id == relationshipId, ct)
-            ?? throw new BatchRejectedException("relationship_mismatch", "The relationship stored at this position no longer exists.");
+            ?? throw new WriteRejectedException("relationship_mismatch", "The relationship stored at this position no longer exists.");
         bool samePair = SamePair<Guid?>(relationship.FromPersonId, relationship.ToPersonId, from.Id, to.Id);
         if (!samePair && aboutAnEditedName)
         {
@@ -842,7 +860,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 
         if (!samePair)
         {
-            throw new BatchRejectedException(
+            throw new WriteRejectedException(
                 "relationship_mismatch",
                 "A relationship is not the one this citation stored at that position. A bundle loaded again keeps its relationships in the same order; add new ones at the end.");
         }
@@ -850,25 +868,25 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
         return relationship;
     }
 
-    private async Task<FactPlan> ExistingFactPlanAsync(Guid factId, List<FactPlan> plans, Dictionary<RecordRef, FactPlan> plansByTarget, HandEdits edits, CancellationToken ct)
+    private async Task<BundleFact> ExistingBundleFactAsync(Guid factId, List<BundleFact> bundleFacts, Dictionary<PlanId, BundleFact> bundleFactsByTarget, HandEdits edits, CancellationToken ct)
     {
-        RecordRef target = new(factId, null);
-        if (plansByTarget.TryGetValue(target, out FactPlan? known))
+        PlanId target = new(factId, null);
+        if (bundleFactsByTarget.TryGetValue(target, out BundleFact? known))
         {
             return known;
         }
 
         Fact fact = await db.Facts.AsNoTracking().FirstOrDefaultAsync(f => f.Id == factId, ct)
-            ?? throw new BatchRejectedException("record_not_found", $"The fact {factId} does not exist in this tree.");
+            ?? throw new WriteRejectedException("record_not_found", $"The fact {factId} does not exist in this tree.");
         await edits.LoadAsync(RecordTypes.Fact, [factId], ct);
-        FactPlan plan = new(target, false, FactDetails.Of(fact)) { Type = fact.Type, Edited = edits.Edited(RecordTypes.Fact, factId) };
-        plans.Add(plan);
-        plansByTarget[target] = plan;
-        return plan;
+        BundleFact bundleFact = new(target, false, FactDetails.Of(fact)) { Type = fact.Type, Edited = edits.Edited(RecordTypes.Fact, factId) };
+        bundleFacts.Add(bundleFact);
+        bundleFactsByTarget[target] = bundleFact;
+        return bundleFact;
     }
 
     // One more than the highest order among the live facts of the type the person takes part in, counting the bundle's own; 0 when there are none.
-    internal static async Task<int> NextOrderAsync(KapwaDbContext db, RecordRef person, string type, Dictionary<(RecordRef Person, string Type), int> inBundle, CancellationToken ct)
+    internal static async Task<int> NextOrderAsync(KapwaDbContext db, PlanId person, string type, Dictionary<(PlanId Person, string Type), int> inBundle, CancellationToken ct)
     {
         int? highest = inBundle.TryGetValue((person, type), out int seen) ? seen : null;
         if (person.Id is { } personId)
@@ -895,7 +913,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     {
         if (kind is not null && kind != Vocabulary.ParentChild)
         {
-            throw new BatchRejectedException("invalid_value", "A relationship is a parent and a child. A marriage is a marriage fact.");
+            throw new WriteRejectedException("invalid_value", "A relationship is a parent and a child. A marriage is a marriage fact.");
         }
     }
 
@@ -913,7 +931,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
 
     // The live relationship from the parent to the child; the lowest order, then the earliest ID.
     // The query states the rule of SamePair in a form the database can run; the two change together.
-    internal static async Task<RecordRef?> ExistingRelationshipAsync(KapwaDbContext db, RecordRef from, RecordRef to, CancellationToken ct)
+    internal static async Task<PlanId?> ExistingRelationshipAsync(KapwaDbContext db, PlanId from, PlanId to, CancellationToken ct)
     {
         if (from.Id is not { } fromId || to.Id is not { } toId)
         {
@@ -926,7 +944,7 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
             .ThenBy(r => r.Id)
             .Select(r => (Guid?)r.Id)
             .FirstOrDefaultAsync(ct);
-        return found is { } id ? new RecordRef(id, null) : null;
+        return found is { } id ? new PlanId(id, null) : null;
     }
 
     private static string FactRef(int index) => $"fact:{index}";
@@ -937,9 +955,9 @@ public class EvidenceService(BatchExecutor executor, KapwaDbContext db, Conclusi
     // and an item this load skipped whole, are left out: they appear only under skipped.
     private async Task<SourceBundleResult> ResultAsync(SourceBundle bundle, Guid? batchId, Guid citationId, bool created, HandEdits edits, CancellationToken ct)
     {
-        // A browser delete can land between the load's own reads and this one.
+        // Read inside the load's run, whose write lock keeps a browser delete from landing between the load's writes and this read.
         Guid sourceId = await db.Citations.AsNoTracking().Where(c => c.Id == citationId).Select(c => (Guid?)c.SourceId).FirstOrDefaultAsync(ct)
-            ?? throw new BatchRejectedException("record_not_found", "The citation no longer exists.");
+            ?? throw new WriteRejectedException("record_not_found", "The citation no longer exists.");
         IReadOnlyList<NewCitationName> names = bundle.Names;
         (Dictionary<int, CitationName> nameRows, Dictionary<int, CitationLink> factLinks, Dictionary<int, CitationLink> relationshipLinks) = await StoredCitationRowsAsync(citationId, withDeleted: false, ct);
         await LoadCitationEditsAsync(edits, nameRows, factLinks, relationshipLinks, ct);

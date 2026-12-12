@@ -1,6 +1,6 @@
-using Kapwa.Core.Batches;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -14,7 +14,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, PlaceS
     {
         if (!Vocabulary.SearchKinds.Contains(kind))
         {
-            throw new BatchRejectedException("invalid_value", $"The kind must be one of: {string.Join(", ", Vocabulary.SearchKinds)}.");
+            throw new WriteRejectedException("invalid_value", $"The kind must be one of: {string.Join(", ", Vocabulary.SearchKinds)}.");
         }
 
         string normalized = ListRules.NormalizeQuery(query);

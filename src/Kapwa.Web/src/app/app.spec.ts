@@ -164,8 +164,8 @@ describe('App', () => {
     const root = await openTree('/', fixture);
     expect(sidebarItems(root)).toEqual([
       ['People', '/persons'],
-      ['Citations', '/citations'],
       ['Places', '/places'],
+      ['Citations', '/citations'],
       ['Sources', '/sources'],
       ['Repositories', '/repositories'],
       ['Files', '/files'],

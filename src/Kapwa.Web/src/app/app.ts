@@ -71,11 +71,14 @@ export class App {
    */
   protected readonly wide = computed(() => this.page().wide);
 
-  /** The sidebar's items: each kind of record, with the page that lists it. */
+  /**
+   * The sidebar's items: each kind of record, with the page that lists it. The tree comes first, then the evidence, from
+   * the citation down to where it is kept.
+   */
   protected readonly kinds = [
     { path: '/persons', label: 'People', icon: 'lucideUsers' },
-    { path: '/citations', label: 'Citations', icon: 'lucideFileText' },
     { path: '/places', label: 'Places', icon: 'lucideMapPin' },
+    { path: '/citations', label: 'Citations', icon: 'lucideFileText' },
     { path: '/sources', label: 'Sources', icon: 'lucideBook' },
     { path: '/repositories', label: 'Repositories', icon: 'lucideLandmark' },
     { path: '/files', label: 'Files', icon: 'lucideFolder' },

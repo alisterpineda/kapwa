@@ -73,16 +73,22 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
         return name;
     }
 
-    // Streams a file of any type onto a holding. Nothing is kept when it is empty or over the operator's cap.
-    public async Task<MediaResult> AttachToHoldingAsync(
-        Actor actor, Guid holdingId, Stream content, string? fileName, string? caption, CancellationToken ct)
+    // Streams a file of any type onto a source, listing the holding it came from when one is given. Nothing is kept when it is
+    // empty or over the operator's cap. Bytes the source already holds write no new file; a holding they do not yet list is added.
+    public async Task<MediaResult> AttachToSourceAsync(
+        Actor actor, Guid sourceId, Guid? holdingId, Stream content, string? fileName, string? caption, CancellationToken ct)
     {
         string? name = CleanFileName(fileName);
         TreeWrites.CheckText(caption, TextLimits.Long);
 
-        if (!await db.Holdings.AnyAsync(h => h.Id == holdingId, ct))
+        if (!await db.Sources.AnyAsync(s => s.Id == sourceId, ct))
         {
-            throw new WriteRejectedException("record_not_found", "The holding does not exist.");
+            throw new WriteRejectedException("record_not_found", "The source does not exist.");
+        }
+
+        if (holdingId is { } named && !await db.Holdings.AnyAsync(h => h.Id == named && h.SourceId == sourceId, ct))
+        {
+            throw new WriteRejectedException("record_not_found", "The source has no such holding.");
         }
 
         StoredFile stored = await storage.SaveStreamAsync(content, limits.MaxHoldingFileBytes, ct)
@@ -92,10 +98,10 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
             throw new WriteRejectedException("invalid_media", "The file must not be empty.");
         }
 
-        MediaItem? existing = await db.Media.AsNoTracking().FirstOrDefaultAsync(m => m.HoldingId == holdingId && m.Sha256 == stored.Sha256, ct);
+        MediaItem? existing = await FindFileAsync(sourceId, stored.Sha256, ct);
         if (existing is not null)
         {
-            return ToResult(null, existing, null, false);
+            return await ListHoldingAsync(actor, existing, holdingId, ct);
         }
 
         string contentType = MediaSniffer.DetectAny(stored.Head);
@@ -103,16 +109,31 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
         {
             (Guid? batchId, Guid mediaId) = await writer.RunAsync(
                 actor,
-                ct => writes.CreateHoldingMediaAsync(holdingId, contentType, stored.ByteSize, stored.Sha256, name, caption, ct),
+                ct => writes.CreateSourceFileAsync(sourceId, holdingId, contentType, stored.ByteSize, stored.Sha256, name, caption, ct),
                 ct);
             return new MediaResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), mediaId, null, contentType, stored.ByteSize, stored.Sha256, true);
         }
         catch (WriteRejectedException rejected) when (rejected.Code == "media_exists")
         {
-            // Another upload of the same bytes to this holding was stored first: answer with its row, as for a repeated upload.
-            MediaItem first = await db.Media.AsNoTracking().FirstAsync(m => m.HoldingId == holdingId && m.Sha256 == stored.Sha256, ct);
-            return ToResult(null, first, null, false);
+            // Another upload of the same bytes to this source was stored first: answer with its row, as for a repeated upload.
+            MediaItem first = await FindFileAsync(sourceId, stored.Sha256, ct) ?? throw new InvalidOperationException("The file that was stored first is gone.");
+            return await ListHoldingAsync(actor, first, holdingId, ct);
         }
+    }
+
+    private Task<MediaItem?> FindFileAsync(Guid sourceId, string sha256, CancellationToken ct) =>
+        db.Media.AsNoTracking().FirstOrDefaultAsync(m => m.SourceId == sourceId && m.Sha256 == sha256, ct);
+
+    // Answers for a file the source already holds, adding the holding to its list when it is given and not yet listed.
+    private async Task<MediaResult> ListHoldingAsync(Actor actor, MediaItem file, Guid? holdingId, CancellationToken ct)
+    {
+        Guid? batchId = null;
+        if (holdingId is { } named && !await db.SourceFileHoldings.AnyAsync(l => l.MediaId == file.Id && l.HoldingId == named, ct))
+        {
+            batchId = await writer.RunAsync(actor, ct => writes.LinkFileHoldingAsync(file.Id, named, ct), ct);
+        }
+
+        return ToResult(batchId, file, null, false);
     }
 
     // The details of any stored file, with its bytes only for an image small enough to send inline.
@@ -139,11 +160,13 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
             ?? throw new WriteRejectedException("media_not_found", "No such media.");
         Stream content = storage.OpenRead(row.Sha256)
             ?? throw new WriteRejectedException("media_missing", "The file for this media is no longer stored.");
-        return (projection.Project(actor, ReadQueries.MediaViewOf(row)), content);
+        IReadOnlyList<Guid> holdingIds = row.SourceId is null ? [] : (await ReadQueries.HoldingIdsOfAsync(db, [row.Id], ct))[row.Id].ToList();
+        return (projection.Project(actor, ReadQueries.MediaViewOf(row, holdingIds)), content);
     }
 
-    // Sets the caption of a stored image or file, and for a citation image the copy it was taken from; a blank caption clears it and no copy clears the copy.
-    public async Task UpdateAsync(Actor actor, Guid mediaId, string? caption, Guid? citationHoldingId, CancellationToken ct)
+    // Sets the caption of a stored image or file. A citation image also takes the copy it was taken from, and a source file the
+    // holdings it came from; what is not given is cleared, a blank caption included.
+    public async Task UpdateAsync(Actor actor, Guid mediaId, string? caption, Guid? citationHoldingId, IReadOnlyList<Guid> holdingIds, CancellationToken ct)
     {
         string? kept = string.IsNullOrWhiteSpace(caption) ? null : caption.Trim();
         await writer.RunAsync(
@@ -157,16 +180,28 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
                 {
                     if (citationHoldingId is not null)
                     {
-                        throw new WriteRejectedException("invalid_value", "A file on a holding cannot name a repository copy.");
+                        throw new WriteRejectedException("invalid_value", "A file on a source cannot name a repository copy.");
                     }
                 }
-                else if (citationHoldingId is { } copyId
-                    && !await db.CitationHoldings.AnyAsync(c => c.Id == copyId && c.CitationId == citationId, ct))
+                else
                 {
-                    throw new WriteRejectedException("record_not_found", "The citation has no such repository copy.");
+                    if (holdingIds.Count > 0)
+                    {
+                        throw new WriteRejectedException("invalid_value", "An image on a citation cannot list holdings.");
+                    }
+
+                    if (citationHoldingId is { } copyId
+                        && !await db.CitationHoldings.AnyAsync(c => c.Id == copyId && c.CitationId == citationId, ct))
+                    {
+                        throw new WriteRejectedException("record_not_found", "The citation has no such repository copy.");
+                    }
                 }
 
                 await writes.UpdateMediaAsync(mediaId, kept, citationHoldingId, ct);
+                if (media.SourceId is not null)
+                {
+                    await writes.SetFileHoldingsAsync(mediaId, holdingIds, ct);
+                }
             },
             ct);
     }

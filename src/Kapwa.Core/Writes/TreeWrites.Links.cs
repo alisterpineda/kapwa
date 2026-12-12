@@ -23,7 +23,8 @@ public partial class TreeWrites
         [RecordTypes.Place] = (w, id, ct) => w.DeleteRowAsync<Place>(id, w.PlaceInUseAsync, ct),
         [RecordTypes.PlaceName] = (w, id, ct) => w.DeleteRowAsync<PlaceName>(id, null, ct),
         [RecordTypes.Citation] = (w, id, ct) => w.DeleteRowAsync<Citation>(id, w.CitationInUseAsync, ct),
-        [RecordTypes.Media] = (w, id, ct) => w.DeleteRowAsync<MediaItem>(id, null, ct),
+        [RecordTypes.SourceFileHolding] = (w, id, ct) => w.DeleteRowAsync<SourceFileHolding>(id, null, ct),
+        [RecordTypes.Media] = (w, id, ct) => w.DeleteFileAsync(id, ct),
         [RecordTypes.CitationHolding] = async (w, id, ct) =>
         {
             await w.ClearMediaCopyAsync(id, ct);
@@ -118,6 +119,18 @@ public partial class TreeWrites
     internal static void CheckDeletableType(string recordType) =>
         CheckMember(recordType, DeletableRecordTypes, "invalid_value", "The record type");
 
+    // A file goes with the links that list its holdings, so a removed file leaves no live link.
+    private async Task DeleteFileAsync(Guid id, CancellationToken ct)
+    {
+        List<Guid> links = await db.SourceFileHoldings.Where(l => l.MediaId == id).OrderBy(l => l.CreatedAt).ThenBy(l => l.Id).Select(l => l.Id).ToListAsync(ct);
+        foreach (Guid linkId in links)
+        {
+            await DeleteRowAsync<SourceFileHolding>(linkId, null, ct);
+        }
+
+        await DeleteRowAsync<MediaItem>(id, null, ct);
+    }
+
     // Rows deleted earlier in the run are already saved, so the query filter hides them from the in-use check.
     private async Task DeleteRowAsync<T>(Guid id, Func<T, Task<bool>>? inUse, CancellationToken ct)
         where T : TreeRecord
@@ -175,7 +188,7 @@ public partial class TreeWrites
 
     private async Task<bool> HoldingInUseAsync(Holding holding) =>
         await db.CitationHoldings.AnyAsync(c => c.HoldingId == holding.Id)
-        || await db.Media.AnyAsync(m => m.HoldingId == holding.Id);
+        || await db.SourceFileHoldings.AnyAsync(l => l.HoldingId == holding.Id);
 
     private async Task<bool> PlaceInUseAsync(Place place) =>
         await db.Facts.AnyAsync(f => f.PlaceId == place.Id)

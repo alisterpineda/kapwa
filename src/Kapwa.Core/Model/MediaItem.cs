@@ -2,12 +2,12 @@ namespace Kapwa.Core.Model;
 
 public class MediaItem : TreeRecord
 {
-    // A citation image has the citation it is an image of and maybe the copy it was taken from; a holding file has the holding it is a whole copy on. Exactly one of the citation and the holding is set.
+    // A citation image has the citation it is an image of and maybe the copy it was taken from; a source file has the source it is kept on, and the holdings it came from are listed by its SourceFileHolding rows. Exactly one of the citation and the source is set.
     public Guid? CitationId { get; set; }
 
     public Guid? CitationHoldingId { get; set; }
 
-    public Guid? HoldingId { get; set; }
+    public Guid? SourceId { get; set; }
 
     public string? FileName { get; set; }
 

@@ -129,15 +129,16 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, PlaceS
             .ToList();
     }
 
-    // A holding file whose file name or caption contains the query, ordered by the normalised name and caption; citation images are never found.
+    // A source file whose file name or caption contains the query, ordered by the normalised name and caption; citation images are never found.
     private Task<List<SearchHit>> FindFilesAsync(string normalized, int take, CancellationToken ct) =>
-        ReadQueries.HoldingFiles(db)
-            .Where(f => f.Media.SearchText.Contains(normalized))
-            .OrderBy(f => f.Media.SearchText)
-            .ThenBy(f => f.Media.Id)
-            .Select(ReadQueries.FileHit)
-            .Take(take)
-            .ToListAsync(ct);
+        ReadQueries.FileHitsAsync(
+            db,
+            ReadQueries.SourceFiles(db)
+                .Where(f => f.Media.SearchText.Contains(normalized))
+                .OrderBy(f => f.Media.SearchText)
+                .ThenBy(f => f.Media.Id)
+                .Take(take),
+            ct);
 
     private Task<List<SearchHit>> FindRepositoriesAsync(string normalized, int take, CancellationToken ct) =>
         FindByNameAsync(db.Repositories.Select(r => new NamedRow { Id = r.Id, Name = r.Name, SearchText = r.SearchText }), normalized, take, ct);

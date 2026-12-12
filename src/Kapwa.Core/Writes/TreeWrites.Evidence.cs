@@ -50,8 +50,9 @@ public partial class TreeWrites
             ct);
     }
 
-    public async Task<Guid> CreateHoldingMediaAsync(
-        Guid holdingId, string contentType, long byteSize, string sha256, string? fileName, string? caption, CancellationToken ct)
+    // Keeps a file on a source, listing the holding it came from when one is given.
+    public async Task<Guid> CreateSourceFileAsync(
+        Guid sourceId, Guid? holdingId, string contentType, long byteSize, string sha256, string? fileName, string? caption, CancellationToken ct)
     {
         RequireRun();
         CheckRequiredText(contentType, TextLimits.Short, "A file needs a content type.");
@@ -64,12 +65,13 @@ public partial class TreeWrites
 
         CheckSha256(sha256);
 
-        Holding holding = await LoadAsync<Holding>(holdingId, ct);
-        return await AddMediaAsync(
+        Source source = await LoadAsync<Source>(sourceId, ct);
+        Holding? holding = holdingId is { } named ? await LoadHoldingOfSourceAsync(named, source.Id, ct) : null;
+        Guid mediaId = await AddMediaAsync(
             new MediaItem
             {
                 CreatedAt = clock.GetUtcNow(),
-                HoldingId = holding.Id,
+                SourceId = source.Id,
                 ContentType = contentType,
                 ByteSize = byteSize,
                 Sha256 = sha256,
@@ -78,6 +80,66 @@ public partial class TreeWrites
                 SearchText = MediaSearchText(fileName, caption),
             },
             ct);
+        if (holding is not null)
+        {
+            AddFileHolding(mediaId, holding.Id);
+            await db.SaveChangesAsync(ct);
+        }
+
+        return mediaId;
+    }
+
+    // Adds a holding of the file's source to the file's list; nothing is written when the list already has it.
+    public async Task LinkFileHoldingAsync(Guid mediaId, Guid holdingId, CancellationToken ct)
+    {
+        RequireRun();
+        MediaItem media = await LoadAsync<MediaItem>(mediaId, ct);
+        Holding holding = await LoadHoldingOfSourceAsync(holdingId, media.SourceId ?? throw new WriteRejectedException("record_not_found", "The file is not on a source."), ct);
+        if (await db.SourceFileHoldings.AnyAsync(l => l.MediaId == mediaId && l.HoldingId == holding.Id, ct))
+        {
+            return;
+        }
+
+        AddFileHolding(mediaId, holding.Id);
+        await db.SaveChangesAsync(ct);
+    }
+
+    // Makes the file's list of holdings exactly the ones given, all of its source: the missing ones are added and the others are taken off.
+    public async Task SetFileHoldingsAsync(Guid mediaId, IReadOnlyList<Guid> holdingIds, CancellationToken ct)
+    {
+        RequireRun();
+        MediaItem media = await LoadAsync<MediaItem>(mediaId, ct);
+        Guid sourceId = media.SourceId ?? throw new WriteRejectedException("record_not_found", "The file is not on a source.");
+        List<Guid> wanted = holdingIds.Distinct().ToList();
+        foreach (Guid holdingId in wanted)
+        {
+            await LoadHoldingOfSourceAsync(holdingId, sourceId, ct);
+        }
+
+        List<SourceFileHolding> links = await db.SourceFileHoldings.Where(l => l.MediaId == mediaId).OrderBy(l => l.CreatedAt).ThenBy(l => l.Id).ToListAsync(ct);
+        foreach (SourceFileHolding link in links.Where(l => !wanted.Contains(l.HoldingId)))
+        {
+            await DeleteAsync(RecordTypes.SourceFileHolding, link.Id, ct);
+        }
+
+        foreach (Guid holdingId in wanted.Where(w => links.All(l => l.HoldingId != w)))
+        {
+            AddFileHolding(mediaId, holdingId);
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    // Lists a holding on a file; the caller has checked the holding is of the file's source, and saves.
+    private void AddFileHolding(Guid mediaId, Guid holdingId) =>
+        db.SourceFileHoldings.Add(new SourceFileHolding { CreatedAt = clock.GetUtcNow(), MediaId = mediaId, HoldingId = holdingId });
+
+    private async Task<Holding> LoadHoldingOfSourceAsync(Guid holdingId, Guid sourceId, CancellationToken ct)
+    {
+        Holding holding = await LoadAsync<Holding>(holdingId, ct);
+        return holding.SourceId == sourceId
+            ? holding
+            : throw new WriteRejectedException("record_not_found", "The source has no such holding.");
     }
 
     // Changes what a stored image or file says about itself; its bytes, name and owner stay as they are.
@@ -349,11 +411,11 @@ public partial class TreeWrites
     private static string MediaSearchText(string? fileName, string? caption) =>
         TextNormalizer.Normalize(fileName ?? "") + "\n" + TextNormalizer.Normalize(caption ?? "");
 
-    // Adds a media row on its owner, a citation or a holding, unless that owner already holds a live row with the same bytes.
+    // Adds a media row on its owner, a citation or a source, unless that owner already holds a live row with the same bytes.
     private async Task<Guid> AddMediaAsync(MediaItem media, CancellationToken ct)
     {
         if (await db.Media.AnyAsync(
-            m => m.CitationId == media.CitationId && m.HoldingId == media.HoldingId && m.Sha256 == media.Sha256, ct))
+            m => m.CitationId == media.CitationId && m.SourceId == media.SourceId && m.Sha256 == media.Sha256, ct))
         {
             throw MediaExists();
         }

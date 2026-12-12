@@ -27,7 +27,7 @@ public class CitationService(KapwaDbContext db, IReadProjection projection)
             .Where(m => m.CitationId == citationId)
             .OrderBy(m => m.Id)
             .ToListAsync(ct))
-            .Select(ReadQueries.MediaViewOf)
+            .Select(m => ReadQueries.MediaViewOf(m, []))
             .ToList();
 
         List<CitationName> citationNames = await db.CitationNames.AsNoTracking()

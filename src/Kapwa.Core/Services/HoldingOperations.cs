@@ -81,10 +81,11 @@ internal static class HoldingOperations
             HashSet<Guid> named = decisions.Select(d => d.RepositoryId).OfType<Guid>().ToHashSet();
             foreach (StoredHolding holding in stored.Where(h => !named.Contains(h.RepositoryId)))
             {
-                List<Guid> files = await db.Media.AsNoTracking().Where(m => m.HoldingId == holding.Id).OrderBy(m => m.CreatedAt).ThenBy(m => m.Id).Select(m => m.Id).ToListAsync(ct);
-                foreach (Guid fileId in files)
+                // The files stay; only their lists lose the holding.
+                List<Guid> links = await db.SourceFileHoldings.AsNoTracking().Where(l => l.HoldingId == holding.Id).OrderBy(l => l.CreatedAt).ThenBy(l => l.Id).Select(l => l.Id).ToListAsync(ct);
+                foreach (Guid linkId in links)
                 {
-                    await writes.DeleteAsync(RecordTypes.Media, fileId, ct);
+                    await writes.DeleteAsync(RecordTypes.SourceFileHolding, linkId, ct);
                 }
 
                 await writes.DeleteAsync(RecordTypes.Holding, holding.Id, ct);

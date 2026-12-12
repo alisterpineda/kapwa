@@ -15,7 +15,7 @@ public static class MediaEndpoints
     {
         app.MapGet("/api/media/{mediaId:guid}", GetAsync).RequireWebSession();
         app.MapPost("/api/citations/{citationId:guid}/media", AttachAsync).RequireWebWrite();
-        app.MapPost("/api/holdings/{holdingId:guid}/media", AttachToHoldingAsync)
+        app.MapPost("/api/sources/{sourceId:guid}/files", AttachToSourceAsync)
             .RequireWebWrite()
             .WithMetadata(new DisableRequestSizeLimitAttribute());
         app.MapPut("/api/media/{mediaId:guid}", UpdateAsync).RequireWebWrite();
@@ -23,11 +23,11 @@ public static class MediaEndpoints
         return app;
     }
 
-    public sealed record MediaDetails(string? Caption, Guid? CitationHoldingId);
+    public sealed record MediaDetails(string? Caption, Guid? CitationHoldingId, IReadOnlyList<Guid>? HoldingIds);
 
     private static async Task<IResult> UpdateAsync(ClaimsPrincipal user, MediaService media, Guid mediaId, MediaDetails details, CancellationToken ct)
     {
-        await media.UpdateAsync(ActorClaims.ToWebActor(user), mediaId, details.Caption, details.CitationHoldingId, ct);
+        await media.UpdateAsync(ActorClaims.ToWebActor(user), mediaId, details.Caption, details.CitationHoldingId, details.HoldingIds ?? [], ct);
         return Results.NoContent();
     }
 
@@ -42,10 +42,10 @@ public static class MediaEndpoints
         return Results.Ok(new { id = result.MediaId, created = result.Created });
     }
 
-    private static async Task<IResult> AttachToHoldingAsync(
-        ClaimsPrincipal user, HttpRequest request, MediaService media, Guid holdingId, string? fileName, string? caption, CancellationToken ct)
+    private static async Task<IResult> AttachToSourceAsync(
+        ClaimsPrincipal user, HttpRequest request, MediaService media, Guid sourceId, Guid? holdingId, string? fileName, string? caption, CancellationToken ct)
     {
-        MediaResult result = await media.AttachToHoldingAsync(ActorClaims.ToWebActor(user), holdingId, request.Body, fileName, caption, ct);
+        MediaResult result = await media.AttachToSourceAsync(ActorClaims.ToWebActor(user), sourceId, holdingId, request.Body, fileName, caption, ct);
         return Results.Ok(new { id = result.MediaId, created = result.Created });
     }
 

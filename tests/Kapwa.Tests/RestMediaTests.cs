@@ -135,7 +135,7 @@ public class RestMediaTests(PostgresFixture postgres)
         Assert.Equal("scan.png", row.FileName);
         Assert.Equal(citationId, row.CitationId);
         Assert.NotNull(row.CitationHoldingId);
-        Assert.Null(row.HoldingId);
+        Assert.Null(row.SourceId);
     }
 
     [Fact]
@@ -207,7 +207,7 @@ public class RestMediaTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_holding_takes_a_file_of_any_type_once_and_refuses_one_over_the_cap()
+    public async Task A_source_takes_a_file_of_any_type_and_refuses_one_over_the_cap_or_one_that_is_empty_or_unsigned()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -218,7 +218,7 @@ public class RestMediaTests(PostgresFixture postgres)
         Guid holdingId = holdings[0];
 
         Task<HttpResponseMessage> UploadAsync(Guid holding, byte[] bytes, string query = "", bool withToken = true) =>
-            WebTestClient.SendBytesAsync(web, $"/api/holdings/{holding}/media{query}", bytes, "application/octet-stream", withToken, ct);
+            WebTestClient.SendBytesAsync(web, $"/api/sources/{sourceId}/files?holdingId={holding}{query.Replace('?', '&')}", bytes, "application/octet-stream", withToken, ct);
 
         byte[] pdf = [.. "%PDF-"u8.ToArray(), .. Enumerable.Repeat((byte)'x', 595)];
         HttpResponseMessage first = await UploadAsync(holdingId, pdf, "?fileName=register.pdf");
@@ -232,7 +232,8 @@ public class RestMediaTests(PostgresFixture postgres)
             KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
             MediaItem row = await db.Media.IgnoreQueryFilters().SingleAsync(ct);
             Assert.Equal(mediaId, row.Id);
-            Assert.Equal(holdingId, row.HoldingId);
+            Assert.Equal(sourceId, row.SourceId);
+            Assert.Equal([holdingId], await db.SourceFileHoldings.Where(l => l.MediaId == mediaId).Select(l => l.HoldingId).ToArrayAsync(ct));
             Assert.Null(row.CitationHoldingId);
             Assert.Equal("application/pdf", row.ContentType);
             Assert.Equal(600, row.ByteSize);
@@ -283,6 +284,101 @@ public class RestMediaTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_source_keeps_a_file_once_and_lists_each_holding_its_bytes_arrive_from()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString) { MaxHoldingFileBytes = 1000 };
+        (_, User user) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        (Guid sourceId, Guid[] holdings) = await CreateSourceAsync(web, ["Archive A", "Parish B"], ct);
+        (_, Guid[] otherHoldings) = await CreateSourceAsync(web, ["Archive C"], ct);
+
+        Task<HttpResponseMessage> UploadAsync(Guid source, Guid? holding, byte[] bytes, string? fileName = null)
+        {
+            List<string> query = [];
+            if (holding is { } holdingId)
+            {
+                query.Add($"holdingId={holdingId}");
+            }
+
+            if (fileName is not null)
+            {
+                query.Add($"fileName={Uri.EscapeDataString(fileName)}");
+            }
+
+            return WebTestClient.SendBytesAsync(
+                web, $"/api/sources/{source}/files" + (query.Count == 0 ? "" : "?" + string.Join('&', query)), bytes, "application/octet-stream", true, ct);
+        }
+
+        async Task<Guid[]> ListedAsync(Guid mediaId)
+        {
+            await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            return await db.SourceFileHoldings.Where(l => l.MediaId == mediaId).OrderBy(l => l.CreatedAt).ThenBy(l => l.Id).Select(l => l.HoldingId).ToArrayAsync(ct);
+        }
+
+        async Task<int> AuditCountAsync()
+        {
+            await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            return await db.AuditEntries.CountAsync(ct);
+        }
+
+        byte[] pdf = [.. "%PDF-"u8.ToArray(), .. Enumerable.Repeat((byte)'x', 95)];
+        HttpResponseMessage first = await UploadAsync(sourceId, null, pdf, "register.pdf");
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        JsonElement created = await first.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.True(created.GetProperty("created").GetBoolean());
+        Guid mediaId = created.GetProperty("id").GetGuid();
+        Assert.Empty(await ListedAsync(mediaId));
+
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            MediaItem row = await db.Media.SingleAsync(ct);
+            Assert.Equal(sourceId, row.SourceId);
+            Assert.Equal("application/pdf", row.ContentType);
+        }
+
+        int filesBefore = StoredFileCount(factory);
+        JsonElement again = await (await UploadAsync(sourceId, holdings[0], pdf)).Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.False(again.GetProperty("created").GetBoolean());
+        Assert.Equal(mediaId, again.GetProperty("id").GetGuid());
+        Assert.Equal([holdings[0]], await ListedAsync(mediaId));
+
+        JsonElement twice = await (await UploadAsync(sourceId, holdings[1], pdf)).Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.False(twice.GetProperty("created").GetBoolean());
+        Assert.Equal(mediaId, twice.GetProperty("id").GetGuid());
+        Assert.Equal([holdings[0], holdings[1]], await ListedAsync(mediaId));
+
+        int audited = await AuditCountAsync();
+        JsonElement third = await (await UploadAsync(sourceId, holdings[0], pdf)).Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.False(third.GetProperty("created").GetBoolean());
+        Assert.Equal([holdings[0], holdings[1]], await ListedAsync(mediaId));
+        Assert.Equal(audited, await AuditCountAsync());
+        Assert.Equal(filesBefore, StoredFileCount(factory));
+
+        byte[] other = [.. "%PDF-"u8.ToArray(), .. Enumerable.Repeat((byte)'y', 95)];
+        HttpResponseMessage foreign = await UploadAsync(sourceId, otherHoldings[0], other);
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        Assert.Equal("record_not_found", (await foreign.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        HttpResponseMessage unknown = await UploadAsync(Guid.NewGuid(), null, other);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Equal("record_not_found", (await unknown.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+
+        HttpResponseMessage tooLarge = await UploadAsync(sourceId, null, new byte[1001]);
+        Assert.Equal(HttpStatusCode.BadRequest, tooLarge.StatusCode);
+        Assert.Equal("media_too_large", (await tooLarge.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            Assert.Equal(1, await db.Media.IgnoreQueryFilters().CountAsync(ct));
+        }
+    }
+
+    [Fact]
     public async Task A_holding_file_downloads_under_its_name_and_an_image_still_shows_inline()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -290,12 +386,12 @@ public class RestMediaTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
-        (_, Guid[] holdings) = await CreateSourceAsync(web, ["Archive A"], ct);
+        (Guid sourceId, Guid[] holdings) = await CreateSourceAsync(web, ["Archive A"], ct);
 
         async Task<Guid> UploadAsync(byte[] bytes, string? fileName)
         {
             HttpResponseMessage response = await WebTestClient.SendBytesAsync(
-                web, $"/api/holdings/{holdings[0]}/media" + (fileName is null ? "" : $"?fileName={Uri.EscapeDataString(fileName)}"), bytes, "application/octet-stream", true, ct);
+                web, $"/api/sources/{sourceId}/files?holdingId={holdings[0]}" + (fileName is null ? "" : $"&fileName={Uri.EscapeDataString(fileName)}"), bytes, "application/octet-stream", true, ct);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             return (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
         }
@@ -342,14 +438,14 @@ public class RestMediaTests(PostgresFixture postgres)
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
         (Guid sourceId, Guid[] holdings) = await CreateSourceAsync(web, ["Archive A"], ct);
         HttpResponseMessage uploaded = await WebTestClient.SendBytesAsync(
-            web, $"/api/holdings/{holdings[0]}/media?fileName=register.pdf", "%PDF-1.7"u8.ToArray(), "application/pdf", true, ct);
+            web, $"/api/sources/{sourceId}/files?holdingId={holdings[0]}&fileName=register.pdf", "%PDF-1.7"u8.ToArray(), "application/pdf", true, ct);
         Guid mediaId = (await uploaded.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
 
         HttpResponseMessage removed = await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/media/{mediaId}", null, ct);
         Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
         await AssertNotFoundAsync(web, $"/api/media/{mediaId}", ct);
         JsonElement page = await WebTestClient.GetOkAsync(web, $"/api/sources/{sourceId}", ct);
-        Assert.Empty(page.GetProperty("holdings")[0].GetProperty("files").EnumerateArray());
+        Assert.Empty(page.GetProperty("files").EnumerateArray());
 
         await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
         {
@@ -423,15 +519,66 @@ public class RestMediaTests(PostgresFixture postgres)
 
         (Guid sourceId, Guid[] holdings) = await CreateSourceAsync(web, ["Archive A"], ct);
         HttpResponseMessage file = await WebTestClient.SendBytesAsync(
-            web, $"/api/holdings/{holdings[0]}/media?fileName=index.txt&caption=kept", "burials"u8.ToArray(), "text/plain", true, ct);
+            web, $"/api/sources/{sourceId}/files?holdingId={holdings[0]}&fileName=index.txt&caption=kept", "burials"u8.ToArray(), "text/plain", true, ct);
         Guid fileId = (await file.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
         HttpResponseMessage refused = await WebTestClient.SendJsonAsync(
             web, HttpMethod.Put, $"/api/media/{fileId}", new { caption = "changed", citationHoldingId = copies[0] }, ct);
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
         Assert.Equal("invalid_value", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
         JsonElement page = await WebTestClient.GetOkAsync(web, $"/api/sources/{sourceId}", ct);
-        JsonElement stored = page.GetProperty("holdings")[0].GetProperty("files")[0];
+        JsonElement stored = page.GetProperty("files")[0];
         Assert.Equal("kept", stored.GetProperty("untrusted").GetProperty("caption").GetString());
+    }
+
+    [Fact]
+    public async Task A_source_file_s_holdings_are_set_changed_and_cleared_and_a_holding_of_another_source_is_refused()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        (Guid sourceId, Guid[] holdings) = await CreateSourceAsync(web, ["Archive A", "Parish B"], ct);
+        (_, Guid[] otherHoldings) = await CreateSourceAsync(web, ["Archive C"], ct);
+        Guid fileId = await TestMedia.UploadToSourceAsync(web, sourceId, holdings[0], "burials"u8.ToArray(), "index.txt", ct, caption: "kept");
+
+        async Task<Guid[]> HoldingsAsync()
+        {
+            JsonElement read = await McpTestClient.CallOkAsync(client, "get_media", JsonSerializer.Serialize(new { mediaId = fileId }), ct);
+            Assert.Equal(sourceId, read.GetProperty("sourceId").GetGuid());
+            return read.GetProperty("holdingIds").EnumerateArray().Select(h => h.GetGuid()).ToArray();
+        }
+
+        Task<HttpResponseMessage> PutAsync(object body) => WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/media/{fileId}", body, ct);
+
+        Assert.Equal([holdings[0]], await HoldingsAsync());
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(new { caption = "changed", holdingIds = new[] { holdings[1], holdings[0] } })).StatusCode);
+        Assert.Equal(holdings.Order(), (await HoldingsAsync()).Order());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(new { caption = "changed", holdingIds = new[] { holdings[1] } })).StatusCode);
+        Assert.Equal([holdings[1]], await HoldingsAsync());
+
+        HttpResponseMessage foreign = await PutAsync(new { caption = "other", holdingIds = new[] { holdings[1], otherHoldings[0] } });
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        Assert.Equal("record_not_found", (await foreign.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        Assert.Equal([holdings[1]], await HoldingsAsync());
+
+        HttpResponseMessage copy = await PutAsync(new { caption = "other", holdingIds = new[] { holdings[1] }, citationHoldingId = Guid.NewGuid() });
+        Assert.Equal(HttpStatusCode.BadRequest, copy.StatusCode);
+        Assert.Equal("invalid_value", (await copy.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(new { caption = "changed", holdingIds = Array.Empty<Guid>() })).StatusCode);
+        Assert.Empty(await HoldingsAsync());
+
+        // A missing list is an empty list.
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(new { caption = "changed", holdingIds = new[] { holdings[0] } })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(new { caption = "last" })).StatusCode);
+        Assert.Empty(await HoldingsAsync());
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+        Assert.Equal("last", (await db.Media.SingleAsync(m => m.Id == fileId, ct)).Caption);
     }
 
     [Fact]
@@ -444,11 +591,11 @@ public class RestMediaTests(PostgresFixture postgres)
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
         (Guid sourceId, Guid[] holdings) = await CreateSourceAsync(web, ["Archive A"], ct);
         HttpResponseMessage uploaded = await WebTestClient.SendBytesAsync(
-            web, $"/api/holdings/{holdings[0]}/media?fileName=index.txt&caption=first%20draft", "burials"u8.ToArray(), "text/plain", true, ct);
+            web, $"/api/sources/{sourceId}/files?holdingId={holdings[0]}&fileName=index.txt&caption=first%20draft", "burials"u8.ToArray(), "text/plain", true, ct);
         Guid mediaId = (await uploaded.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
 
         Task<HttpResponseMessage> CaptionAsync(Guid id, string? caption) =>
-            WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/media/{id}", new { caption }, ct);
+            WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/media/{id}", new { caption, holdingIds = new[] { holdings[0] } }, ct);
 
         Assert.Equal(HttpStatusCode.NoContent, (await CaptionAsync(mediaId, "  Burials 1920, ff. 1–60  ")).StatusCode);
         Assert.Equal("Burials 1920, ff. 1–60", await StoredCaptionAsync());
@@ -492,7 +639,7 @@ public class RestMediaTests(PostgresFixture postgres)
         async Task<string?> StoredCaptionAsync()
         {
             JsonElement page = await WebTestClient.GetOkAsync(web, $"/api/sources/{sourceId}", ct);
-            JsonElement caption = page.GetProperty("holdings")[0].GetProperty("files")[0].GetProperty("untrusted").GetProperty("caption");
+            JsonElement caption = page.GetProperty("files")[0].GetProperty("untrusted").GetProperty("caption");
             return caption.ValueKind == JsonValueKind.Null ? null : caption.GetString();
         }
 

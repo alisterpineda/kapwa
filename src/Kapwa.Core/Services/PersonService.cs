@@ -198,7 +198,7 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
                 orderby c.CreatedAt, m.CreatedAt, m.Id
                 select m)
             .ToListAsync(ct);
-        List<MediaView> images = rows.Select(ReadQueries.MediaViewOf).ToList();
+        List<MediaView> images = rows.Select(m => ReadQueries.MediaViewOf(m, [])).ToList();
         return projection.Project(actor, images);
     }
 }

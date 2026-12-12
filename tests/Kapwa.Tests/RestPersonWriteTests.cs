@@ -87,8 +87,8 @@ public class RestPersonWriteTests(PostgresFixture postgres)
 
         Guid i1 = await TestMedia.UploadToCitationAsync(web, naming, TestMedia.Png(16), ct);
         Guid i2 = await TestMedia.UploadToCitationAsync(web, other, TestMedia.Png(32), ct);
-        (_, Guid[] holdings) = await RestMediaTests.CreateSourceAsync(web, ["Archive A"], ct);
-        Guid file = await TestMedia.UploadToHoldingAsync(web, holdings[0], TestMedia.Png(48), "scan.png", ct);
+        (Guid fileSource, Guid[] holdings) = await RestMediaTests.CreateSourceAsync(web, ["Archive A"], ct);
+        Guid file = await TestMedia.UploadToSourceAsync(web, fileSource, holdings[0], TestMedia.Png(48), "scan.png", ct);
 
         Task<HttpResponseMessage> PutAsync(object? portraitMediaId) =>
             WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/persons/{person}", new { sex = "female", livingStatus = "unknown", portraitMediaId }, ct);

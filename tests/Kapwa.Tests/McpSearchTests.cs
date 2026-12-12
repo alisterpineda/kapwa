@@ -15,7 +15,7 @@ namespace Kapwa.Tests;
 public class McpSearchTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task Search_finds_a_holding_file_by_its_caption_with_its_source_and_repository()
+    public async Task Search_finds_a_source_file_by_its_caption_with_its_source_and_repository()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -28,7 +28,7 @@ public class McpSearchTests(PostgresFixture postgres)
         JsonElement source = citation.GetProperty("source");
         Guid sourceId = source.GetProperty("id").GetGuid();
         Guid holdingId = Assert.Single(source.GetProperty("holdings").EnumerateArray()).GetProperty("id").GetGuid();
-        Guid mediaId = await TestMedia.UploadToHoldingAsync(web, holdingId, "%PDF-1.7 burials"u8.ToArray(), "register.pdf", ct, caption: "Burial index");
+        Guid mediaId = await TestMedia.UploadToSourceAsync(web, sourceId, holdingId, "%PDF-1.7 burials"u8.ToArray(), "register.pdf", ct, caption: "Burial index");
 
         JsonElement found = await McpTestClient.CallOkAsync(client, "search", """{"kind": "file", "query": "burial"}""", ct);
 
@@ -40,10 +40,11 @@ public class McpSearchTests(PostgresFixture postgres)
         Assert.Equal("register.pdf", untrusted.GetProperty("nameAsWritten").GetString());
         Assert.Equal("Burial index", untrusted.GetProperty("caption").GetString());
         Assert.Equal("Register", untrusted.GetProperty("sourceTitle").GetString());
-        Assert.Equal("Register Archive", untrusted.GetProperty("repositoryName").GetString());
+        Assert.Equal(["Register Archive"], untrusted.GetProperty("repositoryNames").EnumerateArray().Select(r => r.GetString()).ToArray());
+        Assert.Single(hit.GetProperty("repositoryIds").EnumerateArray());
 
         McpClientTool tool = Assert.Single(await client.ListToolsAsync(cancellationToken: ct), t => t.Name == "search");
-        foreach (string term in new[] { "holding files", "contentType", "byteSize", "sourceId", "repositoryId" })
+        foreach (string term in new[] { "source files", "contentType", "byteSize", "sourceId", "repositoryIds", "repositoryNames" })
         {
             Assert.Contains(term, tool.Description);
         }

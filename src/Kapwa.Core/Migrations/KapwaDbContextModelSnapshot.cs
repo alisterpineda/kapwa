@@ -492,9 +492,6 @@ namespace Kapwa.Core.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
-                    b.Property<Guid?>("HoldingId")
-                        .HasColumnType("uuid");
-
                     b.Property<string>("SearchText")
                         .IsRequired()
                         .HasColumnType("text");
@@ -503,6 +500,9 @@ namespace Kapwa.Core.Migrations
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<Guid?>("SourceId")
+                        .HasColumnType("uuid");
 
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
@@ -516,23 +516,23 @@ namespace Kapwa.Core.Migrations
 
                     b.HasIndex("CitationId");
 
-                    b.HasIndex("HoldingId");
+                    b.HasIndex("SourceId");
 
                     b.HasIndex("CitationId", "Sha256")
                         .IsUnique()
                         .HasDatabaseName("IX_Media_CitationId_Sha256")
                         .HasFilter("\"DeletedAt\" IS NULL AND \"CitationId\" IS NOT NULL");
 
-                    b.HasIndex("HoldingId", "Sha256")
+                    b.HasIndex("SourceId", "Sha256")
                         .IsUnique()
-                        .HasDatabaseName("IX_Media_HoldingId_Sha256")
-                        .HasFilter("\"DeletedAt\" IS NULL AND \"HoldingId\" IS NOT NULL");
+                        .HasDatabaseName("IX_Media_SourceId_Sha256")
+                        .HasFilter("\"DeletedAt\" IS NULL AND \"SourceId\" IS NOT NULL");
 
                     b.ToTable("Media", t =>
                         {
                             t.HasCheckConstraint("CK_Media_CopyOnCitation", "\"CitationHoldingId\" IS NULL OR \"CitationId\" IS NOT NULL");
 
-                            t.HasCheckConstraint("CK_Media_OneOwner", "(\"CitationId\" IS NULL) <> (\"HoldingId\" IS NULL)");
+                            t.HasCheckConstraint("CK_Media_OneOwner", "(\"CitationId\" IS NULL) <> (\"SourceId\" IS NULL)");
                         });
                 });
 
@@ -888,6 +888,40 @@ namespace Kapwa.Core.Migrations
                     b.ToTable("Sources");
                 });
 
+            modelBuilder.Entity("Kapwa.Core.Model.SourceFileHolding", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("HoldingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("MediaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HoldingId");
+
+                    b.HasIndex("MediaId", "HoldingId")
+                        .IsUnique()
+                        .HasFilter("\"DeletedAt\" IS NULL");
+
+                    b.ToTable("SourceFileHoldings");
+                });
+
             modelBuilder.Entity("Kapwa.Core.Model.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1148,9 +1182,9 @@ namespace Kapwa.Core.Migrations
                         .HasForeignKey("CitationId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("Kapwa.Core.Model.Holding", null)
+                    b.HasOne("Kapwa.Core.Model.Source", null)
                         .WithMany()
-                        .HasForeignKey("HoldingId")
+                        .HasForeignKey("SourceId")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
@@ -1213,6 +1247,21 @@ namespace Kapwa.Core.Migrations
                     b.HasOne("Kapwa.Core.Model.Person", null)
                         .WithMany()
                         .HasForeignKey("ToPersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Kapwa.Core.Model.SourceFileHolding", b =>
+                {
+                    b.HasOne("Kapwa.Core.Model.Holding", null)
+                        .WithMany()
+                        .HasForeignKey("HoldingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Kapwa.Core.Model.MediaItem", null)
+                        .WithMany()
+                        .HasForeignKey("MediaId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

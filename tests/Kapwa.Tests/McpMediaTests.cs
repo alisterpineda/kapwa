@@ -261,10 +261,11 @@ public class McpMediaTests(PostgresFixture postgres)
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
         Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
         JsonElement citation = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
+        Guid sourceId = citation.GetProperty("source").GetProperty("id").GetGuid();
         Guid holdingId = Assert.Single(citation.GetProperty("source").GetProperty("holdings").EnumerateArray()).GetProperty("id").GetGuid();
 
         async Task<(Guid Id, string Sha256)> UploadAsync(byte[] bytes, string fileName) =>
-            (await TestMedia.UploadToHoldingAsync(web, holdingId, bytes, fileName, ct), Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)));
+            (await TestMedia.UploadToSourceAsync(web, sourceId, holdingId, bytes, fileName, ct), Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)));
 
         async Task<CallToolResult> GetAsync(Guid mediaId)
         {
@@ -273,7 +274,8 @@ public class McpMediaTests(PostgresFixture postgres)
             Assert.IsType<TextContentBlock>(result.Content[0]);
             JsonElement details = result.StructuredContent!.Value;
             Assert.Equal(mediaId, details.GetProperty("mediaId").GetGuid());
-            Assert.Equal(holdingId, details.GetProperty("holdingId").GetGuid());
+            Assert.Equal(sourceId, details.GetProperty("sourceId").GetGuid());
+            Assert.Equal([holdingId], details.GetProperty("holdingIds").EnumerateArray().Select(h => h.GetGuid()).ToArray());
             Assert.True(!details.TryGetProperty("citationId", out JsonElement citationId) || citationId.ValueKind == JsonValueKind.Null);
             return result;
         }

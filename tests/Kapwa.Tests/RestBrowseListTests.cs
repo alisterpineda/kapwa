@@ -187,7 +187,7 @@ public class RestBrowseListTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task The_file_list_gives_the_holding_files_uploaded_last_with_their_source_and_repository()
+    public async Task The_file_list_gives_the_source_files_uploaded_last_with_their_source_and_repositories()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -204,9 +204,9 @@ public class RestBrowseListTests(PostgresFixture postgres)
         HttpResponseMessage image = await WebTestClient.SendBytesAsync(web, $"/api/citations/{citationId}/media?fileName=scan.png", TestMedia.Png(), "image/png", true, ct);
         image.EnsureSuccessStatusCode();
         byte[] aBytes = "%PDF-1.7 a"u8.ToArray();
-        Guid a = await TestMedia.UploadToHoldingAsync(web, holdingId, aBytes, "a.pdf", ct, caption: "First");
-        Guid b = await TestMedia.UploadToHoldingAsync(web, holdingId, "b archive"u8.ToArray(), "b.zip", ct);
-        Guid c = await TestMedia.UploadToHoldingAsync(web, holdingId, "%PDF-1.7 c"u8.ToArray(), "c.pdf", ct);
+        Guid a = await TestMedia.UploadToSourceAsync(web, sourceId, holdingId, aBytes, "a.pdf", ct, caption: "First");
+        Guid b = await TestMedia.UploadToSourceAsync(web, sourceId, holdingId, "b archive"u8.ToArray(), "b.zip", ct);
+        Guid c = await TestMedia.UploadToSourceAsync(web, sourceId, holdingId, "%PDF-1.7 c"u8.ToArray(), "c.pdf", ct);
         (await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/media/{c}", null, ct)).EnsureSuccessStatusCode();
 
         JsonElement all = await WebTestClient.GetOkAsync(web, "/api/files", ct);
@@ -217,12 +217,12 @@ public class RestBrowseListTests(PostgresFixture postgres)
         Assert.Equal("application/pdf", hit.GetProperty("contentType").GetString());
         Assert.Equal(aBytes.Length, hit.GetProperty("byteSize").GetInt64());
         Assert.Equal(sourceId, hit.GetProperty("sourceId").GetGuid());
-        Assert.Equal(repositoryId, hit.GetProperty("repositoryId").GetGuid());
+        Assert.Equal([repositoryId], hit.GetProperty("repositoryIds").EnumerateArray().Select(r => r.GetGuid()).ToArray());
         JsonElement untrusted = hit.GetProperty("untrusted");
         Assert.Equal("a.pdf", untrusted.GetProperty("nameAsWritten").GetString());
         Assert.Equal("First", untrusted.GetProperty("caption").GetString());
         Assert.Equal("Register", untrusted.GetProperty("sourceTitle").GetString());
-        Assert.Equal("Register Archive", untrusted.GetProperty("repositoryName").GetString());
+        Assert.Equal(["Register Archive"], untrusted.GetProperty("repositoryNames").EnumerateArray().Select(r => r.GetString()).ToArray());
 
         JsonElement limited = await WebTestClient.GetOkAsync(web, "/api/files?limit=1", ct);
         Assert.Equal([b], Ids(limited));
@@ -235,6 +235,31 @@ public class RestBrowseListTests(PostgresFixture postgres)
         JsonElement source = (await WebTestClient.GetOkAsync(web, "/api/sources?limit=1", ct)).GetProperty("results")[0];
         Assert.False(source.TryGetProperty("contentType", out _));
         Assert.False(source.GetProperty("untrusted").TryGetProperty("caption", out _));
+    }
+
+    [Fact]
+    public async Task The_file_list_gives_each_file_s_repositories_and_none_for_a_file_without_a_holding()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User owner) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+        (Guid sourceId, Guid[] holdings) = await RestMediaTests.CreateSourceAsync(web, ["Zeta Archive", "Alpha Library"], ct);
+        JsonElement page = await WebTestClient.GetOkAsync(web, $"/api/sources/{sourceId}", ct);
+        Guid[] repositoryIds = page.GetProperty("holdings").EnumerateArray().Select(h => h.GetProperty("repositoryId").GetGuid()).ToArray();
+
+        Guid both = await TestMedia.UploadToSourceAsync(web, sourceId, holdings[0], "%PDF-1.7 both"u8.ToArray(), "both.pdf", ct);
+        (await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/media/{both}", new { caption = (string?)null, holdingIds = holdings }, ct)).EnsureSuccessStatusCode();
+        Guid none = await TestMedia.UploadToSourceAsync(web, sourceId, null, "%PDF-1.7 none"u8.ToArray(), "none.pdf", ct);
+        Guid alpha = await TestMedia.UploadToSourceAsync(web, sourceId, holdings[1], "%PDF-1.7 alpha"u8.ToArray(), "alpha.pdf", ct);
+
+        JsonElement all = await WebTestClient.GetOkAsync(web, "/api/files", ct);
+        Assert.Equal([alpha, none, both], Ids(all));
+        JsonElement[] hits = all.GetProperty("results").EnumerateArray().ToArray();
+        Assert.Equal([[repositoryIds[1]], [], [repositoryIds[1], repositoryIds[0]]], hits.Select(h => h.GetProperty("repositoryIds").EnumerateArray().Select(r => r.GetGuid()).ToArray()));
+        Assert.Equal([["Alpha Library"], [], ["Alpha Library", "Zeta Archive"]], hits.Select(h => h.GetProperty("untrusted").GetProperty("repositoryNames").EnumerateArray().Select(r => r.GetString()!).ToArray()));
+        Assert.All(hits, h => Assert.Equal(sourceId, h.GetProperty("sourceId").GetGuid()));
     }
 
     private static async Task AssertBadRequestAsync(HttpClient web, string url, string code, CancellationToken ct)

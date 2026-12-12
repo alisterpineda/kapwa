@@ -403,7 +403,7 @@ public class RestSourceTests(PostgresFixture postgres)
         Assert.Equal(before[1].GetProperty("id").GetGuid(), after[1].GetProperty("id").GetGuid());
     }
     [Fact]
-    public async Task Saving_a_source_without_a_holding_removes_its_files_with_it_in_one_batch()
+    public async Task Saving_a_source_without_a_holding_keeps_its_files_and_takes_the_holding_off_their_lists_in_one_batch()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -415,14 +415,14 @@ public class RestSourceTests(PostgresFixture postgres)
         async Task<Guid> UploadAsync(Guid holding, string body)
         {
             HttpResponseMessage response = await WebTestClient.SendBytesAsync(
-                web, $"/api/holdings/{holding}/media", System.Text.Encoding.ASCII.GetBytes(body), "application/octet-stream", true, ct);
+                web, $"/api/sources/{sourceId}/files?holdingId={holding}", System.Text.Encoding.ASCII.GetBytes(body), "application/octet-stream", true, ct);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             return (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
         }
 
-        Guid a1 = await UploadAsync(holdings[0], "one");
-        Guid a2 = await UploadAsync(holdings[0], "two");
-        Guid b1 = await UploadAsync(holdings[1], "three");
+        Guid a = await UploadAsync(holdings[0], "one");
+        Assert.Equal(a, await UploadAsync(holdings[1], "one"));
+        Guid b = await UploadAsync(holdings[0], "two");
 
         async Task<HttpResponseMessage> SaveAsync(params string[] repositories) =>
             await WebTestClient.SendJsonAsync(
@@ -450,7 +450,7 @@ public class RestSourceTests(PostgresFixture postgres)
         {
             KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
             Assert.Equal(3, await db.Holdings.CountAsync(ct));
-            Assert.Equal(3, await db.Media.CountAsync(ct));
+            Assert.Equal(3, await db.SourceFileHoldings.CountAsync(ct));
         }
 
         HttpResponseMessage saved = await SaveAsync("Archive B", "Archive C");
@@ -461,16 +461,18 @@ public class RestSourceTests(PostgresFixture postgres)
             KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
             Assert.Equal(holdings[1..].Order().ToArray(), (await db.Holdings.Where(h => h.SourceId == sourceId).Select(h => h.Id).ToListAsync(ct)).Order().ToArray());
             Assert.NotNull((await db.Holdings.IgnoreQueryFilters().SingleAsync(h => h.Id == holdings[0], ct)).DeletedAt);
-            Assert.Equal([b1], await db.Media.Select(m => m.Id).ToListAsync(ct));
-            Assert.All(await db.Media.IgnoreQueryFilters().Where(m => m.Id == a1 || m.Id == a2).ToListAsync(ct), m => Assert.NotNull(m.DeletedAt));
+            Assert.Equal(new[] { a, b }.Order(), (await db.Media.Select(m => m.Id).ToListAsync(ct)).Order());
+            Assert.Equal([holdings[1]], await db.SourceFileHoldings.Where(l => l.MediaId == a).Select(l => l.HoldingId).ToArrayAsync(ct));
+            Assert.Empty(await db.SourceFileHoldings.Where(l => l.MediaId == b).ToListAsync(ct));
 
-            Guid holdingBatch = (await db.AuditEntries.SingleAsync(a => a.RecordType == "holding" && a.RecordId == holdings[0] && a.OperationType == AuditOperationType.Delete, ct)).BatchId;
+            Guid holdingBatch = (await db.AuditEntries.SingleAsync(e => e.RecordType == "holding" && e.RecordId == holdings[0] && e.OperationType == AuditOperationType.Delete, ct)).BatchId;
             Assert.Equal(
                 2,
-                await db.AuditEntries.CountAsync(a => a.RecordType == "media" && a.OperationType == AuditOperationType.Delete && a.BatchId == holdingBatch, ct));
+                await db.AuditEntries.CountAsync(e => e.RecordType == "source_file_holding" && e.OperationType == AuditOperationType.Delete && e.BatchId == holdingBatch, ct));
+            Assert.Equal(0, await db.AuditEntries.CountAsync(e => e.RecordType == "media" && e.OperationType == AuditOperationType.Delete, ct));
         }
 
-        // A holding with 201 files is removed the same way.
+        // A holding on 201 files is removed the same way.
         (Guid manySource, Guid[] manyHoldings) = await RestMediaTests.CreateSourceAsync(web, ["Archive D"], ct);
         await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
         {
@@ -482,7 +484,7 @@ public class RestSourceTests(PostgresFixture postgres)
                 {
                     for (int i = 0; i < 201; i++)
                     {
-                        await writes.CreateHoldingMediaAsync(manyHoldings[0], "application/pdf", 1, i.ToString("x64"), null, null, token);
+                        await writes.CreateSourceFileAsync(manySource, manyHoldings[0], "application/pdf", 1, i.ToString("x64"), null, null, token);
                     }
                 },
                 ct);
@@ -493,15 +495,15 @@ public class RestSourceTests(PostgresFixture postgres)
         await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
         {
             KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
-            Assert.False(await db.Media.AnyAsync(m => m.HoldingId == manyHoldings[0], ct));
-            Guid[] batches = await db.AuditEntries.Where(a => a.RecordType == "media" && a.OperationType == AuditOperationType.Delete && a.RecordId != a1 && a.RecordId != a2)
-                .Select(a => a.BatchId).Distinct().ToArrayAsync(ct);
-            Assert.Equal(201, await db.AuditEntries.CountAsync(a => a.RecordType == "media" && a.OperationType == AuditOperationType.Delete && a.BatchId == batches[0], ct));
+            Assert.Equal(201, await db.Media.CountAsync(m => m.SourceId == manySource, ct));
+            Assert.False(await db.SourceFileHoldings.AnyAsync(l => l.HoldingId == manyHoldings[0], ct));
+            Guid manyBatch = (await db.AuditEntries.SingleAsync(e => e.RecordType == "holding" && e.RecordId == manyHoldings[0] && e.OperationType == AuditOperationType.Delete, ct)).BatchId;
+            Assert.Equal(201, await db.AuditEntries.CountAsync(e => e.RecordType == "source_file_holding" && e.OperationType == AuditOperationType.Delete && e.BatchId == manyBatch, ct));
         }
     }
 
     [Fact]
-    public async Task A_source_lists_each_holding_s_files_in_the_natural_order_of_their_names()
+    public async Task A_source_lists_its_files_in_the_natural_order_of_their_names()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -513,7 +515,7 @@ public class RestSourceTests(PostgresFixture postgres)
         async Task<Guid> UploadAsync(Guid holding, string name, string body)
         {
             HttpResponseMessage response = await WebTestClient.SendBytesAsync(
-                web, $"/api/holdings/{holding}/media?fileName={name}", System.Text.Encoding.ASCII.GetBytes(body), "application/octet-stream", true, ct);
+                web, $"/api/sources/{sourceId}/files?holdingId={holding}&fileName={name}", System.Text.Encoding.ASCII.GetBytes(body), "application/octet-stream", true, ct);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             return (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
         }
@@ -524,16 +526,17 @@ public class RestSourceTests(PostgresFixture postgres)
         await UploadAsync(holdings[1], "film.zip", "PK\x03\x04zip");
 
         JsonElement page = await WebTestClient.GetOkAsync(web, $"/api/sources/{sourceId}", ct);
-        JsonElement first = page.GetProperty("holdings")[0].GetProperty("files");
+        JsonElement files = page.GetProperty("files");
         Assert.Equal(
-            ["Page2.pdf", "page9.jpg", "page10.jpg"],
-            first.EnumerateArray().Select(f => f.GetProperty("untrusted").GetProperty("fileName").GetString()!).ToArray());
-        JsonElement pdf = first[0];
-        Assert.Equal(holdings[0], pdf.GetProperty("holdingId").GetGuid());
+            ["film.zip", "Page2.pdf", "page9.jpg", "page10.jpg"],
+            files.EnumerateArray().Select(f => f.GetProperty("untrusted").GetProperty("fileName").GetString()!).ToArray());
+        JsonElement pdf = files[1];
+        Assert.Equal([holdings[0]], pdf.GetProperty("holdingIds").EnumerateArray().Select(h => h.GetGuid()).ToArray());
         Assert.Equal(JsonValueKind.Null, pdf.GetProperty("citationId").ValueKind);
         Assert.Equal("application/pdf", pdf.GetProperty("contentType").GetString());
         Assert.Equal(8, pdf.GetProperty("byteSize").GetInt64());
-        Assert.Equal("film.zip", Assert.Single(page.GetProperty("holdings")[1].GetProperty("files").EnumerateArray()).GetProperty("untrusted").GetProperty("fileName").GetString());
+        Assert.Equal([holdings[1]], files[0].GetProperty("holdingIds").EnumerateArray().Select(h => h.GetGuid()).ToArray());
+        Assert.All(page.GetProperty("holdings").EnumerateArray(), h => Assert.False(h.TryGetProperty("files", out _)));
 
         await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
         {
@@ -544,7 +547,7 @@ public class RestSourceTests(PostgresFixture postgres)
 
         JsonElement after = await WebTestClient.GetOkAsync(web, $"/api/sources/{sourceId}", ct);
         Assert.Equal(
-            ["Page2.pdf", "page10.jpg"],
-            after.GetProperty("holdings")[0].GetProperty("files").EnumerateArray().Select(f => f.GetProperty("untrusted").GetProperty("fileName").GetString()!).ToArray());
+            ["film.zip", "Page2.pdf", "page10.jpg"],
+            after.GetProperty("files").EnumerateArray().Select(f => f.GetProperty("untrusted").GetProperty("fileName").GetString()!).ToArray());
     }
 }

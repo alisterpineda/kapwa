@@ -45,6 +45,8 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
     public DbSet<MediaItem> Media => Set<MediaItem>();
 
+    public DbSet<SourceFileHolding> SourceFileHoldings => Set<SourceFileHolding>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -221,17 +223,27 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
                 .HasDatabaseName("IX_Media_CitationId_Sha256")
                 .HasFilter("\"DeletedAt\" IS NULL AND \"CitationId\" IS NOT NULL");
             media.Property(m => m.FileName).HasMaxLength(TextLimits.Short);
-            media.HasOne<Holding>().WithMany().HasForeignKey(m => m.HoldingId).OnDelete(DeleteBehavior.Restrict);
-            media.HasIndex(m => m.HoldingId);
-            media.HasIndex(m => new { m.HoldingId, m.Sha256 })
+            media.HasOne<Source>().WithMany().HasForeignKey(m => m.SourceId).OnDelete(DeleteBehavior.Restrict);
+            media.HasIndex(m => m.SourceId);
+            media.HasIndex(m => new { m.SourceId, m.Sha256 })
                 .IsUnique()
-                .HasDatabaseName("IX_Media_HoldingId_Sha256")
-                .HasFilter("\"DeletedAt\" IS NULL AND \"HoldingId\" IS NOT NULL");
+                .HasDatabaseName("IX_Media_SourceId_Sha256")
+                .HasFilter("\"DeletedAt\" IS NULL AND \"SourceId\" IS NOT NULL");
             media.ToTable(t =>
             {
-                t.HasCheckConstraint("CK_Media_OneOwner", "(\"CitationId\" IS NULL) <> (\"HoldingId\" IS NULL)");
+                t.HasCheckConstraint("CK_Media_OneOwner", "(\"CitationId\" IS NULL) <> (\"SourceId\" IS NULL)");
                 t.HasCheckConstraint("CK_Media_CopyOnCitation", "\"CitationHoldingId\" IS NULL OR \"CitationId\" IS NOT NULL");
             });
+        });
+
+        ConfigureTreeRecord<SourceFileHolding>(modelBuilder, link =>
+        {
+            link.HasOne<MediaItem>().WithMany().HasForeignKey(l => l.MediaId).OnDelete(DeleteBehavior.Restrict);
+            link.HasOne<Holding>().WithMany().HasForeignKey(l => l.HoldingId).OnDelete(DeleteBehavior.Restrict);
+            link.HasIndex(l => new { l.MediaId, l.HoldingId })
+                .IsUnique()
+                .HasFilter("\"DeletedAt\" IS NULL");
+            link.HasIndex(l => l.HoldingId);
         });
     }
 

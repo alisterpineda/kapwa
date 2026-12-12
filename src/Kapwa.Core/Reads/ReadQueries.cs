@@ -45,18 +45,34 @@ internal static class ReadQueries
             .OrderBy(x => x.CreatedAt)
             .ThenBy(x => x.Id)
             .ToListAsync(ct);
-        Guid[] holdingIds = rows.Select(x => x.Id).ToArray();
+        return rows.Select(x => new HoldingView(x.Id, x.RepositoryId, new UntrustedHoldingText(x.Name, x.Note, x.Url))).ToList();
+    }
+
+    // A source's live files in the natural order of their names, each with the holdings it lists.
+    public static async Task<IReadOnlyList<MediaView>> SourceFilesOfAsync(KapwaDbContext db, Guid sourceId, CancellationToken ct)
+    {
         List<MediaItem> media = await db.Media.AsNoTracking()
-            .Where(m => m.HoldingId != null && holdingIds.Contains(m.HoldingId.Value))
+            .Where(m => m.SourceId == sourceId)
             .ToListAsync(ct);
-        ILookup<Guid, MediaView> files = media
+        ILookup<Guid, Guid> holdingsOfFile = await HoldingIdsOfAsync(db, media.Select(m => m.Id).ToArray(), ct);
+        return media
             .OrderBy(m => m.FileName, Comparer<string?>.Create((a, b) => CompareFileNames(a, b)))
             .ThenBy(m => m.CreatedAt)
             .ThenBy(m => m.Id)
-            .ToLookup(
-                m => m.HoldingId!.Value,
-                m => MediaViewOf(m));
-        return rows.Select(x => new HoldingView(x.Id, x.RepositoryId, new UntrustedHoldingText(x.Name, x.Note, x.Url), files[x.Id].ToList())).ToList();
+            .Select(m => MediaViewOf(m, holdingsOfFile[m.Id].ToList()))
+            .ToList();
+    }
+
+    // The holdings each of these files lists, by the live links, in the order the links were made.
+    public static async Task<ILookup<Guid, Guid>> HoldingIdsOfAsync(KapwaDbContext db, Guid[] mediaIds, CancellationToken ct)
+    {
+        var links = await db.SourceFileHoldings.AsNoTracking()
+            .Where(l => mediaIds.Contains(l.MediaId))
+            .OrderBy(l => l.CreatedAt)
+            .ThenBy(l => l.Id)
+            .Select(l => new { l.MediaId, l.HoldingId })
+            .ToListAsync(ct);
+        return links.ToLookup(l => l.MediaId, l => l.HoldingId);
     }
 
     // The images a person's photo may be: live images on live citations with a live name linked to the person.
@@ -64,39 +80,56 @@ internal static class ReadQueries
         db.Media.Where(m => db.Citations.Any(c => c.Id == m.CitationId)
             && db.CitationNames.Any(n => n.CitationId == m.CitationId && n.PersonId == personId));
 
-    // The live holding files, each with the source and repository its holding joins; citation images are not among them.
-    public static IQueryable<HoldingFileRow> HoldingFiles(KapwaDbContext db) =>
+    // The live source files, each with its source; citation images are not among them.
+    public static IQueryable<SourceFileRow> SourceFiles(KapwaDbContext db) =>
         from m in db.Media.AsNoTracking()
-        where m.HoldingId != null
-        join h in db.Holdings on m.HoldingId equals h.Id
-        join s in db.Sources on h.SourceId equals s.Id
-        join r in db.Repositories on h.RepositoryId equals r.Id
-        select new HoldingFileRow { Media = m, Source = s, Repository = r };
+        join s in db.Sources on m.SourceId equals s.Id
+        select new SourceFileRow { Media = m, Source = s };
 
-    // A holding file as a search hit, the same in the list of files uploaded last and in the file search.
-    public static readonly Expression<Func<HoldingFileRow, SearchHit>> FileHit = f => new SearchHit(
-        f.Media.Id,
-        null,
-        null,
-        null,
-        new UntrustedSearchHit(f.Media.FileName, null, null, null, null, f.Media.Caption, f.Source.Title, f.Repository.Name),
-        f.Media.ContentType,
-        f.Media.ByteSize,
-        f.Source.Id,
-        f.Repository.Id);
+    // Source files as search hits, the same in the list of files uploaded last and in the file search: each lists the repositories of its live holdings by name, and none when it lists no holding.
+    public static async Task<List<SearchHit>> FileHitsAsync(KapwaDbContext db, IQueryable<SourceFileRow> page, CancellationToken ct)
+    {
+        List<SourceFileRow> rows = await page.ToListAsync(ct);
+        Guid[] mediaIds = rows.Select(r => r.Media.Id).ToArray();
+        var links = await (
+            from l in db.SourceFileHoldings.AsNoTracking()
+            join h in db.Holdings on l.HoldingId equals h.Id
+            join r in db.Repositories on h.RepositoryId equals r.Id
+            where mediaIds.Contains(l.MediaId)
+            select new { l.MediaId, RepositoryId = r.Id, r.Name })
+            .ToListAsync(ct);
+        ILookup<Guid, (Guid Id, string Name)> repositoriesOf = links
+            .Select(l => (l.MediaId, Repository: (l.RepositoryId, l.Name)))
+            .Distinct()
+            .OrderBy(l => l.Repository.Name, StringComparer.Ordinal)
+            .ThenBy(l => l.Repository.RepositoryId)
+            .ToLookup(l => l.MediaId, l => l.Repository);
+        return rows.Select(f =>
+        {
+            List<(Guid Id, string Name)> repositories = repositoriesOf[f.Media.Id].ToList();
+            return new SearchHit(
+                f.Media.Id,
+                null,
+                null,
+                null,
+                new UntrustedSearchHit(f.Media.FileName, null, null, null, null, f.Media.Caption, f.Source.Title, repositories.Select(r => r.Name).ToList()),
+                f.Media.ContentType,
+                f.Media.ByteSize,
+                f.Source.Id,
+                repositories.Select(r => r.Id).ToList());
+        }).ToList();
+    }
 
-    public sealed class HoldingFileRow
+    public sealed class SourceFileRow
     {
         public required MediaItem Media { get; init; }
 
         public required Source Source { get; init; }
-
-        public required Repository Repository { get; init; }
     }
 
-    // A media item's view: a citation image names its citation, a holding file does not.
-    public static MediaView MediaViewOf(MediaItem m) =>
-        new(m.Id, m.CitationId, m.CitationHoldingId, m.HoldingId, m.ContentType, m.ByteSize, m.Sha256, new UntrustedMediaText(m.Caption, m.FileName));
+    // A media item's view: a citation image names its citation, a source file names its source and the holdings it came from.
+    public static MediaView MediaViewOf(MediaItem m, IReadOnlyList<Guid> holdingIds) =>
+        new(m.Id, m.CitationId, m.CitationHoldingId, m.SourceId, holdingIds, m.ContentType, m.ByteSize, m.Sha256, new UntrustedMediaText(m.Caption, m.FileName));
 
     // Natural order of file names; a file with no name comes last.
     private static int CompareFileNames(string? a, string? b) =>

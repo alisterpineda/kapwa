@@ -70,7 +70,7 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
         List<CitationListItem> items = citations.Select(c => CitationRow(c, source, namesByCitation, personsByCitation)).ToList();
         return projection.Project(
             actor,
-            new SourcePageView(source.Id, source.Version, ReadQueries.ViewDate(source), new UntrustedSourceText(source.Title, source.Notes, source.DateAsWritten), await ReadQueries.HoldingsOfAsync(db, source.Id, ct), items));
+            new SourcePageView(source.Id, source.Version, ReadQueries.ViewDate(source), new UntrustedSourceText(source.Title, source.Notes, source.DateAsWritten), await ReadQueries.HoldingsOfAsync(db, source.Id, ct), await ReadQueries.SourceFilesOfAsync(db, source.Id, ct), items));
     }
 
     private static CitationListItem CitationRow(
@@ -131,24 +131,30 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
             limit,
             ct);
 
-    // The holding files uploaded last, each with its source and repository; citation images are not listed.
+    // The source files uploaded last, each with its source and the repositories of its holdings; citation images are not listed.
     public Task<SearchResult> RecentFilesAsync(Actor actor, int limit, CancellationToken ct) =>
         RecentAsync(
             actor,
             "file",
-            ReadQueries.HoldingFiles(db)
-                .OrderByDescending(f => f.Media.CreatedAt)
-                .ThenByDescending(f => f.Media.Id)
-                .Select(ReadQueries.FileHit),
-            limit,
-            ct);
+            take => ReadQueries.FileHitsAsync(
+                db,
+                ReadQueries.SourceFiles(db)
+                    .OrderByDescending(f => f.Media.CreatedAt)
+                    .ThenByDescending(f => f.Media.Id)
+                    .Take(take),
+                ct),
+            limit);
 
     // The first rows of a list that is already newest first, and whether it holds more than the limit.
-    private async Task<SearchResult> RecentAsync(Actor actor, string kind, IQueryable<SearchHit> newestFirst, int limit, CancellationToken ct)
+    private Task<SearchResult> RecentAsync(Actor actor, string kind, IQueryable<SearchHit> newestFirst, int limit, CancellationToken ct) =>
+        RecentAsync(actor, kind, take => newestFirst.Take(take).ToListAsync(ct), limit);
+
+    // The first rows that a loader gives newest first, asked for one past the limit to tell whether there are more.
+    private async Task<SearchResult> RecentAsync(Actor actor, string kind, Func<int, Task<List<SearchHit>>> loadNewestFirst, int limit)
     {
         ListRules.CheckLimit(limit);
         // A UUIDv7 sorts by when it was made, which breaks ties between records created in the same instant.
-        List<SearchHit> hits = await newestFirst.Take(limit + 1).ToListAsync(ct);
+        List<SearchHit> hits = await loadNewestFirst(limit + 1);
         return projection.Project(actor, new SearchResult(kind, hits.Take(limit).ToList(), hits.Count > limit));
     }
 }

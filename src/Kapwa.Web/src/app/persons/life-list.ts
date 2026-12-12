@@ -160,7 +160,7 @@ const linksShown = 3;
             @if (ownRole(row.fact, person().id); as role) {
               {{ ' ' }}<i class="written-role">"{{ role }}"</i>
             }
-          } @else if (row.asOf.length > 0) {, as of @for (date of row.asOf; track $index; let last = $last) {@if (date.link; as link) {<a [routerLink]="['/citations', link.citationId]" [fragment]="'link-' + link.citationLinkId">{{ date.text }}</a>} @else {{{ date.text }}}{{ last ? '' : ', ' }}}}
+          } @else if (row.fact.date && row.asOf[0]; as date) {, as of @if (date.link; as link) {<a [routerLink]="['/citations', link.citationId]" [fragment]="'link-' + link.citationLinkId">{{ date.text }}</a>} @else {{{ date.text }}}}
           @if (row.fact.unsourced) {
             <span class="text-sm text-muted-foreground">{{ ' · ' }}<span class="uncited">no citation</span></span>
           }

@@ -333,8 +333,9 @@ export interface AsOf {
 }
 
 /**
- * The dates a state fact reads "as of". A fact with a date of its own is as of that date alone; otherwise it is as of
- * each distinct record date of its citations, earliest first.
+ * The dates a state fact stands at. A fact with a date of its own stands at that date alone, and its line reads "as of"
+ * it; otherwise it stands at each distinct record date of its citations, earliest first, which only its year column
+ * shows.
  */
 export function asOfDates(fact: FactView): AsOf[] {
   const own = factDate(fact);
@@ -410,7 +411,7 @@ interface LifeRowDate {
 export interface OwnLifeRow extends LifeRowDate {
   kind: 'own';
   fact: FactView;
-  /** A state's "as of" dates; empty for an event. */
+  /** A state's dates from `asOfDates`; empty for an event. The line shows the first only when the fact has its own date. */
   asOf: AsOf[];
   /** The facts recorded for the same thing after this one, each drawn inside the row. */
   alternatives: OwnLifeRow[];

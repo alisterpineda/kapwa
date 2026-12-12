@@ -1283,7 +1283,7 @@ describe('PersonPage', () => {
     expect(text(articles[2])).toContain('Residence: San Isidro, as of 1922');
   });
 
-  it('words an undated state as of the record dates of its citations, earliest first', async () => {
+  it('leaves the record dates of its citations out of an undated state line', async () => {
     const recorded = (id: string, citationId: string, normalized: string | null): CitationLinkView => ({
       ...link(id, citationId),
       recordDate: normalized ? dated(normalized, normalized) : null,
@@ -1308,12 +1308,11 @@ describe('PersonPage', () => {
     const text = (e: Element) => (e.textContent ?? '').replace(/\s+/g, ' ');
 
     const occupation = el.querySelector('#fact-o1')!;
-    expect(text(occupation.querySelector('.life-line')!)).toContain('Occupation: Cura Párroco, as of 17 November 1914, 14 October 1917');
-    const dates = Array.from(occupation.querySelectorAll('.life-line a'));
-    expect(dates.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
-      ['17 November 1914', '/citations/cit2#link-l2'],
-      ['14 October 1917', '/citations/cit1#link-l1'],
-    ]);
+    const line = text(occupation.querySelector('.life-line')!);
+    expect(line).toContain('Occupation: Cura Párroco');
+    expect(line).not.toContain('as of');
+    expect(line).not.toContain('1914');
+    expect(occupation.querySelectorAll('.life-line a').length).toBe(0);
     expect(occupation.closest('article')).toBe(occupation);
     expect(occupation.querySelectorAll('p.notes').length).toBe(1);
     expect(occupation.querySelector('p.notes')!.textContent).toContain('in both records');

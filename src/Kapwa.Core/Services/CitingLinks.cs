@@ -21,18 +21,15 @@ internal static class CitingLinks
         return citations.Select(c => c.CitationId).Distinct().ToList();
     }
 
-    // Adds to the plan a link from each citation to the fact or relationship, after that citation's last link of its
-    // kind, refusing more than MaxCitations. Answers the keys of the links' IDs in the plan, named from refPrefix and
-    // numbered in order, or none when no prefix is given.
-    public static async Task<List<string>> AddLinksAsync(
+    // Writes a link from each citation to the fact or relationship, after that citation's last link of its kind,
+    // refusing more than MaxCitations. Answers the IDs of the links, in the order the citations were given.
+    public static async Task<List<Guid>> AddLinksAsync(
         KapwaDbContext db,
-        WritePlan plan,
         TreeWrites writes,
         IReadOnlyList<Guid> citationIds,
-        PlanId target,
+        Guid targetId,
         bool fact,
         bool createdTarget,
-        string? refPrefix,
         CancellationToken ct)
     {
         if (citationIds.Count > MaxCitations)
@@ -40,28 +37,14 @@ internal static class CitingLinks
             throw new WriteRejectedException("invalid_value", $"Cite at most {MaxCitations} citations at once.");
         }
 
-        List<string> refs = [];
+        List<Guid> linkIds = [];
         foreach (Guid citationId in citationIds)
         {
             int position = await EvidenceService.NextLinkPositionAsync(db, citationId, fact, ct);
-            string? linkRef = refPrefix is null ? null : $"{refPrefix}{refs.Count}";
-            Guid linkedCitationId = citationId;
-            plan.Add(async ct =>
-            {
-                Guid targetId = target.Resolve(plan);
-                Guid linkId = await writes.CreateCitationLinkAsync(
-                    linkedCitationId, position, fact ? targetId : null, fact ? null : targetId, createdTarget, ct);
-                if (linkRef is not null)
-                {
-                    plan.Ids[linkRef] = linkId;
-                }
-            });
-            if (linkRef is not null)
-            {
-                refs.Add(linkRef);
-            }
+            linkIds.Add(await writes.CreateCitationLinkAsync(
+                citationId, position, fact ? targetId : null, fact ? null : targetId, createdTarget, ct));
         }
 
-        return refs;
+        return linkIds;
     }
 }

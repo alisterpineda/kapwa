@@ -43,22 +43,22 @@ internal static class CitationHoldingOperations
         }
     }
 
-    // Adds the steps that give the citation these copies: one made for a repository the citation lacks, and an update for one
-    // whose text or link differs. None is removed. A repository the source does not hold gets a holding with no note and no link, and
-    // a repository that does not exist is made. holdingsByRepository holds the holdings the write already makes or updates for the source;
-    // the source's stored holdings are read here. A stored copy named in removedCopies counts as gone, so a row at its repository makes a new one.
-    // A bundle load passes its edits: a copy edited in the browser is left alone and listed, and when the source was edited in the
-    // browser no holding is added, so the copy that needs one is left out and the source is listed. A browser save passes none, and only updates
-    // a copy when the row names it by Id: a row with no Id always creates a copy, so an omitted live copy at that repository is never overwritten.
+    // Gives the citation these copies, writing as it goes: a copy is made for a repository the citation lacks, and updated when its
+    // text or link differs. None is removed. A repository the source does not hold gets a holding with no note and no link, and a
+    // repository that does not exist is made. holdingsByRepository holds the holdings the write already made or updated for the source,
+    // by repository ID; the source's stored holdings are read here. A stored copy named in removedCopies counts as gone, so a row at its
+    // repository makes a new one. A bundle load passes its edits: a copy edited in the browser is left alone and listed, and when the
+    // source was edited in the browser no holding is added, so the copy that needs one is left out and the source is listed. A browser
+    // save passes none, and only updates a copy when the row names it by Id: a row with no Id always creates a copy, so an omitted
+    // live copy at that repository is never overwritten.
     internal static async Task AddAsync(
         KapwaDbContext db,
-        PlanId source,
-        PlanId citation,
+        Guid sourceId,
+        Guid citationId,
         Guid? storedCitationId,
         IReadOnlyList<NewCitationRepository>? copies,
-        IReadOnlyDictionary<RepositoryKey, PlanId> holdingsByRepository,
+        IReadOnlyDictionary<RepositoryKey, Guid> holdingsByRepository,
         HandEdits? bundleEdits,
-        WritePlan plan,
         TreeWrites writes,
         CancellationToken ct,
         IReadOnlySet<Guid>? removedCopies = null)
@@ -69,29 +69,26 @@ internal static class CitationHoldingOperations
             return;
         }
 
-        Dictionary<RepositoryKey, PlanId> holdings = [];
-        if (source.Id is { } sourceId)
+        Dictionary<RepositoryKey, Guid> holdings = [];
+        foreach (var stored in await db.Holdings.AsNoTracking().Where(h => h.SourceId == sourceId).Select(h => new { h.Id, h.RepositoryId }).ToListAsync(ct))
         {
-            foreach (var stored in await db.Holdings.AsNoTracking().Where(h => h.SourceId == sourceId).Select(h => new { h.Id, h.RepositoryId }).ToListAsync(ct))
-            {
-                holdings[new RepositoryKey(stored.RepositoryId, null)] = new PlanId(stored.Id, null);
-            }
+            holdings[new RepositoryKey(stored.RepositoryId, null)] = stored.Id;
         }
 
-        foreach ((RepositoryKey key, PlanId given) in holdingsByRepository)
+        foreach ((RepositoryKey key, Guid given) in holdingsByRepository)
         {
             holdings[key] = given;
         }
 
-        Dictionary<Guid, Model.CitationHolding> storedCopies = storedCitationId is { } citationId
-            ? (await db.CitationHoldings.AsNoTracking().Where(c => c.CitationId == citationId).ToListAsync(ct))
+        Dictionary<Guid, Model.CitationHolding> storedCopies = storedCitationId is { } storedId
+            ? (await db.CitationHoldings.AsNoTracking().Where(c => c.CitationId == storedId).ToListAsync(ct))
                 .Where(c => removedCopies?.Contains(c.Id) != true).ToDictionary(c => c.HoldingId)
             : [];
 
+        // A repository made here is found by its name from then on, so it is keyed by its new ID as well as by the name.
         HashSet<RepositoryKey> seen = [];
-        for (int index = 0; index < copies.Count; index++)
+        foreach (NewCitationRepository copy in copies)
         {
-            NewCitationRepository copy = copies[index];
             Guid? repositoryId = await RepositoryIdAsync(db, copy, ct);
             RepositoryKey key = repositoryId is { } id ? new RepositoryKey(id, null) : new RepositoryKey(null, copy.RepositoryName);
             if (!seen.Add(key))
@@ -99,38 +96,27 @@ internal static class CitationHoldingOperations
                 throw new WriteRejectedException("invalid_value", "A citation lists a repository once.");
             }
 
-            if (!holdings.TryGetValue(key, out PlanId holding))
+            if (!holdings.TryGetValue(key, out Guid holdingId))
             {
-                if (bundleEdits is not null && source.Id is { } heldSource)
+                if (bundleEdits is not null)
                 {
-                    await bundleEdits.LoadAsync(RecordTypes.Source, [heldSource], ct);
-                    if (bundleEdits.Edited(RecordTypes.Source, heldSource))
+                    await bundleEdits.LoadAsync(RecordTypes.Source, [sourceId], ct);
+                    if (bundleEdits.Edited(RecordTypes.Source, sourceId))
                     {
-                        bundleEdits.Skip(new SkippedRow(RecordTypes.Source, heldSource, HandEdits.EditedByHand));
+                        bundleEdits.Skip(new SkippedRow(RecordTypes.Source, sourceId, HandEdits.EditedByHand));
                         continue;
                     }
                 }
 
-                PlanId repository;
-                if (repositoryId is { } existingId)
-                {
-                    repository = new PlanId(existingId, null);
-                }
-                else
-                {
-                    string repositoryRef = $"copyRepository{index}";
-                    string repositoryName = copy.RepositoryName!;
-                    plan.Add(async ct => plan.Ids[repositoryRef] = await writes.CreateRepositoryAsync(repositoryName, null, null, ct));
-                    repository = new PlanId(null, repositoryRef);
-                }
-
-                string holdingRef = $"copyHolding{index}";
-                plan.Add(async ct => plan.Ids[holdingRef] = await writes.CreateHoldingAsync(source.Resolve(plan), repository.Resolve(plan), null, null, ct));
-                holding = new PlanId(null, holdingRef);
-                holdings[key] = holding;
+                Guid copyRepositoryId = repositoryId ?? await writes.CreateRepositoryAsync(copy.RepositoryName!, null, null, ct);
+                RepositoryKey madeKey = new(copyRepositoryId, null);
+                seen.Add(madeKey);
+                holdingId = await writes.CreateHoldingAsync(sourceId, copyRepositoryId, null, null, ct);
+                holdings[key] = holdingId;
+                holdings[madeKey] = holdingId;
             }
 
-            if ((bundleEdits is not null || copy.Id is not null) && holding.Id is { } holdingId && storedCopies.TryGetValue(holdingId, out Model.CitationHolding? storedCopy))
+            if ((bundleEdits is not null || copy.Id is not null) && storedCopies.TryGetValue(holdingId, out Model.CitationHolding? storedCopy))
             {
                 if (storedCopy.Locator == copy.Locator && storedCopy.Url == copy.Url)
                 {
@@ -147,26 +133,24 @@ internal static class CitationHoldingOperations
                     }
                 }
 
-                Guid storedCopyId = storedCopy.Id;
-                plan.Add(ct => writes.UpdateCitationHoldingAsync(storedCopyId, copy.Locator, copy.Url, ct));
+                await writes.UpdateCitationHoldingAsync(storedCopy.Id, copy.Locator, copy.Url, ct);
             }
             else
             {
-                PlanId copyHolding = holding;
-                plan.Add(ct => writes.CreateCitationHoldingAsync(citation.Resolve(plan), copyHolding.Resolve(plan), copy.Locator, copy.Url, ct));
+                await writes.CreateCitationHoldingAsync(citationId, holdingId, copy.Locator, copy.Url, ct);
             }
         }
     }
-    // Updates a stored citation's copies from the browser's list and explicit removals. Each ID in removeCopyIds must be a live copy of the
-    // citation and goes with its live images, each image before its copy; a live copy left out of listed stays as it is. A listed ID must be a
-    // live copy of the citation not in removeCopyIds, at the repository it already has; the rest is AddAsync's: a copy whose text or link differs
-    // is updated and a row with no ID is made. Does nothing when listed is null and removeCopyIds is null or empty.
+
+    // Updates a stored citation's copies from the browser's list and explicit removals, writing as it goes. Each ID in removeCopyIds must be
+    // a live copy of the citation and goes with its live images, each image before its copy; a live copy left out of listed stays as it is.
+    // A listed ID must be a live copy of the citation not in removeCopyIds, at the repository it already has; the rest is AddAsync's:
+    // a copy whose text or link differs is updated and a row with no ID is made. Does nothing when listed is null and removeCopyIds is null or empty.
     internal static async Task UpdateAsync(
         KapwaDbContext db,
         Model.Citation citation,
         IReadOnlyList<NewCitationRepository>? listed,
         IReadOnlyList<Guid>? removeCopyIds,
-        WritePlan plan,
         TreeWrites writes,
         CancellationToken ct)
     {
@@ -175,6 +159,27 @@ internal static class CitationHoldingOperations
             return;
         }
 
+        HashSet<Guid> removed = await CheckUpdateAsync(db, citation, listed, removeCopyIds, ct);
+        foreach (Guid copyId in removed)
+        {
+            foreach (Guid mediaId in await db.Media.AsNoTracking().Where(m => m.CitationHoldingId == copyId).Select(m => m.Id).ToListAsync(ct))
+            {
+                await writes.DeleteAsync(RecordTypes.Media, mediaId, ct);
+            }
+
+            await writes.DeleteAsync(RecordTypes.CitationHolding, copyId, ct);
+        }
+
+        if (listed is not null)
+        {
+            await AddAsync(db, citation.SourceId, citation.Id, citation.Id, listed, new Dictionary<RepositoryKey, Guid>(), null, writes, ct, removed);
+        }
+    }
+
+    // Checks the copies a browser save removes and keeps against the citation's live copies, and answers the copies removed.
+    private static async Task<HashSet<Guid>> CheckUpdateAsync(
+        KapwaDbContext db, Model.Citation citation, IReadOnlyList<NewCitationRepository>? listed, IReadOnlyList<Guid>? removeCopyIds, CancellationToken ct)
+    {
         Dictionary<Guid, Guid> storedRepositories = await db.CitationHoldings.AsNoTracking()
             .Where(c => c.CitationId == citation.Id)
             .Join(db.Holdings, c => c.HoldingId, h => h.Id, (c, h) => new { c.Id, h.RepositoryId })
@@ -224,21 +229,7 @@ internal static class CitationHoldingOperations
             }
         }
 
-        foreach (Guid copyId in removed)
-        {
-            foreach (Guid mediaId in await db.Media.AsNoTracking().Where(m => m.CitationHoldingId == copyId).Select(m => m.Id).ToListAsync(ct))
-            {
-                plan.Add(ct => writes.DeleteAsync(RecordTypes.Media, mediaId, ct));
-            }
-
-            plan.Add(ct => writes.DeleteAsync(RecordTypes.CitationHolding, copyId, ct));
-        }
-
-        if (listed is not null)
-        {
-            await AddAsync(
-                db, new PlanId(citation.SourceId, null), new PlanId(citation.Id, null), citation.Id, listed, new Dictionary<RepositoryKey, PlanId>(), null, plan, writes, ct, removed);
-        }
+        return removed;
     }
 
     private static async Task<Guid?> RepositoryIdAsync(KapwaDbContext db, NewCitationRepository copy, CancellationToken ct) =>

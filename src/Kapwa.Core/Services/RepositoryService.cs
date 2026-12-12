@@ -8,8 +8,6 @@ namespace Kapwa.Core.Services;
 
 public class RepositoryService(TreeWriter writer, TreeWrites writes, KapwaDbContext db, IReadProjection projection)
 {
-    private const string RepositoryRef = "repository";
-
     public async Task<RepositoryPageView?> GetAsync(Actor actor, Guid repositoryId, CancellationToken ct)
     {
         Repository? repository = await db.Repositories.AsNoTracking().FirstOrDefaultAsync(r => r.Id == repositoryId, ct);
@@ -33,23 +31,13 @@ public class RepositoryService(TreeWriter writer, TreeWrites writes, KapwaDbCont
 
     public async Task<Guid> CreateAsync(Actor actor, string name, string? notes, string? url, CancellationToken ct)
     {
-        WritePlan plan = new();
-        plan.Add(async ct => plan.Ids[RepositoryRef] = await writes.CreateRepositoryAsync(name, notes, url, ct));
-        await writer.RunAsync(actor, plan.RunAsync, ct);
-        return plan.Ids[RepositoryRef];
+        (_, Guid repositoryId) = await writer.RunAsync(actor, ct => writes.CreateRepositoryAsync(name, notes, url, ct), ct);
+        return repositoryId;
     }
 
-    public async Task UpdateAsync(Actor actor, Guid repositoryId, string name, string? notes, string? url, CancellationToken ct)
-    {
-        WritePlan plan = new();
-        plan.Add(ct => writes.UpdateRepositoryAsync(repositoryId, name, notes, url, ct));
-        await writer.RunAsync(actor, plan.RunAsync, ct);
-    }
+    public async Task UpdateAsync(Actor actor, Guid repositoryId, string name, string? notes, string? url, CancellationToken ct) =>
+        await writer.RunAsync(actor, ct => writes.UpdateRepositoryAsync(repositoryId, name, notes, url, ct), ct);
 
-    public async Task DeleteAsync(Actor actor, Guid repositoryId, CancellationToken ct)
-    {
-        WritePlan plan = new();
-        plan.Add(ct => writes.DeleteAsync(RecordTypes.Repository, repositoryId, ct));
-        await writer.RunAsync(actor, plan.RunAsync, ct);
-    }
+    public async Task DeleteAsync(Actor actor, Guid repositoryId, CancellationToken ct) =>
+        await writer.RunAsync(actor, ct => writes.DeleteAsync(RecordTypes.Repository, repositoryId, ct), ct);
 }

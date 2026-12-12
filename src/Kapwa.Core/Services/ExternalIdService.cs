@@ -23,29 +23,24 @@ public class ExternalIdService(KapwaDbContext db, TreeWriter writer, TreeWrites 
         // The lookup below uses the external ID, so it is checked first as the batch would check it.
         TreeWrites.CheckExternalId(externalId.System, externalId.Value);
 
-        Guid? found = null;
-        Guid created = Guid.Empty;
-        Guid? batchId = await writer.RunAsync(
+        (Guid? batchId, (Guid personId, bool created)) = await writer.RunAsync(
             actor,
             async ct =>
             {
                 if (await FindPersonAsync(db, externalId, ct) is { } existingId)
                 {
-                    found = existingId;
-                    return;
+                    return (existingId, false);
                 }
 
-                WritePlan plan = new();
-                conclusions.AddPerson(plan, person);
-                plan.Add(ct => writes.CreateExternalIdAsync(RecordTypes.Person, plan.Ids[ConclusionService.MainRef], externalId.System, externalId.Value, ct));
-                await plan.RunAsync(ct);
-                created = plan.Ids[ConclusionService.MainRef];
+                (Guid madeId, _) = await conclusions.AddPersonAsync(person, ct);
+                await writes.CreateExternalIdAsync(RecordTypes.Person, madeId, externalId.System, externalId.Value, ct);
+                return (madeId, true);
             },
             ct);
 
-        return found is { } existing
-            ? new FindOrCreatePersonResult(null, existing, false)
-            : new FindOrCreatePersonResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), created, true);
+        return created
+            ? new FindOrCreatePersonResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), personId, true)
+            : new FindOrCreatePersonResult(null, personId, false);
     }
 
     // The person that carries the external ID, or null when nothing carries it. Refused when another kind of record carries it.

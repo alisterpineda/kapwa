@@ -7,22 +7,17 @@ namespace Kapwa.Core.Services;
 
 public class SourceService(TreeWriter writer, TreeWrites writes, KapwaDbContext db)
 {
-    private const string SourceRef = "source";
-
     // Makes a source on its own, with no citation, and returns its ID.
     public async Task<Guid> CreateAsync(Actor actor, NewSource source, CancellationToken ct)
     {
         RequireBody(source);
-        Guid sourceId = Guid.Empty;
-        await writer.RunAsync(
+        (_, Guid sourceId) = await writer.RunAsync(
             actor,
             async ct =>
             {
-                WritePlan plan = new();
-                plan.Add(async ct => plan.Ids[SourceRef] = await writes.CreateSourceAsync(source.Title, source.Notes, source.DateAsWritten, source.Date, ct));
-                await HoldingOperations.AddAsync(db, new PlanId(null, SourceRef), source.Holdings, false, plan, writes, ct);
-                await plan.RunAsync(ct);
-                sourceId = plan.Ids[SourceRef];
+                Guid sourceId = await writes.CreateSourceAsync(source.Title, source.Notes, source.DateAsWritten, source.Date, ct);
+                await HoldingOperations.AddAsync(db, sourceId, source.Holdings, false, writes, ct);
+                return sourceId;
             },
             ct);
         return sourceId;
@@ -41,11 +36,8 @@ public class SourceService(TreeWriter writer, TreeWrites writes, KapwaDbContext 
                     throw new WriteRejectedException("record_not_found", "The source does not exist.");
                 }
 
-                PlanId reference = new(sourceId, null);
-                WritePlan plan = new();
-                plan.Add(ct => writes.UpdateSourceAsync(sourceId, source.Title, source.Notes, source.DateAsWritten, source.Date, ct));
-                await HoldingOperations.AddAsync(db, reference, source.Holdings, true, plan, writes, ct);
-                await plan.RunAsync(ct);
+                await writes.UpdateSourceAsync(sourceId, source.Title, source.Notes, source.DateAsWritten, source.Date, ct);
+                await HoldingOperations.AddAsync(db, sourceId, source.Holdings, true, writes, ct);
             },
             ct);
     }

@@ -45,6 +45,25 @@ public class TreeWriterTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_run_answers_what_its_work_returned_with_its_batch()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        TreeWriter writer = scope.ServiceProvider.GetRequiredService<TreeWriter>();
+        TreeWrites writes = scope.ServiceProvider.GetRequiredService<TreeWrites>();
+        Actor actor = await TestActors.CreateAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
+
+        (Guid? batchId, Guid repositoryId) = await writer.RunAsync(actor, ct => writes.CreateRepositoryAsync("Kept archive", null, null, ct), ct);
+
+        await using KapwaDbContext read = database.CreateDbContext();
+        Assert.Equal("Kept archive", (await read.Repositories.SingleAsync(r => r.Id == repositoryId, ct)).Name);
+        Assert.NotNull(batchId);
+        Assert.Equal(batchId, (await read.AuditEntries.SingleAsync(a => a.RecordId == repositoryId, ct)).BatchId);
+    }
+
+    [Fact]
     public async Task A_write_method_called_outside_a_run_is_refused()
     {
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();

@@ -9,36 +9,24 @@ namespace Kapwa.Core.Services;
 
 public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionService conclusions, KapwaDbContext db)
 {
-    private const string NameRef = "name";
-    private const string RelativeRef = "relative";
-    private const string RelativeNameRef = "relativeName";
-    private const string RelationshipRef = "relationship";
-    private const string FactRef = "fact";
-    private const string LinkRef = "link";
-
-    public async Task UpdateAsync(Actor actor, Guid personId, string sex, string livingStatus, Guid? portraitMediaId, CancellationToken ct)
-    {
-        WritePlan plan = new();
-        plan.Add(ct => writes.UpdatePersonAsync(personId, sex, livingStatus, portraitMediaId, ct));
-        await writer.RunAsync(actor, plan.RunAsync, ct);
-    }
+    public async Task UpdateAsync(Actor actor, Guid personId, string sex, string livingStatus, Guid? portraitMediaId, CancellationToken ct) =>
+        await writer.RunAsync(actor, ct => writes.UpdatePersonAsync(personId, sex, livingStatus, portraitMediaId, ct), ct);
 
     public async Task<Guid> AddNameAsync(Actor actor, Guid personId, NewPersonName name, CancellationToken ct)
     {
         IReadOnlyList<NewNamePart> parts = ConclusionService.CheckedParts(name.NameParts);
-        WritePlan plan = new();
-        await writer.RunAsync(
+        (_, Guid nameId) = await writer.RunAsync(
             actor,
             async ct =>
             {
                 int order = (await db.PersonNames.Where(n => n.PersonId == personId).Select(n => (int?)n.Order).MaxAsync(ct)) + 1 ?? 0;
                 string? sortKey = ConclusionService.SortKey(parts);
-                plan.Add(async ct => plan.Ids[NameRef] = await writes.CreatePersonNameAsync(personId, name.NameAsWritten, order, sortKey, ct));
-                ConclusionService.AddParts(plan, writes, parts, new PlanId(null, NameRef));
-                await plan.RunAsync(ct);
+                Guid nameId = await writes.CreatePersonNameAsync(personId, name.NameAsWritten, order, sortKey, ct);
+                await ConclusionService.AddPartsAsync(writes, parts, nameId, ct);
+                return nameId;
             },
             ct);
-        return plan.Ids[NameRef];
+        return nameId;
     }
 
     public async Task UpdateNameAsync(Actor actor, Guid nameId, NewPersonName name, CancellationToken ct)
@@ -52,23 +40,19 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionS
                     ?? throw new WriteRejectedException("record_not_found", "The name does not exist.");
                 List<NamePart> old = await db.NameParts.Where(p => p.PersonNameId == nameId).OrderBy(p => p.Position).ToListAsync(ct);
 
-                WritePlan plan = new();
                 string? sortKey = ConclusionService.SortKey(parts);
-                plan.Add(ct => writes.UpdatePersonNameAsync(nameId, name.NameAsWritten, stored.Order, sortKey, ct));
+                await writes.UpdatePersonNameAsync(nameId, name.NameAsWritten, stored.Order, sortKey, ct);
                 bool same = old.Count == parts.Count
                     && old.Select((p, i) => p.Type == parts[i].Type && p.Value == parts[i].Value).All(x => x);
                 if (!same)
                 {
                     foreach (NamePart part in old)
                     {
-                        Guid partId = part.Id;
-                        plan.Add(ct => writes.DeleteAsync(RecordTypes.NamePart, partId, ct));
+                        await writes.DeleteAsync(RecordTypes.NamePart, part.Id, ct);
                     }
 
-                    ConclusionService.AddParts(plan, writes, parts, new PlanId(nameId, null));
+                    await ConclusionService.AddPartsAsync(writes, parts, nameId, ct);
                 }
-
-                await plan.RunAsync(ct);
             },
             ct);
     }
@@ -81,9 +65,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionS
             {
                 PersonName stored = await db.PersonNames.FirstOrDefaultAsync(n => n.Id == nameId, ct)
                     ?? throw new WriteRejectedException("record_not_found", "The name does not exist.");
-                WritePlan plan = new();
-                await AddNameDeleteAsync(plan, nameId, ct);
-                await plan.RunAsync(ct);
+                await DeleteNameRecordsAsync(nameId, ct);
             },
             ct);
     }
@@ -99,36 +81,33 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionS
                     throw new WriteRejectedException("record_not_found", "The person does not exist.");
                 }
 
-                WritePlan plan = new();
                 foreach (Guid citationNameId in await db.CitationNames.Where(e => e.PersonId == personId).Select(e => e.Id).ToListAsync(ct))
                 {
-                    plan.Add(ct => writes.UnlinkCitationNameAsync(citationNameId, ct));
+                    await writes.UnlinkCitationNameAsync(citationNameId, ct);
                 }
 
                 List<Guid> factIds = await db.FactParticipants.Where(p => p.PersonId == personId).Select(p => p.FactId).Distinct().ToListAsync(ct);
                 foreach (Guid factId in factIds)
                 {
-                    await ConclusionEditService.AddFactDeleteAsync(plan, writes, db, factId, ct);
+                    await ConclusionEditService.DeleteFactRecordsAsync(writes, db, factId, ct);
                 }
 
                 foreach (Guid relationshipId in await db.Relationships.Where(r => r.FromPersonId == personId || r.ToPersonId == personId).Select(r => r.Id).ToListAsync(ct))
                 {
-                    await ConclusionEditService.AddRelationshipDeleteAsync(plan, writes, db, relationshipId, ct);
+                    await ConclusionEditService.DeleteRelationshipRecordsAsync(writes, db, relationshipId, ct);
                 }
 
                 foreach (Guid externalIdId in await db.ExternalIds.Where(e => e.RecordType == RecordTypes.Person && e.RecordId == personId).Select(e => e.Id).ToListAsync(ct))
                 {
-                    plan.Add(ct => writes.DeleteAsync(RecordTypes.ExternalId, externalIdId, ct));
+                    await writes.DeleteAsync(RecordTypes.ExternalId, externalIdId, ct);
                 }
 
                 foreach (Guid nameId in await db.PersonNames.Where(n => n.PersonId == personId).Select(n => n.Id).ToListAsync(ct))
                 {
-                    await AddNameDeleteAsync(plan, nameId, ct);
+                    await DeleteNameRecordsAsync(nameId, ct);
                 }
 
-                plan.Add(ct => writes.DeleteAsync(RecordTypes.Person, personId, ct));
-
-                await plan.RunAsync(ct);
+                await writes.DeleteAsync(RecordTypes.Person, personId, ct);
             },
             ct);
     }
@@ -141,9 +120,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionS
             throw new WriteRejectedException("invalid_value", "The fact is missing.");
         }
 
-        WritePlan plan = new();
-        List<string> linkRefs = [];
-        await writer.RunAsync(
+        (_, AddedPersonFact added) = await writer.RunAsync(
             actor,
             async ct =>
             {
@@ -159,21 +136,19 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionS
                     throw new WriteRejectedException("invalid_value", "A marriage is added with Add spouse.");
                 }
 
-                int order = await EvidenceService.NextOrderAsync(db, new PlanId(personId, null), fact.Type, [], ct);
-                ConclusionService.AddFact(
-                    plan, writes, new NewFact(fact.Type, [new NewFactParticipant(personId, definition.Role)], fact.Value, fact.Date, fact.PlaceId, null, fact.Notes), FactRef, order);
-                linkRefs = await CiteAsync(plan, fact.Citations, fact: true, ct);
-
-                await plan.RunAsync(ct);
+                int order = await EvidenceService.NextOrderAsync(db, personId, fact.Type, [], ct);
+                Guid factId = await ConclusionService.AddFactAsync(
+                    writes, new NewFact(fact.Type, [new NewFactParticipant(personId, definition.Role)], fact.Value, fact.Date, fact.PlaceId, null, fact.Notes), order, ct);
+                List<Guid> linkIds = await CiteAsync(fact.Citations, factId, fact: true, ct);
+                return new AddedPersonFact(factId, linkIds);
             },
             ct);
-        return new AddedPersonFact(plan.Ids[FactRef], LinkIds(plan, linkRefs));
+        return added;
     }
 
     public async Task<AddedRelative> AddRelativeAsync(Actor actor, Guid personId, NewRelative relative, CancellationToken ct)
     {
-        AddedRelative? result = null;
-        await writer.RunAsync(
+        (_, AddedRelative added) = await writer.RunAsync(
             actor,
             async ct =>
             {
@@ -197,13 +172,12 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionS
                     throw new WriteRejectedException("record_not_found", "The relative does not exist.");
                 }
 
-                result = relative.Relation == Vocabulary.Spouse
+                return relative.Relation == Vocabulary.Spouse
                     ? await AddSpouseAsync(actor, personId, relative, ct)
                     : await AddParentOrChildAsync(actor, personId, relative, ct);
-    
             },
             ct);
-        return result!;
+        return added;
     }
 
     // A spouse is added as an undated marriage fact that cites nothing, with the two people as its spouses.
@@ -234,22 +208,19 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionS
             }
         }
 
-        WritePlan plan = new();
-        await writer.RunAsync(
+        (_, AddedRelative added) = await writer.RunAsync(
             actor,
             async ct =>
             {
-                PlanId other = AddRelative(plan, relative);
-                PlanId page = new(personId, null);
-                int order = await EvidenceService.NextOrderAsync(db, page, Vocabulary.Marriage, [], ct);
-                ConclusionService.AddFact(
-                    plan, writes, FactRef, Vocabulary.Marriage, null, null, null, order, null,
-                    [(page, Vocabulary.Spouse, null), (other, Vocabulary.Spouse, null)]);
-
-                await plan.RunAsync(ct);
+                int order = await EvidenceService.NextOrderAsync(db, personId, Vocabulary.Marriage, [], ct);
+                Guid otherId = await WriteRelativeAsync(relative, ct);
+                Guid factId = await ConclusionService.AddFactAsync(
+                    writes, Vocabulary.Marriage, null, null, null, order, null,
+                    [(personId, Vocabulary.Spouse, null), (otherId, Vocabulary.Spouse, null)], ct);
+                return new AddedRelative(null, factId, otherId);
             },
             ct);
-        return new AddedRelative(null, plan.Ids[FactRef], RelativeId(relative, plan));
+        return added;
     }
 
     private async Task<AddedRelative> AddParentOrChildAsync(Actor actor, Guid personId, NewRelative relative, CancellationToken ct)
@@ -264,45 +235,33 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionS
             }
         }
 
-        WritePlan plan = new();
-        await writer.RunAsync(
+        (_, AddedRelative added) = await writer.RunAsync(
             actor,
             async ct =>
             {
-                PlanId other = AddRelative(plan, relative);
-                PlanId page = new(personId, null);
-                (PlanId from, PlanId to) = isParent ? (other, page) : (page, other);
-                plan.Add(async ct => plan.Ids[RelationshipRef] = await writes.CreateRelationshipAsync(
-                    from.Resolve(plan),
-                    to.Resolve(plan),
+                Guid otherId = await WriteRelativeAsync(relative, ct);
+                (Guid fromId, Guid toId) = isParent ? (otherId, personId) : (personId, otherId);
+                Guid relationshipId = await writes.CreateRelationshipAsync(
+                    fromId,
+                    toId,
                     relative.RelationshipType ?? Vocabulary.DefaultRelationshipType,
                     relative.Status ?? Vocabulary.DefaultRelationshipStatus,
                     0,
                     null,
-                    ct));
+                    ct);
 
-                await CiteAsync(plan, relative.Citations, fact: false, ct);
-
-                await plan.RunAsync(ct);
+                await CiteAsync(relative.Citations, relationshipId, fact: false, ct);
+                return new AddedRelative(relationshipId, null, otherId);
             },
             ct);
-        return new AddedRelative(plan.Ids[RelationshipRef], null, RelativeId(relative, plan));
+        return added;
     }
 
-    // Adds the steps that create the relative when they are new, and returns the reference the rest of the write names them by.
-    private PlanId AddRelative(WritePlan plan, NewRelative relative)
-    {
-        if (relative.Person is not { } person)
-        {
-            return new PlanId(relative.PersonId, null);
-        }
-
-        conclusions.AddPerson(plan, person, RelativeRef, RelativeNameRef);
-        return new PlanId(null, RelativeRef);
-    }
-
-    private static Guid RelativeId(NewRelative relative, WritePlan plan) =>
-        relative.PersonId ?? plan.Ids[RelativeRef];
+    // The relative's ID: a person already in the tree, or one this write creates.
+    private async Task<Guid> WriteRelativeAsync(NewRelative relative, CancellationToken ct) =>
+        relative.Person is { } person
+            ? (await conclusions.AddPersonAsync(person, ct)).PersonId
+            : relative.PersonId!.Value;
 
     private static WriteRejectedException AlreadyRelated() =>
         new("relationship_exists", "That person already has this relationship with them.");
@@ -327,14 +286,11 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionS
                 List<(Guid Id, int Order)> moved = MovedPositions(nameIds, names.Values.Select(n => (n.Id, n.Order)).ToList())
                     ?? throw new WriteRejectedException("invalid_value", "The order must list each of the person's names exactly once.");
 
-                WritePlan plan = new();
                 foreach ((Guid id, int order) in moved)
                 {
                     PersonName stored = names[id];
-                    plan.Add(ct => writes.UpdatePersonNameAsync(id, stored.NameAsWritten, order, stored.SortKey, ct));
+                    await writes.UpdatePersonNameAsync(id, stored.NameAsWritten, order, stored.SortKey, ct);
                 }
-
-                await plan.RunAsync(ct);
             },
             ct);
     }
@@ -363,13 +319,10 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionS
                 List<(Guid Id, int Order)> moved = MovedPositions(factIds, facts.Where(f => f.Type == type).Select(f => (f.Id, f.Order)).ToList())
                     ?? throw new WriteRejectedException("invalid_value", "The order must list each of the person's facts of one type exactly once.");
 
-                WritePlan plan = new();
                 foreach ((Guid id, int order) in moved)
                 {
-                    plan.Add(ct => writes.UpdateFactOrderAsync(id, order, ct));
+                    await writes.UpdateFactOrderAsync(id, order, ct);
                 }
-
-                await plan.RunAsync(ct);
             },
             ct);
     }
@@ -389,27 +342,23 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionS
             .ToList();
     }
 
-    // Cites the fact or relationship the batch creates by each existing citation given, once each, after that citation's
-    // last link of its kind; answers the plan keys of the links, in the order the citations were given.
-    private Task<List<string>> CiteAsync(WritePlan plan, IReadOnlyList<ExistingCitation>? citations, bool fact, CancellationToken ct) =>
+    // Cites the fact or relationship the write has just created by each existing citation given, once each, after that
+    // citation's last link of its kind; answers the IDs of the links, in the order the citations were given.
+    private async Task<List<Guid>> CiteAsync(IReadOnlyList<ExistingCitation>? citations, Guid targetId, bool fact, CancellationToken ct) =>
         citations is null
-            ? Task.FromResult<List<string>>([])
-            : CitingLinks.AddLinksAsync(
-                db, plan, writes, CitingLinks.CitationIds(citations), new PlanId(null, fact ? FactRef : RelationshipRef), fact, createdTarget: true, LinkRef, ct);
+            ? []
+            : await CitingLinks.AddLinksAsync(db, writes, CitingLinks.CitationIds(citations), targetId, fact, createdTarget: true, ct);
 
     // Deletes a name and its parts, the parts first.
-    private async Task AddNameDeleteAsync(WritePlan plan, Guid nameId, CancellationToken ct)
+    private async Task DeleteNameRecordsAsync(Guid nameId, CancellationToken ct)
     {
         foreach (Guid partId in await db.NameParts.Where(p => p.PersonNameId == nameId).Select(p => p.Id).ToListAsync(ct))
         {
-            plan.Add(ct => writes.DeleteAsync(RecordTypes.NamePart, partId, ct));
+            await writes.DeleteAsync(RecordTypes.NamePart, partId, ct);
         }
 
-        plan.Add(ct => writes.DeleteAsync(RecordTypes.PersonName, nameId, ct));
+        await writes.DeleteAsync(RecordTypes.PersonName, nameId, ct);
     }
-
-    private static List<Guid> LinkIds(WritePlan plan, List<string> linkRefs) =>
-        linkRefs.Select(linkRef => plan.Ids[linkRef]).ToList();
 }
 
 public sealed record AddedRelative(Guid? RelationshipId, Guid? FactId, Guid PersonId);

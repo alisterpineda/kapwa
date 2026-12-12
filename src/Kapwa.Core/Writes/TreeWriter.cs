@@ -49,6 +49,14 @@ public sealed class TreeWriter(KapwaDbContext db, WriteRun run)
         }
     }
 
+    // Runs the work as the method above does, and answers the run's batch ID with what the work returned.
+    public async Task<(Guid? BatchId, T Value)> RunAsync<T>(Actor actor, Func<CancellationToken, Task<T>> work, CancellationToken ct)
+    {
+        T value = default!;
+        Guid? batchId = await RunAsync(actor, async ct => { value = await work(ct); }, ct);
+        return (batchId, value);
+    }
+
     // A person keeps one name: a run that removes a name of a person it does not also delete must leave them another.
     private async Task CheckNamesKeptAsync(CancellationToken ct)
     {

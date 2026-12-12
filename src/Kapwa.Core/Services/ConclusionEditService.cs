@@ -15,10 +15,8 @@ public class ConclusionEditService(TreeWriter writer, TreeWrites writes, KapwaDb
             actor,
             async ct =>
             {
-                WritePlan plan = new();
-                plan.Add(ct => writes.UpdateFactAsync(factId, edit.Value, edit.Date, edit.PlaceId, edit.Notes, ct));
-                await AddCitationLinkChangesAsync(plan, edit.AddCitations, edit.RemoveCitationLinkIds, factId, fact: true, ct);
-                await plan.RunAsync(ct);
+                await writes.UpdateFactAsync(factId, edit.Value, edit.Date, edit.PlaceId, edit.Notes, ct);
+                await ChangeCitationLinksAsync(edit.AddCitations, edit.RemoveCitationLinkIds, factId, fact: true, ct);
             },
             ct);
     }
@@ -34,9 +32,7 @@ public class ConclusionEditService(TreeWriter writer, TreeWrites writes, KapwaDb
                     throw new WriteRejectedException("record_not_found", "The fact does not exist.");
                 }
 
-                WritePlan plan = new();
-                await AddFactDeleteAsync(plan, writes, db, factId, ct);
-                await plan.RunAsync(ct);
+                await DeleteFactRecordsAsync(writes, db, factId, ct);
             },
             ct);
     }
@@ -48,10 +44,8 @@ public class ConclusionEditService(TreeWriter writer, TreeWrites writes, KapwaDb
             actor,
             async ct =>
             {
-                WritePlan plan = new();
-                plan.Add(ct => writes.UpdateRelationshipAsync(relationshipId, edit.RelationshipType, edit.Status, edit.Notes, ct));
-                await AddCitationLinkChangesAsync(plan, edit.AddCitations, edit.RemoveCitationLinkIds, relationshipId, fact: false, ct);
-                await plan.RunAsync(ct);
+                await writes.UpdateRelationshipAsync(relationshipId, edit.RelationshipType, edit.Status, edit.Notes, ct);
+                await ChangeCitationLinksAsync(edit.AddCitations, edit.RemoveCitationLinkIds, relationshipId, fact: false, ct);
             },
             ct);
     }
@@ -67,53 +61,47 @@ public class ConclusionEditService(TreeWriter writer, TreeWrites writes, KapwaDb
                     throw new WriteRejectedException("record_not_found", "The relationship does not exist.");
                 }
 
-                WritePlan plan = new();
-                await AddRelationshipDeleteAsync(plan, writes, db, relationshipId, ct);
-                await plan.RunAsync(ct);
+                await DeleteRelationshipRecordsAsync(writes, db, relationshipId, ct);
             },
             ct);
     }
 
-    public async Task DeleteCitationLinkAsync(Actor actor, Guid linkId, CancellationToken ct)
-    {
-        WritePlan plan = new();
-        plan.Add(ct => writes.DeleteAsync(RecordTypes.CitationLink, linkId, ct));
-        await writer.RunAsync(actor, plan.RunAsync, ct);
-    }
+    public async Task DeleteCitationLinkAsync(Actor actor, Guid linkId, CancellationToken ct) =>
+        await writer.RunAsync(actor, ct => writes.DeleteAsync(RecordTypes.CitationLink, linkId, ct), ct);
 
-    /// <summary>Adds the steps that delete a fact: its citation links, its participants, then the fact, since a record still in use is refused.</summary>
-    internal static async Task AddFactDeleteAsync(WritePlan plan, TreeWrites writes, KapwaDbContext db, Guid factId, CancellationToken ct)
+    /// <summary>Deletes a fact: its citation links, its participants, then the fact, since a record still in use is refused.</summary>
+    internal static async Task DeleteFactRecordsAsync(TreeWrites writes, KapwaDbContext db, Guid factId, CancellationToken ct)
     {
         foreach (Guid id in await db.CitationLinks.Where(l => l.FactId == factId).Select(l => l.Id).ToListAsync(ct))
         {
-            plan.Add(ct => writes.DeleteAsync(RecordTypes.CitationLink, id, ct));
+            await writes.DeleteAsync(RecordTypes.CitationLink, id, ct);
         }
 
         foreach (Guid id in await db.FactParticipants.Where(p => p.FactId == factId).Select(p => p.Id).ToListAsync(ct))
         {
-            plan.Add(ct => writes.DeleteAsync(RecordTypes.FactParticipant, id, ct));
+            await writes.DeleteAsync(RecordTypes.FactParticipant, id, ct);
         }
 
-        plan.Add(ct => writes.DeleteAsync(RecordTypes.Fact, factId, ct));
+        await writes.DeleteAsync(RecordTypes.Fact, factId, ct);
     }
 
-    /// <summary>Adds the steps that delete a relationship: its citation links, then the relationship.</summary>
-    internal static async Task AddRelationshipDeleteAsync(WritePlan plan, TreeWrites writes, KapwaDbContext db, Guid relationshipId, CancellationToken ct)
+    /// <summary>Deletes a relationship: its citation links, then the relationship.</summary>
+    internal static async Task DeleteRelationshipRecordsAsync(TreeWrites writes, KapwaDbContext db, Guid relationshipId, CancellationToken ct)
     {
         foreach (Guid id in await db.CitationLinks.Where(l => l.RelationshipId == relationshipId).Select(l => l.Id).ToListAsync(ct))
         {
-            plan.Add(ct => writes.DeleteAsync(RecordTypes.CitationLink, id, ct));
+            await writes.DeleteAsync(RecordTypes.CitationLink, id, ct);
         }
 
-        plan.Add(ct => writes.DeleteAsync(RecordTypes.Relationship, relationshipId, ct));
+        await writes.DeleteAsync(RecordTypes.Relationship, relationshipId, ct);
     }
 
-    // Adds the steps that remove the fact's or relationship's citation links named and link it to each citation given
-    // that it has no link to yet, after that citation's last link of its kind. Only the links named go, so a link added
+    // Removes the fact's or relationship's citation links named and links it to each citation given that it has no
+    // link to yet, after that citation's last link of its kind. Only the links named go, so a link added
     // since the editor read the fact or relationship stays; a link named that is already gone is passed over, and a
     // link named that belongs to another record is refused.
-    private async Task AddCitationLinkChangesAsync(
-        WritePlan plan, IReadOnlyList<ExistingCitation>? addCitations, IReadOnlyList<Guid>? removeLinkIds, Guid targetId, bool fact, CancellationToken ct)
+    private async Task ChangeCitationLinksAsync(
+        IReadOnlyList<ExistingCitation>? addCitations, IReadOnlyList<Guid>? removeLinkIds, Guid targetId, bool fact, CancellationToken ct)
     {
         List<Guid> added = addCitations is null ? [] : CitingLinks.CitationIds(addCitations);
         HashSet<Guid> removed = removeLinkIds?.ToHashSet() ?? [];
@@ -133,15 +121,13 @@ public class ConclusionEditService(TreeWriter writer, TreeWrites writes, KapwaDb
 
         foreach (CitationLink link in links.Where(l => removed.Contains(l.Id)))
         {
-            Guid linkId = link.Id;
-            plan.Add(ct => writes.DeleteAsync(RecordTypes.CitationLink, linkId, ct));
+            await writes.DeleteAsync(RecordTypes.CitationLink, link.Id, ct);
         }
 
         HashSet<Guid> kept = links.Where(l => !removed.Contains(l.Id)).Select(l => l.CitationId).ToHashSet();
         await CitingLinks.AddLinksAsync(
-            db, plan, writes, added.Where(id => !kept.Contains(id)).ToList(), new PlanId(targetId, null), fact, createdTarget: false, refPrefix: null, ct);
+            db, writes, added.Where(id => !kept.Contains(id)).ToList(), targetId, fact, createdTarget: false, ct);
     }
-
 }
 
 // AddCitations are citations the fact is to be cited by too, each linked unless it already is; RemoveCitationLinkIds are

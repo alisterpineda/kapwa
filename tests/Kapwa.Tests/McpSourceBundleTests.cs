@@ -150,6 +150,41 @@ public class McpSourceBundleTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_bundle_whose_new_source_and_copy_name_the_same_new_repository_makes_it_once()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        string repository = $"Shared archive {Guid.NewGuid():N}";
+
+        CallToolResult loaded = await McpTestClient.CallJsonAsync(
+            client,
+            "add_source_bundle",
+            $$$"""
+            {
+              "source": {"title": "Register S", "holdings": [{"repositoryName": {{{JsonSerializer.Serialize(repository)}}}}]},
+              "citation": {"locator": "no. 1", "repositories": [{"repositoryName": {{{JsonSerializer.Serialize(repository)}}}, "locator": "f. 1"}]},
+              "names": [{"ref": "a", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}]
+            }
+            """,
+            ct);
+        Assert.NotEqual(true, loaded.IsError);
+
+        using IServiceScope scope = factory.Services.CreateScope();
+        KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+        Guid repositoryId = await db.Repositories.Where(r => r.Name == repository).Select(r => r.Id).SingleAsync(ct);
+        Holding holding = await db.Holdings.SingleAsync(ct);
+        Assert.Equal(repositoryId, holding.RepositoryId);
+        CitationHolding copy = await db.CitationHoldings.SingleAsync(ct);
+        Assert.Equal(holding.Id, copy.HoldingId);
+        Assert.Equal("f. 1", copy.Locator);
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Repositories" """, ct));
+    }
+
+    [Fact]
     public async Task A_bundle_gives_each_holding_its_url_and_a_second_load_changes_one_that_differs()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

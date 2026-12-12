@@ -8,8 +8,6 @@ namespace Kapwa.Core.Services;
 
 public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext db, IReadProjection projection)
 {
-    private const string PlaceRef = "place";
-
     // The most names a typed path or a chain of new places can have, and the most places a path's top name is tried at.
     private const int MaxPathLength = 12;
     private const int MaxPathMatches = 20;
@@ -73,23 +71,21 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
 
     public async Task<Guid> CreateAsync(Actor actor, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames, CancellationToken ct)
     {
-        WritePlan plan = new();
-        AddNewPlace(plan, writes, PlaceRef, name, parentPlaceId, alternativeNames);
-        await writer.RunAsync(actor, plan.RunAsync, ct);
-        return plan.Ids[PlaceRef];
+        (_, Guid placeId) = await writer.RunAsync(actor, ct => AddNewPlaceAsync(writes, name, parentPlaceId, alternativeNames, ct), ct);
+        return placeId;
     }
 
-    // Adds the steps that create a place under the key given, then its other names in the order listed.
-    internal static void AddNewPlace(WritePlan plan, TreeWrites writes, string reference, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames)
+    // Writes a place, then its other names in the order listed, and answers the place's ID.
+    internal static async Task<Guid> AddNewPlaceAsync(TreeWrites writes, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames, CancellationToken ct)
     {
         List<string> others = ListedNames(alternativeNames);
-        plan.Add(async ct => plan.Ids[reference] = await writes.CreatePlaceAsync(name, parentPlaceId, ct));
+        Guid placeId = await writes.CreatePlaceAsync(name, parentPlaceId, ct);
         for (int i = 0; i < others.Count; i++)
         {
-            string other = others[i];
-            int order = i;
-            plan.Add(ct => writes.CreatePlaceNameAsync(plan.Ids[reference], other, order, ct));
+            await writes.CreatePlaceNameAsync(placeId, others[i], i, ct);
         }
+
+        return placeId;
     }
 
     // Deletes a place nothing is in, with its other names: they go first so the check that nothing uses the place passes.
@@ -100,14 +96,12 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
             async ct =>
             {
                 List<Guid> nameIds = await db.PlaceNames.AsNoTracking().Where(n => n.PlaceId == placeId).OrderBy(n => n.Order).ThenBy(n => n.Id).Select(n => n.Id).ToListAsync(ct);
-                WritePlan plan = new();
                 foreach (Guid nameId in nameIds)
                 {
-                    plan.Add(ct => writes.DeleteAsync(RecordTypes.PlaceName, nameId, ct));
+                    await writes.DeleteAsync(RecordTypes.PlaceName, nameId, ct);
                 }
 
-                plan.Add(ct => writes.DeleteAsync(RecordTypes.Place, placeId, ct));
-                await plan.RunAsync(ct);
+                await writes.DeleteAsync(RecordTypes.Place, placeId, ct);
             },
             ct);
     }
@@ -142,39 +136,34 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
                 HashSet<string> kept = keptNames.Select(n => n.SearchText).Append(into.SearchText).ToHashSet();
                 int next = keptNames.Count == 0 ? 0 : keptNames.Max(n => n.Order) + 1;
 
-                WritePlan plan = new();
                 foreach (Guid factId in factIds)
                 {
-                    plan.Add(ct => writes.MoveFactPlaceAsync(factId, intoPlaceId, ct));
+                    await writes.MoveFactPlaceAsync(factId, intoPlaceId, ct);
                 }
 
                 foreach (Guid childId in childIds)
                 {
-                    plan.Add(ct => writes.MovePlaceAsync(childId, intoPlaceId, ct));
+                    await writes.MovePlaceAsync(childId, intoPlaceId, ct);
                 }
 
                 foreach (PlaceName name in names)
                 {
-                    Guid nameId = name.Id;
                     if (kept.Add(name.SearchText))
                     {
-                        int order = next++;
-                        plan.Add(ct => writes.MovePlaceNameAsync(nameId, intoPlaceId, order, ct));
+                        await writes.MovePlaceNameAsync(name.Id, intoPlaceId, next++, ct);
                     }
                     else
                     {
-                        plan.Add(ct => writes.DeleteAsync(RecordTypes.PlaceName, nameId, ct));
+                        await writes.DeleteAsync(RecordTypes.PlaceName, name.Id, ct);
                     }
                 }
 
                 if (kept.Add(place.SearchText))
                 {
-                    int order = next;
-                    plan.Add(ct => writes.CreatePlaceNameAsync(intoPlaceId, place.Name, order, ct));
+                    await writes.CreatePlaceNameAsync(intoPlaceId, place.Name, next, ct);
                 }
 
-                plan.Add(ct => writes.MergePlaceAsync(placeId, intoPlaceId, ct));
-                await plan.RunAsync(ct);
+                await writes.MergePlaceAsync(placeId, intoPlaceId, ct);
             },
             ct);
     }
@@ -188,12 +177,9 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
             actor,
             async ct =>
             {
-                Func<CancellationToken, Task> update = ct => writes.UpdatePlaceAsync(placeId, name, parentPlaceId, ct);
-                WritePlan plan = new();
                 if (alternativeNames is null)
                 {
-                    plan.Add(update);
-                    await plan.RunAsync(ct);
+                    await writes.UpdatePlaceAsync(placeId, name, parentPlaceId, ct);
                     return;
                 }
 
@@ -204,31 +190,25 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
 
                 foreach (PlaceName row in rows.Where(r => !kept.Contains(r.SearchText) || byText[r.SearchText] != r))
                 {
-                    Guid rowId = row.Id;
-                    plan.Add(ct => writes.DeleteAsync(RecordTypes.PlaceName, rowId, ct));
+                    await writes.DeleteAsync(RecordTypes.PlaceName, row.Id, ct);
                 }
 
-                plan.Add(update);
+                await writes.UpdatePlaceAsync(placeId, name, parentPlaceId, ct);
                 for (int i = 0; i < listed.Count; i++)
                 {
                     string listedName = listed[i];
-                    int order = i;
-                    if (byText.TryGetValue(TextNormalizer.Normalize(listedName), out PlaceName? row))
+                    if (byText.TryGetValue(TextNormalizer.Normalize(listedName), out PlaceName? existing))
                     {
-                        if (row.Name != listedName || row.Order != order)
+                        if (existing.Name != listedName || existing.Order != i)
                         {
-                            Guid existingId = row.Id;
-                            plan.Add(ct => writes.UpdatePlaceNameAsync(existingId, listedName, order, ct));
+                            await writes.UpdatePlaceNameAsync(existing.Id, listedName, i, ct);
                         }
                     }
                     else
                     {
-                        plan.Add(ct => writes.CreatePlaceNameAsync(placeId, listedName, order, ct));
+                        await writes.CreatePlaceNameAsync(placeId, listedName, i, ct);
                     }
                 }
-
-                await plan.RunAsync(ct);
-    
             },
             ct);
     }
@@ -345,19 +325,20 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
             throw new WriteRejectedException("invalid_value", $"A path needs from 1 to {MaxPathLength} place names.");
         }
 
-        WritePlan plan = new();
-        PlanId? parent = parentPlaceId is { } parentId ? new PlanId(parentId, null) : null;
-        for (int i = 0; i < names.Count; i++)
-        {
-            string reference = $"{PlaceRef}{i}";
-            string name = (names[i] ?? "").Trim();
-            PlanId? parentOfThis = parent;
-            plan.Add(async ct => plan.Ids[reference] = await writes.CreatePlaceAsync(name, parentOfThis?.Resolve(plan), ct));
-            parent = new PlanId(null, reference);
-        }
+        (_, Guid last) = await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                Guid? parent = parentPlaceId;
+                foreach (string listed in names)
+                {
+                    parent = await writes.CreatePlaceAsync((listed ?? "").Trim(), parent, ct);
+                }
 
-        await writer.RunAsync(actor, plan.RunAsync, ct);
-        return plan.Ids[$"{PlaceRef}{names.Count - 1}"];
+                return parent!.Value;
+            },
+            ct);
+        return last;
     }
 
     // The names of a typed path, most specific first, with blank ones dropped.

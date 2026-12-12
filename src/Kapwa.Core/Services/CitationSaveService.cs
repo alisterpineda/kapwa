@@ -23,27 +23,22 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
         }
 
         (IReadOnlyList<CitationSaveName> names, IReadOnlyList<CitationSaveFact> facts, IReadOnlyList<CitationSaveRelationship> relationships) = ItemsOf(save);
-        Dictionary<string, PlanId?> namePeople = CheckNames(names, null);
+        Dictionary<string, NamePerson?> namePeople = CheckNames(names, null);
         CheckFacts(facts, namePeople, null);
         CheckRelationships(relationships, namePeople);
 
-        SavedCitation? saved = null;
-        await writer.RunAsync(
+        (_, SavedCitation saved) = await writer.RunAsync(
             actor,
             async ct =>
             {
-                WritePlan plan = new();
-                PlanId citationReference = await CitationEditService.AddCitationAsync(db, writes, save.SourceId, save.Source, save.Citation, plan, ct);
-                AddNames(names, citationReference, namePeople, null, 0, plan);
-                await AddFactsAsync(facts, citationReference, namePeople, 0, plan, ct);
-                await AddRelationshipsAsync(relationships, citationReference, namePeople, 0, [], plan, ct);
-
-                await plan.RunAsync(ct);
-                (Guid citationId, Guid sourceId) = await CitationEditService.CreatedCitationAsync(db, plan, ct);
-                saved = new SavedCitation(citationId, sourceId);
+                (Guid citationId, Guid sourceId) = await CitationEditService.AddCitationAsync(db, writes, save.SourceId, save.Source, save.Citation, ct);
+                Dictionary<string, Guid> people = await AddNamesAsync(names, citationId, namePeople, null, 0, ct);
+                await AddFactsAsync(facts, citationId, people, 0, ct);
+                await AddRelationshipsAsync(relationships, citationId, people, 0, [], ct);
+                return new SavedCitation(citationId, sourceId);
             },
             ct);
-        return saved!;
+        return saved;
     }
 
     // Saves the changes to an existing citation as one batch. A stored copy, name or line the request does not mention is left as it is;
@@ -63,52 +58,48 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
                     ?? throw new WriteRejectedException("record_not_found", "The citation does not exist.");
                 (IReadOnlyList<CitationSaveName> names, IReadOnlyList<CitationSaveFact> facts, IReadOnlyList<CitationSaveRelationship> relationships) = ItemsOf(save);
                 StoredCitation stored = await LoadStoredAsync(citationId, ct);
-                Dictionary<string, PlanId?> namePeople = CheckNames(names, stored);
+                Dictionary<string, NamePerson?> namePeople = CheckNames(names, stored);
                 CheckFacts(facts, namePeople, stored);
                 CheckRelationships(relationships, namePeople);
                 Removals removals = await CheckRemovalsAsync(citationId, save.Remove, names, facts, relationships, stored, ct);
 
-                WritePlan plan = new();
-                PlanId citationReference = new(citationId, null);
                 NewCitation given = save.Citation;
                 if (citation.Locator != given.Locator || citation.Notes != given.Notes || citation.Date != given.Date)
                 {
-                    plan.Add(ct => writes.UpdateCitationAsync(citationId, given.Locator, given.Notes, given.Date, ct));
+                    await writes.UpdateCitationAsync(citationId, given.Locator, given.Notes, given.Date, ct);
                 }
 
-                await CitationHoldingOperations.UpdateAsync(db, citation, given.Repositories, save.Remove?.CitationHoldingIds, plan, writes, ct);
+                await CitationHoldingOperations.UpdateAsync(db, citation, given.Repositories, save.Remove?.CitationHoldingIds, writes, ct);
 
                 int nextName = await EvidenceService.NextNamePositionAsync(db, citationId, ct);
-                AddNames(names, citationReference, namePeople, stored, nextName, plan);
-                AddStoredLines(facts, stored, plan);
+                Dictionary<string, Guid> people = await AddNamesAsync(names, citationId, namePeople, stored, nextName, ct);
+                await UpdateStoredLinesAsync(facts, stored, ct);
 
                 // Links removed on their own go before new lines, so a new line may cite what a removed one cited.
                 foreach (Guid linkId in removals.LinkIds)
                 {
-                    plan.Add(ct => writes.DeleteAsync(RecordTypes.CitationLink, linkId, ct));
+                    await writes.DeleteAsync(RecordTypes.CitationLink, linkId, ct);
                 }
 
                 int nextFact = await EvidenceService.NextLinkPositionAsync(db, citationId, fact: true, ct);
                 int nextRelationship = await EvidenceService.NextLinkPositionAsync(db, citationId, fact: false, ct);
-                await AddFactsAsync(facts, citationReference, namePeople, nextFact, plan, ct);
-                await AddRelationshipsAsync(relationships, citationReference, namePeople, nextRelationship, removals.Relationships, plan, ct);
+                await AddFactsAsync(facts, citationId, people, nextFact, ct);
+                await AddRelationshipsAsync(relationships, citationId, people, nextRelationship, removals.Relationships, ct);
 
                 foreach (Guid nameId in removals.NameIds)
                 {
-                    plan.Add(ct => writes.DeleteAsync(RecordTypes.CitationName, nameId, ct));
+                    await writes.DeleteAsync(RecordTypes.CitationName, nameId, ct);
                 }
 
                 foreach (Guid factId in removals.Facts)
                 {
-                    await ConclusionEditService.AddFactDeleteAsync(plan, writes, db, factId, ct);
+                    await ConclusionEditService.DeleteFactRecordsAsync(writes, db, factId, ct);
                 }
 
                 foreach (Guid relationshipId in removals.Relationships)
                 {
-                    await ConclusionEditService.AddRelationshipDeleteAsync(plan, writes, db, relationshipId, ct);
+                    await ConclusionEditService.DeleteRelationshipRecordsAsync(writes, db, relationshipId, ct);
                 }
-
-                await plan.RunAsync(ct);
             },
             ct);
     }
@@ -127,7 +118,6 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
                 }
 
                 List<CitationLink> links = await db.CitationLinks.AsNoTracking().Where(l => l.CitationId == citationId).ToListAsync(ct);
-                WritePlan plan = new();
                 HashSet<Guid> covered = [];
                 if (removeConclusions)
                 {
@@ -135,7 +125,7 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
                     {
                         if (!await CitedElsewhereAsync(db.CitationLinks.Where(l => l.FactId == factId), citationId, ct))
                         {
-                            await ConclusionEditService.AddFactDeleteAsync(plan, writes, db, factId, ct);
+                            await ConclusionEditService.DeleteFactRecordsAsync(writes, db, factId, ct);
                             covered.UnionWith(links.Where(l => l.FactId == factId).Select(l => l.Id));
                         }
                     }
@@ -144,7 +134,7 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
                     {
                         if (!await CitedElsewhereAsync(db.CitationLinks.Where(l => l.RelationshipId == relationshipId), citationId, ct))
                         {
-                            await ConclusionEditService.AddRelationshipDeleteAsync(plan, writes, db, relationshipId, ct);
+                            await ConclusionEditService.DeleteRelationshipRecordsAsync(writes, db, relationshipId, ct);
                             covered.UnionWith(links.Where(l => l.RelationshipId == relationshipId).Select(l => l.Id));
                         }
                     }
@@ -152,21 +142,14 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
 
                 foreach ((string recordType, Func<KapwaDbContext, Guid, IQueryable<Guid>> ids) in TreeWrites.CitationDependents)
                 {
-                    // The links of a fact or relationship removed above go with it.
-                    AddDeletes(recordType, (await ids(db, citationId).ToListAsync(ct)).Where(id => !covered.Contains(id)));
-                }
-
-                AddDeletes(RecordTypes.Citation, [citationId]);
-
-                await plan.RunAsync(ct);
-
-                void AddDeletes(string recordType, IEnumerable<Guid> ids)
-                {
-                    foreach (Guid id in ids)
+                    // The links of a fact or relationship removed above went with it.
+                    foreach (Guid id in (await ids(db, citationId).ToListAsync(ct)).Where(id => !covered.Contains(id)))
                     {
-                        plan.Add(ct => writes.DeleteAsync(recordType, id, ct));
+                        await writes.DeleteAsync(recordType, id, ct);
                     }
                 }
+
+                await writes.DeleteAsync(RecordTypes.Citation, citationId, ct);
             },
             ct);
     }
@@ -279,8 +262,8 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
     private static Task<bool> CitedElsewhereAsync(IQueryable<CitationLink> targetLinks, Guid citationId, CancellationToken ct) =>
         targetLinks.AnyAsync(l => l.CitationId != citationId, ct);
 
-    // A changed value, date or place on the fact a stored fact line cites.
-    private void AddStoredLines(IReadOnlyList<CitationSaveFact> facts, StoredCitation stored, WritePlan plan)
+    // Writes a changed value, date or place on the fact a stored fact line cites.
+    private async Task UpdateStoredLinesAsync(IReadOnlyList<CitationSaveFact> facts, StoredCitation stored, CancellationToken ct)
     {
         foreach (CitationSaveFact item in facts.Where(f => f.CitationLinkId is not null))
         {
@@ -288,16 +271,15 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
             if (stored.Facts.TryGetValue(link.FactId!.Value, out Fact? fact)
                 && (fact.Value != item.Value || fact.Date != item.Date || fact.PlaceId != item.PlaceId))
             {
-                Guid factId = fact.Id;
-                plan.Add(ct => writes.UpdateFactAsync(factId, item.Value, item.Date, item.PlaceId, fact.Notes, ct));
+                await writes.UpdateFactAsync(fact.Id, item.Value, item.Date, item.PlaceId, fact.Notes, ct);
             }
         }
     }
 
-    // Checks each name's shape and returns the person each ref stands for: a stored one by ID, a new one by the key of its steps, null for a name only.
-    private static Dictionary<string, PlanId?> CheckNames(IReadOnlyList<CitationSaveName> names, StoredCitation? stored)
+    // Checks each name's shape and returns the person each ref stands for: a stored one by ID, a new one by its name's ref, null for a name only.
+    private static Dictionary<string, NamePerson?> CheckNames(IReadOnlyList<CitationSaveName> names, StoredCitation? stored)
     {
-        Dictionary<string, PlanId?> people = new(StringComparer.Ordinal);
+        Dictionary<string, NamePerson?> people = new(StringComparer.Ordinal);
         HashSet<Guid> seen = [];
         for (int index = 0; index < names.Count; index++)
         {
@@ -342,14 +324,14 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
             }
 
             people[name.Ref] = name.PersonId is { } personId
-                ? new PlanId(personId, null)
-                : name.Person is not null ? new PlanId(null, PersonRef(index)) : null;
+                ? new NamePerson(personId, null)
+                : name.Person is not null ? new NamePerson(null, name.Ref) : null;
         }
 
         return people;
     }
 
-    private static void CheckFacts(IReadOnlyList<CitationSaveFact> facts, Dictionary<string, PlanId?> namePeople, StoredCitation? stored)
+    private static void CheckFacts(IReadOnlyList<CitationSaveFact> facts, Dictionary<string, NamePerson?> namePeople, StoredCitation? stored)
     {
         HashSet<Guid> seen = [];
         for (int index = 0; index < facts.Count; index++)
@@ -403,7 +385,7 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
         }
     }
 
-    private static void CheckRelationships(IReadOnlyList<CitationSaveRelationship> relationships, Dictionary<string, PlanId?> namePeople)
+    private static void CheckRelationships(IReadOnlyList<CitationSaveRelationship> relationships, Dictionary<string, NamePerson?> namePeople)
     {
         foreach (CitationSaveRelationship relationship in relationships)
         {
@@ -416,9 +398,9 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
     }
 
     // The person a name of the request stands for; a ref that is no name of the request, or a name with no person, is refused.
-    private static PlanId PersonOf(string? name, Dictionary<string, PlanId?> namePeople)
+    private static NamePerson PersonOf(string? name, Dictionary<string, NamePerson?> namePeople)
     {
-        if (name is null || !namePeople.TryGetValue(name, out PlanId? person))
+        if (name is null || !namePeople.TryGetValue(name, out NamePerson? person))
         {
             throw new WriteRejectedException("unknown_ref", $"The name {name} is not a name of this citation.");
         }
@@ -426,31 +408,40 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
         return person ?? throw new WriteRejectedException("participant_not_linked", $"The name {name} is not linked to a person.");
     }
 
-    // A stored name is updated when its text differs and its person becomes what the request gives; a new name goes after the highest position.
-    private void AddNames(
-        IReadOnlyList<CitationSaveName> names, PlanId citation, Dictionary<string, PlanId?> namePeople, StoredCitation? stored, int firstPosition, WritePlan plan)
+    // Writes the names: a stored name is updated when its text differs and its person becomes what the request gives; a new name goes
+    // after the highest position. A new person a name gives is written first. Answers the person each name's ref stands for, for the
+    // names that have one.
+    private async Task<Dictionary<string, Guid>> AddNamesAsync(
+        IReadOnlyList<CitationSaveName> names, Guid citationId, Dictionary<string, NamePerson?> namePeople, StoredCitation? stored, int firstPosition, CancellationToken ct)
     {
-        int position = firstPosition;
-        for (int index = 0; index < names.Count; index++)
+        Dictionary<string, Guid> people = new(StringComparer.Ordinal);
+        foreach ((string nameRef, NamePerson? person) in namePeople)
         {
-            CitationSaveName name = names[index];
+            if (person?.StoredId is { } storedId)
+            {
+                people[nameRef] = storedId;
+            }
+        }
+
+        int position = firstPosition;
+        foreach (CitationSaveName name in names)
+        {
             if (name.Person is { } newPerson)
             {
-                conclusions.AddPerson(plan, newPerson, PersonRef(index), $"person-name:{index}");
+                people[name.Ref] = (await conclusions.AddPersonAsync(newPerson, ct)).PersonId;
             }
 
+            Guid? personId = people.TryGetValue(name.Ref, out Guid found) ? found : null;
             if (name.Id is not { } id)
             {
-                int namePosition = position++;
-                PlanId? namedPerson = namePeople[name.Ref];
-                plan.Add(ct => writes.CreateCitationNameAsync(citation.Resolve(plan), namePosition, name.NameAsWritten, name.Notes, namedPerson?.Resolve(plan), ct));
+                await writes.CreateCitationNameAsync(citationId, position++, name.NameAsWritten, name.Notes, personId, ct);
                 continue;
             }
 
             CitationName row = stored!.Names[id];
             if (row.NameAsWritten != name.NameAsWritten || row.Notes != name.Notes)
             {
-                plan.Add(ct => writes.UpdateCitationNameAsync(id, name.NameAsWritten, name.Notes, ct));
+                await writes.UpdateCitationNameAsync(id, name.NameAsWritten, name.Notes, ct);
             }
 
             if (name.Person is null && name.PersonId == row.PersonId)
@@ -460,72 +451,80 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
 
             if (row.PersonId is not null)
             {
-                plan.Add(ct => writes.UnlinkCitationNameAsync(id, ct));
+                await writes.UnlinkCitationNameAsync(id, ct);
             }
 
-            if (namePeople[name.Ref] is { } person)
+            if (personId is { } linked)
             {
-                plan.Add(ct => writes.LinkCitationNameAsync(id, person.Resolve(plan), ct));
+                await writes.LinkCitationNameAsync(id, linked, ct);
             }
         }
+
+        return people;
     }
 
+    // Writes the new fact lines: each new fact with its people, and a link from the citation for every line. Every new fact's order is
+    // worked out before any of them is written, so the orders come from what was stored before the save and the facts before it in the list.
     private async Task AddFactsAsync(
-        IReadOnlyList<CitationSaveFact> facts, PlanId citation, Dictionary<string, PlanId?> namePeople, int firstPosition, WritePlan plan, CancellationToken ct)
+        IReadOnlyList<CitationSaveFact> facts, Guid citationId, Dictionary<string, Guid> people, int firstPosition, CancellationToken ct)
     {
-        Dictionary<(PlanId Person, string Type), int> highestOrder = [];
-        int position = firstPosition;
-        for (int index = 0; index < facts.Count; index++)
+        List<CitationSaveFact> lines = facts.Where(f => f.CitationLinkId is null).ToList();
+        Dictionary<(Guid Person, string Type), int> highestOrder = [];
+        List<int> orders = [];
+        foreach (CitationSaveFact fact in lines)
         {
-            CitationSaveFact fact = facts[index];
-            if (fact.CitationLinkId is not null)
+            if (fact.Type is { } type)
             {
-                continue;
+                Guid first = people[fact.Participants![0].Name];
+                int order = await EvidenceService.NextOrderAsync(db, first, type, highestOrder, ct);
+                highestOrder[(first, type)] = order;
+                orders.Add(order);
             }
+            else
+            {
+                orders.Add(0);
+            }
+        }
 
-            PlanId target;
+        int position = firstPosition;
+        for (int index = 0; index < lines.Count; index++)
+        {
+            CitationSaveFact fact = lines[index];
+            Guid target;
             bool created = fact.Type is not null;
             if (fact.Type is { } type)
             {
-                List<PlanId> people = fact.Participants!.Select(p => PersonOf(p.Name, namePeople)).ToList();
-                int order = await EvidenceService.NextOrderAsync(db, people[0], type, highestOrder, ct);
-                highestOrder[(people[0], type)] = order;
-                string factRef = $"fact:{index}";
-                target = new PlanId(null, factRef);
-                plan.Add(async ct => plan.Ids[factRef] = await writes.CreateFactAsync(type, fact.Value, fact.Date, fact.PlaceId, order, null, ct));
-                for (int participant = 0; participant < fact.Participants!.Count; participant++)
+                target = await writes.CreateFactAsync(type, fact.Value, fact.Date, fact.PlaceId, orders[index], null, ct);
+                foreach (CitationSaveParticipant participant in fact.Participants!)
                 {
-                    PlanId person = people[participant];
-                    string role = fact.Participants[participant].Role;
-                    plan.Add(ct => writes.CreateFactParticipantAsync(plan.Ids[factRef], person.Resolve(plan), role, null, ct));
+                    await writes.CreateFactParticipantAsync(target, people[participant.Name], participant.Role, null, ct);
                 }
             }
             else
             {
-                target = new PlanId(fact.FactId, null);
+                target = fact.FactId!.Value;
             }
 
-            int linkPosition = position++;
-            plan.Add(ct => writes.CreateCitationLinkAsync(citation.Resolve(plan), linkPosition, target.Resolve(plan), null, created, ct));
+            await writes.CreateCitationLinkAsync(citationId, position++, target, null, created, ct);
         }
     }
 
+    // Writes the relationship lines: each cites the relationship this save already made between the two, else the stored one, else a new one.
     private async Task AddRelationshipsAsync(
-        IReadOnlyList<CitationSaveRelationship> relationships, PlanId citation, Dictionary<string, PlanId?> namePeople, int firstPosition, HashSet<Guid> removedRelationships, WritePlan plan, CancellationToken ct)
+        IReadOnlyList<CitationSaveRelationship> relationships, Guid citationId, Dictionary<string, Guid> people, int firstPosition, HashSet<Guid> removedRelationships, CancellationToken ct)
     {
-        List<(PlanId From, PlanId To, PlanId Target)> made = [];
+        List<(Guid From, Guid To, Guid Target)> made = [];
         int position = firstPosition;
-        for (int index = 0; index < relationships.Count; index++)
+        foreach (CitationSaveRelationship item in relationships)
         {
-            CitationSaveRelationship item = relationships[index];
-            PlanId from = PersonOf(item.From, namePeople);
-            PlanId to = PersonOf(item.To, namePeople);
-            PlanId? target = made
+            Guid from = people[item.From!];
+            Guid to = people[item.To!];
+            Guid? target = made
                 .Where(r => EvidenceService.SamePair(r.From, r.To, from, to))
-                .Select(r => (PlanId?)r.Target)
+                .Select(r => (Guid?)r.Target)
                 .FirstOrDefault();
             target ??= await EvidenceService.ExistingRelationshipAsync(db, from, to, ct);
-            if (target is { Id: { } existingId } && removedRelationships.Contains(existingId))
+            if (target is { } existingId && removedRelationships.Contains(existingId))
             {
                 // The request takes this relationship out of the tree, so a new line makes its own.
                 target = null;
@@ -534,25 +533,23 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
             bool created = target is null;
             if (created)
             {
-                string relationshipRef = $"relationship:{index}";
-                target = new PlanId(null, relationshipRef);
-                plan.Add(async ct => plan.Ids[relationshipRef] = await writes.CreateRelationshipAsync(
-                    from.Resolve(plan), to.Resolve(plan),
+                target = await writes.CreateRelationshipAsync(
+                    from, to,
                     item.RelationshipType ?? Vocabulary.DefaultRelationshipType,
                     Vocabulary.DefaultRelationshipStatus,
                     0,
                     null,
-                    ct));
+                    ct);
                 made.Add((from, to, target.Value));
             }
 
-            PlanId linked = target!.Value;
-            int linkPosition = position++;
-            plan.Add(ct => writes.CreateCitationLinkAsync(citation.Resolve(plan), linkPosition, null, linked.Resolve(plan), created, ct));
+            await writes.CreateCitationLinkAsync(citationId, position++, null, target!.Value, created, ct);
         }
     }
 
-    private static string PersonRef(int index) => $"person:{index}";
+    // The person a name of the request stands for while the request is checked: a stored one by ID, or one the save makes, by the ref of
+    // the name that gives it.
+    private readonly record struct NamePerson(Guid? StoredId, string? NewRef);
 
     // The live rows of a citation a save can name.
     private sealed record StoredCitation(Dictionary<Guid, CitationName> Names, Dictionary<Guid, CitationLink> Links, Dictionary<Guid, Fact> Facts);

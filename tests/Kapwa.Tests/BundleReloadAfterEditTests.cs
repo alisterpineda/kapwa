@@ -371,6 +371,26 @@ public class BundleReloadAfterEditTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_reload_that_matches_a_hand_edited_source_does_not_list_it_as_skipped()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using Arranged citation = await Arranged.LoadMarriageAsync(postgres, ct);
+        Guid sourceId = citation.Citation.Bundle.GetProperty("sourceId").GetGuid();
+        JsonObject request = citation.Request();
+        string title = request["source"]!["title"]!.GetValue<string>();
+        string notes = request["source"]!["notes"]!.GetValue<string>();
+        await citation.SendOkAsync(HttpMethod.Put, $"/api/sources/{sourceId}", new { title, notes });
+        long repositories = await citation.Db.CountAsync("""SELECT count(*) FROM "Repositories" """, ct);
+        long holdings = await citation.Db.CountAsync("""SELECT count(*) FROM "Holdings" """, ct);
+
+        JsonElement again = await citation.ReloadAsync(request);
+
+        Assert.DoesNotContain(Skipped(again), s => s.RecordType == "source");
+        Assert.Equal(repositories, await citation.Db.CountAsync("""SELECT count(*) FROM "Repositories" """, ct));
+        Assert.Equal(holdings, await citation.Db.CountAsync("""SELECT count(*) FROM "Holdings" """, ct));
+    }
+
+    [Fact]
     public async Task The_first_load_of_another_citation_leaves_a_hand_edited_source_alone()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

@@ -10,19 +10,10 @@ namespace Kapwa.Core.Services;
 
 public class CitationEditService(TreeWriter writer, TreeWrites writes, ConclusionService conclusions, KapwaDbContext db)
 {
-    private const string SourceRef = "source";
-    private const string CitationRef = "citation";
-    private const string CitationNameRef = "citationName";
-    private const string PersonRef = "person";
-    private const string PersonNameRef = "personName";
-    private const string FactRef = "fact";
-    private const string RelationshipRef = "relationship";
-    private const string LinkRef = "citationLink";
-
-    // Adds the steps that make the citation under the key CitationRef: under the existing source,
-    // or under a new one, which lists the holdings it is given.
-    internal static async Task<PlanId> AddCitationAsync(
-        KapwaDbContext db, TreeWrites writes, Guid? sourceId, NewSource? newSource, NewCitation citation, WritePlan plan, CancellationToken ct)
+    // Writes the citation under the existing source, or under a new one, which lists the holdings it is given, with the
+    // citation's copies. Answers the IDs of the citation and its source.
+    internal static async Task<(Guid CitationId, Guid SourceId)> AddCitationAsync(
+        KapwaDbContext db, TreeWrites writes, Guid? sourceId, NewSource? newSource, NewCitation citation, CancellationToken ct)
     {
         if (citation is null || (sourceId is null) == (newSource is null))
         {
@@ -34,51 +25,37 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, Conclusio
             throw new WriteRejectedException("invalid_value", "A new citation has no stored repositories.");
         }
 
-        PlanId source;
-        Dictionary<RepositoryKey, PlanId> holdingsByRepository = [];
+        Guid source;
+        Dictionary<RepositoryKey, Guid> holdingsByRepository = [];
         if (newSource is not null)
         {
-            plan.Add(async ct => plan.Ids[SourceRef] = await writes.CreateSourceAsync(newSource.Title, newSource.Notes, newSource.DateAsWritten, newSource.Date, ct));
-            source = new PlanId(null, SourceRef);
-            await HoldingOperations.AddAsync(db, source, newSource.Holdings, false, plan, writes, ct, holdingsByRepository);
+            source = await writes.CreateSourceAsync(newSource.Title, newSource.Notes, newSource.DateAsWritten, newSource.Date, ct);
+            await HoldingOperations.AddAsync(db, source, newSource.Holdings, false, writes, ct, holdingsByRepository);
         }
         else
         {
-            source = new PlanId(sourceId, null);
+            source = sourceId!.Value;
         }
 
-        plan.Add(async ct => plan.Ids[CitationRef] = await writes.CreateCitationAsync(source.Resolve(plan), citation.Locator, citation.Notes, citation.Date, ct));
-        PlanId reference = new(null, CitationRef);
-        await CitationHoldingOperations.AddAsync(db, source, reference, null, citation.Repositories, holdingsByRepository, null, plan, writes, ct);
-
-        return reference;
-    }
-
-    // The citation and the source a plan holding the steps of AddCitationAsync made or used.
-    internal static async Task<(Guid CitationId, Guid SourceId)> CreatedCitationAsync(KapwaDbContext db, WritePlan plan, CancellationToken ct)
-    {
-        Guid citationId = plan.Ids[CitationRef];
-        Guid sourceId = await db.Citations.AsNoTracking().Where(c => c.Id == citationId).Select(c => c.SourceId).SingleAsync(ct);
-        return (citationId, sourceId);
+        Guid citationId = await writes.CreateCitationAsync(source, citation.Locator, citation.Notes, citation.Date, ct);
+        await CitationHoldingOperations.AddAsync(db, source, citationId, null, citation.Repositories, holdingsByRepository, null, writes, ct);
+        return (citationId, source);
     }
 
     public async Task<AddedCitationName> AddNameAsync(Actor actor, Guid citationId, string nameAsWritten, string? notes, PersonChoice? person, CancellationToken ct)
     {
-        WritePlan plan = new();
-        await writer.RunAsync(
+        (_, AddedCitationName added) = await writer.RunAsync(
             actor,
             async ct =>
             {
                 await RequireCitationAsync(citationId, ct);
-                PlanId? personRef = await AddPersonChoiceAsync(person, plan, ct);
+                Guid? personId = await AddPersonChoiceAsync(person, ct);
                 int position = await EvidenceService.NextNamePositionAsync(db, citationId, ct);
-                plan.Add(async ct => plan.Ids[CitationNameRef] = await writes.CreateCitationNameAsync(
-                    citationId, position, nameAsWritten, notes, personRef?.Resolve(plan), ct));
-
-                await plan.RunAsync(ct);
+                Guid nameId = await writes.CreateCitationNameAsync(citationId, position, nameAsWritten, notes, personId, ct);
+                return new AddedCitationName(nameId, personId);
             },
             ct);
-        return new AddedCitationName(plan.Ids[CitationNameRef], PersonIdOf(plan, person));
+        return added;
     }
 
     public async Task<AddedCitedConclusion> AddFactAsync(Actor actor, Guid citationId, NewCitedFact cited, CancellationToken ct)
@@ -88,33 +65,31 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, Conclusio
             throw new WriteRejectedException("invalid_value", "Give either a new fact or the ID of a fact already in the tree, not both and not neither.");
         }
 
-        WritePlan plan = new();
         bool created = cited.Fact is not null;
-        await writer.RunAsync(
+        (_, AddedCitedConclusion added) = await writer.RunAsync(
             actor,
             async ct =>
             {
                 await RequireCitationAsync(citationId, ct);
-                PlanId fact;
+                Guid factId;
                 if (cited.Fact is { } newFact)
                 {
                     ConclusionService.CheckParticipants(newFact);
                     int order = newFact.Order
-                        ?? await EvidenceService.NextOrderAsync(db, new PlanId(newFact.Participants[0].PersonId, null), newFact.Type, [], ct);
-                    fact = new PlanId(null, FactRef);
-                    ConclusionService.AddFact(plan, writes, newFact, FactRef, order);
+                        ?? await EvidenceService.NextOrderAsync(db, newFact.Participants[0].PersonId, newFact.Type, [], ct);
+                    factId = await ConclusionService.AddFactAsync(writes, newFact, order, ct);
                 }
                 else
                 {
-                    fact = new PlanId(cited.FactId, null);
+                    factId = cited.FactId!.Value;
                 }
 
                 int position = await EvidenceService.NextLinkPositionAsync(db, citationId, fact: true, ct);
-                plan.Add(async ct => plan.Ids[LinkRef] = await writes.CreateCitationLinkAsync(citationId, position, fact.Resolve(plan), null, created, ct));
-                await plan.RunAsync(ct);
+                Guid linkId = await writes.CreateCitationLinkAsync(citationId, position, factId, null, created, ct);
+                return new AddedCitedConclusion(factId, linkId, created);
             },
             ct);
-        return new AddedCitedConclusion(cited.FactId ?? plan.Ids[FactRef], plan.Ids[LinkRef], created);
+        return added;
     }
 
     public async Task<AddedCitedConclusion> AddRelationshipAsync(Actor actor, Guid citationId, NewCitedRelationship cited, CancellationToken ct)
@@ -131,76 +106,51 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, Conclusio
             throw new WriteRejectedException("invalid_participants", "A relationship joins two different people.");
         }
 
-        WritePlan plan = new();
-        PlanId? existing = null;
-        await writer.RunAsync(
+        (_, AddedCitedConclusion added) = await writer.RunAsync(
             actor,
             async ct =>
             {
                 await RequireCitationAsync(citationId, ct);
-                PlanId from = new(cited.FromPersonId, null);
-                PlanId to = new(cited.ToPersonId, null);
-                existing = await EvidenceService.ExistingRelationshipAsync(db, from, to, ct);
-                PlanId relationship = existing ?? new PlanId(null, RelationshipRef);
+                Guid? existing = await EvidenceService.ExistingRelationshipAsync(db, cited.FromPersonId, cited.ToPersonId, ct);
+                Guid relationshipId = existing ?? await writes.CreateRelationshipAsync(
+                    cited.FromPersonId,
+                    cited.ToPersonId,
+                    cited.RelationshipType ?? Vocabulary.DefaultRelationshipType,
+                    cited.Status ?? Vocabulary.DefaultRelationshipStatus,
+                    0,
+                    null,
+                    ct);
                 bool createdRelationship = existing is null;
-                if (createdRelationship)
-                {
-                    plan.Add(async ct => plan.Ids[RelationshipRef] = await writes.CreateRelationshipAsync(
-                        cited.FromPersonId,
-                        cited.ToPersonId,
-                        cited.RelationshipType ?? Vocabulary.DefaultRelationshipType,
-                        cited.Status ?? Vocabulary.DefaultRelationshipStatus,
-                        0,
-                        null,
-                        ct));
-                }
-
                 int position = await EvidenceService.NextLinkPositionAsync(db, citationId, fact: false, ct);
-                plan.Add(async ct => plan.Ids[LinkRef] = await writes.CreateCitationLinkAsync(
-                    citationId, position, null, relationship.Resolve(plan), createdRelationship, ct));
-                await plan.RunAsync(ct);
+                Guid linkId = await writes.CreateCitationLinkAsync(citationId, position, null, relationshipId, createdRelationship, ct);
+                return new AddedCitedConclusion(relationshipId, linkId, createdRelationship);
             },
             ct);
-        return new AddedCitedConclusion(existing?.Id ?? plan.Ids[RelationshipRef], plan.Ids[LinkRef], existing is null);
+        return added;
     }
 
-    public async Task UpdateNameAsync(Actor actor, Guid citationNameId, string nameAsWritten, string? notes, CancellationToken ct)
-    {
-        WritePlan plan = new();
-        plan.Add(ct => writes.UpdateCitationNameAsync(citationNameId, nameAsWritten, notes, ct));
-        await writer.RunAsync(actor, plan.RunAsync, ct);
-    }
+    public async Task UpdateNameAsync(Actor actor, Guid citationNameId, string nameAsWritten, string? notes, CancellationToken ct) =>
+        await writer.RunAsync(actor, ct => writes.UpdateCitationNameAsync(citationNameId, nameAsWritten, notes, ct), ct);
 
-    public async Task DeleteNameAsync(Actor actor, Guid citationNameId, CancellationToken ct)
-    {
-        WritePlan plan = new();
-        plan.Add(ct => writes.DeleteAsync(RecordTypes.CitationName, citationNameId, ct));
-        await writer.RunAsync(actor, plan.RunAsync, ct);
-    }
+    public async Task DeleteNameAsync(Actor actor, Guid citationNameId, CancellationToken ct) =>
+        await writer.RunAsync(actor, ct => writes.DeleteAsync(RecordTypes.CitationName, citationNameId, ct), ct);
 
     public async Task<Guid> LinkNameAsync(Actor actor, Guid citationNameId, PersonChoice person, CancellationToken ct)
     {
-        WritePlan plan = new();
-        await writer.RunAsync(
+        (_, Guid personId) = await writer.RunAsync(
             actor,
             async ct =>
             {
-                PlanId personRef = await AddPersonChoiceAsync(person, plan, ct)
-                    ?? throw PersonChoiceRefused();
-                plan.Add(ct => writes.LinkCitationNameAsync(citationNameId, personRef.Resolve(plan), ct));
-
-                await plan.RunAsync(ct);
+                Guid personId = await AddPersonChoiceAsync(person, ct) ?? throw PersonChoiceRefused();
+                await writes.LinkCitationNameAsync(citationNameId, personId, ct);
+                return personId;
             },
             ct);
-        return PersonIdOf(plan, person) ?? throw new InvalidOperationException("The link names no person.");
+        return personId;
     }
 
-    public async Task UnlinkNameAsync(Actor actor, Guid citationNameId, CancellationToken ct)
-    {
-        WritePlan plan = new();
-        plan.Add(ct => writes.UnlinkCitationNameAsync(citationNameId, ct));
-        await writer.RunAsync(actor, plan.RunAsync, ct);
-    }
+    public async Task UnlinkNameAsync(Actor actor, Guid citationNameId, CancellationToken ct) =>
+        await writer.RunAsync(actor, ct => writes.UnlinkCitationNameAsync(citationNameId, ct), ct);
 
     private async Task RequireCitationAsync(Guid citationId, CancellationToken ct)
     {
@@ -210,9 +160,9 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, Conclusio
         }
     }
 
-    // Adds the steps that make a new person, when the choice is one, and returns the person;
-    // null when there is no choice. A choice must hold exactly one of an existing person and a new one.
-    private async Task<PlanId?> AddPersonChoiceAsync(PersonChoice? choice, WritePlan plan, CancellationToken ct)
+    // The person a choice names: a new one is written first. Null when there is no choice. A choice must hold exactly one
+    // of an existing person and a new one.
+    private async Task<Guid?> AddPersonChoiceAsync(PersonChoice? choice, CancellationToken ct)
     {
         if (choice is null)
         {
@@ -226,8 +176,7 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, Conclusio
 
         if (choice.Person is { } newPerson)
         {
-            conclusions.AddPerson(plan, newPerson, PersonRef, PersonNameRef);
-            return new PlanId(null, PersonRef);
+            return (await conclusions.AddPersonAsync(newPerson, ct)).PersonId;
         }
 
         Guid personId = choice.PersonId!.Value;
@@ -236,14 +185,11 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, Conclusio
             throw new WriteRejectedException("record_not_found", "The person does not exist.");
         }
 
-        return new PlanId(personId, null);
+        return personId;
     }
 
     private static WriteRejectedException PersonChoiceRefused() =>
         new("invalid_value", "Give either an existing person or a new person, not both and not neither.");
-
-    private static Guid? PersonIdOf(WritePlan plan, PersonChoice? choice) =>
-        choice is null ? null : choice.PersonId ?? plan.Ids[PersonRef];
 }
 
 public sealed record AddedCitationName(Guid Id, Guid? PersonId);

@@ -10,8 +10,6 @@ public class ConclusionService(TreeWriter writer, TreeWrites writes)
     private const string FactKind = "fact";
     private const string RelationshipKind = "relationship";
     private const string PlaceKind = "place";
-    internal const string MainRef = "conclusion";
-    internal const string NameRef = "name";
 
     public async Task<CreateConclusionResult> CreateAsync(Actor actor, NewConclusion conclusion, CancellationToken ct)
     {
@@ -30,60 +28,55 @@ public class ConclusionService(TreeWriter writer, TreeWrites writes)
             throw new WriteRejectedException("invalid_conclusion", "The kind must be person, fact, relationship or place, with exactly the matching object set and the others left out.");
         }
 
-        WritePlan plan = new();
-        Guid? batchId = await writer.RunAsync(
+        (Guid? batchId, (Guid mainId, Guid? nameId)) = await writer.RunAsync<(Guid, Guid?)>(
             actor,
             async ct =>
             {
                 switch (conclusion.Kind)
                 {
                     case PersonKind:
-                        AddPerson(plan, conclusion.Person!);
-                        break;
+                        (Guid personId, Guid firstNameId) = await AddPersonAsync(conclusion.Person!, ct);
+                        return (personId, firstNameId);
                     case FactKind:
                         NewFact fact = conclusion.Fact!;
                         CheckParticipants(fact);
-                        AddFact(plan, writes, fact, MainRef, fact.Order ?? 0);
-                        break;
+                        return (await AddFactAsync(writes, fact, fact.Order ?? 0, ct), null);
                     case PlaceKind:
                         NewPlace place = conclusion.Place!;
-                        PlaceService.AddNewPlace(plan, writes, MainRef, place.Name, place.ParentPlaceId, place.AlternativeNames);
-                        break;
+                        return (await PlaceService.AddNewPlaceAsync(writes, place.Name, place.ParentPlaceId, place.AlternativeNames, ct), null);
                     default:
                         NewRelationship relationship = conclusion.Relationship!;
-                        plan.Add(async ct => plan.Ids[MainRef] = await writes.CreateRelationshipAsync(
+                        Guid relationshipId = await writes.CreateRelationshipAsync(
                             relationship.ParentPersonId,
                             relationship.ChildPersonId,
                             relationship.RelationshipType ?? Vocabulary.DefaultRelationshipType,
                             relationship.Status ?? Vocabulary.DefaultRelationshipStatus,
                             relationship.Order ?? 0,
                             relationship.Notes,
-                            ct));
-                        break;
+                            ct);
+                        return (relationshipId, null);
                 }
-
-                await plan.RunAsync(ct);
             },
             ct);
 
         return new CreateConclusionResult(
             batchId ?? throw new InvalidOperationException("The write saved nothing."),
             conclusion.Kind,
-            plan.Ids[MainRef],
-            conclusion.Kind == PersonKind ? plan.Ids[NameRef] : null);
+            mainId,
+            nameId);
     }
 
-    // Adds the steps that make a person with its first name and the parts of that name; the person takes the ref given,
-    // MainRef unless the caller makes several people in one write.
-    internal void AddPerson(WritePlan plan, NewPerson person, string personRef = MainRef, string nameRef = NameRef)
+    // Writes a person with its first name and the parts of that name, and answers the IDs of the person and the name.
+    internal async Task<(Guid PersonId, Guid NameId)> AddPersonAsync(NewPerson person, CancellationToken ct)
     {
         string sex = person.Sex ?? Vocabulary.Unknown;
         string livingStatus = person.LivingStatus ?? Vocabulary.Unknown;
-        plan.Add(async ct => plan.Ids[personRef] = await writes.CreatePersonAsync(sex, livingStatus, ct));
         IReadOnlyList<NewNamePart> parts = CheckedParts(person.NameParts);
         string? sortKey = SortKey(parts);
-        plan.Add(async ct => plan.Ids[nameRef] = await writes.CreatePersonNameAsync(plan.Ids[personRef], person.NameAsWritten, 0, sortKey, ct));
-        AddParts(plan, writes, parts, new PlanId(null, nameRef));
+        Guid personId = await writes.CreatePersonAsync(sex, livingStatus, ct);
+        Guid nameId = await writes.CreatePersonNameAsync(personId, person.NameAsWritten, 0, sortKey, ct);
+        await AddPartsAsync(writes, parts, nameId, ct);
+        return (personId, nameId);
     }
 
     // The parts a name was given, none when it was given no list; a list holding a null is refused.
@@ -97,14 +90,12 @@ public class ConclusionService(TreeWriter writer, TreeWrites writes)
         return parts ?? [];
     }
 
-    // Adds the steps that write a name's parts, in the order given.
-    internal static void AddParts(WritePlan plan, TreeWrites writes, IReadOnlyList<NewNamePart> parts, PlanId name)
+    // Writes a name's parts, in the order given.
+    internal static async Task AddPartsAsync(TreeWrites writes, IReadOnlyList<NewNamePart> parts, Guid nameId, CancellationToken ct)
     {
-        for (int index = 0; index < parts.Count; index++)
+        for (int position = 0; position < parts.Count; position++)
         {
-            int position = index;
-            NewNamePart part = parts[index];
-            plan.Add(ct => writes.CreateNamePartAsync(name.Resolve(plan), position, part.Type, part.Value, ct));
+            await writes.CreateNamePartAsync(nameId, position, parts[position].Type, parts[position].Value, ct);
         }
     }
 
@@ -128,30 +119,30 @@ public class ConclusionService(TreeWriter writer, TreeWrites writes)
         ParticipantRules.RequireParticipants(fact.Participants, p => p.Role, p => p.PersonId, fact.Type, "A fact");
     }
 
-    // Adds the steps that create a fact under the given key at the given order, then its participants.
-    internal static void AddFact(WritePlan plan, TreeWrites writes, NewFact fact, string factRef, int order) =>
-        AddFact(
-            plan, writes, factRef, fact.Type, fact.Value, fact.Date, fact.PlaceId, order, fact.Notes,
-            fact.Participants.Select(p => (new PlanId(p.PersonId, null), p.Role, p.RoleAsWritten)));
+    // Writes a fact at the given order, then its participants, and answers the fact's ID.
+    internal static Task<Guid> AddFactAsync(TreeWrites writes, NewFact fact, int order, CancellationToken ct) =>
+        AddFactAsync(
+            writes, fact.Type, fact.Value, fact.Date, fact.PlaceId, order, fact.Notes,
+            fact.Participants.Select(p => (p.PersonId, p.Role, p.RoleAsWritten)), ct);
 
-    // Adds the step that creates a fact under the key given, then one for each of its participants, who may be people the
-    // same write creates.
-    internal static void AddFact(
-        WritePlan plan,
+    // Writes a fact, then one participant for each person given, and answers the fact's ID.
+    internal static async Task<Guid> AddFactAsync(
         TreeWrites writes,
-        string factRef,
         string type,
         string? value,
         string? date,
         Guid? placeId,
         int order,
         string? notes,
-        IEnumerable<(PlanId Person, string Role, string? RoleAsWritten)> participants)
+        IEnumerable<(Guid PersonId, string Role, string? RoleAsWritten)> participants,
+        CancellationToken ct)
     {
-        plan.Add(async ct => plan.Ids[factRef] = await writes.CreateFactAsync(type, value, date, placeId, order, notes, ct));
-        foreach ((PlanId person, string role, string? roleAsWritten) in participants)
+        Guid factId = await writes.CreateFactAsync(type, value, date, placeId, order, notes, ct);
+        foreach ((Guid personId, string role, string? roleAsWritten) in participants)
         {
-            plan.Add(ct => writes.CreateFactParticipantAsync(plan.Ids[factRef], person.Resolve(plan), role, roleAsWritten, ct));
+            await writes.CreateFactParticipantAsync(factId, personId, role, roleAsWritten, ct);
         }
+
+        return factId;
     }
 }

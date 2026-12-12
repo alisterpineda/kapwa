@@ -8,7 +8,7 @@ namespace Kapwa.Core.Services;
 // A repository as a copy or a holding names it: by its stored ID, or by the name of one that does not exist yet.
 internal readonly record struct RepositoryKey(Guid? Id, string? Name);
 
-// The steps that give a source its holdings, each given by the name of its repository.
+// The writes that give a source its holdings, each given by the name of its repository.
 internal static class HoldingOperations
 {
     internal static void Check(IReadOnlyList<NewHolding>? holdings)
@@ -35,11 +35,12 @@ internal static class HoldingOperations
         }
     }
 
-    // Adds the steps that give the source these holdings, and says whether it added any. When a map is given, it gets each
-    // holding's stored ID or key under its repository's ID, or under its name when the repository is made in the write.
+    // Gives the source these holdings, writing as it goes, and says whether it wrote anything. A repository that does not
+    // exist is made. When a map is given, it gets each holding's ID under its repository's ID, a repository made here
+    // included, so a later lookup of the same name finds the same holding.
     internal static async Task<bool> AddAsync(
-        KapwaDbContext db, PlanId source, IReadOnlyList<NewHolding>? holdings, bool removeMissing, WritePlan plan, TreeWrites writes, CancellationToken ct,
-        Dictionary<RepositoryKey, PlanId>? holdingsByRepository = null)
+        KapwaDbContext db, Guid sourceId, IReadOnlyList<NewHolding>? holdings, bool removeMissing, TreeWrites writes, CancellationToken ct,
+        Dictionary<RepositoryKey, Guid>? holdingsByRepository = null)
     {
         Check(holdings);
         if (holdings is null)
@@ -47,78 +48,91 @@ internal static class HoldingOperations
             return false;
         }
 
-        bool added = false;
-        void Add(Func<CancellationToken, Task> step)
+        (List<StoredHolding> stored, List<HoldingDecision> decisions) = await DecideAsync(db, sourceId, holdings, ct);
+        bool wrote = false;
+        foreach (HoldingDecision decision in decisions)
         {
-            plan.Add(step);
-            added = true;
-        }
-
-        var stored = source.Id is { } sourceId
-            ? await db.Holdings.AsNoTracking().Where(h => h.SourceId == sourceId).OrderBy(h => h.CreatedAt).ThenBy(h => h.Id)
-                .Select(h => new { h.Id, h.RepositoryId, h.Note, h.Url }).ToListAsync(ct)
-            : [];
-        HashSet<Guid> named = [];
-        for (int index = 0; index < holdings.Count; index++)
-        {
-            NewHolding holding = holdings[index];
-            PlanId repository;
-            RepositoryKey key;
-            if (await EvidenceService.FindRepositoryIdAsync(db, holding.RepositoryName, ct) is { } existingId)
+            NewHolding holding = decision.Holding;
+            Guid repositoryId = decision.RepositoryId ?? await writes.CreateRepositoryAsync(holding.RepositoryName, null, null, ct);
+            Guid holdingId;
+            if (decision.Current is not { } current)
             {
-                repository = new PlanId(existingId, null);
-                key = new RepositoryKey(existingId, null);
-                named.Add(existingId);
+                holdingId = await writes.CreateHoldingAsync(sourceId, repositoryId, holding.Note, holding.Url, ct);
+                wrote = true;
             }
             else
             {
-                string repositoryRef = $"repository{index}";
-                Add(async ct => plan.Ids[repositoryRef] = await writes.CreateRepositoryAsync(holding.RepositoryName, null, null, ct));
-                repository = new PlanId(null, repositoryRef);
-                key = new RepositoryKey(null, holding.RepositoryName);
-            }
-
-            var current = repository.Id is { } repositoryId ? stored.FirstOrDefault(h => h.RepositoryId == repositoryId) : null;
-            if (current is null)
-            {
-                string holdingRef = $"holding{index}";
-                Add(async ct => plan.Ids[holdingRef] = await writes.CreateHoldingAsync(
-                    source.Resolve(plan), repository.Resolve(plan), holding.Note, holding.Url, ct));
-                if (holdingsByRepository is not null)
+                holdingId = current.Id;
+                if (decision.Changes)
                 {
-                    holdingsByRepository[key] = new PlanId(null, holdingRef);
+                    await writes.UpdateHoldingAsync(holdingId, holding.Note, holding.Url, ct);
+                    wrote = true;
                 }
             }
-            else
-            {
-                if (holdingsByRepository is not null)
-                {
-                    holdingsByRepository[key] = new PlanId(current.Id, null);
-                }
 
-                if (current.Note != holding.Note || current.Url != holding.Url)
-                {
-                    Guid holdingId = current.Id;
-                    Add(ct => writes.UpdateHoldingAsync(holdingId, holding.Note, holding.Url, ct));
-                }
+            if (holdingsByRepository is not null)
+            {
+                holdingsByRepository[new RepositoryKey(repositoryId, null)] = holdingId;
             }
         }
 
         if (removeMissing)
         {
-            foreach (var holding in stored.Where(h => !named.Contains(h.RepositoryId)))
+            HashSet<Guid> named = decisions.Select(d => d.RepositoryId).OfType<Guid>().ToHashSet();
+            foreach (StoredHolding holding in stored.Where(h => !named.Contains(h.RepositoryId)))
             {
                 List<Guid> files = await db.Media.AsNoTracking().Where(m => m.HoldingId == holding.Id).OrderBy(m => m.CreatedAt).ThenBy(m => m.Id).Select(m => m.Id).ToListAsync(ct);
                 foreach (Guid fileId in files)
                 {
-                    Add(ct => writes.DeleteAsync(RecordTypes.Media, fileId, ct));
+                    await writes.DeleteAsync(RecordTypes.Media, fileId, ct);
                 }
 
-                Guid holdingToRemove = holding.Id;
-                Add(ct => writes.DeleteAsync(RecordTypes.Holding, holdingToRemove, ct));
+                await writes.DeleteAsync(RecordTypes.Holding, holding.Id, ct);
+                wrote = true;
             }
         }
 
-        return added;
+        return wrote;
+    }
+
+    // Whether giving the source these holdings would write anything, without removing any: a holding is written when its
+    // repository does not exist, the source holds nothing at it, or its note or link differs. Writes nothing.
+    internal static async Task<bool> WouldWriteAsync(KapwaDbContext db, Guid sourceId, IReadOnlyList<NewHolding>? holdings, CancellationToken ct)
+    {
+        Check(holdings);
+        if (holdings is null)
+        {
+            return false;
+        }
+
+        (_, List<HoldingDecision> decisions) = await DecideAsync(db, sourceId, holdings, ct);
+        return decisions.Any(d => d.Current is null || d.Changes);
+    }
+
+    // The source's stored holdings, and for each holding given the repository of its name, if one exists, and the stored
+    // holding at that repository. A source names a repository once, so no holding given makes a repository another one finds.
+    private static async Task<(List<StoredHolding> Stored, List<HoldingDecision> Decisions)> DecideAsync(
+        KapwaDbContext db, Guid sourceId, IReadOnlyList<NewHolding> holdings, CancellationToken ct)
+    {
+        List<StoredHolding> stored = await db.Holdings.AsNoTracking().Where(h => h.SourceId == sourceId).OrderBy(h => h.CreatedAt).ThenBy(h => h.Id)
+            .Select(h => new StoredHolding(h.Id, h.RepositoryId, h.Note, h.Url)).ToListAsync(ct);
+        List<HoldingDecision> decisions = [];
+        foreach (NewHolding holding in holdings)
+        {
+            Guid? repositoryId = await EvidenceService.FindRepositoryIdAsync(db, holding.RepositoryName, ct);
+            StoredHolding? current = repositoryId is { } id ? stored.FirstOrDefault(h => h.RepositoryId == id) : null;
+            decisions.Add(new HoldingDecision(holding, repositoryId, current));
+        }
+
+        return (stored, decisions);
+    }
+
+    private sealed record StoredHolding(Guid Id, Guid RepositoryId, string? Note, string? Url);
+
+    // What giving one holding does: make its repository when RepositoryId is null, make the holding when Current is null,
+    // and otherwise update the stored holding when its note or link differs.
+    private sealed record HoldingDecision(NewHolding Holding, Guid? RepositoryId, StoredHolding? Current)
+    {
+        public bool Changes => Current is not null && (Current.Note != Holding.Note || Current.Url != Holding.Url);
     }
 }

@@ -888,6 +888,130 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         Assert.Equal("Checked again.", afterEdit.GetProperty("notes").GetString());
     }
 
+    [Fact]
+    public async Task A_new_source_and_a_copy_at_the_same_new_repository_share_one_holding()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        string unique = Guid.NewGuid().ToString("N");
+        string shared = $"Shared archive {unique}";
+        string twice = $"Twice archive {unique}";
+        string again = $"Again archive {unique}";
+
+        async Task<int> RepositoriesNamedAsync(string name)
+        {
+            using IServiceScope scope = factory.Services.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<KapwaDbContext>().Repositories.CountAsync(r => r.Name == name, ct);
+        }
+
+        HttpResponseMessage saved = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", new
+        {
+            source = new { title = $"Register {unique}", holdings = new[] { new { repositoryName = shared } } },
+            citation = new { locator = "no. 1", repositories = new[] { new { repositoryName = shared, locator = "f. 1" } } },
+        }, ct);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        JsonElement body = await saved.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Guid citationId = body.GetProperty("citationId").GetGuid();
+        Guid sourceId = body.GetProperty("sourceId").GetGuid();
+        Assert.Equal(1, await RepositoriesNamedAsync(shared));
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            Holding holding = await db.Holdings.SingleAsync(h => h.SourceId == sourceId, ct);
+            Assert.Equal(await db.Repositories.Where(r => r.Name == shared).Select(r => r.Id).SingleAsync(ct), holding.RepositoryId);
+            CitationHolding copy = await db.CitationHoldings.SingleAsync(c => c.CitationId == citationId, ct);
+            Assert.Equal(holding.Id, copy.HoldingId);
+            Assert.Equal("f. 1", copy.Locator);
+        }
+
+        int sources = await CountAsync(factory, db => db.Sources, ct);
+        HttpResponseMessage listedTwice = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", new
+        {
+            source = new { title = $"Register two {unique}", holdings = new[] { new { repositoryName = twice } } },
+            citation = new { locator = "no. 2", repositories = new[] { new { repositoryName = twice, locator = "f. 1" }, new { repositoryName = twice, locator = "f. 2" } } },
+        }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, listedTwice.StatusCode);
+        JsonElement refusal = await listedTwice.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Equal("invalid_value", refusal.GetProperty("code").GetString());
+        Assert.Equal("A citation lists a repository once.", refusal.GetProperty("message").GetString());
+        Assert.Equal(0, await RepositoriesNamedAsync(twice));
+        Assert.Equal(sources, await CountAsync(factory, db => db.Sources, ct));
+
+        HttpResponseMessage onStored = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", new
+        {
+            sourceId,
+            citation = new { locator = "no. 3", repositories = new[] { new { repositoryName = again, locator = "f. 1" }, new { repositoryName = again, locator = "f. 2" } } },
+        }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, onStored.StatusCode);
+        refusal = await onStored.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Equal("invalid_value", refusal.GetProperty("code").GetString());
+        Assert.Equal("A citation lists a repository once.", refusal.GetProperty("message").GetString());
+        Assert.Equal(0, await RepositoriesNamedAsync(again));
+    }
+
+    [Fact]
+    public async Task New_facts_saved_together_take_their_orders_from_what_was_stored_before_the_save()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Guid a = default;
+        Guid b = default;
+        Guid c = default;
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, user.UserName!, ct);
+            await TestWrites.RunAsync(
+                scope.ServiceProvider,
+                actor,
+                async (writes, token) =>
+                {
+                    a = await writes.CreatePersonAsync("male", "unknown", token);
+                    b = await writes.CreatePersonAsync("female", "unknown", token);
+                    c = await writes.CreatePersonAsync("male", "unknown", token);
+                    Guid orderThree = await writes.CreateFactAsync("marriage", null, null, null, 3, null, token);
+                    await writes.CreateFactParticipantAsync(orderThree, a, "spouse", null, token);
+                    Guid orderZero = await writes.CreateFactAsync("marriage", null, null, null, 0, null, token);
+                    await writes.CreateFactParticipantAsync(orderZero, b, "spouse", null, token);
+                },
+                ct);
+        }
+
+        HttpResponseMessage saved = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", new
+        {
+            source = new { title = $"Register {Guid.NewGuid():N}" },
+            citation = new { locator = "no. 1" },
+            names = new object[]
+            {
+                new { @ref = "a", nameAsWritten = "A", personId = a },
+                new { @ref = "b", nameAsWritten = "B", personId = b },
+                new { @ref = "c", nameAsWritten = "C", personId = c },
+            },
+            facts = new object[]
+            {
+                new { type = "marriage", participants = new[] { new { name = "a", role = "spouse" }, new { name = "b", role = "spouse" } } },
+                new { type = "marriage", participants = new[] { new { name = "b", role = "spouse" }, new { name = "c", role = "spouse" } } },
+            },
+        }, ct);
+        Assert.True(saved.StatusCode == HttpStatusCode.OK, await saved.Content.ReadAsStringAsync(ct));
+
+        using IServiceScope read = factory.Services.CreateScope();
+        KapwaDbContext db = read.ServiceProvider.GetRequiredService<KapwaDbContext>();
+        List<(Guid Person, int Order)> rows = (await db.FactParticipants.AsNoTracking()
+            .Where(p => p.PersonId == a || p.PersonId == c)
+            .Join(db.Facts, p => p.FactId, f => f.Id, (p, f) => new { p.PersonId, f.Order, f.CreatedAt })
+            .ToListAsync(ct)).Select(r => (r.PersonId, r.Order)).ToList();
+        Assert.Equal(4, rows.Where(r => r.Person == a).Select(r => r.Order).Max());
+        Assert.Equal(1, Assert.Single(rows, r => r.Person == c).Order);
+        Assert.Equal(2, rows.Count(r => r.Person == a));
+    }
+
     private static async Task<int> CountAsync<T>(KapwaApiFactory factory, Func<KapwaDbContext, IQueryable<T>> table, CancellationToken ct)
     {
         using IServiceScope scope = factory.Services.CreateScope();

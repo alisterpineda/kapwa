@@ -11,8 +11,6 @@ namespace Kapwa.Core.Services;
 
 public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites writes, IMediaStorage storage, IReadProjection projection, MediaLimits limits)
 {
-    private const string MediaRef = "media";
-
     public async Task<MediaResult> AttachAsync(
         Actor actor, Guid citationId, string data, string? caption, string? fileName, string? repositoryName, CancellationToken ct)
     {
@@ -60,10 +58,11 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
 
         await storage.SaveAsync(sha256, bytes, ct);
 
-        WritePlan plan = new();
-        plan.Add(async ct => plan.Ids[MediaRef] = await writes.CreateMediaAsync(copyId, contentType, bytes.Length, sha256, caption, name, ct));
-        Guid? batchId = await writer.RunAsync(actor, plan.RunAsync, ct);
-        return new MediaResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), plan.Ids[MediaRef], citationId, contentType, bytes.Length, sha256, true);
+        (Guid? batchId, Guid mediaId) = await writer.RunAsync(
+            actor,
+            ct => writes.CreateMediaAsync(copyId, contentType, bytes.Length, sha256, caption, name, ct),
+            ct);
+        return new MediaResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), mediaId, citationId, contentType, bytes.Length, sha256, true);
     }
 
     // A file name is kept as given, trimmed; a blank one is none.
@@ -102,10 +101,11 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
         string contentType = MediaSniffer.DetectAny(stored.Head);
         try
         {
-            WritePlan plan = new();
-            plan.Add(async ct => plan.Ids[MediaRef] = await writes.CreateHoldingMediaAsync(holdingId, contentType, stored.ByteSize, stored.Sha256, name, caption, ct));
-            Guid? batchId = await writer.RunAsync(actor, plan.RunAsync, ct);
-            return new MediaResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), plan.Ids[MediaRef], null, contentType, stored.ByteSize, stored.Sha256, true);
+            (Guid? batchId, Guid mediaId) = await writer.RunAsync(
+                actor,
+                ct => writes.CreateHoldingMediaAsync(holdingId, contentType, stored.ByteSize, stored.Sha256, name, caption, ct),
+                ct);
+            return new MediaResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), mediaId, null, contentType, stored.ByteSize, stored.Sha256, true);
         }
         catch (WriteRejectedException rejected) when (rejected.Code == "media_exists")
         {
@@ -155,9 +155,7 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
                     throw new WriteRejectedException("record_not_found", "The media does not exist.");
                 }
 
-                WritePlan plan = new();
-                plan.Add(ct => writes.UpdateMediaAsync(mediaId, kept, ct));
-                await plan.RunAsync(ct);
+                await writes.UpdateMediaAsync(mediaId, kept, ct);
             },
             ct);
     }
@@ -173,9 +171,7 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
                     throw new WriteRejectedException("record_not_found", "The media does not exist.");
                 }
 
-                WritePlan plan = new();
-                plan.Add(ct => writes.DeleteAsync(RecordTypes.Media, mediaId, ct));
-                await plan.RunAsync(ct);
+                await writes.DeleteAsync(RecordTypes.Media, mediaId, ct);
             },
             ct);
     }

@@ -36,7 +36,6 @@ public class LinkService(KapwaDbContext db, TreeWriter writer, TreeWrites writes
                     .Where(n => ids.Contains(n.Id))
                     .ToDictionaryAsync(n => n.Id, n => n.PersonId, ct);
                 Dictionary<Guid, Guid> requested = [];
-                WritePlan plan = new();
                 foreach (NewCitationNameLink link in links)
                 {
                     if (requested.TryGetValue(link.CitationNameId, out Guid earlier))
@@ -56,11 +55,9 @@ public class LinkService(KapwaDbContext db, TreeWriter writer, TreeWrites writes
                     else
                     {
                         requested[link.CitationNameId] = link.PersonId;
-                        plan.Add(ct => writes.LinkCitationNameAsync(link.CitationNameId, link.PersonId, ct));
+                        await writes.LinkCitationNameAsync(link.CitationNameId, link.PersonId, ct);
                     }
                 }
-
-                await plan.RunAsync(ct);
             },
             ct);
 

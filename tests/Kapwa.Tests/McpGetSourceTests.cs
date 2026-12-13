@@ -44,7 +44,7 @@ public class McpGetSourceTests(PostgresFixture postgres)
 
         JsonElement[] files = read.GetProperty("files").EnumerateArray().ToArray();
         Assert.Equal([letter, nine, ten], files.Select(f => f.GetProperty("mediaId").GetGuid()).ToArray());
-        Assert.Equal(["letter.pdf", "scan 9.png", "scan 10.png"], files.Select(f => f.GetProperty("untrusted").GetProperty("fileName").GetString()).ToArray());
+        Assert.Equal(["letter.pdf", "scan 9.png", "scan 10.png"], files.Select(f => f.GetProperty("untrusted").GetProperty("name").GetString()).ToArray());
         Assert.Equal("application/pdf", files[0].GetProperty("contentType").GetString());
         Assert.All(files, f => Assert.Equal(sourceId, f.GetProperty("sourceId").GetGuid()));
         Assert.Equal<Guid[][]>(

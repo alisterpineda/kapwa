@@ -529,7 +529,7 @@ public class RestSourceTests(PostgresFixture postgres)
         JsonElement files = page.GetProperty("files");
         Assert.Equal(
             ["film.zip", "Page2.pdf", "page9.jpg", "page10.jpg"],
-            files.EnumerateArray().Select(f => f.GetProperty("untrusted").GetProperty("fileName").GetString()!).ToArray());
+            files.EnumerateArray().Select(f => f.GetProperty("untrusted").GetProperty("name").GetString()!).ToArray());
         JsonElement pdf = files[1];
         Assert.Equal([holdings[0]], pdf.GetProperty("holdingIds").EnumerateArray().Select(h => h.GetGuid()).ToArray());
         Assert.Equal(JsonValueKind.Null, pdf.GetProperty("citationId").ValueKind);
@@ -548,6 +548,6 @@ public class RestSourceTests(PostgresFixture postgres)
         JsonElement after = await WebTestClient.GetOkAsync(web, $"/api/sources/{sourceId}", ct);
         Assert.Equal(
             ["film.zip", "Page2.pdf", "page10.jpg"],
-            after.GetProperty("files").EnumerateArray().Select(f => f.GetProperty("untrusted").GetProperty("fileName").GetString()!).ToArray());
+            after.GetProperty("files").EnumerateArray().Select(f => f.GetProperty("untrusted").GetProperty("name").GetString()!).ToArray());
     }
 }

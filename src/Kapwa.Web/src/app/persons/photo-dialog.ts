@@ -185,7 +185,7 @@ type Choices =
           class="w-full"
           type="search"
           aria-label="Search images"
-          placeholder="Search images by file name, caption or source"
+          placeholder="Search images by name or source"
           autocomplete="off"
           (input)="search($event)"
         />
@@ -360,7 +360,7 @@ export class PhotoDialog {
   }
 
   protected title(item: PhotoChoice): string {
-    return item.untrusted.caption || shownFileName(item.untrusted.fileName);
+    return shownFileName(item.untrusted.name);
   }
 
   protected pick(item: PhotoChoice): void {

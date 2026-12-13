@@ -56,7 +56,7 @@ internal static class ReadQueries
             .ToListAsync(ct);
         ILookup<Guid, Guid> holdingsOfFile = await HoldingIdsOfAsync(db, media.Select(m => m.Id).ToArray(), ct);
         return media
-            .OrderBy(m => m.FileName, Comparer<string?>.Create((a, b) => CompareFileNames(a, b)))
+            .OrderBy(m => m.Name, Comparer<string?>.Create((a, b) => CompareFileNames(a, b)))
             .ThenBy(m => m.CreatedAt)
             .ThenBy(m => m.Id)
             .Select(m => MediaViewOf(m, holdingsOfFile[m.Id].ToList()))
@@ -107,7 +107,7 @@ internal static class ReadQueries
                 null,
                 null,
                 null,
-                new UntrustedSearchHit(f.Media.FileName, null, null, null, null, f.Media.Caption, f.Source.Title, repositories.Select(r => r.Name).ToList()),
+                new UntrustedSearchHit(f.Media.Name, null, null, null, null, f.Media.OriginalFileName, f.Source.Title, repositories.Select(r => r.Name).ToList()),
                 f.Media.ContentType,
                 f.Media.ByteSize,
                 f.Source.Id,
@@ -124,13 +124,13 @@ internal static class ReadQueries
 
     // A source file's view: it names its source and the holdings it came from, and no citation.
     public static MediaView MediaViewOf(MediaItem m, IReadOnlyList<Guid> holdingIds) =>
-        new(m.Id, null, null, m.SourceId, holdingIds, m.ContentType, m.ByteSize, m.Sha256, new UntrustedMediaText(m.Caption, m.FileName));
+        new(m.Id, null, null, m.SourceId, holdingIds, m.ContentType, m.ByteSize, m.Sha256, new UntrustedMediaText(m.Name, m.OriginalFileName, m.Notes));
 
     // A citation image's view: it names its citation and the copy it was taken from, and no source or holdings.
     public static MediaView MediaViewOf(CitationImage i) =>
-        new(i.Id, i.CitationId, i.CitationHoldingId, null, [], i.ContentType, i.ByteSize, i.Sha256, new UntrustedMediaText(i.Caption, i.FileName));
+        new(i.Id, i.CitationId, i.CitationHoldingId, null, [], i.ContentType, i.ByteSize, i.Sha256, new UntrustedMediaText(i.Name, i.OriginalFileName, null));
 
-    // Natural order of file names; a file with no name comes last.
+    // Natural order of names; a file with no name comes last.
     private static int CompareFileNames(string? a, string? b) =>
         a is null || b is null ? (a is null ? (b is null ? 0 : 1) : -1) : RegisterOrder.CompareNatural(a, b);
 

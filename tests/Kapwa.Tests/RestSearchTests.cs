@@ -76,7 +76,7 @@ public class RestSearchTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task The_search_finds_source_files_by_name_or_caption_ignoring_case_and_accents()
+    public async Task The_search_finds_source_files_by_name_or_original_file_name_ignoring_case_and_accents()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -92,8 +92,8 @@ public class RestSearchTests(PostgresFixture postgres)
         HttpResponseMessage image = await WebTestClient.SendBytesAsync(web, $"/api/citations/{citationId}/media?fileName=maribojoc.png", TestMedia.Png(), "image/png", true, ct);
         image.EnsureSuccessStatusCode();
         Guid bautismos = await TestMedia.UploadToSourceAsync(web, sourceId, holdingId, "%PDF-1.7 bautismos"u8.ToArray(), "Bautismos Maribójoc 1890.pdf", ct);
-        Guid index = await TestMedia.UploadToSourceAsync(web, sourceId, holdingId, "index archive"u8.ToArray(), "index.zip", ct, caption: "Libro de entierros, Maribojoc");
-        await TestMedia.UploadToSourceAsync(web, sourceId, holdingId, "%PDF-1.7 other"u8.ToArray(), "other.pdf", ct, caption: "Tagbilaran");
+        Guid index = await TestMedia.UploadToSourceAsync(web, sourceId, holdingId, "index archive"u8.ToArray(), "index.zip", ct, name: "Libro de entierros, Maribojoc");
+        await TestMedia.UploadToSourceAsync(web, sourceId, holdingId, "%PDF-1.7 other"u8.ToArray(), "other.pdf", ct, name: "Tagbilaran");
 
         JsonElement found = await WebTestClient.GetOkAsync(web, "/api/search?kind=file&q=maribojoc", ct);
         Assert.Equal("file", found.GetProperty("kind").GetString());
@@ -104,11 +104,12 @@ public class RestSearchTests(PostgresFixture postgres)
         }
 
         Assert.Equal([index], Ids(await WebTestClient.GetOkAsync(web, "/api/search?kind=file&q=ENTIERROS", ct)));
-        Assert.Empty(Ids(await WebTestClient.GetOkAsync(web, "/api/search?kind=file&q=zip%20libro", ct)));
+        Assert.Equal([index], Ids(await WebTestClient.GetOkAsync(web, "/api/search?kind=file&q=index.zip", ct)));
+        Assert.Empty(Ids(await WebTestClient.GetOkAsync(web, "/api/search?kind=file&q=maribojoc%20index", ct)));
 
         JsonElement source = (await WebTestClient.GetOkAsync(web, "/api/search?kind=source&q=register", ct)).GetProperty("results")[0];
         Assert.False(source.TryGetProperty("contentType", out _));
-        Assert.False(source.GetProperty("untrusted").TryGetProperty("caption", out _));
+        Assert.False(source.GetProperty("untrusted").TryGetProperty("originalFileName", out _));
     }
 
     [Fact]
@@ -124,7 +125,7 @@ public class RestSearchTests(PostgresFixture postgres)
         Guid[] repositoryIds = page.GetProperty("holdings").EnumerateArray().Select(h => h.GetProperty("repositoryId").GetGuid()).ToArray();
 
         Guid both = await TestMedia.UploadToSourceAsync(web, sourceId, holdings[0], "%PDF-1.7 both"u8.ToArray(), "a both.pdf", ct);
-        (await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/media/{both}", new { caption = (string?)null, holdingIds = holdings }, ct)).EnsureSuccessStatusCode();
+        (await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/media/{both}", new { name = (string?)null, holdingIds = holdings }, ct)).EnsureSuccessStatusCode();
         Guid none = await TestMedia.UploadToSourceAsync(web, sourceId, null, "%PDF-1.7 none"u8.ToArray(), "b none.pdf", ct);
         Guid alpha = await TestMedia.UploadToSourceAsync(web, sourceId, holdings[1], "%PDF-1.7 alpha"u8.ToArray(), "c alpha.pdf", ct);
 

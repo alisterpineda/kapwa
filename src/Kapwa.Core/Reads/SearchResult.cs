@@ -17,13 +17,13 @@ public sealed record SearchHit(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? RepositoryIds = null);
 
 // ParentNames is set for a place only: the names of the places it sits in, its parent first and the root last.
-// Caption, SourceTitle and RepositoryNames are set for a file only, and stay out of the JSON when null.
+// OriginalFileName, SourceTitle and RepositoryNames are set for a file only, and stay out of the JSON when null.
 public sealed record UntrustedSearchHit(
     string? NameAsWritten,
     string? WrittenAs = null,
     string? WrittenInSourceTitle = null,
     IReadOnlyList<string>? ParentNames = null,
     IReadOnlyList<string>? NewNames = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Caption = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OriginalFileName = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceTitle = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? RepositoryNames = null);

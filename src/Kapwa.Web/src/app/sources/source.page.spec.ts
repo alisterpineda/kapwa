@@ -364,8 +364,14 @@ describe('SourcePage', () => {
     expect(dialog.textContent).toContain('Choose a repository or add a new one.');
   });
 
-  function fileView(id: string, fileName: string, contentType: string, byteSize: number, caption: string | null = null, holdingIds: string[] = []): MediaView {
-    return { mediaId: id, citationId: null, citationHoldingId: null, sourceId: 's1', holdingIds, contentType, byteSize, sha256: id, untrusted: { caption, fileName } };
+  /** A file uploaded as `originalFileName`, named `name` when it was renamed. */
+  function fileView(id: string, originalFileName: string, contentType: string, byteSize: number, name: string | null = null, holdingIds: string[] = [], notes: string | null = null): MediaView {
+    return { mediaId: id, citationId: null, citationHoldingId: null, sourceId: 's1', holdingIds, contentType, byteSize, sha256: id, untrusted: { name: name ?? originalFileName, originalFileName, notes } };
+  }
+
+  /** The same file under another name, as the page loads it once a rename is saved. */
+  function renamed(file: MediaView, name: string): MediaView {
+    return { ...file, untrusted: { ...file.untrusted, name } };
   }
 
   /** Chooses the files in the file input, as the file picker would. */
@@ -388,13 +394,16 @@ describe('SourcePage', () => {
   const picker = (el: HTMLElement) => el.querySelector<HTMLInputElement>('input[aria-label="Files for this source"]')!;
   const uploadPosts = () => http.match((r) => r.url === '/api/sources/s1/files');
   const sheet = () => document.body.querySelector<HTMLElement>('.file-sheet')!;
-  const captionBox = () => sheet().querySelector<HTMLTextAreaElement>('textarea.caption-box')!;
+  const nameBox = () => sheet().querySelector<HTMLInputElement>('input.name-box')!;
+  const notesBox = () => sheet().querySelector<HTMLTextAreaElement>('textarea.notes-box')!;
 
-  function typeCaption(text: string): void {
-    captionBox().value = text;
-    captionBox().dispatchEvent(new Event('input'));
+  function typeInBox(box: HTMLInputElement | HTMLTextAreaElement, text: string): void {
+    box.value = text;
+    box.dispatchEvent(new Event('input'));
     TestBed.tick();
   }
+
+  const typeName = (text: string) => typeInBox(nameBox(), text);
 
   async function openSheet(el: HTMLElement, title: string): Promise<void> {
     Array.from(el.querySelectorAll<HTMLButtonElement>('.source-files .open-file'))
@@ -410,11 +419,11 @@ describe('SourcePage', () => {
     TestBed.tick();
   }
 
-  it("lists the source's files once, titled by caption or else by name", async () => {
+  it("lists the source's files once, titled by name", async () => {
     const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Cover'), fileView('m2', 'page9.jpg', 'image/jpeg', 1_500_000)]));
     const rows = Array.from(el.querySelectorAll('.source-files .file'));
     expect(rows.map((row) => row.querySelector('.file-title')!.textContent!.trim())).toEqual(['Cover', 'page9.jpg']);
-    expect(rows.map((row) => row.querySelector('.file-meta')!.textContent!.trim())).toEqual(['Page2.pdf · PDF, 2.0 KB', 'JPEG, 1.4 MB']);
+    expect(rows.map((row) => row.querySelector('.file-meta')!.textContent!.trim())).toEqual(['PDF, 2.0 KB', 'JPEG, 1.4 MB']);
     expect(rows[0].querySelector('img')).toBeNull();
     const thumbnail = rows[1].querySelector('img')!;
     expect(thumbnail.getAttribute('src')).toBe('/api/media/m2');
@@ -599,27 +608,31 @@ describe('SourcePage', () => {
     });
   });
 
-  it('opens a file in the sheet and saves its caption with Enter', async () => {
+  it('opens a file in the sheet and saves its name with Enter', async () => {
     const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Cover')]));
     await openSheet(el, 'Cover');
     expect(sheet().querySelector('[hlmSheetTitle]')!.textContent!.trim()).toBe('Cover');
-    expect(sheet().querySelector('.sheet-position')!.textContent!.trim()).toBe('1 of 1');
+    expect(sheet().querySelector('.sheet-position')).toBeNull();
+    expect(sheet().querySelector('button[aria-label="Next file"]')).toBeNull();
+    expect(sheet().querySelector('.details')!.textContent).toContain('PDF');
     expect(sheet().querySelector('.no-preview')!.textContent).toContain('No preview for PDF files.');
-    expect(sheet().querySelector('.details')!.textContent).toContain('Page2.pdf');
+    expect(sheet().querySelector('.uploaded-as')!.textContent!.trim()).toBe('Uploaded as Page2.pdf');
     expect(sheet().querySelector('a.sheet-download')!.getAttribute('href')).toBe('/api/media/m1');
-    expect(captionBox().value).toBe('Cover');
+    expect(sheet().querySelector('a.sheet-download')!.getAttribute('download')).toBe('Cover');
+    expect(nameBox().value).toBe('Cover');
+    expect(notesBox().value).toBe('');
 
-    captionBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    nameBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     http.expectNone('/api/media/m1');
 
-    typeCaption('  Cover and index  ');
-    captionBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    typeName('  Cover and index  ');
+    nameBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     const put = http.expectOne('/api/media/m1');
     expect(put.request.method).toBe('PUT');
-    expect(put.request.body).toEqual({ caption: 'Cover and index', holdingIds: [] });
+    expect(put.request.body).toEqual({ name: 'Cover and index', notes: '', holdingIds: [] });
     put.flush(null, noContent);
     TestBed.tick();
-    expect(sheet().querySelector('.caption-state')!.textContent!.trim()).toBe('Saved');
+    expect(sheet().querySelector('.save-state')!.textContent!.trim()).toBe('Saved');
     (await pendingRequest(http, url)).flush(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Cover and index')]));
     await vi.waitFor(() => {
       TestBed.tick();
@@ -627,109 +640,145 @@ describe('SourcePage', () => {
     });
   });
 
-  it('saves a changed caption when the box loses focus, and a blank one clears it', async () => {
+  it('saves a changed name when the box loses focus, and a blank one takes back the name the file was uploaded under', async () => {
     const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Cover')]));
     await openSheet(el, 'Cover');
-    typeCaption('   ');
-    captionBox().dispatchEvent(new Event('blur'));
+    typeName('   ');
+    nameBox().dispatchEvent(new Event('blur'));
     const put = http.expectOne('/api/media/m1');
-    expect(put.request.body).toEqual({ caption: '', holdingIds: [] });
+    expect(put.request.body).toEqual({ name: 'Page2.pdf', notes: '', holdingIds: [] });
+    TestBed.tick();
+    expect(nameBox().value).toBe('Page2.pdf');
     put.flush({ code: 'record_not_found', message: 'The media does not exist.' }, { status: 404, statusText: 'Not Found' });
     TestBed.tick();
     expect(sheet().querySelector('[role="alert"]')!.textContent).toContain('The media does not exist.');
-    expect(captionBox().value).toBe('   ');
   });
 
-  it("steps through the source's files, saving the caption typed before each step", async () => {
-    const files = [fileView('m1', 'a.pdf', 'application/pdf', 10), fileView('m2', 'b.pdf', 'application/pdf', 10)];
-    const el = await open(withFiles(files));
-    await openSheet(el, 'a.pdf');
-    expect(sheet().querySelector<HTMLButtonElement>('button[aria-label="Previous file"]')!.disabled).toBe(true);
-    typeCaption('First');
-    sheet().querySelector<HTMLButtonElement>('button[aria-label="Next file"]')!.click();
-    TestBed.tick();
+  it("saves a file's notes when the box loses focus, keeps Enter as a new line, and clears blank notes", async () => {
+    const file = fileView('m1', 'Page2.pdf', 'application/pdf', 2048, null, [], 'Old note');
+    const el = await open(withFiles([file]));
+    await openSheet(el, 'Page2.pdf');
+    expect(sheet().querySelector('.uploaded-as')).toBeNull();
+    expect(notesBox().value).toBe('Old note');
+    typeInBox(notesBox(), 'Page edge cut off.\nFrom the microfilm.');
+    notesBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    http.expectNone('/api/media/m1');
+    notesBox().dispatchEvent(new Event('blur'));
     const put = http.expectOne('/api/media/m1');
-    expect(put.request.body).toEqual({ caption: 'First', holdingIds: [] });
-    expect(sheet().querySelector('.sheet-position')!.textContent!.trim()).toBe('2 of 2');
-    expect(captionBox().value).toBe('');
+    expect(put.request.body).toEqual({ name: 'Page2.pdf', notes: 'Page edge cut off.\nFrom the microfilm.', holdingIds: [] });
+    TestBed.tick();
+    expect(sheet().querySelector('.save-state')!.textContent!.trim()).toBe('Saving…');
     put.flush(null, noContent);
-    (await pendingRequest(http, url)).flush(withFiles([{ ...files[0], untrusted: { caption: 'First', fileName: 'a.pdf' } }, files[1]]));
-    await vi.waitFor(() => {
-      TestBed.tick();
-      expect(sheet().querySelector('.sheet-position')!.textContent!.trim()).toBe('2 of 2');
-    });
+    TestBed.tick();
+    expect(sheet().querySelector('.save-state')!.textContent!.trim()).toBe('Saved');
+    typeInBox(notesBox(), 'Page edge cut off.\nFrom the microfilm');
+    expect(sheet().querySelector('.save-state')!.textContent!.trim()).toBe('');
+    typeInBox(notesBox(), 'Page edge cut off.\nFrom the microfilm.');
+    (await pendingRequest(http, url)).flush(withFiles([{ ...file, untrusted: { ...file.untrusted, notes: 'Page edge cut off.\nFrom the microfilm.' } }]));
+    TestBed.tick();
+
+    typeInBox(notesBox(), '  ');
+    notesBox().dispatchEvent(new Event('blur'));
+    const clear = http.expectOne('/api/media/m1');
+    expect(clear.request.body).toEqual({ name: 'Page2.pdf', notes: '', holdingIds: [] });
+    clear.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(withFiles([file]));
   });
 
-  it('sends text typed while a caption is saving once that save is done, after the sheet has stepped on', async () => {
+  it('sends text typed while a name is saving once that save is done', async () => {
     const files = [fileView('m1', 'a.pdf', 'application/pdf', 10), fileView('m2', 'b.pdf', 'application/pdf', 10)];
     const el = await open(withFiles(files));
     await openSheet(el, 'a.pdf');
-    typeCaption('Cover');
-    captionBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    typeName('Cover');
+    nameBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     const first = http.expectOne('/api/media/m1');
     TestBed.tick();
-    expect(sheet().querySelector('.caption-state')!.textContent!.trim()).toBe('Saving…');
-    typeCaption('Cover and index');
-    sheet().querySelector<HTMLButtonElement>('button[aria-label="Next file"]')!.click();
+    expect(sheet().querySelector('.save-state')!.textContent!.trim()).toBe('Saving…');
+    typeName('Cover and index');
+    nameBox().dispatchEvent(new Event('blur'));
     TestBed.tick();
     http.expectNone('/api/media/m1');
 
     first.flush(null, noContent);
     const second = http.expectOne('/api/media/m1');
-    expect(second.request.body).toEqual({ caption: 'Cover and index', holdingIds: [] });
+    expect(second.request.body).toEqual({ name: 'Cover and index', notes: '', holdingIds: [] });
     second.flush(null, noContent);
     // The second save's reload replaces the first's, which is cancelled.
     for (const reload of http.match(url).filter((request) => !request.cancelled)) {
-      reload.flush(withFiles([{ ...files[0], untrusted: { caption: 'Cover and index', fileName: 'a.pdf' } }, files[1]]));
+      reload.flush(withFiles([renamed(files[0], 'Cover and index'), files[1]]));
     }
   });
 
-  it('offers the caption being saved on a file shown again before the page loads, and sends no change for it', async () => {
+  it('offers the name being saved on a file opened again before the page loads, and sends no change for it', async () => {
     const files = [fileView('m1', 'a.pdf', 'application/pdf', 10), fileView('m2', 'b.pdf', 'application/pdf', 10)];
     const el = await open(withFiles(files));
     await openSheet(el, 'a.pdf');
-    const next = () => sheet().querySelector<HTMLButtonElement>('button[aria-label="Next file"]')!;
-    const previous = () => sheet().querySelector<HTMLButtonElement>('button[aria-label="Previous file"]')!;
-    typeCaption('Cover');
-    captionBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    typeName('Cover');
+    nameBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     const put = http.expectOne('/api/media/m1');
-    next().click();
+    await openSheet(el, 'b.pdf');
     TestBed.tick();
-    previous().click();
+    await openSheet(el, 'a.pdf');
     TestBed.tick();
-    expect(captionBox().value).toBe('Cover');
+    expect(nameBox().value).toBe('Cover');
 
     put.flush(null, noContent);
     TestBed.tick();
-    next().click();
-    TestBed.tick();
+    nameBox().dispatchEvent(new Event('blur'));
     http.expectNone('/api/media/m1');
-    (await pendingRequest(http, url)).flush(withFiles([{ ...files[0], untrusted: { caption: 'Cover', fileName: 'a.pdf' } }, files[1]]));
+    (await pendingRequest(http, url)).flush(withFiles([renamed(files[0], 'Cover'), files[1]]));
   });
 
-  it("keeps each file's caption typed during a save, and sends them in turn", async () => {
-    const files = [fileView('m1', 'a.pdf', 'application/pdf', 10), fileView('m2', 'b.pdf', 'application/pdf', 10), fileView('m3', 'c.pdf', 'application/pdf', 10)];
+  it("keeps each file's name typed during a save, and sends them in turn", async () => {
+    const files = [fileView('m1', 'a.pdf', 'application/pdf', 10), fileView('m2', 'b.pdf', 'application/pdf', 10)];
     const el = await open(withFiles(files));
     await openSheet(el, 'a.pdf');
-    const next = () => sheet().querySelector<HTMLButtonElement>('button[aria-label="Next file"]')!;
-    typeCaption('A');
-    next().click();
+    typeName('A');
+    nameBox().dispatchEvent(new Event('blur'));
     TestBed.tick();
     const first = http.expectOne('/api/media/m1');
-    typeCaption('B');
-    next().click();
+    await openSheet(el, 'b.pdf');
     TestBed.tick();
-    captionBox().dispatchEvent(new Event('blur'));
+    typeName('B');
+    nameBox().dispatchEvent(new Event('blur'));
     http.expectNone('/api/media/m2');
 
     first.flush(null, noContent);
     const second = http.expectOne('/api/media/m2');
-    expect(second.request.body).toEqual({ caption: 'B', holdingIds: [] });
+    expect(second.request.body).toEqual({ name: 'B', notes: '', holdingIds: [] });
     second.flush(null, noContent);
-    http.expectNone('/api/media/m3');
     for (const reload of http.match(url).filter((request) => !request.cancelled)) {
       reload.flush(withFiles(files));
     }
+  });
+
+  it('offers what the page loaded for a file saved while another was open, once the page has loaded it again', async () => {
+    const files = [fileView('m1', 'a.pdf', 'application/pdf', 10), fileView('m2', 'b.pdf', 'application/pdf', 10)];
+    const el = await open(withFiles(files));
+    await openSheet(el, 'a.pdf');
+    typeName('Cover');
+    nameBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    const put = http.expectOne('/api/media/m1');
+    await openSheet(el, 'b.pdf');
+    TestBed.tick();
+    put.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(withFiles([renamed(files[0], 'Cover'), files[1]]));
+    TestBed.tick();
+
+    // Renamed again elsewhere before the sheet opens it: the page's newer name wins over the one saved here.
+    typeName('B');
+    nameBox().dispatchEvent(new Event('blur'));
+    http.expectOne('/api/media/m2').flush(null, noContent);
+    (await pendingRequest(http, url)).flush(withFiles([renamed(files[0], 'Later'), renamed(files[1], 'B')]));
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(Array.from(el.querySelectorAll('.source-files .file-title')).map((title) => title.textContent!.trim())).toEqual(['Later', 'B']);
+    });
+    await openSheet(el, 'Later');
+    TestBed.tick();
+    expect(nameBox().value).toBe('Later');
+    nameBox().dispatchEvent(new Event('blur'));
+    http.expectNone('/api/media/m1');
   });
 
   it("changes a file's holdings from the sheet", async () => {
@@ -744,11 +793,11 @@ describe('SourcePage', () => {
     TestBed.tick();
     const put = http.expectOne('/api/media/m1');
     expect(put.request.method).toBe('PUT');
-    expect(put.request.body).toEqual({ caption: 'Cover', holdingIds: ['h2'] });
-    expect(sheet().querySelector('.holdings-state')!.textContent!.trim()).toBe('Saving…');
+    expect(put.request.body).toEqual({ name: 'Cover', notes: '', holdingIds: ['h2'] });
+    expect(sheet().querySelector('.save-state')!.textContent!.trim()).toBe('Saving…');
     put.flush(null, noContent);
     TestBed.tick();
-    expect(sheet().querySelector('.holdings-state')!.textContent!.trim()).toBe('Saved');
+    expect(sheet().querySelector('.save-state')!.textContent!.trim()).toBe('Saved');
     (await pendingRequest(http, url)).flush(heldAtTwo([{ ...files[0], holdingIds: ['h2'] }, files[1]]));
     await vi.waitFor(() => {
       TestBed.tick();
@@ -759,7 +808,7 @@ describe('SourcePage', () => {
     boxes()[0].click();
     TestBed.tick();
     const again = http.expectOne('/api/media/m1');
-    expect(again.request.body).toEqual({ caption: 'Cover', holdingIds: ['h1', 'h2'] });
+    expect(again.request.body).toEqual({ name: 'Cover', notes: '', holdingIds: ['h1', 'h2'] });
     again.flush(null, noContent);
     (await pendingRequest(http, url)).flush(heldAtTwo(files));
   });
@@ -795,7 +844,7 @@ describe('SourcePage', () => {
     const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048)]));
     const row = el.querySelector('.source-files .file')!;
     const items = openRowMenu(row);
-    expect(items.map((item) => item.textContent!.trim())).toEqual(['Open', 'Download', 'Add caption', 'Remove']);
+    expect(items.map((item) => item.textContent!.trim())).toEqual(['Open', 'Download', 'Rename', 'Remove']);
     items[3].click();
     await dialogDrawn('app-confirm-dialog');
     const dialog = document.body.querySelector('app-confirm-dialog')!;
@@ -813,6 +862,13 @@ describe('SourcePage', () => {
     expect(del.request.method).toBe('DELETE');
     del.flush(null, noContent);
     (await pendingRequest(http, url)).flush(withFiles([]));
+  });
+
+  it('opens the sheet at the name box from Rename in its menu', async () => {
+    const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048)]));
+    menuItem(el.querySelector('.source-files .file')!, 'Rename')!.click();
+    await dialogDrawn('.file-sheet');
+    await vi.waitFor(() => expect(document.activeElement).toBe(nameBox()));
   });
 
   it('removes a file from the sheet, which then closes', async () => {

@@ -368,11 +368,11 @@ export class CitationPage {
     });
   }
 
-  /** Names the copy a stored image was taken from, or none, keeping its caption. */
+  /** Names the copy a stored image was taken from, or none, keeping its name. */
   protected imageCopyChosen(choice: ImageCopyChoice): void {
     this.uploadMessage.set(null);
-    const caption = this.media().find((item) => item.mediaId === choice.mediaId)?.untrusted?.caption ?? null;
-    this.edits.updateCitationImage(choice.mediaId, caption, choice.citationHoldingId).subscribe({
+    const name = this.media().find((item) => item.mediaId === choice.mediaId)?.untrusted?.name ?? null;
+    this.edits.updateCitationImage(choice.mediaId, name, choice.citationHoldingId).subscribe({
       next: () => this.readAgain((view) => this.media.set(view.media)),
       error: (error: unknown) => {
         this.uploadMessage.set(writeMessage(error));

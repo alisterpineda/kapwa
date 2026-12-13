@@ -226,8 +226,9 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         {
             media.Property(m => m.ContentType).HasMaxLength(TextLimits.Short);
             media.Property(m => m.Sha256).HasMaxLength(64);
-            media.Property(m => m.Caption).HasMaxLength(TextLimits.Long);
-            media.Property(m => m.FileName).HasMaxLength(TextLimits.Short);
+            media.Property(m => m.Name).HasMaxLength(TextLimits.Short);
+            media.Property(m => m.OriginalFileName).HasMaxLength(TextLimits.Short);
+            media.Property(m => m.Notes).HasMaxLength(TextLimits.Notes);
             media.HasOne<Source>().WithMany().HasForeignKey(m => m.SourceId).OnDelete(DeleteBehavior.Restrict);
             media.HasIndex(m => m.SourceId);
             media.HasIndex(m => new { m.SourceId, m.Sha256 })
@@ -240,8 +241,8 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         {
             image.Property(i => i.ContentType).HasMaxLength(TextLimits.Short);
             image.Property(i => i.Sha256).HasMaxLength(64);
-            image.Property(i => i.Caption).HasMaxLength(TextLimits.Long);
-            image.Property(i => i.FileName).HasMaxLength(TextLimits.Short);
+            image.Property(i => i.Name).HasMaxLength(TextLimits.Short);
+            image.Property(i => i.OriginalFileName).HasMaxLength(TextLimits.Short);
             image.HasOne<Citation>().WithMany().HasForeignKey(i => i.CitationId).OnDelete(DeleteBehavior.Restrict);
             image.HasIndex(i => i.CitationId);
             image.HasOne<CitationHolding>().WithMany().HasForeignKey(i => i.CitationHoldingId).OnDelete(DeleteBehavior.Restrict);

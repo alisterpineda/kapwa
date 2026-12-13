@@ -104,14 +104,17 @@ export class EditService {
     });
   }
 
-  /** Sets the caption and the holdings of one source file, replacing both; a blank caption clears it. A citation image goes through updateCitationImage, which keeps its copy. */
-  updateFile(mediaId: string, caption: string, holdingIds: string[]): Observable<void> {
-    return this.http.put<void>(`/api/media/${mediaId}`, { caption, holdingIds });
+  /**
+   * Sets the name, the notes and the holdings of one source file, replacing all three: a blank name takes back the name
+   * it was uploaded under, and blank notes clear them. A citation image goes through updateCitationImage, which keeps its copy.
+   */
+  updateFile(mediaId: string, name: string, notes: string, holdingIds: string[]): Observable<void> {
+    return this.http.put<void>(`/api/media/${mediaId}`, { name, notes, holdingIds });
   }
 
-  /** Sets the caption and the copy of one citation image; a null copy says none, and the caption is kept as given. */
-  updateCitationImage(mediaId: string, caption: string | null, citationHoldingId: string | null): Observable<void> {
-    return this.http.put<void>(`/api/media/${mediaId}`, { caption, citationHoldingId });
+  /** Sets the name and the copy of one citation image; a null copy says none, and the name is kept as given. */
+  updateCitationImage(mediaId: string, name: string | null, citationHoldingId: string | null): Observable<void> {
+    return this.http.put<void>(`/api/media/${mediaId}`, { name, citationHoldingId });
   }
 
   /** Removes one stored file or image. */
@@ -120,14 +123,11 @@ export class EditService {
   }
 
   /**
-   * Sends the image itself as the request body, with its own type, the caption in the query string, and the copy it is
-   * of; the server takes the citation's only copy when none is named.
+   * Sends the image itself as the request body, with its own type, and the copy it is of in the query string; the
+   * server takes the citation's only copy when none is named. The image is named by its file name.
    */
-  uploadMedia(citationId: string, file: Blob, caption?: string, citationHoldingId?: string): Observable<{ id: string; created: boolean }> {
+  uploadMedia(citationId: string, file: Blob, citationHoldingId?: string): Observable<{ id: string; created: boolean }> {
     const params: Record<string, string> = {};
-    if (caption) {
-      params['caption'] = caption;
-    }
     if (citationHoldingId) {
       params['citationHoldingId'] = citationHoldingId;
     }

@@ -111,7 +111,7 @@ public class PersonPhotoService(KapwaDbContext db, TreeWriter writer, TreeWrites
             {
                 Guid sourceId = upload.SourceId ?? await writes.CreateSourceAsync(title!, null, null, null, ct);
                 Guid mediaId = (await db.Media.AsNoTracking().FirstOrDefaultAsync(m => m.SourceId == sourceId && m.Sha256 == stored.Sha256, ct))?.Id
-                    ?? await writes.CreateSourceFileAsync(sourceId, null, contentType, stored.ByteSize, stored.Sha256, fileName, null, ct);
+                    ?? await writes.CreateSourceFileAsync(sourceId, null, contentType, stored.ByteSize, stored.Sha256, null, fileName, ct);
                 await writes.SetPersonPhotoAsync(personId, key, mediaId, null, frame, ct);
                 return (sourceId, mediaId);
             },
@@ -212,10 +212,10 @@ public class PersonPhotoService(KapwaDbContext db, TreeWriter writer, TreeWrites
             .Select(c => c.IsImage
                 ? new PhotoChoice(
                     "citation_image", c.Id, c.SourceId, c.CitationId, imageRows[c.Id].ContentType, imageRows[c.Id].ByteSize, c.Sha256,
-                    new UntrustedPhotoChoiceText(imageRows[c.Id].FileName, imageRows[c.Id].Caption, titles[c.SourceId], locators.GetValueOrDefault(c.CitationId!.Value)))
+                    new UntrustedPhotoChoiceText(imageRows[c.Id].Name, titles[c.SourceId], locators.GetValueOrDefault(c.CitationId!.Value)))
                 : new PhotoChoice(
                     "file", c.Id, c.SourceId, null, fileRows[c.Id].ContentType, fileRows[c.Id].ByteSize, c.Sha256,
-                    new UntrustedPhotoChoiceText(fileRows[c.Id].FileName, fileRows[c.Id].Caption, titles[c.SourceId], null)))
+                    new UntrustedPhotoChoiceText(fileRows[c.Id].Name, titles[c.SourceId], null)))
             .ToList();
         return projection.Project(actor, new PhotoChoicesResult(choices, truncated));
     }

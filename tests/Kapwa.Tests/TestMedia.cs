@@ -92,11 +92,11 @@ public static class TestMedia
 
     // Uploads a file onto a source as the source page does, listing the holding it came from when one is given, and returns the media ID.
     public static async Task<Guid> UploadToSourceAsync(
-        HttpClient web, Guid sourceId, Guid? holdingId, byte[] bytes, string fileName, CancellationToken ct, string? caption = null)
+        HttpClient web, Guid sourceId, Guid? holdingId, byte[] bytes, string fileName, CancellationToken ct, string? name = null)
     {
         HttpResponseMessage response = await WebTestClient.SendBytesAsync(
             web,
-            $"/api/sources/{sourceId}/files?fileName={Uri.EscapeDataString(fileName)}{(holdingId is null ? "" : $"&holdingId={holdingId}")}{(caption is null ? "" : $"&caption={Uri.EscapeDataString(caption)}")}",
+            $"/api/sources/{sourceId}/files?fileName={Uri.EscapeDataString(fileName)}{(holdingId is null ? "" : $"&holdingId={holdingId}")}{(name is null ? "" : $"&name={Uri.EscapeDataString(name)}")}",
             bytes,
             "application/octet-stream",
             true,

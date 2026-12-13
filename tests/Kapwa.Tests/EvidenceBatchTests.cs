@@ -613,7 +613,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         Guid storedBatchId = await TestWrites.RunAsync(
             scope.ServiceProvider,
             actor,
-            async (writes, ct) => mediaId = await writes.CreateSourceFileAsync(sourceId, first, "application/pdf", 3_000_000_000, hash, "004012345_00123.pdf", "Baptisms 1890", ct),
+            async (writes, ct) => mediaId = await writes.CreateSourceFileAsync(sourceId, first, "application/pdf", 3_000_000_000, hash, "Baptisms 1890", "004012345_00123.pdf", ct),
             ct);
 
         await using (KapwaDbContext read = database.CreateDbContext())
@@ -621,8 +621,8 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             MediaItem media = await read.Media.SingleAsync(m => m.Id == mediaId, ct);
             Assert.Equal(sourceId, media.SourceId);
             Assert.Equal([first], await read.SourceFileHoldings.Where(l => l.MediaId == mediaId).Select(l => l.HoldingId).ToArrayAsync(ct));
-            Assert.Equal("004012345_00123.pdf", media.FileName);
-            Assert.Equal("Baptisms 1890", media.Caption);
+            Assert.Equal("004012345_00123.pdf", media.OriginalFileName);
+            Assert.Equal("Baptisms 1890", media.Name);
             Assert.Equal(3_000_000_000, media.ByteSize);
 
             AuditEntry audit = await read.AuditEntries.SingleAsync(a => a.BatchId == storedBatchId && a.RecordType == "media", ct);
@@ -635,8 +635,8 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         Task Refuse(Func<TreeWrites, CancellationToken, Task> work, string code) =>
             WriteAssert.RejectedAsync(scope.ServiceProvider, actor, work, code, ct);
 
-        await Refuse((writes, ct) => writes.CreateSourceFileAsync(sourceId, first, "application/pdf", 3_000_000_000, hash, "other.pdf", null, ct), "media_exists");
-        await TestWrites.RunAsync(scope.ServiceProvider, actor, (writes, ct) => writes.CreateSourceFileAsync(otherSource, second, "application/pdf", 3_000_000_000, hash, "other.pdf", null, ct), ct);
+        await Refuse((writes, ct) => writes.CreateSourceFileAsync(sourceId, first, "application/pdf", 3_000_000_000, hash, null, "other.pdf", ct), "media_exists");
+        await TestWrites.RunAsync(scope.ServiceProvider, actor, (writes, ct) => writes.CreateSourceFileAsync(otherSource, second, "application/pdf", 3_000_000_000, hash, null, "other.pdf", ct), ct);
 
         await Refuse((writes, ct) => writes.CreateSourceFileAsync(Guid.NewGuid(), null, "application/pdf", 10, new string('c', 64), null, null, ct), "record_not_found");
         await Refuse((writes, ct) => writes.CreateSourceFileAsync(sourceId, first, "application/pdf", 0, new string('c', 64), null, null, ct), "invalid_media");
@@ -654,10 +654,10 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             ct);
         await using (KapwaDbContext read = database.CreateDbContext())
         {
-            Assert.Equal("page.jpg", (await read.CitationImages.SingleAsync(m => m.Id == imageId, ct)).FileName);
+            Assert.Equal("page.jpg", (await read.CitationImages.SingleAsync(m => m.Id == imageId, ct)).OriginalFileName);
         }
 
-        await Refuse((writes, ct) => writes.CreateSourceFileAsync(sourceId, first, "application/pdf", 10, new string('e', 64), new string('x', 513), null, ct), "invalid_text");
+        await Refuse((writes, ct) => writes.CreateSourceFileAsync(sourceId, first, "application/pdf", 10, new string('e', 64), null, new string('x', 513), ct), "invalid_text");
     }
 
     [Fact]
@@ -686,7 +686,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         await TestWrites.RunAsync(
             scope.ServiceProvider,
             actor,
-            async (writes, ct) => mediaId = await writes.CreateSourceFileAsync(fileSource, holdingId, "application/pdf", 10, new string('f', 64), "register.pdf", null, ct),
+            async (writes, ct) => mediaId = await writes.CreateSourceFileAsync(fileSource, holdingId, "application/pdf", 10, new string('f', 64), null, "register.pdf", ct),
             ct);
 
         await WriteAssert.RejectedAsync(scope.ServiceProvider, actor, (writes, ct) => writes.DeleteAsync("holding", holdingId, ct), "record_in_use", ct);

@@ -23,29 +23,29 @@ public static class MediaEndpoints
         return app;
     }
 
-    public sealed record MediaDetails(string? Caption, Guid? CitationHoldingId, IReadOnlyList<Guid>? HoldingIds);
+    public sealed record MediaDetails(string? Name, string? Notes, Guid? CitationHoldingId, IReadOnlyList<Guid>? HoldingIds);
 
     private static async Task<IResult> UpdateAsync(ClaimsPrincipal user, MediaService media, Guid mediaId, MediaDetails details, CancellationToken ct)
     {
-        await media.UpdateAsync(ActorClaims.ToWebActor(user), mediaId, details.Caption, details.CitationHoldingId, details.HoldingIds ?? [], ct);
+        await media.UpdateAsync(ActorClaims.ToWebActor(user), mediaId, details.Name, details.Notes, details.CitationHoldingId, details.HoldingIds ?? [], ct);
         return Results.NoContent();
     }
 
     private static async Task<IResult> AttachAsync(
-        ClaimsPrincipal user, HttpRequest request, MediaService media, Guid citationId, string? caption, Guid? citationHoldingId, string? fileName, CancellationToken ct)
+        ClaimsPrincipal user, HttpRequest request, MediaService media, Guid citationId, string? name, Guid? citationHoldingId, string? fileName, CancellationToken ct)
     {
         // One byte past the limit is enough to show the image is too large.
         byte[] buffer = new byte[MediaSniffer.MaxBytes + 1];
         int length = await request.Body.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, ct);
         MediaResult result = await media.AttachBytesAsync(
-            ActorClaims.ToWebActor(user), citationId, buffer.AsSpan(0, length).ToArray(), caption, fileName, null, citationHoldingId, ct);
+            ActorClaims.ToWebActor(user), citationId, buffer.AsSpan(0, length).ToArray(), name, fileName, null, citationHoldingId, ct);
         return Results.Ok(new { id = result.MediaId, created = result.Created });
     }
 
     private static async Task<IResult> AttachToSourceAsync(
-        ClaimsPrincipal user, HttpRequest request, MediaService media, Guid sourceId, Guid? holdingId, string? fileName, string? caption, CancellationToken ct)
+        ClaimsPrincipal user, HttpRequest request, MediaService media, Guid sourceId, Guid? holdingId, string? name, string? fileName, CancellationToken ct)
     {
-        MediaResult result = await media.AttachToSourceAsync(ActorClaims.ToWebActor(user), sourceId, holdingId, request.Body, fileName, caption, ct);
+        MediaResult result = await media.AttachToSourceAsync(ActorClaims.ToWebActor(user), sourceId, holdingId, request.Body, name, fileName, ct);
         return Results.Ok(new { id = result.MediaId, created = result.Created });
     }
 
@@ -67,7 +67,19 @@ public static class MediaEndpoints
         response.Headers["X-Content-Type-Options"] = "nosniff";
         response.Headers.CacheControl = "private, max-age=3600";
         response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox allow-downloads";
-        return Results.File(content, view.ContentType, view.Untrusted.FileName ?? view.Sha256, enableRangeProcessing: true);
+        return Results.File(content, view.ContentType, DownloadName(view.Untrusted.Name, view.Untrusted.OriginalFileName) ?? view.Sha256, enableRangeProcessing: true);
+    }
+
+    // A file downloads under its name, given back the original file name's extension when renaming dropped it, so it still opens.
+    internal static string? DownloadName(string? name, string? originalFileName)
+    {
+        string extension = Path.GetExtension(originalFileName ?? "");
+        if (name is null || extension.Length <= 1 || name.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+        {
+            return name ?? originalFileName;
+        }
+
+        return name + extension;
     }
 
     // A stored image shown in the page: never sniffed into another type, never run as a document, kept privately for an hour.

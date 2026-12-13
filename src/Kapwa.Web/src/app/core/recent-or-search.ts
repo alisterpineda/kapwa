@@ -24,6 +24,11 @@ export class RecentOrSearch<T> {
     this.load(q === '' ? null : q);
   }
 
+  /** Asks again for what the list answers now, as after a change to one of its records. */
+  reload(): void {
+    this.load(this.query());
+  }
+
   /** Drops the request still open. */
   cancel(): void {
     this.request?.unsubscribe();

@@ -13,7 +13,7 @@ export type ListColumn<T extends RowData> = ColumnDef<typeof features, T>;
 @Component({
   selector: 'app-record-link',
   imports: [RouterLink],
-  template: `<a class="font-medium no-underline hover:underline" [routerLink]="link()">{{ text() }}</a>
+  template: `<a class="font-medium no-underline hover:underline" [routerLink]="link()" [queryParams]="queryParams()">{{ text() }}</a>
     @if (note()) {
       <span class="also-written text-muted-foreground ml-2 text-sm">{{ note() }}</span>
     }`,
@@ -23,28 +23,13 @@ export class RecordLink {
   readonly text = input.required<string>();
   /** A muted line of text after the link, such as the other name a record was found by. */
   readonly note = input<string | null>(null);
+  /** Query parameters the link carries, such as the file a list opens beside itself. */
+  readonly queryParams = input<Record<string, string> | null>(null);
 }
 
 /** What a column's `cell` returns to show a link to a record's page. */
-export function recordLink(link: string[], text: string, note: string | null = null) {
-  return flexRenderComponent(RecordLink, { inputs: { link, text, note } });
-}
-
-/** A cell that downloads a file. The text and the file name are record text, so they are only ever interpolated. */
-@Component({
-  selector: 'app-download-link',
-  template: `<a class="font-medium no-underline hover:underline" [href]="href()" [attr.download]="fileName()">{{ text() }}</a>`,
-})
-export class DownloadLink {
-  readonly href = input.required<string>();
-  readonly text = input.required<string>();
-  /** The name the browser saves the file under; empty when the file has none. */
-  readonly fileName = input.required<string>();
-}
-
-/** What a column's `cell` returns to show a link that downloads a file. */
-export function downloadLink(href: string, text: string, fileName: string) {
-  return flexRenderComponent(DownloadLink, { inputs: { href, text, fileName } });
+export function recordLink(link: string[], text: string, note: string | null = null, queryParams: Record<string, string> | null = null) {
+  return flexRenderComponent(RecordLink, { inputs: { link, text, note, queryParams } });
 }
 
 /** A list of records as a table: one row per record, with the columns the page gives. */

@@ -47,7 +47,7 @@ export interface PhotoChoice {
   contentType: string;
   byteSize: number;
   sha256: string;
-  untrusted: { fileName: string | null; caption: string | null; sourceTitle: string; locator: string | null };
+  untrusted: { name: string | null; sourceTitle: string; locator: string | null };
 }
 
 export interface PhotoChoicesResult {
@@ -263,7 +263,8 @@ export interface MediaView {
   contentType: string;
   byteSize: number;
   sha256: string;
-  untrusted: { caption: string | null; fileName: string | null };
+  /** A file's name, which it was uploaded under until renamed, the name it was uploaded under, and its notes; a citation image has no notes. */
+  untrusted: { name: string | null; originalFileName: string | null; notes: string | null };
 }
 
 /** A source's hold at one repository: the repository it is kept at, and a note on it. */
@@ -297,7 +298,7 @@ export interface SearchHit {
   sourceId?: string;
   repositoryIds?: string[];
   /** `parentNames` comes with a place only: the places it sits in, its parent first and the root last. */
-  untrusted: { nameAsWritten: string | null; writtenAs: string | null; writtenInSourceTitle: string | null; parentNames?: string[] | null; newNames?: string[] | null; caption?: string | null; sourceTitle?: string; repositoryNames?: string[] };
+  untrusted: { nameAsWritten: string | null; writtenAs: string | null; writtenInSourceTitle: string | null; parentNames?: string[] | null; newNames?: string[] | null; originalFileName?: string | null; sourceTitle?: string; repositoryNames?: string[] };
 }
 
 /** The ways a typed place path, most specific name first and separated by commas, reads against the tree. */

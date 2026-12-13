@@ -15,7 +15,7 @@ namespace Kapwa.Tests;
 public class McpSearchTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task Search_finds_a_source_file_by_its_caption_with_its_source_and_repository()
+    public async Task Search_finds_a_source_file_by_its_name_with_its_source_and_repository()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -28,7 +28,7 @@ public class McpSearchTests(PostgresFixture postgres)
         JsonElement source = citation.GetProperty("source");
         Guid sourceId = source.GetProperty("id").GetGuid();
         Guid holdingId = Assert.Single(source.GetProperty("holdings").EnumerateArray()).GetProperty("id").GetGuid();
-        Guid mediaId = await TestMedia.UploadToSourceAsync(web, sourceId, holdingId, "%PDF-1.7 burials"u8.ToArray(), "register.pdf", ct, caption: "Burial index");
+        Guid mediaId = await TestMedia.UploadToSourceAsync(web, sourceId, holdingId, "%PDF-1.7 burials"u8.ToArray(), "register.pdf", ct, name: "Burial index");
 
         JsonElement found = await McpTestClient.CallOkAsync(client, "search", """{"kind": "file", "query": "burial"}""", ct);
 
@@ -37,8 +37,8 @@ public class McpSearchTests(PostgresFixture postgres)
         Assert.Equal(sourceId, hit.GetProperty("sourceId").GetGuid());
         Assert.Equal("application/pdf", hit.GetProperty("contentType").GetString());
         JsonElement untrusted = hit.GetProperty("untrusted");
-        Assert.Equal("register.pdf", untrusted.GetProperty("nameAsWritten").GetString());
-        Assert.Equal("Burial index", untrusted.GetProperty("caption").GetString());
+        Assert.Equal("Burial index", untrusted.GetProperty("nameAsWritten").GetString());
+        Assert.Equal("register.pdf", untrusted.GetProperty("originalFileName").GetString());
         Assert.Equal("Register", untrusted.GetProperty("sourceTitle").GetString());
         Assert.Equal(["Register Archive"], untrusted.GetProperty("repositoryNames").EnumerateArray().Select(r => r.GetString()).ToArray());
         Assert.Single(hit.GetProperty("repositoryIds").EnumerateArray());

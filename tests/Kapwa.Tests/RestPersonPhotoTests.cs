@@ -220,7 +220,7 @@ public class RestPersonPhotoTests(PostgresFixture postgres)
         Assert.Equal("Photo of Ana Reyes", page.GetProperty("untrusted").GetProperty("title").GetString());
         JsonElement file = Assert.Single(page.GetProperty("files").EnumerateArray());
         Assert.Equal(fileId, file.GetProperty("mediaId").GetGuid());
-        Assert.Equal("ana-original.jpg", file.GetProperty("untrusted").GetProperty("fileName").GetString());
+        Assert.Equal("ana-original.jpg", file.GetProperty("untrusted").GetProperty("originalFileName").GetString());
         Assert.Empty(file.GetProperty("holdingIds").EnumerateArray());
         Assert.Empty(page.GetProperty("holdings").EnumerateArray());
 
@@ -337,11 +337,11 @@ public class RestPersonPhotoTests(PostgresFixture postgres)
             return (bundle.GetProperty("citationId").GetGuid(), bundle.GetProperty("sourceId").GetGuid());
         }
 
-        async Task<Guid> ImageAsync(Guid citationId, byte[] bytes, string fileName, string? caption)
+        async Task<Guid> ImageAsync(Guid citationId, byte[] bytes, string fileName, string? name)
         {
             HttpResponseMessage response = await WebTestClient.SendBytesAsync(
                 web,
-                $"/api/citations/{citationId}/media?fileName={Uri.EscapeDataString(fileName)}{(caption is null ? "" : $"&caption={Uri.EscapeDataString(caption)}")}",
+                $"/api/citations/{citationId}/media?fileName={Uri.EscapeDataString(fileName)}{(name is null ? "" : $"&name={Uri.EscapeDataString(name)}")}",
                 bytes,
                 "image/png",
                 true,
@@ -372,7 +372,7 @@ public class RestPersonPhotoTests(PostgresFixture postgres)
             await TestWrites.RunAsync(
                 scope.ServiceProvider,
                 actor,
-                (writes, token) => writes.CreateSourceFileAsync(unrelatedTwo, null, "image/png", 52_428_801, new string('b', 64), "huge.png", null, token),
+                (writes, token) => writes.CreateSourceFileAsync(unrelatedTwo, null, "image/png", 52_428_801, new string('b', 64), null, "huge.png", token),
                 ct);
         }
 
@@ -389,7 +389,7 @@ public class RestPersonPhotoTests(PostgresFixture postgres)
         Assert.False(whole.GetProperty("truncated").GetBoolean());
         JsonElement first = whole.GetProperty("choices")[0];
         Assert.Equal("file", first.GetProperty("kind").GetString());
-        Assert.Equal("r1.jpg", first.GetProperty("untrusted").GetProperty("fileName").GetString());
+        Assert.Equal("r1.jpg", first.GetProperty("untrusted").GetProperty("name").GetString());
         Assert.Equal("Unrelated one", first.GetProperty("untrusted").GetProperty("sourceTitle").GetString());
 
         // Identical bytes are one choice, held by the highest-ranked row left after the search.

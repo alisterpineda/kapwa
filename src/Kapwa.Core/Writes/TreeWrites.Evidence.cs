@@ -8,12 +8,12 @@ namespace Kapwa.Core.Writes;
 public partial class TreeWrites
 {
     public async Task<Guid> CreateCitationImageAsync(
-        Guid citationId, Guid? citationHolding, string contentType, long byteSize, string sha256, string? caption, string? fileName, CancellationToken ct)
+        Guid citationId, Guid? citationHolding, string contentType, long byteSize, string sha256, string? name, string? originalFileName, CancellationToken ct)
     {
         RequireRun();
         CheckMember(contentType, MediaSniffer.ContentTypes, "unsupported_media_type", "The media type");
-        CheckText(caption, TextLimits.Long);
-        CheckText(fileName, TextLimits.Short);
+        CheckText(name, TextLimits.Short);
+        CheckText(originalFileName, TextLimits.Short);
         if (byteSize is < 1 or > MediaSniffer.MaxBytes)
         {
             throw new WriteRejectedException("media_too_large", $"An image holds from 1 to {MediaSniffer.MaxBytes} bytes.");
@@ -47,23 +47,22 @@ public partial class TreeWrites
             ContentType = contentType,
             ByteSize = byteSize,
             Sha256 = sha256,
-            Caption = caption,
-            FileName = fileName,
-            SearchText = MediaSearchText(fileName, caption),
+            OriginalFileName = originalFileName,
         };
+        Rename(image, name);
         db.CitationImages.Add(image);
         await db.SaveChangesAsync(ct);
         return image.Id;
     }
 
-    // Keeps a file on a source, listing the holding it came from when one is given.
+    // Keeps a file on a source, listing the holding it came from when one is given. With no name it is called by its original file name.
     public async Task<Guid> CreateSourceFileAsync(
-        Guid sourceId, Guid? holdingId, string contentType, long byteSize, string sha256, string? fileName, string? caption, CancellationToken ct)
+        Guid sourceId, Guid? holdingId, string contentType, long byteSize, string sha256, string? name, string? originalFileName, CancellationToken ct)
     {
         RequireRun();
         CheckRequiredText(contentType, TextLimits.Short, "A file needs a content type.");
-        CheckText(fileName, TextLimits.Short);
-        CheckText(caption, TextLimits.Long);
+        CheckText(name, TextLimits.Short);
+        CheckText(originalFileName, TextLimits.Short);
         if (byteSize < 1)
         {
             throw new WriteRejectedException("invalid_media", "A file holds at least 1 byte.");
@@ -73,19 +72,17 @@ public partial class TreeWrites
 
         Source source = await LoadAsync<Source>(sourceId, ct);
         Holding? holding = holdingId is { } named ? await LoadHoldingOfSourceAsync(named, source.Id, ct) : null;
-        Guid mediaId = await AddMediaAsync(
-            new MediaItem
-            {
-                CreatedAt = clock.GetUtcNow(),
-                SourceId = source.Id,
-                ContentType = contentType,
-                ByteSize = byteSize,
-                Sha256 = sha256,
-                Caption = caption,
-                FileName = fileName,
-                SearchText = MediaSearchText(fileName, caption),
-            },
-            ct);
+        MediaItem file = new()
+        {
+            CreatedAt = clock.GetUtcNow(),
+            SourceId = source.Id,
+            ContentType = contentType,
+            ByteSize = byteSize,
+            Sha256 = sha256,
+            OriginalFileName = originalFileName,
+        };
+        Rename(file, name);
+        Guid mediaId = await AddMediaAsync(file, ct);
         if (holding is not null)
         {
             AddFileHolding(mediaId, holding.Id);
@@ -148,30 +145,31 @@ public partial class TreeWrites
             : throw new WriteRejectedException("record_not_found", "The source has no such holding.");
     }
 
-    // Changes the caption of a source file; its bytes, name and source stay as they are.
-    public async Task UpdateMediaAsync(Guid mediaId, string? caption, CancellationToken ct)
+    // Renames a source file and sets its notes; no name calls it by its original file name again. Its bytes, original file name
+    // and source stay as they are.
+    public async Task UpdateMediaAsync(Guid mediaId, string? name, string? notes, CancellationToken ct)
     {
         RequireRun();
-        CheckText(caption, TextLimits.Long);
+        CheckText(name, TextLimits.Short);
+        CheckText(notes, TextLimits.Notes);
 
         MediaItem media = await LoadAsync<MediaItem>(mediaId, ct);
-        media.Caption = caption;
-        media.SearchText = MediaSearchText(media.FileName, caption);
+        Rename(media, name);
+        media.Notes = notes;
         MarkUpdated(media);
         await db.SaveChangesAsync(ct);
     }
 
-    // Changes what a citation image says about itself: its caption and the copy it was taken from, or none.
-    // The copy is checked by the caller; the bytes, name and citation stay as they are.
-    public async Task UpdateCitationImageAsync(Guid imageId, string? caption, Guid? citationHoldingId, CancellationToken ct)
+    // Changes what a citation image says about itself: its name, or none to call it by its original file name again, and the copy
+    // it was taken from, or none. The copy is checked by the caller; the bytes, original file name and citation stay as they are.
+    public async Task UpdateCitationImageAsync(Guid imageId, string? name, Guid? citationHoldingId, CancellationToken ct)
     {
         RequireRun();
-        CheckText(caption, TextLimits.Long);
+        CheckText(name, TextLimits.Short);
 
         CitationImage image = await LoadAsync<CitationImage>(imageId, ct);
-        image.Caption = caption;
+        Rename(image, name);
         image.CitationHoldingId = citationHoldingId;
-        image.SearchText = MediaSearchText(image.FileName, caption);
         MarkUpdated(image);
         await db.SaveChangesAsync(ct);
     }
@@ -427,8 +425,18 @@ public partial class TreeWrites
         CheckText(locator, TextLimits.Short);
     }
 
-    private static string MediaSearchText(string? fileName, string? caption) =>
-        TextNormalizer.Normalize(fileName ?? "") + "\n" + TextNormalizer.Normalize(caption ?? "");
+    // Gives a file or image its name, its original file name when none is given, and the search text that finds it by either.
+    private static void Rename(MediaItem file, string? name) =>
+        (file.Name, file.SearchText) = NameAndSearchText(name, file.OriginalFileName);
+
+    private static void Rename(CitationImage image, string? name) =>
+        (image.Name, image.SearchText) = NameAndSearchText(name, image.OriginalFileName);
+
+    private static (string? Name, string SearchText) NameAndSearchText(string? name, string? originalFileName)
+    {
+        string? shown = name ?? originalFileName;
+        return (shown, TextNormalizer.Normalize(shown ?? "") + "\n" + TextNormalizer.Normalize(originalFileName ?? ""));
+    }
 
     // Adds a file to its source, unless the source already holds a live file with the same bytes.
     private async Task<Guid> AddMediaAsync(MediaItem media, CancellationToken ct)

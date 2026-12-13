@@ -456,7 +456,7 @@ public class SchemaTests(PostgresFixture postgres)
             ContentType = "image/jpeg",
             ByteSize = 3_000_000_000L,
             Sha256 = new string('a', 64),
-            Caption = "Page",
+            Name = "Page",
             CreatedAt = now,
         };
 
@@ -1603,7 +1603,7 @@ public class SchemaTests(PostgresFixture postgres)
 
         await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
         {
-            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+            await db.GetService<IMigrator>().MigrateAsync("20261211150714_AddMediaSearchText", ct);
         }
 
         Assert.Equal(
@@ -1735,6 +1735,86 @@ public class SchemaTests(PostgresFixture postgres)
                 """,
                 ct,
                 ("id", idempotencyId)));
+    }
+
+    [Fact]
+    public async Task A_caption_becomes_the_name_and_a_long_one_moves_to_notes_when_the_database_is_migrated_and_back()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        Guid source = Guid.CreateVersion7();
+        Guid citation = Guid.CreateVersion7();
+        Guid captioned = Guid.CreateVersion7();
+        Guid plain = Guid.CreateVersion7();
+        Guid longFile = Guid.CreateVersion7();
+        Guid image = Guid.CreateVersion7();
+        Guid longImage = Guid.CreateVersion7();
+        string longCaption = new('w', 513);
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("AddPersonPhoto", ct);
+        }
+
+        await testDb.ExecuteAsync(
+            """
+            INSERT INTO "Sources" ("Id", "Title", "SearchText", "CreatedAt") VALUES (@source, 'Register', 'register', now());
+            INSERT INTO "Citations" ("Id", "SourceId", "Notes", "CreatedAt") VALUES (@citation, @source, 'Faded ink.', now());
+            INSERT INTO "Media" ("Id", "SourceId", "FileName", "ContentType", "ByteSize", "Sha256", "Caption", "SearchText", "CreatedAt") VALUES
+                (@captioned, @source, 'index.txt', 'text/plain', 10, 'a', '  Burial index, Maribójoc  ', '', now()),
+                (@plain, @source, 'scan.pdf', 'application/pdf', 11, 'b', NULL, '', now()),
+                (@longFile, @source, 'long.pdf', 'application/pdf', 12, 'c', @longCaption, '', now());
+            INSERT INTO "CitationImages" ("Id", "CitationId", "FileName", "ContentType", "ByteSize", "Sha256", "Caption", "SearchText", "CreatedAt") VALUES
+                (@image, @citation, 'front.png', 'image/png', 13, 'd', 'Front', '', now()),
+                (@longImage, @citation, 'back.png', 'image/png', 14, 'e', @longCaption, '', now());
+            """,
+            ct,
+            ("source", source),
+            ("citation", citation),
+            ("captioned", captioned),
+            ("plain", plain),
+            ("longFile", longFile),
+            ("image", image),
+            ("longImage", longImage),
+            ("longCaption", longCaption));
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("NameAndNotesOnMedia", ct);
+        }
+
+        Assert.Equal(
+            new[]
+            {
+                $"{captioned}|Burial index, Maribójoc|index.txt||burial index, maribojoc\nindex.txt",
+                $"{plain}|scan.pdf|scan.pdf||scan.pdf\nscan.pdf",
+                $"{longFile}|long.pdf|long.pdf|{longCaption}|long.pdf\nlong.pdf",
+            }.Order(StringComparer.Ordinal).ToList(),
+            (await testDb.QueryStringsAsync(
+                """
+                SELECT "Id"::text || '|' || COALESCE("Name", '') || '|' || COALESCE("OriginalFileName", '') || '|' || COALESCE("Notes", '') || '|' || "SearchText"
+                FROM "Media"
+                """,
+                ct)).Order(StringComparer.Ordinal).ToList());
+        Assert.Equal(
+            new[] { $"{image}|Front|front.png|front\nfront.png", $"{longImage}|back.png|back.png|back.png\nback.png" }.Order(StringComparer.Ordinal).ToList(),
+            (await testDb.QueryStringsAsync(
+                """SELECT "Id"::text || '|' || COALESCE("Name", '') || '|' || COALESCE("OriginalFileName", '') || '|' || "SearchText" FROM "CitationImages" """,
+                ct)).Order(StringComparer.Ordinal).ToList());
+        Assert.Equal([$"Faded ink.\n\n{longCaption}"], await testDb.QueryStringsAsync("""SELECT "Notes" FROM "Citations" """, ct));
+
+        await testDb.ExecuteAsync("""UPDATE "Media" SET "Name" = 'Renamed scan' WHERE "Id" = @plain""", ct, ("plain", plain));
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("AddPersonPhoto", ct);
+        }
+
+        Assert.Equal(
+            new[] { $"{captioned}|index.txt|Burial index, Maribójoc", $"{plain}|scan.pdf|Renamed scan", $"{longFile}|long.pdf|" }.Order(StringComparer.Ordinal).ToList(),
+            (await testDb.QueryStringsAsync(
+                """SELECT "Id"::text || '|' || COALESCE("FileName", '') || '|' || COALESCE("Caption", '') FROM "Media" """,
+                ct)).Order(StringComparer.Ordinal).ToList());
     }
 
     [Fact]

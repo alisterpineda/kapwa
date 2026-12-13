@@ -5,7 +5,11 @@ public class MediaItem : TreeRecord
 {
     public Guid SourceId { get; set; }
 
-    public string? FileName { get; set; }
+    // What the file is called in Kapwa: the original file name until someone renames it.
+    public string? Name { get; set; }
+
+    // The file's name when it was uploaded, kept as it came and never edited.
+    public string? OriginalFileName { get; set; }
 
     public required string ContentType { get; set; }
 
@@ -13,8 +17,8 @@ public class MediaItem : TreeRecord
 
     public required string Sha256 { get; set; }
 
-    public string? Caption { get; set; }
+    public string? Notes { get; set; }
 
-    // The normalised file name, a newline, then the normalised caption: a search for a file reads this and never matches across the newline.
+    // The normalised name, a newline, then the normalised original file name: a search for a file reads this and never matches across the newline.
     public string SearchText { get; set; } = "";
 }

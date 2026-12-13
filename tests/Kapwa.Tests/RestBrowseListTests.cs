@@ -204,7 +204,7 @@ public class RestBrowseListTests(PostgresFixture postgres)
         HttpResponseMessage image = await WebTestClient.SendBytesAsync(web, $"/api/citations/{citationId}/media?fileName=scan.png", TestMedia.Png(), "image/png", true, ct);
         image.EnsureSuccessStatusCode();
         byte[] aBytes = "%PDF-1.7 a"u8.ToArray();
-        Guid a = await TestMedia.UploadToSourceAsync(web, sourceId, holdingId, aBytes, "a.pdf", ct, caption: "First");
+        Guid a = await TestMedia.UploadToSourceAsync(web, sourceId, holdingId, aBytes, "a.pdf", ct, name: "First");
         Guid b = await TestMedia.UploadToSourceAsync(web, sourceId, holdingId, "b archive"u8.ToArray(), "b.zip", ct);
         Guid c = await TestMedia.UploadToSourceAsync(web, sourceId, holdingId, "%PDF-1.7 c"u8.ToArray(), "c.pdf", ct);
         (await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/media/{c}", null, ct)).EnsureSuccessStatusCode();
@@ -219,8 +219,8 @@ public class RestBrowseListTests(PostgresFixture postgres)
         Assert.Equal(sourceId, hit.GetProperty("sourceId").GetGuid());
         Assert.Equal([repositoryId], hit.GetProperty("repositoryIds").EnumerateArray().Select(r => r.GetGuid()).ToArray());
         JsonElement untrusted = hit.GetProperty("untrusted");
-        Assert.Equal("a.pdf", untrusted.GetProperty("nameAsWritten").GetString());
-        Assert.Equal("First", untrusted.GetProperty("caption").GetString());
+        Assert.Equal("First", untrusted.GetProperty("nameAsWritten").GetString());
+        Assert.Equal("a.pdf", untrusted.GetProperty("originalFileName").GetString());
         Assert.Equal("Register", untrusted.GetProperty("sourceTitle").GetString());
         Assert.Equal(["Register Archive"], untrusted.GetProperty("repositoryNames").EnumerateArray().Select(r => r.GetString()).ToArray());
 
@@ -234,7 +234,7 @@ public class RestBrowseListTests(PostgresFixture postgres)
 
         JsonElement source = (await WebTestClient.GetOkAsync(web, "/api/sources?limit=1", ct)).GetProperty("results")[0];
         Assert.False(source.TryGetProperty("contentType", out _));
-        Assert.False(source.GetProperty("untrusted").TryGetProperty("caption", out _));
+        Assert.False(source.GetProperty("untrusted").TryGetProperty("originalFileName", out _));
     }
 
     [Fact]
@@ -250,7 +250,7 @@ public class RestBrowseListTests(PostgresFixture postgres)
         Guid[] repositoryIds = page.GetProperty("holdings").EnumerateArray().Select(h => h.GetProperty("repositoryId").GetGuid()).ToArray();
 
         Guid both = await TestMedia.UploadToSourceAsync(web, sourceId, holdings[0], "%PDF-1.7 both"u8.ToArray(), "both.pdf", ct);
-        (await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/media/{both}", new { caption = (string?)null, holdingIds = holdings }, ct)).EnsureSuccessStatusCode();
+        (await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/media/{both}", new { name = (string?)null, holdingIds = holdings }, ct)).EnsureSuccessStatusCode();
         Guid none = await TestMedia.UploadToSourceAsync(web, sourceId, null, "%PDF-1.7 none"u8.ToArray(), "none.pdf", ct);
         Guid alpha = await TestMedia.UploadToSourceAsync(web, sourceId, holdings[1], "%PDF-1.7 alpha"u8.ToArray(), "alpha.pdf", ct);
 

@@ -27,11 +27,11 @@ public class McpMediaTests(PostgresFixture postgres)
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
 
-        string Args(Guid citation, byte[] bytes, string? caption = null) =>
-            Args64(citation, Convert.ToBase64String(bytes), caption);
+        string Args(Guid citation, byte[] bytes, string? name = null) =>
+            Args64(citation, Convert.ToBase64String(bytes), name);
 
-        static string Args64(Guid citation, string data, string? caption = null) =>
-            JsonSerializer.Serialize(new { citationId = citation, data, caption });
+        static string Args64(Guid citation, string data, string? name = null) =>
+            JsonSerializer.Serialize(new { citationId = citation, data, name });
 
         async Task<int> RowsAsync()
         {
@@ -195,7 +195,7 @@ public class McpMediaTests(PostgresFixture postgres)
         byte[] jpeg = Padded([0xFF, 0xD8, 0xFF], 24);
         JsonElement attached = await McpTestClient.CallOkAsync(
             client, "attach_media",
-            JsonSerializer.Serialize(new { citationId, data = Convert.ToBase64String(png), caption = "folio 153" }), ct);
+            JsonSerializer.Serialize(new { citationId, data = Convert.ToBase64String(png), name = "folio 153" }), ct);
         await McpTestClient.CallOkAsync(
             client, "attach_media",
             JsonSerializer.Serialize(new { citationId, data = Convert.ToBase64String(jpeg) }), ct);
@@ -216,7 +216,7 @@ public class McpMediaTests(PostgresFixture postgres)
         Assert.Equal(citationId, structured.GetProperty("citationId").GetGuid());
         Assert.Equal(png.Length, structured.GetProperty("byteSize").GetInt64());
         Assert.Equal(sha, structured.GetProperty("sha256").GetString());
-        Assert.Equal("folio 153", structured.GetProperty("untrusted").GetProperty("caption").GetString());
+        Assert.Equal("folio 153", structured.GetProperty("untrusted").GetProperty("name").GetString());
 
         await McpTestClient.AssertRefusedAsync(client, "get_media", Args(Guid.NewGuid()), "media_not_found", ct);
 
@@ -242,12 +242,12 @@ public class McpMediaTests(PostgresFixture postgres)
 
         CallToolResult result = await McpTestClient.CallJsonAsync(client, "get_media", JsonSerializer.Serialize(new { mediaId }), ct);
         Assert.NotEqual(true, result.IsError);
-        Assert.Equal("004012345_00123.jpg", result.StructuredContent!.Value.GetProperty("untrusted").GetProperty("fileName").GetString());
+        Assert.Equal("004012345_00123.jpg", result.StructuredContent!.Value.GetProperty("untrusted").GetProperty("originalFileName").GetString());
 
         JsonElement citation = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
         JsonElement media = Assert.Single(citation.GetProperty("media").EnumerateArray());
         Assert.Equal(mediaId, media.GetProperty("mediaId").GetGuid());
-        Assert.Equal("004012345_00123.jpg", media.GetProperty("untrusted").GetProperty("fileName").GetString());
+        Assert.Equal("004012345_00123.jpg", media.GetProperty("untrusted").GetProperty("originalFileName").GetString());
     }
 
     [Fact]
@@ -284,7 +284,7 @@ public class McpMediaTests(PostgresFixture postgres)
         CallToolResult pdfResult = await GetAsync(pdf);
         Assert.Single(pdfResult.Content);
         Assert.Equal("application/pdf", pdfResult.StructuredContent!.Value.GetProperty("contentType").GetString());
-        Assert.Equal("register.pdf", pdfResult.StructuredContent!.Value.GetProperty("untrusted").GetProperty("fileName").GetString());
+        Assert.Equal("register.pdf", pdfResult.StructuredContent!.Value.GetProperty("untrusted").GetProperty("originalFileName").GetString());
 
         byte[] small = Padded([0xFF, 0xD8, 0xFF], 2_000 - 3);
         (Guid smallJpeg, _) = await UploadAsync(small, "page.jpg");

@@ -3,8 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { ImageViewer } from './image-viewer';
 import { MediaView } from '../core/models';
 
-function media(id: string, caption: string | null = null, citationHoldingId = 'h1'): MediaView {
-  return { mediaId: id, citationId: 'cit1', citationHoldingId, sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 10, sha256: 'x', untrusted: { caption, fileName: null } };
+function media(id: string, name: string | null = null, citationHoldingId = 'h1', originalFileName: string | null = null): MediaView {
+  return { mediaId: id, citationId: 'cit1', citationHoldingId, sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 10, sha256: 'x', untrusted: { name, originalFileName, notes: null } };
 }
 
 @Component({
@@ -54,6 +54,12 @@ describe('ImageViewer', () => {
     expect(v.el.textContent).toContain('2 of 2');
     expect(v.button('Next').disabled).toBe(true);
     expect(v.button('Previous').disabled).toBe(false);
+  });
+
+  it('shows no caption for an image still named by the file it came as', async () => {
+    const v = await render([media('m1', 'page.png', 'h1', 'page.png')]);
+    expect(v.el.querySelector('figcaption')).toBeNull();
+    expect(v.img()!.getAttribute('alt')).toBe('Citation image');
   });
 
   it('shows the copy each image was taken from in a From choice and reports a change', async () => {

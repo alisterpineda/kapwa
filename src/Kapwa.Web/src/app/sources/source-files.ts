@@ -1,30 +1,19 @@
 import { HttpEvent, HttpEventType } from '@angular/common/http';
-import { Component, DestroyRef, Injector, afterNextRender, computed, effect, inject, input, linkedSignal, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import {
-  lucideChevronLeft,
-  lucideChevronRight,
-  lucideDownload,
-  lucideRotateCw,
-  lucideTrash,
-  lucideUpload,
-  lucideX,
-} from '@ng-icons/lucide';
+import { lucideRotateCw, lucideUpload, lucideX } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmInput } from '@spartan-ng/helm/input';
-import { HlmLabel } from '@spartan-ng/helm/label';
-import { HlmSheet, HlmSheetImports } from '@spartan-ng/helm/sheet';
-import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { Subscription } from 'rxjs';
 import { mediaUrl } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { fileIconName, fileIcons, fileTypeLabel, formatBytes, imageTypes, shownFileName } from '../core/files';
 import { HoldingView, MediaView } from '../core/models';
-import { askToConfirm } from '../edit/open-dialog';
+import { confirmRemoveFile } from '../files/remove-file';
 import { RowMenu } from '../edit/row-menu';
-import { FilePreview } from './file-preview';
+import { FileSheet } from '../files/file-sheet';
 
 /** A file chosen, dropped or pasted onto the section, from when it is taken until it is saved or set aside. */
 interface Upload {
@@ -40,30 +29,20 @@ interface Upload {
   message: string | null;
 }
 
-/** What the server holds for a source file that the sheet changes: its caption and the holdings it came from. */
-interface FileState {
-  caption: string;
-  holdingIds: string[];
-}
-
 /**
  * The files of a source, each tagged with the holdings it came from. Files are added with the Add files button, by
  * dropping them on the section or by pasting them while it has focus, several at a time; a From choice names the
  * holding the whole batch came from. They are sent one after another, each with its own progress, and one can be
- * cancelled. A file opens in a sheet at the side of the page, which shows it, edits its caption and the holdings it
- * came from, and steps through the source's other files.
+ * cancelled. A file opens in the file sheet, which shows it, edits its name, its notes and the holdings it came from,
+ * and downloads or removes it.
  */
 @Component({
   selector: 'app-source-files',
-  imports: [HlmButton, HlmDropdownMenuImports, HlmInput, HlmLabel, HlmSheetImports, HlmTextarea, NgIcon, RowMenu, FilePreview],
+  imports: [HlmButton, HlmDropdownMenuImports, HlmInput, NgIcon, RowMenu, FileSheet],
   providers: [
     provideIcons({
-      lucideChevronLeft,
-      lucideChevronRight,
-      lucideDownload,
       ...fileIcons,
       lucideRotateCw,
-      lucideTrash,
       lucideUpload,
       lucideX,
     }),
@@ -114,13 +93,13 @@ interface FileState {
               }
               <span class="min-w-0">
                 <span class="file-title block break-words font-medium hover:underline">{{ titleOf(file) }}</span>
-                <span class="file-meta block break-all text-sm text-muted-foreground">{{ metaOf(file) }}</span>
+                <span class="file-meta block break-all text-sm text-muted-foreground">{{ typeLabel(file.contentType) }}, {{ formatBytes(file.byteSize) }}</span>
                 @if (fromOf(file); as from) {
                   <span class="file-from block break-words text-sm text-muted-foreground">{{ from }}</span>
                 }
               </span>
             </button>
-            <app-row-menu [label]="'Actions for ' + nameOf(file)" [menu]="fileMenu" [data]="{ $implicit: file }" />
+            <app-row-menu [label]="'Actions for ' + titleOf(file)" [menu]="fileMenu" [data]="{ $implicit: file }" />
           </li>
         }
         @for (upload of uploads(); track upload.key) {
@@ -173,89 +152,24 @@ interface FileState {
       <hlm-dropdown-menu class="min-w-44">
         <button hlmDropdownMenuItem type="button" (triggered)="open(file)">Open</button>
         <button hlmDropdownMenuItem type="button" (triggered)="download(file)">Download</button>
-        <button hlmDropdownMenuItem type="button" (triggered)="open(file, true)">{{ file.untrusted.caption ? 'Edit caption' : 'Add caption' }}</button>
+        <button hlmDropdownMenuItem type="button" (triggered)="open(file, true)">Rename</button>
         <div hlmDropdownMenuSeparator></div>
         <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="remove(file)">Remove</button>
       </hlm-dropdown-menu>
     </ng-template>
 
-    <hlm-sheet side="right" (closed)="sheetClosed()">
-      <hlm-sheet-content *hlmSheetPortal="let ctx" class="file-sheet w-full gap-0 overflow-y-auto sm:max-w-md">
-        @if (shown(); as file) {
-          <div hlmSheetHeader class="pr-12">
-            <h2 hlmSheetTitle class="break-words">{{ titleOf(file) }}</h2>
-            <div class="flex items-center gap-1">
-              <p hlmSheetDescription class="sheet-position flex-1">{{ shownIndex() + 1 }} of {{ files().length }}</p>
-              @if (files().length > 1) {
-                <button hlmBtn type="button" variant="ghost" size="icon-sm" aria-label="Previous file" [disabled]="shownIndex() === 0" (click)="step(-1)">
-                  <ng-icon name="lucideChevronLeft" />
-                </button>
-                <button hlmBtn type="button" variant="ghost" size="icon-sm" aria-label="Next file" [disabled]="shownIndex() === files().length - 1" (click)="step(1)">
-                  <ng-icon name="lucideChevronRight" />
-                </button>
-              }
-            </div>
-          </div>
-          <div class="flex flex-col gap-5 px-4 pb-4">
-            <app-file-preview #preview [file]="file" />
-            <div class="space-y-1.5">
-              <label hlmLabel [for]="captionId">Caption</label>
-              <textarea
-                hlmTextarea
-                class="caption-box w-full"
-                rows="2"
-                maxlength="4000"
-                [id]="captionId"
-                [value]="draft()"
-                (input)="typed($any($event.target).value)"
-                (blur)="saveCaption()"
-                (keydown.enter)="$event.preventDefault(); saveCaption()"
-                (keydown.escape)="saveCaption()"
-              ></textarea>
-              <p class="caption-state min-h-5 text-sm text-muted-foreground" role="status">{{ captionStateText() }}</p>
-            </div>
-            @if (holdings().length > 0) {
-              <fieldset class="file-holdings space-y-1.5">
-                <legend class="mb-1.5 text-sm font-medium">Came from</legend>
-                @for (holding of holdings(); track holding.id) {
-                  <label class="flex items-center gap-2 text-sm">
-                    <input type="checkbox" [checked]="intendedState(file).holdingIds.includes(holding.id)" (change)="toggleHolding(file, holding.id)" />{{ holding.untrusted.repositoryName }}
-                  </label>
-                }
-                <p class="holdings-state min-h-5 text-sm text-muted-foreground" role="status">{{ holdingsStateText() }}</p>
-              </fieldset>
-            }
-            @if (sheetMessage(); as text) {
-              <p class="text-destructive text-sm" role="alert">{{ text }}</p>
-            }
-            <dl class="details grid grid-cols-[6rem_1fr] gap-x-3 gap-y-1 border-t pt-4 text-sm">
-              <dt class="text-muted-foreground">File name</dt>
-              <dd class="break-all">{{ nameOf(file) }}</dd>
-              <dt class="text-muted-foreground">Type</dt>
-              <dd>{{ typeLabel(file.contentType) }}@if (preview.size(); as size) {<span>, {{ size.width }} × {{ size.height }} pixels</span>}</dd>
-              <dt class="text-muted-foreground">Size</dt>
-              <dd>{{ formatBytes(file.byteSize) }}</dd>
-            </dl>
-            <div class="flex flex-wrap gap-2 border-t pt-4">
-              <a hlmBtn variant="outline" size="sm" class="sheet-download" [href]="url(file)" [attr.download]="file.untrusted.fileName ?? ''">
-                <ng-icon name="lucideDownload" />
-                Download
-              </a>
-              <button hlmBtn type="button" variant="outline" size="sm" class="sheet-remove text-destructive" (click)="remove(file)">
-                <ng-icon name="lucideTrash" />
-                Remove
-              </button>
-            </div>
-          </div>
-        }
-      </hlm-sheet-content>
-    </hlm-sheet>
+    <app-file-sheet
+      [file]="shown()"
+      [holdings]="holdings()"
+      (closed)="sheetClosed()"
+      (changed)="changed.emit()"
+      (failed)="message.set($event)"
+    />
   `,
 })
 export class SourceFiles {
   private readonly edits = inject(EditService);
   private readonly dialogs = inject(HlmDialogService);
-  private readonly injector = inject(Injector);
 
   readonly sourceId = input.required<string>();
   readonly files = input.required<MediaView[]>();
@@ -277,46 +191,13 @@ export class SourceFiles {
   protected readonly from = signal('');
   protected readonly fromId = computed(() => (this.holdings().some((holding) => holding.id === this.from()) ? this.from() : null));
 
-  private readonly sheet = viewChild.required(HlmSheet);
+  private readonly sheet = viewChild.required(FileSheet);
   /** The file the sheet shows, while it is open. */
   protected readonly shownId = signal<string | null>(null);
   protected readonly shown = computed(() => this.files().find((file) => file.mediaId === this.shownId()) ?? null);
-  protected readonly shownIndex = computed(() => this.files().findIndex((file) => file.mediaId === this.shownId()));
-  protected readonly captionId = `caption-${Math.random().toString(36).slice(2)}`;
-  /**
-   * The caption being typed for the shown file. Whenever another file is shown it starts from the newest caption that
-   * file has or is about to have: one waiting or being sent, else one saved before the page has loaded again.
-   */
-  protected readonly draft = linkedSignal({
-    source: this.shownId,
-    computation: () => untracked(() => {
-      const file = this.shown();
-      return file ? this.intendedState(file).caption : '';
-    }),
-  });
-  /** The change being sent: one at a time, so the server keeps them in the order they were made. */
-  private readonly sendingState = signal<{ mediaId: string; state: FileState } | null>(null);
-  /** The newest change of each file asked to be saved while another was being sent, sent one after another. */
-  private readonly waitingStates = signal<ReadonlyMap<string, { file: MediaView; state: FileState }>>(new Map());
-  /** The changes saved here that the page has not loaded again yet, so a file shown meanwhile does not offer its old state. */
-  private readonly sentStates = new Map<string, FileState>();
-  /** The file whose caption was saved last, until something is typed in it again. */
-  private readonly captionSavedId = signal<string | null>(null);
-  /** The file whose holdings were saved last, until they are changed again. */
-  private readonly holdingsSavedId = signal<string | null>(null);
-  protected readonly sheetMessage = signal<string | null>(null);
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.sending?.unsubscribe());
-    // Once the page has loaded a saved change again, the file itself says it.
-    effect(() => {
-      for (const file of this.files()) {
-        const sent = this.sentStates.get(file.mediaId);
-        if (sent && sent.caption === (file.untrusted.caption ?? '') && sameIds(sent.holdingIds, file.holdingIds)) {
-          this.sentStates.delete(file.mediaId);
-        }
-      }
-    });
     // A file removed while the sheet shows it, here or elsewhere, closes the sheet once the page has loaded again.
     effect(() => {
       if (this.shownId() !== null && this.shown() === null) {
@@ -337,19 +218,9 @@ export class SourceFiles {
     return fileIconName(file.contentType);
   }
 
-  protected nameOf(file: MediaView): string {
-    return shownFileName(file.untrusted.fileName);
-  }
-
-  /** What a file is called in its row and in the sheet: its caption when it has one, or else its file name. */
+  /** What a file is called in its row: its name, or "Unnamed file" when it has none. */
   protected titleOf(file: MediaView): string {
-    return file.untrusted.caption || this.nameOf(file);
-  }
-
-  /** The line under a file's title: its file name when the caption took the title's place, then its type and size. */
-  protected metaOf(file: MediaView): string {
-    const kind = `${fileTypeLabel(file.contentType)}, ${formatBytes(file.byteSize)}`;
-    return file.untrusted.caption ? `${this.nameOf(file)} · ${kind}` : kind;
+    return shownFileName(file.untrusted.name);
   }
 
   /** The line under a file's title naming the repositories of the holdings it came from, in the source's order, or nothing. */
@@ -495,159 +366,15 @@ export class SourceFiles {
 
   // The sheet
 
-  /** Opens the sheet on a file, with the caption box focused when `toCaption` asks for it. */
-  protected open(file: MediaView, toCaption = false): void {
+  /** Opens the sheet on a file, with the name box focused when `toName` asks for it. */
+  protected open(file: MediaView, toName = false): void {
     this.message.set(null);
-    this.show(file.mediaId);
-    this.sheet().open();
-    if (toCaption) {
-      afterNextRender(() => setTimeout(() => document.getElementById(this.captionId)?.focus()), { injector: this.injector });
-    }
-  }
-
-  protected step(by: number): void {
-    const next = this.files()[this.shownIndex() + by];
-    if (next) {
-      this.saveCaption();
-      this.show(next.mediaId);
-    }
-  }
-
-  private show(mediaId: string): void {
-    this.shownId.set(mediaId);
-    this.sheetMessage.set(null);
+    this.shownId.set(file.mediaId);
+    this.sheet().open(toName);
   }
 
   protected sheetClosed(): void {
     this.shownId.set(null);
-  }
-
-  protected typed(text: string): void {
-    this.draft.set(text);
-    if (this.captionSavedId() === this.shownId()) {
-      this.captionSavedId.set(null);
-    }
-  }
-
-  protected captionStateText(): string {
-    const file = this.shown();
-    if (!file) {
-      return '';
-    }
-    const saved = this.savedState(file);
-    if (this.pendingStates(file).some((state) => state.caption !== saved.caption)) {
-      return 'Saving…';
-    }
-    return this.captionSavedId() === file.mediaId ? 'Saved' : '';
-  }
-
-  protected holdingsStateText(): string {
-    const file = this.shown();
-    if (!file) {
-      return '';
-    }
-    const saved = this.savedState(file);
-    if (this.pendingStates(file).some((state) => !sameIds(state.holdingIds, saved.holdingIds))) {
-      return 'Saving…';
-    }
-    return this.holdingsSavedId() === file.mediaId ? 'Saved' : '';
-  }
-
-  /** Saves the shown file's caption when it differs from the stored one; a blank caption clears it. */
-  protected saveCaption(): void {
-    const file = this.shown();
-    if (file) {
-      this.sendChange(file, { caption: this.draft().trim() });
-    }
-  }
-
-  /** Adds the holding to the shown file's holdings, or takes it off, and saves them at once. */
-  protected toggleHolding(file: MediaView, holdingId: string): void {
-    const held = new Set(this.intendedState(file).holdingIds);
-    if (!held.delete(holdingId)) {
-      held.add(holdingId);
-    }
-    if (this.holdingsSavedId() === file.mediaId) {
-      this.holdingsSavedId.set(null);
-    }
-    this.sendChange(file, { holdingIds: this.holdings().filter((holding) => held.has(holding.id)).map((holding) => holding.id) });
-  }
-
-  /** What the server holds for a file, as far as this section knows: a change saved here, else what was loaded. */
-  private savedState(file: MediaView): FileState {
-    return this.sentStates.get(file.mediaId) ?? { caption: file.untrusted.caption ?? '', holdingIds: file.holdingIds };
-  }
-
-  /** What the server is being sent or is to be sent for a file, which the file will hold once every save asked for is done. */
-  private pendingStates(file: MediaView): FileState[] {
-    const sending = this.sendingState();
-    const waiting = this.waitingStates().get(file.mediaId);
-    return [...(sending?.mediaId === file.mediaId ? [sending.state] : []), ...(waiting ? [waiting.state] : [])];
-  }
-
-  /** The caption and holdings a file is to have once every save asked for is done. */
-  protected intendedState(file: MediaView): FileState {
-    return this.pendingStates(file).at(-1) ?? this.savedState(file);
-  }
-
-  /**
-   * Saves a change to a file's caption or holdings unless it leaves what the file is to have already. Changes are sent
-   * one at a time: one asked for while another is being sent waits, the newest for each file, so nothing typed is lost
-   * when the sheet steps or closes during a save.
-   */
-  private sendChange(file: MediaView, change: Partial<FileState>): void {
-    const current = this.intendedState(file);
-    const state = { ...current, ...change };
-    if (state.caption === current.caption && sameIds(state.holdingIds, current.holdingIds)) {
-      return;
-    }
-    if (this.sendingState() !== null) {
-      this.waitingStates.update((waiting) => new Map(waiting).set(file.mediaId, { file, state }));
-      return;
-    }
-    this.put(file, state);
-  }
-
-  private put(file: MediaView, state: FileState): void {
-    const before = this.savedState(file);
-    this.sheetMessage.set(null);
-    this.sendingState.set({ mediaId: file.mediaId, state });
-    this.edits.updateFile(file.mediaId, state.caption, state.holdingIds).subscribe({
-      next: () => {
-        this.sentStates.set(file.mediaId, state);
-        this.sendingState.set(null);
-        if (state.caption !== before.caption) {
-          this.captionSavedId.set(file.mediaId);
-        }
-        if (!sameIds(state.holdingIds, before.holdingIds)) {
-          this.holdingsSavedId.set(file.mediaId);
-        }
-        this.changed.emit();
-        this.sendWaiting();
-      },
-      error: (error: unknown) => {
-        this.sendingState.set(null);
-        const text = `Could not save ${this.nameOf(file)}. ${writeMessage(error)}`;
-        (this.shownId() === file.mediaId ? this.sheetMessage : this.message).set(text);
-        this.sendWaiting();
-      },
-    });
-  }
-
-  /** Sends the first change waiting, skipping any that the server already holds. */
-  private sendWaiting(): void {
-    for (const [mediaId, next] of this.waitingStates()) {
-      this.waitingStates.update((waiting) => {
-        const rest = new Map(waiting);
-        rest.delete(mediaId);
-        return rest;
-      });
-      const saved = this.savedState(next.file);
-      if (next.state.caption !== saved.caption || !sameIds(next.state.holdingIds, saved.holdingIds)) {
-        this.put(next.file, next.state);
-        return;
-      }
-    }
   }
 
   // Other actions
@@ -655,21 +382,19 @@ export class SourceFiles {
   protected download(file: MediaView): void {
     const link = document.createElement('a');
     link.href = this.url(file);
-    link.download = file.untrusted.fileName ?? '';
+    link.download = file.untrusted.name ?? '';
     link.click();
   }
 
   protected remove(file: MediaView): void {
     this.message.set(null);
-    this.sheetMessage.set(null);
-    askToConfirm(
+    confirmRemoveFile(
       this.dialogs,
-      { title: 'Remove file', text: `Remove ${this.nameOf(file)} from this source?`, confirmLabel: 'Remove' },
-      () =>
-        this.edits.deleteMedia(file.mediaId).subscribe({
-          next: () => this.changed.emit(),
-          error: (error: unknown) => (this.shownId() === file.mediaId ? this.sheetMessage : this.message).set(writeMessage(error)),
-        }),
+      this.edits,
+      file,
+      'this source',
+      () => this.changed.emit(),
+      (text) => this.message.set(text),
     );
   }
 }
@@ -679,7 +404,3 @@ function carriesFiles(event: DragEvent): boolean {
   return Array.from(event.dataTransfer?.types ?? []).includes('Files');
 }
 
-/** Whether two lists name the same holdings, whatever their order. */
-function sameIds(a: string[], b: string[]): boolean {
-  return a.length === b.length && [...a].sort().join('\n') === [...b].sort().join('\n');
-}

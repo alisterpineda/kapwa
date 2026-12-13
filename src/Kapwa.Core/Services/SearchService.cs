@@ -129,7 +129,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, PlaceS
             .ToList();
     }
 
-    // A source file whose file name or caption contains the query, ordered by the normalised name and caption; citation images are never found.
+    // A source file whose name or original file name contains the query, ordered by the normalised name and original file name; citation images are never found.
     private Task<List<SearchHit>> FindFilesAsync(string normalized, int take, CancellationToken ct) =>
         ReadQueries.FileHitsAsync(
             db,

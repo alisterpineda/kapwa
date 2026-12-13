@@ -161,7 +161,7 @@ public static class PersonEndpoints
         return MediaEndpoints.InlineImage(response, content, "image/jpeg");
     }
 
-    // The files and citation images a photo can be taken from; q searches names, captions and source titles, sha256 finds one set of bytes.
+    // The files and citation images a photo can be taken from; q searches names, original file names and source titles, sha256 finds one set of bytes.
     private static async Task<IResult> GetPhotoChoicesAsync(
         ClaimsPrincipal user, PersonPhotoService photos, Guid personId, string? q, string? sha256, int? limit, CancellationToken ct)
     {

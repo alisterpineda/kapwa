@@ -2190,7 +2190,7 @@ describe('PersonPage', () => {
       frame,
       ...overrides,
     });
-    const choice = (id: string, sourceTitle: string, caption: string | null, fileName: string | null, kind = 'file') => ({
+    const choice = (id: string, sourceTitle: string, name: string | null, kind = 'file') => ({
       kind,
       id,
       sourceId: `s-${id}`,
@@ -2198,13 +2198,13 @@ describe('PersonPage', () => {
       contentType: 'image/jpeg',
       byteSize: 10,
       sha256: `sha-${id}`,
-      untrusted: { fileName, caption, sourceTitle, locator: null },
+      untrusted: { name, sourceTitle, locator: null },
     });
     const choicesUrl = (r: { url: string; params: { get(name: string): string | null } }, q: string | null) =>
       r.url === '/api/persons/p1/photo-choices' && r.params.get('q') === q;
     const dialogButton = (text: string) => findButton(document.body.querySelector('app-photo-dialog')!, text);
 
-    it('lists the photo choices as tiles titled by caption or file name over their source, and searches them', async () => {
+    it('lists the photo choices as tiles titled by name over their source, and searches them', async () => {
       const el = await open(person());
       el.querySelector<HTMLButtonElement>('button[aria-label="Add photo"]')!.click();
       await dialogDrawn('app-photo-dialog');
@@ -2213,8 +2213,8 @@ describe('PersonPage', () => {
         .flush({
           truncated: true,
           choices: [
-            choice('c1', 'Reyes album', 'Wedding, 1952', 'scan1.jpg', 'citation_image'),
-            choice('m2', 'Photo of Ana Reyes', null, 'IMG_2034.jpg'),
+            choice('c1', 'Reyes album', 'Wedding, 1952', 'citation_image'),
+            choice('m2', 'Photo of Ana Reyes', 'IMG_2034.jpg'),
           ],
         });
       TestBed.tick();
@@ -2278,7 +2278,7 @@ describe('PersonPage', () => {
       await dialogDrawn('app-photo-dialog');
       http
         .expectOne((r) => choicesUrl(r, null))
-        .flush({ truncated: false, choices: [choice('c1', 'Reyes album', 'Wedding, 1952', 'scan1.jpg', 'citation_image')] });
+        .flush({ truncated: false, choices: [choice('c1', 'Reyes album', 'Wedding, 1952', 'citation_image')] });
       TestBed.tick();
       document.body.querySelector<HTMLButtonElement>('app-photo-dialog button[data-photo-tile]')!.click();
       await vi.waitFor(() => {
@@ -2316,7 +2316,7 @@ describe('PersonPage', () => {
       const el = await open(person());
       el.querySelector<HTMLButtonElement>('button[aria-label="Add photo"]')!.click();
       await dialogDrawn('app-photo-dialog');
-      http.expectOne((r) => choicesUrl(r, null)).flush({ truncated: false, choices: [choice('m2', 'Reyes album', null, 'a.jpg')] });
+      http.expectOne((r) => choicesUrl(r, null)).flush({ truncated: false, choices: [choice('m2', 'Reyes album', 'a.jpg')] });
       TestBed.tick();
       document.body.querySelector<HTMLButtonElement>('app-photo-dialog button[data-photo-tile]')!.click();
       await vi.waitFor(() => {
@@ -2354,7 +2354,7 @@ describe('PersonPage', () => {
       const el = await open(person());
       el.querySelector<HTMLButtonElement>('button[aria-label="Add photo"]')!.click();
       await dialogDrawn('app-photo-dialog');
-      http.expectOne((r) => choicesUrl(r, null)).flush({ truncated: false, choices: [choice('m2', 'Reyes album', null, 'a.jpg')] });
+      http.expectOne((r) => choicesUrl(r, null)).flush({ truncated: false, choices: [choice('m2', 'Reyes album', 'a.jpg')] });
       TestBed.tick();
       document.body.querySelector<HTMLButtonElement>('app-photo-dialog button[data-photo-tile]')!.click();
       await vi.waitFor(() => {
@@ -2394,7 +2394,7 @@ describe('PersonPage', () => {
         contentType,
         byteSize: 1,
         sha256: `h${i}`,
-        untrusted: { caption: null, fileName: null },
+        untrusted: { name: null, originalFileName: null, notes: null },
       })),
     });
     const sourceUrl = (id: string) => `/api/sources/${id}`;
@@ -2539,7 +2539,7 @@ describe('PersonPage', () => {
       const el = await open(ana());
       el.querySelector<HTMLButtonElement>('button[aria-label="Add photo"]')!.click();
       await dialogDrawn('app-photo-dialog');
-      http.expectOne((r) => choicesUrl(r, null)).flush({ truncated: false, choices: [choice('m4', 'Reyes album', null, 'wedding.jpg')] });
+      http.expectOne((r) => choicesUrl(r, null)).flush({ truncated: false, choices: [choice('m4', 'Reyes album', 'wedding.jpg')] });
       TestBed.tick();
 
       dropFile(new File(['x'], 'ana.jpg', { type: 'image/jpeg' }));
@@ -2561,7 +2561,7 @@ describe('PersonPage', () => {
       vi.spyOn(TestBed.inject(PhotoImaging), 'hash').mockResolvedValue('h1');
       await openPhotoDialog();
       dropFile(new File(['x'], 'ana.jpg', { type: 'image/jpeg' }));
-      await answerHash('h1', [choice('m3', 'Reyes album', null, 'ana.jpg')]);
+      await answerHash('h1', [choice('m3', 'Reyes album', 'ana.jpg')]);
       await framed();
       expect(dialogText()).toContain('Already saved on Reyes album');
       expect(titleBox()).toBeNull();
@@ -2595,7 +2595,7 @@ describe('PersonPage', () => {
       const el = await open(ana());
       el.querySelector<HTMLButtonElement>('button[aria-label="Add photo"]')!.click();
       await dialogDrawn('app-photo-dialog');
-      http.expectOne((r) => choicesUrl(r, null)).flush({ truncated: false, choices: [choice('m4', 'Reyes album', null, 'wedding.jpg')] });
+      http.expectOne((r) => choicesUrl(r, null)).flush({ truncated: false, choices: [choice('m4', 'Reyes album', 'wedding.jpg')] });
       TestBed.tick();
       dropFile(new File(['x'], 'scan.pdf', { type: 'application/pdf' }));
       TestBed.tick();
@@ -2610,7 +2610,7 @@ describe('PersonPage', () => {
       expect(document.body.querySelector('app-photo-dialog [data-photo-frame]')).not.toBeNull();
 
       dropFile(new File(['x'], 'ana.jpg', { type: 'image/jpeg' }), 'app-photo-framer');
-      await answerHash('h1', [choice('m3', 'Census 1900', null, 'ana.jpg')]);
+      await answerHash('h1', [choice('m3', 'Census 1900', 'ana.jpg')]);
       await framed();
       expect(dialogText()).toContain('Already saved on Census 1900');
       expect(dialogText()).not.toContain('Use a JPEG, PNG or WebP image.');

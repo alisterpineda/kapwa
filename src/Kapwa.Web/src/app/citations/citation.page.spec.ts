@@ -1165,7 +1165,7 @@ describe('CitationPage on an existing citation', () => {
       source: { id: 's1', holdings: [], untrusted: { title: 'Libro de bautismos', notes: null, dateAsWritten: null } },
       untrusted: { locator: 'f. 84, no. 461', notes: null },
       repositories: [],
-      media: [{ mediaId: 'm1', citationId: 'c1', citationHoldingId: 'h1', sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { caption: null, fileName: null } }],
+      media: [{ mediaId: 'm1', citationId: 'c1', citationHoldingId: 'h1', sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { name: null, originalFileName: null, notes: null } }],
       names: [
         { id: 'n1', position: 0, untrusted: { nameAsWritten: 'Eleuterio Alagon', notes: null }, person: alagon },
         { id: 'n2', position: 1, untrusted: { nameAsWritten: 'Vicente Pantillana', notes: 'padrino' }, person: null },
@@ -1743,7 +1743,7 @@ describe('CitationPage on an existing citation', () => {
     expect(upload.request.method).toBe('POST');
     expect(upload.request.body).toBe(file);
     upload.flush({ id: 'm2', created: true });
-    const media = { mediaId: 'm2', citationId: 'c1', citationHoldingId: 'h1', sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 3, sha256: 'y', untrusted: { caption: null, fileName: null } };
+    const media = { mediaId: 'm2', citationId: 'c1', citationHoldingId: 'h1', sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 3, sha256: 'y', untrusted: { name: null, originalFileName: null, notes: null } };
     (await pendingRequest(http, '/api/citations/c1')).flush(stored({ media: [...stored().media, media] }));
     await vi.waitFor(() => {
       harness.detectChanges();
@@ -1778,7 +1778,7 @@ describe('CitationPage on an existing citation', () => {
       repositoryId: 'r-' + id,
       untrusted: { repositoryName: name, locator: null, url: null, holdingUrl: null },
     });
-    const image = (holding: string | null) => ({ mediaId: 'm1', citationId: 'c1', citationHoldingId: holding, sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { caption: null, fileName: null } });
+    const image = (holding: string | null) => ({ mediaId: 'm1', citationId: 'c1', citationHoldingId: holding, sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { name: null, originalFileName: null, notes: null } });
     const copies = [copy('h1', 'FamilySearch'), copy('h2', 'Parish B')];
     await open('', stored({ repositories: copies, media: [image('h1')] }));
     const select = root.querySelector<HTMLSelectElement>('select[data-image-copy]')!;
@@ -1788,7 +1788,7 @@ describe('CitationPage on an existing citation', () => {
     select.dispatchEvent(new Event('change'));
     const put = http.expectOne('/api/media/m1');
     expect(put.request.method).toBe('PUT');
-    expect(put.request.body).toEqual({ caption: null, citationHoldingId: 'h2' });
+    expect(put.request.body).toEqual({ name: null, citationHoldingId: 'h2' });
     put.flush(null, noContent);
     (await pendingRequest(http, '/api/citations/c1')).flush(stored({ repositories: copies, media: [image('h2')] }));
     await settle();
@@ -1802,7 +1802,7 @@ describe('CitationPage on an existing citation', () => {
       repositoryId: 'r-' + id,
       untrusted: { repositoryName: name, locator: null, url: null, holdingUrl: null },
     });
-    const image = { mediaId: 'm1', citationId: 'c1', citationHoldingId: 'h1', sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { caption: null, fileName: null } };
+    const image = { mediaId: 'm1', citationId: 'c1', citationHoldingId: 'h1', sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { name: null, originalFileName: null, notes: null } };
     const copies = [copy('h1', 'FamilySearch'), copy('h2', 'Parish B')];
     await open('', stored({ repositories: copies, media: [image] }));
     const select = root.querySelector<HTMLSelectElement>('select[data-image-copy]')!;
@@ -1824,7 +1824,7 @@ describe('CitationPage on an existing citation', () => {
       repositoryId: 'r1',
       untrusted: { repositoryName: 'FamilySearch', locator: null, url: null, holdingUrl: null },
     };
-    const image = { mediaId: 'm2', citationId: 'c1', citationHoldingId: 'h1', sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 3, sha256: 'y', untrusted: { caption: null, fileName: null } };
+    const image = { mediaId: 'm2', citationId: 'c1', citationHoldingId: 'h1', sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 3, sha256: 'y', untrusted: { name: null, originalFileName: null, notes: null } };
     const dropped = () => {
       const drop = new Event('drop', { bubbles: true, cancelable: true });
       Object.defineProperty(drop, 'dataTransfer', { value: { files: [new File([new Uint8Array([1, 2, 3])], 'page.png', { type: 'image/png' })] } });

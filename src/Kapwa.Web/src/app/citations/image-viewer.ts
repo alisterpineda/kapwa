@@ -113,7 +113,7 @@ export interface ImageCopyChoice {
               <img
                 class="max-h-full max-w-full origin-center select-none"
                 [src]="src()"
-                [alt]="current()?.untrusted?.caption ?? 'Citation image'"
+                [alt]="givenName() ?? 'Citation image'"
                 [style.transform]="transform()"
                 draggable="false"
               />
@@ -126,8 +126,8 @@ export interface ImageCopyChoice {
                 Hold ⌘ or Ctrl and scroll to zoom
               </p>
             }
-            @if (current()?.untrusted?.caption; as caption) {
-              <figcaption class="mt-1 text-sm text-muted-foreground">{{ caption }}</figcaption>
+            @if (givenName(); as name) {
+              <figcaption class="mt-1 text-sm text-muted-foreground">{{ name }}</figcaption>
             }
           </figure>
         }
@@ -153,6 +153,11 @@ export class ImageViewer {
   protected readonly x = signal(0);
   protected readonly y = signal(0);
   protected readonly current = computed(() => this.media()[this.index()] ?? null);
+  /** The image's name when someone gave it one, rather than the file name it came with; a bare file name says nothing under the image. */
+  protected readonly givenName = computed(() => {
+    const text = this.current()?.untrusted;
+    return text?.name && text.name !== text.originalFileName ? text.name : null;
+  });
   /**
    * The copy the From choice shows: the one picked, until the media are read again, when it is the stored one, so a
    * refused change goes back to what is stored.

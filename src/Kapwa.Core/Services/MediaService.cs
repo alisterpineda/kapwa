@@ -12,23 +12,23 @@ namespace Kapwa.Core.Services;
 public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites writes, IMediaStorage storage, IReadProjection projection, MediaLimits limits)
 {
     public async Task<MediaResult> AttachAsync(
-        Actor actor, Guid citationId, string data, string? caption, string? fileName, string? repositoryName, CancellationToken ct)
+        Actor actor, Guid citationId, string data, string? name, string? fileName, string? repositoryName, CancellationToken ct)
     {
         if (data is null)
         {
             throw new WriteRejectedException("invalid_media", "The image data must be base64 text.");
         }
 
-        TreeWrites.CheckText(caption, TextLimits.Long);
+        CleanName(name);
 
-        return await AttachBytesAsync(actor, citationId, Decode(data), caption, fileName, repositoryName, null, ct);
+        return await AttachBytesAsync(actor, citationId, Decode(data), name, fileName, repositoryName, null, ct);
     }
 
     public async Task<MediaResult> AttachBytesAsync(
-        Actor actor, Guid citationId, byte[] bytes, string? caption, string? fileName, string? repositoryName, Guid? citationHoldingId, CancellationToken ct)
+        Actor actor, Guid citationId, byte[] bytes, string? name, string? fileName, string? repositoryName, Guid? citationHoldingId, CancellationToken ct)
     {
-        string? name = CleanFileName(fileName);
-        TreeWrites.CheckText(caption, TextLimits.Long);
+        string? originalFileName = CleanFileName(fileName);
+        string? givenName = CleanName(name);
 
         if (bytes.Length == 0)
         {
@@ -60,7 +60,7 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
 
         (Guid? batchId, Guid mediaId) = await writer.RunAsync(
             actor,
-            ct => writes.CreateCitationImageAsync(citationId, copyId, contentType, bytes.Length, sha256, caption, name, ct),
+            ct => writes.CreateCitationImageAsync(citationId, copyId, contentType, bytes.Length, sha256, givenName, originalFileName, ct),
             ct);
         return new MediaResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), mediaId, citationId, contentType, bytes.Length, sha256, true);
     }
@@ -73,13 +73,24 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
         return name;
     }
 
+    // A name or notes are kept trimmed; blank ones are none. A file with no name is called by its original file name.
+    private static string? CleanName(string? name)
+    {
+        string? kept = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+        TreeWrites.CheckText(kept, TextLimits.Short);
+        return kept;
+    }
+
+    private static string? CleanNotes(string? notes) =>
+        string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+
     // Streams a file of any type onto a source, listing the holding it came from when one is given. Nothing is kept when it is
     // empty or over the operator's cap. Bytes the source already holds write no new file; a holding they do not yet list is added.
     public async Task<MediaResult> AttachToSourceAsync(
-        Actor actor, Guid sourceId, Guid? holdingId, Stream content, string? fileName, string? caption, CancellationToken ct)
+        Actor actor, Guid sourceId, Guid? holdingId, Stream content, string? name, string? fileName, CancellationToken ct)
     {
-        string? name = CleanFileName(fileName);
-        TreeWrites.CheckText(caption, TextLimits.Long);
+        string? originalFileName = CleanFileName(fileName);
+        string? givenName = CleanName(name);
 
         if (!await db.Sources.AnyAsync(s => s.Id == sourceId, ct))
         {
@@ -109,7 +120,7 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
         {
             (Guid? batchId, Guid mediaId) = await writer.RunAsync(
                 actor,
-                ct => writes.CreateSourceFileAsync(sourceId, holdingId, contentType, stored.ByteSize, stored.Sha256, name, caption, ct),
+                ct => writes.CreateSourceFileAsync(sourceId, holdingId, contentType, stored.ByteSize, stored.Sha256, givenName, originalFileName, ct),
                 ct);
             return new MediaResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), mediaId, null, contentType, stored.ByteSize, stored.Sha256, true);
         }
@@ -166,11 +177,13 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
         return (projection.Project(actor, view), content);
     }
 
-    // Sets the caption of a stored image or file. A citation image also takes the copy it was taken from, and a source file the
-    // holdings it came from; what is not given is cleared, a blank caption included.
-    public async Task UpdateAsync(Actor actor, Guid mediaId, string? caption, Guid? citationHoldingId, IReadOnlyList<Guid> holdingIds, CancellationToken ct)
+    // Renames a stored image or file; a blank name calls it by its original file name again. A source file also takes its notes and
+    // the holdings it came from, and a citation image the copy it was taken from; what is not given is cleared.
+    public async Task UpdateAsync(
+        Actor actor, Guid mediaId, string? name, string? notes, Guid? citationHoldingId, IReadOnlyList<Guid> holdingIds, CancellationToken ct)
     {
-        string? kept = string.IsNullOrWhiteSpace(caption) ? null : caption.Trim();
+        string? kept = CleanName(name);
+        string? keptNotes = CleanNotes(notes);
         await writer.RunAsync(
             actor,
             async ct =>
@@ -183,7 +196,7 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
                         throw new WriteRejectedException("invalid_value", "A file on a source cannot name a repository copy.");
                     }
 
-                    await writes.UpdateMediaAsync(mediaId, kept, ct);
+                    await writes.UpdateMediaAsync(mediaId, kept, keptNotes, ct);
                     await writes.SetFileHoldingsAsync(mediaId, holdingIds, ct);
                     return;
                 }
@@ -193,6 +206,11 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
                 if (holdingIds.Count > 0)
                 {
                     throw new WriteRejectedException("invalid_value", "An image on a citation cannot list holdings.");
+                }
+
+                if (keptNotes is not null)
+                {
+                    throw new WriteRejectedException("invalid_value", "An image on a citation takes no notes: they go in the citation's notes.");
                 }
 
                 if (citationHoldingId is { } copyId

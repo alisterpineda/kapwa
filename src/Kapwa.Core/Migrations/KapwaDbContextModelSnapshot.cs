@@ -178,10 +178,6 @@ namespace Kapwa.Core.Migrations
                     b.Property<long>("ByteSize")
                         .HasColumnType("bigint");
 
-                    b.Property<string>("Caption")
-                        .HasMaxLength(4000)
-                        .HasColumnType("character varying(4000)");
-
                     b.Property<Guid?>("CitationHoldingId")
                         .HasColumnType("uuid");
 
@@ -199,7 +195,11 @@ namespace Kapwa.Core.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("FileName")
+                    b.Property<string>("Name")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<string>("OriginalFileName")
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
@@ -528,10 +528,6 @@ namespace Kapwa.Core.Migrations
                     b.Property<long>("ByteSize")
                         .HasColumnType("bigint");
 
-                    b.Property<string>("Caption")
-                        .HasMaxLength(4000)
-                        .HasColumnType("character varying(4000)");
-
                     b.Property<string>("ContentType")
                         .IsRequired()
                         .HasMaxLength(512)
@@ -543,7 +539,15 @@ namespace Kapwa.Core.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("FileName")
+                    b.Property<string>("Name")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(65536)
+                        .HasColumnType("character varying(65536)");
+
+                    b.Property<string>("OriginalFileName")
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 

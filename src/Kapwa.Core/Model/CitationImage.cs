@@ -7,7 +7,11 @@ public class CitationImage : TreeRecord
 
     public Guid? CitationHoldingId { get; set; }
 
-    public string? FileName { get; set; }
+    // What the image is called in Kapwa: the original file name until someone renames it.
+    public string? Name { get; set; }
+
+    // The image's file name when it was uploaded, kept as it came and never edited.
+    public string? OriginalFileName { get; set; }
 
     public required string ContentType { get; set; }
 
@@ -15,8 +19,6 @@ public class CitationImage : TreeRecord
 
     public required string Sha256 { get; set; }
 
-    public string? Caption { get; set; }
-
-    // The normalised file name, a newline, then the normalised caption.
+    // The normalised name, a newline, then the normalised original file name.
     public string SearchText { get; set; } = "";
 }

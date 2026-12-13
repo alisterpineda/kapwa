@@ -400,9 +400,12 @@ export class PhotoDialog {
     void this.take(droppedFile(event));
   }
 
-  /** A file dropped on the framer replaces the one being framed; text dropped on the title field goes into it. */
+  /**
+   * A file dropped anywhere on the framer, the title field included, replaces the one being framed; text dropped on
+   * the title field goes into it.
+   */
   protected onFramerDrop(event: Event): void {
-    if (event.target instanceof HTMLInputElement) {
+    if (event.target instanceof HTMLInputElement && !(event as DragEvent).dataTransfer?.files?.length) {
       return;
     }
     void this.take(droppedFile(event));

@@ -2514,6 +2514,12 @@ describe('PersonPage', () => {
       Object.defineProperty(textDrop, 'dataTransfer', { value: { files: [] } });
       titleBox().dispatchEvent(textDrop);
       expect(textDrop.defaultPrevented).toBe(false);
+      const fileDrop = new Event('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(fileDrop, 'dataTransfer', { value: { files: [new File(['x'], 'scan.pdf', { type: 'application/pdf' })] } });
+      titleBox().dispatchEvent(fileDrop);
+      TestBed.tick();
+      expect(fileDrop.defaultPrevented).toBe(true);
+      expect(dialogText()).toContain('Use a JPEG, PNG or WebP image.');
 
       typeInto('app-photo-dialog input[aria-label="Source title"]', 'Reyes album');
       const found = await vi.waitFor(() => http.expectOne((r) => searchFor(r, 'Reyes album')));

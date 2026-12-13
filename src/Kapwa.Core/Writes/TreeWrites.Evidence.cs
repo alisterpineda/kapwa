@@ -36,7 +36,7 @@ public partial class TreeWrites
 
         if (await db.CitationImages.AnyAsync(i => i.CitationId == citation.Id && i.Sha256 == sha256, ct))
         {
-            throw MediaExists();
+            throw CitationImageExists();
         }
 
         CitationImage image = new()
@@ -435,7 +435,7 @@ public partial class TreeWrites
     {
         if (await db.Media.AnyAsync(m => m.SourceId == media.SourceId && m.Sha256 == media.Sha256, ct))
         {
-            throw MediaExists();
+            throw SourceFileExists();
         }
 
         db.Media.Add(media);
@@ -477,6 +477,9 @@ public partial class TreeWrites
     private static WriteRejectedException HoldingExists() =>
         new("holding_exists", "The source already lists this repository.");
 
-    private static WriteRejectedException MediaExists() =>
+    private static WriteRejectedException SourceFileExists() =>
+        new("media_exists", "The source already holds this file.");
+
+    private static WriteRejectedException CitationImageExists() =>
         new("media_exists", "The citation already holds this image.");
 }

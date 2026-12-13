@@ -61,6 +61,12 @@ public class PersonPhotoService(KapwaDbContext db, TreeWriter writer, TreeWrites
         {
             sourceId = await db.Media.AsNoTracking().Where(m => m.Id == mediaId).Select(m => (Guid?)m.SourceId).FirstOrDefaultAsync(ct)
                 ?? throw new WriteRejectedException("record_not_found", "The file does not exist.");
+
+            // Only a file the picker offers can be framed again.
+            if (!await FramableFiles().AnyAsync(m => m.Id == mediaId, ct))
+            {
+                throw new WriteRejectedException("invalid_media", $"A photo is taken from a JPEG, PNG or WebP image of at most {MediaLimits.PhotoOriginalBytes} bytes.");
+            }
         }
         else if (!await db.CitationImages.AnyAsync(i => i.Id == upload.FromCitationImageId, ct))
         {
@@ -113,6 +119,10 @@ public class PersonPhotoService(KapwaDbContext db, TreeWriter writer, TreeWrites
         return new PhotoSaved(key, filed.SourceId);
     }
 
+    // The source files a photo can be taken from: the picker offers these, and a save names one of them.
+    private IQueryable<MediaItem> FramableFiles() =>
+        db.Media.AsNoTracking().Where(m => MediaSniffer.ContentTypes.Contains(m.ContentType) && m.ByteSize <= MediaLimits.PhotoOriginalBytes);
+
     // The files and citation images a photo can be taken from, best first, each set of bytes once; null when the person does not exist.
     // The search and the hash filter first, then the order, then the first row of each set of bytes, then the page.
     public async Task<PhotoChoicesResult?> ChoicesAsync(Actor actor, Guid personId, string? q, string? sha256, int? limit, CancellationToken ct)
@@ -141,8 +151,7 @@ public class PersonPhotoService(KapwaDbContext db, TreeWriter writer, TreeWrites
         IQueryable<Guid> namingCitations = db.CitationNames.Where(n => n.PersonId == personId).Select(n => n.CitationId);
         IQueryable<Guid> namedSources = db.Citations.Where(c => namingCitations.Contains(c.Id)).Select(c => c.SourceId);
 
-        IQueryable<MediaItem> files = db.Media.AsNoTracking()
-            .Where(m => MediaSniffer.ContentTypes.Contains(m.ContentType) && m.ByteSize <= MediaLimits.PhotoOriginalBytes);
+        IQueryable<MediaItem> files = FramableFiles();
         IQueryable<CitationImage> images = db.CitationImages.AsNoTracking()
             .Where(i => MediaSniffer.ContentTypes.Contains(i.ContentType) && i.ByteSize <= MediaLimits.PhotoOriginalBytes);
         if (sha256 is not null)

@@ -72,7 +72,12 @@ type Choices =
       <h2 hlmDialogTitle>Photo</h2>
     </hlm-dialog-header>
     @if (framing()) {
-      <app-photo-framer [source]="framedSource()!" [start]="chosen()?.frame ?? null">
+      <app-photo-framer
+        [source]="framedSource()!"
+        [start]="chosen()?.frame ?? null"
+        (dragover)="$event.preventDefault()"
+        (drop)="onFramerDrop($event)"
+      >
         @if (savedOn(); as title) {
           <p data-saved-on class="text-sm">{{ 'Already saved on ' + title }}</p>
         } @else if (taken()) {
@@ -115,6 +120,9 @@ type Choices =
           </div>
         }
       </app-photo-framer>
+      @if (refusal(); as text) {
+        <p class="text-destructive text-sm" role="alert">{{ text }}</p>
+      }
     } @else {
       @if (context.photo; as photo) {
         <div class="flex items-center gap-4">
@@ -358,6 +366,7 @@ export class PhotoDialog {
   protected pick(item: PhotoChoice): void {
     // A file still being taken must not replace what the user picks meanwhile.
     this.generation++;
+    this.refusal.set(null);
     this.taken.set(null);
     this.savedOn.set(null);
     this.chosen.set({ kind: item.kind, id: item.id, frame: null });
@@ -370,11 +379,13 @@ export class PhotoDialog {
       return;
     }
     this.generation++;
+    this.refusal.set(null);
     this.chosen.set({ kind: photo.fromMediaId !== null ? 'file' : 'citation_image', id, frame: photo.frame });
   }
 
   protected back(): void {
     this.generation++;
+    this.refusal.set(null);
     this.write.message.set(null);
     this.chosen.set(null);
     this.taken.set(null);
@@ -386,6 +397,14 @@ export class PhotoDialog {
   }
 
   protected onDrop(event: Event): void {
+    void this.take(droppedFile(event));
+  }
+
+  /** A file dropped on the framer replaces the one being framed; text dropped on the title field goes into it. */
+  protected onFramerDrop(event: Event): void {
+    if (event.target instanceof HTMLInputElement) {
+      return;
+    }
     void this.take(droppedFile(event));
   }
 

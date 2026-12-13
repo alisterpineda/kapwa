@@ -2407,8 +2407,8 @@ describe('PersonPage', () => {
       TestBed.tick();
     }
 
-    function dropFile(file: File): void {
-      const area = document.body.querySelector<HTMLElement>('app-photo-dialog [data-drop-area]')!;
+    function dropFile(file: File, target = '[data-drop-area]'): void {
+      const area = document.body.querySelector<HTMLElement>(`app-photo-dialog ${target}`)!;
       const event = new Event('drop', { bubbles: true, cancelable: true });
       Object.defineProperty(event, 'dataTransfer', { value: { files: [file] } });
       area.dispatchEvent(event);
@@ -2510,6 +2510,11 @@ describe('PersonPage', () => {
       expect(dialogText()).toContain(`or add to ${exactTitle} (has 1 photos)`);
       expect(dialogText()).not.toContain('(used last)');
 
+      const textDrop = new Event('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(textDrop, 'dataTransfer', { value: { files: [] } });
+      titleBox().dispatchEvent(textDrop);
+      expect(textDrop.defaultPrevented).toBe(false);
+
       typeInto('app-photo-dialog input[aria-label="Source title"]', 'Reyes album');
       const found = await vi.waitFor(() => http.expectOne((r) => searchFor(r, 'Reyes album')));
       found.flush({ kind: 'source', truncated: false, results: [sourceHit('s2', 'Reyes album'), sourceHit('s3', 'Reyes album 2')] });
@@ -2576,6 +2581,36 @@ describe('PersonPage', () => {
       expect(hash).not.toHaveBeenCalled();
       http.expectNone((r) => r.url !== '/api/persons/p1/photo-choices' || r.params.has('sha256'));
       expect(document.body.querySelector('app-photo-dialog [data-photo-frame]')).toBeNull();
+    });
+
+    it('frames a photo dropped on the framer in place of the one being framed, and says when one is refused', async () => {
+      fakeImaging();
+      vi.spyOn(TestBed.inject(PhotoImaging), 'hash').mockResolvedValue('h1');
+      const el = await open(ana());
+      el.querySelector<HTMLButtonElement>('button[aria-label="Add photo"]')!.click();
+      await dialogDrawn('app-photo-dialog');
+      http.expectOne((r) => choicesUrl(r, null)).flush({ truncated: false, choices: [choice('m4', 'Reyes album', null, 'wedding.jpg')] });
+      TestBed.tick();
+      dropFile(new File(['x'], 'scan.pdf', { type: 'application/pdf' }));
+      TestBed.tick();
+      expect(dialogText()).toContain('Use a JPEG, PNG or WebP image.');
+      document.body.querySelector<HTMLButtonElement>('app-photo-dialog [data-photo-tile]')!.click();
+      await framed();
+      expect(dialogText()).not.toContain('Use a JPEG, PNG or WebP image.');
+
+      dropFile(new File(['x'], 'scan.pdf', { type: 'application/pdf' }), 'app-photo-framer');
+      TestBed.tick();
+      expect(dialogText()).toContain('Use a JPEG, PNG or WebP image.');
+      expect(document.body.querySelector('app-photo-dialog [data-photo-frame]')).not.toBeNull();
+
+      dropFile(new File(['x'], 'ana.jpg', { type: 'image/jpeg' }), 'app-photo-framer');
+      await answerHash('h1', [choice('m3', 'Census 1900', null, 'ana.jpg')]);
+      await framed();
+      expect(dialogText()).toContain('Already saved on Census 1900');
+      expect(dialogText()).not.toContain('Use a JPEG, PNG or WebP image.');
+      dialogButton('Save photo')!.click();
+      const post = await vi.waitFor(() => http.expectOne('/api/persons/p1/photo'));
+      expect((post.request.body as FormData).get('fromMediaId')).toBe('m3');
     });
 
     it('says the original was removed and offers no adjusting', async () => {

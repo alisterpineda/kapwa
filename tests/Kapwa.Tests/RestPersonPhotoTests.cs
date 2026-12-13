@@ -79,6 +79,16 @@ public class RestPersonPhotoTests(PostgresFixture postgres)
         Guid sourceId = await WebTestClient.CreateAsync(web, "/api/sources", new { title = "Photo of Ana Reyes" }, ct);
         Guid fileId = await TestMedia.UploadToSourceAsync(web, sourceId, null, TestMedia.Jpeg(2000, 1500), "ana.jpg", ct);
         Guid goneId = await TestMedia.UploadToSourceAsync(web, sourceId, null, TestMedia.Jpeg(1000, 900), "gone.jpg", ct);
+        Guid pdfId = await TestMedia.UploadToSourceAsync(web, sourceId, null, "%PDF-1.7\n"u8.ToArray(), "letter.pdf", ct);
+        Guid hugeId = await TestMedia.UploadToSourceAsync(web, sourceId, null, TestMedia.Jpeg(800, 800), "huge.jpg", ct);
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            // Stands in for a file past the cap on originals, which is too large to upload in a test.
+            await scope.ServiceProvider.GetRequiredService<KapwaDbContext>().Media
+                .Where(m => m.Id == hugeId)
+                .ExecuteUpdateAsync(m => m.SetProperty(x => x.ByteSize, MediaLimits.PhotoOriginalBytes + 1), ct);
+        }
+
         Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
         Guid imageId = await TestMedia.UploadToCitationAsync(web, citationId, TestMedia.Png(), ct);
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/media/{goneId}", null, ct)).StatusCode);
@@ -139,6 +149,8 @@ public class RestPersonPhotoTests(PostgresFixture postgres)
         await AssertRefusedAsync(await TestMedia.PhotoFormAsync(web, personId, photo, fileId, null, (0.6, 0.2, 0.5, 0.5), ct), HttpStatusCode.BadRequest, "invalid_value", saved1);
         await AssertRefusedAsync(await TestMedia.PhotoFormAsync(web, personId, photo, goneId, null, frame, ct), HttpStatusCode.NotFound, "record_not_found", saved1);
         await AssertRefusedAsync(await TestMedia.PhotoFormAsync(web, personId, photo, Guid.NewGuid(), null, frame, ct), HttpStatusCode.NotFound, "record_not_found", saved1);
+        await AssertRefusedAsync(await TestMedia.PhotoFormAsync(web, personId, photo, pdfId, null, frame, ct), HttpStatusCode.BadRequest, "invalid_media", saved1);
+        await AssertRefusedAsync(await TestMedia.PhotoFormAsync(web, personId, photo, hugeId, null, frame, ct), HttpStatusCode.BadRequest, "invalid_media", saved1);
 
         byte[] second = TestMedia.Jpeg(256, 256);
         HttpResponseMessage replaced = await TestMedia.PhotoFormAsync(web, personId, second, null, imageId, (0, 0, 1, 1), ct);

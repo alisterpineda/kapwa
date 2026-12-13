@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideEllipsis } from '@ng-icons/lucide';
+import { lucideEllipsis, lucideUserRound } from '@ng-icons/lucide';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Observable, Subject } from 'rxjs';
@@ -14,7 +14,7 @@ import { HlmCardImports } from '@spartan-ng/helm/card';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 import { RowMenu } from '../edit/row-menu';
-import { ApiService } from '../core/api.service';
+import { ApiService, photoUrl } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { NameView, NewRelative, PersonView } from '../core/models';
 import { label, unnamedPersonName } from '../core/labels';
@@ -30,13 +30,14 @@ import { FamilyRail } from './family-rail';
 import { LifeList } from './life-list';
 import { CitationsView } from './citations-view';
 import { citationCount, factTitle, isOwnFact, writtenAs } from './person-lines';
+import { PhotoDialog } from './photo-dialog';
 import { PersonNameDialog } from './person-name-dialog';
 import { AddFactDialog } from './add-fact-dialog';
 import { RelativeDialog } from './relative-dialog';
 
 @Component({
   imports: [LoadFailed, RouterLink, NgIcon, HlmAlert, HlmBadge, HlmButton, HlmButtonGroup, HlmCardImports, HlmDropdownMenuImports, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail],
-  providers: [provideIcons({ lucideEllipsis })],
+  providers: [provideIcons({ lucideEllipsis, lucideUserRound })],
   templateUrl: './person.page.html',
 })
 export class PersonPage {
@@ -59,6 +60,7 @@ export class PersonPage {
   protected readonly showCitations = computed(() => this.viewParam().get('view') === 'citations' && !this.fragment());
 
   protected readonly personName = personName;
+  protected readonly photoUrl = photoUrl;
   protected readonly label = label;
   protected readonly writtenAs = writtenAs;
   protected readonly citationCount = citationCount;
@@ -84,6 +86,10 @@ export class PersonPage {
 
   protected addName(person: PersonView): void {
     this.open(PersonNameDialog, { personId: person.id });
+  }
+
+  protected editPhoto(person: PersonView): void {
+    this.open(PhotoDialog, { personId: person.id, personName: personName(person), photo: person.photo }, 'sm:max-w-2xl');
   }
 
   protected editName(person: PersonView, name: NameView): void {
@@ -147,8 +153,8 @@ export class PersonPage {
     );
   }
 
-  private open(component: ComponentType<unknown>, context: object): void {
-    openReloadingDialog(this.dialogs, component, context, () => this.saved.next());
+  private open(component: ComponentType<unknown>, context: object, width?: string): void {
+    openReloadingDialog(this.dialogs, component, context, () => this.saved.next(), width);
   }
 
   private confirm(context: ConfirmContext, action: () => Observable<unknown>, done: () => void): void {

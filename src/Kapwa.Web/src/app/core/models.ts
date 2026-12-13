@@ -10,10 +10,49 @@ export interface PersonView {
   relationships: RelationshipView[];
   externalIds: ExternalIdView[];
   namedIn: NamedInCitationView[];
+  /** The framed photo the person owns, or null when there is none. */
+  photo: PersonPhotoView | null;
   /** Each other child of a parent the person has a tie to, ordered by birth date with the undated last. */
   siblings?: SiblingView[];
   /** Children's births and parents' and spouses' deaths that have a date, in date order. */
   familyEvents?: FamilyEventView[];
+}
+
+/** A square frame as fractions of the image: left and width of its width, top and height of its height. */
+export interface PhotoFrameView {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** The person's photo; `fromMediaId` or `fromCitationImageId` names what it was taken from, and `originalRemoved` says that file or image is gone. */
+export interface PersonPhotoView {
+  key: string;
+  fromMediaId: string | null;
+  fromCitationImageId: string | null;
+  originalRemoved: boolean;
+  frame: PhotoFrameView;
+}
+
+/** What a photo can be taken from: a file on a source or an image of a citation. */
+export type PhotoChoiceKind = 'file' | 'citation_image';
+
+/** One set of bytes a photo can be taken from: a file on a source (`file`) or an image of a citation (`citation_image`). */
+export interface PhotoChoice {
+  kind: PhotoChoiceKind;
+  id: string;
+  sourceId: string;
+  citationId: string | null;
+  contentType: string;
+  byteSize: number;
+  sha256: string;
+  untrusted: { fileName: string | null; caption: string | null; sourceTitle: string; locator: string | null };
+}
+
+export interface PhotoChoicesResult {
+  choices: PhotoChoice[];
+  truncated: boolean;
 }
 
 export interface SiblingView {

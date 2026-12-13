@@ -13,6 +13,7 @@ import {
   NewPersonFact,
   NewRelative,
   PersonChoiceRequest,
+  PhotoFrameView,
   PlaceDetails,
   RepositoryDetails,
   SavedCitation,
@@ -137,6 +138,44 @@ export class EditService {
       params,
       headers: typeHeader(file),
     });
+  }
+
+  /**
+   * Saves the person's framed photo, taken from a source file, a citation image or an original sent with it (kept on
+   * `sourceId` or on a new source titled `sourceTitle`); answers the photo's key and the source holding the original.
+   */
+  savePhoto(
+    personId: string,
+    photo: Blob,
+    frame: PhotoFrameView,
+    from: { mediaId: string } | { citationImageId: string } | { original: File; sourceId?: string; sourceTitle?: string },
+  ): Observable<{ key: string; sourceId: string | null }> {
+    const form = new FormData();
+    form.append('photo', photo, 'photo.jpg');
+    if ('mediaId' in from) {
+      form.append('fromMediaId', from.mediaId);
+    } else if ('citationImageId' in from) {
+      form.append('fromCitationImageId', from.citationImageId);
+    } else {
+      form.append('original', from.original, from.original.name);
+      if (from.sourceId) {
+        form.append('sourceId', from.sourceId);
+      }
+      if (from.sourceTitle) {
+        form.append('sourceTitle', from.sourceTitle);
+      }
+    }
+    // Numbers go as plain invariant text, never in the browser's locale.
+    form.append('frameLeft', String(frame.left));
+    form.append('frameTop', String(frame.top));
+    form.append('frameWidth', String(frame.width));
+    form.append('frameHeight', String(frame.height));
+    return this.http.post<{ key: string; sourceId: string | null }>(`/api/persons/${personId}/photo`, form);
+  }
+
+  /** Removes the person's photo; the file or image it was taken from stays. */
+  removePhoto(personId: string): Observable<void> {
+    return this.http.delete<void>(`/api/persons/${personId}/photo`);
   }
 
   createSource(source: SourceSave): Observable<{ id: string }> {

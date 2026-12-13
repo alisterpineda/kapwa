@@ -50,10 +50,11 @@ export function openReloadingDialog(
   component: ComponentType<unknown>,
   context: object,
   reload: () => void,
+  width = editWidth,
 ): void {
   let savedWhileOpen = false;
   const withSaves: SavesWhileOpen = { ...context, savedWhileOpen: () => (savedWhileOpen = true) };
-  openEdit<unknown>(dialogs, component, withSaves).closed$.subscribe((done) => {
+  openEdit<unknown>(dialogs, component, withSaves, width).closed$.subscribe((done) => {
     if (done || savedWhileOpen) {
       reload();
     }

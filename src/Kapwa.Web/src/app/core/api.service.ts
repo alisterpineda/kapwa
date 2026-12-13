@@ -1,11 +1,16 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { CitationView, CitationListResult, DescendantsView, PedigreeView, PersonView, PlacePageView, PlacePathMatches, RepositoryPageView, SearchResult, SourcePageView } from './models';
+import { CitationView, CitationListResult, DescendantsView, PedigreeView, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, RepositoryPageView, SearchResult, SourcePageView } from './models';
 
 /** The address an image is loaded from; the browser fetches it itself, with the session cookie. */
 export function mediaUrl(mediaId: string): string {
   return `/api/media/${mediaId}`;
+}
+
+/** The address a person's photo is loaded from; the key changes with each photo, so an old one is never shown again. */
+export function photoUrl(personId: string, key: string): string {
+  return `/api/persons/${personId}/photo/${key}`;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -19,6 +24,21 @@ export class ApiService {
 
   person(personId: string): Observable<PersonView> {
     return this.http.get<PersonView>(`/api/persons/${personId}`);
+  }
+
+  /** The files and citation images a photo can be taken from: `q` searches them, `sha256` finds one set of bytes. */
+  photoChoices(personId: string, options: { q?: string; sha256?: string; limit?: number } = {}): Observable<PhotoChoicesResult> {
+    const params: Record<string, string | number> = {};
+    if (options.q) {
+      params['q'] = options.q;
+    }
+    if (options.sha256) {
+      params['sha256'] = options.sha256;
+    }
+    if (options.limit !== undefined) {
+      params['limit'] = options.limit;
+    }
+    return this.http.get<PhotoChoicesResult>(`/api/persons/${personId}/photo-choices`, { params });
   }
 
   pedigree(personId: string, generations?: number): Observable<PedigreeView> {

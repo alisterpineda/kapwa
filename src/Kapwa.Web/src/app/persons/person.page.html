@@ -9,6 +9,24 @@
     @if (readyPerson(); as person) {
       <header class="mb-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div class="flex min-w-0 items-start gap-4">
+          <button
+            type="button"
+            class="shrink-0 rounded-full"
+            [attr.aria-label]="person.photo ? 'Change photo' : 'Add photo'"
+            (click)="editPhoto(person)"
+          >
+            @if (person.photo; as photo) {
+              <img
+                class="size-24 rounded-full object-cover"
+                [src]="photoUrl(person.id, photo.key)"
+                [alt]="'Photo of ' + personName(person)"
+              />
+            } @else {
+              <span class="bg-muted text-muted-foreground flex size-24 items-center justify-center rounded-full">
+                <ng-icon name="lucideUserRound" class="text-4xl" aria-hidden="true" />
+              </span>
+            }
+          </button>
           <div class="min-w-0 space-y-1">
             <h1 class="text-2xl font-semibold">{{ personName(person) }}</h1>
             <app-person-header class="block space-y-1" [person]="person" />

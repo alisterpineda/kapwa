@@ -8,6 +8,7 @@ import { PersonPage } from './person.page';
 import { CitationLinkView, LifeDatesView, PersonView, RelatedPersonView } from '../core/models';
 import { dialogDrawn, findButton, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
+import { PhotoImaging } from './photo-imaging';
 
 const url = '/api/persons/p1';
 
@@ -26,6 +27,7 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
     sex: 'male',
     livingStatus: 'deceased',
     version: 1,
+    photo: null,
     names: [
       {
         id: 'n1',
@@ -2152,6 +2154,439 @@ describe('PersonPage', () => {
         expect(document.body.querySelector('app-fact-dialog [role="alert"]')?.textContent).toContain('Bad date.');
       });
       expect(saveIn('app-fact-dialog').disabled).toBe(false);
+    });
+  });
+
+  describe('photo', () => {
+    afterEach(() => {
+      document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
+    });
+
+    it('shows the photo by its key as a round button, or an empty avatar to add one', async () => {
+      const photo = { key: 'k1', fromMediaId: 'm1', fromCitationImageId: null, originalRemoved: false, frame: { left: 0, top: 0, width: 1, height: 1 } };
+      const el = await open(person({ photo }));
+      const change = el.querySelector<HTMLButtonElement>('button[aria-label="Change photo"]')!;
+      expect(change.querySelector('img')!.getAttribute('src')).toBe('/api/persons/p1/photo/k1');
+      expect(change.querySelector('img')!.getAttribute('alt')).toBe('Photo of Juan Cruz');
+      expect(el.querySelector('button[aria-label="Add photo"]')).toBeNull();
+    });
+
+    it('shows an empty avatar to add a photo, which opens the photo dialog', async () => {
+      const bare = await open(person());
+      const add = bare.querySelector<HTMLButtonElement>('button[aria-label="Add photo"]')!;
+      expect(add.querySelector('img')).toBeNull();
+      expect(bare.querySelector('button[aria-label="Change photo"]')).toBeNull();
+      add.click();
+      await dialogDrawn('app-photo-dialog');
+      expect(document.body.querySelector('app-photo-dialog [hlmDialogTitle]')!.textContent!.trim()).toBe('Photo');
+    });
+
+    const frame = { left: 0.1, top: 0.2, width: 0.375, height: 0.5 };
+    const savedPhoto = (overrides: Partial<NonNullable<PersonView['photo']>> = {}) => ({
+      key: 'k1',
+      fromMediaId: 'm1',
+      fromCitationImageId: null,
+      originalRemoved: false,
+      frame,
+      ...overrides,
+    });
+    const choice = (id: string, sourceTitle: string, caption: string | null, fileName: string | null, kind = 'file') => ({
+      kind,
+      id,
+      sourceId: `s-${id}`,
+      citationId: null,
+      contentType: 'image/jpeg',
+      byteSize: 10,
+      sha256: `sha-${id}`,
+      untrusted: { fileName, caption, sourceTitle, locator: null },
+    });
+    const choicesUrl = (r: { url: string; params: { get(name: string): string | null } }, q: string | null) =>
+      r.url === '/api/persons/p1/photo-choices' && r.params.get('q') === q;
+    const dialogButton = (text: string) => findButton(document.body.querySelector('app-photo-dialog')!, text);
+
+    it('lists the photo choices as tiles titled by caption or file name over their source, and searches them', async () => {
+      const el = await open(person());
+      el.querySelector<HTMLButtonElement>('button[aria-label="Add photo"]')!.click();
+      await dialogDrawn('app-photo-dialog');
+      http
+        .expectOne((r) => choicesUrl(r, null))
+        .flush({
+          truncated: true,
+          choices: [
+            choice('c1', 'Reyes album', 'Wedding, 1952', 'scan1.jpg', 'citation_image'),
+            choice('m2', 'Photo of Ana Reyes', null, 'IMG_2034.jpg'),
+          ],
+        });
+      TestBed.tick();
+      const tiles = Array.from(document.body.querySelectorAll<HTMLButtonElement>('app-photo-dialog button[data-photo-tile]'));
+      expect(tiles.map((t) => t.querySelector('[data-tile-title]')!.textContent!.trim())).toEqual(['Wedding, 1952', 'IMG_2034.jpg']);
+      expect(tiles.map((t) => t.querySelector('[data-tile-source]')!.textContent!.trim())).toEqual(['Reyes album', 'Photo of Ana Reyes']);
+      expect(tiles[0].querySelector('img')!.getAttribute('src')).toBe('/api/media/c1');
+      expect(tiles[0].querySelector('img')!.getAttribute('loading')).toBe('lazy');
+      expect(document.body.querySelector('app-photo-dialog')!.textContent).toContain('There are more images than shown. Search to find the others.');
+
+      typeInto('app-photo-dialog input[type="search"]', 'wedd');
+      const search = await vi.waitFor(() => http.expectOne((r) => choicesUrl(r, 'wedd')));
+      search.flush({ truncated: false, choices: [] });
+      TestBed.tick();
+      expect(document.body.querySelector('app-photo-dialog')!.textContent).toContain('No images match.');
+    });
+
+    it('says when the images could not be loaded', async () => {
+      const el = await open(person());
+      el.querySelector<HTMLButtonElement>('button[aria-label="Add photo"]')!.click();
+      await dialogDrawn('app-photo-dialog');
+      http.expectOne((r) => choicesUrl(r, null)).flush({ code: 'x', message: 'no' }, { status: 500, statusText: 'Error' });
+      TestBed.tick();
+      expect(document.body.querySelector('app-photo-dialog')!.textContent).toContain('Could not load the images. Try again.');
+    });
+
+    it('removes the photo after asking', async () => {
+      const el = await open(person({ photo: savedPhoto() }));
+      el.querySelector<HTMLButtonElement>('button[aria-label="Change photo"]')!.click();
+      await dialogDrawn('app-photo-dialog');
+      http.expectOne((r) => choicesUrl(r, null)).flush({ truncated: false, choices: [] });
+      expect(dialogButton('Adjust framing')).toBeDefined();
+      dialogButton('Remove photo')!.click();
+      await dialogDrawn('app-confirm-dialog');
+      http.expectNone('/api/persons/p1/photo');
+      expect(document.body.querySelector('app-confirm-dialog')!.textContent).toContain("Remove this person's photo?");
+      findButton(document.body.querySelector('app-confirm-dialog')!, 'Remove photo')!.click();
+      const del = await pendingRequest(http, '/api/persons/p1/photo');
+      expect(del.request.method).toBe('DELETE');
+      del.flush(null, noContent);
+      const reload = await pendingRequest(http, url);
+      reload.flush(person());
+    });
+
+    /** Replaces the browser's imaging with one that answers a 4000 by 3000 image and records the frames it is asked to crop. */
+    function fakeImaging(): { frames: { left: number; top: number; size: number }[] } {
+      const imaging = TestBed.inject(PhotoImaging);
+      const frames: { left: number; top: number; size: number }[] = [];
+      vi.spyOn(imaging, 'load').mockResolvedValue({ width: 4000, height: 3000, bitmap: { close: () => {} } as ImageBitmap });
+      vi.spyOn(imaging, 'crop').mockImplementation(async (_bitmap, frame) => {
+        frames.push({ left: frame.left, top: frame.top, size: frame.size });
+        return new Blob(['jpeg'], { type: 'image/jpeg' });
+      });
+      return { frames };
+    }
+
+    it('frames a chosen image and saves the cropped photo taken from it', async () => {
+      const { frames } = fakeImaging();
+      const el = await open(person());
+      el.querySelector<HTMLButtonElement>('button[aria-label="Add photo"]')!.click();
+      await dialogDrawn('app-photo-dialog');
+      http
+        .expectOne((r) => choicesUrl(r, null))
+        .flush({ truncated: false, choices: [choice('c1', 'Reyes album', 'Wedding, 1952', 'scan1.jpg', 'citation_image')] });
+      TestBed.tick();
+      document.body.querySelector<HTMLButtonElement>('app-photo-dialog button[data-photo-tile]')!.click();
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(document.body.querySelector('app-photo-dialog [data-photo-frame]')).not.toBeNull();
+      });
+      const dialog = document.body.querySelector('app-photo-dialog')!;
+      expect(dialog.querySelector('button[data-photo-tile]')).toBeNull();
+      expect(dialog.querySelector('input[type="range"]')!.getAttribute('aria-label')).toBe('Zoom');
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(dialogButton('Save photo')!.disabled).toBe(false);
+      });
+      dialogButton('Save photo')!.click();
+      const post = await vi.waitFor(() => http.expectOne('/api/persons/p1/photo'));
+      expect(frames).toEqual([{ left: 500, top: 0, size: 3000 }]);
+      expect(post.request.method).toBe('POST');
+      const form = post.request.body as FormData;
+      expect(form.get('photo')).toBeInstanceOf(Blob);
+      expect(form.get('fromCitationImageId')).toBe('c1');
+      expect(form.has('fromMediaId')).toBe(false);
+      expect(form.get('frameLeft')).toBe('0.125');
+      expect(form.get('frameTop')).toBe('0');
+      expect(form.get('frameWidth')).toBe('0.75');
+      expect(form.get('frameHeight')).toBe('1');
+      TestBed.tick();
+      expect(dialogButton('Saving…')).toBeDefined();
+      post.flush({ key: 'k2', sourceId: null });
+      const reload = await pendingRequest(http, url);
+      reload.flush(person());
+    });
+
+    it('goes back from the frame to the tiles', async () => {
+      fakeImaging();
+      const el = await open(person());
+      el.querySelector<HTMLButtonElement>('button[aria-label="Add photo"]')!.click();
+      await dialogDrawn('app-photo-dialog');
+      http.expectOne((r) => choicesUrl(r, null)).flush({ truncated: false, choices: [choice('m2', 'Reyes album', null, 'a.jpg')] });
+      TestBed.tick();
+      document.body.querySelector<HTMLButtonElement>('app-photo-dialog button[data-photo-tile]')!.click();
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(dialogButton('Back')).toBeDefined();
+      });
+      dialogButton('Back')!.click();
+      TestBed.tick();
+      expect(document.body.querySelectorAll('app-photo-dialog button[data-photo-tile]').length).toBe(1);
+      expect(document.body.querySelector('app-photo-dialog [data-photo-frame]')).toBeNull();
+    });
+
+    it('starts Adjust framing from the saved frame', async () => {
+      const { frames } = fakeImaging();
+      const el = await open(person({ photo: savedPhoto() }));
+      el.querySelector<HTMLButtonElement>('button[aria-label="Change photo"]')!.click();
+      await dialogDrawn('app-photo-dialog');
+      http.expectOne((r) => choicesUrl(r, null)).flush({ truncated: false, choices: [] });
+      TestBed.tick();
+      dialogButton('Adjust framing')!.click();
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(dialogButton('Save photo')!.disabled).toBe(false);
+      });
+      dialogButton('Save photo')!.click();
+      const post = await vi.waitFor(() => http.expectOne('/api/persons/p1/photo'));
+      expect(frames).toEqual([{ left: 400, top: 600, size: 1500 }]);
+      const form = post.request.body as FormData;
+      expect(form.get('fromMediaId')).toBe('m1');
+      expect(form.has('fromCitationImageId')).toBe(false);
+    });
+
+    it('says when the chosen image cannot be loaded and keeps Back', async () => {
+      vi.spyOn(TestBed.inject(PhotoImaging), 'load').mockRejectedValue(new Error('bad'));
+      const el = await open(person());
+      el.querySelector<HTMLButtonElement>('button[aria-label="Add photo"]')!.click();
+      await dialogDrawn('app-photo-dialog');
+      http.expectOne((r) => choicesUrl(r, null)).flush({ truncated: false, choices: [choice('m2', 'Reyes album', null, 'a.jpg')] });
+      TestBed.tick();
+      document.body.querySelector<HTMLButtonElement>('app-photo-dialog button[data-photo-tile]')!.click();
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(document.body.querySelector('app-photo-dialog')!.textContent).toContain('Could not load this image.');
+      });
+      expect(dialogButton('Back')).toBeDefined();
+      expect(dialogButton('Save photo')!.disabled).toBe(true);
+    });
+
+    const ana = () => {
+      const base = person();
+      return person({ names: [{ ...base.names[0], untrusted: { nameAsWritten: 'Ana Reyes' } }] });
+    };
+    const exactTitle = 'Photo of Ana Reyes';
+    const sourceHit = (id: string, title: string) => ({
+      id,
+      sex: null,
+      livingStatus: null,
+      parentPlaceId: null,
+      untrusted: { nameAsWritten: title, writtenAs: null, writtenInSourceTitle: null },
+    });
+    const searchFor = (r: { url: string; params: { get(name: string): string | null } }, q: string) =>
+      r.url === '/api/search' && r.params.get('q') === q && r.params.get('kind') === 'source';
+    const sourcePage = (title: string, contentTypes: string[]) => ({
+      id: 'x',
+      version: 1,
+      untrusted: { title, notes: null, dateAsWritten: null },
+      holdings: [],
+      citations: [],
+      files: contentTypes.map((contentType, i) => ({
+        mediaId: `f${i}`,
+        citationId: null,
+        citationHoldingId: null,
+        sourceId: 'x',
+        holdingIds: [],
+        contentType,
+        byteSize: 1,
+        sha256: `h${i}`,
+        untrusted: { caption: null, fileName: null },
+      })),
+    });
+    const sourceUrl = (id: string) => `/api/sources/${id}`;
+
+    async function openPhotoDialog(): Promise<void> {
+      const el = await open(ana());
+      el.querySelector<HTMLButtonElement>('button[aria-label="Add photo"]')!.click();
+      await dialogDrawn('app-photo-dialog');
+      http.expectOne((r) => choicesUrl(r, null)).flush({ truncated: false, choices: [] });
+      TestBed.tick();
+    }
+
+    function dropFile(file: File): void {
+      const area = document.body.querySelector<HTMLElement>('app-photo-dialog [data-drop-area]')!;
+      const event = new Event('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'dataTransfer', { value: { files: [file] } });
+      area.dispatchEvent(event);
+    }
+
+    const answerHash = async (hash: string, choices: ReturnType<typeof choice>[]) => {
+      const request = await vi.waitFor(() =>
+        http.expectOne((r) => r.url === '/api/persons/p1/photo-choices' && r.params.get('sha256') === hash),
+      );
+      request.flush({ truncated: false, choices });
+      TestBed.tick();
+    };
+    const answer = async (url: string, body: object) => {
+      const request = await vi.waitFor(() => http.expectOne(url));
+      request.flush(body);
+      TestBed.tick();
+    };
+    const dialogText = () => document.body.querySelector('app-photo-dialog')!.textContent!;
+    const framed = () =>
+      vi.waitFor(() => {
+        TestBed.tick();
+        expect(dialogButton('Save photo')!.disabled).toBe(false);
+      });
+    const sourceLink = (text: string) => dialogButton(text);
+    const titleBox = () => document.body.querySelector<HTMLInputElement>('app-photo-dialog input[aria-label="Source title"]')!;
+
+    it('uploads a dropped photo to a new source named for the person unless a suggestion is taken', async () => {
+      fakeImaging();
+      const imaging = TestBed.inject(PhotoImaging);
+      vi.spyOn(imaging, 'hash').mockResolvedValue('h1');
+      window.localStorage.setItem('kapwa.photo.lastSourceId', 's2');
+      await openPhotoDialog();
+
+      /** Drops ana.jpg and answers the reads it starts; `exact` is the source titled as the default, if any. */
+      const dropAna = async (exact: string | null) => {
+        dropFile(new File(['x'], 'ana.jpg', { type: 'image/jpeg' }));
+        await answerHash('h1', []);
+        await answer(
+          `/api/search?q=${encodeURIComponent(exactTitle)}&kind=source`,
+          { kind: 'source', truncated: false, results: exact ? [sourceHit(exact, exactTitle), sourceHit('s9', `${exactTitle} (copy)`)] : [] },
+        );
+        if (exact) {
+          await answer(sourceUrl(exact), sourcePage(exactTitle, ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']));
+        }
+        if (exact !== 's2') {
+          await answer(sourceUrl('s2'), sourcePage('Reyes album', []));
+        }
+        await framed();
+      };
+
+      await dropAna('s1');
+      expect(titleBox().value).toBe(exactTitle);
+      expect(dialogText()).toContain('The original is saved to the new source');
+      expect(sourceLink(`or add to ${exactTitle} (has 3 photos)`)).toBeDefined();
+      expect(sourceLink('or use Reyes album (used last)')).toBeDefined();
+      expect(dialogText()).toContain('A source with this title exists');
+
+      // The default: a new source titled for the person.
+      dialogButton('Save photo')!.click();
+      let post = await vi.waitFor(() => http.expectOne('/api/persons/p1/photo'));
+      let form = post.request.body as FormData;
+      expect((form.get('original') as File).name).toBe('ana.jpg');
+      expect(form.get('sourceTitle')).toBe(exactTitle);
+      expect(form.has('sourceId')).toBe(false);
+      expect(form.has('fromMediaId')).toBe(false);
+      post.flush({ key: 'k2', sourceId: 's7' }, { status: 500, statusText: 'Error' });
+      TestBed.tick();
+      expect(window.localStorage.getItem('kapwa.photo.lastSourceId')).toBe('s2');
+
+      // A suggestion: the line names that source and a link goes back to a new one.
+      dialogButton('Back')!.click();
+      TestBed.tick();
+      await dropAna('s1');
+      sourceLink('or use Reyes album (used last)')!.click();
+      TestBed.tick();
+      expect(dialogText()).toContain('The original is saved to Reyes album');
+      expect(titleBox()).toBeNull();
+      dialogButton('Save photo')!.click();
+      post = await vi.waitFor(() => http.expectOne('/api/persons/p1/photo'));
+      form = post.request.body as FormData;
+      expect(form.get('sourceId')).toBe('s2');
+      expect(form.has('sourceTitle')).toBe(false);
+      post.flush({ key: 'k3', sourceId: 's2' });
+      expect(window.localStorage.getItem('kapwa.photo.lastSourceId')).toBe('s2');
+      const reload = await pendingRequest(http, url);
+      reload.flush(ana());
+    });
+
+    it('offers one suggestion when the source used last is the one titled for the person, and notes a typed title that exists', async () => {
+      fakeImaging();
+      vi.spyOn(TestBed.inject(PhotoImaging), 'hash').mockResolvedValue('h1');
+      window.localStorage.setItem('kapwa.photo.lastSourceId', 's1');
+      await openPhotoDialog();
+      dropFile(new File(['x'], 'ana.jpg', { type: 'image/jpeg' }));
+      await answerHash('h1', []);
+      await answer(`/api/search?q=${encodeURIComponent(exactTitle)}&kind=source`, { kind: 'source', truncated: false, results: [sourceHit('s1', exactTitle)] });
+      await answer(sourceUrl('s1'), sourcePage(exactTitle, ['image/png']));
+      await framed();
+      expect(dialogText()).toContain(`or add to ${exactTitle} (has 1 photos)`);
+      expect(dialogText()).not.toContain('(used last)');
+
+      typeInto('app-photo-dialog input[aria-label="Source title"]', 'Reyes album');
+      const found = await vi.waitFor(() => http.expectOne((r) => searchFor(r, 'Reyes album')));
+      found.flush({ kind: 'source', truncated: false, results: [sourceHit('s2', 'Reyes album'), sourceHit('s3', 'Reyes album 2')] });
+      TestBed.tick();
+      expect(dialogText()).toContain('A source with this title exists');
+      expect(dialogButton('Save photo')!.disabled).toBe(false);
+      dialogButton('Save photo')!.click();
+      const post = await vi.waitFor(() => http.expectOne('/api/persons/p1/photo'));
+      expect((post.request.body as FormData).get('sourceTitle')).toBe('Reyes album');
+    });
+
+    it('keeps a tile picked while a dropped photo is still being checked', async () => {
+      fakeImaging();
+      let finishHash: (hash: string) => void = () => undefined;
+      vi.spyOn(TestBed.inject(PhotoImaging), 'hash').mockReturnValue(new Promise((resolve) => (finishHash = resolve)));
+      const el = await open(ana());
+      el.querySelector<HTMLButtonElement>('button[aria-label="Add photo"]')!.click();
+      await dialogDrawn('app-photo-dialog');
+      http.expectOne((r) => choicesUrl(r, null)).flush({ truncated: false, choices: [choice('m4', 'Reyes album', null, 'wedding.jpg')] });
+      TestBed.tick();
+
+      dropFile(new File(['x'], 'ana.jpg', { type: 'image/jpeg' }));
+      document.body.querySelector<HTMLButtonElement>('app-photo-dialog [data-photo-tile]')!.click();
+      TestBed.tick();
+      finishHash('h1');
+      await framed();
+      http.expectNone((r) => r.params.has('sha256'));
+
+      dialogButton('Save photo')!.click();
+      const post = await vi.waitFor(() => http.expectOne('/api/persons/p1/photo'));
+      const form = post.request.body as FormData;
+      expect(form.get('fromMediaId')).toBe('m4');
+      expect(form.has('original')).toBe(false);
+    });
+
+    it('says when a dropped photo is already saved and uses it', async () => {
+      fakeImaging();
+      vi.spyOn(TestBed.inject(PhotoImaging), 'hash').mockResolvedValue('h1');
+      await openPhotoDialog();
+      dropFile(new File(['x'], 'ana.jpg', { type: 'image/jpeg' }));
+      await answerHash('h1', [choice('m3', 'Reyes album', null, 'ana.jpg')]);
+      await framed();
+      expect(dialogText()).toContain('Already saved on Reyes album');
+      expect(titleBox()).toBeNull();
+      dialogButton('Save photo')!.click();
+      const post = await vi.waitFor(() => http.expectOne('/api/persons/p1/photo'));
+      const form = post.request.body as FormData;
+      expect(form.get('fromMediaId')).toBe('m3');
+      expect(form.has('original')).toBe(false);
+    });
+
+    it('refuses a file too large or not an image', async () => {
+      const hash = vi.spyOn(TestBed.inject(PhotoImaging), 'hash');
+      await openPhotoDialog();
+      const big = new File(['x'], 'big.jpg', { type: 'image/jpeg' });
+      Object.defineProperty(big, 'size', { value: 60_000_000 });
+      dropFile(big);
+      TestBed.tick();
+      expect(dialogText()).toContain('Use an image of at most 50 MiB.');
+      dropFile(new File(['x'], 'scan.pdf', { type: 'application/pdf' }));
+      TestBed.tick();
+      expect(dialogText()).toContain('Use a JPEG, PNG or WebP image.');
+      expect(dialogText()).not.toContain('at most 50 MiB');
+      expect(hash).not.toHaveBeenCalled();
+      http.expectNone((r) => r.url !== '/api/persons/p1/photo-choices' || r.params.has('sha256'));
+      expect(document.body.querySelector('app-photo-dialog [data-photo-frame]')).toBeNull();
+    });
+
+    it('says the original was removed and offers no adjusting', async () => {
+      const el = await open(person({ photo: savedPhoto({ originalRemoved: true, fromMediaId: null }) }));
+      el.querySelector<HTMLButtonElement>('button[aria-label="Change photo"]')!.click();
+      await dialogDrawn('app-photo-dialog');
+      http.expectOne((r) => choicesUrl(r, null)).flush({ truncated: false, choices: [] });
+      TestBed.tick();
+      expect(document.body.querySelector('app-photo-dialog')!.textContent).toContain('Original removed');
+      expect(dialogButton('Adjust framing')).toBeUndefined();
+      expect(dialogButton('Remove photo')).toBeDefined();
     });
   });
 });

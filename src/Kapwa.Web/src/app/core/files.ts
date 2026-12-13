@@ -3,6 +3,32 @@ import { lucideFile, lucideFileArchive, lucideFileImage, lucideFileText } from '
 /** The image types the app shows in the page; any other file is only downloaded. */
 export const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
 
+/** What to tell the user when a file taken as an image is none of `imageTypes`. */
+export const notAnImageMessage = 'Use a JPEG, PNG or WebP image.';
+
+/** The file chosen in a file input, which is then emptied so the same file can be chosen again. */
+export function chosenFile(event: Event): File | null {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.item(0) ?? null;
+  input.value = '';
+  return file;
+}
+
+/** The first file dropped, stopping the browser from opening it. */
+export function droppedFile(event: Event): File | null {
+  event.preventDefault();
+  return (event as DragEvent).dataTransfer?.files?.[0] ?? null;
+}
+
+/** The first file pasted, stopping the paste going anywhere else when there is one. */
+export function pastedFile(event: ClipboardEvent): File | null {
+  const file = event.clipboardData?.files?.[0] ?? null;
+  if (file) {
+    event.preventDefault();
+  }
+  return file;
+}
+
 const sizeUnits = ['B', 'KB', 'MB', 'GB'];
 
 /** A byte count in 1024 steps, with one decimal place above bytes. */

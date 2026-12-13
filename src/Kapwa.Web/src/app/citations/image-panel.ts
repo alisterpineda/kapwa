@@ -2,7 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, OnDestroy, computed, input, model, output, signal } from '@angular/core';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { ImageCopy, ImageCopyChoice, ImageViewer } from '../citations/image-viewer';
-import { imageTypes } from '../core/files';
+import { chosenFile, droppedFile, imageTypes, notAnImageMessage, pastedFile } from '../core/files';
 import { MediaView } from '../core/models';
 
 /**
@@ -86,22 +86,15 @@ export class ImagePanel implements OnDestroy {
   }
 
   protected onPick(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    this.take(input.files?.item(0) ?? null);
-    input.value = '';
+    this.take(chosenFile(event));
   }
 
   protected onDrop(event: Event): void {
-    event.preventDefault();
-    this.take((event as DragEvent).dataTransfer?.files?.[0] ?? null);
+    this.take(droppedFile(event));
   }
 
   protected onPaste(event: ClipboardEvent): void {
-    const file = event.clipboardData?.files?.[0] ?? null;
-    if (file) {
-      event.preventDefault();
-      this.take(file);
-    }
+    this.take(pastedFile(event));
   }
 
   private take(file: File | null): void {
@@ -109,7 +102,7 @@ export class ImagePanel implements OnDestroy {
       return;
     }
     if (!imageTypes.includes(file.type)) {
-      this.message.set('Use a JPEG, PNG or WebP image.');
+      this.message.set(notAnImageMessage);
       return;
     }
     this.forget();

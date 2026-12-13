@@ -13,6 +13,7 @@ public static class SearchEndpoints
     public static IEndpointRouteBuilder MapSearch(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/search", SearchAsync).RequireWebSession();
+        app.MapGet("/api/search/all", SearchAllAsync).RequireWebSession();
         app.MapGet("/api/citations", CitationsAsync).RequireWebSession();
         app.MapGet("/api/persons", RecentPersonsAsync).RequireWebSession();
         app.MapGet("/api/places", RecentPlacesAsync).RequireWebSession();
@@ -49,4 +50,8 @@ public static class SearchEndpoints
 
     private static async Task<IResult> SearchAsync(ClaimsPrincipal user, SearchService search, string? q, string? kind, int? limit, CancellationToken ct) =>
         Results.Ok(await search.SearchAsync(ActorClaims.ToWebActor(user), kind ?? "person", q ?? "", limit ?? DefaultLimit, ct));
+
+    // What a text finds in every kind, each kind's group as its own search or list answers it.
+    private static async Task<IResult> SearchAllAsync(ClaimsPrincipal user, SearchService search, string? q, int? limit, CancellationToken ct) =>
+        Results.Ok(await search.SearchAllAsync(ActorClaims.ToWebActor(user), q ?? "", limit ?? DefaultLimit, ct));
 }

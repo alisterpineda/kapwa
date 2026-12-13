@@ -136,6 +136,55 @@ public class RestSearchTests(PostgresFixture postgres)
         Assert.Equal([["Alpha Library", "Zeta Archive"], [], ["Alpha Library"]], hits.Select(h => h.GetProperty("untrusted").GetProperty("repositoryNames").EnumerateArray().Select(r => r.GetString()!).ToArray()));
     }
 
+    [Fact]
+    public async Task The_search_of_every_kind_answers_each_kind_in_its_own_group()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User owner) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+        Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
+        JsonElement citation = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
+        Guid sourceId = citation.GetProperty("source").GetProperty("id").GetGuid();
+        JsonElement holding = Assert.Single(citation.GetProperty("source").GetProperty("holdings").EnumerateArray());
+        Guid holdingId = holding.GetProperty("id").GetGuid();
+        Guid repositoryId = holding.GetProperty("repositoryId").GetGuid();
+        Guid file = await TestMedia.UploadToSourceAsync(web, sourceId, holdingId, "%PDF-1.7 scan"u8.ToArray(), "Register scan.pdf", ct);
+        Guid regina = await McpTestClient.CreatePlaceAsync(client, "Regina", null, ct);
+        await McpTestClient.CreatePlaceAsync(client, "Tagbilaran", null, ct);
+        Guid reginaCruz = await McpTestClient.CreatePersonAsync(client, "Regina Cruz", ct);
+        Guid reginaldo = await McpTestClient.CreatePersonAsync(client, "Reginaldo Sy", ct);
+        await McpTestClient.CreatePersonAsync(client, "Ana Reyes", ct);
+
+        JsonElement all = await WebTestClient.GetOkAsync(web, "/api/search/all?q=REGI", ct);
+        Assert.Equivalent(new[] { reginaCruz, reginaldo }, Ids(all.GetProperty("persons")), strict: true);
+        Assert.Equal([regina], Ids(all.GetProperty("places")));
+        Assert.Equal([sourceId], Ids(all.GetProperty("sources")));
+        Assert.Equal([repositoryId], Ids(all.GetProperty("repositories")));
+        Assert.Equal([file], Ids(all.GetProperty("files")));
+        Assert.Equal([citationId], all.GetProperty("citations").GetProperty("results").EnumerateArray().Select(c => c.GetProperty("citationId").GetGuid()).ToArray());
+        foreach (string group in new[] { "persons", "citations", "places", "sources", "repositories", "files" })
+        {
+            Assert.False(all.GetProperty(group).GetProperty("truncated").GetBoolean());
+        }
+
+        JsonElement one = await WebTestClient.GetOkAsync(web, "/api/search/all?q=regi&limit=1", ct);
+        Assert.Single(one.GetProperty("persons").GetProperty("results").EnumerateArray());
+        Assert.True(one.GetProperty("persons").GetProperty("truncated").GetBoolean());
+        foreach (string group in new[] { "citations", "places", "sources", "repositories", "files" })
+        {
+            Assert.False(one.GetProperty(group).GetProperty("truncated").GetBoolean());
+        }
+
+        await AssertBadRequestAsync(web, "/api/search/all?q=", "invalid_query", ct);
+        await AssertBadRequestAsync(web, "/api/search/all?q=regi&limit=51", "invalid_value", ct);
+
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/search/all?q=regi", ct)).StatusCode);
+    }
+
     private static async Task AssertBadRequestAsync(HttpClient web, string url, string code, CancellationToken ct)
     {
         HttpResponseMessage response = await web.GetAsync(url, ct);

@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class SearchService(KapwaDbContext db, IReadProjection projection, PlaceService places)
+public class SearchService(KapwaDbContext db, IReadProjection projection, PlaceService places, BrowseService browse)
 {
     public const int MaxLimit = ListRules.MaxLimit;
 
@@ -33,6 +33,18 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, PlaceS
 
         bool truncated = hits.Count > limit;
         return projection.Project(actor, new SearchResult(kind, hits.Take(limit).ToList(), truncated));
+    }
+
+    // Every kind's group for one text, run one after another since one DbContext cannot run queries in parallel.
+    public async Task<SearchAllResult> SearchAllAsync(Actor actor, string query, int limit, CancellationToken ct)
+    {
+        SearchResult persons = await SearchAsync(actor, "person", query, limit, ct);
+        CitationListResult citations = await browse.CitationsAsync(actor, query, limit, ct);
+        SearchResult placesFound = await SearchAsync(actor, "place", query, limit, ct);
+        SearchResult sources = await SearchAsync(actor, "source", query, limit, ct);
+        SearchResult repositories = await SearchAsync(actor, "repository", query, limit, ct);
+        SearchResult files = await SearchAsync(actor, "file", query, limit, ct);
+        return new SearchAllResult(persons, citations, placesFound, sources, repositories, files);
     }
 
     private async Task<List<SearchHit>> FindPersonsAsync(string normalized, int take, CancellationToken ct)

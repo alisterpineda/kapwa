@@ -1,3 +1,4 @@
+import './testing/layout';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -324,15 +325,21 @@ describe('App', () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
-  it('offers the search box on every signed-in page', async () => {
+  it('offers search from the header on every signed-in page', async () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/', fixture);
-    const input = root.querySelector('header input[type="search"]');
-    expect(input).toBeTruthy();
-    expect(input?.hasAttribute('hlmInput')).toBe(true);
+    const searchButtons = () => Array.from(root.querySelectorAll<HTMLButtonElement>('header button[aria-label="Search"]'));
+    expect(root.querySelector('header input[type="search"]')).toBeNull();
+    expect(searchButtons()).toHaveLength(2);
+    const wide = searchButtons().find((button) => button.textContent?.includes('Search…'));
+    expect(wide?.textContent).toContain('⌘K');
+
+    wide!.click();
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(document.querySelectorAll('[role="dialog"] button[role="option"]').length).toBeGreaterThan(0));
 
     await signedIn(TestBed.inject(Router).navigateByUrl('/persons/p1'), fixture);
-    expect(root.querySelector('header input[type="search"]')).toBeTruthy();
+    expect(searchButtons()).toHaveLength(2);
   });
 
   it('starts the tab order with a link that skips to the page content', async () => {

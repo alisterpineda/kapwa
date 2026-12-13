@@ -2,16 +2,18 @@ import { Dialog } from '@angular/cdk/dialog';
 import { Component, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, NavigationStart, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogOut, lucideMapPin, lucideSunMoon, lucideTreeDeciduous, lucideUsers } from '@ng-icons/lucide';
+import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogOut, lucideMapPin, lucideSearch, lucideSunMoon, lucideTreeDeciduous, lucideUsers } from '@ng-icons/lucide';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
+import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmSidebarImports } from '@spartan-ng/helm/sidebar';
 import { HlmSkeletonImports } from '@spartan-ng/helm/skeleton';
 import { PageNames } from './core/page-names';
+import { recordKinds } from './core/record-kinds';
 import { SessionService } from './core/session.service';
 import { Trail } from './core/trail';
-import { SearchBox } from './search/search-box';
+import { CommandPalette } from './search/command-palette';
 import { dialogFits } from './edit/open-dialog';
 import { ThemeDialog } from './shell/theme-dialog';
 
@@ -26,9 +28,10 @@ interface Crumb {
 /**
  * The frame around every page: for whoever is signed in, a sidebar that collapses to its icons, with the app's name,
  * one item for each kind of record, which leads to the list of them, and, in its footer, the user's menu, which chooses
- * the theme and signs out; and beside it the page under a header that says where the page is and searches. Nothing in
- * the frame adds a record: each list page has the button for its own kind. With nobody signed in there is no sidebar and
- * the header holds the app's name alone.
+ * the theme and signs out; and beside it the page under a header that says where the page is and opens the command
+ * palette, which ⌘K or Ctrl+K opens too. The palette's actions add a person or a citation; otherwise each list page has
+ * the button for its own kind. With nobody signed in there is no sidebar, the header holds the app's name alone, and the
+ * keys open nothing.
  */
 @Component({
   imports: [
@@ -40,9 +43,10 @@ interface Crumb {
     HlmDropdownMenuImports,
     HlmSidebarImports,
     HlmSkeletonImports,
-    SearchBox,
+    HlmButton,
+    CommandPalette,
   ],
-  providers: [provideIcons({ lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogOut, lucideMapPin, lucideSunMoon, lucideTreeDeciduous, lucideUsers })],
+  providers: [provideIcons({ lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogOut, lucideMapPin, lucideSearch, lucideSunMoon, lucideTreeDeciduous, lucideUsers })],
   selector: 'app-root',
   templateUrl: './app.html',
 })
@@ -75,14 +79,7 @@ export class App {
    * The sidebar's items: each kind of record, with the page that lists it. The tree comes first, then the evidence, from
    * the citation down to where it is kept.
    */
-  protected readonly kinds = [
-    { path: '/persons', label: 'People', icon: 'lucideUsers' },
-    { path: '/places', label: 'Places', icon: 'lucideMapPin' },
-    { path: '/citations', label: 'Citations', icon: 'lucideFileText' },
-    { path: '/sources', label: 'Sources', icon: 'lucideBook' },
-    { path: '/repositories', label: 'Repositories', icon: 'lucideLandmark' },
-    { path: '/files', label: 'Files', icon: 'lucideFolder' },
-  ];
+  protected readonly kinds = (['persons', 'places', 'citations', 'sources', 'repositories', 'files'] as const).map((kind) => recordKinds[kind]);
 
   protected readonly signOutFailed = signal(false);
 

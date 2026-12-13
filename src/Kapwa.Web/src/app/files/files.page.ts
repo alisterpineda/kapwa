@@ -66,6 +66,10 @@ export class FilesPage {
   private readonly sheet = viewChild.required(FileSheet);
   protected readonly rows = computed(() => this.list.found()?.results ?? []);
   private readonly fileId = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('file'))), { initialValue: null });
+  /** The search the address names, read as the list reads it: trimmed, or null when it names none. */
+  private readonly addressSearch = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('q')?.trim() || null)), {
+    initialValue: null,
+  });
   /**
    * The file the sheet has open. A renamed file can drop out of a search's results while it is open, so the sheet keeps
    * it until it is closed or removed.
@@ -88,10 +92,11 @@ export class FilesPage {
 
   constructor() {
     // The sheet follows the URL: open on a listed file, loading its source the first time, and closed otherwise. A file
-    // the list does not hold opens nothing.
+    // the list does not hold opens nothing, but only once the list answers the address's search: until then its rows
+    // belong to the search before, and a file the new one finds is still to come.
     effect(() => {
       const hit = this.shownHit();
-      const listed = this.list.found() !== null;
+      const listed = this.list.found() !== null && this.list.query() === this.addressSearch();
       untracked(() => {
         if (hit) {
           this.openHit.set(hit);
@@ -131,10 +136,15 @@ export class FilesPage {
     void this.router.navigate([], { relativeTo: this.route, queryParams: { file: mediaId }, queryParamsHandling: 'merge', replaceUrl });
   }
 
+  /**
+   * The sheet closed. When the user closed it, the URL lets go of its file; when the page closed it because the URL
+   * names another file, the URL keeps that one.
+   */
   protected sheetClosed(): void {
+    const closed = this.openHit();
     this.sheetOpen = false;
     this.openHit.set(null);
-    if (this.fileId() !== null) {
+    if (this.fileId() !== null && this.fileId() === closed?.id) {
       this.showFile(null);
     }
   }

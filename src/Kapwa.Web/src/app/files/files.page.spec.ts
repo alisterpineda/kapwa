@@ -299,5 +299,30 @@ describe('FilesPage', () => {
       expect(sheet()).toBeNull();
       await vi.waitFor(() => expect(fileParam()).toBeNull());
     });
+
+    it('opens a file a new search finds when the address names both', async () => {
+      await list();
+      await harness.navigateByUrl('/files?file=m1');
+      (await pendingRequest(http, '/api/sources/s1')).flush(s1());
+      await dialogDrawn('.file-sheet');
+      await vi.waitFor(() => expect(nameBox().value).toBe('Burial index'));
+      await harness.navigateByUrl('/files?q=regi&file=m9');
+      const search = await pendingRequest(http, '/api/search?q=regi&kind=file');
+      await vi.waitFor(() => {
+        harness.detectChanges();
+        expect(sheet()).toBeNull();
+      });
+      await settle();
+      expect(fileParam()).toBe('m9');
+      search.flush({ kind: 'file', truncated: false, results: [hit('m9', 'Register scan', null, 'application/pdf', 100, 's9', 'Register')] });
+      await settle();
+      (await pendingRequest(http, '/api/sources/s9')).flush(source('s9', 'Register', [file('m9', 's9', 'Register scan', 'scan.pdf')]));
+      await dialogDrawn('.file-sheet');
+      await vi.waitFor(() => {
+        harness.detectChanges();
+        expect(nameBox().value).toBe('Register scan');
+      });
+      expect(fileParam()).toBe('m9');
+    });
   });
 });

@@ -301,6 +301,16 @@ export interface SearchHit {
   untrusted: { nameAsWritten: string | null; writtenAs: string | null; writtenInSourceTitle: string | null; parentNames?: string[] | null; newNames?: string[] | null; originalFileName?: string | null; sourceTitle?: string; repositoryNames?: string[] };
 }
 
+/** What one text finds in every kind: each group as that kind's own search or list answers it. */
+export interface SearchAllResult {
+  persons: SearchResult;
+  citations: CitationListResult;
+  places: SearchResult;
+  sources: SearchResult;
+  repositories: SearchResult;
+  files: SearchResult;
+}
+
 /** The ways a typed place path, most specific name first and separated by commas, reads against the tree. */
 export interface PlacePathMatches {
   matches: PlacePathMatch[];

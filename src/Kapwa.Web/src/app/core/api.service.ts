@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { CitationView, CitationListResult, DescendantsView, PedigreeView, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, RepositoryPageView, SearchResult, SourcePageView } from './models';
+import { CitationView, CitationListResult, DescendantsView, PedigreeView, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, RepositoryPageView, SearchAllResult, SearchResult, SourcePageView } from './models';
 
 /** The address an image is loaded from; the browser fetches it itself, with the session cookie. */
 export function mediaUrl(mediaId: string): string {
@@ -70,6 +70,11 @@ export class ApiService {
   /** The ways a typed place path, such as "Tinago, Maribojoc, Bohol", reads against the places in the tree. */
   matchPlacePath(q: string): Observable<PlacePathMatches> {
     return this.http.get<PlacePathMatches>(`/api/places/match`, { params: { q } });
+  }
+
+  /** What one text finds in every kind, `limit` hits at most in each. */
+  searchAll(q: string, limit: number): Observable<SearchAllResult> {
+    return this.http.get<SearchAllResult>(`/api/search/all`, { params: { q, limit } });
   }
 
   /**

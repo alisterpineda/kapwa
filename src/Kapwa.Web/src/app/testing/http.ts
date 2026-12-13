@@ -1,5 +1,5 @@
 import { HttpTestingController, TestRequest } from '@angular/common/http/testing';
-import { vi } from 'vitest';
+import { expect, vi } from 'vitest';
 
 /** Waits for the one request to `url`, which a guard or a page sends a moment after it starts. */
 export async function pendingRequest(http: HttpTestingController, url: string): Promise<TestRequest> {
@@ -8,6 +8,15 @@ export async function pendingRequest(http: HttpTestingController, url: string): 
     request = http.expectOne(url);
   });
   return request;
+}
+
+/** Waits for the one request to `url` still open, leaving alone the ones a later request dropped. */
+export async function openRequest(http: HttpTestingController, url: string): Promise<TestRequest> {
+  return vi.waitFor(() => {
+    const open = http.match(url).filter((request) => !request.cancelled);
+    expect(open.length).toBe(1);
+    return open[0];
+  });
 }
 
 /** Waits for the search for repositories named like `q` and answers it with one hit per name. The caller draws the result. */

@@ -13,7 +13,13 @@ export type ListColumn<T extends RowData> = ColumnDef<typeof features, T>;
 @Component({
   selector: 'app-record-link',
   imports: [RouterLink],
-  template: `<a class="font-medium no-underline hover:underline" [routerLink]="link()" [queryParams]="queryParams()">{{ text() }}</a>
+  template: `<a
+      class="font-medium no-underline hover:underline"
+      [routerLink]="link()"
+      [queryParams]="queryParams()"
+      [queryParamsHandling]="queryParams() ? 'merge' : null"
+      >{{ text() }}</a
+    >
     @if (note()) {
       <span class="also-written text-muted-foreground ml-2 text-sm">{{ note() }}</span>
     }`,
@@ -23,7 +29,10 @@ export class RecordLink {
   readonly text = input.required<string>();
   /** A muted line of text after the link, such as the other name a record was found by. */
   readonly note = input<string | null>(null);
-  /** Query parameters the link carries, such as the file a list opens beside itself. */
+  /**
+   * Query parameters the link carries, such as the file a list opens beside itself. A link that carries some keeps the
+   * page's own, such as its search; one that carries none leads to the record's page with none.
+   */
   readonly queryParams = input<Record<string, string> | null>(null);
 }
 

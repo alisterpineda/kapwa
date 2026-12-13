@@ -109,6 +109,33 @@ describe('FilesPage', () => {
     expect(root.textContent).toContain('No files match.');
   });
 
+  it('keeps the search in the address when a found file is opened', async () => {
+    await harness.navigateByUrl('/files?q=bautismo');
+    (await pendingRequest(http, '/api/search?q=bautismo&kind=file')).flush({
+      kind: 'file',
+      truncated: false,
+      results: [hit('m1', 'Bautismo 1890', null, 'application/pdf', 100, 's1', 'Bautismos', 'FamilySearch')],
+    });
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    rows()[0].querySelector('a')!.click();
+    await harness.fixture.whenStable();
+    const router = TestBed.inject(Router);
+    expect(router.parseUrl(router.url).queryParams).toEqual({ q: 'bautismo', file: 'm1' });
+  });
+
+  it('leads from a found file to its source without the search', async () => {
+    await harness.navigateByUrl('/files?q=bautismo');
+    (await pendingRequest(http, '/api/search?q=bautismo&kind=file')).flush({
+      kind: 'file',
+      truncated: false,
+      results: [hit('m1', 'Bautismo 1890', null, 'application/pdf', 100, 's1', 'Bautismos', 'FamilySearch')],
+    });
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(rows()[0].querySelectorAll('a')[1].getAttribute('href')).toBe('/sources/s1');
+  });
+
   it('offers no upload', async () => {
     (await pendingRequest(http, '/api/files?limit=50')).flush({
       kind: 'file',

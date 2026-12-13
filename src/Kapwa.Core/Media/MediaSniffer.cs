@@ -29,6 +29,68 @@ public static class MediaSniffer
         return null;
     }
 
+    // The width and height a JPEG's first frame header gives, or null when the bytes are not a JPEG,
+    // the header is cut off or gives a zero size, or no frame header comes before the scan.
+    public static (int Width, int Height)? JpegSize(ReadOnlySpan<byte> bytes)
+    {
+        if (!bytes.StartsWith<byte>([0xFF, 0xD8]))
+        {
+            return null;
+        }
+
+        int i = 2;
+        while (i < bytes.Length)
+        {
+            if (bytes[i] != 0xFF)
+            {
+                return null;
+            }
+
+            while (i < bytes.Length && bytes[i] == 0xFF)
+            {
+                i++;
+            }
+
+            if (i >= bytes.Length)
+            {
+                return null;
+            }
+
+            byte marker = bytes[i++];
+            if (marker == 0x01 || marker is >= 0xD0 and <= 0xD7)
+            {
+                continue;
+            }
+
+            if (marker == 0xDA || marker == 0xD9 || i + 2 > bytes.Length)
+            {
+                return null;
+            }
+
+            int length = (bytes[i] << 8) | bytes[i + 1];
+            if (length < 2 || i + length > bytes.Length)
+            {
+                return null;
+            }
+
+            if (marker is >= 0xC0 and <= 0xCF && marker is not (0xC4 or 0xC8 or 0xCC))
+            {
+                if (length < 7)
+                {
+                    return null;
+                }
+
+                int height = (bytes[i + 3] << 8) | bytes[i + 4];
+                int width = (bytes[i + 5] << 8) | bytes[i + 6];
+                return height == 0 || width == 0 ? null : (width, height);
+            }
+
+            i += length;
+        }
+
+        return null;
+    }
+
     // The type the bytes show, application/octet-stream when they are none of the recognised types.
     public static string DetectAny(ReadOnlySpan<byte> bytes)
     {

@@ -30,6 +30,23 @@ public partial class TreeWrites
         await db.SaveChangesAsync(ct);
     }
 
+    // Sets the person's photo, or clears it when the key is null.
+    public async Task SetPersonPhotoAsync(Guid personId, string? key, Guid? fromMediaId, Guid? fromCitationImageId, PhotoFrameView? frame, CancellationToken ct)
+    {
+        RequireRun();
+
+        Person person = await LoadAsync<Person>(personId, ct);
+        person.PhotoKey = key;
+        person.PhotoFromMediaId = key is null ? null : fromMediaId;
+        person.PhotoFromCitationImageId = key is null ? null : fromCitationImageId;
+        person.PhotoFrameLeft = key is null ? null : frame?.Left;
+        person.PhotoFrameTop = key is null ? null : frame?.Top;
+        person.PhotoFrameWidth = key is null ? null : frame?.Width;
+        person.PhotoFrameHeight = key is null ? null : frame?.Height;
+        MarkUpdated(person);
+        await db.SaveChangesAsync(ct);
+    }
+
     public async Task UpdatePersonNameAsync(Guid personNameId, string nameAsWritten, int order, string? sortKey, CancellationToken ct)
     {
         RequireRun();

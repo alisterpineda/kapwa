@@ -123,6 +123,19 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         {
             person.Property(p => p.Sex).HasMaxLength(TextLimits.Short);
             person.Property(p => p.LivingStatus).HasMaxLength(TextLimits.Short);
+            person.Property(p => p.PhotoKey).HasMaxLength(64);
+            person.HasOne<MediaItem>().WithMany().HasForeignKey(p => p.PhotoFromMediaId).OnDelete(DeleteBehavior.Restrict);
+            person.HasOne<CitationImage>().WithMany().HasForeignKey(p => p.PhotoFromCitationImageId).OnDelete(DeleteBehavior.Restrict);
+            person.HasIndex(p => p.PhotoFromMediaId);
+            person.HasIndex(p => p.PhotoFromCitationImageId);
+            person.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Persons_PhotoFromOne", "\"PhotoFromMediaId\" IS NULL OR \"PhotoFromCitationImageId\" IS NULL");
+                t.HasCheckConstraint(
+                    "CK_Persons_PhotoWhole",
+                    "(\"PhotoKey\" IS NULL AND \"PhotoFrameLeft\" IS NULL AND \"PhotoFrameTop\" IS NULL AND \"PhotoFrameWidth\" IS NULL AND \"PhotoFrameHeight\" IS NULL)"
+                    + " OR (\"PhotoKey\" IS NOT NULL AND \"PhotoFrameLeft\" IS NOT NULL AND \"PhotoFrameTop\" IS NOT NULL AND \"PhotoFrameWidth\" IS NOT NULL AND \"PhotoFrameHeight\" IS NOT NULL)");
+            });
         });
 
         ConfigureTreeRecord<PersonName>(modelBuilder, name =>

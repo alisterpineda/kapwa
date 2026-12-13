@@ -59,16 +59,24 @@ public static class MediaEndpoints
         ClaimsPrincipal user, HttpResponse response, MediaService media, Guid mediaId, CancellationToken ct)
     {
         (MediaView view, Stream content) = await media.OpenAsync(ActorClaims.ToWebActor(user), mediaId, ct);
-        response.Headers["X-Content-Type-Options"] = "nosniff";
-        response.Headers.CacheControl = "private, max-age=3600";
         if (MediaSniffer.IsImage(view.ContentType))
         {
-            response.Headers.ContentDisposition = "inline";
-            response.Headers.ContentSecurityPolicy = "default-src 'none'";
-            return Results.File(content, view.ContentType);
+            return InlineImage(response, content, view.ContentType);
         }
 
+        response.Headers["X-Content-Type-Options"] = "nosniff";
+        response.Headers.CacheControl = "private, max-age=3600";
         response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox allow-downloads";
         return Results.File(content, view.ContentType, view.Untrusted.FileName ?? view.Sha256, enableRangeProcessing: true);
+    }
+
+    // A stored image shown in the page: never sniffed into another type, never run as a document, kept privately for an hour.
+    internal static IResult InlineImage(HttpResponse response, Stream content, string contentType)
+    {
+        response.Headers["X-Content-Type-Options"] = "nosniff";
+        response.Headers.CacheControl = "private, max-age=3600";
+        response.Headers.ContentDisposition = "inline";
+        response.Headers.ContentSecurityPolicy = "default-src 'none'";
+        return Results.File(content, contentType);
     }
 }

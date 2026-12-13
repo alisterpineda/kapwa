@@ -2,13 +2,20 @@ using System.Security.Claims;
 
 using Kapwa.Api.Auth;
 using Kapwa.Core.Conclusions;
+using Kapwa.Core.Media;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
+
+using Microsoft.AspNetCore.Mvc;
 
 namespace Kapwa.Api.Rest;
 
 public static class PersonEndpoints
 {
+    // The photo form: an original, the framed photo and room for the form's fields and boundaries.
+    private const long PhotoFormBytes = MediaLimits.PhotoOriginalBytes + MediaLimits.PersonPhotoBytes + 8_388_608;
+
     public static IEndpointRouteBuilder MapPersons(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/persons/{personId:guid}", GetAsync).RequireWebSession();
@@ -24,6 +31,12 @@ public static class PersonEndpoints
         app.MapPost("/api/persons/{personId:guid}/relatives", AddRelativeAsync).RequireWebWrite();
         app.MapPost("/api/persons/{personId:guid}/facts", AddFactAsync).RequireWebWrite();
         app.MapDelete("/api/persons/{personId:guid}", DeleteAsync).RequireWebWrite();
+        app.MapPost("/api/persons/{personId:guid}/photo", SavePhotoAsync)
+            .RequireWebWrite()
+            .WithMetadata(new RequestSizeLimitAttribute(PhotoFormBytes));
+        app.MapDelete("/api/persons/{personId:guid}/photo", ClearPhotoAsync).RequireWebWrite();
+        app.MapGet("/api/persons/{personId:guid}/photo/{key}", GetPhotoAsync).RequireWebSession();
+        app.MapGet("/api/persons/{personId:guid}/photo-choices", GetPhotoChoicesAsync).RequireWebSession();
         return app;
     }
 
@@ -92,6 +105,88 @@ public static class PersonEndpoints
         await edits.OrderFactsAsync(ActorClaims.ToWebActor(user), personId, order.FactIds, ct);
         return Results.NoContent();
     }
+
+    // The photo arrives as a multipart form: the framed JPEG as the file photo, one thing it was taken from and the frame as fractions.
+    private static async Task<IResult> SavePhotoAsync(ClaimsPrincipal user, HttpRequest request, PersonPhotoService photos, Guid personId, CancellationToken ct)
+    {
+        if (!request.HasFormContentType)
+        {
+            throw new WriteRejectedException("invalid_value", "The photo must be sent as a multipart form.");
+        }
+
+        IFormCollection form = await request.ReadFormAsync(ct);
+        IFormFile file = form.Files.GetFile("photo") ?? throw new WriteRejectedException("invalid_media", "The form has no photo file.");
+
+        // One byte past the cap is enough to show the photo is too large.
+        byte[] photo = new byte[Math.Min(file.Length, MediaLimits.PersonPhotoBytes + 1)];
+        await using (Stream content = file.OpenReadStream())
+        {
+            await content.ReadExactlyAsync(photo, ct);
+        }
+
+        IFormFile? original = form.Files.GetFile("original");
+        await using Stream? originalContent = original?.OpenReadStream();
+        PhotoUpload upload = new(
+            photo,
+            FormGuid(form, "fromMediaId"),
+            FormGuid(form, "fromCitationImageId"),
+            originalContent,
+            original?.FileName,
+            FormGuid(form, "sourceId"),
+            form["sourceTitle"].ToString(),
+            FormFraction(form, "frameLeft"),
+            FormFraction(form, "frameTop"),
+            FormFraction(form, "frameWidth"),
+            FormFraction(form, "frameHeight"));
+        PhotoSaved? saved = await photos.SaveAsync(ActorClaims.ToWebActor(user), personId, upload, ct);
+        return saved is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(new { key = saved.Key, sourceId = saved.SourceId });
+    }
+
+    // The person's current photo, named by its key so an old key reads as gone; read through the projection like the person.
+    private static async Task<IResult> GetPhotoAsync(
+        ClaimsPrincipal user, HttpResponse response, PersonService persons, IMediaStorage storage, Guid personId, string key, CancellationToken ct)
+    {
+        PersonView? view = await persons.GetAsync(ActorClaims.ToWebActor(user), personId, ct);
+        if (view is null)
+        {
+            return RestResults.NotFound("person_not_found", "No such person.");
+        }
+
+        if (view.Photo is not { } photo || photo.Key != key)
+        {
+            return RestResults.NotFound("media_not_found", "The person has no photo with that key.");
+        }
+
+        Stream content = storage.OpenRead(photo.Key) ?? throw new WriteRejectedException("media_missing", "The file for this photo is no longer stored.");
+        return MediaEndpoints.InlineImage(response, content, "image/jpeg");
+    }
+
+    // The files and citation images a photo can be taken from; q searches names, captions and source titles, sha256 finds one set of bytes.
+    private static async Task<IResult> GetPhotoChoicesAsync(
+        ClaimsPrincipal user, PersonPhotoService photos, Guid personId, string? q, string? sha256, int? limit, CancellationToken ct)
+    {
+        PhotoChoicesResult? result = await photos.ChoicesAsync(ActorClaims.ToWebActor(user), personId, q, sha256, limit, ct);
+        return result is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(result);
+    }
+
+    private static async Task<IResult> ClearPhotoAsync(ClaimsPrincipal user, PersonPhotoService photos, Guid personId, CancellationToken ct) =>
+        await photos.ClearAsync(ActorClaims.ToWebActor(user), personId, ct) ? Results.NoContent() : RestResults.NotFound("person_not_found", "No such person.");
+
+    private static Guid? FormGuid(IFormCollection form, string name)
+    {
+        string? text = form[name].ToString();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        return Guid.TryParse(text, out Guid id) ? id : throw new WriteRejectedException("invalid_value", $"{name} must be an ID.");
+    }
+
+    private static double FormFraction(IFormCollection form, string name) =>
+        double.TryParse(form[name].ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double value)
+            ? value
+            : throw new WriteRejectedException("invalid_value", $"{name} must be a number.");
 
     private static async Task<IResult> GetAsync(ClaimsPrincipal user, PersonService persons, Guid personId, CancellationToken ct)
     {

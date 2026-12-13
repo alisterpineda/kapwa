@@ -12,6 +12,59 @@ public static class TestMedia
 
     public static byte[] Png(int padding = 16) => [.. PngSignature, .. new byte[padding]];
 
+    // A JPEG of the given size: SOI, an APP0 segment, an SOF0 frame header, padding bytes and EOI. It is not decodable, only readable by its header.
+    public static byte[] Jpeg(int width, int height, int padding = 0) =>
+    [
+        0xFF, 0xD8,
+        0xFF, 0xE0, 0x00, 0x10, (byte)'J', (byte)'F', (byte)'I', (byte)'F', 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00,
+        0xFF, 0xC0, 0x00, 0x11, 0x08, (byte)(height >> 8), (byte)height, (byte)(width >> 8), (byte)width, 0x03,
+        0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01,
+        .. new byte[padding],
+        0xFF, 0xD9,
+    ];
+
+    // Saves a person's photo as the photo dialog does: a multipart form with the framed photo, what it was taken from and the frame,
+    // and the antiforgery token in the header.
+    public static Task<HttpResponseMessage> PhotoFormAsync(
+        HttpClient web, Guid personId, byte[] photo, Guid? fromMediaId, Guid? fromCitationImageId, (double Left, double Top, double Width, double Height) frame, CancellationToken ct,
+        byte[]? original = null, string originalFileName = "original.jpg", Guid? sourceId = null, string? sourceTitle = null)
+    {
+        MultipartFormDataContent form = new();
+        ByteArrayContent file = new(photo);
+        file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/jpeg");
+        form.Add(file, "photo", "photo.jpg");
+        if (fromMediaId is { } mediaId)
+        {
+            form.Add(new StringContent(mediaId.ToString()), "fromMediaId");
+        }
+
+        if (fromCitationImageId is { } imageId)
+        {
+            form.Add(new StringContent(imageId.ToString()), "fromCitationImageId");
+        }
+
+        if (original is not null)
+        {
+            form.Add(new ByteArrayContent(original), "original", originalFileName);
+        }
+
+        if (sourceId is { } source)
+        {
+            form.Add(new StringContent(source.ToString()), "sourceId");
+        }
+
+        if (sourceTitle is not null)
+        {
+            form.Add(new StringContent(sourceTitle), "sourceTitle");
+        }
+
+        form.Add(new StringContent(frame.Left.ToString(System.Globalization.CultureInfo.InvariantCulture)), "frameLeft");
+        form.Add(new StringContent(frame.Top.ToString(System.Globalization.CultureInfo.InvariantCulture)), "frameTop");
+        form.Add(new StringContent(frame.Width.ToString(System.Globalization.CultureInfo.InvariantCulture)), "frameWidth");
+        form.Add(new StringContent(frame.Height.ToString(System.Globalization.CultureInfo.InvariantCulture)), "frameHeight");
+        return WebTestClient.SendAsync(web, HttpMethod.Post, $"/api/persons/{personId}/photo", form, true, ct);
+    }
+
     // The copy a citation image read over the API was taken from, or null when it names none.
     public static Guid? CopyOf(JsonElement image) =>
         image.TryGetProperty("citationHoldingId", out JsonElement copy) && copy.ValueKind != JsonValueKind.Null ? copy.GetGuid() : null;

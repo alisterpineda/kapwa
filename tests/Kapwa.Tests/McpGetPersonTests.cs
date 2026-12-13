@@ -1,6 +1,10 @@
 using System.Text.Json;
 
+using Kapwa.Core;
 using Kapwa.Core.Model;
+using Kapwa.Core.Reads;
+
+using Microsoft.Extensions.DependencyInjection;
 
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -380,5 +384,39 @@ public class McpGetPersonTests(PostgresFixture postgres)
             citations.Select(e => (e.GetProperty("untrusted").GetProperty("nameAsWritten").GetString(), e.GetProperty("untrusted").GetProperty("notes").GetString(), e.GetProperty("untrusted").GetProperty("sourceTitle").GetString())).ToArray());
         Assert.Equal(first.GetProperty("citationId").GetGuid(), citations[0].GetProperty("citationId").GetGuid());
         AssertRecordTextOnlyUnderUntrusted(view, false);
+    }
+
+    [Fact]
+    public async Task Get_person_returns_the_person_s_photo_with_what_it_was_taken_from_and_its_frame()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
+        Guid imageId = await TestMedia.UploadToCitationAsync(web, citationId, TestMedia.Png(), ct);
+        Guid personId = await WebTestClient.CreateAsync(web, "/api/persons", new { nameAsWritten = "Ana Reyes" }, ct);
+        Assert.False((await GetPersonAsync(client, personId, ct)).TryGetProperty("photo", out JsonElement none) && none.ValueKind != JsonValueKind.Null);
+
+        string key = new('b', 64);
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, user.UserName!, ct);
+            await TestWrites.RunAsync(
+                scope.ServiceProvider,
+                actor,
+                (writes, token) => writes.SetPersonPhotoAsync(personId, key, null, imageId, new PhotoFrameView(0, 0.25, 0.5, 0.5), token),
+                ct);
+        }
+
+        JsonElement photo = (await GetPersonAsync(client, personId, ct)).GetProperty("photo");
+        Assert.Equal(key, photo.GetProperty("key").GetString());
+        Assert.False(photo.TryGetProperty("fromMediaId", out JsonElement fromFile) && fromFile.ValueKind != JsonValueKind.Null);
+        Assert.Equal(imageId, photo.GetProperty("fromCitationImageId").GetGuid());
+        Assert.False(photo.GetProperty("originalRemoved").GetBoolean());
+        JsonElement frame = photo.GetProperty("frame");
+        Assert.Equal([0.0, 0.25, 0.5, 0.5], [frame.GetProperty("left").GetDouble(), frame.GetProperty("top").GetDouble(), frame.GetProperty("width").GetDouble(), frame.GetProperty("height").GetDouble()]);
     }
 }

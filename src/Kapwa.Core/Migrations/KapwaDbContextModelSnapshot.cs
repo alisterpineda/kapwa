@@ -633,6 +633,28 @@ namespace Kapwa.Core.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
+                    b.Property<double?>("PhotoFrameHeight")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("PhotoFrameLeft")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("PhotoFrameTop")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("PhotoFrameWidth")
+                        .HasColumnType("double precision");
+
+                    b.Property<Guid?>("PhotoFromCitationImageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("PhotoFromMediaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PhotoKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("Sex")
                         .IsRequired()
                         .HasMaxLength(512)
@@ -646,7 +668,16 @@ namespace Kapwa.Core.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Persons");
+                    b.HasIndex("PhotoFromCitationImageId");
+
+                    b.HasIndex("PhotoFromMediaId");
+
+                    b.ToTable("Persons", t =>
+                        {
+                            t.HasCheckConstraint("CK_Persons_PhotoFromOne", "\"PhotoFromMediaId\" IS NULL OR \"PhotoFromCitationImageId\" IS NULL");
+
+                            t.HasCheckConstraint("CK_Persons_PhotoWhole", "(\"PhotoKey\" IS NULL AND \"PhotoFrameLeft\" IS NULL AND \"PhotoFrameTop\" IS NULL AND \"PhotoFrameWidth\" IS NULL AND \"PhotoFrameHeight\" IS NULL) OR (\"PhotoKey\" IS NOT NULL AND \"PhotoFrameLeft\" IS NOT NULL AND \"PhotoFrameTop\" IS NOT NULL AND \"PhotoFrameWidth\" IS NOT NULL AND \"PhotoFrameHeight\" IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.PersonName", b =>
@@ -1236,6 +1267,19 @@ namespace Kapwa.Core.Migrations
                         .HasForeignKey("PersonNameId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Kapwa.Core.Model.Person", b =>
+                {
+                    b.HasOne("Kapwa.Core.Model.CitationImage", null)
+                        .WithMany()
+                        .HasForeignKey("PhotoFromCitationImageId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Kapwa.Core.Model.MediaItem", null)
+                        .WithMany()
+                        .HasForeignKey("PhotoFromMediaId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.PersonName", b =>

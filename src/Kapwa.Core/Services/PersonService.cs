@@ -176,6 +176,22 @@ public class PersonService(KapwaDbContext db, IReadProjection projection)
             .Select(x => new NamedInCitationView(x.Name.Id, x.Citation.Id, x.Source.Id, new UntrustedCitationName(x.Name.NameAsWritten, x.Name.Notes, x.Source.Title), ReadQueries.RecordDate(x.Citation, x.Source), ReadQueries.ViewLocator(x.Citation, copies), recordEvents.GetValueOrDefault(x.Citation.Id)))
             .ToList();
 
-        return projection.Project(actor, new PersonView(person.Id, person.Sex, person.LivingStatus, person.Version, names, factViews, relationshipViews, externalIds, namedIn, siblings, familyEvents));
+        PersonPhotoView? photo = null;
+        if (person.PhotoKey is not null)
+        {
+            // A removed original still names the photo, so the soft-delete filter is lifted to tell it from one that is there.
+            bool removed = person.PhotoFromMediaId is { } mediaId
+                ? await db.Media.IgnoreQueryFilters().AnyAsync(m => m.Id == mediaId && m.DeletedAt != null, ct)
+                : person.PhotoFromCitationImageId is { } imageId
+                    && await db.CitationImages.IgnoreQueryFilters().AnyAsync(i => i.Id == imageId && i.DeletedAt != null, ct);
+            photo = new PersonPhotoView(
+                person.PhotoKey,
+                person.PhotoFromMediaId,
+                person.PhotoFromCitationImageId,
+                removed,
+                new PhotoFrameView(person.PhotoFrameLeft ?? 0, person.PhotoFrameTop ?? 0, person.PhotoFrameWidth ?? 0, person.PhotoFrameHeight ?? 0));
+        }
+
+        return projection.Project(actor, new PersonView(person.Id, person.Sex, person.LivingStatus, person.Version, names, factViews, relationshipViews, externalIds, namedIn, siblings, familyEvents, photo));
     }
 }

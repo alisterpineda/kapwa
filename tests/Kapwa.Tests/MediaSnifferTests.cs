@@ -30,4 +30,33 @@ public class MediaSnifferTests
         Assert.False(MediaSniffer.IsImage("application/zip"));
         Assert.False(MediaSniffer.IsImage("application/octet-stream"));
     }
+
+    [Fact]
+    public void A_jpeg_s_size_is_read_from_its_frame_header_after_other_segments()
+    {
+        const int Soi = 2;
+        const int Sof = 20; // after SOI and the 18-byte APP0 segment
+
+        byte[] plain = TestMedia.Jpeg(1024, 768);
+        Assert.Equal((1024, 768), MediaSniffer.JpegSize(plain));
+
+        // A DHT segment whose bytes would read as 4 by 2 if mistaken for a frame header.
+        byte[] dht = [0xFF, 0xC4, 0x00, 0x0B, 0x00, 0x08, 0x00, 0x02, 0x00, 0x04, 0x03, 0x01, 0x00];
+        byte[] withDht = [.. plain[..Sof], .. dht, .. plain[Sof..]];
+        Assert.Equal((1024, 768), MediaSniffer.JpegSize(withDht));
+
+        byte[] progressive = TestMedia.Jpeg(300, 300);
+        progressive[Sof + 1] = 0xC2;
+        Assert.Equal((300, 300), MediaSniffer.JpegSize(progressive));
+
+        Assert.Null(MediaSniffer.JpegSize(TestMedia.Png()));
+        Assert.Null(MediaSniffer.JpegSize(plain[..(Sof + 6)]));
+        Assert.Null(MediaSniffer.JpegSize(TestMedia.Jpeg(512, 0)));
+        Assert.Null(MediaSniffer.JpegSize(TestMedia.Jpeg(0, 512)));
+        Assert.Null(MediaSniffer.JpegSize(plain[..Soi]));
+
+        // Start of scan before any frame header.
+        byte[] scanFirst = [0xFF, 0xD8, 0xFF, 0xDA, 0x00, 0x02, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x00, 0x10, 0x00, 0x10, 0x03];
+        Assert.Null(MediaSniffer.JpegSize(scanFirst));
+    }
 }

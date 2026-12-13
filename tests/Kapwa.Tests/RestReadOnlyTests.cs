@@ -27,6 +27,8 @@ public partial class RestReadOnlyTests(PostgresFixture postgres)
     [
         "api/persons/{personId:guid}",
         "api/persons/{personId:guid}/pedigree",
+        "api/persons/{personId:guid}/photo/{key}",
+        "api/persons/{personId:guid}/photo-choices",
         "api/citations/{citationId:guid}",
         "api/places/{placeId:guid}",
         "api/sources/{sourceId:guid}",

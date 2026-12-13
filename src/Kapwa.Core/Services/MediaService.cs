@@ -66,7 +66,7 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
     }
 
     // A file name is kept as given, trimmed; a blank one is none.
-    private static string? CleanFileName(string? fileName)
+    internal static string? CleanFileName(string? fileName)
     {
         string? name = string.IsNullOrWhiteSpace(fileName) ? null : fileName.Trim();
         TreeWrites.CheckText(name, TextLimits.Short);

@@ -131,6 +131,7 @@ if (oidcKeys.Any(k => !string.IsNullOrWhiteSpace(builder.Configuration[k])))
 }
 
 builder.Services.AddScoped<ExternalLoginService>();
+builder.Services.AddScoped<UserRoleService>();
 builder.Services.AddScoped<IClaimsTransformation, RoleClaimsTransformation>();
 builder.Services.AddScoped<IAuthorizationHandler, TreeReadHandler>();
 builder.Services.AddAuthorization(o =>
@@ -198,6 +199,7 @@ app.MapDefaultEndpoints();
 
 app.MapAuth();
 app.MapAccess();
+app.MapUsers();
 app.MapPersons();
 app.MapConclusions();
 app.MapCitations();

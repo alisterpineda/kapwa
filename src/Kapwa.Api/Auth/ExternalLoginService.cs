@@ -68,7 +68,7 @@ public sealed class ExternalLoginService(
             return;
         }
 
-        if (user.Role == UserRole.Admin && !await db.Users.AnyAsync(u => u.Role == UserRole.Admin && u.Id != user.Id))
+        if (await Admins.IsOnlyAdminAsync(db, user))
         {
             logger.LogWarning(
                 "{UserName} stays admin although their groups give the role {Role}, because they are the only admin.",

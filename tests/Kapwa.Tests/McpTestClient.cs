@@ -90,13 +90,6 @@ public static class McpTestClient
             ct);
     }
 
-    public static async Task LinkNameAsync(McpClient client, Guid citationNameId, Guid personId, CancellationToken ct) =>
-        await CallOkAsync(
-            client,
-            "link_citation_names",
-            $$$"""{"links": [{"citationNameId": "{{{citationNameId}}}", "personId": "{{{personId}}}"}]}""",
-            ct);
-
     public static string Text(CallToolResult result) =>
         Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
 }

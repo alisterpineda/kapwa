@@ -1,5 +1,6 @@
 using Kapwa.Core.Conclusions;
 using Kapwa.Core.Model;
+using Kapwa.Core.Reads;
 using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
@@ -19,6 +20,111 @@ public class ConclusionEditService(TreeWriter writer, TreeWrites writes, KapwaDb
                 await ChangeCitationLinksAsync(edit.AddCitations, edit.RemoveCitationLinkIds, factId, fact: true, ct);
             },
             ct);
+    }
+
+    // Changes a fact or a relationship, by kind, as PatchFactAsync or PatchRelationshipAsync does.
+    public Task<UpdateConclusionResult> PatchAsync(Actor actor, string kind, Guid id, ConclusionPatch patch, CancellationToken ct) =>
+        IsFact(kind) ? PatchFactAsync(actor, id, patch, ct) : PatchRelationshipAsync(actor, id, patch, ct);
+
+    // Changes the fact's value, date, place or notes the patch gives, empties those it lists in Clear and keeps the rest.
+    public async Task<UpdateConclusionResult> PatchFactAsync(Actor actor, Guid factId, ConclusionPatch patch, CancellationToken ct)
+    {
+        HashSet<string> clear = CheckPatch(patch, fact: true);
+        Guid? batchId = await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                Fact stored = await db.Facts.AsNoTracking().SingleOrDefaultAsync(f => f.Id == factId, ct)
+                    ?? throw new WriteRejectedException("record_not_found", "The fact does not exist.");
+                await writes.UpdateFactAsync(
+                    factId,
+                    PatchValues.Overlay("value", patch.Value, stored.Value, clear),
+                    PatchValues.Overlay("date", patch.Date, stored.Date, clear),
+                    PatchValues.Overlay("placeId", patch.PlaceId, stored.PlaceId, clear),
+                    PatchValues.Overlay("notes", patch.Notes, stored.Notes, clear),
+                    ct);
+            },
+            ct);
+        return new UpdateConclusionResult(batchId, factId);
+    }
+
+    // Changes the relationship's type, status or notes the patch gives, empties its notes when Clear lists them and keeps the rest.
+    public async Task<UpdateConclusionResult> PatchRelationshipAsync(Actor actor, Guid relationshipId, ConclusionPatch patch, CancellationToken ct)
+    {
+        HashSet<string> clear = CheckPatch(patch, fact: false);
+        Guid? batchId = await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                Relationship stored = await db.Relationships.AsNoTracking().SingleOrDefaultAsync(r => r.Id == relationshipId, ct)
+                    ?? throw new WriteRejectedException("record_not_found", "The relationship does not exist.");
+                await writes.UpdateRelationshipAsync(
+                    relationshipId,
+                    patch.RelationshipType ?? stored.RelationshipType,
+                    patch.Status ?? stored.Status,
+                    PatchValues.Overlay("notes", patch.Notes, stored.Notes, clear),
+                    ct);
+            },
+            ct);
+        return new UpdateConclusionResult(batchId, relationshipId);
+    }
+
+    // Deletes a fact or relationship that no citation cites, and refuses one a citation cites.
+    public async Task<DeleteConclusionResult> DeleteUncitedAsync(Actor actor, string kind, Guid id, CancellationToken ct)
+    {
+        bool fact = IsFact(kind);
+        Guid? batchId = await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                if (fact ? !await db.Facts.AnyAsync(f => f.Id == id, ct) : !await db.Relationships.AnyAsync(r => r.Id == id, ct))
+                {
+                    throw new WriteRejectedException("record_not_found", $"The {kind} does not exist.");
+                }
+
+                if (await db.CitationLinks.AnyAsync(l => fact ? l.FactId == id : l.RelationshipId == id, ct))
+                {
+                    throw new WriteRejectedException("record_in_use", $"A citation cites the {kind}, so it cannot be deleted.");
+                }
+
+                if (fact)
+                {
+                    await DeleteFactRecordsAsync(writes, db, id, ct);
+                }
+                else
+                {
+                    await DeleteRelationshipRecordsAsync(writes, db, id, ct);
+                }
+            },
+            ct);
+        return new DeleteConclusionResult(batchId);
+    }
+
+    // Whether a conclusion kind names a fact rather than a relationship; any other kind is refused.
+    private static bool IsFact(string kind) => kind switch
+    {
+        "fact" => true,
+        "relationship" => false,
+        _ => throw new WriteRejectedException("invalid_value", "The kind must be fact or relationship."),
+    };
+
+    // Refuses a patch that gives a value of the other kind or lists a name it cannot empty; a value both given and emptied is
+    // refused as it is read.
+    private static HashSet<string> CheckPatch(ConclusionPatch patch, bool fact)
+    {
+        HashSet<string> clear = PatchValues.Cleared(patch.Clear, fact ? ["value", "date", "placeId", "notes"] : ["notes"]);
+
+        bool otherKind = fact
+            ? patch.RelationshipType is not null || patch.Status is not null
+            : patch.Value is not null || patch.Date is not null || patch.PlaceId is not null;
+        if (otherKind)
+        {
+            throw new WriteRejectedException("invalid_value", fact
+                ? "relationshipType and status belong to a relationship, not a fact."
+                : "value, date and placeId belong to a fact, not a relationship.");
+        }
+
+        return clear;
     }
 
     public async Task DeleteFactAsync(Actor actor, Guid factId, CancellationToken ct)

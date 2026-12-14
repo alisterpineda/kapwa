@@ -25,11 +25,11 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IdentityService>();
         services.AddScoped<EvidenceService>();
         services.AddScoped<ConclusionService>();
-        services.AddScoped<LinkService>();
         services.AddScoped<PersonEditService>();
         services.AddScoped<ConclusionEditService>();
         services.AddScoped<CitationEditService>();
         services.AddScoped<CitationSaveService>();
+        services.AddScoped<CitationPatchService>();
         services.AddScoped<SourceService>();
         services.AddScoped<PersonService>();
         services.AddScoped<PersonPhotoService>();

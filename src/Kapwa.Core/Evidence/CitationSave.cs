@@ -16,6 +16,7 @@ public sealed record CitationSaveName(string Ref, Guid? Id, string? NameAsWritte
 
 public sealed record CitationSaveParticipant(string Name, string Role);
 
+// Notes are written only on a fact the save creates; a fact it cites by FactId keeps its own.
 public sealed record CitationSaveFact(
     Guid? CitationLinkId,
     string? Type,
@@ -23,9 +24,11 @@ public sealed record CitationSaveFact(
     Guid? FactId,
     string? Value,
     string? Date,
-    Guid? PlaceId);
+    Guid? PlaceId,
+    string? Notes = null);
 
-public sealed record CitationSaveRelationship(string? Kind, string? From, string? To, string? RelationshipType);
+// Status and Notes are written only on a relationship the save creates; a live relationship it cites keeps its own.
+public sealed record CitationSaveRelationship(string? Kind, string? From, string? To, string? RelationshipType, string? Status = null, string? Notes = null);
 
 public sealed record CitationSaveRemovals(IReadOnlyList<Guid>? NameIds, IReadOnlyList<Guid>? CitationLinkIds, IReadOnlyList<Guid>? CitationLinkIdsWithConclusion, IReadOnlyList<Guid>? CitationHoldingIds = null);
 

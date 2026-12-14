@@ -24,7 +24,7 @@ public class McpWriteToolTests(PostgresFixture postgres)
 
         IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
 
-        foreach (string name in new[] { "add_citation", "create_conclusion", "link_citation_names", "find_or_create_person", "attach_media" })
+        foreach (string name in new[] { "add_citation", "create_conclusion", "delete_conclusion", "update_conclusion", "update_citation", "find_or_create_person", "attach_media" })
         {
             McpClientTool tool = Assert.Single(tools, t => t.Name == name);
             Assert.False(tool.ProtocolTool.InputSchema.GetProperty("properties").TryGetProperty("idempotencyKey", out _), name);

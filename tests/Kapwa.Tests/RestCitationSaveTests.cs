@@ -45,6 +45,35 @@ public class RestCitationSaveTests(PostgresFixture postgres)
     };
 
     [Fact]
+    public async Task A_browser_save_that_sends_no_notes_for_a_new_fact_stores_none()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        Guid father = await McpTestClient.CreatePersonAsync(client, "Antonio Alagon", ct);
+
+        HttpResponseMessage saved = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", NewCitation(father, "f. 84, no. 461"), ct);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Guid citationId = (await saved.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("citationId").GetGuid();
+
+        using IServiceScope scope = factory.Services.CreateScope();
+        KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+        List<CitationLink> links = await db.CitationLinks.Where(l => l.CitationId == citationId).ToListAsync(ct);
+        List<Guid> factIds = [.. links.Select(l => l.FactId).OfType<Guid>()];
+        List<Guid> relationshipIds = [.. links.Select(l => l.RelationshipId).OfType<Guid>()];
+        List<Fact> facts = await db.Facts.Where(f => factIds.Contains(f.Id)).ToListAsync(ct);
+        List<Relationship> relationships = await db.Relationships.Where(r => relationshipIds.Contains(r.Id)).ToListAsync(ct);
+        Assert.Equal(2, facts.Count);
+        Assert.All(facts, f => Assert.Null(f.Notes));
+        Assert.Equal(2, relationships.Count);
+        Assert.All(relationships, r => Assert.Equal(Vocabulary.DefaultRelationshipStatus, r.Status));
+        Assert.All(relationships, r => Assert.Null(r.Notes));
+    }
+
+    [Fact]
     public async Task A_new_citation_is_saved_whole_in_one_batch()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

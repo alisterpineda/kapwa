@@ -494,7 +494,7 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
             bool created = fact.Type is not null;
             if (fact.Type is { } type)
             {
-                target = await writes.CreateFactAsync(type, fact.Value, fact.Date, fact.PlaceId, orders[index], null, ct);
+                target = await writes.CreateFactAsync(type, fact.Value, fact.Date, fact.PlaceId, orders[index], fact.Notes, ct);
                 foreach (CitationSaveParticipant participant in fact.Participants!)
                 {
                     await writes.CreateFactParticipantAsync(target, people[participant.Name], participant.Role, null, ct);
@@ -536,9 +536,9 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
                 target = await writes.CreateRelationshipAsync(
                     from, to,
                     item.RelationshipType ?? Vocabulary.DefaultRelationshipType,
-                    Vocabulary.DefaultRelationshipStatus,
+                    item.Status ?? Vocabulary.DefaultRelationshipStatus,
                     0,
-                    null,
+                    item.Notes,
                     ct);
                 made.Add((from, to, target.Value));
             }

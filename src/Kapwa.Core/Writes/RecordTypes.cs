@@ -24,6 +24,7 @@ internal static class RecordTypes
     internal const string Media = "media";
     internal const string CitationImage = "citation_image";
     internal const string SourceFileHolding = "source_file_holding";
+    internal const string InstanceSetting = "instance_setting";
 
     private static readonly Dictionary<Type, string> ByType = new()
     {
@@ -46,6 +47,7 @@ internal static class RecordTypes
         [typeof(MediaItem)] = Media,
         [typeof(Model.CitationImage)] = CitationImage,
         [typeof(Model.SourceFileHolding)] = SourceFileHolding,
+        [typeof(Model.InstanceSetting)] = InstanceSetting,
     };
 
     internal static string For(Type type) => ByType[type];

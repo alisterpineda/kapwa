@@ -2315,6 +2315,7 @@ public class SchemaTests(PostgresFixture postgres)
                 "FactParticipants",
                 "Facts",
                 "Holdings",
+                "InstanceSettings",
                 "Media",
                 "NameParts",
                 "PersonNames",

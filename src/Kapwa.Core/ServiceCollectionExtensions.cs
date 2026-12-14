@@ -1,6 +1,7 @@
 using Kapwa.Core.Media;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
+using Kapwa.Core.Settings;
 using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
@@ -45,6 +46,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IMediaStorage>(new LocalDiskMediaStorage(mediaPath));
         services.AddSingleton(new MediaLimits(maxHoldingFileBytes));
         services.AddScoped<MediaService>();
+        services.AddScoped<InstanceSettings>();
         return services;
     }
 }

@@ -6,6 +6,8 @@ public record Actor(Guid UserId, string UserName, string ClientId)
 
     public const string MigrationClientId = "migration";
 
+    public static readonly Actor Visitor = new(Guid.Empty, "visitor", WebClientId);
+
     public const int ClientIdMaxLength = 256;
 
     public static bool IsReservedClientId(string clientId) =>

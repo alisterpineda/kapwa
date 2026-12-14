@@ -58,7 +58,7 @@ public static class MediaEndpoints
     private static async Task<IResult> GetAsync(
         ClaimsPrincipal user, HttpResponse response, MediaService media, Guid mediaId, CancellationToken ct)
     {
-        (MediaView view, Stream content) = await media.OpenAsync(ActorClaims.ToWebActor(user), mediaId, ct);
+        (MediaView view, Stream content) = await media.OpenAsync(ActorClaims.ToReadActor(user), mediaId, ct);
         if (MediaSniffer.IsImage(view.ContentType))
         {
             return InlineImage(response, content, view.ContentType);

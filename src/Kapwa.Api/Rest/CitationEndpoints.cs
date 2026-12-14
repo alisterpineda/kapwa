@@ -39,13 +39,13 @@ public static class CitationEndpoints
 
     private static async Task<IResult> GetAsync(ClaimsPrincipal user, CitationService citations, Guid citationId, CancellationToken ct)
     {
-        CitationView? view = await citations.GetAsync(ActorClaims.ToWebActor(user), citationId, ct);
+        CitationView? view = await citations.GetAsync(ActorClaims.ToReadActor(user), citationId, ct);
         return view is null ? RestResults.NotFound("citation_not_found", "No such citation.") : Results.Ok(view);
     }
 
     private static async Task<IResult> GetSourceAsync(ClaimsPrincipal user, BrowseService browse, Guid sourceId, CancellationToken ct)
     {
-        SourcePageView? view = await browse.SourceAsync(ActorClaims.ToWebActor(user), sourceId, ct);
+        SourcePageView? view = await browse.SourceAsync(ActorClaims.ToReadActor(user), sourceId, ct);
         return view is null ? RestResults.NotFound("source_not_found", "No such source.") : Results.Ok(view);
     }
 

@@ -41,6 +41,10 @@ public static class ActorClaims
         Required(user, ClaimTypes.Name),
         Actor.WebClientId);
 
+    // The web actor of a signed-in caller; a visitor reads as the visitor actor, since reads only pass the actor to the read projection.
+    public static Actor ToReadActor(ClaimsPrincipal user) =>
+        user.Identity?.IsAuthenticated == true ? ToWebActor(user) : Actor.Visitor;
+
     public static UserRole RoleOf(ClaimsPrincipal user) =>
         Enum.TryParse(user.FindFirst(ClaimTypes.Role)?.Value, out UserRole role) ? role : UserRole.None;
 

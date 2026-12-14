@@ -49,6 +49,8 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
     public DbSet<SourceFileHolding> SourceFileHoldings => Set<SourceFileHolding>();
 
+    public DbSet<InstanceSetting> InstanceSettingRows => Set<InstanceSetting>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -176,6 +178,14 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             repository.HasIndex(r => r.Name)
                 .IsUnique()
                 .HasFilter("\"DeletedAt\" IS NULL");
+        });
+
+        ConfigureTreeRecord<InstanceSetting>(modelBuilder, setting =>
+        {
+            setting.ToTable("InstanceSettings");
+            setting.Property(s => s.Key).HasMaxLength(64);
+            setting.Property(s => s.Value).HasColumnType("jsonb");
+            setting.HasIndex(s => s.Key).IsUnique();
         });
 
         ConfigureTreeRecord<Holding>(modelBuilder, holding =>

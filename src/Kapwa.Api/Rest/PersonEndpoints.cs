@@ -146,7 +146,7 @@ public static class PersonEndpoints
     private static async Task<IResult> GetPhotoAsync(
         ClaimsPrincipal user, HttpResponse response, PersonService persons, IMediaStorage storage, Guid personId, string key, CancellationToken ct)
     {
-        PersonView? view = await persons.GetAsync(ActorClaims.ToWebActor(user), personId, ct);
+        PersonView? view = await persons.GetAsync(ActorClaims.ToReadActor(user), personId, ct);
         if (view is null)
         {
             return RestResults.NotFound("person_not_found", "No such person.");
@@ -165,7 +165,7 @@ public static class PersonEndpoints
     private static async Task<IResult> GetPhotoChoicesAsync(
         ClaimsPrincipal user, PersonPhotoService photos, Guid personId, string? q, string? sha256, int? limit, CancellationToken ct)
     {
-        PhotoChoicesResult? result = await photos.ChoicesAsync(ActorClaims.ToWebActor(user), personId, q, sha256, limit, ct);
+        PhotoChoicesResult? result = await photos.ChoicesAsync(ActorClaims.ToReadActor(user), personId, q, sha256, limit, ct);
         return result is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(result);
     }
 
@@ -190,21 +190,21 @@ public static class PersonEndpoints
 
     private static async Task<IResult> GetAsync(ClaimsPrincipal user, PersonService persons, Guid personId, CancellationToken ct)
     {
-        PersonView? view = await persons.GetAsync(ActorClaims.ToWebActor(user), personId, ct);
+        PersonView? view = await persons.GetAsync(ActorClaims.ToReadActor(user), personId, ct);
         return view is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(view);
     }
 
     // The person's ancestors, the person counting as the first of the generations; 400 when generations is out of range.
     private static async Task<IResult> GetPedigreeAsync(ClaimsPrincipal user, PedigreeService pedigrees, Guid personId, int? generations, CancellationToken ct)
     {
-        PedigreeView? view = await pedigrees.GetAsync(ActorClaims.ToWebActor(user), personId, generations ?? PedigreeService.DefaultGenerations, ct);
+        PedigreeView? view = await pedigrees.GetAsync(ActorClaims.ToReadActor(user), personId, generations ?? PedigreeService.DefaultGenerations, ct);
         return view is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(view);
     }
 
     // The person's descendants, generations down; 400 when generations is out of range.
     private static async Task<IResult> GetDescendantsAsync(ClaimsPrincipal user, DescendantsService descendants, Guid personId, int? generations, CancellationToken ct)
     {
-        DescendantsView? view = await descendants.GetAsync(ActorClaims.ToWebActor(user), personId, generations ?? DescendantsService.DefaultGenerations, ct);
+        DescendantsView? view = await descendants.GetAsync(ActorClaims.ToReadActor(user), personId, generations ?? DescendantsService.DefaultGenerations, ct);
         return view is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(view);
     }
 }

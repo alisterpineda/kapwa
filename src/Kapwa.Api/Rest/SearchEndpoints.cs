@@ -26,32 +26,32 @@ public static class SearchEndpoints
     // The newest citations, or with q the newest citations whose source title or one of whose names contains it; with
     // personId, only those with a name linked to that person.
     private static async Task<IResult> CitationsAsync(ClaimsPrincipal user, BrowseService browse, string? q, int? limit, Guid? personId, CancellationToken ct) =>
-        Results.Ok(await browse.CitationsAsync(ActorClaims.ToWebActor(user), q, limit ?? DefaultLimit, ct, personId));
+        Results.Ok(await browse.CitationsAsync(ActorClaims.ToReadActor(user), q, limit ?? DefaultLimit, ct, personId));
 
     // The persons added last.
     private static async Task<IResult> RecentPersonsAsync(ClaimsPrincipal user, BrowseService browse, int? limit, CancellationToken ct) =>
-        Results.Ok(await browse.RecentPersonsAsync(ActorClaims.ToWebActor(user), limit ?? DefaultLimit, ct));
+        Results.Ok(await browse.RecentPersonsAsync(ActorClaims.ToReadActor(user), limit ?? DefaultLimit, ct));
 
     // The places added last.
     private static async Task<IResult> RecentPlacesAsync(ClaimsPrincipal user, BrowseService browse, int? limit, CancellationToken ct) =>
-        Results.Ok(await browse.RecentPlacesAsync(ActorClaims.ToWebActor(user), limit ?? DefaultLimit, ct));
+        Results.Ok(await browse.RecentPlacesAsync(ActorClaims.ToReadActor(user), limit ?? DefaultLimit, ct));
 
     // The sources added last.
     private static async Task<IResult> RecentSourcesAsync(ClaimsPrincipal user, BrowseService browse, int? limit, CancellationToken ct) =>
-        Results.Ok(await browse.RecentSourcesAsync(ActorClaims.ToWebActor(user), limit ?? DefaultLimit, ct));
+        Results.Ok(await browse.RecentSourcesAsync(ActorClaims.ToReadActor(user), limit ?? DefaultLimit, ct));
 
     // The repositories added last.
     private static async Task<IResult> RecentRepositoriesAsync(ClaimsPrincipal user, BrowseService browse, int? limit, CancellationToken ct) =>
-        Results.Ok(await browse.RecentRepositoriesAsync(ActorClaims.ToWebActor(user), limit ?? DefaultLimit, ct));
+        Results.Ok(await browse.RecentRepositoriesAsync(ActorClaims.ToReadActor(user), limit ?? DefaultLimit, ct));
 
     // The holding files uploaded last.
     private static async Task<IResult> RecentFilesAsync(ClaimsPrincipal user, BrowseService browse, int? limit, CancellationToken ct) =>
-        Results.Ok(await browse.RecentFilesAsync(ActorClaims.ToWebActor(user), limit ?? DefaultLimit, ct));
+        Results.Ok(await browse.RecentFilesAsync(ActorClaims.ToReadActor(user), limit ?? DefaultLimit, ct));
 
     private static async Task<IResult> SearchAsync(ClaimsPrincipal user, SearchService search, string? q, string? kind, int? limit, CancellationToken ct) =>
-        Results.Ok(await search.SearchAsync(ActorClaims.ToWebActor(user), kind ?? "person", q ?? "", limit ?? DefaultLimit, ct));
+        Results.Ok(await search.SearchAsync(ActorClaims.ToReadActor(user), kind ?? "person", q ?? "", limit ?? DefaultLimit, ct));
 
     // What a text finds in every kind, each kind's group as its own search or list answers it.
     private static async Task<IResult> SearchAllAsync(ClaimsPrincipal user, SearchService search, string? q, int? limit, CancellationToken ct) =>
-        Results.Ok(await search.SearchAllAsync(ActorClaims.ToWebActor(user), q ?? "", limit ?? DefaultLimit, ct));
+        Results.Ok(await search.SearchAllAsync(ActorClaims.ToReadActor(user), q ?? "", limit ?? DefaultLimit, ct));
 }

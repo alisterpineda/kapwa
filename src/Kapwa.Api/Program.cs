@@ -132,15 +132,17 @@ if (oidcKeys.Any(k => !string.IsNullOrWhiteSpace(builder.Configuration[k])))
 
 builder.Services.AddScoped<ExternalLoginService>();
 builder.Services.AddScoped<IClaimsTransformation, RoleClaimsTransformation>();
+builder.Services.AddScoped<IAuthorizationHandler, TreeReadHandler>();
 builder.Services.AddAuthorization(o =>
 {
     o.AddPolicy(AuthEndpoints.WebSessionPolicy, p => p
         .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme)
         .RequireAuthenticatedUser());
 
+    // No RequireAuthenticatedUser: the handler lets a visitor through while public access is on.
     o.AddPolicy(KapwaPolicies.TreeRead, p => p
         .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme)
-        .RequireRole(nameof(UserRole.Viewer), nameof(UserRole.Editor), nameof(UserRole.Admin)));
+        .AddRequirements(new TreeReadRequirement()));
     o.AddPolicy(KapwaPolicies.TreeWrite, p => p
         .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme)
         .RequireRole(nameof(UserRole.Editor), nameof(UserRole.Admin)));
@@ -195,6 +197,7 @@ app.Use(async (context, next) =>
 app.MapDefaultEndpoints();
 
 app.MapAuth();
+app.MapAccess();
 app.MapPersons();
 app.MapConclusions();
 app.MapCitations();

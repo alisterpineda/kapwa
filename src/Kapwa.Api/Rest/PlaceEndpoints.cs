@@ -29,7 +29,7 @@ public static class PlaceEndpoints
 
     private static async Task<IResult> GetAsync(ClaimsPrincipal user, PlaceService places, Guid placeId, CancellationToken ct)
     {
-        PlacePageView? view = await places.GetAsync(ActorClaims.ToWebActor(user), placeId, ct);
+        PlacePageView? view = await places.GetAsync(ActorClaims.ToReadActor(user), placeId, ct);
         if (view is not null)
         {
             return Results.Ok(view);
@@ -68,7 +68,7 @@ public static class PlaceEndpoints
     // The ways the typed path in q, most specific name first and separated by commas, reads against the places in the tree.
     private static async Task<IResult> MatchAsync(ClaimsPrincipal user, PlaceService places, string? q, CancellationToken ct)
     {
-        return Results.Ok(await places.MatchPathAsync(ActorClaims.ToWebActor(user), q ?? "", ct));
+        return Results.Ok(await places.MatchPathAsync(ActorClaims.ToReadActor(user), q ?? "", ct));
     }
 
     private static async Task<IResult> CreatePathAsync(ClaimsPrincipal user, PlaceService places, PlacePath path, CancellationToken ct)

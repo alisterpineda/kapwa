@@ -21,7 +21,7 @@ public static class RepositoryEndpoints
 
     private static async Task<IResult> GetAsync(ClaimsPrincipal user, RepositoryService repositories, Guid repositoryId, CancellationToken ct)
     {
-        RepositoryPageView? view = await repositories.GetAsync(ActorClaims.ToWebActor(user), repositoryId, ct);
+        RepositoryPageView? view = await repositories.GetAsync(ActorClaims.ToReadActor(user), repositoryId, ct);
         return view is null ? RestResults.NotFound("repository_not_found", "No such repository.") : Results.Ok(view);
     }
 

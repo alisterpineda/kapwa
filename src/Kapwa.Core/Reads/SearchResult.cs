@@ -4,7 +4,7 @@ namespace Kapwa.Core.Reads;
 
 public sealed record SearchResult(string Kind, IReadOnlyList<SearchHit> Results, bool Truncated);
 
-// A file hit sets the optional fields ContentType, ByteSize, SourceId and RepositoryIds; no other kind does, and they stay out of the JSON when null.
+// A file hit sets the optional fields ContentType, ByteSize, SourceId and RepositoryIds, and a citation hit sets SourceId; no other kind does, and they stay out of the JSON when null.
 public sealed record SearchHit(
     Guid Id,
     string? Sex,
@@ -17,7 +17,7 @@ public sealed record SearchHit(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? RepositoryIds = null);
 
 // ParentNames is set for a place only: the names of the places it sits in, its parent first and the root last.
-// OriginalFileName, SourceTitle and RepositoryNames are set for a file only, and stay out of the JSON when null.
+// OriginalFileName, SourceTitle and RepositoryNames are set for a file, and SourceTitle and Locator for a citation; they stay out of the JSON when null.
 public sealed record UntrustedSearchHit(
     string? NameAsWritten,
     string? WrittenAs = null,
@@ -26,4 +26,5 @@ public sealed record UntrustedSearchHit(
     IReadOnlyList<string>? NewNames = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OriginalFileName = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceTitle = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? RepositoryNames = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? RepositoryNames = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Locator = null);

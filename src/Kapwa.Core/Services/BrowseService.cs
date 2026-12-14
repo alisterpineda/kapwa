@@ -8,6 +8,11 @@ namespace Kapwa.Core.Services;
 // The lists the browser starts from: the citations, persons, places, sources and repositories of the tree, newest first.
 public class BrowseService(KapwaDbContext db, IReadProjection projection)
 {
+    // The citations a normalised query finds: those whose source title or one of whose names contains it.
+    internal static IQueryable<Citation> Matching(KapwaDbContext db, string normalized) =>
+        db.Citations.AsNoTracking().Where(c =>
+            db.Sources.Any(s => s.Id == c.SourceId && s.SearchText.Contains(normalized))
+            || db.CitationNames.Any(n => n.CitationId == c.Id && n.SearchText.Contains(normalized)));
 
     // The newest citations, or with a query the newest citations whose source title or one of whose names contains it;
     // with a person, only those with a name linked to that person.
@@ -17,15 +22,9 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
         string? normalized = query is null ? null : ListRules.NormalizeQuery(query);
 
         var citations =
-            from c in db.Citations.AsNoTracking()
+            from c in normalized is null ? db.Citations.AsNoTracking() : Matching(db, normalized)
             join s in db.Sources on c.SourceId equals s.Id
             select new { Citation = c, Source = s };
-        if (normalized is not null)
-        {
-            citations = citations.Where(e =>
-                e.Source.SearchText.Contains(normalized)
-                || db.CitationNames.Any(n => n.CitationId == e.Citation.Id && n.SearchText.Contains(normalized)));
-        }
 
         if (personId is { } person)
         {

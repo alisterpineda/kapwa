@@ -158,7 +158,7 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> ExternalIdSystems { get; } = SplitTerms(ExternalIdSystemTerms);
 
-    public const string SearchKindTerms = "person, place, source, repository, file";
+    public const string SearchKindTerms = "person, place, source, repository, file, citation";
 
     public static IReadOnlyList<string> SearchKinds { get; } = SplitTerms(SearchKindTerms);
 

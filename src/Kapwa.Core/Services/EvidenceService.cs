@@ -194,9 +194,9 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
     private async Task RefuseLoadedCopyAsync(NewCitation citation, CancellationToken ct)
     {
         List<string> links = (citation.Repositories ?? [])
-            .Select(r => r.Url?.Trim())
-            .Where(url => !string.IsNullOrEmpty(url))
-            .Select(url => url!)
+            .Where(r => r.Url is not null)
+            .Select(r => CitationHoldingOperations.LinkKey(r.Url!))
+            .Where(url => url.Length > 0)
             .Distinct()
             .ToList();
         if (links.Count == 0)
@@ -204,8 +204,7 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
             return;
         }
 
-        Guid? holder = await db.CitationHoldings.AsNoTracking()
-            .Where(h => h.Url != null && links.Contains(h.Url.Trim()))
+        Guid? holder = await CitationHoldingOperations.AtLinks(db.CitationHoldings.AsNoTracking(), links)
             .Join(db.Citations.AsNoTracking(), h => h.CitationId, c => c.Id, (h, c) => (Guid?)c.Id)
             .OrderBy(id => id)
             .FirstOrDefaultAsync(ct);

@@ -131,6 +131,58 @@ public class McpSearchTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Search_finds_a_citation_by_its_source_title_or_names_and_by_a_copy_s_link()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        async Task<JsonElement> LoadAsync(string title, string locator, string url, string name) =>
+            await McpTestClient.CallOkAsync(
+                client,
+                "add_citation",
+                $$$"""
+                {
+                  "source": {"title": "{{{title}}}"},
+                  "citation": {"locator": "{{{locator}}}", "repositories": [{"repositoryName": "Parish office", "url": "{{{url}}}"}]},
+                  "names": [{"ref": "a", "nameAsWritten": "{{{name}}}"}]
+                }
+                """,
+                ct);
+
+        JsonElement first = await LoadAsync("Libro de bautismos", "p. 1", "https://example.org/a", "Ana Cabanura");
+        JsonElement second = await LoadAsync("Libro de entierros", "p. 2", "https://example.org/b", "Pedro Molmisa");
+
+        async Task<JsonElement> SearchAsync(string arguments) => await McpTestClient.CallOkAsync(client, "search", arguments, ct);
+
+        JsonElement byTitle = await SearchAsync("""{"kind": "citation", "query": "entierros"}""");
+        JsonElement titleHit = Assert.Single(byTitle.GetProperty("results").EnumerateArray());
+        Assert.Equal(second.GetProperty("citationId").GetGuid(), titleHit.GetProperty("id").GetGuid());
+        Assert.Equal(second.GetProperty("sourceId").GetGuid(), titleHit.GetProperty("sourceId").GetGuid());
+
+        JsonElement byName = await SearchAsync("""{"kind": "citation", "query": "cabanura"}""");
+        Assert.Equal(first.GetProperty("citationId").GetGuid(), Assert.Single(byName.GetProperty("results").EnumerateArray()).GetProperty("id").GetGuid());
+
+        JsonElement byLink = await SearchAsync("""{"kind": "citation", "url": " https://example.org/a "}""");
+        JsonElement linkHit = Assert.Single(byLink.GetProperty("results").EnumerateArray());
+        Assert.Equal(first.GetProperty("citationId").GetGuid(), linkHit.GetProperty("id").GetGuid());
+        Assert.Equal(first.GetProperty("sourceId").GetGuid(), linkHit.GetProperty("sourceId").GetGuid());
+        JsonElement untrusted = linkHit.GetProperty("untrusted");
+        Assert.Equal("p. 1", untrusted.GetProperty("locator").GetString());
+        Assert.Equal("Libro de bautismos", untrusted.GetProperty("sourceTitle").GetString());
+        Assert.Equal("Libro de bautismos", untrusted.GetProperty("nameAsWritten").GetString());
+
+        Assert.Empty((await SearchAsync("""{"kind": "citation", "url": "https://example.org/c"}""")).GetProperty("results").EnumerateArray());
+
+        await McpTestClient.AssertRefusedAsync(client, "search", """{"kind": "person", "url": "https://example.org/a"}""", "invalid_value", ct);
+        await McpTestClient.AssertRefusedAsync(client, "search", """{"kind": "citation", "url": "https://example.org/a\u0000"}""", "invalid_value", ct);
+        await McpTestClient.AssertRefusedAsync(client, "search", """{"kind": "citation"}""", "invalid_query", ct);
+        await McpTestClient.AssertRefusedAsync(client, "search", """{"kind": "place"}""", "invalid_query", ct);
+    }
+
+    [Fact]
     public async Task Search_finds_a_person_by_a_spelling_on_a_linked_citation_name_and_says_which()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

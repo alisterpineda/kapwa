@@ -1,4 +1,5 @@
 using Kapwa.Core.Evidence;
+using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Writes;
 
@@ -9,6 +10,13 @@ namespace Kapwa.Core.Services;
 // The operations that give a citation its copies, each given by the repository it was read at.
 internal static class CitationHoldingOperations
 {
+    // A copy's link as two links are compared: two copies are at one link when their trimmed links are equal.
+    internal static string LinkKey(string url) => url.Trim();
+
+    // The copies at one of the links, each given as LinkKey gives it.
+    internal static IQueryable<CitationHolding> AtLinks(IQueryable<CitationHolding> holdings, IReadOnlyCollection<string> links) =>
+        holdings.Where(h => h.Url != null && links.Contains(h.Url.Trim()));
+
     // Checks the shape of the copies a citation is given: a repository by name or by ID, once, and texts within their limits.
     internal static void Check(IReadOnlyList<NewCitationRepository>? copies, bool allowId)
     {

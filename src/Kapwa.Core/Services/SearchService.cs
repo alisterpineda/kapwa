@@ -10,14 +10,27 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, PlaceS
 {
     public const int MaxLimit = ListRules.MaxLimit;
 
-    public async Task<SearchResult> SearchAsync(Actor actor, string kind, string query, int limit, CancellationToken ct)
+    // With url, a citation search finds the citations with a copy at that link, and the query may be left out.
+    public async Task<SearchResult> SearchAsync(Actor actor, string kind, string? query, int limit, CancellationToken ct, string? url = null)
     {
         if (!Vocabulary.SearchKinds.Contains(kind))
         {
             throw new WriteRejectedException("invalid_value", $"The kind must be one of: {string.Join(", ", Vocabulary.SearchKinds)}.");
         }
 
-        string normalized = ListRules.NormalizeQuery(query);
+        string? link = url is null ? null : CitationHoldingOperations.LinkKey(url);
+        if (url is not null && kind != "citation")
+        {
+            throw new WriteRejectedException("invalid_value", "A url can be given only when the kind is citation.");
+        }
+
+        if (link is not null && (link.Length == 0 || link.Contains('\0')))
+        {
+            throw new WriteRejectedException("invalid_value", "The url must not be blank or hold a NUL character.");
+        }
+
+        query ??= "";
+        string normalized = link is not null && string.IsNullOrWhiteSpace(query) ? "" : ListRules.NormalizeQuery(query);
         ListRules.CheckLimit(limit);
 
         int take = limit + 1;
@@ -28,6 +41,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, PlaceS
             "place" => await FindPlacesAsync(normalized, take, ct),
             "repository" => await FindRepositoriesAsync(normalized, take, ct),
             "file" => await FindFilesAsync(normalized, take, ct),
+            "citation" => await FindCitationsAsync(normalized, link, take, ct),
             _ => await FindSourcesAsync(normalized, take, ct),
         };
 
@@ -151,6 +165,30 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, PlaceS
                 .ThenBy(f => f.Media.Id)
                 .Take(take),
             ct);
+
+    // A live citation whose source title or one of whose names contains the query, as the citations list matches them, or with url
+    // one with a copy whose trimmed link equals it; ordered by source title, then citation.
+    private async Task<List<SearchHit>> FindCitationsAsync(string normalized, string? url, int take, CancellationToken ct)
+    {
+        IQueryable<Citation> found = url is not null
+            ? db.Citations.AsNoTracking().Where(c =>
+                CitationHoldingOperations.AtLinks(db.CitationHoldings, new[] { url }).Select(h => h.CitationId).Contains(c.Id))
+            : BrowseService.Matching(db, normalized);
+        var citations =
+            from c in found
+            join s in db.Sources on c.SourceId equals s.Id
+            select new { Citation = c, Source = s };
+
+        var rows = await citations
+            .OrderBy(e => e.Source.SearchText)
+            .ThenBy(e => e.Citation.Id)
+            .Take(take)
+            .Select(e => new { e.Citation.Id, e.Citation.SourceId, e.Source.Title, e.Citation.Locator })
+            .ToListAsync(ct);
+        return rows
+            .Select(r => new SearchHit(r.Id, null, null, null, new UntrustedSearchHit(r.Title, SourceTitle: r.Title, Locator: r.Locator), SourceId: r.SourceId))
+            .ToList();
+    }
 
     private Task<List<SearchHit>> FindRepositoriesAsync(string normalized, int take, CancellationToken ct) =>
         FindByNameAsync(db.Repositories.Select(r => new NamedRow { Id = r.Id, Name = r.Name, SearchText = r.SearchText }), normalized, take, ct);

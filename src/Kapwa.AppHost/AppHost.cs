@@ -24,6 +24,10 @@ IResourceBuilder<Aspire.Hosting.Dotnet.DotnetProjectResource> api = builder.AddD
     .WithEnvironment("Oidc__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/kapwa"))
     .WithEnvironment("Oidc__ClientId", "kapwa-web")
     .WithEnvironment("Oidc__ClientSecret", "kapwa-dev-secret")
+    // Roles come from the realm's groups, for web sign-ins and MCP tokens alike.
+    .WithEnvironment("Oidc__AdminGroup", "kapwa-admins")
+    .WithEnvironment("Oidc__EditorGroup", "kapwa-editors")
+    .WithEnvironment("Oidc__ViewerGroup", "kapwa-viewers")
     .WithEnvironment("McpAuth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/kapwa"))
     .WithEnvironment("McpAuth__Audience", "kapwa-mcp")
     .WithHttpHealthCheck("/health");

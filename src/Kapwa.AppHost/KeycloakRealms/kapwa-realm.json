@@ -3,6 +3,11 @@
   "enabled": true,
   "sslRequired": "none",
   "registrationAllowed": false,
+  "groups": [
+    { "name": "kapwa-admins" },
+    { "name": "kapwa-editors" },
+    { "name": "kapwa-viewers" }
+  ],
   "clients": [
     {
       "clientId": "kapwa-web",
@@ -17,7 +22,22 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
       "publicClient": false,
-      "protocol": "openid-connect"
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "groups",
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
     },
     {
       "clientId": "kapwa-mcp",
@@ -44,6 +64,19 @@
             "included.client.audience": "kapwa-mcp",
             "id.token.claim": "false",
             "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "groups",
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
           }
         }
       ]
@@ -86,10 +119,43 @@
       "firstName": "Tree",
       "lastName": "Owner",
       "enabled": true,
+      "groups": ["/kapwa-admins"],
       "credentials": [
         {
           "type": "password",
           "value": "owner123",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "editor",
+      "email": "editor@kapwa.test",
+      "emailVerified": true,
+      "firstName": "Tree",
+      "lastName": "Editor",
+      "enabled": true,
+      "groups": ["/kapwa-editors"],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "editor123",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "viewer",
+      "email": "viewer@kapwa.test",
+      "emailVerified": true,
+      "firstName": "Tree",
+      "lastName": "Viewer",
+      "enabled": true,
+      "groups": ["/kapwa-viewers"],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "viewer123",
           "temporary": false
         }
       ]

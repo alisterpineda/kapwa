@@ -9,6 +9,7 @@ import { Subject, forkJoin } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { unnamedPersonName } from '../core/labels';
 import { LoadFailed } from '../core/load-failed';
+import { SessionService } from '../core/session.service';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
 import { openEditDialog } from '../edit/open-dialog';
 import { relatedName } from '../persons/person-lines';
@@ -45,6 +46,7 @@ type ToggleState = 'closed' | 'open' | 'loading' | 'failed';
   host: { class: 'block' },
 })
 export class TreePage {
+  protected readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);

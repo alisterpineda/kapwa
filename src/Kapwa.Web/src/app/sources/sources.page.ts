@@ -8,6 +8,7 @@ import { ListColumn, recordLink } from '../core/data-table';
 import { SearchHit, SearchResult } from '../core/models';
 import { RecentOrSearch } from '../core/recent-or-search';
 import { RecordList } from '../core/record-list';
+import { SessionService } from '../core/session.service';
 import { openEditDialog } from '../edit/open-dialog';
 
 /** How many sources the page lists before a search. */
@@ -19,12 +20,15 @@ export const sourcesListed = 50;
   template: `
     <header class="mb-4 flex items-center justify-between gap-2">
       <h1 class="text-2xl font-semibold">Sources</h1>
-      <button hlmBtn type="button" (click)="create()">New source</button>
+      @if (session.canEdit()) {
+        <button hlmBtn type="button" (click)="create()">New source</button>
+      }
     </header>
     <app-record-list noun="sources" searchLabel="Search sources by title" [list]="list" [columns]="columns" [rowId]="rowId" />
   `,
 })
 export class SourcesPage {
+  protected readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
   private readonly dialogs = inject(HlmDialogService);
   private readonly router = inject(Router);

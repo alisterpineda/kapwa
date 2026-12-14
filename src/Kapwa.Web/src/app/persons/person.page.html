@@ -9,24 +9,20 @@
     @if (readyPerson(); as person) {
       <header class="mb-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div class="flex min-w-0 items-start gap-4">
-          <button
-            type="button"
-            class="shrink-0 rounded-full"
-            [attr.aria-label]="person.photo ? 'Change photo' : 'Add photo'"
-            (click)="editPhoto(person)"
-          >
-            @if (person.photo; as photo) {
-              <img
-                class="size-24 rounded-full object-cover"
-                [src]="photoUrl(person.id, photo.key)"
-                [alt]="'Photo of ' + personName(person)"
-              />
-            } @else {
-              <span class="bg-muted text-muted-foreground flex size-24 items-center justify-center rounded-full">
-                <ng-icon name="lucideUserRound" class="text-4xl" aria-hidden="true" />
-              </span>
-            }
-          </button>
+          @if (session.canEdit()) {
+            <button
+              type="button"
+              class="shrink-0 rounded-full"
+              [attr.aria-label]="person.photo ? 'Change photo' : 'Add photo'"
+              (click)="editPhoto(person)"
+            >
+              <ng-container *ngTemplateOutlet="photoOf; context: { $implicit: person }" />
+            </button>
+          } @else {
+            <span class="shrink-0 rounded-full">
+              <ng-container *ngTemplateOutlet="photoOf; context: { $implicit: person }" />
+            </span>
+          }
           <div class="min-w-0 space-y-1">
             <h1 class="text-2xl font-semibold">{{ personName(person) }}</h1>
             <app-person-header class="block space-y-1" [person]="person" />
@@ -34,22 +30,24 @@
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <a hlmBtn variant="outline" size="sm" [routerLink]="['/persons', person.id, 'tree']">Tree</a>
-          <div hlmButtonGroup>
-            <button hlmBtn type="button" variant="outline" size="sm" (click)="editDetails(person)">Edit</button>
-            <button
-              hlmBtn
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              class="row-menu"
-              [attr.aria-label]="'More actions for ' + personName(person)"
-              [hlmDropdownMenuTrigger]="personMenu"
-              [hlmDropdownMenuTriggerData]="{ $implicit: person }"
-              align="end"
-            >
-              <ng-icon name="lucideEllipsis" />
-            </button>
-          </div>
+          @if (session.canEdit()) {
+            <div hlmButtonGroup>
+              <button hlmBtn type="button" variant="outline" size="sm" (click)="editDetails(person)">Edit</button>
+              <button
+                hlmBtn
+                type="button"
+                variant="outline"
+                size="icon-sm"
+                class="row-menu"
+                [attr.aria-label]="'More actions for ' + personName(person)"
+                [hlmDropdownMenuTrigger]="personMenu"
+                [hlmDropdownMenuTriggerData]="{ $implicit: person }"
+                align="end"
+              >
+                <ng-icon name="lucideEllipsis" />
+              </button>
+            </div>
+          }
         </div>
       </header>
       @if (actionMessage(); as text) {
@@ -64,7 +62,7 @@
                 <button hlmTabsTrigger="life">Life</button>
                 <button hlmTabsTrigger="citations">Citations ({{ citationCount(person) }})</button>
               </div>
-              @if (!showCitations()) {
+              @if (!showCitations() && session.canEdit()) {
                 <button hlmBtn type="button" variant="outline" size="sm" (click)="addFact(person)">Add fact</button>
               }
             </div>
@@ -86,7 +84,9 @@
         <section hlmCard size="sm" class="names mb-4">
           <header hlmCardHeader class="flex items-center justify-between gap-2">
             <h2 hlmCardTitle class="group-data-[size=sm]/card:text-base">Names</h2>
-            <button hlmBtn type="button" variant="outline" size="sm" (click)="addName(person)">Add name</button>
+            @if (session.canEdit()) {
+              <button hlmBtn type="button" variant="outline" size="sm" (click)="addName(person)">Add name</button>
+            }
           </header>
           <div hlmCardContent>
           <ul class="divide-y divide-border">
@@ -110,7 +110,9 @@
                   </div>
                 }
                 </div>
-                <app-row-menu class="row-action" [label]="'Actions for the name ' + name.untrusted.nameAsWritten" [menu]="nameMenu" [data]="{ $implicit: name, person: person, first: first }" />
+                @if (session.canEdit()) {
+                  <app-row-menu class="row-action" [label]="'Actions for the name ' + name.untrusted.nameAsWritten" [menu]="nameMenu" [data]="{ $implicit: name, person: person, first: first }" />
+                }
               </li>
             }
           </ul>
@@ -147,4 +149,18 @@
       <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="removeName(name)">Remove name</button>
     }
   </hlm-dropdown-menu>
+</ng-template>
+
+<ng-template #photoOf let-person>
+  @if (person.photo; as photo) {
+    <img
+      class="size-24 rounded-full object-cover"
+      [src]="photoUrl(person.id, photo.key)"
+      [alt]="'Photo of ' + personName(person)"
+    />
+  } @else {
+    <span class="bg-muted text-muted-foreground flex size-24 items-center justify-center rounded-full">
+      <ng-icon name="lucideUserRound" class="text-4xl" aria-hidden="true" />
+    </span>
+  }
 </ng-template>

@@ -11,6 +11,7 @@ import { mediaUrl } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { fileIconName, fileIcons, fileTypeLabel, formatBytes, imageTypes, shownFileName } from '../core/files';
 import { HoldingView, MediaView } from '../core/models';
+import { SessionService } from '../core/session.service';
 import { confirmRemoveFile } from '../files/remove-file';
 import { RowMenu } from '../edit/row-menu';
 import { FileSheet } from '../files/file-sheet';
@@ -62,7 +63,7 @@ interface Upload {
   template: `
     <div class="flex flex-wrap items-center gap-3">
       <h2 class="mr-auto font-semibold">Files</h2>
-      @if (holdings().length > 0) {
+      @if (session.canEdit() && holdings().length > 0) {
         <label class="flex items-center gap-2 text-sm">
           From
           <select hlmInput class="from w-auto" [value]="fromId() ?? ''" (change)="from.set($any($event.target).value)">
@@ -73,11 +74,13 @@ interface Upload {
           </select>
         </label>
       }
-      <button hlmBtn type="button" variant="outline" size="sm" class="add-files" (click)="picker.click()">
-        <ng-icon name="lucideUpload" />
-        Add files
-      </button>
-      <input #picker type="file" multiple class="hidden" aria-label="Files for this source" (change)="chosen(picker)" />
+      @if (session.canEdit()) {
+        <button hlmBtn type="button" variant="outline" size="sm" class="add-files" (click)="picker.click()">
+          <ng-icon name="lucideUpload" />
+          Add files
+        </button>
+        <input #picker type="file" multiple class="hidden" aria-label="Files for this source" (change)="chosen(picker)" />
+      }
     </div>
     @if (files().length > 0 || uploads().length > 0) {
       <ul class="mt-2 divide-y divide-border">
@@ -99,7 +102,9 @@ interface Upload {
                 }
               </span>
             </button>
-            <app-row-menu [label]="'Actions for ' + titleOf(file)" [menu]="fileMenu" [data]="{ $implicit: file }" />
+            @if (session.canEdit()) {
+              <app-row-menu [label]="'Actions for ' + titleOf(file)" [menu]="fileMenu" [data]="{ $implicit: file }" />
+            }
           </li>
         }
         @for (upload of uploads(); track upload.key) {
@@ -141,8 +146,10 @@ interface Upload {
           </li>
         }
       </ul>
-    } @else {
+    } @else if (session.canEdit()) {
       <p class="drop-hint mt-2 rounded-md border border-dashed p-3 text-center text-sm text-muted-foreground">No files yet. Drop files here to save them on this source.</p>
+    } @else {
+      <p class="mt-2 text-sm text-muted-foreground">No files yet.</p>
     }
     @if (message(); as text) {
       <p class="text-destructive mt-2 text-sm" role="alert">{{ text }}</p>
@@ -168,6 +175,7 @@ interface Upload {
   `,
 })
 export class SourceFiles {
+  protected readonly session = inject(SessionService);
   private readonly edits = inject(EditService);
   private readonly dialogs = inject(HlmDialogService);
 
@@ -247,7 +255,7 @@ export class SourceFiles {
   }
 
   protected onDragEnter(event: DragEvent): void {
-    if (carriesFiles(event)) {
+    if (this.session.canEdit() && carriesFiles(event)) {
       event.preventDefault();
       this.dragDepth++;
       this.dragging.set(true);
@@ -255,7 +263,7 @@ export class SourceFiles {
   }
 
   protected onDragOver(event: DragEvent): void {
-    if (carriesFiles(event)) {
+    if (this.session.canEdit() && carriesFiles(event)) {
       event.preventDefault();
     }
   }
@@ -286,7 +294,7 @@ export class SourceFiles {
   }
 
   private take(files: File[]): void {
-    if (files.length === 0) {
+    if (files.length === 0 || !this.session.canEdit()) {
       return;
     }
     this.message.set(null);

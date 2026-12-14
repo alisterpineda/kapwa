@@ -1,4 +1,4 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { HlmBadge } from '@spartan-ng/helm/badge';
@@ -8,6 +8,7 @@ import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { formatDate } from '../core/dates';
 import { kinWord, label } from '../core/labels';
 import { CitationLinkView, FactView, NewRelative, PersonView, RelationshipView } from '../core/models';
+import { SessionService } from '../core/session.service';
 import { LinkChips } from './link-chips';
 import { conclusionsCiting, distinctCitations, families, Family, hasParent, lifeYears, relatedName, SiblingRow, siblingRows } from './person-lines';
 
@@ -24,7 +25,9 @@ import { conclusionsCiting, distinctCitations, families, Family, hasParent, life
     <section hlmCard size="sm" class="family mb-4">
       <header hlmCardHeader class="flex flex-wrap items-center justify-between gap-2">
         <h2 hlmCardTitle class="group-data-[size=sm]/card:text-base">Family</h2>
-        <button hlmBtn type="button" variant="outline" size="sm" class="add-relative" [hlmDropdownMenuTrigger]="addMenu" align="end">Add relative</button>
+        @if (session.canEdit()) {
+          <button hlmBtn type="button" variant="outline" size="sm" class="add-relative" [hlmDropdownMenuTrigger]="addMenu" align="end">Add relative</button>
+        }
       </header>
       <div hlmCardContent class="space-y-4">
         @if (parents().length > 0) {
@@ -118,7 +121,9 @@ import { conclusionsCiting, distinctCitations, families, Family, hasParent, life
               }
             </div>
           </div>
-          <button hlmBtn type="button" variant="ghost" size="sm" class="row-action" [attr.aria-label]="'Edit relationship with ' + name(rel.otherPerson)" (click)="edit.emit(rel)">Edit</button>
+          @if (session.canEdit()) {
+            <button hlmBtn type="button" variant="ghost" size="sm" class="row-action" [attr.aria-label]="'Edit relationship with ' + name(rel.otherPerson)" (click)="edit.emit(rel)">Edit</button>
+          }
         </div>
         @if (isOpen(rel.id)) {
           <ng-container *ngTemplateOutlet="panel; context: { links: rel.citations, notes: rel.untrusted.notes }" />
@@ -188,6 +193,7 @@ import { conclusionsCiting, distinctCitations, families, Family, hasParent, life
   `,
 })
 export class FamilyRail {
+  protected readonly session = inject(SessionService);
   readonly person = input.required<PersonView>();
   protected readonly backing = computed(() => conclusionsCiting(this.person()));
   /** A relationship's Edit button was pressed. */

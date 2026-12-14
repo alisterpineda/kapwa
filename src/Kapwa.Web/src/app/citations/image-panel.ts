@@ -26,9 +26,11 @@ import { MediaView } from '../core/models';
         (change)="onPick($event)"
       />
       <ng-template #tools>
-        <button hlmBtn variant="outline" size="sm" type="button" [disabled]="busy()" (click)="picker.click()">
-          {{ previewUrl() ? 'Choose a different image' : media().length > 0 ? 'Add an image' : 'Choose an image' }}
-        </button>
+        @if (canEdit()) {
+          <button hlmBtn variant="outline" size="sm" type="button" [disabled]="busy()" (click)="picker.click()">
+            {{ previewUrl() ? 'Choose a different image' : media().length > 0 ? 'Add an image' : 'Choose an image' }}
+          </button>
+        }
         @if (holdsImage()) {
           <button hlmBtn variant="outline" size="sm" type="button" class="lg:hidden" (click)="hidden.set(!hidden())">
             {{ hidden() ? 'Show scan' : 'Hide scan' }}
@@ -37,7 +39,7 @@ import { MediaView } from '../core/models';
       </ng-template>
       @if (holdsImage()) {
         <!-- The viewer's toolbar takes the panel's buttons, so the image has one row of controls above it. -->
-        <app-image-viewer [localUrl]="previewUrl()" [media]="media()" [copies]="copies()" [collapsed]="hidden()" (copyChosen)="copyChosen.emit($event)">
+        <app-image-viewer [localUrl]="previewUrl()" [media]="media()" [copies]="copies()" [canEdit]="canEdit()" [collapsed]="hidden()" (copyChosen)="copyChosen.emit($event)">
           <ng-container [ngTemplateOutlet]="tools" />
         </app-image-viewer>
       } @else {
@@ -45,7 +47,7 @@ import { MediaView } from '../core/models';
           <ng-container [ngTemplateOutlet]="tools" />
         </div>
         <div class="bg-muted flex h-[40vh] flex-col items-center justify-center gap-3 border border-dashed border-border p-6 text-center lg:h-auto lg:min-h-0 lg:flex-1">
-          <p class="text-muted-foreground text-sm">Drop an image here, or paste one from the clipboard.</p>
+          <p class="text-muted-foreground text-sm">{{ canEdit() ? 'Drop an image here, or paste one from the clipboard.' : 'This citation has no image.' }}</p>
         </div>
       }
       @if (message(); as text) {
@@ -64,6 +66,8 @@ export class ImagePanel implements OnDestroy {
   readonly holds = input(true);
   /** Whether the page is sending an image, so no other is taken meanwhile. */
   readonly busy = input(false);
+  /** Whether the user may add an image and choose its copy: without it the panel only shows what is held. */
+  readonly canEdit = input(true);
   /** The image the user chose, dropped or pasted. */
   readonly chosen = output<File>();
   /** The copy the user chose for a stored image, or null for none. */
@@ -98,7 +102,7 @@ export class ImagePanel implements OnDestroy {
   }
 
   private take(file: File | null): void {
-    if (!file || this.busy()) {
+    if (!file || this.busy() || !this.canEdit()) {
       return;
     }
     if (!imageTypes.includes(file.type)) {

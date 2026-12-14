@@ -6,6 +6,7 @@ import { Subject } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { LoadFailed } from '../core/load-failed';
 import { RepositoryPageView } from '../core/models';
+import { SessionService } from '../core/session.service';
 import { WebLink } from '../core/web-link';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
 import { openEditDialog } from '../edit/open-dialog';
@@ -33,11 +34,13 @@ import { RepositoryDialog } from './repository-dialog';
             @if (repository.untrusted.notes; as notes) {
               <p class="notes whitespace-pre-line">{{ notes }}</p>
             }
-            <p><button hlmBtn type="button" variant="outline" size="sm" (click)="edit(repository)">Edit</button>
-              @if (repository.sources.length === 0) {
-                <button hlmBtn type="button" variant="outline" size="sm" class="ml-2" (click)="remove(repository)">Delete</button>
-              }
-            </p>
+            @if (session.canEdit()) {
+              <p><button hlmBtn type="button" variant="outline" size="sm" (click)="edit(repository)">Edit</button>
+                @if (repository.sources.length === 0) {
+                  <button hlmBtn type="button" variant="outline" size="sm" class="ml-2" (click)="remove(repository)">Delete</button>
+                }
+              </p>
+            }
           </header>
           @if (repository.sources.length === 0) {
             <p class="text-muted-foreground">No sources are held here.</p>
@@ -62,6 +65,7 @@ import { RepositoryDialog } from './repository-dialog';
   `,
 })
 export class RepositoryPage {
+  protected readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly dialogs = inject(HlmDialogService);

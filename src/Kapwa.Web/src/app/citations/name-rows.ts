@@ -7,6 +7,7 @@ import { ApiService } from '../core/api.service';
 import { sameText } from '../core/dates';
 import { sexLabel } from '../core/labels';
 import { SearchHit } from '../core/models';
+import { SessionService } from '../core/session.service';
 import { sexes } from '../core/vocabulary';
 import { PickerSearch } from '../edit/picker-search';
 import { RowMenu } from '../edit/row-menu';
@@ -52,6 +53,7 @@ interface RowSearch {
         </thead>
         <tbody>
           @for (row of names(); track row.key; let last = $last; let index = $index) {
+            @if (!last || session.canEdit()) {
             <tr data-name-row class="align-top">
               <td class="px-2 py-2">
                 <input
@@ -87,7 +89,11 @@ interface RowSearch {
               </td>
               <td class="px-2 py-2">
                 @if (!last && !row.removed) {
-                  @if (row.link === 'new') {
+                  @if (!session.canEdit()) {
+                    @if (row.link === 'person') {
+                      <a class="hover:underline" [routerLink]="['/persons', row.personId]">{{ row.personName }}</a>
+                    }
+                  } @else if (row.link === 'new') {
                     <button
                       hlmBtn
                       appPersonCellButton
@@ -113,7 +119,7 @@ interface RowSearch {
                 }
               </td>
               <td class="px-2 py-2">
-                @if (!last && !row.removed) {
+                @if (!last && !row.removed && session.canEdit()) {
                   <app-row-menu [label]="'Actions for ' + (row.nameAsWritten || 'this row')" [menu]="rowMenu" [data]="{ $implicit: row }" />
                 }
               </td>
@@ -124,7 +130,7 @@ interface RowSearch {
                   <div class="grid gap-2">
                     @if (!last && row.removed) {
                       <app-removed-marker (undo)="undoRemove(row)" />
-                    } @else if (!last && row.link === 'none') {
+                    } @else if (!last && row.link === 'none' && session.canEdit()) {
                       @if (row.match; as match) {
                         <div class="flex flex-wrap items-center gap-2">
                           @if (match.count === 1) {
@@ -144,6 +150,7 @@ interface RowSearch {
                   </div>
                 </td>
               </tr>
+            }
             }
           }
         </tbody>
@@ -178,6 +185,7 @@ interface RowSearch {
   `,
 })
 export class NameRows implements OnDestroy {
+  protected readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);

@@ -7,6 +7,7 @@ import { SourcePage } from './source.page';
 import { CitationListItem, MediaView, SourcePageView } from '../core/models';
 import { PageNames } from '../core/page-names';
 import { dialogDrawn, findButton, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
+import { signInAs } from '../testing/session';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
 
 const url = '/api/sources/s1';
@@ -46,6 +47,7 @@ describe('SourcePage', () => {
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'sources/:sourceId', component: SourcePage }])],
     });
     http = TestBed.inject(HttpTestingController);
+    signInAs('editor');
   });
 
   afterEach(() => {
@@ -64,6 +66,16 @@ describe('SourcePage', () => {
     harness.detectChanges();
     return harness.routeNativeElement as HTMLElement;
   }
+
+  it('shows a viewer the source with no Edit, Add files or file row menu', async () => {
+    signInAs('viewer');
+    const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 10)]));
+    expect(el.querySelector('h1')).not.toBeNull();
+    expect(el.querySelector('.file')).not.toBeNull();
+    expect(findButton(el, 'Edit')).toBeUndefined();
+    expect(findButton(el, 'Add files')).toBeUndefined();
+    expect(el.querySelector('button.row-menu')).toBeNull();
+  });
 
   it('shows a source with its notes and citations in the order given', async () => {
     const el = await open(source());

@@ -12,6 +12,7 @@ import { mediaUrl } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { fileTypeLabel, formatBytes, shownFileName } from '../core/files';
 import { HoldingView, MediaView } from '../core/models';
+import { SessionService } from '../core/session.service';
 import { FilePreview } from '../sources/file-preview';
 import { confirmRemoveFile } from './remove-file';
 
@@ -57,6 +58,7 @@ interface FileState {
                 maxlength="512"
                 [id]="nameId"
                 [value]="nameDraft()"
+                [readOnly]="!session.canEdit()"
                 (input)="typedName($any($event.target).value)"
                 (blur)="saveName()"
                 (keydown.enter)="$event.preventDefault(); saveName()"
@@ -72,6 +74,7 @@ interface FileState {
                 maxlength="65536"
                 [id]="notesId"
                 [value]="notesDraft()"
+                [readOnly]="!session.canEdit()"
                 (input)="typedNotes($any($event.target).value)"
                 (blur)="saveNotes()"
                 (keydown.escape)="saveNotes()"
@@ -83,7 +86,7 @@ interface FileState {
                 <div class="flex flex-wrap gap-x-4 gap-y-1.5">
                   @for (holding of holdings(); track holding.id) {
                     <label class="flex items-center gap-2 text-sm">
-                      <input type="checkbox" [checked]="intendedState(file).holdingIds.includes(holding.id)" (change)="toggleHolding(file, holding.id)" />{{ holding.untrusted.repositoryName }}
+                      <input type="checkbox" [disabled]="!session.canEdit()" [checked]="intendedState(file).holdingIds.includes(holding.id)" (change)="toggleHolding(file, holding.id)" />{{ holding.untrusted.repositoryName }}
                     </label>
                   }
                 </div>
@@ -98,10 +101,12 @@ interface FileState {
               <ng-icon name="lucideDownload" />
               Download
             </a>
-            <button hlmBtn type="button" variant="outline" class="sheet-remove text-destructive" (click)="remove(file)">
-              <ng-icon name="lucideTrash" />
-              Remove
-            </button>
+            @if (session.canEdit()) {
+              <button hlmBtn type="button" variant="outline" class="sheet-remove text-destructive" (click)="remove(file)">
+                <ng-icon name="lucideTrash" />
+                Remove
+              </button>
+            }
           </hlm-sheet-footer>
         } @else if (loading()) {
           <p class="sheet-loading p-4 text-sm text-muted-foreground" role="status">Loading…</p>
@@ -111,6 +116,7 @@ interface FileState {
   `,
 })
 export class FileSheet {
+  protected readonly session = inject(SessionService);
   private readonly edits = inject(EditService);
   private readonly dialogs = inject(HlmDialogService);
   private readonly injector = inject(Injector);

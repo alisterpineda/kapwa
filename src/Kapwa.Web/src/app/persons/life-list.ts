@@ -8,6 +8,7 @@ import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { formatDate } from '../core/dates';
+import { SessionService } from '../core/session.service';
 import { RowMenu } from '../edit/row-menu';
 import { CitationLinkView, FactView, PersonView } from '../core/models';
 import { ClampedNotes } from './clamped-notes';
@@ -115,7 +116,9 @@ const linksShown = 3;
                                   }
                                 </td>
                                 <td class="px-0 py-1">
-                                  <app-row-menu [label]="'Actions for ' + versionLabel(version)" [menu]="versionMenu" [data]="{ $implicit: version.fact, first: first }" />
+                                  @if (session.canEdit()) {
+                                    <app-row-menu [label]="'Actions for ' + versionLabel(version)" [menu]="versionMenu" [data]="{ $implicit: version.fact, first: first }" />
+                                  }
                                 </td>
                               </tr>
                             }
@@ -165,7 +168,9 @@ const linksShown = 3;
             <span class="text-sm text-muted-foreground">{{ ' · ' }}<span class="uncited">no citation</span></span>
           }
         </div>
-        <button hlmBtn type="button" variant="ghost" size="sm" class="row-action -my-1" [attr.aria-label]="editLabel(row)" (click)="edit.emit(row.fact)">Edit</button>
+        @if (session.canEdit()) {
+          <button hlmBtn type="button" variant="ghost" size="sm" class="row-action -my-1" [attr.aria-label]="editLabel(row)" (click)="edit.emit(row.fact)">Edit</button>
+        }
       </div>
       @if (row.fact.citations.length > 0) {
         <app-link-chips class="mt-1" [links]="shownLinks(row.fact)" [backing]="backing()" />
@@ -180,6 +185,7 @@ const linksShown = 3;
   `,
 })
 export class LifeList {
+  protected readonly session = inject(SessionService);
   readonly person = input.required<PersonView>();
   protected readonly backing = computed(() => conclusionsCiting(this.person()));
   readonly edit = output<FactView>();

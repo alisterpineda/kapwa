@@ -31,6 +31,7 @@ import { formatDate } from '../core/dates';
 import { shownFileName } from '../core/files';
 import { unnamedPersonName } from '../core/labels';
 import { SearchAllResult } from '../core/models';
+import { SessionService } from '../core/session.service';
 import { RecordKind, recordKinds } from '../core/record-kinds';
 
 /** One thing the palette does without searching: it opens a page. */
@@ -38,6 +39,8 @@ interface PaletteAction {
   label: string;
   icon: 'lucidePlus' | 'lucideArrowRight';
   path: string;
+  /** Whether the action writes, so only someone who may edit is offered it. */
+  writes?: boolean;
 }
 
 /** The kinds a search finds, in the order their groups are listed, each as the sidebar names and draws it. */
@@ -50,8 +53,8 @@ type KindKey = RecordKind;
 
 /** The actions, in the order they are listed: adding a person or a citation, then going to each kind's list page. */
 const actions: readonly PaletteAction[] = [
-  { label: 'New person', icon: 'lucidePlus', path: '/persons/new' },
-  { label: 'New citation', icon: 'lucidePlus', path: '/citations/new' },
+  { label: 'New person', icon: 'lucidePlus', path: '/persons/new', writes: true },
+  { label: 'New citation', icon: 'lucidePlus', path: '/citations/new', writes: true },
   ...kinds.map((kind): PaletteAction => ({ label: `Go to ${kind.label}`, icon: 'lucideArrowRight', path: kind.path })),
 ];
 
@@ -213,7 +216,7 @@ const keepsRow = (value: string, search: string): boolean => {
           }
           <hlm-command-group>
             <hlm-command-group-label>Actions</hlm-command-group-label>
-            @for (action of actions; track action.path) {
+            @for (action of actions(); track action.path) {
               <button hlmCommandItem [value]="actionPrefix + action.label" (selected)="choose(action)">
                 <ng-icon [name]="action.icon" aria-hidden="true" />
                 <span>{{ action.label }}</span>
@@ -229,7 +232,9 @@ export class CommandPalette {
   protected readonly opened = signal(false);
   /** What the input holds. */
   protected readonly term = signal('');
-  protected readonly actions = actions;
+  private readonly session = inject(SessionService);
+  /** The actions the session may use: the ones that add a record go to someone who may edit. */
+  protected readonly actions = computed(() => actions.filter((action) => !action.writes || this.session.canEdit()));
   protected readonly keepsRow = keepsRow;
   protected readonly actionPrefix = actionPrefix;
 

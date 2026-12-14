@@ -6,6 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { SearchPage } from './search.page';
 import { CitationListItem, CitationListResult, SearchResult } from '../core/models';
 import { vi } from 'vitest';
+import { signInAs } from '../testing/session';
 import { pendingRequest } from '../testing/http';
 
 function hit(id: string, name: string, sex = 'male'): SearchResult['results'][number] {
@@ -54,6 +55,7 @@ describe('SearchPage', () => {
       ],
     });
     http = TestBed.inject(HttpTestingController);
+    signInAs('editor');
   });
 
   /** Answers the start page's citations request. */

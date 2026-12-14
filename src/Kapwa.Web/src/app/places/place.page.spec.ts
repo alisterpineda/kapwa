@@ -7,6 +7,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { PlacePage } from './place.page';
 import { CitationLinkView, FactView, PlacePageView } from '../core/models';
 import { dialogDrawn, findButton, noContent, typeInto } from '../testing/dialog';
+import { signInAs } from '../testing/session';
 import { pendingRequest } from '../testing/http';
 
 const url = '/api/places/pl2';
@@ -66,6 +67,7 @@ describe('PlacePage', () => {
       ])],
     });
     http = TestBed.inject(HttpTestingController);
+    signInAs('editor');
   });
 
   afterEach(() => {
@@ -84,6 +86,15 @@ describe('PlacePage', () => {
     harness.detectChanges();
     return harness.routeNativeElement as HTMLElement;
   }
+
+  it('shows a viewer the place with no Edit, Delete or Merge button', async () => {
+    signInAs('viewer');
+    const el = await open(place());
+    expect(el.querySelector('h1')!.textContent).toContain('Maribojoc');
+    for (const text of ['Edit', 'Delete', 'Merge into another place…']) {
+      expect(findButton(el, text), text).toBeUndefined();
+    }
+  });
 
   it('shows a place with the places above and below it', async () => {
     const el = await open(place());

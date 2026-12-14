@@ -1218,12 +1218,12 @@ describe('CitationPage on an existing citation', () => {
     };
   }
 
-  async function open(search = '', body: CitationView = stored()): Promise<void> {
+  async function open(search = '', body: CitationView = stored(), role = 'editor'): Promise<void> {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)] });
     http = TestBed.inject(HttpTestingController);
     harness = await RouterTestingHarness.create();
     const navigation = harness.navigateByUrl(`/citations/c1${search}`);
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role }));
     (await pendingRequest(http, '/api/citations/c1')).flush(body);
     await navigation;
     await settle();
@@ -1253,6 +1253,25 @@ describe('CitationPage on an existing citation', () => {
   function isOpen(section: string): boolean {
     return root.querySelector(`[data-section="${section}"] button[brnAccordionTrigger]`)!.getAttribute('aria-expanded') === 'true';
   }
+
+  it('shows a viewer the citation without a way to change it', async () => {
+    await open('', stored(), 'viewer');
+    const inputs = Array.from(root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-section] input, [data-section] textarea'));
+    expect(inputs.length).toBeGreaterThan(0);
+    expect(inputs.filter((box) => !box.matches(':disabled'))).toEqual([]);
+    expect(root.querySelector('#citation-locator')!.matches(':disabled')).toBe(true);
+    expect(findButton(root, 'Save changes')).toBeUndefined();
+    expect(findButton(root, 'Discard changes')).toBeUndefined();
+    expect(root.querySelector('[data-save-bar] button.row-menu')).toBeNull();
+    expect(root.querySelector('[data-add-fact]')).toBeNull();
+    const names = root.querySelector('app-name-rows')!;
+    expect(names.textContent).toContain('Eleuterio Alagon');
+    expect(names.querySelector('a[href="/persons/p1"]')).not.toBeNull();
+    expect(names.querySelector('app-row-menu')).toBeNull();
+    expect(names.querySelector('app-person-picker')).toBeNull();
+    expect(findButton(names, 'Yes, link')).toBeUndefined();
+    expect(names.querySelectorAll('[data-name-row]').length).toBe(2);
+  });
 
   it('folds where it is away under a heading that sums it up, and keeps the rest open', async () => {
     await open();
@@ -1769,6 +1788,15 @@ describe('CitationPage on an existing citation', () => {
     expect(upload.request.body).toBe(file);
     upload.flush({ id: 'm2', created: true });
     (await pendingRequest(http, '/api/citations/c1')).flush(stored({ repositories: [], media: [] }));
+  });
+
+  it('shows a viewer the copy an image was taken from, without a way to change it', async () => {
+    const copy = { id: 'h1', holdingId: 'hd-h1', repositoryId: 'r-h1', untrusted: { repositoryName: 'FamilySearch', locator: null, url: null, holdingUrl: null } };
+    const image = { mediaId: 'm1', citationId: 'c1', citationHoldingId: 'h1', sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { name: null, originalFileName: null, notes: null } };
+    await open('', stored({ repositories: [copy], media: [image] }), 'viewer');
+    const select = root.querySelector<HTMLSelectElement>('select[data-image-copy]')!;
+    expect(select.selectedOptions[0].textContent!.trim()).toBe('FamilySearch');
+    expect(select.disabled).toBe(true);
   });
 
   it('changes the copy an image was taken from at once', async () => {

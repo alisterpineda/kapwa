@@ -6,6 +6,7 @@ import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { relationshipTypeLabel } from '../core/labels';
+import { SessionService } from '../core/session.service';
 import { parentChildTypes } from '../core/vocabulary';
 import { openEditDialog } from '../edit/open-dialog';
 import { RelationshipDialog } from '../edit/relationship-dialog';
@@ -37,12 +38,14 @@ import { RemovedMarker } from './removed-marker';
   providers: [provideIcons({ lucidePencil, lucidePlus })],
   template: `
     <div class="grid gap-4">
-      <div>
-        <button hlmBtn variant="outline" size="sm" type="button" (click)="addFamily()">
-          <ng-icon name="lucidePlus" />
-          Add parents
-        </button>
-      </div>
+      @if (session.canEdit()) {
+        <div>
+          <button hlmBtn variant="outline" size="sm" type="button" (click)="addFamily()">
+            <ng-icon name="lucidePlus" />
+            Add parents
+          </button>
+        </div>
+      }
 
       @for (line of newFamilies(); track line.key) {
         <div class="grid gap-3 border-l-2 pl-3" data-family-line data-new>
@@ -119,7 +122,7 @@ import { RemovedMarker } from './removed-marker';
             <h3 class="font-medium">Parents of {{ line.child.name }}</h3>
             @if (gone) {
               <app-removed-marker (undo)="requestRemoval(line.parents, 'undo')" />
-            } @else {
+            } @else if (session.canEdit()) {
               <button hlmBtn variant="ghost" size="sm" type="button" (click)="requestRemoval(line.parents, 'mark')">Remove</button>
             }
           </div>
@@ -127,7 +130,7 @@ import { RemovedMarker } from './removed-marker';
             @for (parent of line.parents; track parent.citationLinkId) {
               <div class="flex items-center gap-2 text-sm" [attr.id]="'link-' + parent.citationLinkId">
                 <span>{{ parent.from.name }}</span>
-                @if (!gone) {
+                @if (!gone && session.canEdit()) {
                   <button
                     hlmBtn
                     variant="ghost"
@@ -154,6 +157,7 @@ import { RemovedMarker } from './removed-marker';
   `,
 })
 export class FamilyLines {
+  protected readonly session = inject(SessionService);
   /** The form's family lines. */
   readonly families = input.required<FamilyLine[]>();
   /** The form's name rows, which a line can name once they are linked or new. */

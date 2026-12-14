@@ -7,6 +7,7 @@ import { Subject, tap } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { PlaceChildView, PlacePageView } from '../core/models';
 import { label } from '../core/labels';
+import { SessionService } from '../core/session.service';
 import { LoadFailed } from '../core/load-failed';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
 import { openEditDialog } from '../edit/open-dialog';
@@ -41,11 +42,13 @@ import {
           <header class="mb-4 space-y-1">
             <div class="flex items-center gap-2">
               <h1 class="mr-auto text-2xl font-semibold">{{ place.untrusted.name }}</h1>
-              <button hlmBtn type="button" variant="outline" size="sm" (click)="edit(place)">Edit</button>
-              <button hlmBtn type="button" variant="outline" size="sm" [disabled]="inUse(place)" (click)="remove(place)">Delete</button>
-              <button hlmBtn type="button" variant="outline" size="sm" (click)="merge(place)">Merge into another place…</button>
-              @if (inUse(place)) {
-                <span class="in-use text-sm text-muted-foreground">Move or remove its facts and the places in it first.</span>
+              @if (session.canEdit()) {
+                <button hlmBtn type="button" variant="outline" size="sm" (click)="edit(place)">Edit</button>
+                <button hlmBtn type="button" variant="outline" size="sm" [disabled]="inUse(place)" (click)="remove(place)">Delete</button>
+                <button hlmBtn type="button" variant="outline" size="sm" (click)="merge(place)">Merge into another place…</button>
+                @if (inUse(place)) {
+                  <span class="in-use text-sm text-muted-foreground">Move or remove its facts and the places in it first.</span>
+                }
               }
             </div>
             @if (place.untrusted.alternativeNames.length > 0) {
@@ -133,6 +136,7 @@ import {
   `,
 })
 export class PlacePage {
+  protected readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
   private readonly dialogs = inject(HlmDialogService);
   private readonly router = inject(Router);

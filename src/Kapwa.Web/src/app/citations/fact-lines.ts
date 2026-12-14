@@ -17,6 +17,7 @@ import { placeName } from '../edit/place-choice';
 import { PlacePicker } from '../edit/place-picker';
 import { label } from '../core/labels';
 import { FactView } from '../core/models';
+import { SessionService } from '../core/session.service';
 import { FactBox, factBoxes, factPeople, factTypes, valueLabel } from '../core/vocabulary';
 import {
   FactLine,
@@ -56,6 +57,7 @@ function holds(line: FactLine, box: FactBox): boolean {
   template: `
     <div class="grid gap-4">
       <!-- One button for every type of fact; its list narrows as the type is typed. -->
+      @if (session.canEdit()) {
       <div>
         <hlm-popover align="start" sideOffset="4" [state]="adding()" (stateChanged)="adding.set($event)">
           <button hlmBtn hlmPopoverTrigger variant="outline" size="sm" type="button" data-add-fact>
@@ -75,6 +77,7 @@ function holds(line: FactLine, box: FactBox): boolean {
           </hlm-popover-content>
         </hlm-popover>
       </div>
+      }
 
       @for (line of newLines(); track line.key) {
         <ng-container [ngTemplateOutlet]="lineTemplate" [ngTemplateOutletContext]="{ $implicit: line }" />
@@ -95,7 +98,7 @@ function holds(line: FactLine, box: FactBox): boolean {
             <p class="text-muted-foreground" [class.line-through]="line.removal !== null">Cites a deleted {{ line.deleted }}.</p>
             @if (line.removal !== null) {
               <app-removed-marker (undo)="requestRemoval(line, 'undo')" />
-            } @else {
+            } @else if (session.canEdit()) {
               <button hlmBtn variant="ghost" size="sm" type="button" (click)="requestRemoval(line, 'mark')">Remove</button>
             }
           </div>
@@ -115,7 +118,7 @@ function holds(line: FactLine, box: FactBox): boolean {
             </div>
             @if (stored(line) && line.removal !== null) {
               <app-removed-marker (undo)="requestRemoval(line, 'undo')" />
-            } @else if (stored(line)) {
+            } @else if (stored(line) && session.canEdit()) {
               <div class="flex shrink-0 items-center gap-1">
                 @if (isOpen(line)) {
                   <button hlmBtn variant="ghost" size="sm" type="button" aria-expanded="true" (click)="toggleOpen(line)">Close</button>
@@ -134,7 +137,7 @@ function holds(line: FactLine, box: FactBox): boolean {
                 }
                 <app-row-menu [label]="'Actions for ' + label(line.type) + aboutNames(line)" [menu]="rowMenu" [data]="{ $implicit: line }" />
               </div>
-            } @else {
+            } @else if (!stored(line)) {
               <button
                 hlmBtn
                 variant="ghost"
@@ -280,6 +283,7 @@ function holds(line: FactLine, box: FactBox): boolean {
   `,
 })
 export class FactLines {
+  protected readonly session = inject(SessionService);
   /** The form's fact lines. */
   readonly facts = input.required<FactLine[]>();
   /** The form's name rows, which a fact can be about once they are linked or new. */

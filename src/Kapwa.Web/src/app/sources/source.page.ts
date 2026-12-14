@@ -9,6 +9,7 @@ import { formatDate } from '../core/dates';
 import { citationLocator } from '../core/locator';
 import { LoadFailed } from '../core/load-failed';
 import { SourcePageView } from '../core/models';
+import { SessionService } from '../core/session.service';
 import { WebLink } from '../core/web-link';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
 import { openEditDialog } from '../edit/open-dialog';
@@ -36,7 +37,9 @@ import { SourceFiles } from './source-files';
             @if (source.date; as dated) {
               <p class="source-date">Dated {{ formatDate(dated.normalized) }}</p>
             }
-            <p><button hlmBtn type="button" variant="outline" size="sm" (click)="edit(source)">Edit</button></p>
+            @if (session.canEdit()) {
+              <p><button hlmBtn type="button" variant="outline" size="sm" (click)="edit(source)">Edit</button></p>
+            }
           </header>
           @if (source.holdings.length > 0) {
             <section class="holdings mb-6">
@@ -84,6 +87,7 @@ import { SourceFiles } from './source-files';
   `,
 })
 export class SourcePage {
+  protected readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
   private readonly dialogs = inject(HlmDialogService);
   /** Fires when a write has succeeded, so the page loads again. */

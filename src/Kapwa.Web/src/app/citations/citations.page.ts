@@ -5,6 +5,7 @@ import { ApiService } from '../core/api.service';
 import { ListColumn, recordLink } from '../core/data-table';
 import { citationLocator } from '../core/locator';
 import { CitationListItem, CitationListResult } from '../core/models';
+import { SessionService } from '../core/session.service';
 import { RecentOrSearch } from '../core/recent-or-search';
 import { RecordList } from '../core/record-list';
 
@@ -17,7 +18,9 @@ export const citationsListed = 50;
   template: `
     <header class="mb-4 flex items-center justify-between gap-2">
       <h1 class="text-2xl font-semibold">Citations</h1>
-      <a hlmBtn routerLink="/citations/new">New citation</a>
+      @if (session.canEdit()) {
+        <a hlmBtn routerLink="/citations/new">New citation</a>
+      }
     </header>
     <app-record-list
       noun="citations"
@@ -30,6 +33,7 @@ export const citationsListed = 50;
   `,
 })
 export class CitationsPage {
+  protected readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
 
   protected readonly list = new RecentOrSearch<CitationListResult>((q) => this.api.citations(q, citationsListed));

@@ -82,7 +82,7 @@ export interface ImageCopyChoice {
             @if (copies().length > 0 && !localUrl() && current(); as image) {
               <label class="flex items-center gap-2 text-sm">
                 From
-                <select hlmInput class="w-auto" data-image-copy [value]="copyShown()" (change)="onCopy($event, image.mediaId)">
+                <select hlmInput class="w-auto" data-image-copy [disabled]="!canEdit()" [value]="copyShown()" (change)="onCopy($event, image.mediaId)">
                   @for (copy of copies(); track copy.id) {
                     <option [value]="copy.id" [selected]="copy.id === copyShown()">{{ copy.name }}</option>
                   }
@@ -139,6 +139,8 @@ export class ImageViewer {
   readonly media = input<MediaView[]>([]);
   /** The citation's copies, which a stored image can be said to be taken from. */
   readonly copies = input<ImageCopy[]>([]);
+  /** Whether the user may change the copy an image was taken from: without it the From choice only shows it. */
+  readonly canEdit = input(true);
   /** An image held in the browser and not yet saved, shown in place of the stored ones. */
   readonly localUrl = input<string | null>(null);
   /** Whether, below the wide layout, the image and its controls are folded away, leaving only what was put inside. */

@@ -6,6 +6,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { formatDate } from '../core/dates';
 import { SearchAllResult, SearchHit } from '../core/models';
+import { signInAs } from '../testing/session';
 import { CommandPalette } from './command-palette';
 
 @Component({ imports: [CommandPalette], template: '<app-command-palette />' })
@@ -52,6 +53,7 @@ describe('CommandPalette', () => {
         provideHttpClientTesting(),
       ],
     });
+    signInAs('editor');
     fixture = TestBed.createComponent(Host);
     await fixture.whenStable();
   });
@@ -90,6 +92,15 @@ describe('CommandPalette', () => {
     expect(document.querySelector('[data-slot="command-group-label"]')?.textContent?.trim()).toBe(
       'Actions',
     );
+  });
+
+  it('offers no new records to a viewer', async () => {
+    signInAs('viewer');
+    await opened();
+
+    expect(shown()).toEqual(actionLabels.filter((label) => !label.startsWith('New ')));
+    await type('new');
+    expect(shown()).toEqual([]);
   });
 
   it('hides the actions the text does not name', async () => {

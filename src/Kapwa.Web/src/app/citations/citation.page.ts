@@ -21,6 +21,7 @@ import { label } from '../core/labels';
 import { LoadFailed } from '../core/load-failed';
 import { CitationHoldingView, CitationView, MediaView, SearchHit } from '../core/models';
 import { loadByRoute, namePageWhenLoaded, scrollToFragmentWhenReady } from '../core/route-load';
+import { SessionService } from '../core/session.service';
 import { WebLink } from '../core/web-link';
 import { openEditDialog } from '../edit/open-dialog';
 import { RowMenu } from '../edit/row-menu';
@@ -112,6 +113,7 @@ function openSections(stored: boolean): Record<Section, boolean> {
   templateUrl: './citation.page.html',
 })
 export class CitationPage {
+  protected readonly session = inject(SessionService);
   private readonly edits = inject(EditService);
   private readonly router = inject(Router);
   private readonly persons = inject(CitationPersons);

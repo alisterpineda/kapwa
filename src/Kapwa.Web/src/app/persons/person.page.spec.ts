@@ -9,6 +9,7 @@ import { CitationLinkView, LifeDatesView, PersonView, RelatedPersonView } from '
 import { dialogDrawn, findButton, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 import { PhotoImaging } from './photo-imaging';
+import { signInAs } from '../testing/session';
 
 const url = '/api/persons/p1';
 
@@ -169,6 +170,7 @@ describe('PersonPage', () => {
       ],
     });
     http = TestBed.inject(HttpTestingController);
+    signInAs('editor');
   });
 
   afterEach(() => window.localStorage.clear());
@@ -241,6 +243,26 @@ describe('PersonPage', () => {
     await harness.fixture.whenStable();
     harness.detectChanges();
   }
+
+  it('shows a viewer the person with no control that changes it', async () => {
+    signInAs('viewer');
+    const withPhoto = person({ photo: { key: 'k1' } as unknown as PersonView['photo'] });
+    const el = await open(withPhoto);
+    expect(textOf(el.querySelector('h1')!)).toBe('Juan Cruz');
+    expect(el.querySelector('app-life-list')!.textContent).toContain('Baptism');
+    const labels = Array.from(el.querySelectorAll('button')).map((b) => `${textOf(b)} ${b.getAttribute('aria-label') ?? ''}`.trim());
+    for (const banned of ['Edit', 'Add fact', 'Add name', 'Delete', 'Add photo', 'Change photo']) {
+      expect(labels.filter((l) => l.includes(banned)), banned).toEqual([]);
+    }
+    expect(el.querySelector('.row-menu')).toBeNull();
+    expect(el.querySelector('app-row-menu')).toBeNull();
+    expect(el.querySelector('img[alt="Photo of Juan Cruz"]')).not.toBeNull();
+  });
+
+  it('shows an editor the Edit button of the person', async () => {
+    const el = await open(person());
+    expect(findButton(el, 'Edit')).toBeDefined();
+  });
 
   it('says when and where the person was born and whose child they were, leaving spouses and children to the family rail', async () => {
     const birth = fact('b1', 'birth', 'event', {

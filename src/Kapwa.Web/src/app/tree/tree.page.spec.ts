@@ -7,6 +7,7 @@ import { vi } from 'vitest';
 import { TreePage } from './tree.page';
 import { DescendantsView, PedigreeSlotView, PedigreeView } from '../core/models';
 import { dialogDrawn, typeInto } from '../testing/dialog';
+import { signInAs } from '../testing/session';
 import { pendingRequest } from '../testing/http';
 import { descendant } from '../testing/tree';
 
@@ -59,6 +60,7 @@ describe('TreePage', () => {
       ],
     });
     http = TestBed.inject(HttpTestingController);
+    signInAs('editor');
   });
 
   async function answerRoot(id = 'p1', name = 'Root Name', tree = { pedigree: pedigree(id, name), descendants: descendants(id, name) }) {

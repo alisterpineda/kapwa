@@ -83,17 +83,21 @@
                         [class.border-l-sky-700/50]="node.action.slot % 2 === 0"
                         [class.border-l-rose-700/50]="node.action.slot % 2 === 1"
                       >
-                        <button
-                          type="button"
-                          hlmBtn
-                          variant="ghost"
-                          class="h-full w-full gap-2 text-muted-foreground"
-                          [attr.aria-label]="node.action.name"
-                          (click)="add(node.action)"
-                        >
-                          <ng-icon name="lucideUserPlus" aria-hidden="true" />
-                          {{ node.action.label }}
-                        </button>
+                        @if (session.canEdit()) {
+                          <button
+                            type="button"
+                            hlmBtn
+                            variant="ghost"
+                            class="h-full w-full gap-2 text-muted-foreground"
+                            [attr.aria-label]="node.action.name"
+                            (click)="add(node.action)"
+                          >
+                            <ng-icon name="lucideUserPlus" aria-hidden="true" />
+                            {{ node.action.label }}
+                          </button>
+                        } @else {
+                          <span class="flex h-full items-center justify-center text-xs text-muted-foreground">Not recorded</span>
+                        }
                       </div>
                     </div>
                   }

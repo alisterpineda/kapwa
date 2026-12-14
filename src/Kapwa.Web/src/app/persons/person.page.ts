@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -18,6 +19,7 @@ import { ApiService, photoUrl } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { NameView, NewRelative, PersonView } from '../core/models';
 import { label, unnamedPersonName } from '../core/labels';
+import { SessionService } from '../core/session.service';
 import { loadByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 import { LoadFailed } from '../core/load-failed';
 import { ConfirmContext } from '../edit/confirm-dialog';
@@ -36,11 +38,12 @@ import { AddFactDialog } from './add-fact-dialog';
 import { RelativeDialog } from './relative-dialog';
 
 @Component({
-  imports: [LoadFailed, RouterLink, NgIcon, HlmAlert, HlmBadge, HlmButton, HlmButtonGroup, HlmCardImports, HlmDropdownMenuImports, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail],
+  imports: [NgTemplateOutlet, LoadFailed, RouterLink, NgIcon, HlmAlert, HlmBadge, HlmButton, HlmButtonGroup, HlmCardImports, HlmDropdownMenuImports, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail],
   providers: [provideIcons({ lucideEllipsis, lucideUserRound })],
   templateUrl: './person.page.html',
 })
 export class PersonPage {
+  protected readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
   private readonly edits = inject(EditService);
   private readonly dialogs = inject(HlmDialogService);

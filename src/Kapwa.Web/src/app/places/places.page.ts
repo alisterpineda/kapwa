@@ -7,6 +7,7 @@ import { ListColumn, recordLink } from '../core/data-table';
 import { SearchHit, SearchResult } from '../core/models';
 import { RecentOrSearch } from '../core/recent-or-search';
 import { RecordList } from '../core/record-list';
+import { SessionService } from '../core/session.service';
 import { openEditDialog } from '../edit/open-dialog';
 import { PlaceDialog } from './place-dialog';
 
@@ -19,12 +20,15 @@ export const placesListed = 50;
   template: `
     <header class="mb-4 flex items-center justify-between gap-2">
       <h1 class="text-2xl font-semibold">Places</h1>
-      <button hlmBtn type="button" (click)="create()">New place</button>
+      @if (session.canEdit()) {
+        <button hlmBtn type="button" (click)="create()">New place</button>
+      }
     </header>
     <app-record-list noun="places" searchLabel="Search places by name" [list]="list" [columns]="columns" [rowId]="rowId" />
   `,
 })
 export class PlacesPage {
+  protected readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
   private readonly dialogs = inject(HlmDialogService);
   private readonly router = inject(Router);

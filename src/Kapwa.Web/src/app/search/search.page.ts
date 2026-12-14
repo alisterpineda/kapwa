@@ -5,6 +5,7 @@ import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
 import { ApiService } from '../core/api.service';
+import { SessionService } from '../core/session.service';
 import { loadOn } from '../core/route-load';
 import { CitationListResult, SearchResult } from '../core/models';
 import { CitationListItem } from '../citations/citation-list-item';
@@ -36,22 +37,30 @@ type StartState =
           <section hlmCard class="start-here">
             <header hlmCardHeader>
               <h2 hlmCardTitle>Nothing here yet</h2>
-              <p hlmCardDescription>
-                Start with a citation, such as a baptism or a marriage in a register, and add the
-                people it names. Or add a person on their own.
-              </p>
+              @if (session.canEdit()) {
+                <p hlmCardDescription>
+                  Start with a citation, such as a baptism or a marriage in a register, and add the
+                  people it names. Or add a person on their own.
+                </p>
+              } @else {
+                <p hlmCardDescription>Nothing has been added to the tree yet.</p>
+              }
             </header>
-            <div hlmCardContent class="flex flex-wrap gap-2">
-              <a hlmBtn routerLink="/citations/new">New citation</a>
-              <a hlmBtn variant="outline" routerLink="/persons/new">New person</a>
-            </div>
+            @if (session.canEdit()) {
+              <div hlmCardContent class="flex flex-wrap gap-2">
+                <a hlmBtn routerLink="/citations/new">New citation</a>
+                <a hlmBtn variant="outline" routerLink="/persons/new">New person</a>
+              </div>
+            }
           </section>
         } @else {
           <div class="grid items-start gap-4 lg:grid-cols-2">
             <section hlmCard class="persons">
               <header hlmCardHeader class="flex items-center justify-between gap-2">
                 <h2 hlmCardTitle>Recent persons</h2>
-                <a hlmBtn variant="outline" size="sm" routerLink="/persons/new">New person</a>
+                @if (session.canEdit()) {
+                  <a hlmBtn variant="outline" size="sm" routerLink="/persons/new">New person</a>
+                }
               </header>
               <div hlmCardContent>
                 @if (current.persons.results.length === 0) {
@@ -69,7 +78,9 @@ type StartState =
             <section hlmCard class="citations">
               <header hlmCardHeader class="flex items-center justify-between gap-2">
                 <h2 hlmCardTitle>Recent citations</h2>
-                <a hlmBtn variant="outline" size="sm" routerLink="/citations/new">New citation</a>
+                @if (session.canEdit()) {
+                  <a hlmBtn variant="outline" size="sm" routerLink="/citations/new">New citation</a>
+                }
               </header>
               <div hlmCardContent>
                 @if (current.citations.results.length === 0) {
@@ -90,6 +101,7 @@ type StartState =
   `,
 })
 export class SearchPage {
+  protected readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
 
   protected readonly state = loadOn<null, StartState>(

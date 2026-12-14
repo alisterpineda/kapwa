@@ -71,7 +71,7 @@ public class RestPersonTests(PostgresFixture postgres)
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
         JsonElement first = await McpTestClient.CallOkAsync(
             client,
-            "add_source_bundle",
+            "add_citation",
             $$$"""
             {
               "source": {"title": "Register A"},
@@ -91,7 +91,7 @@ public class RestPersonTests(PostgresFixture postgres)
         Guid ana = first.GetProperty("names").EnumerateArray().Single(n => n.GetProperty("ref").GetString() == "ana").GetProperty("personId").GetGuid();
         await McpTestClient.CallOkAsync(
             client,
-            "add_source_bundle",
+            "add_citation",
             $$$"""
             {
               "source": {"title": "Register B"},

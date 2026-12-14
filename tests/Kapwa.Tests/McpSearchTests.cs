@@ -72,7 +72,7 @@ public class McpSearchTests(PostgresFixture postgres)
 
         JsonElement bundle = await McpTestClient.CallOkAsync(
             client,
-            "add_source_bundle",
+            "add_citation",
             $$$"""
             {
               "source": {"title": "Maribojoc Church. Religious Marriage Records"},
@@ -144,7 +144,7 @@ public class McpSearchTests(PostgresFixture postgres)
 
         JsonElement bundle = await McpTestClient.CallOkAsync(
             client,
-            "add_source_bundle",
+            "add_citation",
             $$$"""
             {
               "source": {"title": "Libro de casamientos"},

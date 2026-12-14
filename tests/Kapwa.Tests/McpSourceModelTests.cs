@@ -27,7 +27,7 @@ public class McpSourceModelTests(PostgresFixture postgres)
         Task<CallToolResult> LoadAsync(string sourceJson, string locator) =>
             McpTestClient.CallJsonAsync(
                 client,
-                "add_source_bundle",
+                "add_citation",
                 $$$"""
                 {
                   "source": {{{sourceJson}}},

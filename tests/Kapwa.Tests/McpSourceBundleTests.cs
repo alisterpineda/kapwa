@@ -90,7 +90,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_bundle_gives_a_new_source_its_holdings_and_a_second_load_adds_and_updates_but_never_removes()
+    public async Task A_bundle_gives_a_new_source_its_holdings()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -99,7 +99,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
-        McpClientTool tool = Assert.Single(await client.ListToolsAsync(cancellationToken: ct), t => t.Name == "add_source_bundle");
+        McpClientTool tool = Assert.Single(await client.ListToolsAsync(cancellationToken: ct), t => t.Name == "add_citation");
         JsonElement sourceSchema = tool.ProtocolTool.InputSchema.GetProperty("properties").GetProperty("source");
         string schemaText = sourceSchema.GetRawText();
         Assert.Contains("holdings", schemaText, StringComparison.Ordinal);
@@ -109,7 +109,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Task<CallToolResult> LoadAsync(string holdings) =>
             McpTestClient.CallJsonAsync(
                 client,
-                "add_source_bundle",
+                "add_citation",
                 $$$"""
                 {
                   "source": {"title": "Register H", "holdings": {{{holdings}}}},
@@ -133,20 +133,13 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Assert.Equal([("A", "original"), ("B", null)], await HoldingsAsync());
         Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "Repositories" """, ct));
 
-        long[] before = await testDb.CountRecordRowsAsync(ct, withAudit: true);
-        Assert.NotEqual(true, (await LoadAsync(original)).IsError);
-        Assert.Equal(before, await testDb.CountRecordRowsAsync(ct, withAudit: true));
-
-        Assert.NotEqual(true, (await LoadAsync("""[{"repositoryName": "A", "note": "film 1"}, {"repositoryName": "C"}]""")).IsError);
-        Assert.Equal([("A", "film 1"), ("B", null), ("C", null)], await HoldingsAsync());
-
         CallToolResult blank = await LoadAsync("""[{"repositoryName": "  "}]""");
         Assert.True(blank.IsError);
         Assert.StartsWith("invalid_text", McpTestClient.Text(blank));
         CallToolResult twice = await LoadAsync("""[{"repositoryName": "A"}, {"repositoryName": "A", "note": "x"}]""");
         Assert.True(twice.IsError);
         Assert.StartsWith("invalid_value", McpTestClient.Text(twice));
-        Assert.Equal(3, await testDb.CountAsync("""SELECT count(*) FROM "Holdings" """, ct));
+        Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "Holdings" """, ct));
     }
 
     [Fact]
@@ -162,7 +155,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
 
         CallToolResult loaded = await McpTestClient.CallJsonAsync(
             client,
-            "add_source_bundle",
+            "add_citation",
             $$$"""
             {
               "source": {"title": "Register S", "holdings": [{"repositoryName": {{{JsonSerializer.Serialize(repository)}}}}]},
@@ -185,7 +178,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_bundle_gives_each_holding_its_url_and_a_second_load_changes_one_that_differs()
+    public async Task A_bundle_gives_each_holding_its_url()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -194,14 +187,14 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
-        McpClientTool tool = Assert.Single(await client.ListToolsAsync(cancellationToken: ct), t => t.Name == "add_source_bundle");
+        McpClientTool tool = Assert.Single(await client.ListToolsAsync(cancellationToken: ct), t => t.Name == "add_citation");
         Assert.Contains("url", tool.ProtocolTool.InputSchema.GetProperty("properties").GetProperty("source").GetRawText(), StringComparison.Ordinal);
         Assert.Contains("url", tool.Description, StringComparison.Ordinal);
 
         Task<CallToolResult> LoadAsync(string holdings) =>
             McpTestClient.CallJsonAsync(
                 client,
-                "add_source_bundle",
+                "add_citation",
                 $$$"""
                 {
                   "source": {"title": "Register U", "holdings": {{{holdings}}}},
@@ -224,17 +217,11 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Assert.NotEqual(true, (await LoadAsync(original)).IsError);
         Assert.Equal([("A", "original", "https://example.org/a"), ("B", null, null)], await HoldingsAsync());
 
-        long[] before = await testDb.CountRecordRowsAsync(ct, withAudit: true);
-        Assert.NotEqual(true, (await LoadAsync(original)).IsError);
-        Assert.Equal(before, await testDb.CountRecordRowsAsync(ct, withAudit: true));
-
-        Assert.NotEqual(true, (await LoadAsync("""[{"repositoryName": "A", "note": "original", "url": "https://example.org/a2"}]""")).IsError);
-        Assert.Equal([("A", "original", "https://example.org/a2"), ("B", null, null)], await HoldingsAsync());
         Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "Holdings" """, ct));
     }
 
     [Fact]
-    public async Task A_bundle_gives_its_citation_a_copy_at_each_repository_and_a_reload_adds_and_updates_but_never_removes()
+    public async Task A_bundle_gives_its_citation_a_copy_at_each_repository()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -242,7 +229,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
-        McpClientTool tool = Assert.Single(await client.ListToolsAsync(cancellationToken: ct), t => t.Name == "add_source_bundle");
+        McpClientTool tool = Assert.Single(await client.ListToolsAsync(cancellationToken: ct), t => t.Name == "add_citation");
         Assert.Contains("repositories", tool.ProtocolTool.InputSchema.GetProperty("properties").GetProperty("citation").GetRawText(), StringComparison.Ordinal);
 
         Guid parishId;
@@ -257,7 +244,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Task<JsonElement> LoadAsync(string copies, string? citationLocator = "f. 3, no. 85") =>
             McpTestClient.CallOkAsync(
                 client,
-                "add_source_bundle",
+                "add_citation",
                 $$$"""
                 {
                   "source": {"title": "Register Copies"},
@@ -291,8 +278,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         }
 
         // The first load makes the missing repository, both holdings and both copies.
-        JsonElement first = await LoadAsync($"[{familySearch}, {parishCopy}]");
-        Assert.True(first.GetProperty("created").GetBoolean());
+        await LoadAsync($"[{familySearch}, {parishCopy}]");
         Assert.Equal([("FamilySearch", null, "https://fs.example/a"), ("Parish of Maribojoc", "p. 12", "https://parish.example/85")], await CopiesAsync());
         Assert.Equal([("FamilySearch", null, null), ("Parish of Maribojoc", null, null)], await HoldingsAsync());
         Assert.Equal(2, await new TestDb(connectionString).CountAsync("""SELECT count(*) FROM "Repositories" """, ct));
@@ -301,53 +287,6 @@ public class McpSourceBundleTests(PostgresFixture postgres)
             KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
             Assert.True(await db.Holdings.AnyAsync(h => h.RepositoryId == parishId, ct));
         }
-
-        // A reload that leaves out FamilySearch, changes the parish text and adds the diocese updates one, keeps one and adds one.
-        const string parishChanged = """{"repositoryName": "Parish of Maribojoc", "locator": "p. 13", "url": "https://parish.example/85"}""";
-        const string diocese = """{"repositoryName": "Diocese of Tagbilaran", "locator": "reg. 4"}""";
-        JsonElement second = await LoadAsync($"[{parishChanged}, {diocese}]");
-        Assert.False(second.GetProperty("created").GetBoolean());
-        Assert.Equal(
-            [("Diocese of Tagbilaran", "reg. 4", null), ("FamilySearch", null, "https://fs.example/a"), ("Parish of Maribojoc", "p. 13", "https://parish.example/85")],
-            await CopiesAsync());
-        Assert.Equal(3, (await HoldingsAsync()).Length);
-
-        // The parish copy as it is and the diocese copy with a new link: one update.
-        const string dioceseLinked = """{"repositoryName": "Diocese of Tagbilaran", "locator": "reg. 4", "url": "https://diocese.example/2"}""";
-        JsonElement third = await LoadAsync($"[{parishChanged}, {dioceseLinked}]");
-        Assert.True(third.TryGetProperty("batchId", out JsonElement thirdBatch) && thirdBatch.ValueKind != JsonValueKind.Null);
-        Assert.Equal("https://diocese.example/2", (await CopiesAsync()).Single(c => c.Repository == "Diocese of Tagbilaran").Url);
-
-        // The same load again writes nothing.
-        JsonElement unchanged = await LoadAsync($"[{parishChanged}, {dioceseLinked}]");
-        Assert.True(!unchanged.TryGetProperty("batchId", out JsonElement unchangedBatch) || unchangedBatch.ValueKind == JsonValueKind.Null);
-
-        // The FamilySearch copy edited in the browser is left alone and listed under skipped.
-        Guid familySearchCopy;
-        using (IServiceScope scope = factory.Services.CreateScope())
-        {
-            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
-            familySearchCopy = await db.CitationHoldings.AsNoTracking()
-                .Join(db.Holdings, c => c.HoldingId, h => h.Id, (c, h) => new { c.Id, h.RepositoryId })
-                .Join(db.Repositories, x => x.RepositoryId, r => r.Id, (x, r) => new { x.Id, r.Name })
-                .Where(x => x.Name == "FamilySearch").Select(x => x.Id).SingleAsync(ct);
-            Actor owner = await TestActors.CreateAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
-            Actor web = ActorClaims.ToWebActor(ActorClaims.ToPrincipal(owner, "test"));
-            await TestWrites.RunAsync(
-                scope.ServiceProvider,
-                web,
-                (writes, token) => writes.UpdateCitationHoldingAsync(familySearchCopy, null, "https://fs.example/edited", token),
-                ct);
-        }
-
-        const string familySearchB = """{"repositoryName": "FamilySearch", "url": "https://fs.example/b"}""";
-        JsonElement fourth = await LoadAsync($"[{parishChanged}, {dioceseLinked}, {familySearchB}]");
-        JsonElement skipped = Assert.Single(fourth.GetProperty("skipped").EnumerateArray());
-        Assert.Equal("citation_holding", skipped.GetProperty("recordType").GetString());
-        Assert.Equal(familySearchCopy, skipped.GetProperty("id").GetGuid());
-        Assert.Equal("edited_by_hand", skipped.GetProperty("reason").GetString());
-        Assert.Equal("https://fs.example/edited", (await CopiesAsync()).Single(c => c.Repository == "FamilySearch").Url);
-        Assert.Equal(3, (await CopiesAsync()).Length);
     }
 
     [Fact]
@@ -361,7 +300,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
 
         JsonElement bundle = await McpTestClient.CallOkAsync(
             client,
-            "add_source_bundle",
+            "add_citation",
             """
             {
               "source": {"title": "Register"},
@@ -388,7 +327,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
-        CallToolResult result = await McpTestClient.CallJsonAsync(client, "add_source_bundle", Bundle(), ct);
+        CallToolResult result = await McpTestClient.CallJsonAsync(client, "add_citation", Bundle(), ct);
 
         Assert.NotEqual(true, result.IsError);
         JsonElement content = result.StructuredContent!.Value;
@@ -430,18 +369,18 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
-        CallToolResult first = await McpTestClient.CallJsonAsync(client, "add_source_bundle", Bundle(), ct);
+        CallToolResult first = await McpTestClient.CallJsonAsync(client, "add_citation", Bundle(), ct);
         Assert.NotEqual(true, first.IsError);
         string sourceId = first.StructuredContent!.Value.GetProperty("sourceId").GetString()!;
 
         async Task AssertRefusedAsync(string bundle, string code)
         {
-            CallToolResult refused = await McpTestClient.CallJsonAsync(client, "add_source_bundle", bundle, ct);
+            CallToolResult refused = await McpTestClient.CallJsonAsync(client, "add_citation", bundle, ct);
             Assert.True(refused.IsError);
             Assert.StartsWith(code, McpTestClient.Text(refused));
         }
 
-        CallToolResult second = await McpTestClient.CallJsonAsync(client, "add_source_bundle", Bundle(sourceId, locator: "\"no. 13\""), ct);
+        CallToolResult second = await McpTestClient.CallJsonAsync(client, "add_citation", Bundle(sourceId, locator: "\"no. 13\""), ct);
         Assert.NotEqual(true, second.IsError);
         Assert.Equal(sourceId, second.StructuredContent!.Value.GetProperty("sourceId").GetString());
 
@@ -477,6 +416,169 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "Citations" """, ct));
     }
 
+    [Fact]
+    public async Task A_citation_whose_copy_link_is_already_loaded_is_refused_with_its_id_and_writes_nothing()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        static string Load(string title, string locator, string url) =>
+            $$$"""
+            {
+              "source": {"title": {{{JsonSerializer.Serialize(title)}}}},
+              "citation": {"locator": {{{JsonSerializer.Serialize(locator)}}}, "repositories": [{"repositoryName": "Archive", "url": {{{JsonSerializer.Serialize(url)}}}}]},
+              "names": [{"ref": "a", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}]
+            }
+            """;
+
+        JsonElement first = await McpTestClient.CallOkAsync(client, "add_citation", Load("Register One", "no. 1", " https://example.org/rec/7 "), ct);
+        Guid firstCitationId = first.GetProperty("citationId").GetGuid();
+        long[] before = await testDb.CountRecordRowsAsync(ct, withAudit: true);
+
+        CallToolResult refused = await McpTestClient.CallJsonAsync(client, "add_citation", Load("Register Two", "no. 2", "https://example.org/rec/7"), ct);
+
+        Assert.True(refused.IsError);
+        string text = McpTestClient.Text(refused);
+        Assert.StartsWith("citation_exists", text);
+        Assert.Contains(firstCitationId.ToString(), text, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(before, await testDb.CountRecordRowsAsync(ct, withAudit: true));
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Citations" """, ct));
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Sources" """, ct));
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "CitationNames" """, ct));
+    }
+
+    [Fact]
+    public async Task A_new_source_with_the_title_of_another_is_a_source_of_its_own()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        static string Load(string url, string notes) =>
+            $$$"""
+            {
+              "source": {"title": "Register T", "notes": {{{JsonSerializer.Serialize(notes)}}}, "holdings": [{"repositoryName": "Archive", "note": {{{JsonSerializer.Serialize(notes)}}}}]},
+              "citation": {"locator": "no. 1", "repositories": [{"repositoryName": "Archive", "url": {{{JsonSerializer.Serialize(url)}}}}]},
+              "names": [{"ref": "a", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}]
+            }
+            """;
+
+        JsonElement first = await McpTestClient.CallOkAsync(client, "add_citation", Load("https://example.org/t/1", "first notes"), ct);
+        JsonElement second = await McpTestClient.CallOkAsync(client, "add_citation", Load("https://example.org/t/2", "second notes"), ct);
+
+        Guid firstSource = first.GetProperty("sourceId").GetGuid();
+        Guid secondSource = second.GetProperty("sourceId").GetGuid();
+        Assert.NotEqual(firstSource, secondSource);
+        await InTreeAsync(factory, async db =>
+        {
+            Source kept = await db.Sources.SingleAsync(s => s.Id == firstSource, ct);
+            Assert.Equal("first notes", kept.Notes);
+            Holding holding = await db.Holdings.SingleAsync(h => h.SourceId == firstSource, ct);
+            Assert.Equal("first notes", holding.Note);
+            Assert.Equal(2, await db.Sources.CountAsync(s => s.Title == "Register T", ct));
+            return 0;
+        });
+    }
+
+    // A citation of the new shape: three names (a new person, a person found by FamilySearch ID, nobody), a baptism fact, a fact that
+    // points at an existing birth, and a parent-child relationship.
+    private static string CitationJson(Guid birth, Action<JsonObject>? edit = null)
+    {
+        JsonObject root = JsonNode.Parse($$$$"""
+            {
+              "source": {"title": "Register N"},
+              "citation": {"locator": "no. 1", "repositories": [{"repositoryName": "FamilySearch", "url": "https://records.example/n"}]},
+              "names": [
+                {"ref": "ana", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}},
+                {"ref": "luis", "nameAsWritten": "Luis", "notes": "padrino", "person": {"nameAsWritten": "Luis", "externalId": {"system": "familysearch", "value": "T-2"}}},
+                {"ref": "pedro", "nameAsWritten": "Pedro"}
+              ],
+              "facts": [
+                {"type": "baptism", "date": "1917", "participants": [{"name": "ana", "role": "child"}]},
+                {"factId": "{{{{birth}}}}", "date": "1890"}
+              ],
+              "relationships": [{"kind": "parent_child", "from": "luis", "to": "ana"}]
+            }
+            """)!.AsObject();
+        edit?.Invoke(root);
+        return root.ToJsonString();
+    }
+
+    private static async Task<Guid> CreateBirthAsync(McpClient client, CancellationToken ct)
+    {
+        Guid zeta = await McpTestClient.CreatePersonAsync(client, "Zeta", ct);
+        JsonElement birth = await McpTestClient.CallOkAsync(
+            client,
+            "create_conclusion",
+            $$$"""{"kind": "fact", "fact": {"type": "birth", "date": "abt 1891", "participants": [{"personId": "{{{zeta}}}", "role": "child"}]}}""",
+            ct);
+        return birth.GetProperty("id").GetGuid();
+    }
+
+    [Fact]
+    public async Task A_bundle_that_gives_a_value_to_a_birth_it_points_at_is_refused()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid birth = await CreateBirthAsync(client, ct);
+
+        await McpTestClient.AssertRefusedAsync(
+            client, "add_citation", CitationJson(birth, root => root["facts"]![1]!["value"] = "x"), "invalid_value", ct);
+
+        Assert.Equal(0, await new TestDb(connectionString).CountAsync("""SELECT count(*) FROM "Facts" WHERE "Id" = @id AND "Value" IS NOT NULL""", ct, ("id", birth)));
+    }
+
+    [Fact]
+    public async Task A_bundle_writes_notes_on_what_it_creates()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        JsonObject fact = new()
+        {
+            ["type"] = "occupation",
+            ["value"] = "one",
+            ["factNotes"] = "a",
+            ["participants"] = new JsonArray(new JsonObject { ["name"] = "a", ["role"] = "subject" }),
+        };
+        string bundle = new JsonObject
+        {
+            ["source"] = new JsonObject { ["title"] = "Register N" },
+            ["citation"] = new JsonObject
+            {
+                ["locator"] = "no. 1",
+                ["repositories"] = new JsonArray(new JsonObject { ["repositoryName"] = "FamilySearch", ["url"] = "https://records.example/n" }),
+            },
+            ["names"] = new JsonArray(
+                new JsonObject { ["ref"] = "a", ["nameAsWritten"] = "Ana", ["person"] = new JsonObject { ["nameAsWritten"] = "Ana" } },
+                new JsonObject { ["ref"] = "b", ["nameAsWritten"] = "Luis", ["person"] = new JsonObject { ["nameAsWritten"] = "Luis" } }),
+            ["facts"] = new JsonArray(fact),
+            ["relationships"] = new JsonArray(new JsonObject { ["kind"] = "parent_child", ["from"] = "b", ["to"] = "a", ["relationshipNotes"] = "b" }),
+        }.ToJsonString();
+
+        JsonElement loaded = await McpTestClient.CallOkAsync(client, "add_citation", bundle, ct);
+        Guid ana = loaded.GetProperty("names")[0].GetProperty("personId").GetGuid();
+
+        JsonElement read = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{ana}}}"}""", ct);
+        JsonElement storedFact = Assert.Single(read.GetProperty("facts").EnumerateArray());
+        JsonElement storedRelationship = Assert.Single(read.GetProperty("relationships").EnumerateArray());
+        Assert.Equal("a", storedFact.GetProperty("untrusted").GetProperty("notes").GetString());
+        Assert.Equal("b", storedRelationship.GetProperty("untrusted").GetProperty("notes").GetString());
+        Assert.Equal("one", storedFact.GetProperty("untrusted").GetProperty("value").GetString());
+    }
+
     private static string NamesBundle(string names, string? extra = null, string locator = "\"no. 1\"") =>
         $$$"""
             {
@@ -506,7 +608,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
               {"ref": "pedro", "nameAsWritten": "Pedro"}
             ]
             """;
-        JsonElement result = await McpTestClient.CallOkAsync(client, "add_source_bundle", NamesBundle(names), ct);
+        JsonElement result = await McpTestClient.CallOkAsync(client, "add_citation", NamesBundle(names), ct);
 
         JsonElement loaded = result.GetProperty("names");
         Assert.Equal(["ana", "luis", "luys", "pedro"], loaded.EnumerateArray().Select(n => n.GetProperty("ref").GetString()));
@@ -530,10 +632,10 @@ public class McpSourceBundleTests(PostgresFixture postgres)
 
         long[] counts = await testDb.CountRecordRowsAsync(ct, withAudit: true);
         string other = """[{"ref": "x", "nameAsWritten": "X", "personId": "00000000-0000-0000-0000-000000000001", "person": {"nameAsWritten": "X"}}]""";
-        await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", NamesBundle(other, locator: "\"no. 2\""), "invalid_name", ct);
-        await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", NamesBundle("""[null]""", locator: "\"no. 4\""), "invalid_bundle", ct);
-        await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", NamesBundle("""[{"ref": ""}]""", locator: "\"no. 5\""), "invalid_text", ct);
-        await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", NamesBundle("""[{"ref": "a"}, {"ref": "a"}]""", locator: "\"no. 6\""), "duplicate_ref", ct);
+        await McpTestClient.AssertRefusedAsync(client, "add_citation", NamesBundle(other, locator: "\"no. 2\""), "invalid_name", ct);
+        await McpTestClient.AssertRefusedAsync(client, "add_citation", NamesBundle("""[null]""", locator: "\"no. 4\""), "invalid_bundle", ct);
+        await McpTestClient.AssertRefusedAsync(client, "add_citation", NamesBundle("""[{"ref": ""}]""", locator: "\"no. 5\""), "invalid_text", ct);
+        await McpTestClient.AssertRefusedAsync(client, "add_citation", NamesBundle("""[{"ref": "a"}, {"ref": "a"}]""", locator: "\"no. 6\""), "duplicate_ref", ct);
         Assert.Equal(counts, await testDb.CountRecordRowsAsync(ct, withAudit: true));
     }
 
@@ -564,7 +666,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
 
         JsonElement result = await McpTestClient.CallOkAsync(
             client,
-            "add_source_bundle",
+            "add_citation",
             CitationBundle(
                 "1",
                 """[{"ref": "ana", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}, {"ref": "rosa", "nameAsWritten": "Rosa", "person": {"nameAsWritten": "Rosa"}}]""",
@@ -618,7 +720,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
 
         JsonElement result = await McpTestClient.CallOkAsync(
             client,
-            "add_source_bundle",
+            "add_citation",
             CitationBundle(
                 "1",
                 $$$"""[{"ref": "ana", "personId": "{{{ana}}}"}]""",
@@ -655,10 +757,10 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         string names = $$$"""[{"ref": "ana", "personId": "{{{ana}}}"}, {"ref": "rosa", "personId": "{{{rosa}}}"}]""";
 
         JsonElement first = await McpTestClient.CallOkAsync(
-            client, "add_source_bundle", CitationBundle("1", names, relationships: """[{"kind": "parent_child", "from": "rosa", "to": "ana"}]"""), ct);
+            client, "add_citation", CitationBundle("1", names, relationships: """[{"kind": "parent_child", "from": "rosa", "to": "ana"}]"""), ct);
         JsonElement second = await McpTestClient.CallOkAsync(
             client,
-            "add_source_bundle",
+            "add_citation",
             CitationBundle("2", names, relationships: """[{"kind": "parent_child", "from": "rosa", "to": "ana"}, {"kind": "parent_child", "from": "ana", "to": "rosa"}]"""),
             ct);
 
@@ -698,7 +800,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
 
         async Task RefusedAsync(string facts, string code, string locator)
         {
-            await McpTestClient.AssertRefusedAsync(client, "add_source_bundle", CitationBundle(locator, names, facts), code, ct);
+            await McpTestClient.AssertRefusedAsync(client, "add_citation", CitationBundle(locator, names, facts), code, ct);
             Assert.Equal(before, await testDb.CountRecordRowsAsync(ct, withAudit: true));
         }
 
@@ -716,7 +818,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         await RefusedAsync($$$"""[{"factId": "{{{Guid.NewGuid()}}}"}]""", "record_not_found", "11");
         await McpTestClient.AssertRefusedAsync(
             client,
-            "add_source_bundle",
+            "add_citation",
             CitationBundle("12", names, "[]", """[{"kind": "parent_child", "from": "luis", "to": "ana"}, {"kind": "parent_child", "from": "luis", "to": "ana"}]"""),
             "already_cited",
             ct);
@@ -728,7 +830,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
 
         JsonElement marriage = await McpTestClient.CallOkAsync(
             client,
-            "add_source_bundle",
+            "add_citation",
             CitationBundle("19", names, """[{"type": "marriage", "participants": [{"name": "ana", "role": "spouse"}, {"name": "luis", "role": "spouse"}]}]"""),
             ct);
         Guid factId = marriage.GetProperty("facts")[0].GetProperty("factId").GetGuid();
@@ -759,7 +861,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
 
         async Task PointAsync(string locator, string notes) => await McpTestClient.CallOkAsync(
             client,
-            "add_source_bundle",
+            "add_citation",
             $$$"""
             {
               "source": {"title": "Register P"},
@@ -797,18 +899,18 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         string names = $$$"""[{"ref": "ana", "personId": "{{{ana}}}"}, {"ref": "rosa", "personId": "{{{rosa}}}"}]""";
 
         await McpTestClient.AssertRefusedAsync(
-            client, "add_source_bundle", CitationBundle("1", names, relationships: """[{"kind": "couple", "from": "rosa", "to": "ana"}]"""), "invalid_value", ct);
+            client, "add_citation", CitationBundle("1", names, relationships: """[{"kind": "couple", "from": "rosa", "to": "ana"}]"""), "invalid_value", ct);
         Assert.Empty((await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{rosa}}}"}""", ct)).GetProperty("relationships").EnumerateArray());
 
         await McpTestClient.CallOkAsync(
-            client, "add_source_bundle", CitationBundle("1", names, relationships: """[{"from": "rosa", "to": "ana"}]"""), ct);
+            client, "add_citation", CitationBundle("1", names, relationships: """[{"from": "rosa", "to": "ana"}]"""), ct);
         JsonElement parent = Assert.Single((await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{rosa}}}"}""", ct)).GetProperty("relationships").EnumerateArray());
         Assert.Equal("parent", parent.GetProperty("role").GetString());
         JsonElement child = Assert.Single((await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{ana}}}"}""", ct)).GetProperty("relationships").EnumerateArray());
         Assert.Equal("child", child.GetProperty("role").GetString());
 
         await McpTestClient.CallOkAsync(
-            client, "add_source_bundle", CitationBundle("2", names, relationships: """[{"kind": "parent_child", "from": "rosa", "to": "ana"}]"""), ct);
+            client, "add_citation", CitationBundle("2", names, relationships: """[{"kind": "parent_child", "from": "rosa", "to": "ana"}]"""), ct);
         await InTreeAsync(factory, async db =>
         {
             Assert.Equal(1, await db.Relationships.CountAsync(ct));

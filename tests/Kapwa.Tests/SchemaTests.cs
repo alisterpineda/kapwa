@@ -1991,13 +1991,12 @@ public class SchemaTests(PostgresFixture postgres)
                 [new NewCitationName("ana", "Ana", PersonId: personId)],
                 [new NewCitationFact("baptism", [new NewCitationFactParticipant("ana", "child")], FactNotes: "Bundle fact notes")]);
 
-            SourceBundleResult reloaded = await evidence.AddSourceBundleAsync(actor, bundle, ct);
+            WriteRejectedException refused = await Assert.ThrowsAsync<WriteRejectedException>(() => evidence.AddCitationAsync(actor, bundle, ct));
 
-            Assert.Contains(reloaded.Skipped, s => s.RecordType == "source" && s.Id == sourceId && s.Reason == "edited_by_hand");
-            Assert.Contains(reloaded.Skipped, s => s.RecordType == "fact" && s.Id == factId && s.Reason == "edited_by_hand");
+            Assert.Equal("citation_exists", refused.Code);
             Assert.Equal(["Browser source notes"], await testDb.QueryStringsAsync($"""SELECT "Notes" FROM "Sources" WHERE "Id" = '{sourceId}'""", ct));
             Assert.Equal(["Migrated note"], await testDb.QueryStringsAsync($"""SELECT "Notes" FROM "Facts" WHERE "Id" = '{factId}'""", ct));
-            Assert.Equal(["Updated citation notes"], await testDb.QueryStringsAsync($"""SELECT "Notes" FROM "Citations" WHERE "Id" = '{citationId}'""", ct));
+            Assert.Equal(["Old citation notes"], await testDb.QueryStringsAsync($"""SELECT "Notes" FROM "Citations" WHERE "Id" = '{citationId}'""", ct));
         }
 
         // Two distinct non-UUID text ClientIds sharing the same (UserId, Key) must roll back without colliding on the unique index.

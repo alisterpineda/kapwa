@@ -57,7 +57,7 @@ public class McpToolsTests(PostgresFixture postgres)
 
         IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
 
-        Assert.Equal(["add_source_bundle", "attach_media", "create_conclusion", "find_or_create_person", "get_media", "get_person", "get_source", "link_citation_names", "search", "who_am_i"], tools.Select(t => t.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["add_citation", "attach_media", "create_conclusion", "find_or_create_person", "get_media", "get_person", "get_source", "link_citation_names", "search", "who_am_i"], tools.Select(t => t.Name).Order(StringComparer.Ordinal));
 
         foreach (McpClientTool tool in tools)
         {
@@ -85,7 +85,7 @@ public class McpToolsTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task The_bundle_tool_tells_an_agent_which_names_to_link_and_when_to_reuse_a_fact()
+    public async Task The_server_instructions_tell_an_agent_which_names_to_link_and_when_to_reuse_a_fact()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -93,15 +93,23 @@ public class McpToolsTests(PostgresFixture postgres)
         (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
-        IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
-
-        McpClientTool bundle = Assert.Single(tools, t => t.Name == "add_source_bundle");
+        Assert.NotNull(client.ServerInstructions);
         foreach (string rule in new[] { "who the person is in the record", "leave the name unlinked", "clear match", "do not disagree", "the facts and relationships are about" })
         {
-            Assert.Contains(rule, bundle.Description, StringComparison.Ordinal);
+            Assert.Contains(rule, client.ServerInstructions, StringComparison.Ordinal);
         }
 
-        JsonElement properties = bundle.ProtocolTool.InputSchema.GetProperty("properties");
+        IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
+        foreach (McpClientTool tool in tools)
+        {
+            string text = tool.Description + JsonSerializer.Serialize(tool.ProtocolTool.InputSchema);
+            foreach (string rule in new[] { "leave the name unlinked", "sponsors", "do not disagree" })
+            {
+                Assert.DoesNotContain(rule, text, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        JsonElement properties = Assert.Single(tools, t => t.Name == "add_citation").ProtocolTool.InputSchema.GetProperty("properties");
         foreach (string property in new[] { "names", "facts", "relationships" })
         {
             Assert.True(properties.TryGetProperty(property, out _), property);
@@ -122,7 +130,7 @@ public class McpToolsTests(PostgresFixture postgres)
         string[] types = [.. Vocabulary.FactTypeDefinitions.Where(d => d.TakesValue).Select(d => d.Type)];
         string article = "aeiou".Contains(types[0][0], StringComparison.OrdinalIgnoreCase) ? "an" : "a";
         string sentence = $"Only {article} {string.Join(", ", types[..^1])} or {types[^1]} fact takes a value";
-        Assert.Contains(sentence, Assert.Single(tools, t => t.Name == "add_source_bundle").Description, StringComparison.Ordinal);
+        Assert.Contains(sentence, Assert.Single(tools, t => t.Name == "add_citation").Description, StringComparison.Ordinal);
         Assert.Contains(sentence, JsonSerializer.Serialize(Assert.Single(tools, t => t.Name == "create_conclusion").ProtocolTool.InputSchema), StringComparison.Ordinal);
 
         string[] each = [.. Vocabulary.FactTypeDefinitions.Where(d => d.Once && d.People == Vocabulary.Each).Select(d => d.Type)];

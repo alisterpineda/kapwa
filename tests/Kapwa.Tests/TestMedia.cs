@@ -72,7 +72,7 @@ public static class TestMedia
     public static async Task<Guid> LoadCitationAsync(McpClient client, CancellationToken ct) =>
         (await McpTestClient.CallOkAsync(
             client,
-            "add_source_bundle",
+            "add_citation",
             $$$"""
             {
               "source": {"title": "Register"},

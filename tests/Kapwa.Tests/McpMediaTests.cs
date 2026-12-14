@@ -107,7 +107,7 @@ public class McpMediaTests(PostgresFixture postgres)
         async Task<Guid> LoadAsync(string key, string repositories) =>
             (await McpTestClient.CallOkAsync(
                 client,
-                "add_source_bundle",
+                "add_citation",
                 $$$"""
                 {
                   "source": {"title": "Register {{{key}}}"},
@@ -165,7 +165,7 @@ public class McpMediaTests(PostgresFixture postgres)
         // No copy: the image is on the citation and names no copy.
         Guid noCopies = (await McpTestClient.CallOkAsync(
             client,
-            "add_source_bundle",
+            "add_citation",
             """
             {
               "source": {"title": "Register NONE"},

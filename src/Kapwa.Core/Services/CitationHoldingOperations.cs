@@ -47,10 +47,8 @@ internal static class CitationHoldingOperations
     // text or link differs. None is removed. A repository the source does not hold gets a holding with no note and no link, and a
     // repository that does not exist is made. holdingsByRepository holds the holdings the write already made or updated for the source,
     // by repository ID; the source's stored holdings are read here. A stored copy named in removedCopies counts as gone, so a row at its
-    // repository makes a new one. A bundle load passes its edits: a copy edited in the browser is left alone and listed, and when the
-    // source was edited in the browser no holding is added, so the copy that needs one is left out and the source is listed. A browser
-    // save passes none, and only updates a copy when the row names it by Id: a row with no Id always creates a copy, so an omitted
-    // live copy at that repository is never overwritten.
+    // repository makes a new one. A copy is only updated when the row names it by Id: a row with no Id always creates a copy, so an
+    // omitted live copy at that repository is never overwritten.
     internal static async Task AddAsync(
         KapwaDbContext db,
         Guid sourceId,
@@ -58,12 +56,11 @@ internal static class CitationHoldingOperations
         Guid? storedCitationId,
         IReadOnlyList<NewCitationRepository>? copies,
         IReadOnlyDictionary<RepositoryKey, Guid> holdingsByRepository,
-        HandEdits? bundleEdits,
         TreeWrites writes,
         CancellationToken ct,
         IReadOnlySet<Guid>? removedCopies = null)
     {
-        Check(copies, allowId: bundleEdits is null);
+        Check(copies, allowId: true);
         if (copies is null || copies.Count == 0)
         {
             return;
@@ -98,16 +95,6 @@ internal static class CitationHoldingOperations
 
             if (!holdings.TryGetValue(key, out Guid holdingId))
             {
-                if (bundleEdits is not null)
-                {
-                    await bundleEdits.LoadAsync(RecordTypes.Source, [sourceId], ct);
-                    if (bundleEdits.Edited(RecordTypes.Source, sourceId))
-                    {
-                        bundleEdits.Skip(new SkippedRow(RecordTypes.Source, sourceId, HandEdits.EditedByHand));
-                        continue;
-                    }
-                }
-
                 Guid copyRepositoryId = repositoryId ?? await writes.CreateRepositoryAsync(copy.RepositoryName!, null, null, ct);
                 RepositoryKey madeKey = new(copyRepositoryId, null);
                 seen.Add(madeKey);
@@ -116,21 +103,11 @@ internal static class CitationHoldingOperations
                 holdings[madeKey] = holdingId;
             }
 
-            if ((bundleEdits is not null || copy.Id is not null) && storedCopies.TryGetValue(holdingId, out Model.CitationHolding? storedCopy))
+            if (copy.Id is not null && storedCopies.TryGetValue(holdingId, out Model.CitationHolding? storedCopy))
             {
                 if (storedCopy.Locator == copy.Locator && storedCopy.Url == copy.Url)
                 {
                     continue;
-                }
-
-                if (bundleEdits is not null)
-                {
-                    await bundleEdits.LoadAsync(RecordTypes.CitationHolding, [storedCopy.Id], ct);
-                    if (bundleEdits.Edited(RecordTypes.CitationHolding, storedCopy.Id))
-                    {
-                        bundleEdits.Skip(new SkippedRow(RecordTypes.CitationHolding, storedCopy.Id, HandEdits.EditedByHand));
-                        continue;
-                    }
                 }
 
                 await writes.UpdateCitationHoldingAsync(storedCopy.Id, copy.Locator, copy.Url, ct);
@@ -167,7 +144,7 @@ internal static class CitationHoldingOperations
 
         if (listed is not null)
         {
-            await AddAsync(db, citation.SourceId, citation.Id, citation.Id, listed, new Dictionary<RepositoryKey, Guid>(), null, writes, ct, removed);
+            await AddAsync(db, citation.SourceId, citation.Id, citation.Id, listed, new Dictionary<RepositoryKey, Guid>(), writes, ct, removed);
         }
     }
 

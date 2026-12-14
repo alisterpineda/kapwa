@@ -149,7 +149,7 @@ public class RestMediaTests(PostgresFixture postgres)
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
         Guid citationId = (await McpTestClient.CallOkAsync(
             client,
-            "add_source_bundle",
+            "add_citation",
             """
             {
               "source": {"title": "Register No Copies"},
@@ -180,7 +180,7 @@ public class RestMediaTests(PostgresFixture postgres)
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
         Guid citationId = (await McpTestClient.CallOkAsync(
             client,
-            "add_source_bundle",
+            "add_citation",
             """
             {
               "source": {"title": "Register Two Copies"},
@@ -485,7 +485,7 @@ public class RestMediaTests(PostgresFixture postgres)
         {
             Guid id = (await McpTestClient.CallOkAsync(
                 client,
-                "add_source_bundle",
+                "add_citation",
                 $$"""
                 {
                   "source": {"title": "{{title}}"},

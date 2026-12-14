@@ -38,7 +38,7 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, Conclusio
         }
 
         Guid citationId = await writes.CreateCitationAsync(source, citation.Locator, citation.Notes, citation.Date, ct);
-        await CitationHoldingOperations.AddAsync(db, source, citationId, null, citation.Repositories, holdingsByRepository, null, writes, ct);
+        await CitationHoldingOperations.AddAsync(db, source, citationId, null, citation.Repositories, holdingsByRepository, writes, ct);
         return (citationId, source);
     }
 

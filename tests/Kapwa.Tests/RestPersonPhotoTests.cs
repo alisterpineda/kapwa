@@ -325,7 +325,7 @@ public class RestPersonPhotoTests(PostgresFixture postgres)
         {
             JsonElement bundle = await McpTestClient.CallOkAsync(
                 client,
-                "add_source_bundle",
+                "add_citation",
                 $$$"""
                 {
                   "source": {"title": "{{{title}}}"},

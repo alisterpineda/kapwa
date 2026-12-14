@@ -110,7 +110,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
 
         JsonElement bundle = await McpTestClient.CallOkAsync(
             client,
-            "add_source_bundle",
+            "add_citation",
             $$$"""
             {
               "source": {"title": "Register A"},
@@ -274,7 +274,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
 
         JsonElement bundle = await McpTestClient.CallOkAsync(
             client,
-            "add_source_bundle",
+            "add_citation",
             $$$"""
             {
               "source": {"title": "Register B"},
@@ -324,7 +324,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
 
         JsonElement first = await McpTestClient.CallOkAsync(
             client,
-            "add_source_bundle",
+            "add_citation",
             $$$"""
             {
               "source": {"title": "Register A"},
@@ -341,7 +341,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
         Guid baptismId = first.GetProperty("facts")[0].GetProperty("factId").GetGuid();
         JsonElement second = await McpTestClient.CallOkAsync(
             client,
-            "add_source_bundle",
+            "add_citation",
             $$$"""
             {
               "source": {"title": "Register B"},

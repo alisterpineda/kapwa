@@ -96,20 +96,6 @@ internal static class HoldingOperations
         return wrote;
     }
 
-    // Whether giving the source these holdings would write anything, without removing any: a holding is written when its
-    // repository does not exist, the source holds nothing at it, or its note or link differs. Writes nothing.
-    internal static async Task<bool> WouldWriteAsync(KapwaDbContext db, Guid sourceId, IReadOnlyList<NewHolding>? holdings, CancellationToken ct)
-    {
-        Check(holdings);
-        if (holdings is null)
-        {
-            return false;
-        }
-
-        (_, List<HoldingDecision> decisions) = await DecideAsync(db, sourceId, holdings, ct);
-        return decisions.Any(d => d.Current is null || d.Changes);
-    }
-
     // The source's stored holdings, and for each holding given the repository of its name, if one exists, and the stored
     // holding at that repository. A source names a repository once, so no holding given makes a repository another one finds.
     private static async Task<(List<StoredHolding> Stored, List<HoldingDecision> Decisions)> DecideAsync(

@@ -3,6 +3,7 @@ using System.Text.Json;
 using Kapwa.Core.Model;
 
 using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
 
 using Xunit;
 
@@ -68,8 +69,10 @@ public class McpBaptismCitationTests(PostgresFixture postgres)
         Assert.Contains("Diocese: Cebú", citation.GetProperty("source").GetProperty("untrusted").GetProperty("notes").GetString());
 
         long[] before = await testDb.CountRecordRowsAsync(ct, withAudit: true);
-        LoadedCitation again = await TestCitations.LoadBaptismAsync(client, ct);
-        Assert.Null(again.BundleBatchId);
+        string again = (await TestCitations.PrepareBaptismAsync(client, ct)).ToJsonString();
+        CallToolResult refused = await McpTestClient.CallJsonAsync(client, "add_citation", again, ct);
+        Assert.True(refused.IsError);
+        Assert.StartsWith("citation_exists", McpTestClient.Text(refused));
         Assert.Equal(before, await testDb.CountRecordRowsAsync(ct, withAudit: true));
     }
 }

@@ -120,13 +120,12 @@ public class RestCitationDeleteTests(PostgresFixture postgres)
             }
             """;
 
-        JsonElement first = await McpTestClient.CallOkAsync(client, "add_source_bundle", bundle, ct);
+        JsonElement first = await McpTestClient.CallOkAsync(client, "add_citation", bundle, ct);
         Guid firstId = first.GetProperty("citationId").GetGuid();
 
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/citations/{firstId}", null, ct)).StatusCode);
 
-        JsonElement second = await McpTestClient.CallOkAsync(client, "add_source_bundle", bundle, ct);
-        Assert.True(second.GetProperty("created").GetBoolean());
+        JsonElement second = await McpTestClient.CallOkAsync(client, "add_citation", bundle, ct);
         Assert.NotEqual(firstId, second.GetProperty("citationId").GetGuid());
     }
 

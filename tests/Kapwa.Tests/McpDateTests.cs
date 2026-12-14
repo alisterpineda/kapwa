@@ -24,7 +24,7 @@ public class McpDateTests(PostgresFixture postgres)
 
         JsonElement bundle = await McpTestClient.CallOkAsync(
             client,
-            "add_source_bundle",
+            "add_citation",
             $$$"""
             {
               "source": {"title": "Register A"},
@@ -74,7 +74,7 @@ public class McpDateTests(PostgresFixture postgres)
 
         CallToolResult refusedBundle = await McpTestClient.CallJsonAsync(
             client,
-            "add_source_bundle",
+            "add_citation",
             $$$"""
             {
               "source": {"title": "Register B"},

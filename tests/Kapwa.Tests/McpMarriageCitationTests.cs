@@ -3,6 +3,7 @@ using System.Text.Json;
 using Kapwa.Core.Model;
 
 using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
 
 using Xunit;
 
@@ -13,7 +14,7 @@ public class McpMarriageCitationTests(PostgresFixture postgres)
     private static JsonElement[] Items(JsonElement array) => array.EnumerateArray().ToArray();
 
     [Fact]
-    public async Task Loading_the_marriage_citation_twice_cites_the_groom_s_birth_dates_his_states_and_adds_no_rows()
+    public async Task Loading_the_marriage_citation_cites_the_groom_s_birth_dates_his_states_and_a_second_load_is_refused()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -23,7 +24,6 @@ public class McpMarriageCitationTests(PostgresFixture postgres)
         TestDb testDb = new(connectionString);
 
         LoadedCitation first = await TestCitations.LoadMarriageAsync(client, ct);
-        Assert.True(first.Bundle.GetProperty("created").GetBoolean());
         Assert.NotNull(first.BundleBatchId);
         Assert.Equal(9, first.Names.Count);
         Assert.Equal(7, first.Persons.Count);
@@ -73,10 +73,10 @@ public class McpMarriageCitationTests(PostgresFixture postgres)
         }
 
         long[] before = await testDb.CountRecordRowsAsync(ct, withAudit: true);
-        LoadedCitation second = await TestCitations.LoadMarriageAsync(client, ct);
-        Assert.False(second.Bundle.GetProperty("created").GetBoolean());
-        Assert.Null(second.BundleBatchId);
+        string again = (await TestCitations.PrepareMarriageAsync(client, ct)).ToJsonString();
+        CallToolResult refused = await McpTestClient.CallJsonAsync(client, "add_citation", again, ct);
+        Assert.True(refused.IsError);
+        Assert.StartsWith("citation_exists", McpTestClient.Text(refused));
         Assert.Equal(before, await testDb.CountRecordRowsAsync(ct, withAudit: true));
-        Assert.Equal(first.Persons, second.Persons);
     }
 }

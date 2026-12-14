@@ -48,7 +48,7 @@ public class McpPlaceTests(PostgresFixture postgres)
               "relationships": [{"kind": "parent_child", "from": "dad", "to": "kid"}]
             }
             """;
-        JsonElement bundle = await McpTestClient.CallOkAsync(client, "add_source_bundle", BundleJson("1", bohol), ct);
+        JsonElement bundle = await McpTestClient.CallOkAsync(client, "add_citation", BundleJson("1", bohol), ct);
         Guid baptismFact = bundle.GetProperty("facts")[0].GetProperty("factId").GetGuid();
 
         JsonElement view = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{person}}}"}""", ct);
@@ -78,7 +78,7 @@ public class McpPlaceTests(PostgresFixture postgres)
               "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}
             """,
             "record_not_found");
-        await AssertRefusedAsync("add_source_bundle", BundleJson("2", Guid.NewGuid()), "record_not_found");
+        await AssertRefusedAsync("add_citation", BundleJson("2", Guid.NewGuid()), "record_not_found");
 
         Assert.Equal(places, await testDb.CountAsync("""SELECT count(*) FROM "Places" """, ct));
         Assert.Equal(factCount, await testDb.CountAsync("""SELECT count(*) FROM "Facts" """, ct));
@@ -158,7 +158,7 @@ public class McpPlaceTests(PostgresFixture postgres)
             """);
         await AssertMergedAsync("create_conclusion", $$$"""{"kind": "place", "place": {"name": "Jandig", "parentPlaceId": "{{{b}}}"}}""");
         await AssertMergedAsync(
-            "add_source_bundle",
+            "add_citation",
             $$$"""
             {
               "source": {"title": "Register"},

@@ -116,7 +116,7 @@ builder.Services.AddAuthorization(o => o.AddPolicy(AuthEndpoints.WebSessionPolic
     .RequireAuthenticatedUser()));
 builder.Services.AddAntiforgery(o => o.HeaderName = "X-XSRF-TOKEN");
 builder.Services
-    .AddMcpServer()
+    .AddMcpServer(o => o.ServerInstructions = McpInstructions.Text)
     .WithHttpTransport(o => o.SessionMode = HttpServerSessionMode.Stateless)
     .WithTools<KapwaTools>()
     .AddAuthorizationFilters();

@@ -35,7 +35,7 @@ public static class TestCitations
     public static async Task<JsonObject> ReadBaptismFixtureAsync(CancellationToken ct) =>
         JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "maribojoc-1917-entry-461.json"), ct))!.AsObject();
 
-    // The baptism citation as add_source_bundle takes it: its places made and its priest linked when he is in the tree.
+    // The baptism citation as add_citation takes it: its places made and its priest linked when he is in the tree.
     public static async Task<JsonObject> PrepareBaptismAsync(McpClient client, CancellationToken ct)
     {
         JsonObject citation = await ReadBaptismFixtureAsync(ct);
@@ -48,7 +48,7 @@ public static class TestCitations
     public static async Task<LoadedCitation> LoadBaptismAsync(McpClient client, CancellationToken ct)
     {
         JsonObject citation = await PrepareBaptismAsync(client, ct);
-        JsonElement bundle = await McpTestClient.CallOkAsync(client, "add_source_bundle", citation.ToJsonString(), ct);
+        JsonElement bundle = await McpTestClient.CallOkAsync(client, "add_citation", citation.ToJsonString(), ct);
         return Loaded(bundle, citation);
     }
 
@@ -123,7 +123,8 @@ public static class TestCitations
     public static async Task<JsonObject> ReadMarriageFixtureAsync(CancellationToken ct) =>
         JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "maribojoc-1914-marriage-85.json"), ct))!.AsObject();
 
-    public static async Task<LoadedCitation> LoadMarriageAsync(McpClient client, CancellationToken ct)
+    // The marriage citation as add_citation takes it, without sending it: the groom found or created, the fact it points at made, its places made and its priest linked when he is in the tree.
+    public static async Task<JsonObject> PrepareMarriageAsync(McpClient client, CancellationToken ct)
     {
         JsonObject citation = await ReadMarriageFixtureAsync(ct);
 
@@ -164,6 +165,12 @@ public static class TestCitations
             }
         }
 
-        return Loaded(await McpTestClient.CallOkAsync(client, "add_source_bundle", citation.ToJsonString(), ct), citation);
+        return citation;
+    }
+
+    public static async Task<LoadedCitation> LoadMarriageAsync(McpClient client, CancellationToken ct)
+    {
+        JsonObject citation = await PrepareMarriageAsync(client, ct);
+        return Loaded(await McpTestClient.CallOkAsync(client, "add_citation", citation.ToJsonString(), ct), citation);
     }
 }

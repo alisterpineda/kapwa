@@ -24,7 +24,7 @@ public class McpWriteToolTests(PostgresFixture postgres)
 
         IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
 
-        foreach (string name in new[] { "add_source_bundle", "create_conclusion", "link_citation_names", "find_or_create_person", "attach_media" })
+        foreach (string name in new[] { "add_citation", "create_conclusion", "link_citation_names", "find_or_create_person", "attach_media" })
         {
             McpClientTool tool = Assert.Single(tools, t => t.Name == name);
             Assert.False(tool.ProtocolTool.InputSchema.GetProperty("properties").TryGetProperty("idempotencyKey", out _), name);
@@ -46,7 +46,7 @@ public class McpWriteToolTests(PostgresFixture postgres)
 
         (string Tool, Func<string> Call)[] calls =
         [
-            ("add_source_bundle", () => BundleJson("Register A")),
+            ("add_citation", () => BundleJson("Register A")),
             ("create_conclusion", () => """{"kind": "person", "person": {"nameAsWritten": "Ana"}}"""),
             ("find_or_create_person", () => """{"externalId": {"system": "familysearch", "value": "PJJW-YBJ"}, "person": {"nameAsWritten": "Ana"}}"""),
             ("attach_media", () => $$$"""{"citationId": "{{{citationId}}}", "data": "{{{pngData}}}"}"""),

@@ -35,7 +35,7 @@ public class McpCitationNameLinkTests(PostgresFixture postgres)
         Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
         Guid rosa = await McpTestClient.CreatePersonAsync(client, "Rosa", ct);
 
-        JsonElement bundle = await McpTestClient.CallOkAsync(client, "add_source_bundle", BundleJson(), ct);
+        JsonElement bundle = await McpTestClient.CallOkAsync(client, "add_citation", BundleJson(), ct);
         Guid first = bundle.GetProperty("names")[0].GetProperty("id").GetGuid();
         Guid second = bundle.GetProperty("names")[1].GetProperty("id").GetGuid();
 
@@ -47,8 +47,9 @@ public class McpCitationNameLinkTests(PostgresFixture postgres)
         Assert.Equal(1, await testDb.CountAsync(
             $"""SELECT count(*) FROM "AuditEntries" WHERE "BatchId" = '{batchId}' AND "OperationType" = '{AuditOperationType.Link}' AND "VersionAfter" = 2 AND "RecordId" = '{first}' """, ct));
 
-        JsonElement rerun = await McpTestClient.CallOkAsync(client, "add_source_bundle", BundleJson(), ct);
-        Assert.Equal(ana, rerun.GetProperty("names")[0].GetProperty("personId").GetGuid());
+        CallToolResult rerun = await McpTestClient.CallJsonAsync(client, "add_citation", BundleJson(), ct);
+        Assert.True(rerun.IsError);
+        Assert.StartsWith("citation_exists", McpTestClient.Text(rerun));
 
         long audit = await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" """, ct);
 

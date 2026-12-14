@@ -23,7 +23,7 @@ import { askToConfirm } from '../edit/open-dialog';
         <p class="mb-4">{{ on ? 'Public access is on.' : 'Public access is off.' }}</p>
         <p class="text-muted-foreground mb-4">
           While it is on, anyone with this site's address can read the tree without signing in. Only signed-in editors and
-          admins can change it.
+          admins can change the tree.
         </p>
         @if (message(); as text) {
           <p class="text-destructive mb-4 text-sm" role="alert">{{ text }}</p>

@@ -34,7 +34,7 @@ describe('PublicAccessPage', () => {
   it('asks before turning public access on and not before turning it off', async () => {
     await open(false);
     expect(root.textContent).toContain('Public access is off');
-    expect(root.textContent).toContain('Only signed-in editors and admins can change it.');
+    expect(root.textContent).toContain('Only signed-in editors and admins can change the tree.');
     expect(findButton(root, 'Turn off')).toBeUndefined();
 
     findButton(root, 'Turn on')!.click();

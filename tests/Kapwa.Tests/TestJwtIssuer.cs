@@ -36,7 +36,8 @@ public sealed class TestJwtIssuer : IDisposable
         string? issuer = null,
         string? audience = null,
         bool useClientIdClaim = false,
-        SecurityKey? signingKey = null)
+        SecurityKey? signingKey = null,
+        IReadOnlyCollection<string>? groups = null)
     {
         DateTime now = DateTime.UtcNow;
         TimeSpan effectiveLifetime = lifetime ?? TimeSpan.FromHours(1);
@@ -57,6 +58,11 @@ public sealed class TestJwtIssuer : IDisposable
         if (preferredUserName is not null)
         {
             claims["preferred_username"] = preferredUserName;
+        }
+
+        if (groups is not null)
+        {
+            claims["groups"] = groups.ToArray();
         }
 
         SecurityTokenDescriptor descriptor = new()

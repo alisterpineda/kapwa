@@ -7,6 +7,7 @@ using Kapwa.Core.Model;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
 
 namespace Kapwa.Api.Auth;
 
@@ -68,6 +69,7 @@ public static class AuthEndpoints
         string? returnUrl,
         HttpContext context,
         ExternalLoginService externalLogins,
+        IOptions<GroupOptions> groupOptions,
         SignInManager<User> signIn,
         IWebHostEnvironment environment)
     {
@@ -80,7 +82,10 @@ public static class AuthEndpoints
         }
 
         User user = await externalLogins.ResolveAsync(
-            subject, external.Principal!.FindFirstValue("preferred_username"), context.RequestAborted);
+            subject,
+            external.Principal!.FindFirstValue("preferred_username"),
+            groupOptions.Value.GroupsOf(external.Principal),
+            context.RequestAborted);
         await context.SignOutAsync(IdentityConstants.ExternalScheme);
 
         await signIn.SignInAsync(user, isPersistent: true);

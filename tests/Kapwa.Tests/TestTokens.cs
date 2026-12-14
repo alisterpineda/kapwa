@@ -18,7 +18,8 @@ public static class TestTokens
         string clientId = TestJwtIssuer.DefaultAudience,
         TimeSpan? lifetime = null,
         string? userName = null,
-        UserRole role = UserRole.Editor)
+        UserRole role = UserRole.Editor,
+        IReadOnlyCollection<string>? groups = null)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         using IServiceScope serviceScope = factory.Services.CreateScope();
@@ -44,7 +45,8 @@ public static class TestTokens
             subject: subject,
             clientId: clientId,
             preferredUserName: user.UserName,
-            lifetime: lifetime);
+            lifetime: lifetime,
+            groups: groups);
         return (token, user);
     }
 }

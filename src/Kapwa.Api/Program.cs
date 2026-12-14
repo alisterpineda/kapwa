@@ -98,6 +98,10 @@ if (mcpAuthEnabled)
         });
 }
 
+builder.Services.Configure<GroupOptions>(builder.Configuration.GetSection(GroupOptions.Section));
+string groupsClaim = builder.Configuration.GetSection(GroupOptions.Section).Get<GroupOptions>()?.GroupsClaim
+    ?? new GroupOptions().GroupsClaim;
+
 // The identity provider is optional as a set: with none of its settings the API runs without web sign-in.
 string[] oidcKeys = ["Oidc:Authority", "Oidc:ClientId", "Oidc:ClientSecret"];
 if (oidcKeys.Any(k => !string.IsNullOrWhiteSpace(builder.Configuration[k])))
@@ -120,6 +124,9 @@ if (oidcKeys.Any(k => !string.IsNullOrWhiteSpace(builder.Configuration[k])))
         o.Scope.Add("profile");
         o.CallbackPath = "/signin-oidc";
         o.SignInScheme = IdentityConstants.ExternalScheme;
+
+        // A provider that sends the groups only from userinfo still gets them onto the external principal.
+        o.ClaimActions.MapJsonKey(groupsClaim, groupsClaim);
     });
 }
 

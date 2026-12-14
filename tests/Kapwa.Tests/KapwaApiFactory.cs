@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Kapwa.Tests;
 
@@ -14,12 +15,22 @@ public sealed class KapwaApiFactory(string connectionString, bool enableMcpAuth 
 
     public long? MaxHoldingFileBytes { get; init; }
 
+    // Extra configuration, such as the Oidc group settings.
+    public IReadOnlyDictionary<string, string?> Settings { get; init; } = new Dictionary<string, string?>();
+
+    // A logger provider the host adds beside its own, for a test that reads what was logged.
+    public ILoggerProvider? LoggerProvider { get; init; }
+
     public TestJwtIssuer JwtIssuer { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<IStartupFilter, TestSignInStartupFilter>();
+            if (LoggerProvider is not null)
+            {
+                services.AddSingleton(LoggerProvider);
+            }
             if (enableMcpAuth)
             {
                 services.Configure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o =>
@@ -46,6 +57,11 @@ public sealed class KapwaApiFactory(string connectionString, bool enableMcpAuth 
         {
             settings["McpAuth:Authority"] = JwtIssuer.Issuer;
             settings["McpAuth:Audience"] = JwtIssuer.Audience;
+        }
+
+        foreach ((string key, string? value) in Settings)
+        {
+            settings[key] = value;
         }
 
         builder.ConfigureHostConfiguration(config => config.AddInMemoryCollection(settings));

@@ -32,10 +32,15 @@ public sealed class TestSignInStartupFilter : IStartupFilter
 
         app.UseWhen(context => context.Request.Path == "/test/external-sign-in", branch => branch.Run(async context =>
         {
+            // One groups claim per comma-separated value, as the identity provider sends a JSON array.
+            IEnumerable<Claim> groups = context.Request.Query["groups"].ToString()
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(g => new Claim("groups", g));
             ClaimsIdentity identity = new(
                 [
                     new Claim("sub", context.Request.Query["sub"].ToString()),
                     new Claim("preferred_username", context.Request.Query["name"].ToString()),
+                    .. groups,
                 ],
                 "test");
             await context.SignInAsync(IdentityConstants.ExternalScheme, new ClaimsPrincipal(identity));

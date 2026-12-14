@@ -4,6 +4,7 @@ using Kapwa.Core;
 using Kapwa.Core.Model;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.Options;
 
 namespace Kapwa.Api.Auth;
 
@@ -27,8 +28,10 @@ public static class McpTokenValidation
         }
 
         string? preferredUserName = context.Principal?.FindFirstValue("preferred_username");
-        ExternalLoginService externalLogins = context.HttpContext.RequestServices.GetRequiredService<ExternalLoginService>();
-        User user = await externalLogins.ResolveAsync(subject, preferredUserName, context.HttpContext.RequestAborted);
+        IServiceProvider services = context.HttpContext.RequestServices;
+        IReadOnlyCollection<string> groups = services.GetRequiredService<IOptions<GroupOptions>>().Value.GroupsOf(context.Principal);
+        ExternalLoginService externalLogins = services.GetRequiredService<ExternalLoginService>();
+        User user = await externalLogins.ResolveAsync(subject, preferredUserName, groups, context.HttpContext.RequestAborted);
 
         context.Principal = ActorClaims.ToPrincipal(
             new Actor(user.Id, user.UserName!, clientId!),

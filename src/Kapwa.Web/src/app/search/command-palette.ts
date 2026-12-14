@@ -195,7 +195,7 @@ const keepsRow = (value: string, search: string): boolean => {
               @for (row of group.rows; track row.id) {
                 <button hlmCommandItem [value]="group.key + ':' + row.id" (selected)="chooseHit(group.key, row.id)">
                   <ng-icon [name]="group.icon" aria-hidden="true" />
-                  <span class="flex min-w-0 flex-col">
+                  <span class="flex min-w-0 flex-col text-start">
                     <span class="truncate">{{ row.first }}</span>
                     @if (row.second) {
                       <span class="text-muted-foreground truncate text-xs">{{ row.second }}</span>

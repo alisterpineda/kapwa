@@ -146,7 +146,7 @@ builder.Services.AddAuthorization(o =>
         .AddRequirements(new TreeReadRequirement()));
     o.AddPolicy(KapwaPolicies.TreeWrite, p => p
         .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme)
-        .RequireRole(nameof(UserRole.Editor), nameof(UserRole.Admin)));
+        .RequireRole(KapwaPolicies.WriterRoles.Split(',')));
     o.AddPolicy(KapwaPolicies.AdminOnly, p => p
         .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme)
         .RequireRole(nameof(UserRole.Admin)));

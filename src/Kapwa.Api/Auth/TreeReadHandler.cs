@@ -1,4 +1,3 @@
-using Kapwa.Core.Model;
 using Kapwa.Core.Settings;
 
 using Microsoft.AspNetCore.Authorization;
@@ -12,9 +11,7 @@ public sealed class TreeReadHandler(InstanceSettings settings) : AuthorizationHa
 {
     protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, TreeReadRequirement requirement)
     {
-        if (context.User.IsInRole(nameof(UserRole.Viewer))
-            || context.User.IsInRole(nameof(UserRole.Editor))
-            || context.User.IsInRole(nameof(UserRole.Admin)))
+        if (KapwaPolicies.ReaderRoles.Split(',').Any(context.User.IsInRole))
         {
             context.Succeed(requirement);
             return;

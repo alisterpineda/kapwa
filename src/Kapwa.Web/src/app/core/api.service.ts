@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { CitationView, CitationListResult, DescendantsView, PedigreeView, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, RepositoryPageView, SearchAllResult, SearchResult, SourcePageView } from './models';
+import { AccessView, AdminUsers, CitationView, CitationListResult, DescendantsView, PedigreeView, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, RepositoryPageView, SearchAllResult, SearchResult, SourcePageView } from './models';
 
 /** The address an image is loaded from; the browser fetches it itself, with the session cookie. */
 export function mediaUrl(mediaId: string): string {
@@ -104,6 +104,16 @@ export class ApiService {
   /** The persons added last. */
   recentPersons(limit: number): Observable<SearchResult> {
     return this.http.get<SearchResult>(`/api/persons`, { params: { limit } });
+  }
+
+  /** Whether public access is on, which anyone may ask. */
+  access(): Observable<AccessView> {
+    return this.http.get<AccessView>('/api/access');
+  }
+
+  /** The users and their roles, for an admin. */
+  adminUsers(): Observable<AdminUsers> {
+    return this.http.get<AdminUsers>('/api/admin/users');
   }
 
   /** The places added last. */

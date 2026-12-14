@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { ApiService } from './api.service';
 
 /** What a user may do: an admin and an editor read and write, a viewer reads, and `none` waits for an admin. */
 export type Role = 'admin' | 'editor' | 'viewer' | 'none';
@@ -15,6 +16,7 @@ export interface SessionUser {
 @Injectable({ providedIn: 'root' })
 export class SessionService {
   private readonly http = inject(HttpClient);
+  private readonly api = inject(ApiService);
   private readonly router = inject(Router);
 
   readonly user = signal<SessionUser | null>(null);
@@ -51,7 +53,7 @@ export class SessionService {
       user = null;
     }
     if (!user || user.role === 'none') {
-      const access = await firstValueFrom(this.http.get<{ publicAccess: boolean }>('/api/access'));
+      const access = await firstValueFrom(this.api.access());
       this.publicAccess.set(access.publicAccess);
     }
     this.user.set(user);

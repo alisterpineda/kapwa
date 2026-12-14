@@ -1,7 +1,7 @@
 import { Routes } from '@angular/router';
 import { Trail } from './core/trail';
 import { SignedOutPage } from './core/signed-out.page';
-import { editGuard, readGuard } from './core/session.guard';
+import { adminGuard, editGuard, readGuard } from './core/session.guard';
 import { WaitingPage } from './core/waiting.page';
 import { SearchPage } from './search/search.page';
 import { NewPersonPage } from './persons/new-person.page';
@@ -97,5 +97,17 @@ export const routes: Routes = [
     path: 'files',
     loadComponent: () => import('./files/files.page').then((m) => m.FilesPage),
     canActivate: [readGuard],
+  },
+  {
+    path: 'admin/users',
+    loadComponent: () => import('./admin/users.page').then((m) => m.UsersPage),
+    canActivate: [adminGuard],
+    data: { trail: { page: 'Users' } satisfies Trail },
+  },
+  {
+    path: 'admin/public-access',
+    loadComponent: () => import('./admin/public-access.page').then((m) => m.PublicAccessPage),
+    canActivate: [adminGuard],
+    data: { trail: { page: 'Public access' } satisfies Trail },
   },
 ];

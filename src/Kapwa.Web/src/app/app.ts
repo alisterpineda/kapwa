@@ -2,7 +2,7 @@ import { Dialog } from '@angular/cdk/dialog';
 import { Component, computed, inject, isDevMode, signal } from '@angular/core';
 import { NavigationEnd, NavigationStart, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideSearch, lucideSunMoon, lucideTreeDeciduous, lucideUsers } from '@ng-icons/lucide';
+import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideSearch, lucideGlobe, lucideSunMoon, lucideTreeDeciduous, lucideUserCog, lucideUsers } from '@ng-icons/lucide';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
@@ -49,7 +49,7 @@ interface Crumb {
     HlmButton,
     CommandPalette,
   ],
-  providers: [provideIcons({ lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideSearch, lucideSunMoon, lucideTreeDeciduous, lucideUsers })],
+  providers: [provideIcons({ lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideSearch, lucideGlobe, lucideSunMoon, lucideTreeDeciduous, lucideUserCog, lucideUsers })],
   selector: 'app-root',
   templateUrl: './app.html',
 })
@@ -85,6 +85,12 @@ export class App {
    */
   protected readonly kinds = (['persons', 'places', 'citations', 'sources', 'repositories', 'files'] as const).map((kind) => recordKinds[kind]);
 
+  /** The admin's pages, in the sidebar's Admin group, which only an admin sees. */
+  protected readonly adminPages = [
+    { path: '/admin/users', label: 'Users', icon: 'lucideUserCog' },
+    { path: '/admin/public-access', label: 'Public access', icon: 'lucideGlobe' },
+  ];
+
   /**
    * The header's trail: the sidebar item the page is under, then the record the page shows, or the page's own name, then
    * the view of the record when the page is one. On a list page the trail is the sidebar item alone, and on a
@@ -92,6 +98,9 @@ export class App {
    */
   protected readonly crumbs = computed<Crumb[]>(() => {
     const { params, section, trail } = this.page();
+    if (section === 'admin') {
+      return [{ label: 'Admin' }, ...(trail && 'page' in trail ? [{ label: trail.page }] : [])];
+    }
     const kind = this.kinds.find((k) => k.path === `/${section}`);
     if (!kind) {
       return [];

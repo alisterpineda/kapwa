@@ -46,6 +46,32 @@
             </ul>
           </div>
         </div>
+        @if (session.isAdmin()) {
+          <div hlmSidebarGroup>
+            <div hlmSidebarGroupLabel>Admin</div>
+            <div hlmSidebarGroupContent>
+              <ul hlmSidebarMenu>
+                @for (page of adminPages; track page.path) {
+                  <li hlmSidebarMenuItem>
+                    <a
+                      hlmSidebarMenuButton
+                      [routerLink]="page.path"
+                      routerLinkActive
+                      #link="routerLinkActive"
+                      [isActive]="link.isActive"
+                      ariaCurrentWhenActive="page"
+                      [tooltip]="page.label"
+                      closeMobileSidebarOnClick
+                    >
+                      <ng-icon [name]="page.icon" />
+                      <span>{{ page.label }}</span>
+                    </a>
+                  </li>
+                }
+              </ul>
+            </div>
+          </div>
+        }
       </div>
       <div hlmSidebarFooter>
         <ul hlmSidebarMenu>

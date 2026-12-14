@@ -7,6 +7,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { App } from './app';
 import { routes } from './app.routes';
 import { BrowserLocation } from './core/browser-location';
+import { SessionService } from './core/session.service';
 import { pendingRequest } from './testing/http';
 
 describe('App', () => {
@@ -172,6 +173,44 @@ describe('App', () => {
       ['Repositories', '/repositories'],
       ['Files', '/files'],
     ]);
+  });
+
+  it('shows the Admin group only to an admin', async () => {
+    const adminLinks = (root: HTMLElement) =>
+      Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarGroup]'))
+        .filter((group) => group.textContent?.includes('Admin'))
+        .flatMap((group) => Array.from(group.querySelectorAll('a')).map((a) => [a.textContent?.trim(), a.getAttribute('href')]));
+
+    const adminFixture = TestBed.createComponent(App);
+    const harness = await RouterTestingHarness.create();
+    const navigation = harness.navigateByUrl('/admin/users');
+    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'admin' });
+    (await pendingRequest(http, '/api/admin/users')).flush({ rolesFromGroups: false, users: [] });
+    await navigation;
+    await adminFixture.whenStable();
+    adminFixture.detectChanges();
+    const adminRoot = adminFixture.nativeElement as HTMLElement;
+    expect(adminLinks(adminRoot)).toEqual([
+      ['Users', '/admin/users'],
+      ['Public access', '/admin/public-access'],
+    ]);
+    const trail = adminRoot.querySelector('nav[aria-label="Breadcrumb"]')!;
+    expect(Array.from(trail.querySelectorAll('li:not([hlmBreadcrumbSeparator])')).map((li) => li.textContent?.trim())).toEqual(['Admin', 'Users']);
+    expect(trail.querySelector('a')).toBeNull();
+
+    TestBed.inject(SessionService).user.set({ userId: 'u2', userName: 'ed', role: 'editor' });
+    adminFixture.detectChanges();
+    expect(adminLinks(adminRoot)).toEqual([]);
+
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/signed-out');
+    const opened = router.navigateByUrl('/admin/users');
+    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u2', userName: 'ed', role: 'editor' });
+    await vi.waitFor(async () => (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u2', userName: 'ed', role: 'editor' }));
+    await opened;
+    await adminFixture.whenStable();
+    expect(router.url).toBe('/');
+    http.expectNone('/api/admin/users');
   });
 
   it('marks the sidebar item of the kind of record the page shows', async () => {

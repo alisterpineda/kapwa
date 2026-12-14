@@ -1,5 +1,7 @@
 /** The camelCased views the API returns. Record text sits under `untrusted` and is only ever interpolated. */
 
+import type { Role } from './session.service';
+
 export interface PersonView {
   id: string;
   sex: string;
@@ -646,4 +648,23 @@ export interface NewCitedRelationship {
   toPersonId: string;
   relationshipType?: string;
   status?: string;
+}
+
+/** Whether public access is on, which anyone may ask. */
+export interface AccessView {
+  publicAccess: boolean;
+}
+
+/** One user in the admin's list, with the role the user has. */
+export interface AdminUser {
+  id: string;
+  userName: string;
+  role: Role;
+  createdAt: string;
+}
+
+/** The admin's list of users, and whether their roles come from the identity provider's groups instead of being set here. */
+export interface AdminUsers {
+  rolesFromGroups: boolean;
+  users: AdminUser[];
 }

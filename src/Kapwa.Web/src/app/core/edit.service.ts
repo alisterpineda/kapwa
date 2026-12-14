@@ -20,6 +20,7 @@ import {
   SourceSave,
   UnsupportedChoice,
 } from './models';
+import { Role } from './session.service';
 import { serverMessage } from './server-message';
 
 /** What to tell the user about a write that failed: the server's own message when it gave one. */
@@ -36,6 +37,16 @@ function typeHeader(file: Blob): Record<string, string> {
 @Injectable({ providedIn: 'root' })
 export class EditService {
   private readonly http = inject(HttpClient);
+
+  /** Sets the role of a user. An admin only; refused when it would leave no admin or while roles come from groups. */
+  setUserRole(userId: string, role: Role): Observable<void> {
+    return this.http.put<void>(`/api/admin/users/${userId}/role`, { role });
+  }
+
+  /** Turns public access on or off: whether anyone may read the tree without signing in. An admin only. */
+  setPublicAccess(publicAccess: boolean): Observable<void> {
+    return this.http.put<void>('/api/admin/access', { publicAccess });
+  }
 
   createPerson(person: NewPerson): Observable<{ id: string }> {
     return this.http.post<{ id: string }>('/api/persons', person);

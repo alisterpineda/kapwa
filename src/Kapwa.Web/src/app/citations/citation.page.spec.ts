@@ -68,7 +68,7 @@ describe('CitationPage', () => {
     http = TestBed.inject(HttpTestingController);
     harness = await RouterTestingHarness.create();
     const navigation = harness.navigateByUrl('/citations/new');
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
     await navigation;
     root = harness.routeNativeElement as HTMLElement;
   });
@@ -156,7 +156,7 @@ describe('CitationPage', () => {
   }
 
   async function opened(id: string, search = ''): Promise<void> {
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe(`/citations/${id}${search}`));
   }
 
@@ -1223,7 +1223,7 @@ describe('CitationPage on an existing citation', () => {
     http = TestBed.inject(HttpTestingController);
     harness = await RouterTestingHarness.create();
     const navigation = harness.navigateByUrl(`/citations/c1${search}`);
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
     (await pendingRequest(http, '/api/citations/c1')).flush(body);
     await navigation;
     await settle();
@@ -2122,7 +2122,7 @@ describe('CitationPage on an existing citation', () => {
 
     const dialog = () => document.body.querySelector<HTMLElement>('app-delete-citation-dialog')!;
     const startPageOpened = async () => {
-      await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+      await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
       await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/'));
     };
     const deleteRequest = (conclusions: string) =>
@@ -2278,7 +2278,7 @@ describe('CitationPage draft', () => {
 
   async function go(url: string, body?: CitationView): Promise<void> {
     const navigation = harness.navigateByUrl(url);
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
     if (body) {
       (await pendingRequest(http, `/api/citations/${body.id}`)).flush(body);
     }
@@ -2294,7 +2294,7 @@ describe('CitationPage draft', () => {
     http = TestBed.inject(HttpTestingController);
     harness = await RouterTestingHarness.create();
     const navigation = harness.navigateByUrl('/citations/new');
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
     await navigation;
     root = harness.routeNativeElement as HTMLElement;
   });
@@ -2585,7 +2585,7 @@ describe('CitationPage draft', () => {
     type('#citation-locator', 'f. 1');
     press('Save citation');
     http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/citations/c9'));
     http.match(() => true);
     await afterDebounce();

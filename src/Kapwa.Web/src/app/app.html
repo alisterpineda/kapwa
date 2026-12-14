@@ -1,5 +1,5 @@
 <div hlmSidebarWrapper>
-  @if (session.user(); as user) {
+  @if (session.canRead()) {
     <a
       class="bg-background sr-only rounded-md px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50"
       href="#content"
@@ -50,23 +50,30 @@
       <div hlmSidebarFooter>
         <ul hlmSidebarMenu>
           <li hlmSidebarMenuItem>
-            <button
-              hlmSidebarMenuButton
-              type="button"
-              size="lg"
-              side="top"
-              align="start"
-              aria-label="Account menu"
-              [hlmDropdownMenuTrigger]="userMenu"
-            >
-              <span
-                class="bg-sidebar-accent text-sidebar-accent-foreground flex aspect-square size-8 items-center justify-center rounded-lg border text-sm font-medium uppercase"
-                aria-hidden="true"
-                >{{ user.userName.charAt(0) }}</span
+            @if (session.user(); as user) {
+              <button
+                hlmSidebarMenuButton
+                type="button"
+                size="lg"
+                side="top"
+                align="start"
+                aria-label="Account menu"
+                [hlmDropdownMenuTrigger]="userMenu"
               >
-              <span class="user-name min-w-0 flex-1 truncate">{{ user.userName }}</span>
-              <ng-icon name="lucideChevronsUpDown" class="text-muted-foreground ms-auto" />
-            </button>
+                <span
+                  class="bg-sidebar-accent text-sidebar-accent-foreground flex aspect-square size-8 items-center justify-center rounded-lg border text-sm font-medium uppercase"
+                  aria-hidden="true"
+                  >{{ user.userName.charAt(0) }}</span
+                >
+                <span class="user-name min-w-0 flex-1 truncate">{{ user.userName }}</span>
+                <ng-icon name="lucideChevronsUpDown" class="text-muted-foreground ms-auto" />
+              </button>
+            } @else {
+              <a hlmSidebarMenuButton [href]="signInHref()" tooltip="Sign in">
+                <ng-icon name="lucideLogIn" />
+                <span>Sign in</span>
+              </a>
+            }
           </li>
         </ul>
       </div>
@@ -76,7 +83,7 @@
 
   <main hlmSidebarInset class="min-w-0">
     <header class="bg-background sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b px-4">
-      @if (session.user()) {
+      @if (session.canRead()) {
         <button hlmSidebarTrigger type="button" class="-ms-1" aria-label="Toggle sidebar" srOnlyText="Toggle sidebar"></button>
         <div class="bg-border me-2 h-4 w-px max-md:hidden" aria-hidden="true"></div>
         <nav hlmBreadcrumb class="min-w-0 flex-1 max-md:hidden" aria-label="Breadcrumb">
@@ -123,7 +130,7 @@
       [class]="wide() ? '' : 'max-w-5xl p-4 md:p-6'"
     >
       <!-- Above the page, where it shows whether the sidebar is open, collapsed to its icons or closed. -->
-      @if (signOutFailed()) {
+      @if (session.signOutFailed()) {
         <p class="text-destructive mb-4 text-sm" role="alert">Could not sign out. Try again.</p>
       }
       <router-outlet />

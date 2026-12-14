@@ -17,7 +17,7 @@ describe('NewPersonPage', () => {
     http = TestBed.inject(HttpTestingController);
     harness = await RouterTestingHarness.create();
     const navigation = harness.navigateByUrl('/persons/new');
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
     await navigation;
     root = harness.routeNativeElement as HTMLElement;
   });
@@ -58,7 +58,7 @@ describe('NewPersonPage', () => {
     });
     expect(root.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
     post.flush({ id: 'p9' });
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/persons/p9'));
     await vi.waitFor(() => http.expectOne('/api/persons/p9'));
   });

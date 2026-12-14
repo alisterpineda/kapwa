@@ -1,11 +1,15 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+
+/** What a user may do: an admin and an editor read and write, a viewer reads, and `none` waits for an admin. */
+export type Role = 'admin' | 'editor' | 'viewer' | 'none';
 
 export interface SessionUser {
   userId: string;
   userName: string;
+  role: Role;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -15,23 +19,57 @@ export class SessionService {
 
   readonly user = signal<SessionUser | null>(null);
 
+  /**
+   * Whether an admin has opened the tree to read without a role. It is asked only of someone who has no role to read
+   * with: a visitor with no session, or a user whose role is `none`.
+   */
+  readonly publicAccess = signal(false);
+
+  /** Whether the tree may be read: with a role of viewer or above, or by anyone while public access is on. */
+  readonly canRead = computed(() => {
+    const role = this.user()?.role;
+    return role === 'viewer' || role === 'editor' || role === 'admin' || this.publicAccess();
+  });
+
+  /** Whether records may be added, changed and deleted. */
+  readonly canEdit = computed(() => {
+    const role = this.user()?.role;
+    return role === 'editor' || role === 'admin';
+  });
+
+  readonly isAdmin = computed(() => this.user()?.role === 'admin');
+
   /** The signed-in user, or null when there is no session. */
   async load(): Promise<SessionUser | null> {
+    let user: SessionUser | null;
     try {
-      const user = await firstValueFrom(this.http.get<SessionUser>('/api/auth/me'));
-      this.user.set(user);
-      return user;
+      user = await firstValueFrom(this.http.get<SessionUser>('/api/auth/me'));
     } catch (error) {
-      if (error instanceof HttpErrorResponse && error.status === 401) {
-        this.user.set(null);
-        return null;
+      if (!(error instanceof HttpErrorResponse && error.status === 401)) {
+        throw error;
       }
-      throw error;
+      user = null;
     }
+    if (!user || user.role === 'none') {
+      const access = await firstValueFrom(this.http.get<{ publicAccess: boolean }>('/api/access'));
+      this.publicAccess.set(access.publicAccess);
+    }
+    this.user.set(user);
+    return user;
   }
 
+  /** Whether the last sign-out failed, which leaves the session as it was. The frame says so above the page. */
+  readonly signOutFailed = signal(false);
+
+  /** Ends the session and opens the signed-out page; when that fails, the user stays where they are. */
   async signOut(): Promise<void> {
-    await firstValueFrom(this.http.post('/api/auth/logout', null));
+    this.signOutFailed.set(false);
+    try {
+      await firstValueFrom(this.http.post('/api/auth/logout', null));
+    } catch {
+      this.signOutFailed.set(true);
+      return;
+    }
     this.user.set(null);
     await this.router.navigateByUrl('/signed-out');
   }

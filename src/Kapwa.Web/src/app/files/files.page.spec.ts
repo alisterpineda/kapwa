@@ -21,7 +21,7 @@ describe('FilesPage', () => {
     http = TestBed.inject(HttpTestingController);
     harness = await RouterTestingHarness.create();
     const navigation = harness.navigateByUrl('/files');
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
     await navigation;
     root = harness.routeNativeElement as HTMLElement;
   });

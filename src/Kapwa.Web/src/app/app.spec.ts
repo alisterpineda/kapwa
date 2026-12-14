@@ -32,7 +32,7 @@ describe('App', () => {
 
   /** Answers the session check a navigation makes, then lets the page settle. */
   async function signedIn(navigation: Promise<unknown>, fixture: ComponentFixture<App>): Promise<void> {
-    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner' });
+    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'editor' });
     await navigation;
     await fixture.whenStable();
     fixture.detectChanges();
@@ -55,7 +55,7 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     const harness = await RouterTestingHarness.create();
     const navigation = harness.navigateByUrl('/');
-    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner' });
+    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'editor' });
     await navigation;
     await fixture.whenStable();
     fixture.detectChanges();
@@ -230,6 +230,32 @@ describe('App', () => {
     expect(TestBed.inject(Router).url).toBe('/');
   });
 
+  it('says when signing out from the waiting page failed, once, and stays there', async () => {
+    const fixture = TestBed.createComponent(App);
+    const harness = await RouterTestingHarness.create();
+    const navigation = harness.navigateByUrl('/');
+    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u3', userName: 'newcomer', role: 'none' });
+    (await pendingRequest(http, '/api/access')).flush({ publicAccess: false });
+    await navigation;
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    Array.from(harness.routeNativeElement!.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Sign out')!
+      .click();
+    (await pendingRequest(http, '/api/auth/logout')).flush(null, { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const saysFailed = (part: Element | null) =>
+      Array.from(part?.querySelectorAll('[role="alert"]') ?? []).filter((alert) =>
+        alert.textContent?.includes('Could not sign out. Try again.'),
+      ).length;
+    expect(saysFailed(root.querySelector('main'))).toBe(1);
+    expect(saysFailed(harness.routeNativeElement)).toBe(0);
+    expect(TestBed.inject(Router).url).toBe('/waiting');
+  });
+
   it('drops the failed sign-out message when another page is opened', async () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/', fixture);
@@ -288,6 +314,37 @@ describe('App', () => {
     expect(root.querySelector('button[aria-label="Account menu"]')).toBeNull();
   });
 
+  it('shows a visitor the record kinds and a Sign in link while public access is on and a user with no role only the name while it is off', async () => {
+    const visitorFixture = TestBed.createComponent(App);
+    const visitorHarness = await RouterTestingHarness.create();
+    const visit = visitorHarness.navigateByUrl('/');
+    (await pendingRequest(http, '/api/auth/me')).flush(null, { status: 401, statusText: 'Unauthorized' });
+    (await pendingRequest(http, '/api/access')).flush({ publicAccess: true });
+    await visit;
+    await visitorFixture.whenStable();
+    visitorFixture.detectChanges();
+    const visitor = visitorFixture.nativeElement as HTMLElement;
+    expect(sidebarItems(visitor).map(([label]) => label)).toEqual(['People', 'Places', 'Citations', 'Sources', 'Repositories', 'Files']);
+    const signIn = Array.from(visitor.querySelectorAll('hlm-sidebar a')).find((a) => a.textContent?.trim() === 'Sign in');
+    expect(signIn?.getAttribute('href')).toBe('/api/auth/login?returnUrl=' + encodeURIComponent('http://localhost:4200/'));
+    expect(visitor.querySelector('button[aria-label="Account menu"]')).toBeNull();
+    expect(assign).not.toHaveBeenCalled();
+
+    const wait = visitorHarness.navigateByUrl('/places');
+    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u3', userName: 'newcomer', role: 'none' });
+    (await pendingRequest(http, '/api/access')).flush({ publicAccess: false });
+    await wait;
+    await visitorFixture.whenStable();
+    visitorFixture.detectChanges();
+    const waiting = visitor;
+    expect(TestBed.inject(Router).url).toBe('/waiting');
+    expect(waiting.querySelector('hlm-sidebar')).toBeNull();
+    expect(sidebarItems(waiting)).toEqual([]);
+    expect(waiting.querySelector('header button[aria-label="Search"]')).toBeNull();
+    expect(waiting.querySelector('button[aria-label="Account menu"]')).toBeNull();
+    expect(waiting.querySelector('header h1')?.textContent?.trim()).toBe('Kapwa');
+  });
+
   it('offers the theme and signing out in the user menu', async () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/', fixture);
@@ -299,7 +356,7 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     const harness = await RouterTestingHarness.create();
     const navigation = harness.navigateByUrl('/');
-    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner' });
+    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'editor' });
     await navigation;
     await fixture.whenStable();
     fixture.detectChanges();

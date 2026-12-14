@@ -19,7 +19,7 @@ describe('RepositoriesPage', () => {
     http = TestBed.inject(HttpTestingController);
     harness = await RouterTestingHarness.create();
     const navigation = harness.navigateByUrl('/repositories');
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
     await navigation;
     root = harness.routeNativeElement as HTMLElement;
   });
@@ -84,7 +84,7 @@ describe('RepositoriesPage', () => {
     typeInto('#repository-name', 'Archivo de Bohol');
     document.body.querySelector<HTMLButtonElement>('app-repository-dialog button[type="submit"]')!.click();
     http.expectOne('/api/repositories').flush({ id: 'r7' });
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/repositories/r7'));
     await vi.waitFor(() => http.expectOne('/api/repositories/r7'));
   });

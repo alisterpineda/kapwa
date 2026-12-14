@@ -1,5 +1,5 @@
 import { isDevMode, inject } from '@angular/core';
-import { CanActivateFn } from '@angular/router';
+import { CanActivateFn, Router } from '@angular/router';
 import { BrowserLocation } from './browser-location';
 import { SessionService } from './session.service';
 
@@ -20,12 +20,32 @@ export function signInUrl(target: string): string {
   return '/api/auth/login?returnUrl=' + encodeURIComponent(target);
 }
 
-export const sessionGuard: CanActivateFn = async () => {
-  const session = inject(SessionService);
-  const location = inject(BrowserLocation);
-  if (await session.load()) {
-    return true;
-  }
-  location.assign(signInUrl(returnTarget(location, isDevMode())));
-  return false;
-};
+/**
+ * A guard that lets the page open when `allowed` says the session may, sends a visitor with no session to sign in, and
+ * sends a signed-in user it does not allow to `elsewhere`.
+ */
+function guardBy(allowed: (session: SessionService) => boolean, elsewhere: string): CanActivateFn {
+  return async () => {
+    const session = inject(SessionService);
+    const location = inject(BrowserLocation);
+    const router = inject(Router);
+    const user = await session.load();
+    if (allowed(session)) {
+      return true;
+    }
+    if (!user) {
+      location.assign(signInUrl(returnTarget(location, isDevMode())));
+      return false;
+    }
+    return router.parseUrl(elsewhere);
+  };
+}
+
+/** For a page that reads the tree; a user with no role to read with waits for an admin. */
+export const readGuard = guardBy((session) => session.canRead(), '/waiting');
+
+/** For a page that adds a record; a user who only reads goes to the start page. */
+export const editGuard = guardBy((session) => session.canEdit(), '/');
+
+/** For an admin's page; any other user goes to the start page. */
+export const adminGuard = guardBy((session) => session.isAdmin(), '/');

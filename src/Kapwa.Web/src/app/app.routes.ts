@@ -1,7 +1,8 @@
 import { Routes } from '@angular/router';
 import { Trail } from './core/trail';
 import { SignedOutPage } from './core/signed-out.page';
-import { sessionGuard } from './core/session.guard';
+import { editGuard, readGuard } from './core/session.guard';
+import { WaitingPage } from './core/waiting.page';
 import { SearchPage } from './search/search.page';
 import { NewPersonPage } from './persons/new-person.page';
 import { PersonPage } from './persons/person.page';
@@ -15,28 +16,29 @@ const citationPage = () => import('./citations/citation.page').then((m) => m.Cit
 
 export const routes: Routes = [
   { path: 'signed-out', component: SignedOutPage },
-  { path: '', pathMatch: 'full', component: SearchPage, canActivate: [sessionGuard] },
+  { path: 'waiting', component: WaitingPage },
+  { path: '', pathMatch: 'full', component: SearchPage, canActivate: [readGuard] },
   {
     path: 'persons',
     loadComponent: () => import('./persons/people.page').then((m) => m.PeoplePage),
-    canActivate: [sessionGuard],
+    canActivate: [readGuard],
   },
   {
     path: 'persons/new',
     component: NewPersonPage,
-    canActivate: [sessionGuard],
+    canActivate: [editGuard],
     data: { trail: { page: 'New person' } satisfies Trail },
   },
   {
     path: 'persons/:personId',
     component: PersonPage,
-    canActivate: [sessionGuard],
+    canActivate: [readGuard],
     data: { trail: { record: 'personId' } satisfies Trail },
   },
   {
     path: 'persons/:personId/tree',
     loadComponent: () => import('./tree/tree.page').then((m) => m.TreePage),
-    canActivate: [sessionGuard],
+    canActivate: [readGuard],
     data: { trail: { record: 'personId', view: 'Tree' } satisfies Trail, wide: true },
   },
   // The tree was the pedigree until it grew descendants; old links still work.
@@ -44,56 +46,56 @@ export const routes: Routes = [
   {
     path: 'citations',
     loadComponent: () => import('./citations/citations.page').then((m) => m.CitationsPage),
-    canActivate: [sessionGuard],
+    canActivate: [readGuard],
   },
   {
     path: 'citations/new',
     loadComponent: citationPage,
-    canActivate: [sessionGuard],
+    canActivate: [editGuard],
     data: { trail: { page: 'New citation' } satisfies Trail, wide: true },
   },
   {
     path: 'citations/:citationId',
     loadComponent: citationPage,
-    canActivate: [sessionGuard],
+    canActivate: [readGuard],
     data: { trail: { record: 'citationId' } satisfies Trail, wide: true },
   },
   {
     path: 'places',
     loadComponent: () => import('./places/places.page').then((m) => m.PlacesPage),
-    canActivate: [sessionGuard],
+    canActivate: [readGuard],
   },
   {
     path: 'places/:placeId',
     component: PlacePage,
-    canActivate: [sessionGuard],
+    canActivate: [readGuard],
     data: { trail: { record: 'placeId' } satisfies Trail },
   },
   {
     path: 'sources',
     loadComponent: () => import('./sources/sources.page').then((m) => m.SourcesPage),
-    canActivate: [sessionGuard],
+    canActivate: [readGuard],
   },
   {
     path: 'sources/:sourceId',
     component: SourcePage,
-    canActivate: [sessionGuard],
+    canActivate: [readGuard],
     data: { trail: { record: 'sourceId' } satisfies Trail },
   },
   {
     path: 'repositories',
     loadComponent: () => import('./repositories/repositories.page').then((m) => m.RepositoriesPage),
-    canActivate: [sessionGuard],
+    canActivate: [readGuard],
   },
   {
     path: 'repositories/:repositoryId',
     component: RepositoryPage,
-    canActivate: [sessionGuard],
+    canActivate: [readGuard],
     data: { trail: { record: 'repositoryId' } satisfies Trail },
   },
   {
     path: 'files',
     loadComponent: () => import('./files/files.page').then((m) => m.FilesPage),
-    canActivate: [sessionGuard],
+    canActivate: [readGuard],
   },
 ];

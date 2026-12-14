@@ -32,7 +32,7 @@ async function openPeoplePage(url: string): Promise<{ http: HttpTestingControlle
   const http = TestBed.inject(HttpTestingController);
   const harness = await RouterTestingHarness.create();
   const navigation = harness.navigateByUrl(url);
-  await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+  await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
   await navigation;
   return { http, harness, root: harness.routeNativeElement as HTMLElement };
 }

@@ -19,7 +19,7 @@ describe('PlacesPage', () => {
     http = TestBed.inject(HttpTestingController);
     harness = await RouterTestingHarness.create();
     const navigation = harness.navigateByUrl('/places');
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
     await navigation;
     root = harness.routeNativeElement as HTMLElement;
   });
@@ -99,7 +99,7 @@ describe('PlacesPage', () => {
     expect(post.request.method).toBe('POST');
     expect(post.request.body).toEqual({ name: 'Loon', parentPlaceId: null, alternativeNames: [] });
     post.flush({ id: 'pl7' });
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/places/pl7'));
     await vi.waitFor(() => http.expectOne('/api/places/pl7'));
   });

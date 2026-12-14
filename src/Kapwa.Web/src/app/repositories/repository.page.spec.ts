@@ -40,7 +40,7 @@ describe('RepositoryPage', () => {
 
   async function open(body: RepositoryPageView | null): Promise<HTMLElement> {
     const created = RouterTestingHarness.create('/repositories/r1');
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
     const harness = await created;
     const request = await pendingRequest(http, url);
     if (body) {
@@ -150,7 +150,7 @@ describe('RepositoryPage', () => {
     const request = http.expectOne(url);
     expect(request.request.method).toBe('DELETE');
     request.flush(null, noContent);
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner' }));
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/repositories'));
     (await pendingRequest(http, '/api/repositories?limit=50')).flush({ results: [] });
     // The list page must render once before the test ends: torn down before its first render, its list has no inputs yet.

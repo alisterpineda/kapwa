@@ -1818,6 +1818,43 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_user_from_before_roles_has_no_access()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        Guid first = Guid.CreateVersion7();
+        Guid second = Guid.CreateVersion7();
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20261213212606_NameAndNotesOnMedia", ct);
+        }
+
+        foreach ((Guid id, string name) in new[] { (first, "first"), (second, "second") })
+        {
+            await testDb.ExecuteAsync(
+                """
+                INSERT INTO "Users" ("Id", "UserName", "NormalizedUserName", "AccessFailedCount", "EmailConfirmed", "LockoutEnabled", "PhoneNumberConfirmed", "TwoFactorEnabled", "CreatedAt")
+                VALUES (@id, @name, @name, 0, false, false, false, false, now())
+                """,
+                ct,
+                ("id", id),
+                ("name", name));
+        }
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+        }
+
+        await using KapwaDbContext read = new TestDatabase(connectionString).CreateDbContext();
+        Assert.Equal(
+            [UserRole.None, UserRole.None],
+            await read.Users.Where(u => u.Id == first || u.Id == second).Select(u => u.Role).ToListAsync(ct));
+    }
+
+    [Fact]
     public async Task Dropping_the_idempotency_table_rolls_back_to_the_table_it_was()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -1979,7 +2016,7 @@ public class SchemaTests(PostgresFixture postgres)
         await using (ServiceProvider provider = TestServices.Build(connectionString))
         await using (AsyncServiceScope scope = provider.CreateAsyncScope())
         {
-            Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, "owner", ct, "reloader");
+            Actor actor = new(userId, "owner", "reloader");
             EvidenceService evidence = scope.ServiceProvider.GetRequiredService<EvidenceService>();
             SourceBundle bundle = new(
                 null,

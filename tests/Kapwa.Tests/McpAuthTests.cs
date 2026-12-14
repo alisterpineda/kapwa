@@ -20,6 +20,26 @@ namespace Kapwa.Tests;
 public class McpAuthTests(PostgresFixture postgres)
 {
     [Fact]
+    public async Task On_an_instance_with_no_admin_the_first_token_makes_its_user_admin()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        await using KapwaApiFactory factory = new(connectionString);
+
+        Assert.Equal("Admin", await RoleOfNewUserAsync("mcp-a"));
+        Assert.Equal("None", await RoleOfNewUserAsync("mcp-b"));
+
+        async Task<string> RoleOfNewUserAsync(string subject)
+        {
+            await using McpClient mcp = await McpTestClient.ConnectAsync(factory, factory.JwtIssuer.IssueToken(subject, clientId: "kapwa-mcp"));
+            JsonElement me = await McpTestClient.CallOkAsync(mcp, "who_am_i", "{}", ct);
+            return Assert.Single(await testDb.QueryStringsAsync(
+                $"""SELECT "Role" FROM "Users" WHERE "Id" = '{me.GetProperty("userId").GetGuid()}'""", ct));
+        }
+    }
+
+    [Fact]
     public async Task Mcp_validates_oauth_tokens_publishes_resource_metadata_auto_provisions_users_and_is_404_when_unconfigured()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

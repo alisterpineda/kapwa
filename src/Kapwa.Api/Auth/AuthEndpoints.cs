@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Identity;
 
 namespace Kapwa.Api.Auth;
 
-public sealed record MeResponse(Guid UserId, string UserName);
+public sealed record MeResponse(Guid UserId, string UserName, string Role);
 
 public sealed class WebWriteMetadata;
 
@@ -38,9 +38,17 @@ public static class AuthEndpoints
     public static RouteHandlerBuilder RequireWebSession(this RouteHandlerBuilder builder) =>
         builder.RequireAuthorization(WebSessionPolicy).DisableCookieRedirect().AddEndpointFilter<RestRefusalFilter>();
 
-    // A write also needs the antiforgery token, which the middleware in Program.cs checks for endpoints carrying this marker.
-    public static RouteHandlerBuilder RequireWebWrite(this RouteHandlerBuilder builder) =>
-        builder.RequireWebSession().WithMetadata(new WebWriteMetadata());
+    // The tree's reads need the role Viewer or above; refusals answer 401 or 403, never a redirect.
+    public static RouteHandlerBuilder RequireTreeRead(this RouteHandlerBuilder builder) =>
+        builder.RequireAuthorization(KapwaPolicies.TreeRead).DisableCookieRedirect().AddEndpointFilter<RestRefusalFilter>();
+
+    // A write needs the role Editor or Admin and the antiforgery token, which the middleware in Program.cs checks for endpoints carrying the marker.
+    public static RouteHandlerBuilder RequireTreeWrite(this RouteHandlerBuilder builder) =>
+        builder.RequireAuthorization(KapwaPolicies.TreeWrite).DisableCookieRedirect().AddEndpointFilter<RestRefusalFilter>()
+            .WithMetadata(new WebWriteMetadata());
+
+    public static RouteHandlerBuilder RequireAdmin(this RouteHandlerBuilder builder) =>
+        builder.RequireAuthorization(KapwaPolicies.AdminOnly).DisableCookieRedirect().AddEndpointFilter<RestRefusalFilter>();
 
     private static async Task<IResult> LoginAsync(
         string? returnUrl, IAuthenticationSchemeProvider schemes, IWebHostEnvironment environment)
@@ -110,7 +118,7 @@ public static class AuthEndpoints
             new CookieOptions { HttpOnly = false, SameSite = SameSiteMode.Lax, IsEssential = true });
 
         Actor actor = ActorClaims.ToWebActor(user);
-        return Results.Ok(new MeResponse(actor.UserId, actor.UserName));
+        return Results.Ok(new MeResponse(actor.UserId, actor.UserName, UserRoles.Wire(ActorClaims.RoleOf(user))));
     }
 
     private static async Task<IResult> LogoutAsync(HttpContext context, IAntiforgery antiforgery, SignInManager<User> signIn)

@@ -13,13 +13,13 @@ public static class MediaEndpoints
 {
     public static IEndpointRouteBuilder MapMedia(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/media/{mediaId:guid}", GetAsync).RequireWebSession();
-        app.MapPost("/api/citations/{citationId:guid}/media", AttachAsync).RequireWebWrite();
+        app.MapGet("/api/media/{mediaId:guid}", GetAsync).RequireTreeRead();
+        app.MapPost("/api/citations/{citationId:guid}/media", AttachAsync).RequireTreeWrite();
         app.MapPost("/api/sources/{sourceId:guid}/files", AttachToSourceAsync)
-            .RequireWebWrite()
+            .RequireTreeWrite()
             .WithMetadata(new DisableRequestSizeLimitAttribute());
-        app.MapPut("/api/media/{mediaId:guid}", UpdateAsync).RequireWebWrite();
-        app.MapDelete("/api/media/{mediaId:guid}", RemoveAsync).RequireWebWrite();
+        app.MapPut("/api/media/{mediaId:guid}", UpdateAsync).RequireTreeWrite();
+        app.MapDelete("/api/media/{mediaId:guid}", RemoveAsync).RequireTreeWrite();
         return app;
     }
 

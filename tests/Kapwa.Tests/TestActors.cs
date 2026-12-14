@@ -18,9 +18,9 @@ public static class TestActors
     }
 
     /// <summary>Creates the user and returns an actor for it with the given client ID.</summary>
-    public static async Task<Actor> CreateAsync(IServiceProvider services, string userName, CancellationToken ct, string clientId = "test")
+    public static async Task<Actor> CreateAsync(IServiceProvider services, string userName, CancellationToken ct, string clientId = "test", UserRole role = UserRole.Editor)
     {
-        User user = await services.GetRequiredService<UserService>().CreateAsync(userName, ct);
+        User user = await services.GetRequiredService<UserService>().CreateAsync(userName, ct, role);
         return new Actor(user.Id, user.UserName!, clientId);
     }
 }

@@ -12,14 +12,14 @@ public static class SearchEndpoints
 
     public static IEndpointRouteBuilder MapSearch(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/search", SearchAsync).RequireWebSession();
-        app.MapGet("/api/search/all", SearchAllAsync).RequireWebSession();
-        app.MapGet("/api/citations", CitationsAsync).RequireWebSession();
-        app.MapGet("/api/persons", RecentPersonsAsync).RequireWebSession();
-        app.MapGet("/api/places", RecentPlacesAsync).RequireWebSession();
-        app.MapGet("/api/sources", RecentSourcesAsync).RequireWebSession();
-        app.MapGet("/api/repositories", RecentRepositoriesAsync).RequireWebSession();
-        app.MapGet("/api/files", RecentFilesAsync).RequireWebSession();
+        app.MapGet("/api/search", SearchAsync).RequireTreeRead();
+        app.MapGet("/api/search/all", SearchAllAsync).RequireTreeRead();
+        app.MapGet("/api/citations", CitationsAsync).RequireTreeRead();
+        app.MapGet("/api/persons", RecentPersonsAsync).RequireTreeRead();
+        app.MapGet("/api/places", RecentPlacesAsync).RequireTreeRead();
+        app.MapGet("/api/sources", RecentSourcesAsync).RequireTreeRead();
+        app.MapGet("/api/repositories", RecentRepositoriesAsync).RequireTreeRead();
+        app.MapGet("/api/files", RecentFilesAsync).RequireTreeRead();
         return app;
     }
 

@@ -9,6 +9,7 @@ using Kapwa.Core.Model;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -50,6 +51,18 @@ authentication.AddIdentityCookies(cookies => cookies.ApplicationCookie!.Configur
     o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
     o.SlidingExpiration = true;
     o.ExpireTimeSpan = TimeSpan.FromDays(14);
+
+    // The web app signs in through /api/auth/login, so a refusal is a 401 and never a redirect to a login page.
+    o.Events.OnRedirectToLogin = context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return Task.CompletedTask;
+    };
+    o.Events.OnRedirectToAccessDenied = context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return Task.CompletedTask;
+    };
 }));
 
 // MCP OAuth is optional as a pair: with neither setting the API runs without /mcp or protected-resource metadata.
@@ -111,9 +124,29 @@ if (oidcKeys.Any(k => !string.IsNullOrWhiteSpace(builder.Configuration[k])))
 }
 
 builder.Services.AddScoped<ExternalLoginService>();
-builder.Services.AddAuthorization(o => o.AddPolicy(AuthEndpoints.WebSessionPolicy, p => p
-    .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme)
-    .RequireAuthenticatedUser()));
+builder.Services.AddScoped<IClaimsTransformation, RoleClaimsTransformation>();
+builder.Services.AddAuthorization(o =>
+{
+    o.AddPolicy(AuthEndpoints.WebSessionPolicy, p => p
+        .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme)
+        .RequireAuthenticatedUser());
+
+    o.AddPolicy(KapwaPolicies.TreeRead, p => p
+        .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme)
+        .RequireRole(nameof(UserRole.Viewer), nameof(UserRole.Editor), nameof(UserRole.Admin)));
+    o.AddPolicy(KapwaPolicies.TreeWrite, p => p
+        .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme)
+        .RequireRole(nameof(UserRole.Editor), nameof(UserRole.Admin)));
+    o.AddPolicy(KapwaPolicies.AdminOnly, p => p
+        .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme)
+        .RequireRole(nameof(UserRole.Admin)));
+
+    // An endpoint mapped without authorization metadata needs a session; open routes say AllowAnonymous.
+    o.FallbackPolicy = new AuthorizationPolicyBuilder()
+        .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme)
+        .RequireAuthenticatedUser()
+        .Build();
+});
 builder.Services.AddAntiforgery(o => o.HeaderName = "X-XSRF-TOKEN");
 builder.Services
     .AddMcpServer(o => o.ServerInstructions = McpInstructions.Text)

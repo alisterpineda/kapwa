@@ -14,20 +14,20 @@ public static class CitationEndpoints
 {
     public static IEndpointRouteBuilder MapCitations(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/citations/{citationId:guid}", GetAsync).RequireWebSession();
-        app.MapPost("/api/citations", CreateAsync).RequireWebWrite();
-        app.MapPut("/api/citations/{citationId:guid}", UpdateAsync).RequireWebWrite();
-        app.MapDelete("/api/citations/{citationId:guid}", DeleteAsync).RequireWebWrite();
-        app.MapGet("/api/sources/{sourceId:guid}", GetSourceAsync).RequireWebSession();
-        app.MapPost("/api/sources", CreateSourceAsync).RequireWebWrite();
-        app.MapPut("/api/sources/{sourceId:guid}", UpdateSourceAsync).RequireWebWrite();
-        app.MapPost("/api/citations/{citationId:guid}/names", AddNameAsync).RequireWebWrite();
-        app.MapPost("/api/citations/{citationId:guid}/facts", AddFactAsync).RequireWebWrite();
-        app.MapPost("/api/citations/{citationId:guid}/relationships", AddRelationshipAsync).RequireWebWrite();
-        app.MapPut("/api/citation-names/{citationNameId:guid}", UpdateNameAsync).RequireWebWrite();
-        app.MapDelete("/api/citation-names/{citationNameId:guid}", DeleteNameAsync).RequireWebWrite();
-        app.MapPut("/api/citation-names/{citationNameId:guid}/person", LinkNameAsync).RequireWebWrite();
-        app.MapDelete("/api/citation-names/{citationNameId:guid}/person", UnlinkNameAsync).RequireWebWrite();
+        app.MapGet("/api/citations/{citationId:guid}", GetAsync).RequireTreeRead();
+        app.MapPost("/api/citations", CreateAsync).RequireTreeWrite();
+        app.MapPut("/api/citations/{citationId:guid}", UpdateAsync).RequireTreeWrite();
+        app.MapDelete("/api/citations/{citationId:guid}", DeleteAsync).RequireTreeWrite();
+        app.MapGet("/api/sources/{sourceId:guid}", GetSourceAsync).RequireTreeRead();
+        app.MapPost("/api/sources", CreateSourceAsync).RequireTreeWrite();
+        app.MapPut("/api/sources/{sourceId:guid}", UpdateSourceAsync).RequireTreeWrite();
+        app.MapPost("/api/citations/{citationId:guid}/names", AddNameAsync).RequireTreeWrite();
+        app.MapPost("/api/citations/{citationId:guid}/facts", AddFactAsync).RequireTreeWrite();
+        app.MapPost("/api/citations/{citationId:guid}/relationships", AddRelationshipAsync).RequireTreeWrite();
+        app.MapPut("/api/citation-names/{citationNameId:guid}", UpdateNameAsync).RequireTreeWrite();
+        app.MapDelete("/api/citation-names/{citationNameId:guid}", DeleteNameAsync).RequireTreeWrite();
+        app.MapPut("/api/citation-names/{citationNameId:guid}/person", LinkNameAsync).RequireTreeWrite();
+        app.MapDelete("/api/citation-names/{citationNameId:guid}/person", UnlinkNameAsync).RequireTreeWrite();
         return app;
     }
 

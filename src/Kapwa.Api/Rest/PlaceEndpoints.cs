@@ -10,13 +10,13 @@ public static class PlaceEndpoints
 {
     public static IEndpointRouteBuilder MapPlaces(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/places/{placeId:guid}", GetAsync).RequireWebSession();
-        app.MapPost("/api/places", CreateAsync).RequireWebWrite();
-        app.MapPut("/api/places/{placeId:guid}", UpdateAsync).RequireWebWrite();
-        app.MapDelete("/api/places/{placeId:guid}", DeleteAsync).RequireWebWrite();
-        app.MapPost("/api/places/{placeId:guid}/merge", MergeAsync).RequireWebWrite();
-        app.MapGet("/api/places/match", MatchAsync).RequireWebSession();
-        app.MapPost("/api/places/path", CreatePathAsync).RequireWebWrite();
+        app.MapGet("/api/places/{placeId:guid}", GetAsync).RequireTreeRead();
+        app.MapPost("/api/places", CreateAsync).RequireTreeWrite();
+        app.MapPut("/api/places/{placeId:guid}", UpdateAsync).RequireTreeWrite();
+        app.MapDelete("/api/places/{placeId:guid}", DeleteAsync).RequireTreeWrite();
+        app.MapPost("/api/places/{placeId:guid}/merge", MergeAsync).RequireTreeWrite();
+        app.MapGet("/api/places/match", MatchAsync).RequireTreeRead();
+        app.MapPost("/api/places/path", CreatePathAsync).RequireTreeWrite();
         return app;
     }
 

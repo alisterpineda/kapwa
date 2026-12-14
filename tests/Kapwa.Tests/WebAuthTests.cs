@@ -5,9 +5,11 @@ using System.Text;
 using System.Text.Json;
 
 using Kapwa.Core.Model;
+using Kapwa.Core.Services;
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 
 using Xunit;
 
@@ -205,6 +207,32 @@ public class WebAuthTests(PostgresFixture postgres)
 
         Assert.Equal(8, userIds.Distinct().Count());
         Assert.Equal(8, await testDb.CountUsersAsync(ct));
+    }
+
+    [Fact]
+    public async Task On_an_instance_with_no_admin_the_next_sign_in_becomes_admin_and_later_ones_do_not()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        await using KapwaApiFactory factory = new(connectionString);
+        User existing;
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            existing = await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync("existing", ct);
+        }
+
+        using HttpClient a = await WebTestClient.ExternallySignedInAsync(factory, "sub-a", "Ana");
+        Assert.Equal(HttpStatusCode.Found, (await a.GetAsync("/api/auth/callback", ct)).StatusCode);
+        Assert.Equal("admin", (await WebTestClient.GetOkAsync(a, "/api/auth/me", ct)).GetProperty("role").GetString());
+
+        using HttpClient b = await WebTestClient.ExternallySignedInAsync(factory, "sub-b", "Ben");
+        Assert.Equal(HttpStatusCode.Found, (await b.GetAsync("/api/auth/callback", ct)).StatusCode);
+        Assert.Equal("none", (await WebTestClient.GetOkAsync(b, "/api/auth/me", ct)).GetProperty("role").GetString());
+
+        Assert.Equal(
+            ["None"],
+            await testDb.QueryStringsAsync($"""SELECT "Role" FROM "Users" WHERE "Id" = '{existing.Id}'""", ct));
     }
 
     [Fact]

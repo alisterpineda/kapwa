@@ -10,10 +10,10 @@ public static class RepositoryEndpoints
 {
     public static IEndpointRouteBuilder MapRepositories(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/repositories/{repositoryId:guid}", GetAsync).RequireWebSession();
-        app.MapPost("/api/repositories", CreateAsync).RequireWebWrite();
-        app.MapPut("/api/repositories/{repositoryId:guid}", UpdateAsync).RequireWebWrite();
-        app.MapDelete("/api/repositories/{repositoryId:guid}", DeleteAsync).RequireWebWrite();
+        app.MapGet("/api/repositories/{repositoryId:guid}", GetAsync).RequireTreeRead();
+        app.MapPost("/api/repositories", CreateAsync).RequireTreeWrite();
+        app.MapPut("/api/repositories/{repositoryId:guid}", UpdateAsync).RequireTreeWrite();
+        app.MapDelete("/api/repositories/{repositoryId:guid}", DeleteAsync).RequireTreeWrite();
         return app;
     }
 

@@ -9,11 +9,11 @@ public static class ConclusionEndpoints
 {
     public static IEndpointRouteBuilder MapConclusions(this IEndpointRouteBuilder app)
     {
-        app.MapPut("/api/facts/{factId:guid}", UpdateFactAsync).RequireWebWrite();
-        app.MapDelete("/api/facts/{factId:guid}", DeleteFactAsync).RequireWebWrite();
-        app.MapPut("/api/relationships/{relationshipId:guid}", UpdateRelationshipAsync).RequireWebWrite();
-        app.MapDelete("/api/relationships/{relationshipId:guid}", DeleteRelationshipAsync).RequireWebWrite();
-        app.MapDelete("/api/citation-links/{linkId:guid}", DeleteCitationLinkAsync).RequireWebWrite();
+        app.MapPut("/api/facts/{factId:guid}", UpdateFactAsync).RequireTreeWrite();
+        app.MapDelete("/api/facts/{factId:guid}", DeleteFactAsync).RequireTreeWrite();
+        app.MapPut("/api/relationships/{relationshipId:guid}", UpdateRelationshipAsync).RequireTreeWrite();
+        app.MapDelete("/api/relationships/{relationshipId:guid}", DeleteRelationshipAsync).RequireTreeWrite();
+        app.MapDelete("/api/citation-links/{linkId:guid}", DeleteCitationLinkAsync).RequireTreeWrite();
         return app;
     }
 

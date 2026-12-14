@@ -1,6 +1,7 @@
 using System.Security.Claims;
 
 using Kapwa.Core;
+using Kapwa.Core.Model;
 
 using Claim = System.Security.Claims.Claim;
 
@@ -39,6 +40,9 @@ public static class ActorClaims
         Guid.Parse(Required(user, ClaimTypes.NameIdentifier)),
         Required(user, ClaimTypes.Name),
         Actor.WebClientId);
+
+    public static UserRole RoleOf(ClaimsPrincipal user) =>
+        Enum.TryParse(user.FindFirst(ClaimTypes.Role)?.Value, out UserRole role) ? role : UserRole.None;
 
     private static string Required(ClaimsPrincipal user, string type) =>
         user.FindFirst(type)?.Value ?? throw new InvalidOperationException($"The claim {type} is missing.");

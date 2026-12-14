@@ -18,25 +18,25 @@ public static class PersonEndpoints
 
     public static IEndpointRouteBuilder MapPersons(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/persons/{personId:guid}", GetAsync).RequireWebSession();
-        app.MapGet("/api/persons/{personId:guid}/pedigree", GetPedigreeAsync).RequireWebSession();
-        app.MapGet("/api/persons/{personId:guid}/descendants", GetDescendantsAsync).RequireWebSession();
-        app.MapPost("/api/persons", CreateAsync).RequireWebWrite();
-        app.MapPut("/api/persons/{personId:guid}", UpdateAsync).RequireWebWrite();
-        app.MapPost("/api/persons/{personId:guid}/names", AddNameAsync).RequireWebWrite();
-        app.MapPut("/api/person-names/{nameId:guid}", UpdateNameAsync).RequireWebWrite();
-        app.MapDelete("/api/person-names/{nameId:guid}", DeleteNameAsync).RequireWebWrite();
-        app.MapPut("/api/persons/{personId:guid}/name-order", OrderNamesAsync).RequireWebWrite();
-        app.MapPut("/api/persons/{personId:guid}/fact-order", OrderFactsAsync).RequireWebWrite();
-        app.MapPost("/api/persons/{personId:guid}/relatives", AddRelativeAsync).RequireWebWrite();
-        app.MapPost("/api/persons/{personId:guid}/facts", AddFactAsync).RequireWebWrite();
-        app.MapDelete("/api/persons/{personId:guid}", DeleteAsync).RequireWebWrite();
+        app.MapGet("/api/persons/{personId:guid}", GetAsync).RequireTreeRead();
+        app.MapGet("/api/persons/{personId:guid}/pedigree", GetPedigreeAsync).RequireTreeRead();
+        app.MapGet("/api/persons/{personId:guid}/descendants", GetDescendantsAsync).RequireTreeRead();
+        app.MapPost("/api/persons", CreateAsync).RequireTreeWrite();
+        app.MapPut("/api/persons/{personId:guid}", UpdateAsync).RequireTreeWrite();
+        app.MapPost("/api/persons/{personId:guid}/names", AddNameAsync).RequireTreeWrite();
+        app.MapPut("/api/person-names/{nameId:guid}", UpdateNameAsync).RequireTreeWrite();
+        app.MapDelete("/api/person-names/{nameId:guid}", DeleteNameAsync).RequireTreeWrite();
+        app.MapPut("/api/persons/{personId:guid}/name-order", OrderNamesAsync).RequireTreeWrite();
+        app.MapPut("/api/persons/{personId:guid}/fact-order", OrderFactsAsync).RequireTreeWrite();
+        app.MapPost("/api/persons/{personId:guid}/relatives", AddRelativeAsync).RequireTreeWrite();
+        app.MapPost("/api/persons/{personId:guid}/facts", AddFactAsync).RequireTreeWrite();
+        app.MapDelete("/api/persons/{personId:guid}", DeleteAsync).RequireTreeWrite();
         app.MapPost("/api/persons/{personId:guid}/photo", SavePhotoAsync)
-            .RequireWebWrite()
+            .RequireTreeWrite()
             .WithMetadata(new RequestSizeLimitAttribute(PhotoFormBytes));
-        app.MapDelete("/api/persons/{personId:guid}/photo", ClearPhotoAsync).RequireWebWrite();
-        app.MapGet("/api/persons/{personId:guid}/photo/{key}", GetPhotoAsync).RequireWebSession();
-        app.MapGet("/api/persons/{personId:guid}/photo-choices", GetPhotoChoicesAsync).RequireWebSession();
+        app.MapDelete("/api/persons/{personId:guid}/photo", ClearPhotoAsync).RequireTreeWrite();
+        app.MapGet("/api/persons/{personId:guid}/photo/{key}", GetPhotoAsync).RequireTreeRead();
+        app.MapGet("/api/persons/{personId:guid}/photo-choices", GetPhotoChoicesAsync).RequireTreeRead();
         return app;
     }
 

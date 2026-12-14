@@ -17,7 +17,8 @@ public static class TestTokens
         KapwaApiFactory factory,
         string clientId = TestJwtIssuer.DefaultAudience,
         TimeSpan? lifetime = null,
-        string? userName = null)
+        string? userName = null,
+        UserRole role = UserRole.Editor)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         using IServiceScope serviceScope = factory.Services.CreateScope();
@@ -25,7 +26,7 @@ public static class TestTokens
         UserManager<User> userManager = serviceScope.ServiceProvider.GetRequiredService<UserManager<User>>();
 
         User user = userName is null
-            ? await users.CreateAsync($"user-{Guid.NewGuid()}", ct)
+            ? await users.CreateAsync($"user-{Guid.NewGuid()}", ct, role)
             : await serviceScope.ServiceProvider.GetRequiredService<KapwaDbContext>().Users.SingleAsync(u => u.UserName == userName, ct);
 
         string subject = $"sub-{user.Id:N}";

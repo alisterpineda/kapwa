@@ -3,6 +3,7 @@ using Kapwa.Core.Model;
 using Kapwa.Core.Services;
 
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Kapwa.Api.Auth;
@@ -26,19 +27,25 @@ public sealed class ExternalLoginService(
 
     private async Task<User> ResolveLockedAsync(string subject, string? preferredUserName)
     {
-        User? existing = await users.FindByLoginAsync(LoginProvider, subject);
-        if (existing is not null)
+        User? user = await users.FindByLoginAsync(LoginProvider, subject);
+        if (user is null)
         {
-            return existing;
+            user = new()
+            {
+                UserName = await IsFreeNameAsync(preferredUserName) ? preferredUserName : $"oidc-{Guid.CreateVersion7()}",
+                CreatedAt = clock.GetUtcNow(),
+            };
+            Check(await users.CreateAsync(user));
+            await AddLoginAsync(user, subject);
         }
 
-        User user = new()
+        // The first sign-in on an instance with no admin makes its user the admin.
+        if (user.Role != UserRole.Admin && !await db.Users.AnyAsync(u => u.Role == UserRole.Admin))
         {
-            UserName = await IsFreeNameAsync(preferredUserName) ? preferredUserName : $"oidc-{Guid.CreateVersion7()}",
-            CreatedAt = clock.GetUtcNow(),
-        };
-        Check(await users.CreateAsync(user));
-        await AddLoginAsync(user, subject);
+            user.Role = UserRole.Admin;
+            Check(await users.UpdateAsync(user));
+        }
+
         return user;
     }
 

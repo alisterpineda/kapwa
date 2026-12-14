@@ -12,15 +12,14 @@ These are working words, not stored terms. The documents use each in one sense o
 |---|---|
 | Repository | An archive, church, library or website that holds sources. It can carry a URL for its own website. |
 | Holding | One source held at one repository, with a note saying what is held there and an optional URL that links to that repository's copy of the source. A source lists each repository that holds it through a holding. |
-| Citation | One item in a source, such as a baptism or a marriage in a register, with where it sits in the source as one free-text line, the date the record was made, and the repositories whose copies of it were read (each with where in that copy it sits and an optional link that also identifies the citation on a reload), and its images, each of which may name the copy it was taken from. It lists the names it writes and is what a fact or relationship cites. |
+| Citation | One item in a source, such as a baptism or a marriage in a register, with where it sits in the source as one free-text line, the date the record was made, and the repositories whose copies of it were read (each with where in that copy it sits and an optional link; loading a citation again with a link already in the tree is refused), and its images, each of which may name the copy it was taken from. It lists the names it writes and is what a fact or relationship cites. |
 | Citation name | One name a citation writes: the spelling, notes saying who the person is in the record and what else it says of them, and an optional link to a person. |
 | Citation link | The tie from a fact or relationship to a citation it rests on. It carries no words of its own: the citation is one entry, with its images, each of which may name the copy it was taken from. |
-| Bundle | What is sent for one citation in a single `add_source_bundle` call: the source with its holdings, the citation with its repositories and names, and the facts and relationships it states. |
+| Bundle | What is sent for one citation in a single `add_citation` call: the source with its holdings, the citation with its repositories and names, and the facts and relationships it states. |
 | Batch | One write the server applies in a single transaction, all or nothing. Its rows share a batch ID in the audit table. It is the only unit the server records, shows or reverts. |
 | The tree | Everything an instance holds: its people, places, sources and citations. An instance holds one tree. It is a plain word, not a record: it has no ID and no name. |
 | To load a citation | To make the calls that put one citation into the tree. This is a verb only: there is no "a load". Loading one citation usually takes several batches: one for each person or place created first, then one for the bundle. Nothing stored ties those batches together. |
 | Loader | Whoever loads a citation, a person or an agent. |
-| Edited by hand | A row whose latest change was made in the browser. Loading its citation again skips it. |
 
 ## Loading rules
 

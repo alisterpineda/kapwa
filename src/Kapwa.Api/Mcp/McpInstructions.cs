@@ -10,7 +10,7 @@ public static class McpInstructions
         "Kapwa is a family tree built on evidence: every fact and parent-child relationship cites the citations it rests on, and each citation lists the names its record writes.\n" +
         "\n" +
         "Loading a record, one citation of a source, takes these calls in this order:\n" +
-        "1. Places: search kind place by name, or by a path of names separated by commas, most specific first. Create a place that is missing with create_conclusion, inside the deepest place the search found.\n" +
+        "1. Places: search kind place by name, or by a path of names separated by commas, most specific first. Create the places that are missing with create_place_path, parent first, inside the deepest place the search found: for a path, the names it lists in untrusted.newNames.\n" +
         "2. People: for a person with an external ID, call find_or_create_person. For anyone else, search kind person before creating anyone.\n" +
         "3. The source: search kind source for it and cite the one found by sourceId. Give a new source only when none is found: a new source is always created, and never matched to another by its title.\n" +
         "4. Call get_person for anyone the record restates something about, to see the facts and relationships the tree already holds for them.\n" +

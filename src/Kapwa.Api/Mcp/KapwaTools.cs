@@ -59,6 +59,16 @@ public class KapwaTools
             new NewConclusion(kind, person, fact, relationship, place),
             ct));
 
+    [McpServerTool(Name = "create_place_path", Destructive = false, UseStructuredContent = true, OutputSchemaType = typeof(CreatePlacePathResult))]
+    [Description("Creates a chain of places in one batch, each inside the one before it and the first inside parentPlaceId, or at the top when it is left out. The names go parent first, as search lists a place path's untrusted.newNames: create those inside the place the search found. A list of no names or more than 12 is refused with invalid_value, a blank name with invalid_text, a parentPlaceId that does not exist with record_not_found, and nothing is written. Returns the placeId of the last place, the most specific.")]
+    public Task<CallToolResult> CreatePlacePath(
+        ClaimsPrincipal? user,
+        PlaceService places,
+        [Description("The names of the places to create, parent first, each inside the one before it.")] IReadOnlyList<string> names,
+        [Description("The existing place the first name sits in. Left out, the first place is created at the top.")] Guid? parentPlaceId = null,
+        CancellationToken ct = default) =>
+        RunAsync(async () => new CreatePlacePathResult(await places.CreatePathAsync(ActorClaims.ToActor(user), parentPlaceId, names, ct)));
+
     [McpServerTool(Name = "update_conclusion", Destructive = true, UseStructuredContent = true, OutputSchemaType = typeof(UpdateConclusionResult))]
     [Description("Changes a fact's value, date, place or notes, or a relationship's type, status or notes, by ID. A value left out keeps what is stored, and a value named in clear is emptied; a value both given and named in clear is refused with invalid_value, as is a value that belongs to the other kind, a name clear does not take or a kind other than fact or relationship. A fact's date is normalised: " + DateParser.Grammar + "; any other date is refused with invalid_date. A missing fact or relationship is record_not_found. Returns the batchId and the ID.")]
     public Task<CallToolResult> UpdateConclusion(

@@ -124,6 +124,54 @@ public class McpPlaceTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Create_place_path_makes_the_places_a_path_search_found_missing()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        Guid maribojoc = await McpTestClient.CreatePlaceAsync(client, "Maribojoc", null, ct);
+
+        async Task<JsonElement> SearchOneAsync(string query)
+        {
+            JsonElement result = await McpTestClient.CallOkAsync(client, "search", JsonSerializer.Serialize(new { kind = "place", query }), ct);
+            return Assert.Single(result.GetProperty("results").EnumerateArray());
+        }
+
+        static string[] Strings(JsonElement hit, string property) =>
+            hit.GetProperty("untrusted").GetProperty(property).EnumerateArray().Select(e => e.GetString()!).ToArray();
+
+        JsonElement before = await SearchOneAsync("Tinago, Jandig, Maribojoc");
+        Assert.Equal(maribojoc, before.GetProperty("id").GetGuid());
+        string[] missing = Strings(before, "newNames");
+        Assert.Equal(["Jandig", "Tinago"], missing);
+
+        JsonElement created = await McpTestClient.CallOkAsync(
+            client,
+            "create_place_path",
+            JsonSerializer.Serialize(new { names = missing, parentPlaceId = maribojoc }),
+            ct);
+        Guid tinago = created.GetProperty("placeId").GetGuid();
+
+        JsonElement after = await SearchOneAsync("Tinago, Jandig, Maribojoc");
+        Assert.Equal(tinago, after.GetProperty("id").GetGuid());
+        Assert.Equal(["Jandig", "Maribojoc"], Strings(after, "parentNames"));
+        Assert.Empty(Strings(after, "newNames"));
+
+        TestDb testDb = new(connectionString);
+        long places = await testDb.CountAsync("""SELECT count(*) FROM "Places" """, ct);
+        await McpTestClient.AssertRefusedAsync(
+            client,
+            "create_place_path",
+            JsonSerializer.Serialize(new { names = Array.Empty<string>(), parentPlaceId = maribojoc }),
+            "invalid_value",
+            ct);
+        Assert.Equal(places, await testDb.CountAsync("""SELECT count(*) FROM "Places" """, ct));
+    }
+
+    [Fact]
     public async Task A_write_naming_a_merged_place_is_refused_with_the_place_it_was_merged_into()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

@@ -7,7 +7,7 @@ import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { Subscription } from 'rxjs';
-import { mediaUrl } from '../core/api.service';
+import { mediaUrl, thumbnailUrl } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { fileIconName, fileIcons, fileTypeLabel, formatBytes, imageTypes, shownFileName } from '../core/files';
 import { HoldingView, MediaView } from '../core/models';
@@ -87,8 +87,8 @@ interface Upload {
         @for (file of files(); track file.mediaId) {
           <li class="file flex items-center gap-3 py-2">
             <button type="button" class="open-file flex min-w-0 flex-1 items-center gap-3 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50" (click)="open(file)">
-              @if (isImage(file)) {
-                <img class="size-11 shrink-0 rounded-md bg-muted object-cover" loading="lazy" alt="" [src]="url(file)" />
+              @if (isImage(file) && !failedThumbnails().includes(file.mediaId)) {
+                <img class="size-11 shrink-0 rounded-md bg-muted object-cover" loading="lazy" alt="" [src]="thumbnail(file)" (error)="thumbnailFailed(file)" />
               } @else {
                 <span class="flex size-11 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
                   <ng-icon [name]="iconName(file)" size="20" />
@@ -191,6 +191,8 @@ export class SourceFiles {
   protected readonly message = signal<string | null>(null);
   protected readonly uploads = signal<Upload[]>([]);
   protected readonly dragging = signal(false);
+  /** The files whose thumbnail did not load, shown by their type icon instead. */
+  protected readonly failedThumbnails = signal<string[]>([]);
   private dragDepth = 0;
   private nextKey = 0;
   private sending: Subscription | null = null;
@@ -216,6 +218,14 @@ export class SourceFiles {
 
   protected url(file: MediaView): string {
     return mediaUrl(file.mediaId);
+  }
+
+  protected thumbnail(file: MediaView): string {
+    return thumbnailUrl(file.mediaId);
+  }
+
+  protected thumbnailFailed(file: MediaView): void {
+    this.failedThumbnails.update((ids) => [...ids, file.mediaId]);
   }
 
   protected isImage(file: MediaView): boolean {

@@ -3,6 +3,8 @@ using System.Text.Json;
 
 using ModelContextProtocol.Client;
 
+using SkiaSharp;
+
 namespace Kapwa.Tests;
 
 /// <summary>A stand-in image and a citation to attach it to, for the media tests.</summary>
@@ -21,6 +23,32 @@ public static class TestMedia
         0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01,
         .. new byte[padding],
         0xFF, 0xD9,
+    ];
+
+    // A decodable image of the given size and format: a red top-left quadrant on white.
+    public static byte[] Image(int width, int height, SKEncodedImageFormat format)
+    {
+        using SKBitmap bitmap = new(width, height);
+        using SKCanvas canvas = new(bitmap);
+        canvas.Clear(SKColors.White);
+        using SKPaint red = new() { Color = SKColors.Red };
+        canvas.DrawRect(0, 0, width / 2f, height / 2f, red);
+        using SKImage image = SKImage.FromBitmap(bitmap);
+        using SKData data = image.Encode(format, 95);
+        return data.ToArray();
+    }
+
+    // The JPEG with an EXIF APP1 segment, holding only an orientation, after its first two bytes.
+    public static byte[] WithExifOrientation(byte[] jpeg, ushort orientation) =>
+    [
+        .. jpeg[..2],
+        0xFF, 0xE1, 0x00, 0x22,
+        (byte)'E', (byte)'x', (byte)'i', (byte)'f', 0x00, 0x00,
+        0x49, 0x49, 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00,
+        0x01, 0x00,
+        0x12, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, (byte)orientation, (byte)(orientation >> 8), 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00,
+        .. jpeg[2..],
     ];
 
     // Saves a person's photo as the photo dialog does: a multipart form with the framed photo, what it was taken from and the frame,

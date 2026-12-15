@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites writes, IMediaStorage storage, IReadProjection projection, MediaLimits limits)
+public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites writes, IMediaStorage storage, IReadProjection projection, MediaLimits limits, ThumbnailService thumbnails)
 {
     public async Task<MediaResult> AttachAsync(
         Actor actor, Guid citationId, string data, string? name, string? fileName, string? repositoryName, CancellationToken ct)
@@ -167,14 +167,29 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
     // The file as a stream from disk, for serving without reading it whole into memory. The ID names a source file or a citation image.
     public async Task<(MediaView View, Stream Content)> OpenAsync(Actor actor, Guid mediaId, CancellationToken ct)
     {
-        (MediaItem? file, CitationImage? image) = await FindAsync(mediaId, ct);
-        string sha256 = file?.Sha256 ?? image?.Sha256 ?? throw new WriteRejectedException("media_not_found", "No such media.");
+        (string sha256, MediaView view) = await ViewAsync(actor, mediaId, ct);
         Stream content = storage.OpenRead(sha256)
             ?? throw new WriteRejectedException("media_missing", "The file for this media is no longer stored.");
+        return (view, content);
+    }
+
+    // The small thumbnail of a stored image, for serving. The ID names a source file or a citation image; a type with no thumbnail is refused.
+    public async Task<Stream> OpenSmallThumbnailAsync(Actor actor, Guid mediaId, CancellationToken ct)
+    {
+        (string sha256, MediaView view) = await ViewAsync(actor, mediaId, ct);
+        return await thumbnails.OpenSmallAsync(sha256, view.ContentType, ct)
+            ?? throw new WriteRejectedException("no_thumbnail", "This file has no thumbnail.");
+    }
+
+    // The stored hash of a source file or citation image, and its view as the actor may see it; an unknown ID is refused.
+    private async Task<(string Sha256, MediaView View)> ViewAsync(Actor actor, Guid mediaId, CancellationToken ct)
+    {
+        (MediaItem? file, CitationImage? image) = await FindAsync(mediaId, ct);
+        string sha256 = file?.Sha256 ?? image?.Sha256 ?? throw new WriteRejectedException("media_not_found", "No such media.");
         MediaView view = file is not null
             ? ReadQueries.MediaViewOf(file, (await ReadQueries.HoldingIdsOfAsync(db, [file.Id], ct))[file.Id].ToList())
             : ReadQueries.MediaViewOf(image!);
-        return (projection.Project(actor, view), content);
+        return (sha256, projection.Project(actor, view));
     }
 
     // Renames a stored image or file; a blank name calls it by its original file name again. A source file also takes its notes and

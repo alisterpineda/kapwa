@@ -14,6 +14,7 @@ public static class MediaEndpoints
     public static IEndpointRouteBuilder MapMedia(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/media/{mediaId:guid}", GetAsync).RequireTreeRead();
+        app.MapGet("/api/media/{mediaId:guid}/thumbnail/small", GetSmallThumbnailAsync).RequireTreeRead();
         app.MapPost("/api/citations/{citationId:guid}/media", AttachAsync).RequireTreeWrite();
         app.MapPost("/api/sources/{sourceId:guid}/files", AttachToSourceAsync)
             .RequireTreeWrite()
@@ -68,6 +69,16 @@ public static class MediaEndpoints
         response.Headers.CacheControl = "private, max-age=3600";
         response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox allow-downloads";
         return Results.File(content, view.ContentType, DownloadName(view.Untrusted.Name, view.Untrusted.OriginalFileName) ?? view.Sha256, enableRangeProcessing: true);
+    }
+
+    // A thumbnail is made from bytes that never change under their media ID, so the browser keeps it for good.
+    private static async Task<IResult> GetSmallThumbnailAsync(
+        ClaimsPrincipal user, HttpResponse response, MediaService media, Guid mediaId, CancellationToken ct)
+    {
+        Stream content = await media.OpenSmallThumbnailAsync(ActorClaims.ToReadActor(user), mediaId, ct);
+        IResult result = InlineImage(response, content, "image/webp");
+        response.Headers.CacheControl = "private, max-age=31536000, immutable";
+        return result;
     }
 
     // A file downloads under its name, given back the original file name's extension when renaming dropped it, so it still opens.

@@ -1,5 +1,7 @@
 import { Component, DestroyRef, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideFileImage } from '@ng-icons/lucide';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -18,7 +20,7 @@ import {
   startWith,
   switchMap,
 } from 'rxjs';
-import { ApiService, mediaUrl, photoUrl } from '../core/api.service';
+import { ApiService, mediaUrl, photoUrl, thumbnailUrl } from '../core/api.service';
 import { EditService } from '../core/edit.service';
 import { chosenFile, droppedFile, imageTypes, notAnImageMessage, pastedFile, shownFileName } from '../core/files';
 import { PersonPhotoView, PhotoChoice, PhotoChoiceKind, PhotoChoicesResult, PhotoFrameView, SearchHit } from '../core/models';
@@ -65,7 +67,8 @@ type Choices =
 /** Chooses, frames and removes a person's photo. Closes with `true` once the server has changed it. */
 @Component({
   selector: 'app-photo-dialog',
-  imports: [HlmAlert, HlmButton, HlmDialogImports, HlmInput, PhotoFramer],
+  imports: [HlmAlert, HlmButton, HlmDialogImports, HlmInput, NgIcon, PhotoFramer],
+  providers: [provideIcons({ lucideFileImage })],
   host: { class: 'grid gap-6', '(document:paste)': 'onPaste($event)' },
   template: `
     <hlm-dialog-header>
@@ -209,12 +212,19 @@ type Choices =
                       class="focus-visible:ring-ring/50 grid w-full min-w-0 gap-1 rounded-md p-1 text-left focus-visible:ring-[3px]"
                       (click)="pick(item)"
                     >
-                      <img
-                        class="aspect-square w-full rounded object-cover"
-                        loading="lazy"
-                        alt=""
-                        [src]="mediaUrl(item.id)"
-                      />
+                      @if (failedThumbnails().includes(item.id)) {
+                        <span class="bg-muted text-muted-foreground flex aspect-square w-full items-center justify-center rounded">
+                          <ng-icon name="lucideFileImage" size="24" />
+                        </span>
+                      } @else {
+                        <img
+                          class="aspect-square w-full rounded object-cover"
+                          loading="lazy"
+                          alt=""
+                          [src]="thumbnailUrl(item.id)"
+                          (error)="thumbnailFailed(item.id)"
+                        />
+                      }
                       <span data-tile-title class="truncate text-sm">{{ title(item) }}</span>
                       <span data-tile-source class="text-muted-foreground truncate text-xs">{{
                         item.untrusted.sourceTitle
@@ -265,8 +275,14 @@ export class PhotoDialog {
 
   protected readonly write = new SaveState();
   private readonly imaging = inject(PhotoImaging);
-  protected readonly mediaUrl = mediaUrl;
+  protected readonly thumbnailUrl = thumbnailUrl;
+  /** The choices whose thumbnail did not load, shown by an icon instead. */
+  protected readonly failedThumbnails = signal<string[]>([]);
   protected readonly photoUrl = photoUrl;
+
+  protected thumbnailFailed(id: string): void {
+    this.failedThumbnails.update((ids) => [...ids, id]);
+  }
   protected readonly accept = imageTypes.join(',');
 
   /** What the photo is to be taken from, once one is picked; the framing step reads it. */

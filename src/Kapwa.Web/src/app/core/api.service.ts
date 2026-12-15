@@ -3,6 +3,11 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { AccessView, AdminUsers, CitationView, CitationListResult, DescendantsView, PedigreeView, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, RepositoryPageView, SearchAllResult, SearchResult, SourcePageView } from './models';
 
+/** The address of a file's small thumbnail, a WebP the server makes for a JPEG, PNG or WebP image. */
+export function thumbnailUrl(mediaId: string): string {
+  return `/api/media/${mediaId}/thumbnail/small`;
+}
+
 /** The address an image is loaded from; the browser fetches it itself, with the session cookie. */
 export function mediaUrl(mediaId: string): string {
   return `/api/media/${mediaId}`;

@@ -438,9 +438,22 @@ describe('SourcePage', () => {
     expect(rows.map((row) => row.querySelector('.file-meta')!.textContent!.trim())).toEqual(['PDF, 2.0 KB', 'JPEG, 1.4 MB']);
     expect(rows[0].querySelector('img')).toBeNull();
     const thumbnail = rows[1].querySelector('img')!;
-    expect(thumbnail.getAttribute('src')).toBe('/api/media/m2');
+    expect(thumbnail.getAttribute('src')).toBe('/api/media/m2/thumbnail/small');
     expect(thumbnail.getAttribute('loading')).toBe('lazy');
     expect(el.querySelector('.source-files .drop-hint')).toBeNull();
+  });
+
+  it("shows an image file's small thumbnail and its type icon when the thumbnail fails", async () => {
+    const el = await open(withFiles([fileView('m2', 'page9.jpg', 'image/jpeg', 1_500_000)]));
+    const row = el.querySelector('.source-files .file')!;
+    const thumbnail = row.querySelector('img')!;
+    expect(thumbnail.getAttribute('src')).toBe('/api/media/m2/thumbnail/small');
+    expect(thumbnail.getAttribute('loading')).toBe('lazy');
+
+    thumbnail.dispatchEvent(new Event('error'));
+    TestBed.tick();
+    expect(row.querySelector('img')).toBeNull();
+    expect(row.querySelector('.open-file ng-icon')).not.toBeNull();
   });
 
   it('lists the source\'s files once with the repositories each came from', async () => {

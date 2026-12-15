@@ -2243,7 +2243,7 @@ describe('PersonPage', () => {
       const tiles = Array.from(document.body.querySelectorAll<HTMLButtonElement>('app-photo-dialog button[data-photo-tile]'));
       expect(tiles.map((t) => t.querySelector('[data-tile-title]')!.textContent!.trim())).toEqual(['Wedding, 1952', 'IMG_2034.jpg']);
       expect(tiles.map((t) => t.querySelector('[data-tile-source]')!.textContent!.trim())).toEqual(['Reyes album', 'Photo of Ana Reyes']);
-      expect(tiles[0].querySelector('img')!.getAttribute('src')).toBe('/api/media/c1');
+      expect(tiles[0].querySelector('img')!.getAttribute('src')).toBe('/api/media/c1/thumbnail/small');
       expect(tiles[0].querySelector('img')!.getAttribute('loading')).toBe('lazy');
       expect(document.body.querySelector('app-photo-dialog')!.textContent).toContain('There are more images than shown. Search to find the others.');
 
@@ -2252,6 +2252,32 @@ describe('PersonPage', () => {
       search.flush({ truncated: false, choices: [] });
       TestBed.tick();
       expect(document.body.querySelector('app-photo-dialog')!.textContent).toContain('No images match.');
+    });
+
+    it('shows each photo choice as a small thumbnail and an icon when it fails', async () => {
+      fakeImaging();
+      const el = await open(person());
+      el.querySelector<HTMLButtonElement>('button[aria-label="Add photo"]')!.click();
+      await dialogDrawn('app-photo-dialog');
+      http
+        .expectOne((r) => choicesUrl(r, null))
+        .flush({ truncated: false, choices: [choice('c1', 'Reyes album', 'Wedding, 1952', 'citation_image')] });
+      TestBed.tick();
+      const tile = document.body.querySelector<HTMLButtonElement>('app-photo-dialog button[data-photo-tile]')!;
+      const thumbnail = tile.querySelector('img')!;
+      expect(thumbnail.getAttribute('src')).toBe('/api/media/c1/thumbnail/small');
+
+      thumbnail.dispatchEvent(new Event('error'));
+      TestBed.tick();
+      expect(tile.querySelector('img')).toBeNull();
+      expect(tile.querySelector('ng-icon')).not.toBeNull();
+
+      tile.click();
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(document.body.querySelector('app-photo-dialog [data-photo-stage] img')).not.toBeNull();
+      });
+      expect(document.body.querySelector('app-photo-dialog [data-photo-stage] img')!.getAttribute('src')).toBe('/api/media/c1');
     });
 
     it('says when the images could not be loaded', async () => {

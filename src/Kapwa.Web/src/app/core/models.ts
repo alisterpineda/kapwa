@@ -662,6 +662,27 @@ export interface AccessView {
   publicAccess: boolean;
 }
 
+/** How living people show to one audience, as an admin sets it. */
+export interface AudienceSettingsView {
+  level: 'visible' | 'masked' | 'hidden';
+  givenName: 'full' | 'initial' | 'hidden';
+  surname: 'full' | 'initial' | 'hidden';
+  facts: boolean;
+  relationships: boolean;
+  photo: boolean;
+  notes: boolean;
+  externalIds: boolean;
+  citationsInFull: boolean;
+  sourceFiles: boolean;
+}
+
+/** Public access and how living people show to visitors and to viewers, for an admin. */
+export interface AdminAccessView {
+  publicAccess: boolean;
+  visitors: AudienceSettingsView;
+  viewers: AudienceSettingsView;
+}
+
 /** One user in the admin's list, with the role the user has. */
 export interface AdminUser {
   id: string;

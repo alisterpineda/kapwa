@@ -2,6 +2,7 @@ import { HttpClient, HttpEvent } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  AudienceSettingsView,
   CitationChanges,
   CitationNameDetails,
   CitationSaveRequest,
@@ -46,6 +47,11 @@ export class EditService {
   /** Turns public access on or off: whether anyone may read the tree without signing in. An admin only. */
   setPublicAccess(publicAccess: boolean): Observable<void> {
     return this.http.put<void>('/api/admin/access', { publicAccess });
+  }
+
+  /** Sets how living people show to visitors and to viewers. An admin only. */
+  setLivingPeople(settings: { visitors: AudienceSettingsView; viewers: AudienceSettingsView }): Observable<void> {
+    return this.http.put<void>('/api/admin/access/living', settings);
   }
 
   createPerson(person: NewPerson): Observable<{ id: string }> {

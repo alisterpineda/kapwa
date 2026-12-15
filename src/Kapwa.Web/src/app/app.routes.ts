@@ -105,9 +105,10 @@ export const routes: Routes = [
     data: { trail: { page: 'Users' } satisfies Trail },
   },
   {
-    path: 'admin/public-access',
-    loadComponent: () => import('./admin/public-access.page').then((m) => m.PublicAccessPage),
+    path: 'admin/access',
+    loadComponent: () => import('./admin/access.page').then((m) => m.AccessPage),
     canActivate: [adminGuard],
-    data: { trail: { page: 'Public access' } satisfies Trail },
+    data: { trail: { page: 'Access' } satisfies Trail },
   },
+  { path: 'admin/public-access', redirectTo: 'admin/access' },
 ];

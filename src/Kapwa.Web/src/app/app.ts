@@ -88,7 +88,7 @@ export class App {
   /** The admin's pages, in the sidebar's Admin group, which only an admin sees. */
   protected readonly adminPages = [
     { path: '/admin/users', label: 'Users', icon: 'lucideUserCog' },
-    { path: '/admin/public-access', label: 'Public access', icon: 'lucideGlobe' },
+    { path: '/admin/access', label: 'Access', icon: 'lucideGlobe' },
   ];
 
   /**

@@ -192,7 +192,7 @@ describe('App', () => {
     const adminRoot = adminFixture.nativeElement as HTMLElement;
     expect(adminLinks(adminRoot)).toEqual([
       ['Users', '/admin/users'],
-      ['Public access', '/admin/public-access'],
+      ['Access', '/admin/access'],
     ]);
     const trail = adminRoot.querySelector('nav[aria-label="Breadcrumb"]')!;
     expect(Array.from(trail.querySelectorAll('li:not([hlmBreadcrumbSeparator])')).map((li) => li.textContent?.trim())).toEqual(['Admin', 'Users']);

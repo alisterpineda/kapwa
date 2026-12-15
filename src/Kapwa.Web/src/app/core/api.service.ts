@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { AccessView, AdminUsers, CitationView, CitationListResult, DescendantsView, PedigreeView, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, RepositoryPageView, SearchAllResult, SearchResult, SourcePageView } from './models';
+import { AccessView, AdminAccessView, AdminUsers, CitationView, CitationListResult, DescendantsView, PedigreeView, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, RepositoryPageView, SearchAllResult, SearchResult, SourcePageView } from './models';
 
 /** The address of a file's small thumbnail, a WebP the server makes for a JPEG, PNG or WebP image. */
 export function thumbnailUrl(mediaId: string): string {
@@ -114,6 +114,11 @@ export class ApiService {
   /** Whether public access is on, which anyone may ask. */
   access(): Observable<AccessView> {
     return this.http.get<AccessView>('/api/access');
+  }
+
+  /** Public access and how living people show to each audience, for an admin. */
+  adminAccess(): Observable<AdminAccessView> {
+    return this.http.get<AdminAccessView>('/api/admin/access');
   }
 
   /** The users and their roles, for an admin. */

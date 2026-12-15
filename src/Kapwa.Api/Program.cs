@@ -164,6 +164,7 @@ builder.Services.AddAuthorization(o =>
 });
 builder.Services.AddAntiforgery(o => o.HeaderName = "X-XSRF-TOKEN");
 builder.Services.AddKapwaRateLimits(builder.Configuration);
+builder.Services.AddTrustedProxies(builder.Configuration);
 builder.Services
     .AddMcpServer(o => o.ServerInstructions = McpInstructions.Text)
     .WithHttpTransport(o => o.SessionMode = HttpServerSessionMode.Stateless)
@@ -179,6 +180,10 @@ await using (AsyncServiceScope scope = app.Services.CreateAsyncScope())
     KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
     await db.Database.MigrateAsync();
 }
+
+// Everything after this, the HSTS check, the cookie's Secure flag and the rate limits, sees the client's own
+// scheme and address when a proxy Kapwa trusts forwarded them.
+app.UseTrustedProxies();
 
 // Kapwa sends these itself, so an instance is protected whatever proxy sits in front of it.
 if (!app.Environment.IsDevelopment())

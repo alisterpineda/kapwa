@@ -103,7 +103,7 @@ public static class RateLimits
             return "unknown";
         }
 
-        return (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString();
+        return TrustedProxies.InIPv4Form(address).ToString();
     }
 
     // A blank value means the setting is not set.

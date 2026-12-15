@@ -23,6 +23,5 @@ COPY --from=build /app .
 COPY --from=web /web/dist/kapwa-web/browser ./wwwroot
 RUN mkdir -p /data/media /data/cache && chown -R $APP_UID /data
 USER $APP_UID
-ENV ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "Kapwa.Api.dll"]

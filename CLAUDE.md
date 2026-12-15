@@ -10,7 +10,7 @@ Self-hosted genealogy web app built around evidence: every conclusion (a fact or
 - `src/Kapwa.AppHost`: Aspire host that starts Postgres, Keycloak, the API and the web app
 - `src/Kapwa.ServiceDefaults`: shared Aspire service defaults
 - `tests/Kapwa.Tests`: .NET tests against a real Postgres via Testcontainers (needs Docker)
-- `docs/`: the plan and phases (`kapwa-plan.md`), the words, rules and worked examples for loading a citation (`loading.md`) and the modelling-errors log
+- `docs/`: the plan and phases (`kapwa-plan.md`), the words, rules and worked examples for loading a citation (`loading.md`), running behind a reverse proxy, rate limits and signing in through Authentik (`reverse-proxy.md`), and the modelling-errors log
 
 ## Commands
 

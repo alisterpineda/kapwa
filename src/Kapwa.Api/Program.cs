@@ -2,6 +2,7 @@ using Kapwa.Api.Auth;
 using Kapwa.Api.Health;
 using Kapwa.Api.Mcp;
 using Kapwa.Api.Rest;
+using Kapwa.Api.Security;
 using Kapwa.Core;
 using Kapwa.Core.Media;
 using Kapwa.Core.Model;
@@ -178,6 +179,13 @@ await using (AsyncServiceScope scope = app.Services.CreateAsyncScope())
     await db.Database.MigrateAsync();
 }
 
+// Kapwa sends these itself, so an instance is protected whatever proxy sits in front of it.
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
+
+app.UseFrameProtection();
 app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();

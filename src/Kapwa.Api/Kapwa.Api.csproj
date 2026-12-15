@@ -5,6 +5,9 @@
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
+    <!-- Microsoft.IdentityModel.Tokens, under JwtBearer, still asks for Microsoft.Bcl.Cryptography 10.0.2,
+         which has a known vulnerability; this raises it to a patched version. Drop it once IdentityModel asks for one. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
   </ItemGroup>
 
   <ItemGroup>

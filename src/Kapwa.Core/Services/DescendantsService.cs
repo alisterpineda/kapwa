@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class DescendantsService(KapwaDbContext db, IReadProjection projection, TreePeopleReader people)
+public class DescendantsService(KapwaDbContext db, IReadProjection projection, ReadAudience audience, TreePeopleReader people)
 {
     // The generations below the person: one reads their children.
     public const int DefaultGenerations = 1;
@@ -126,7 +126,7 @@ public class DescendantsService(KapwaDbContext db, IReadProjection projection, T
             return new DescendantView(summaries[id], families, false);
         }
 
-        return projection.Project(actor, new DescendantsView(personId, Build(personId, 0)));
+        return projection.Project(await audience.ForAsync(actor, ct), new DescendantsView(personId, Build(personId, 0)));
     }
 
     // Children in the order the person read lists siblings.

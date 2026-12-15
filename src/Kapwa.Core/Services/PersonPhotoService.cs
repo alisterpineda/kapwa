@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class PersonPhotoService(KapwaDbContext db, TreeWriter writer, TreeWrites writes, IMediaStorage storage, MediaLimits limits, IReadProjection projection)
+public class PersonPhotoService(KapwaDbContext db, TreeWriter writer, TreeWrites writes, IMediaStorage storage, MediaLimits limits, IReadProjection projection, ReadAudience audience)
 {
     public const int MaxPhotoPixels = 1024;
     public const int DefaultChoices = 60;
@@ -217,7 +217,7 @@ public class PersonPhotoService(KapwaDbContext db, TreeWriter writer, TreeWrites
                     "file", c.Id, c.SourceId, null, fileRows[c.Id].ContentType, fileRows[c.Id].ByteSize, c.Sha256,
                     new UntrustedPhotoChoiceText(fileRows[c.Id].Name, titles[c.SourceId], null)))
             .ToList();
-        return projection.Project(actor, new PhotoChoicesResult(choices, truncated));
+        return projection.Project(await audience.ForAsync(actor, ct), new PhotoChoicesResult(choices, truncated));
     }
 
     // Clears the photo, writing nothing when there is none; false when the person does not exist.

@@ -33,7 +33,10 @@ public static class ActorClaims
         return new Actor(
             Guid.Parse(Required(user, ClaimTypes.NameIdentifier)),
             Required(user, ClaimTypes.Name),
-            Required(user, ClientId));
+            Required(user, ClientId))
+        {
+            Audience = AudienceOf(user),
+        };
     }
 
     public static Actor ToWebActor(ClaimsPrincipal user) => new(
@@ -43,7 +46,15 @@ public static class ActorClaims
 
     // The web actor of a signed-in caller; a visitor reads as the visitor actor, since reads only pass the actor to the read projection.
     public static Actor ToReadActor(ClaimsPrincipal user) =>
-        user.Identity?.IsAuthenticated == true ? ToWebActor(user) : Actor.Visitor;
+        user.Identity?.IsAuthenticated == true ? ToWebActor(user) with { Audience = AudienceOf(user) } : Actor.Visitor;
+
+    // Editors and admins read everything, a viewer reads at the viewer level, and no session or no role reads at the visitor level.
+    public static Audience AudienceOf(ClaimsPrincipal? user) => user is null ? Audience.Visitor : RoleOf(user) switch
+    {
+        UserRole.Admin or UserRole.Editor => Audience.Full,
+        UserRole.Viewer => Audience.Viewer,
+        _ => Audience.Visitor,
+    };
 
     public static UserRole RoleOf(ClaimsPrincipal user) =>
         Enum.TryParse(user.FindFirst(ClaimTypes.Role)?.Value, out UserRole role) ? role : UserRole.None;

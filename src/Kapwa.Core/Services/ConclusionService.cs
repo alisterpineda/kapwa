@@ -100,7 +100,9 @@ public class ConclusionService(TreeWriter writer, TreeWrites writes)
 
     // The surname parts in the order given, then a comma, then the given and middle parts. A name with only one of the
     // two sides is that side alone, with no comma; null when no part contributes.
-    internal static string? SortKey(IReadOnlyList<NewNamePart> parts)
+    internal static string? SortKey(IReadOnlyList<NewNamePart> parts) => SortKey(parts.Select(p => (p.Type, p.Value)).ToList());
+
+    internal static string? SortKey(IReadOnlyList<(string Type, string Value)> parts)
     {
         string surnames = string.Join(' ', parts.Where(p => Vocabulary.SurnamePartTypes.Contains(p.Type)).Select(p => p.Value));
         string givens = string.Join(' ', parts.Where(p => Vocabulary.GivenPartTypes.Contains(p.Type)).Select(p => p.Value));

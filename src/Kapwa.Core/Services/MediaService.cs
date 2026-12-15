@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites writes, IMediaStorage storage, IReadProjection projection, MediaLimits limits, ThumbnailService thumbnails)
+public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites writes, IMediaStorage storage, IReadProjection projection, ReadAudience audience, MediaLimits limits, ThumbnailService thumbnails)
 {
     public async Task<MediaResult> AttachAsync(
         Actor actor, Guid citationId, string data, string? name, string? fileName, string? repositoryName, CancellationToken ct)
@@ -189,7 +189,9 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
         MediaView view = file is not null
             ? ReadQueries.MediaViewOf(file, (await ReadQueries.HoldingIdsOfAsync(db, [file.Id], ct))[file.Id].ToList())
             : ReadQueries.MediaViewOf(image!);
-        return (sha256, projection.Project(actor, view));
+        MediaView projected = projection.Project(await audience.ForAsync(actor, ct), view)
+            ?? throw new WriteRejectedException("media_not_found", "No such media.");
+        return (sha256, projected);
     }
 
     // Renames a stored image or file; a blank name calls it by its original file name again. A source file also takes its notes and

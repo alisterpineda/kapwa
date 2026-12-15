@@ -30,6 +30,8 @@ public class PublicAccessTests(PostgresFixture postgres)
         using HttpClient anonymous = WebTestClient.Anonymous(factory);
 
         Guid personId = await WebTestClient.CreateAsync(editorWeb, "/api/persons", new { nameAsWritten = "Ana Reyes" }, ct);
+        // With no dates at all she would derive as living, and a visitor would read her masked and without her photo.
+        Assert.Equal(HttpStatusCode.OK, (await WebTestClient.SendJsonAsync(editorWeb, HttpMethod.Post, $"/api/persons/{personId}/facts", new { type = "death" }, ct)).StatusCode);
         Guid sourceId = await WebTestClient.CreateAsync(editorWeb, "/api/sources", new { title = "Photo of Ana Reyes" }, ct);
         Guid fileId = await TestMedia.UploadToSourceAsync(editorWeb, sourceId, null, TestMedia.Jpeg(2000, 1500), "ana.jpg", ct);
         byte[] photo = TestMedia.Jpeg(256, 256);

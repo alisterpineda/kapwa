@@ -22,7 +22,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<WriteRun>();
         services.AddScoped<TreeWriter>();
         services.AddScoped<TreeWrites>();
-        services.TryAddScoped<IReadProjection, PassThroughReadProjection>();
+        services.TryAddScoped<IReadProjection, MaskingReadProjection>();
+        services.AddScoped<ReadAudience>();
         services.AddScoped<IdentityService>();
         services.AddScoped<EvidenceService>();
         services.AddScoped<ConclusionService>();

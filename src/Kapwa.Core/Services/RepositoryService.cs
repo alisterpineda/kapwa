@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class RepositoryService(TreeWriter writer, TreeWrites writes, KapwaDbContext db, IReadProjection projection)
+public class RepositoryService(TreeWriter writer, TreeWrites writes, KapwaDbContext db, IReadProjection projection, ReadAudience audience)
 {
     public async Task<RepositoryPageView?> GetAsync(Actor actor, Guid repositoryId, CancellationToken ct)
     {
@@ -26,7 +26,7 @@ public class RepositoryService(TreeWriter writer, TreeWrites writes, KapwaDbCont
             .Select(x => new RepositorySourceView(x.SourceId, x.HoldingId, new UntrustedRepositorySourceText(x.Title, x.Note, x.Url)))
             .ToList();
 
-        return projection.Project(actor, new RepositoryPageView(repository.Id, repository.Version, new UntrustedRepositoryText(repository.Name, repository.Notes, repository.Url), sources));
+        return projection.Project(await audience.ForAsync(actor, ct), new RepositoryPageView(repository.Id, repository.Version, new UntrustedRepositoryText(repository.Name, repository.Notes, repository.Url), sources));
     }
 
     public async Task<Guid> CreateAsync(Actor actor, string name, string? notes, string? url, CancellationToken ct)

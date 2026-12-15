@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class PedigreeService(KapwaDbContext db, IReadProjection projection, TreePeopleReader people)
+public class PedigreeService(KapwaDbContext db, IReadProjection projection, ReadAudience audience, TreePeopleReader people)
 {
     // The root counts as the first generation, so four generations make 15 slots.
     public const int DefaultGenerations = 4;
@@ -85,6 +85,6 @@ public class PedigreeService(KapwaDbContext db, IReadProjection projection, Tree
                     person.Life, person.BirthPlace, person.Conclusions, person.Cited, s.ParentsBeyond);
             })
             .ToList();
-        return projection.Project(actor, new PedigreeView(root.Id, views));
+        return projection.Project(await audience.ForAsync(actor, ct), new PedigreeView(root.Id, views));
     }
 }

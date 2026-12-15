@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class SearchService(KapwaDbContext db, IReadProjection projection, PlaceService places, BrowseService browse, TimeProvider clock)
+public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAudience audience, PlaceService places, BrowseService browse, TimeProvider clock)
 {
     public const int MaxLimit = ListRules.MaxLimit;
 
@@ -46,7 +46,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, PlaceS
         };
 
         bool truncated = hits.Count > limit;
-        return projection.Project(actor, new SearchResult(kind, hits.Take(limit).ToList(), truncated));
+        return projection.Project(await audience.ForAsync(actor, ct), new SearchResult(kind, hits.Take(limit).ToList(), truncated))!;
     }
 
     // Every kind's group for one text, run one after another since one DbContext cannot run queries in parallel.

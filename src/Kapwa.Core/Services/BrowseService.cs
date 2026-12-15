@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Kapwa.Core.Services;
 
 // The lists the browser starts from: the citations, persons, places, sources and repositories of the tree, newest first.
-public class BrowseService(KapwaDbContext db, IReadProjection projection, TimeProvider clock)
+public class BrowseService(KapwaDbContext db, IReadProjection projection, ReadAudience audience, TimeProvider clock)
 {
     // The citations a normalised query finds: those whose source title or one of whose names contains it.
     internal static IQueryable<Citation> Matching(KapwaDbContext db, string normalized) =>
@@ -46,7 +46,7 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection, TimePr
         ILookup<Guid, Guid> personsByCitation = await ReadQueries.PersonsByCitationAsync(names, ct);
 
         List<CitationListItem> items = rows.Select(r => CitationRow(r.Citation, r.Source, namesByCitation, personsByCitation)).ToList();
-        return projection.Project(actor, new CitationListResult(items, truncated));
+        return projection.Project(await audience.ForAsync(actor, ct), new CitationListResult(items, truncated))!;
     }
 
     // One source with every citation entered under it, in register order.
@@ -68,7 +68,7 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection, TimePr
 
         List<CitationListItem> items = citations.Select(c => CitationRow(c, source, namesByCitation, personsByCitation)).ToList();
         return projection.Project(
-            actor,
+            await audience.ForAsync(actor, ct),
             new SourcePageView(source.Id, source.Version, ReadQueries.ViewDate(source), new UntrustedSourceText(source.Title, source.Notes, source.DateAsWritten), await ReadQueries.HoldingsOfAsync(db, source.Id, ct), await ReadQueries.SourceFilesOfAsync(db, source.Id, ct), items));
     }
 
@@ -103,7 +103,8 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection, TimePr
                 Dictionary<Guid, LifeStatusView> statuses = await ReadQueries.LifeStatusesAsync(db, hits.Select(h => h.Id).ToArray(), today, ct);
                 return hits.Select(h => h with { LifeStatus = statuses.GetValueOrDefault(h.Id) }).ToList();
             },
-            limit);
+            limit,
+            ct);
     }
 
     // The places added last.
@@ -151,18 +152,19 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection, TimePr
                     .ThenByDescending(f => f.Media.Id)
                     .Take(take),
                 ct),
-            limit);
+            limit,
+            ct);
 
     // The first rows of a list that is already newest first, and whether it holds more than the limit.
     private Task<SearchResult> RecentAsync(Actor actor, string kind, IQueryable<SearchHit> newestFirst, int limit, CancellationToken ct) =>
-        RecentAsync(actor, kind, take => newestFirst.Take(take).ToListAsync(ct), limit);
+        RecentAsync(actor, kind, take => newestFirst.Take(take).ToListAsync(ct), limit, ct);
 
     // The first rows that a loader gives newest first, asked for one past the limit to tell whether there are more.
-    private async Task<SearchResult> RecentAsync(Actor actor, string kind, Func<int, Task<List<SearchHit>>> loadNewestFirst, int limit)
+    private async Task<SearchResult> RecentAsync(Actor actor, string kind, Func<int, Task<List<SearchHit>>> loadNewestFirst, int limit, CancellationToken ct)
     {
         ListRules.CheckLimit(limit);
         // A UUIDv7 sorts by when it was made, which breaks ties between records created in the same instant.
         List<SearchHit> hits = await loadNewestFirst(limit + 1);
-        return projection.Project(actor, new SearchResult(kind, hits.Take(limit).ToList(), hits.Count > limit));
+        return projection.Project(await audience.ForAsync(actor, ct), new SearchResult(kind, hits.Take(limit).ToList(), hits.Count > limit))!;
     }
 }

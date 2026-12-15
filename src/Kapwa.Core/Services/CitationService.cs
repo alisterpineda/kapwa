@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class CitationService(KapwaDbContext db, IReadProjection projection)
+public class CitationService(KapwaDbContext db, IReadProjection projection, ReadAudience audience)
 {
     public async Task<CitationView?> GetAsync(Actor actor, Guid citationId, CancellationToken ct)
     {
@@ -106,7 +106,8 @@ public class CitationService(KapwaDbContext db, IReadProjection projection)
             .Concat(citationLinks.Where(l => l.FactId == null).Select(CitedView))
             .ToList();
 
-        return projection.Project(actor, new CitationView(
+        AudienceRules rules = await audience.ForAsync(actor, ct);
+        return projection.Project(rules, new CitationView(
             citation.Id,
             citation.Version,
             new SourceSummaryView(source.Id, ReadQueries.ViewDate(source), new UntrustedSourceText(source.Title, source.Notes, source.DateAsWritten), await ReadQueries.HoldingsOfAsync(db, source.Id, ct)),

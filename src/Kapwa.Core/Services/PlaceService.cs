@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext db, IReadProjection projection)
+public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext db, IReadProjection projection, ReadAudience audience)
 {
     // The most names a typed path or a chain of new places can have, and the most places a path's top name is tried at.
     private const int MaxPathLength = 12;
@@ -20,6 +20,8 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
             return null;
         }
 
+        AudienceRules rules = await audience.ForAsync(actor, ct);
+        Guid[] protectedIds = [.. rules.FactsProtectedIds];
         List<string> alternativeNames = await db.PlaceNames.AsNoTracking()
             .Where(n => n.PlaceId == placeId)
             .OrderBy(n => n.Order)
@@ -33,12 +35,12 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
             .ThenBy(p => p.Id)
             .ToListAsync(ct);
         Guid[] childIds = childPlaces.Select(p => p.Id).ToArray();
-        Dictionary<Guid, int> childFactCounts = await db.Facts.AsNoTracking()
+        Dictionary<Guid, int> childFactCounts = await VisibleFacts(db.Facts.AsNoTracking(), protectedIds)
             .Where(f => f.PlaceId != null && childIds.Contains(f.PlaceId.Value))
             .GroupBy(f => f.PlaceId!.Value)
             .Select(g => new { PlaceId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.PlaceId, g => g.Count, ct);
-        Dictionary<Guid, int> personCounts = await PersonCountsAsync([placeId, .. childIds], ct);
+        Dictionary<Guid, int> personCounts = await PersonCountsAsync([placeId, .. childIds], protectedIds, ct);
         List<PlaceChildView> children = childPlaces
             .Select(p => new PlaceChildView(p.Id, p.ParentPlaceId, new UntrustedPlaceName(p.Name), childFactCounts.GetValueOrDefault(p.Id), personCounts.GetValueOrDefault(p.Id)))
             .ToList();
@@ -53,18 +55,26 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
             .ToListAsync(ct);
         IReadOnlyList<FactView> factViews = await ReadQueries.FactViewsAsync(db, facts, ct);
         int citationCount = factViews.SelectMany(f => f.Citations).Select(c => c.CitationId).Distinct().Count();
+        int factCount = await VisibleFacts(db.Facts.AsNoTracking(), protectedIds).CountAsync(f => f.PlaceId == placeId, ct);
 
-        return projection.Project(actor, new PlacePageView(place.Id, place.Version, new UntrustedPlaceNames(place.Name, alternativeNames), ancestors, children, facts.Count, factViews, personCounts.GetValueOrDefault(placeId), citationCount));
+        return projection.Project(rules, new PlacePageView(place.Id, place.Version, new UntrustedPlaceNames(place.Name, alternativeNames), ancestors, children, factCount, factViews, personCounts.GetValueOrDefault(placeId), citationCount));
     }
 
     // The live place a merged place's ID now leads to, or null when the ID is of no merged place.
     public Task<Guid?> MergedIntoAsync(Guid placeId, CancellationToken ct) => ReadQueries.MergedPlaceAsync(db, placeId, ct);
 
+    // The facts with no participant in a role other than parent among the protected people: a fact shared with one is
+    // left off place pages, since its place is withheld.
+    private IQueryable<Fact> VisibleFacts(IQueryable<Fact> facts, Guid[] protectedIds) =>
+        protectedIds.Length == 0
+            ? facts
+            : facts.Where(f => !db.FactParticipants.Any(p => p.FactId == f.Id && p.Role != Vocabulary.Parent && protectedIds.Contains(p.PersonId)));
+
     // How many people the facts at each place name in a role other than parent; a place with none has no item.
-    private async Task<Dictionary<Guid, int>> PersonCountsAsync(Guid[] placeIds, CancellationToken ct) =>
+    private async Task<Dictionary<Guid, int>> PersonCountsAsync(Guid[] placeIds, Guid[] protectedIds, CancellationToken ct) =>
         await db.FactParticipants.AsNoTracking()
             .Where(p => p.Role != Vocabulary.Parent)
-            .Join(db.Facts.Where(f => f.PlaceId != null && placeIds.Contains(f.PlaceId.Value)), p => p.FactId, f => f.Id, (p, f) => new { PlaceId = f.PlaceId!.Value, p.PersonId })
+            .Join(VisibleFacts(db.Facts, protectedIds).Where(f => f.PlaceId != null && placeIds.Contains(f.PlaceId.Value)), p => p.FactId, f => f.Id, (p, f) => new { PlaceId = f.PlaceId!.Value, p.PersonId })
             .GroupBy(x => x.PlaceId)
             .Select(g => new { PlaceId = g.Key, Count = g.Select(x => x.PersonId).Distinct().Count() })
             .ToDictionaryAsync(g => g.PlaceId, g => g.Count, ct);
@@ -236,7 +246,7 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
         List<PlacePathMatch> matches = readings
             .Select(r => new PlacePathMatch(r.Deepest?.Id, new UntrustedPlacePath(r.PlaceNames, r.NewNames, r.WrittenAs)))
             .ToList();
-        return projection.Project(actor, new PlacePathMatches(matches));
+        return projection.Project(await audience.ForAsync(actor, ct), new PlacePathMatches(matches))!;
     }
 
     // The readings of a typed path, unprojected and in the order they are given: the deepest ones, those matched by

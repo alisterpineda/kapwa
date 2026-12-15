@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class PersonService(KapwaDbContext db, IReadProjection projection, TimeProvider clock)
+public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAudience audience, TimeProvider clock)
 {
     public async Task<PersonView?> GetAsync(Actor actor, Guid personId, CancellationToken ct)
     {
@@ -194,6 +194,7 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, TimePr
 
         DateOnly today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         LifeStatusView? lifeStatus = (await ReadQueries.LifeStatusesAsync(db, [personId], today, ct)).GetValueOrDefault(personId);
-        return projection.Project(actor, new PersonView(person.Id, person.Sex, person.Version, names, factViews, relationshipViews, externalIds, namedIn, siblings, familyEvents, photo, lifeStatus));
+        AudienceRules rules = await audience.ForAsync(actor, ct);
+        return projection.Project(rules, new PersonView(person.Id, person.Sex, person.Version, names, factViews, relationshipViews, externalIds, namedIn, siblings, familyEvents, photo, lifeStatus));
     }
 }

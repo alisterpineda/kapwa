@@ -128,9 +128,9 @@ public class ReadProjectionTests(PostgresFixture postgres)
 
         public object? Received { get; private set; }
 
-        public T Project<T>(Actor actor, T value)
+        public T? Project<T>(AudienceRules rules, T value)
         {
-            Actor = actor;
+            Actor = rules.Actor;
             Received = value;
             return value switch
             {

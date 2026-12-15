@@ -58,7 +58,7 @@ public class McpMediaTests(PostgresFixture postgres)
             Assert.Equal(first.GetProperty("mediaId").GetGuid(), audit.RecordId);
         }
 
-        Assert.Equal(png, await File.ReadAllBytesAsync(Path.Combine(factory.MediaPath, sha), ct));
+        Assert.Equal(png, await File.ReadAllBytesAsync(factory.StoredFilePath(sha), ct));
 
         JsonElement again = await McpTestClient.CallOkAsync(client, "attach_media", Args(citationId, png), ct);
         Assert.False(again.GetProperty("created").GetBoolean());
@@ -220,7 +220,7 @@ public class McpMediaTests(PostgresFixture postgres)
 
         await McpTestClient.AssertRefusedAsync(client, "get_media", Args(Guid.NewGuid()), "media_not_found", ct);
 
-        File.Delete(Path.Combine(factory.MediaPath, sha));
+        File.Delete(factory.StoredFilePath(sha));
         await McpTestClient.AssertRefusedAsync(client, "get_media", Args(mediaId), "media_missing", ct);
     }
 
@@ -298,7 +298,7 @@ public class McpMediaTests(PostgresFixture postgres)
         Assert.Single(largeResult.Content);
         Assert.Equal(10_485_761, largeResult.StructuredContent!.Value.GetProperty("byteSize").GetInt64());
 
-        File.Delete(Path.Combine(factory.MediaPath, pdfSha));
+        File.Delete(factory.StoredFilePath(pdfSha));
         await McpTestClient.AssertRefusedAsync(client, "get_media", JsonSerializer.Serialize(new { mediaId = pdf }), "media_missing", ct);
     }
 }

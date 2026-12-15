@@ -11,7 +11,14 @@ namespace Kapwa.Tests;
 
 public sealed class KapwaApiFactory(string connectionString, bool enableMcpAuth = true) : WebApplicationFactory<Program>
 {
-    public string MediaPath { get; } = TestServices.NewMediaPath();
+    public string StoragePath { get; } = TestServices.NewStoragePath();
+
+    public string MediaPath => Path.Combine(StoragePath, "media");
+
+    public string CachePath => Path.Combine(StoragePath, "cache");
+
+    // Where the media folder keeps the file with this SHA-256.
+    public string StoredFilePath(string sha256) => Path.Combine(MediaPath, sha256[..2], sha256);
 
     public long? MaxHoldingFileBytes { get; init; }
 
@@ -46,7 +53,7 @@ public sealed class KapwaApiFactory(string connectionString, bool enableMcpAuth 
         Dictionary<string, string?> settings = new()
         {
             ["ConnectionStrings:Kapwa"] = connectionString,
-            ["Media:Path"] = MediaPath,
+            ["Storage:Path"] = StoragePath,
         };
         if (MaxHoldingFileBytes is { } cap)
         {

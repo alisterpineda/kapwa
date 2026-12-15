@@ -24,12 +24,16 @@ WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 
 string connectionString = RequiredSetting("ConnectionStrings:Kapwa");
-string mediaPath = RequiredSetting("Media:Path");
+string storagePath = RequiredSetting(StorageFolders.PathSetting);
+StorageFolders storageFolders = StorageFolders.Resolve(
+    storagePath,
+    builder.Configuration[StorageFolders.MediaPathSetting],
+    builder.Configuration[StorageFolders.CachePathSetting]);
 
 long? maxHoldingFileBytes = builder.Configuration.GetValue<long?>("Media:MaxHoldingFileBytes");
 
 builder.Services.AddKapwaCore(
-    connectionString, mediaPath, maxHoldingFileBytes ?? MediaLimits.DefaultMaxHoldingFileBytes);
+    connectionString, storageFolders, maxHoldingFileBytes ?? MediaLimits.DefaultMaxHoldingFileBytes);
 
 // The keys that sign session cookies live in the database, so a replaced container or a second copy keeps every session.
 // A fixed application name stops the cookies depending on the app's folder path.
@@ -165,6 +169,8 @@ builder.Services
     .AddAuthorizationFilters();
 
 WebApplication app = builder.Build();
+
+storageFolders.Prepare(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Kapwa.Storage"));
 
 await using (AsyncServiceScope scope = app.Services.CreateAsyncScope())
 {

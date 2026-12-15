@@ -1,4 +1,5 @@
 using Kapwa.Core;
+using Kapwa.Core.Media;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -10,9 +11,13 @@ public static class TestServices
     {
         ServiceCollection services = new();
         overrides?.Invoke(services);
-        services.AddKapwaCore(connectionString, NewMediaPath());
+        services.AddKapwaCore(connectionString, StorageFolders.Resolve(NewStoragePath(), null, null));
         return services.BuildServiceProvider();
     }
+
+    // A storage root no other test host shares.
+    public static string NewStoragePath() =>
+        Path.Combine(Path.GetTempPath(), "kapwa-storage-" + Guid.NewGuid().ToString("N"));
 
     // A media directory no other test host shares.
     public static string NewMediaPath() =>

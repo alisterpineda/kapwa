@@ -18,7 +18,7 @@ services:
     ports: ["8080:8080"]
     environment:
       ConnectionStrings__Kapwa: Host=db;Database=kapwa;Username=kapwa;Password=kapwa
-      Media__Path: /data/media
+      Storage__Path: /data
     volumes:
       - media-data:/data/media
     depends_on:

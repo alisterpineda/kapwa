@@ -4,8 +4,7 @@ namespace Kapwa.Core.Media;
 
 public sealed class LocalDiskMediaStorage(string root) : IMediaStorage
 {
-    // Without a trailing separator, so a root configured with one still prefixes its files.
-    private readonly string _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+    private readonly string _root = StorageFolders.FullFolderPath(root);
 
     public async Task SaveAsync(string key, ReadOnlyMemory<byte> bytes, CancellationToken ct)
     {
@@ -39,7 +38,7 @@ public sealed class LocalDiskMediaStorage(string root) : IMediaStorage
 
     public async Task<StoredFile?> SaveStreamAsync(Stream content, long maxBytes, CancellationToken ct)
     {
-        string incoming = PathOf("incoming");
+        string incoming = Path.Combine(_root, "incoming");
         Directory.CreateDirectory(incoming);
         string temporary = Path.Combine(incoming, $"{Guid.NewGuid():N}.tmp");
         try
@@ -75,6 +74,7 @@ public sealed class LocalDiskMediaStorage(string root) : IMediaStorage
                 string path = PathOf(sha256);
                 if (!File.Exists(path))
                 {
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                     File.Move(temporary, path, overwrite: true);
                 }
             }
@@ -95,14 +95,14 @@ public sealed class LocalDiskMediaStorage(string root) : IMediaStorage
             : null;
     }
 
+    // A key is always the SHA-256 of the bytes, in lowercase hex; the first two characters name the folder.
     private string PathOf(string key)
     {
-        string full = Path.GetFullPath(Path.Combine(_root, key));
-        if (!full.StartsWith(_root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        if (key.Length != 64 || !key.All(c => c is (>= '0' and <= '9') or (>= 'a' and <= 'f')))
         {
-            throw new ArgumentException("The key leaves the media directory.", nameof(key));
+            throw new ArgumentException("The key is not a lowercase hex SHA-256.", nameof(key));
         }
 
-        return full;
+        return Path.Combine(_root, key[..2], key);
     }
 }

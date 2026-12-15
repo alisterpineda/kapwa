@@ -1,14 +1,14 @@
 IDistributedApplicationBuilder builder = DistributedApplication.CreateBuilder(args);
 
-// The database lives in a named volume, so it outlasts the container and stays in step with the media in .data.
+// The database lives in a named volume, so it outlasts the container and stays in step with the files in .data.
 // The image tag is set before the volume, because the volume's mount path depends on it.
 IResourceBuilder<PostgresDatabaseResource> kapwaDb = builder.AddPostgres("postgres")
     .WithImageTag("18")
     .WithDataVolume()
     .AddDatabase("kapwa");
 
-// The API keeps its media in .data at the repository root, which git ignores.
-string mediaPath = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", "..", ".data", "media"));
+// The API keeps its files in .data at the repository root, which git ignores.
+string storagePath = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", "..", ".data"));
 
 // Keycloak is the development identity provider. Its port is fixed so the issuer the API reads stays the same
 // between runs, and the realm in KeycloakRealms is imported only into an empty data volume.
@@ -20,7 +20,7 @@ IResourceBuilder<Aspire.Hosting.Dotnet.DotnetProjectResource> api = builder.AddD
     .WithReference(kapwaDb)
     .WaitFor(kapwaDb)
     .WaitFor(keycloak)
-    .WithEnvironment("Media__Path", mediaPath)
+    .WithEnvironment("Storage__Path", storagePath)
     .WithEnvironment("Oidc__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/kapwa"))
     .WithEnvironment("Oidc__ClientId", "kapwa-web")
     .WithEnvironment("Oidc__ClientSecret", "kapwa-dev-secret")

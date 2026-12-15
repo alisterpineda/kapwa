@@ -21,7 +21,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=build /app .
 COPY --from=web /web/dist/kapwa-web/browser ./wwwroot
-RUN mkdir -p /data/media && chown $APP_UID /data/media
+RUN mkdir -p /data/media /data/cache && chown -R $APP_UID /data
 USER $APP_UID
 ENV ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
 EXPOSE 8080

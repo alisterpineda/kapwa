@@ -12,7 +12,7 @@ namespace Kapwa.Core;
 
 public static class ServiceCollectionExtensions
 {
-    public static IServiceCollection AddKapwaCore(this IServiceCollection services, string connectionString, string mediaPath, long maxHoldingFileBytes = MediaLimits.DefaultMaxHoldingFileBytes)
+    public static IServiceCollection AddKapwaCore(this IServiceCollection services, string connectionString, StorageFolders folders, long maxHoldingFileBytes = MediaLimits.DefaultMaxHoldingFileBytes)
     {
         // The interceptor is scoped, so each scope's context audits under that scope's write run.
         services.AddScoped<AuditInterceptor>();
@@ -43,7 +43,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ExternalIdService>();
         services.AddScoped<SearchService>();
         services.AddScoped<BrowseService>();
-        services.AddSingleton<IMediaStorage>(new LocalDiskMediaStorage(mediaPath));
+        services.AddSingleton(folders);
+        services.AddSingleton<IMediaStorage>(new LocalDiskMediaStorage(folders.MediaPath));
         services.AddSingleton(new MediaLimits(maxHoldingFileBytes));
         services.AddScoped<MediaService>();
         services.AddScoped<InstanceSettings>();

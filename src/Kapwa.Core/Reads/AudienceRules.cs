@@ -56,6 +56,10 @@ public sealed class AudienceRules
     // The masked name of a masked person; null for anyone else.
     public MaskedPersonName? MaskedName(Guid personId) => IsMasked(personId) && names.TryGetValue(personId, out MaskedPersonName? name) ? name : null;
 
+    // The name a citation name linked to this person shows in place of the one written: their masked name when their
+    // citations are protected, otherwise null. Hidden people's citation names are left out instead.
+    public string? MaskedCitationName(Guid personId) => CitationsProtected(personId) ? MaskedName(personId)?.Display : null;
+
     // Whether a citation names a person whose citations are protected.
     public bool CitationMasked(Guid citationId) => Masks && maskedCitations.Contains(citationId);
 

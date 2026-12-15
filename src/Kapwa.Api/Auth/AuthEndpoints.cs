@@ -43,10 +43,13 @@ public static class AuthEndpoints
     public static RouteHandlerBuilder RequireTreeRead(this RouteHandlerBuilder builder) =>
         builder.RequireAuthorization(KapwaPolicies.TreeRead).DisableCookieRedirect().AddEndpointFilter<RestRefusalFilter>();
 
+    // A read only editors and admins may make: it needs their role but, being a GET, no antiforgery token.
+    public static RouteHandlerBuilder RequireTreeWriterRead(this RouteHandlerBuilder builder) =>
+        builder.RequireAuthorization(KapwaPolicies.TreeWrite).DisableCookieRedirect().AddEndpointFilter<RestRefusalFilter>();
+
     // A write needs the role Editor or Admin and the antiforgery token, which the middleware in Program.cs checks for endpoints carrying the marker.
     public static RouteHandlerBuilder RequireTreeWrite(this RouteHandlerBuilder builder) =>
-        builder.RequireAuthorization(KapwaPolicies.TreeWrite).DisableCookieRedirect().AddEndpointFilter<RestRefusalFilter>()
-            .WithMetadata(new WebWriteMetadata());
+        builder.RequireTreeWriterRead().WithMetadata(new WebWriteMetadata());
 
     public static RouteHandlerBuilder RequireAdmin(this RouteHandlerBuilder builder) =>
         builder.RequireAuthorization(KapwaPolicies.AdminOnly).DisableCookieRedirect().AddEndpointFilter<RestRefusalFilter>();

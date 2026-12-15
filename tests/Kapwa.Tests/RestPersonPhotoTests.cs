@@ -410,4 +410,27 @@ public class RestPersonPhotoTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NotFound, noPerson.StatusCode);
         Assert.Equal("person_not_found", (await noPerson.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
     }
+
+    [Fact]
+    public async Task Photo_choices_answer_only_editors_and_admins()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
+        Guid personId = await WebTestClient.CreateAsync(editorWeb, "/api/persons", new { nameAsWritten = "Ana Reyes" }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
+        string url = $"/api/persons/{personId}/photo-choices";
+
+        await WebTestClient.GetOkAsync(editorWeb, url, ct);
+        await WebTestClient.GetOkAsync(adminWeb, url, ct);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewerWeb.GetAsync(url, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(url, ct)).StatusCode);
+    }
 }

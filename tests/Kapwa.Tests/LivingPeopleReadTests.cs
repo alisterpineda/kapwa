@@ -312,6 +312,58 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
         Assert.Equal(2, full.GetProperty("participants").GetArrayLength());
     }
 
+    [Fact]
+    public async Task A_viewer_s_mcp_client_reads_living_people_at_the_viewer_level()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string editorToken, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        (string viewerToken, _) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+
+        // Ana is living: a birth in 1990 and nothing that says she has died.
+        Guid ana;
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            IServiceProvider services = scope.ServiceProvider;
+            Actor actor = new(editor.Id, editor.UserName!, "test");
+            ConclusionService conclusions = services.GetRequiredService<ConclusionService>();
+            ana = (await conclusions.CreateAsync(
+                actor,
+                new NewConclusion("person", new NewPerson("Ana Reyes", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Reyes")])),
+                ct)).Id;
+            await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1990")), ct);
+        }
+
+        // Viewers masked at Anonymous: no part of her name shows.
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked", sourceFiles: false), Audience("masked", givenName: "hidden", surname: "hidden"), ct)).StatusCode);
+
+        string getAna = $$$"""{"personId": "{{{ana}}}"}""";
+        string searchAna = """{"kind": "person", "query": "ana"}""";
+        await using McpClient viewerClient = await McpTestClient.ConnectAsync(factory, viewerToken);
+        JsonElement asViewer = await McpTestClient.CallOkAsync(viewerClient, "get_person", getAna, ct);
+        Assert.Equal("Living", Assert.Single(asViewer.GetProperty("names").EnumerateArray()).GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Empty((await McpTestClient.CallOkAsync(viewerClient, "search", searchAna, ct)).GetProperty("results").EnumerateArray());
+
+        await using McpClient editorClient = await McpTestClient.ConnectAsync(factory, editorToken);
+        JsonElement asEditor = await McpTestClient.CallOkAsync(editorClient, "get_person", getAna, ct);
+        Assert.Equal("Ana Reyes", asEditor.GetProperty("names")[0].GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Contains(
+            (await McpTestClient.CallOkAsync(editorClient, "search", searchAna, ct)).GetProperty("results").EnumerateArray(),
+            h => h.GetProperty("id").GetGuid() == ana);
+
+        // The server's instructions and the two reads' descriptions say so.
+        const string sentence = "A client acting for a viewer sees living people as the admin's viewer level for living people sets";
+        Assert.Contains(sentence, viewerClient.ServerInstructions, StringComparison.Ordinal);
+        IList<McpClientTool> tools = await viewerClient.ListToolsAsync(cancellationToken: ct);
+        foreach (string name in new[] { "get_person", "search" })
+        {
+            Assert.Contains(sentence, Assert.Single(tools, t => t.Name == name).Description, StringComparison.Ordinal);
+        }
+    }
+
     private static JsonElement FactOf(JsonElement page, Guid factId) =>
         page.GetProperty("facts").EnumerateArray().Single(f => f.GetProperty("id").GetGuid() == factId);
 

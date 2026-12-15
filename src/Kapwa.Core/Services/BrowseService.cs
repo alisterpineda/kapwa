@@ -8,11 +8,13 @@ namespace Kapwa.Core.Services;
 // The lists the browser starts from: the citations, persons, places, sources and repositories of the tree, newest first.
 public class BrowseService(KapwaDbContext db, IReadProjection projection, ReadAudience audience, TimeProvider clock)
 {
-    // The citations a normalised query finds: those whose source title or one of whose names contains it.
-    internal static IQueryable<Citation> Matching(KapwaDbContext db, string normalized) =>
+    // The citations a normalised query finds: those whose source title or one of whose names contains it; a name linked to
+    // one of the protected people does not count, since the audience sees it masked or not at all.
+    internal static IQueryable<Citation> Matching(KapwaDbContext db, string normalized, Guid[] citationsProtectedPersonIds) =>
         db.Citations.AsNoTracking().Where(c =>
             db.Sources.Any(s => s.Id == c.SourceId && s.SearchText.Contains(normalized))
-            || db.CitationNames.Any(n => n.CitationId == c.Id && n.SearchText.Contains(normalized)));
+            || db.CitationNames.Any(n => n.CitationId == c.Id && n.SearchText.Contains(normalized)
+                && (n.PersonId == null || !citationsProtectedPersonIds.Contains(n.PersonId.Value))));
 
     // The newest citations, or with a query the newest citations whose source title or one of whose names contains it;
     // with a person, only those with a name linked to that person.
@@ -20,9 +22,14 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection, ReadAu
     {
         ListRules.CheckLimit(limit);
         string? normalized = query is null ? null : ListRules.NormalizeQuery(query);
+        AudienceRules rules = await audience.ForAsync(actor, ct);
+        if (personId is { } named && rules.IsHidden(named))
+        {
+            return projection.Project(rules, new CitationListResult([], false))!;
+        }
 
         var citations =
-            from c in normalized is null ? db.Citations.AsNoTracking() : Matching(db, normalized)
+            from c in normalized is null ? db.Citations.AsNoTracking() : Matching(db, normalized, [.. rules.CitationsProtectedIds])
             join s in db.Sources on c.SourceId equals s.Id
             select new { Citation = c, Source = s };
 
@@ -42,11 +49,11 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection, ReadAu
 
         Guid[] citationIds = rows.Select(r => r.Citation.Id).ToArray();
         IQueryable<CitationName> names = db.CitationNames.Where(n => citationIds.Contains(n.CitationId));
-        ILookup<Guid, string> namesByCitation = await ReadQueries.NamesByCitationAsync(names, ct);
+        ILookup<Guid, string> namesByCitation = await ReadQueries.NamesByCitationAsync(names, rules, ct);
         ILookup<Guid, Guid> personsByCitation = await ReadQueries.PersonsByCitationAsync(names, ct);
 
         List<CitationListItem> items = rows.Select(r => CitationRow(r.Citation, r.Source, namesByCitation, personsByCitation)).ToList();
-        return projection.Project(await audience.ForAsync(actor, ct), new CitationListResult(items, truncated))!;
+        return projection.Project(rules, new CitationListResult(items, truncated))!;
     }
 
     // One source with every citation entered under it, in register order.
@@ -63,12 +70,13 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection, ReadAu
 
         // Filtered by the source, not by a list of citation IDs, since a source's citations have no cap.
         IQueryable<CitationName> names = db.CitationNames.Where(n => db.Citations.Any(c => c.Id == n.CitationId && c.SourceId == sourceId));
-        ILookup<Guid, string> namesByCitation = await ReadQueries.NamesByCitationAsync(names, ct);
+        AudienceRules rules = await audience.ForAsync(actor, ct);
+        ILookup<Guid, string> namesByCitation = await ReadQueries.NamesByCitationAsync(names, rules, ct);
         ILookup<Guid, Guid> personsByCitation = await ReadQueries.PersonsByCitationAsync(names, ct);
 
         List<CitationListItem> items = citations.Select(c => CitationRow(c, source, namesByCitation, personsByCitation)).ToList();
         return projection.Project(
-            await audience.ForAsync(actor, ct),
+            rules,
             new SourcePageView(source.Id, source.Version, ReadQueries.ViewDate(source), new UntrustedSourceText(source.Title, source.Notes, source.DateAsWritten), await ReadQueries.HoldingsOfAsync(db, source.Id, ct), await ReadQueries.SourceFilesOfAsync(db, source.Id, ct), items));
     }
 
@@ -144,19 +152,25 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection, ReadAu
             ct);
 
     // The source files uploaded last, each with its source and the repositories of its holdings; citation images are not listed.
-    public Task<SearchResult> RecentFilesAsync(Actor actor, int limit, CancellationToken ct) =>
-        RecentAsync(
+    public async Task<SearchResult> RecentFilesAsync(Actor actor, int limit, CancellationToken ct)
+    {
+        // With source files off no file is listed, and none counts toward the limit.
+        bool shown = (await audience.ForAsync(actor, ct)).ShowsSourceFiles;
+        return await RecentAsync(
             actor,
             "file",
-            take => ReadQueries.FileHitsAsync(
-                db,
-                ReadQueries.SourceFiles(db)
-                    .OrderByDescending(f => f.Media.CreatedAt)
-                    .ThenByDescending(f => f.Media.Id)
-                    .Take(take),
-                ct),
+            take => shown
+                ? ReadQueries.FileHitsAsync(
+                    db,
+                    ReadQueries.SourceFiles(db)
+                        .OrderByDescending(f => f.Media.CreatedAt)
+                        .ThenByDescending(f => f.Media.Id)
+                        .Take(take),
+                    ct)
+                : Task.FromResult(new List<SearchHit>()),
             limit,
             ct);
+    }
 
     // The first rows of a list that is already newest first, and whether it holds more than the limit.
     private Task<SearchResult> RecentAsync(Actor actor, string kind, IQueryable<SearchHit> newestFirst, int limit, CancellationToken ct) =>

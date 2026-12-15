@@ -41,8 +41,8 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
             "place" when query.Contains(',') => await FindPlacesByPathAsync(query, take, ct),
             "place" => await FindPlacesAsync(normalized, take, ct),
             "repository" => await FindRepositoriesAsync(normalized, take, ct),
-            "file" => await FindFilesAsync(normalized, take, ct),
-            "citation" => await FindCitationsAsync(normalized, link, take, ct),
+            "file" => rules.ShowsSourceFiles ? await FindFilesAsync(normalized, take, ct) : [],
+            "citation" => await FindCitationsAsync(rules, normalized, link, take, ct),
             _ => await FindSourcesAsync(normalized, take, ct),
         };
 
@@ -208,12 +208,12 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
 
     // A live citation whose source title or one of whose names contains the query, as the citations list matches them, or with url
     // one with a copy whose trimmed link equals it; ordered by source title, then citation.
-    private async Task<List<SearchHit>> FindCitationsAsync(string normalized, string? url, int take, CancellationToken ct)
+    private async Task<List<SearchHit>> FindCitationsAsync(AudienceRules rules, string normalized, string? url, int take, CancellationToken ct)
     {
         IQueryable<Citation> found = url is not null
             ? db.Citations.AsNoTracking().Where(c =>
                 CitationHoldingOperations.AtLinks(db.CitationHoldings, new[] { url }).Select(h => h.CitationId).Contains(c.Id))
-            : BrowseService.Matching(db, normalized);
+            : BrowseService.Matching(db, normalized, [.. rules.CitationsProtectedIds]);
         var citations =
             from c in found
             join s in db.Sources on c.SourceId equals s.Id

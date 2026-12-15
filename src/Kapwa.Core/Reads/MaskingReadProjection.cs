@@ -20,11 +20,24 @@ public class MaskingReadProjection : IReadProjection
             DescendantsView descendants => descendants with { Root = MaskDescendant(rules, descendants.Root) },
             PlacePageView place => MaskPlacePage(rules, place),
             CitationView citation => MaskCitation(rules, citation),
+            CitationListResult list => list with { Results = [.. list.Results.Select(i => MaskListItem(rules, i))] },
+            SourcePageView source => source with
+            {
+                Files = rules.ShowsSourceFiles ? source.Files : [],
+                Citations = [.. source.Citations.Select(i => MaskListItem(rules, i))],
+            },
+            MediaView media => MaskMedia(rules, media),
             SearchResult search => MaskSearch(rules, search),
             _ => value,
         };
         return (T?)projected;
     }
+
+    // The image of a masked citation and a source file the audience may not read are withheld whole, so their bytes are never opened.
+    private static MediaView? MaskMedia(AudienceRules rules, MediaView media) =>
+        (media.CitationId is { } citationId && rules.CitationMasked(citationId)) || (media.SourceId is not null && !rules.ShowsSourceFiles)
+            ? null
+            : media;
 
     // A masked person found in a search or list shows by their masked name, with no written-as name from a citation.
     private static SearchResult MaskSearch(AudienceRules rules, SearchResult search) =>
@@ -61,6 +74,7 @@ public class MaskingReadProjection : IReadProjection
         return person with
         {
             Facts = [.. person.Facts.Select(f => ShareFact(rules, f)).OfType<FactView>()],
+            NamedIn = [.. person.NamedIn.Select(n => rules.CitationMasked(n.CitationId) ? n with { Untrusted = n.Untrusted with { Notes = null } } : n)],
             Relationships = [.. person.Relationships.Select(r => MaskRelationship(rules, r, notes))],
             Siblings = [.. person.Siblings.Select(s => s with { Person = MaskRelated(rules, s.Person), Through = [.. s.Through.Select(t => t with { Parent = MaskRelated(rules, t.Parent) })] })],
             FamilyEvents = [.. person.FamilyEvents.Where(e => !rules.FactsProtected(e.Person.PersonId)).Select(e => e with { Person = MaskRelated(rules, e.Person) })],
@@ -72,6 +86,7 @@ public class MaskingReadProjection : IReadProjection
         {
             OtherPerson = MaskRelated(rules, relationship.OtherPerson),
             CoParents = [.. relationship.CoParents.Select(c => MaskRelated(rules, c))],
+            Citations = [.. relationship.Citations.Select(c => MaskLink(rules, c))],
             Untrusted = !notes && rules.IsMasked(relationship.OtherPerson.PersonId) ? new UntrustedRelationshipText(null) : relationship.Untrusted,
         };
 
@@ -123,16 +138,54 @@ public class MaskingReadProjection : IReadProjection
                 .OfType<FactView>()],
         };
 
-    // The facts a citation cites follow the same rule as on a person's page; a cited fact of protected people only is left out.
-    private static CitationView MaskCitation(AudienceRules rules, CitationView citation) =>
-        citation with
-        {
-            Names = [.. citation.Names.Select(n => n.Person is null ? n : n with { Person = MaskRelated(rules, n.Person) })],
-            Cites = [.. citation.Cites.Select(c => MaskCited(rules, c)).OfType<CitedConclusionView>()],
-        };
+    // A citation list item leaves out the hidden people its names are linked to.
+    private static CitationListItem MaskListItem(AudienceRules rules, CitationListItem item) =>
+        item with { PersonIds = VisibleIds(rules, item.PersonIds) };
 
-    private static CitedConclusionView? MaskCited(AudienceRules rules, CitedConclusionView cited)
+    // A citation link on a fact or relationship leaves out the hidden people its citation's names are linked to.
+    private static CitationLinkView MaskLink(AudienceRules rules, CitationLinkView link) =>
+        link.PersonIds is null ? link : link with { PersonIds = VisibleIds(rules, link.PersonIds) };
+
+    // The people a citation's names are linked to, less the hidden ones.
+    private static IReadOnlyList<Guid> VisibleIds(AudienceRules rules, IReadOnlyList<Guid> ids) => [.. ids.Where(id => !rules.IsHidden(id))];
+
+    // The facts a citation cites follow the same rule as on a person's page; a cited fact of protected people only is left out.
+    // A citation naming a person whose citations are protected keeps its source title and locator and loses its text and images.
+    private static CitationView MaskCitation(AudienceRules rules, CitationView citation)
     {
+        bool masked = rules.CitationMasked(citation.Id);
+        return citation with
+        {
+            Untrusted = masked ? citation.Untrusted with { Notes = null } : citation.Untrusted,
+            Media = masked ? [] : citation.Media,
+            Names = [.. citation.Names
+                .Where(n => n.Person is null || !rules.IsHidden(n.Person.PersonId))
+                .Select(n => MaskCitationName(rules, n, masked))],
+            Cites = [.. citation.Cites.Select(c => MaskCited(rules, c, masked)).OfType<CitedConclusionView>()],
+        };
+    }
+
+    private static CitationNameView MaskCitationName(AudienceRules rules, CitationNameView name, bool citationMasked)
+    {
+        if (name.Person is null)
+        {
+            return citationMasked ? name with { Untrusted = name.Untrusted with { Notes = null } } : name;
+        }
+
+        CitationNameView shown = name with { Person = MaskRelated(rules, name.Person) };
+        return citationMasked
+            ? shown with { Untrusted = new UntrustedCitationNameText(rules.MaskedCitationName(name.Person.PersonId) ?? name.Untrusted.NameAsWritten, null) }
+            : shown;
+    }
+
+    private static CitedConclusionView? MaskCited(AudienceRules rules, CitedConclusionView cited, bool citationMasked)
+    {
+        // A cited relationship with a hidden or unlinked person on either side is dropped, as on a person's page.
+        if (cited.Relationship is not null && cited.Persons.Any(p => rules.Unlinked(p.PersonId)))
+        {
+            return null;
+        }
+
         CitedFactView? fact = cited.Fact;
         if (fact is not null)
         {
@@ -142,16 +195,28 @@ public class MaskingReadProjection : IReadProjection
                 return null;
             }
 
+            bool stripped = share == FactShare.Stripped;
             fact = fact with
             {
                 Participants = MaskParticipants(rules, fact.Participants),
-                Untrusted = share == FactShare.Stripped ? new UntrustedFactText(null, null) : fact.Untrusted,
-                Date = share == FactShare.Stripped ? null : fact.Date,
-                Place = share == FactShare.Stripped ? null : fact.Place,
+                Untrusted = stripped || citationMasked ? new UntrustedFactText(null, null) : fact.Untrusted,
+                Date = stripped ? null : fact.Date,
+                Place = stripped ? null : fact.Place,
             };
         }
 
-        return cited with { Persons = [.. cited.Persons.Select(p => MaskRelated(rules, p))], Fact = fact };
+        CitedRelationshipView? relationship = cited.Relationship;
+        if (relationship is not null && citationMasked)
+        {
+            relationship = relationship with { Untrusted = new UntrustedRelationshipText(null) };
+        }
+
+        return cited with
+        {
+            Persons = [.. cited.Persons.Where(p => !rules.IsHidden(p.PersonId)).Select(p => MaskRelated(rules, p))],
+            Fact = fact,
+            Relationship = relationship,
+        };
     }
 
     private enum FactShare { Whole, Stripped, Dropped }
@@ -172,7 +237,11 @@ public class MaskingReadProjection : IReadProjection
             return null;
         }
 
-        FactView masked = fact with { Participants = MaskParticipants(rules, fact.Participants) };
+        FactView masked = fact with
+        {
+            Participants = MaskParticipants(rules, fact.Participants),
+            Citations = [.. fact.Citations.Select(c => MaskLink(rules, c))],
+        };
         return share == FactShare.Stripped
             ? masked with { Date = null, Place = null, Untrusted = new UntrustedFactText(null, null) }
             : masked;

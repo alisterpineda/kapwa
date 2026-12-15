@@ -36,7 +36,7 @@ public static class PersonEndpoints
             .WithMetadata(new RequestSizeLimitAttribute(PhotoFormBytes));
         app.MapDelete("/api/persons/{personId:guid}/photo", ClearPhotoAsync).RequireTreeWrite();
         app.MapGet("/api/persons/{personId:guid}/photo/{key}", GetPhotoAsync).RequireTreeRead();
-        app.MapGet("/api/persons/{personId:guid}/photo-choices", GetPhotoChoicesAsync).RequireTreeRead();
+        app.MapGet("/api/persons/{personId:guid}/photo-choices", GetPhotoChoicesAsync).RequireTreeWriterRead();
         return app;
     }
 

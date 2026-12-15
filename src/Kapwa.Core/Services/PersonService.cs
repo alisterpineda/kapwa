@@ -41,7 +41,7 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
             .ThenBy(f => f.Order)
             .ThenBy(f => f.Id)
             .ToListAsync(ct);
-        IReadOnlyList<FactView> factViews = await ReadQueries.FactViewsAsync(db, facts, ct);
+        IReadOnlyList<FactView> factViews = await ReadQueries.FactViewsAsync(db, facts, rules, ct);
 
         List<Relationship> relationships = await ReadQueries.RelationshipsOf(db, [personId])
             .OrderBy(r => r.Order)
@@ -90,7 +90,7 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
         Guid[] citationIds = citationLinks.Select(l => l.CitationId).Concat(citationNames.Select(n => n.CitationId)).Distinct().ToArray();
         Dictionary<Guid, string> recordEvents = await ReadQueries.RecordEventsAsync(db, citationIds, ct);
         ILookup<Guid, CitationHoldingView> copies = await ReadQueries.CopiesAsync(db, citationIds, ct);
-        CitedNames named = await ReadQueries.CitedNamesAsync(db, citationIds, ct);
+        CitedNames named = await ReadQueries.CitedNamesAsync(db, citationIds, rules, ct);
 
         List<CitationLinkView> CitationsOf(Guid relationshipId) =>
             ReadQueries.ViewCitationLinks(citationLinks.Where(l => l.RelationshipId == relationshipId), cited, recordEvents, copies, named);

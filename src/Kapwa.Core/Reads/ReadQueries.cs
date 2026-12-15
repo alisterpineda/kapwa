@@ -304,7 +304,7 @@ internal static class ReadQueries
 
     // These facts as a read shows them, in the order given: what each says, its participants with their life dates,
     // its place, its citation links with their locators and record events, and whether it is unsourced.
-    public static async Task<IReadOnlyList<FactView>> FactViewsAsync(KapwaDbContext db, IReadOnlyList<Fact> facts, CancellationToken ct)
+    public static async Task<IReadOnlyList<FactView>> FactViewsAsync(KapwaDbContext db, IReadOnlyList<Fact> facts, AudienceRules rules, CancellationToken ct)
     {
         Guid[] factIds = facts.Select(f => f.Id).ToArray();
         List<FactParticipant> participants = await db.FactParticipants.AsNoTracking()
@@ -323,7 +323,7 @@ internal static class ReadQueries
         Dictionary<Guid, (Citation Citation, Source Source)> cited = await CitationsWithSourcesAsync(db, citationIds, ct);
         Dictionary<Guid, string> recordEvents = await RecordEventsAsync(db, citationIds, ct);
         ILookup<Guid, CitationHoldingView> copies = await CopiesAsync(db, citationIds, ct);
-        CitedNames named = await CitedNamesAsync(db, citationIds, ct);
+        CitedNames named = await CitedNamesAsync(db, citationIds, rules, ct);
 
         Guid[] placeIds = facts.Where(f => f.PlaceId is not null).Select(f => f.PlaceId!.Value).Distinct().ToArray();
         Dictionary<Guid, Place> places = await db.Places.AsNoTracking()
@@ -469,22 +469,25 @@ internal static class ReadQueries
     }
 
     // The names these citations write and the persons those names are linked to, by citation.
-    public static async Task<CitedNames> CitedNamesAsync(KapwaDbContext db, Guid[] citationIds, CancellationToken ct)
+    public static async Task<CitedNames> CitedNamesAsync(KapwaDbContext db, Guid[] citationIds, AudienceRules rules, CancellationToken ct)
     {
         IQueryable<CitationName> names = db.CitationNames.Where(n => citationIds.Contains(n.CitationId));
-        return new CitedNames(await NamesByCitationAsync(names, ct), await PersonsByCitationAsync(names, ct));
+        return new CitedNames(await NamesByCitationAsync(names, rules, ct), await PersonsByCitationAsync(names, ct));
     }
 
-    // The names the given citation names write, by citation, in the order each citation writes them.
-    public static async Task<ILookup<Guid, string>> NamesByCitationAsync(IQueryable<CitationName> citationNames, CancellationToken ct)
+    // The names the given citation names write, by citation, in the order each citation writes them. A name linked to a person
+    // whose citations the audience may not read shows as that person's masked name, or is left out when they are hidden.
+    public static async Task<ILookup<Guid, string>> NamesByCitationAsync(IQueryable<CitationName> citationNames, AudienceRules rules, CancellationToken ct)
     {
         var names = await citationNames.AsNoTracking()
             .Where(n => n.NameAsWritten != null)
             .OrderBy(n => n.Position)
             .ThenBy(n => n.Id)
-            .Select(n => new { n.CitationId, n.NameAsWritten })
+            .Select(n => new { n.CitationId, n.NameAsWritten, n.PersonId })
             .ToListAsync(ct);
-        return names.ToLookup(n => n.CitationId, n => n.NameAsWritten!);
+        return names
+            .Where(n => n.PersonId is not { } hidden || !rules.IsHidden(hidden))
+            .ToLookup(n => n.CitationId, n => (n.PersonId is { } linked ? rules.MaskedCitationName(linked) : null) ?? n.NameAsWritten!);
     }
 
     // The persons the given citation names are linked to, by citation, each once.

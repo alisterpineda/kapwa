@@ -54,6 +54,8 @@ public class PublicAccessTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PutAsJsonAsync("/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
         Assert.True((await anonymous.GetFromJsonAsync<JsonElement>("/api/access", ct)).GetProperty("publicAccess").GetBoolean());
+        // Visitors' source files are off by default; the file read below needs them on.
+        Assert.Equal(HttpStatusCode.NoContent, (await LivingSettings.PutLivingAsync(adminWeb, LivingSettings.Audience("masked", sourceFiles: true), LivingSettings.Audience("visible"), ct)).StatusCode);
 
         // On: every read answers a visitor and a user without a role, and no write does.
         foreach (HttpClient reader in new[] { anonymous, noneWeb })
@@ -74,7 +76,7 @@ public class PublicAccessTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Forbidden, (await noneWeb.GetAsync($"/api/persons/{personId}", ct)).StatusCode);
 
         await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
-        Assert.Equal(2, await scope.ServiceProvider.GetRequiredService<KapwaDbContext>().AuditEntries
+        Assert.Equal(3, await scope.ServiceProvider.GetRequiredService<KapwaDbContext>().AuditEntries
             .CountAsync(a => a.RecordType == "instance_setting", ct));
     }
 }

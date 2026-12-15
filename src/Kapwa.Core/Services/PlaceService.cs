@@ -53,7 +53,7 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
             .ThenBy(f => f.Order)
             .ThenBy(f => f.Id)
             .ToListAsync(ct);
-        IReadOnlyList<FactView> factViews = await ReadQueries.FactViewsAsync(db, facts, ct);
+        IReadOnlyList<FactView> factViews = await ReadQueries.FactViewsAsync(db, facts, rules, ct);
         int citationCount = factViews.SelectMany(f => f.Citations).Select(c => c.CitationId).Distinct().Count();
         int factCount = await VisibleFacts(db.Facts.AsNoTracking(), protectedIds).CountAsync(f => f.PlaceId == placeId, ct);
 

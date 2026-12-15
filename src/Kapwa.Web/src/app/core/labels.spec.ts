@@ -1,4 +1,4 @@
-import { kinWord, label, livingLabel, relationshipTypeLabel, sexLabel } from './labels';
+import { kinWord, label, lifeStatusLabel, relationshipTypeLabel, sexLabel } from './labels';
 
 describe('labels', () => {
   it('gives every stored term its plain words and never an underscore', () => {
@@ -9,7 +9,15 @@ describe('labels', () => {
     expect(label(null)).toBe('');
     expect(sexLabel('male')).toBe('Male');
     expect(sexLabel(null)).toBe('Sex unknown');
-    expect(livingLabel('unknown')).toBe('Living status unknown');
+    const life = (status: 'living' | 'deceased', reason: 'death' | 'burial' | 'birth' | 'baptism' | 'no_dates', year: number | null = null) =>
+      lifeStatusLabel({ status, reason, year });
+    expect(life('living', 'birth', 1952)).toBe('Living · born 1952');
+    expect(life('living', 'baptism', 1952)).toBe('Living · baptised 1952');
+    expect(life('living', 'no_dates')).toBe('Living · no death or birth recorded');
+    expect(life('deceased', 'death')).toBe('Deceased · death recorded');
+    expect(life('deceased', 'burial')).toBe('Deceased · burial recorded');
+    expect(life('deceased', 'birth', 1880)).toBe('Deceased · born 1880');
+    expect(life('deceased', 'baptism', 1880)).toBe('Deceased · baptised 1880');
     expect(kinWord('parent', 'male')).toBe('Father');
     expect(kinWord('parent', 'other')).toBe('Parent');
     expect(kinWord('child', 'female')).toBe('Daughter');

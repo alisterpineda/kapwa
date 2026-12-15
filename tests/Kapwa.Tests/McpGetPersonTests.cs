@@ -145,7 +145,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
         JsonElement anaView = await GetPersonAsync(client, ana, ct);
         Assert.Equal(ana, anaView.GetProperty("id").GetGuid());
         Assert.True(anaView.TryGetProperty("sex", out _));
-        Assert.True(anaView.TryGetProperty("livingStatus", out _));
+        Assert.False(anaView.TryGetProperty("livingStatus", out _));
         JsonElement name = Assert.Single(anaView.GetProperty("names").EnumerateArray());
         Assert.Equal("Ana", name.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
 

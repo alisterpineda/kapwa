@@ -25,7 +25,7 @@ public sealed record NewCitationRepository(string? RepositoryName = null, Guid? 
 
 public sealed record NewCitationName(string Ref, string? NameAsWritten = null, string? Notes = null, Guid? PersonId = null, NewCitationPerson? Person = null);
 
-public sealed record NewCitationPerson(string NameAsWritten, string? Sex = null, string? LivingStatus = null, IReadOnlyList<NewNamePart>? NameParts = null, NewExternalId? ExternalId = null);
+public sealed record NewCitationPerson(string NameAsWritten, string? Sex = null, IReadOnlyList<NewNamePart>? NameParts = null, NewExternalId? ExternalId = null);
 
 public sealed record NewCitationFact(
     string? Type = null,

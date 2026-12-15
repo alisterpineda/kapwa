@@ -125,7 +125,6 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         ConfigureTreeRecord<Person>(modelBuilder, person =>
         {
             person.Property(p => p.Sex).HasMaxLength(TextLimits.Short);
-            person.Property(p => p.LivingStatus).HasMaxLength(TextLimits.Short);
             person.Property(p => p.PhotoKey).HasMaxLength(64);
             person.HasOne<MediaItem>().WithMany().HasForeignKey(p => p.PhotoFromMediaId).OnDelete(DeleteBehavior.Restrict);
             person.HasOne<CitationImage>().WithMany().HasForeignKey(p => p.PhotoFromCitationImageId).OnDelete(DeleteBehavior.Restrict);

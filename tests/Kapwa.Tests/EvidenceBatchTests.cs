@@ -33,7 +33,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             {
                 Guid sourceId = await writes.CreateSourceAsync($"Register {id}", null, null, null, ct);
                 citationId = await writes.CreateCitationAsync(sourceId, "no. 1", null, null, ct);
-                personId = await writes.CreatePersonAsync("male", "unknown", ct);
+                personId = await writes.CreatePersonAsync("male", ct);
                 unlinked = await writes.CreateCitationNameAsync(citationId, 0, "Pedro", "the groom", null, ct);
                 linked = await writes.CreateCitationNameAsync(citationId, 1, "Ana", null, personId, ct);
             },

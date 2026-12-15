@@ -148,7 +148,7 @@ describe('CitationPage', () => {
     request.flush({
       kind: 'source',
       truncated: false,
-      results: [{ id: 's1', sex: null, livingStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Maribojoc baptisms', writtenAs: null, writtenInSourceTitle: null } }],
+      results: [{ id: 's1', sex: null, lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Maribojoc baptisms', writtenAs: null, writtenInSourceTitle: null } }],
     });
     harness.detectChanges();
     root.querySelector<HTMLElement>('[role="option"]')!.click();
@@ -343,7 +343,7 @@ describe('CitationPage', () => {
   });
 
   function personHit(id: string, name: string, writtenAs: string | null = null) {
-    return { id, sex: 'male', livingStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: name, writtenAs, writtenInSourceTitle: null } };
+    return { id, sex: 'male', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: name, writtenAs, writtenInSourceTitle: null } };
   }
 
   function nameRow(index: number): HTMLElement {
@@ -752,7 +752,7 @@ describe('CitationPage', () => {
     read.flush({
       id: 'p1',
       sex: 'male',
-      livingStatus: 'unknown',
+      lifeStatus: null,
       version: 1,
       names: [],
       relationships: [],
@@ -811,7 +811,7 @@ describe('CitationPage', () => {
     http.expectOne('/api/persons/p1').flush({
       id: 'p1',
       sex: 'male',
-      livingStatus: 'unknown',
+      lifeStatus: null,
       version: 1,
       names: [],
       relationships: [],
@@ -856,7 +856,7 @@ describe('CitationPage', () => {
     http.expectOne('/api/persons/p1').flush({
       id: 'p1',
       sex: 'male',
-      livingStatus: 'unknown',
+      lifeStatus: null,
       version: 1,
       names: [],
       relationships: [],
@@ -895,7 +895,7 @@ describe('CitationPage', () => {
     return {
       id,
       sex: 'male',
-      livingStatus: 'unknown',
+      lifeStatus: null,
       version: 1,
       names: [],
       facts: [],
@@ -1090,7 +1090,7 @@ describe('CitationPage', () => {
     });
 
     it('reads a person again for the next citation, since the save may have changed them', async () => {
-      const person = { id: 'p1', sex: 'male', livingStatus: 'unknown', version: 1, names: [], relationships: [], externalIds: [], namedIn: [], facts: [] };
+      const person = { id: 'p1', sex: 'male', lifeStatus: null, version: 1, names: [], relationships: [], externalIds: [], namedIn: [], facts: [] };
       await chooseFoundSource();
       typeLocators();
       await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
@@ -2025,7 +2025,7 @@ describe('CitationPage on an existing citation', () => {
         harness.detectChanges();
       }
       http.match('/api/persons/p1').forEach((request) =>
-        request.flush({ id: 'p1', sex: 'male', livingStatus: 'unknown', version: 1, names: [], facts: [], relationships: [], externalIds: [], namedIn: [] }),
+        request.flush({ id: 'p1', sex: 'male', lifeStatus: null, version: 1, names: [], facts: [], relationships: [], externalIds: [], namedIn: [] }),
       );
       harness.detectChanges();
       const choose = (select: HTMLSelectElement, value: string) => {

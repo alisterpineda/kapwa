@@ -9,8 +9,8 @@ namespace Kapwa.Core.Services;
 
 public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionService conclusions, KapwaDbContext db)
 {
-    public async Task UpdateAsync(Actor actor, Guid personId, string sex, string livingStatus, CancellationToken ct) =>
-        await writer.RunAsync(actor, ct => writes.UpdatePersonAsync(personId, sex, livingStatus, ct), ct);
+    public async Task UpdateAsync(Actor actor, Guid personId, string sex, CancellationToken ct) =>
+        await writer.RunAsync(actor, ct => writes.UpdatePersonAsync(personId, sex, ct), ct);
 
     public async Task<Guid> AddNameAsync(Actor actor, Guid personId, NewPersonName name, CancellationToken ct)
     {

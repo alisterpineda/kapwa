@@ -30,7 +30,7 @@ export async function answerRepositorySearch(http: HttpTestingController, q: str
     results: names.map((name, i) => ({
       id: `r${i}`,
       sex: null,
-      livingStatus: null,
+      lifeStatus: null,
       parentPlaceId: null,
       untrusted: { nameAsWritten: name, writtenAs: null, writtenInSourceTitle: null },
     })),

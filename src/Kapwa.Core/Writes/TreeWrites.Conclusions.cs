@@ -7,25 +7,24 @@ namespace Kapwa.Core.Writes;
 
 public partial class TreeWrites
 {
-    public async Task<Guid> CreatePersonAsync(string sex, string livingStatus, CancellationToken ct)
+    public async Task<Guid> CreatePersonAsync(string sex, CancellationToken ct)
     {
         RequireRun();
-        CheckPerson(sex, livingStatus);
+        CheckPerson(sex);
 
-        Person person = new() { CreatedAt = clock.GetUtcNow(), Sex = sex, LivingStatus = livingStatus };
+        Person person = new() { CreatedAt = clock.GetUtcNow(), Sex = sex };
         db.Persons.Add(person);
         await db.SaveChangesAsync(ct);
         return person.Id;
     }
 
-    public async Task UpdatePersonAsync(Guid personId, string sex, string livingStatus, CancellationToken ct)
+    public async Task UpdatePersonAsync(Guid personId, string sex, CancellationToken ct)
     {
         RequireRun();
-        CheckPerson(sex, livingStatus);
+        CheckPerson(sex);
 
         Person person = await LoadAsync<Person>(personId, ct);
         person.Sex = sex;
-        person.LivingStatus = livingStatus;
         MarkUpdated(person);
         await db.SaveChangesAsync(ct);
     }
@@ -363,10 +362,9 @@ public partial class TreeWrites
         }
     }
 
-    private static void CheckPerson(string sex, string livingStatus)
+    private static void CheckPerson(string sex)
     {
         CheckMember(sex, Vocabulary.Sexes, "invalid_value", "The sex");
-        CheckMember(livingStatus, Vocabulary.LivingStatuses, "invalid_value", "The living status");
     }
 
     private static void CheckPersonName(string nameAsWritten, int order, string? sortKey)

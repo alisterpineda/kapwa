@@ -4,7 +4,7 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { flexRenderComponent } from '@tanstack/angular-table';
 import { ApiService } from '../core/api.service';
 import { ListColumn } from '../core/data-table';
-import { livingLabel, sexLabel } from '../core/labels';
+import { lifeStatusLabel, sexLabel } from '../core/labels';
 import { SearchHit, SearchResult } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { RecentOrSearch } from '../core/recent-or-search';
@@ -35,7 +35,7 @@ export class PeoplePage {
   protected readonly columns: ListColumn<SearchHit>[] = [
     { id: 'name', header: 'Name', cell: ({ row }) => flexRenderComponent(PersonNameCell, { inputs: { person: row.original } }) },
     { id: 'sex', header: 'Sex', cell: ({ row }) => sexLabel(row.original.sex) },
-    { id: 'living', header: 'Living', cell: ({ row }) => livingLabel(row.original.livingStatus) },
+    { id: 'living', header: 'Living', cell: ({ row }) => row.original.lifeStatus ? lifeStatusLabel(row.original.lifeStatus) : '' },
   ];
   protected readonly rowId = (hit: SearchHit) => hit.id;
 }

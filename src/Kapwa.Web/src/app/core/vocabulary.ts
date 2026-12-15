@@ -14,8 +14,6 @@ export const namePartTypes: readonly string[] = [
 
 export const sexes: readonly string[] = ['male', 'female', 'unknown', 'other'];
 
-export const livingStatuses: readonly string[] = ['living', 'deceased', 'unknown'];
-
 export const factTypes: readonly string[] = [
   'baptism',
   'birth',

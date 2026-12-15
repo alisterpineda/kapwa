@@ -22,7 +22,7 @@ class Host {
 }
 
 function hit(id: string, title: string): SearchHit {
-  return { id, sex: null, livingStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: title, writtenAs: null, writtenInSourceTitle: null } };
+  return { id, sex: null, lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: title, writtenAs: null, writtenInSourceTitle: null } };
 }
 
 describe('Typeahead', () => {

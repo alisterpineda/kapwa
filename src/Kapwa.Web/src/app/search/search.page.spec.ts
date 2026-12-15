@@ -13,7 +13,7 @@ function hit(id: string, name: string, sex = 'male'): SearchResult['results'][nu
   return {
     id,
     sex,
-    livingStatus: 'deceased',
+    lifeStatus: null,
     parentPlaceId: null,
     untrusted: { nameAsWritten: name, writtenAs: null, writtenInSourceTitle: null },
   };

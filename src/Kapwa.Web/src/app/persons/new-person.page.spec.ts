@@ -53,7 +53,6 @@ describe('NewPersonPage', () => {
     expect(post.request.body).toEqual({
       nameAsWritten: 'Ana Reyes',
       sex: 'female',
-      livingStatus: 'unknown',
       nameParts: [{ type: 'given', value: 'Ana' }],
     });
     expect(root.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);

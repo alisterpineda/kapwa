@@ -29,7 +29,7 @@ describe('FilesPage', () => {
   const hit = (id: string, name: string | null, originalFileName: string | null, contentType: string, byteSize: number, sourceId: string, sourceTitle: string, ...repositoryNames: string[]) => ({
     id,
     sex: null,
-    livingStatus: null,
+    lifeStatus: null,
     parentPlaceId: null,
     contentType,
     byteSize,

@@ -2331,11 +2331,123 @@ public class SchemaTests(PostgresFixture postgres)
             tables);
     }
 
+    [Fact]
+    public async Task Dropping_the_living_status_gives_people_stored_as_deceased_an_undated_death_fact()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        Guid noFacts = Guid.CreateVersion7();
+        Guid buried = Guid.CreateVersion7();
+        Guid onlyParent = Guid.CreateVersion7();
+        Guid living = Guid.CreateVersion7();
+        Guid unknown = Guid.CreateVersion7();
+        Guid burial = Guid.CreateVersion7();
+        Guid parentDeath = Guid.CreateVersion7();
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("AddInstanceSettings", ct);
+        }
+
+        await testDb.ExecuteAsync(
+            """
+            INSERT INTO "Persons" ("Id", "Sex", "LivingStatus", "CreatedAt") VALUES
+                (@noFacts, 'unknown', 'deceased', now()),
+                (@buried, 'unknown', 'deceased', now()),
+                (@onlyParent, 'unknown', 'deceased', now()),
+                (@living, 'unknown', 'living', now()),
+                (@unknown, 'unknown', 'unknown', now());
+            INSERT INTO "Facts" ("Id", "Type", "Calendar", "Order", "CreatedAt") VALUES
+                (@burial, 'burial', 'gregorian', 0, now()),
+                (@parentDeath, 'death', 'gregorian', 0, now());
+            INSERT INTO "FactParticipants" ("Id", "FactId", "PersonId", "Role", "CreatedAt") VALUES
+                (gen_random_uuid(), @burial, @buried, 'subject', now()),
+                (gen_random_uuid(), @parentDeath, @onlyParent, 'parent', now());
+            """,
+            ct,
+            ("noFacts", noFacts),
+            ("buried", buried),
+            ("onlyParent", onlyParent),
+            ("living", living),
+            ("unknown", unknown),
+            ("burial", burial),
+            ("parentDeath", parentDeath));
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+        }
+
+        const string note = "Added when the stored living status was removed: this person was marked deceased.";
+        Assert.Equal(0, await testDb.CountAsync("""SELECT count(*) FROM information_schema.columns WHERE table_name = 'Persons' AND column_name = 'LivingStatus'""", ct));
+
+        // Only the first and third person got a fact: an undated, uncited death with the note, after the death fact they are a parent on.
+        Assert.Equal(
+            new[] { $"{noFacts}/death/gregorian/0/{note}/1", $"{onlyParent}/death/gregorian/1/{note}/1" }.Order(StringComparer.Ordinal).ToList(),
+            (await testDb.QueryStringsAsync(
+                """
+                SELECT p."PersonId"::text || '/' || f."Type" || '/' || f."Calendar" || '/' || f."Order"::text || '/' || f."Notes" || '/' || f."Version"::text
+                FROM "Facts" f
+                JOIN "FactParticipants" p ON p."FactId" = f."Id"
+                WHERE f."Notes" IS NOT NULL
+                """,
+                ct)).Order(StringComparer.Ordinal).ToList());
+        Assert.Equal(
+            new[] { noFacts.ToString(), onlyParent.ToString() }.Order(StringComparer.Ordinal).ToList(),
+            (await testDb.QueryStringsAsync(
+                """
+                SELECT p."PersonId"::text
+                FROM "Facts" f
+                JOIN "FactParticipants" p ON p."FactId" = f."Id"
+                WHERE f."Notes" IS NOT NULL AND p."Role" = 'subject' AND f."Date" IS NULL AND f."SortDate" IS NULL AND f."SortDateEnd" IS NULL
+                    AND f."Value" IS NULL AND f."PlaceId" IS NULL AND f."DeletedAt" IS NULL AND p."DeletedAt" IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM "CitationLinks" l WHERE l."FactId" = f."Id")
+                """,
+                ct)).Order(StringComparer.Ordinal).ToList());
+        Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "Facts" WHERE "Notes" IS NOT NULL""", ct));
+        Assert.Equal(4, await testDb.CountAsync("""SELECT count(*) FROM "Facts" """, ct));
+
+        // Each new fact and participant has a Create audit row for the migration, in one batch, the fact before its participant.
+        Assert.Equal(
+            4,
+            await testDb.CountAsync(
+                """
+                SELECT count(*) FROM "AuditEntries" a
+                WHERE a."ClientId" = 'migration' AND a."OperationType" = 'Create' AND a."VersionAfter" = 1 AND a."Before" IS NULL
+                    AND ((a."RecordType" = 'fact' AND a."RecordId" IN (SELECT "Id" FROM "Facts" WHERE "Notes" IS NOT NULL))
+                        OR (a."RecordType" = 'fact_participant' AND a."RecordId" IN (SELECT "Id" FROM "FactParticipants" WHERE "Role" = 'subject' AND "FactId" IN (SELECT "Id" FROM "Facts" WHERE "Notes" IS NOT NULL))))
+                """,
+                ct));
+        Assert.Equal(["1"], await testDb.QueryStringsAsync("""SELECT count(DISTINCT "BatchId")::text FROM "AuditEntries" WHERE "ClientId" = 'migration'""", ct));
+        Assert.Equal(
+            ["fact", "fact_participant", "fact", "fact_participant"],
+            await testDb.QueryStringsAsync("""SELECT "RecordType" FROM "AuditEntries" WHERE "ClientId" = 'migration' ORDER BY "Sequence" """, ct));
+
+        // The fact's audit row holds every column the app writes for a created fact.
+        List<string> factAfter = await testDb.QueryStringsAsync(
+            """
+            SELECT (SELECT string_agg(k, ',' ORDER BY k) FROM jsonb_object_keys(a."After") k) || '|' || (a."After" ->> 'type') || '|' || (a."After" ->> 'calendar') || '|' || (a."After" ->> 'notes')
+            FROM "AuditEntries" a WHERE a."ClientId" = 'migration' AND a."RecordType" = 'fact' ORDER BY a."Sequence" LIMIT 1
+            """,
+            ct);
+        Assert.Equal(
+            [$"calendar,createdAt,date,dateQualifier,deletedAt,notes,order,placeId,sortDate,sortDateEnd,type,value|death|gregorian|{note}"],
+            factAfter);
+        Assert.Equal(
+            ["createdAt,deletedAt,factId,personId,role,roleAsWritten|subject"],
+            await testDb.QueryStringsAsync(
+                """
+                SELECT (SELECT string_agg(k, ',' ORDER BY k) FROM jsonb_object_keys(a."After") k) || '|' || (a."After" ->> 'role')
+                FROM "AuditEntries" a WHERE a."ClientId" = 'migration' AND a."RecordType" = 'fact_participant' ORDER BY a."Sequence" LIMIT 1
+                """,
+                ct));
+    }
+
     private static Person NewPerson() =>
         new()
         {
             Sex = Vocabulary.Unknown,
-            LivingStatus = Vocabulary.Unknown,
             CreatedAt = DateTimeOffset.UtcNow,
         };
 

@@ -4,9 +4,9 @@ import { HlmInput } from '@spartan-ng/helm/input';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
-import { label, livingLabel, sexLabel } from '../core/labels';
+import { label, sexLabel } from '../core/labels';
 import { NewPerson, NewPersonName } from '../core/models';
-import { livingStatuses, namePartTypes, sexes } from '../core/vocabulary';
+import { namePartTypes, sexes } from '../core/vocabulary';
 
 /**
  * The fields of a person's name: the name as written and its typed parts. It holds no Save button and sends nothing;
@@ -98,7 +98,7 @@ export class NameFields {
   }
 }
 
-/** The selects for a person's sex and living status, both starting at unknown. It sends nothing; ask it for `value()`. */
+/** The select for a person's sex, starting at unknown. It sends nothing; ask it for `value()`. */
 @Component({
   selector: 'app-person-details-fields',
   imports: [ReactiveFormsModule, HlmLabel, HlmNativeSelectImports],
@@ -112,41 +112,29 @@ export class NameFields {
           }
         </hlm-native-select>
       </div>
-
-      <div class="grid gap-2">
-        <label hlmLabel for="person-living-status">Living status</label>
-        <hlm-native-select selectId="person-living-status" formControlName="livingStatus">
-          @for (status of statuses; track status) {
-            <option hlmNativeSelectOption [value]="status">{{ livingLabel(status) }}</option>
-          }
-        </hlm-native-select>
-      </div>
     </div>
   `,
 })
 export class PersonDetailsFields {
   protected readonly sexLabel = sexLabel;
-  protected readonly livingLabel = livingLabel;
   protected readonly sexes = sexes;
-  protected readonly statuses = livingStatuses;
 
   protected readonly form = new FormGroup({
     sex: new FormControl('unknown', { nonNullable: true }),
-    livingStatus: new FormControl('unknown', { nonNullable: true }),
   });
 
   /** Fills the selects with what a person already has. */
-  set(details: { sex: string; livingStatus: string }): void {
+  set(details: { sex: string }): void {
     this.form.setValue(details);
   }
 
-  value(): { sex: string; livingStatus: string } {
+  value(): { sex: string } {
     return this.form.getRawValue();
   }
 }
 
 /**
- * The fields of a new person: the name as written, its typed parts, sex and living status. It holds no Save button
+ * The fields of a new person: the name as written, its typed parts, sex. It holds no Save button
  * and sends nothing; the page around it asks for `value()` when the user saves.
  */
 @Component({

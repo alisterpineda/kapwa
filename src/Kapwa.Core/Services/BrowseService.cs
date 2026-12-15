@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Kapwa.Core.Services;
 
 // The lists the browser starts from: the citations, persons, places, sources and repositories of the tree, newest first.
-public class BrowseService(KapwaDbContext db, IReadProjection projection)
+public class BrowseService(KapwaDbContext db, IReadProjection projection, TimeProvider clock)
 {
     // The citations a normalised query finds: those whose source title or one of whose names contains it.
     internal static IQueryable<Citation> Matching(KapwaDbContext db, string normalized) =>
@@ -86,16 +86,25 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
                 namesByCitation[citation.Id].Take(ReadQueries.NamesPerCitation).ToList()));
 
     // The persons added last, each with their preferred name.
-    public Task<SearchResult> RecentPersonsAsync(Actor actor, int limit, CancellationToken ct) =>
-        RecentAsync(
-            actor,
-            "person",
+    public Task<SearchResult> RecentPersonsAsync(Actor actor, int limit, CancellationToken ct)
+    {
+        IQueryable<SearchHit> newestFirst =
             from p in db.Persons.AsNoTracking()
             let first = db.PersonNames.Where(n => n.PersonId == p.Id).OrderBy(n => n.Order).ThenBy(n => n.Id).FirstOrDefault()
             orderby p.CreatedAt descending, p.Id descending
-            select new SearchHit(p.Id, p.Sex, p.LivingStatus, null, new UntrustedSearchHit(first == null ? null : first.NameAsWritten, null, null)),
-            limit,
-            ct);
+            select new SearchHit(p.Id, p.Sex, null, new UntrustedSearchHit(first == null ? null : first.NameAsWritten, null, null));
+        return RecentAsync(
+            actor,
+            "person",
+            async take =>
+            {
+                List<SearchHit> hits = await newestFirst.Take(take).ToListAsync(ct);
+                DateOnly today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+                Dictionary<Guid, LifeStatusView> statuses = await ReadQueries.LifeStatusesAsync(db, hits.Select(h => h.Id).ToArray(), today, ct);
+                return hits.Select(h => h with { LifeStatus = statuses.GetValueOrDefault(h.Id) }).ToList();
+            },
+            limit);
+    }
 
     // The places added last.
     public Task<SearchResult> RecentPlacesAsync(Actor actor, int limit, CancellationToken ct) =>
@@ -104,7 +113,7 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
             "place",
             from p in db.Places.AsNoTracking()
             orderby p.CreatedAt descending, p.Id descending
-            select new SearchHit(p.Id, null, null, p.ParentPlaceId, new UntrustedSearchHit(p.Name, null, null)),
+            select new SearchHit(p.Id, null, p.ParentPlaceId, new UntrustedSearchHit(p.Name, null, null)),
             limit,
             ct);
 
@@ -115,7 +124,7 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
             "source",
             from s in db.Sources.AsNoTracking()
             orderby s.CreatedAt descending, s.Id descending
-            select new SearchHit(s.Id, null, null, null, new UntrustedSearchHit(s.Title, null, null)),
+            select new SearchHit(s.Id, null, null, new UntrustedSearchHit(s.Title, null, null)),
             limit,
             ct);
 
@@ -126,7 +135,7 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection)
             "repository",
             from r in db.Repositories.AsNoTracking()
             orderby r.CreatedAt descending, r.Id descending
-            select new SearchHit(r.Id, null, null, null, new UntrustedSearchHit(r.Name, null, null)),
+            select new SearchHit(r.Id, null, null, new UntrustedSearchHit(r.Name, null, null)),
             limit,
             ct);
 

@@ -126,8 +126,8 @@ public class RestPlaceTests(PostgresFixture postgres)
                 actor,
                 async (writes, token) =>
                 {
-                    childId = await writes.CreatePersonAsync("female", "unknown", token);
-                    parentId = await writes.CreatePersonAsync("male", "unknown", token);
+                    childId = await writes.CreatePersonAsync("female", token);
+                    parentId = await writes.CreatePersonAsync("male", token);
                     Guid baptism = await writes.CreateFactAsync("baptism", null, null, maribojoc, 0, null, token);
                     await writes.CreateFactParticipantAsync(baptism, childId, "child", null, token);
                     await writes.CreateFactParticipantAsync(baptism, parentId, "parent", null, token);

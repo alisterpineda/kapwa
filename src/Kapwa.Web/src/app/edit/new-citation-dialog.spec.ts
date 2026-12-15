@@ -99,7 +99,7 @@ describe('NewCitationDialog', () => {
     http.expectOne('/api/search?q=G%C3%A4vle%20marriages&kind=source').flush({
       kind: 'source',
       truncated: false,
-      results: [{ id: 's5', sex: null, livingStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Gävle marriages', writtenAs: null, writtenInSourceTitle: null } }],
+      results: [{ id: 's5', sex: null, lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Gävle marriages', writtenAs: null, writtenInSourceTitle: null } }],
     });
     fixture.detectChanges();
     Array.from(el.querySelectorAll<HTMLElement>('[role="option"]')).find((o) => o.textContent?.trim() === 'Gävle marriages')!.click();

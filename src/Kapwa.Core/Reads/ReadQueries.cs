@@ -106,7 +106,6 @@ internal static class ReadQueries
                 f.Media.Id,
                 null,
                 null,
-                null,
                 new UntrustedSearchHit(f.Media.Name, null, null, null, null, f.Media.OriginalFileName, f.Source.Title, repositories.Select(r => r.Name).ToList()),
                 f.Media.ContentType,
                 f.Media.ByteSize,
@@ -150,9 +149,72 @@ internal static class ReadQueries
 
     // The participant rows that make facts these persons' own: a fact is a person's own unless the person is on it as a parent.
     public static IQueryable<FactParticipant> OwnFactParticipants(KapwaDbContext db, Guid[] personIds) =>
+        OwnFactParticipants(db).Where(p => personIds.Contains(p.PersonId));
+
+    // The participant rows that make facts their person's own, for every person.
+    private static IQueryable<FactParticipant> OwnFactParticipants(KapwaDbContext db) =>
         db.FactParticipants.AsNoTracking()
-            .Where(p => personIds.Contains(p.PersonId)
-                && !db.FactParticipants.Any(q => q.FactId == p.FactId && q.PersonId == p.PersonId && q.Role == Vocabulary.Parent));
+            .Where(p => !db.FactParticipants.Any(q => q.FactId == p.FactId && q.PersonId == p.PersonId && q.Role == Vocabulary.Parent));
+
+    // One row per person: whether they have an own death or burial fact, and the latest counted date over their own births and over their own baptisms.
+    // A date counts as its end for a between date and its sort date otherwise; an after date has no upper bound, so it does not count.
+    public static IQueryable<LifeEvidenceRow> LifeEvidence(KapwaDbContext db) => LifeEvidence(db, null);
+
+    // The same rows for these people only, narrowed before the rows are built.
+    public static IQueryable<LifeEvidenceRow> LifeEvidence(KapwaDbContext db, Guid[]? personIds) =>
+        EvidenceShape(db, personIds).Select(e => new LifeEvidenceRow(e.PersonId, e.Death, e.Burial, e.LatestBirth, e.LatestBaptism));
+
+    // Set by member initialisation, not a constructor, so a query can filter on it before the rows are built.
+    private sealed class LifeEvidenceShape
+    {
+        public Guid PersonId { get; init; }
+
+        public bool Death { get; init; }
+
+        public bool Burial { get; init; }
+
+        public DateOnly? LatestBirth { get; init; }
+
+        public DateOnly? LatestBaptism { get; init; }
+    }
+
+    private static IQueryable<LifeEvidenceShape> EvidenceShape(KapwaDbContext db, Guid[]? personIds)
+    {
+        var own =
+            from p in OwnFactParticipants(db)
+            join f in db.Facts on p.FactId equals f.Id
+            select new
+            {
+                p.PersonId,
+                f.Type,
+                Counted = f.DateQualifier == Vocabulary.Between ? f.SortDateEnd
+                    : f.DateQualifier == Vocabulary.After ? null
+                    : f.SortDate,
+            };
+        IQueryable<Person> people = personIds is null ? db.Persons.AsNoTracking() : db.Persons.AsNoTracking().Where(p => personIds.Contains(p.Id));
+        return people.Select(person => new LifeEvidenceShape
+        {
+            PersonId = person.Id,
+            Death = own.Any(o => o.PersonId == person.Id && o.Type == Vocabulary.Death),
+            Burial = own.Any(o => o.PersonId == person.Id && o.Type == Vocabulary.Burial),
+            LatestBirth = own.Where(o => o.PersonId == person.Id && o.Type == Vocabulary.Birth).Max(o => o.Counted),
+            LatestBaptism = own.Where(o => o.PersonId == person.Id && o.Type == Vocabulary.Baptism).Max(o => o.Counted),
+        });
+    }
+
+    // The living people: no own death or burial, and no counted birth or baptism date more than 110 years before today (cutoff is the day 110 years back).
+    public static IQueryable<Guid> LivingPersonIds(KapwaDbContext db, DateOnly cutoff) =>
+        EvidenceShape(db, null)
+            .Where(r => !r.Death && !r.Burial
+                && ((r.LatestBirth == null && r.LatestBaptism == null) || r.LatestBirth >= cutoff || r.LatestBaptism >= cutoff))
+            .Select(r => r.PersonId);
+
+    // The derived life status of each of these people, read from the same evidence as the living set.
+    public static async Task<Dictionary<Guid, LifeStatusView>> LifeStatusesAsync(KapwaDbContext db, Guid[] personIds, DateOnly today, CancellationToken ct)
+    {
+        List<LifeEvidenceRow> rows = await LifeEvidence(db, personIds).ToListAsync(ct);
+        return rows.ToDictionary(r => r.PersonId, r => LifeStatus.Of(r, today));
+    }
 
     // Each person's preferred birth and death: the first fact of the type by order, then ID, that is the person's own.
     public static async Task<Dictionary<Guid, (Fact? Birth, Fact? Death)>> PreferredLifeFactsAsync(KapwaDbContext db, Guid[] personIds, CancellationToken ct)

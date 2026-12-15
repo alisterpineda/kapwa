@@ -86,12 +86,12 @@ public class RestPersonWriteTests(PostgresFixture postgres)
         Guid image = await TestMedia.UploadToCitationAsync(web, naming, TestMedia.Png(16), ct);
 
         HttpResponseMessage put = await WebTestClient.SendJsonAsync(
-            web, HttpMethod.Put, $"/api/persons/{person}", new { sex = "male", livingStatus = "deceased", portraitMediaId = image }, ct);
+            web, HttpMethod.Put, $"/api/persons/{person}", new { sex = "male", portraitMediaId = image }, ct);
         Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
 
         JsonElement read = await WebTestClient.GetOkAsync(web, $"/api/persons/{person}", ct);
         Assert.Equal("male", read.GetProperty("sex").GetString());
-        Assert.Equal("deceased", read.GetProperty("livingStatus").GetString());
+        Assert.False(read.TryGetProperty("livingStatus", out _));
         Assert.False(read.TryGetProperty("portraitMediaId", out _));
 
         Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync($"/api/persons/{person}/images", ct)).StatusCode);
@@ -183,10 +183,9 @@ public class RestPersonWriteTests(PostgresFixture postgres)
         HttpResponseMessage created = await SendAsync(HttpMethod.Post, "/api/persons", new { nameAsWritten = "Ana Reyes", sex = "male" });
         Guid id = (await BodyAsync(created)).GetProperty("id").GetGuid();
 
-        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, $"/api/persons/{id}", new { sex = "female", livingStatus = "deceased" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, $"/api/persons/{id}", new { sex = "female" })).StatusCode);
         JsonElement person = await WebTestClient.GetOkAsync(web, $"/api/persons/{id}", ct);
         Assert.Equal("female", person.GetProperty("sex").GetString());
-        Assert.Equal("deceased", person.GetProperty("livingStatus").GetString());
         Guid first = person.GetProperty("names")[0].GetProperty("id").GetGuid();
 
         HttpResponseMessage added = await SendAsync(HttpMethod.Post, $"/api/persons/{id}/names",
@@ -236,6 +235,6 @@ public class RestPersonWriteTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.BadRequest, last.StatusCode);
         Assert.Equal("name_required", (await BodyAsync(last)).GetProperty("code").GetString());
 
-        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Put, $"/api/persons/{Guid.NewGuid()}", new { sex = "male", livingStatus = "living" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Put, $"/api/persons/{Guid.NewGuid()}", new { sex = "male" })).StatusCode);
     }
 }

@@ -202,9 +202,15 @@ export class LifeList {
   protected readonly rows = computed(() => lifeRows(this.person()));
 
   protected readonly noBirth = computed(() => !preferredFact(this.person(), 'birth'));
+  /** A living person known from a birth or baptism date is not asked for a death. */
+  private readonly livingByDate = computed(() => {
+    const life = this.person().lifeStatus;
+    return life?.status === 'living' && (life.reason === 'birth' || life.reason === 'baptism');
+  });
+
   protected readonly noDeath = computed(
     () =>
-      this.person().livingStatus !== 'living' &&
+      !this.livingByDate() &&
       !preferredFact(this.person(), 'death') &&
       !preferredFact(this.person(), 'burial'),
   );

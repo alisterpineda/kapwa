@@ -23,7 +23,7 @@ describe('PersonPicker', () => {
       results: ['p1', 'p2'].map((id, i) => ({
         id,
         sex: 'male',
-        livingStatus: null,
+        lifeStatus: null,
         parentPlaceId: null,
         untrusted: { nameAsWritten: `Alag ${i}`, writtenAs: null, writtenInSourceTitle: null },
       })),

@@ -276,7 +276,7 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
                 else
                 {
                     Guid madeId = (await conclusions.AddPersonAsync(
-                        new NewPerson(newPerson.NameAsWritten, newPerson.Sex, newPerson.LivingStatus, newPerson.NameParts), ct)).PersonId;
+                        new NewPerson(newPerson.NameAsWritten, newPerson.Sex, newPerson.NameParts), ct)).PersonId;
                     person = madeId;
                     if (externalId is not null)
                     {

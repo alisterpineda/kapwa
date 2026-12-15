@@ -30,7 +30,7 @@ public class EditBatchTests(PostgresFixture postgres)
             actor,
             async (writes, ct) =>
             {
-                personId = await writes.CreatePersonAsync("male", "unknown", ct);
+                personId = await writes.CreatePersonAsync("male", ct);
                 nameId = await writes.CreatePersonNameAsync(personId, "Ana Reyes", 0, null, ct);
             },
             ct);
@@ -40,7 +40,7 @@ public class EditBatchTests(PostgresFixture postgres)
             actor,
             async (writes, ct) =>
             {
-                await writes.UpdatePersonAsync(personId, "female", "deceased", ct);
+                await writes.UpdatePersonAsync(personId, "female", ct);
                 await writes.UpdatePersonNameAsync(nameId, "Ána Réyes Cruz", 1, null, ct);
             },
             ct);
@@ -48,7 +48,7 @@ public class EditBatchTests(PostgresFixture postgres)
         await using (KapwaDbContext read = database.CreateDbContext())
         {
             Person person = await read.Persons.SingleAsync(ct);
-            Assert.Equal(("female", "deceased", 2), (person.Sex, person.LivingStatus, person.Version));
+            Assert.Equal(("female", 2), (person.Sex, person.Version));
             PersonName name = await read.PersonNames.SingleAsync(ct);
             Assert.Equal(("Ána Réyes Cruz", 1, 2), (name.NameAsWritten, name.Order, name.Version));
 
@@ -66,7 +66,7 @@ public class EditBatchTests(PostgresFixture postgres)
         await WriteAssert.RejectedAsync(
             scope.ServiceProvider,
             actor,
-            (writes, ct) => writes.UpdatePersonAsync(personId, "robot", "deceased", ct),
+            (writes, ct) => writes.UpdatePersonAsync(personId, "robot", ct),
             "invalid_value",
             ct);
     }
@@ -87,7 +87,7 @@ public class EditBatchTests(PostgresFixture postgres)
             actor,
             async (writes, ct) =>
             {
-                personId = await writes.CreatePersonAsync("male", "unknown", ct);
+                personId = await writes.CreatePersonAsync("male", ct);
                 nameId = await writes.CreatePersonNameAsync(personId, "Ana Reyes", 0, null, ct);
             },
             ct);
@@ -152,7 +152,7 @@ public class EditBatchTests(PostgresFixture postgres)
             {
                 Guid sourceId = await writes.CreateSourceAsync("Register", null, null, null, ct);
                 Guid citationId = await writes.CreateCitationAsync(sourceId, "no. 1", null, null, ct);
-                personId = await writes.CreatePersonAsync("male", "unknown", ct);
+                personId = await writes.CreatePersonAsync("male", ct);
                 citationNameId = await writes.CreateCitationNameAsync(citationId, 0, "Ana Reyes", null, null, ct);
                 await writes.LinkCitationNameAsync(citationNameId, personId, ct);
             },

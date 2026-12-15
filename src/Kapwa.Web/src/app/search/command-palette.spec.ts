@@ -168,7 +168,7 @@ describe('CommandPalette', () => {
     const hit = (id: string, untrusted: Partial<SearchHit['untrusted']> = {}): SearchHit => ({
       id,
       sex: null,
-      livingStatus: null,
+      lifeStatus: null,
       parentPlaceId: null,
       untrusted: { nameAsWritten: null, writtenAs: null, writtenInSourceTitle: null, ...untrusted },
     });

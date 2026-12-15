@@ -2,10 +2,18 @@
 
 import type { Role } from './session.service';
 
+export interface LifeStatusView {
+  status: 'living' | 'deceased';
+  reason: 'death' | 'burial' | 'birth' | 'baptism' | 'no_dates';
+  /** The counted year for a birth or baptism reason, else null. */
+  year: number | null;
+}
+
 export interface PersonView {
   id: string;
   sex: string;
-  livingStatus: string;
+  /** Whether the person is living, derived from their own facts; null when the read withholds it. */
+  lifeStatus: LifeStatusView | null;
   version: number;
   names: NameView[];
   facts: FactView[];
@@ -292,7 +300,7 @@ export interface SearchResult {
 export interface SearchHit {
   id: string;
   sex: string | null;
-  livingStatus: string | null;
+  lifeStatus: LifeStatusView | null;
   parentPlaceId: string | null;
   /** A file hit comes with these four: its type and size in bytes, the source that holds it, and the repositories of the holdings it came from, empty when it lists none. */
   contentType?: string;
@@ -416,7 +424,6 @@ export interface DescendantsView {
 export interface NewPerson {
   nameAsWritten: string;
   sex?: string;
-  livingStatus?: string;
   nameParts?: { type: string; value: string }[];
 }
 

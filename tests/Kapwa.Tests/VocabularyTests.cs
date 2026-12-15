@@ -45,7 +45,6 @@ public partial class VocabularyTests
         {
             ["namePartTypes"] = Vocabulary.NamePartTypes,
             ["sexes"] = Vocabulary.Sexes,
-            ["livingStatuses"] = Vocabulary.LivingStatuses,
             ["factTypes"] = Vocabulary.FactTypes,
             ["eventFactTypes"] = Vocabulary.EventFactTypes,
             ["parentChildTypes"] = Vocabulary.RelationshipTypes,

@@ -132,7 +132,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
 
         JsonElement child = await WebTestClient.GetOkAsync(web, $"/api/persons/{childId}", ct);
         Assert.Equal("male", child.GetProperty("sex").GetString());
-        Assert.Equal("unknown", child.GetProperty("livingStatus").GetString());
+        Assert.False(child.TryGetProperty("livingStatus", out _));
         Assert.Equal("Vicente Pantillana", Assert.Single(child.GetProperty("names").EnumerateArray()).GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Empty(child.GetProperty("names")[0].GetProperty("parts").EnumerateArray());
 
@@ -1067,9 +1067,9 @@ public class RestCitationSaveTests(PostgresFixture postgres)
                 actor,
                 async (writes, token) =>
                 {
-                    a = await writes.CreatePersonAsync("male", "unknown", token);
-                    b = await writes.CreatePersonAsync("female", "unknown", token);
-                    c = await writes.CreatePersonAsync("male", "unknown", token);
+                    a = await writes.CreatePersonAsync("male", token);
+                    b = await writes.CreatePersonAsync("female", token);
+                    c = await writes.CreatePersonAsync("male", token);
                     Guid orderThree = await writes.CreateFactAsync("marriage", null, null, null, 3, null, token);
                     await writes.CreateFactParticipantAsync(orderThree, a, "spouse", null, token);
                     Guid orderZero = await writes.CreateFactAsync("marriage", null, null, null, 0, null, token);

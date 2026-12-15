@@ -31,7 +31,7 @@ describe('SourcesPage', () => {
   const hit = (id: string, title: string) => ({
     id,
     sex: null,
-    livingStatus: null,
+    lifeStatus: null,
     parentPlaceId: null,
     untrusted: { nameAsWritten: title, writtenAs: null, writtenInSourceTitle: null },
   });

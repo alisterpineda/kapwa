@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class SearchService(KapwaDbContext db, IReadProjection projection, PlaceService places, BrowseService browse)
+public class SearchService(KapwaDbContext db, IReadProjection projection, PlaceService places, BrowseService browse, TimeProvider clock)
 {
     public const int MaxLimit = ListRules.MaxLimit;
 
@@ -75,7 +75,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, PlaceS
             from p in db.Persons.AsNoTracking().Where(p => matchedByName.Contains(p.Id) || matchedByCitationName.Contains(p.Id))
             let first = db.PersonNames.Where(n => n.PersonId == p.Id).OrderBy(n => n.Order).ThenBy(n => n.Id).First()
             orderby first.SortKey, p.Id
-            select new { p.Id, p.Sex, p.LivingStatus, first.NameAsWritten, ByName = matchedByName.Contains(p.Id) })
+            select new { p.Id, p.Sex, first.NameAsWritten, ByName = matchedByName.Contains(p.Id) })
             .Take(take)
             .ToListAsync(ct);
 
@@ -99,12 +99,14 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, PlaceS
                     });
         }
 
+        DateOnly today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        Dictionary<Guid, LifeStatusView> statuses = await ReadQueries.LifeStatusesAsync(db, rows.Select(r => r.Id).ToArray(), today, ct);
         return rows.Select(r =>
         {
             UntrustedSearchHit untrusted = !r.ByName && written.TryGetValue(r.Id, out var w)
                 ? new UntrustedSearchHit(r.NameAsWritten, w.WrittenAs, w.SourceTitle)
                 : new UntrustedSearchHit(r.NameAsWritten);
-            return new SearchHit(r.Id, r.Sex, r.LivingStatus, null, untrusted);
+            return new SearchHit(r.Id, r.Sex, null, untrusted, LifeStatus: statuses.GetValueOrDefault(r.Id));
         }).ToList();
     }
 
@@ -132,7 +134,6 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, PlaceS
             .Select(r => new SearchHit(
                 r.Id,
                 null,
-                null,
                 r.ParentPlaceId,
                 new UntrustedSearchHit(r.Name, r.ByName ? null : r.WrittenAs, null, r.ParentPlaceId is { } parentId ? above[parentId] : [])))
             .ToList();
@@ -148,7 +149,6 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, PlaceS
             .Take(take)
             .Select(r => new SearchHit(
                 r.Deepest!.Id,
-                null,
                 null,
                 r.Deepest.ParentPlaceId,
                 new UntrustedSearchHit(r.PlaceNames[0], r.WrittenAs, null, r.PlaceNames.Skip(1).ToList(), r.NewNames)))
@@ -186,7 +186,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, PlaceS
             .Select(e => new { e.Citation.Id, e.Citation.SourceId, e.Source.Title, e.Citation.Locator })
             .ToListAsync(ct);
         return rows
-            .Select(r => new SearchHit(r.Id, null, null, null, new UntrustedSearchHit(r.Title, SourceTitle: r.Title, Locator: r.Locator), SourceId: r.SourceId))
+            .Select(r => new SearchHit(r.Id, null, null, new UntrustedSearchHit(r.Title, SourceTitle: r.Title, Locator: r.Locator), SourceId: r.SourceId))
             .ToList();
     }
 
@@ -205,7 +205,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, PlaceS
             .ThenBy(r => r.Id)
             .Take(take)
             .ToListAsync(ct);
-        return rows.Select(r => new SearchHit(r.Id, null, null, r.ParentPlaceId, new UntrustedSearchHit(r.Name))).ToList();
+        return rows.Select(r => new SearchHit(r.Id, null, r.ParentPlaceId, new UntrustedSearchHit(r.Name))).ToList();
     }
 
     private sealed class NamedRow

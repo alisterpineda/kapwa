@@ -49,7 +49,7 @@ describe('PlacePicker', () => {
   const hit = (id: string, name: string, parentNames: string[]) => ({
     id,
     sex: null,
-    livingStatus: null,
+    lifeStatus: null,
     parentPlaceId: null,
     untrusted: { nameAsWritten: name, writtenAs: null, writtenInSourceTitle: null, parentNames },
   });

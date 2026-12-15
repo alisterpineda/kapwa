@@ -10,7 +10,7 @@ import { openRequest, pendingRequest } from '../testing/http';
 const hit = (id: string, name: string | null) => ({
   id,
   sex: 'male',
-  livingStatus: null,
+  lifeStatus: null,
   parentPlaceId: null,
   untrusted: { nameAsWritten: name, writtenAs: null, writtenInSourceTitle: null },
 });
@@ -58,7 +58,7 @@ describe('PeoplePage', () => {
     expect(Array.from(root.querySelectorAll('.people tbody tr:first-child td')).map((td) => td.textContent!.trim())).toEqual([
       'Juan Alagon',
       'Male',
-      'Living status unknown',
+      '',
     ]);
     expect(root.querySelector('.people a')?.getAttribute('href')).toBe('/persons/p1');
     expect(root.textContent).toContain('There are more people than shown. Search to find the others.');

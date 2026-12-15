@@ -252,7 +252,7 @@ describe('PlacePage', () => {
     (await pendingRequest(http, '/api/search?q=cebu&kind=place')).flush({
       kind: 'place',
       truncated: false,
-      results: [{ id: 'pl9', sex: null, livingStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Cebu', writtenAs: null, writtenInSourceTitle: null, parentNames: [] } }],
+      results: [{ id: 'pl9', sex: null, lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Cebu', writtenAs: null, writtenInSourceTitle: null, parentNames: [] } }],
     });
     TestBed.tick();
     document.body.querySelector<HTMLElement>('app-place-dialog [role="option"]')!.click();
@@ -350,7 +350,7 @@ describe('PlacePage', () => {
     (await pendingRequest(http, '/api/search?q=mari&kind=place')).flush({
       kind: 'place',
       truncated: false,
-      results: [{ id: 'pl7', sex: null, livingStatus: null, parentPlaceId: 'pl1', untrusted: { nameAsWritten: 'Maribojoc', writtenAs: null, writtenInSourceTitle: null, parentNames: ['Bohol'] } }],
+      results: [{ id: 'pl7', sex: null, lifeStatus: null, parentPlaceId: 'pl1', untrusted: { nameAsWritten: 'Maribojoc', writtenAs: null, writtenInSourceTitle: null, parentNames: ['Bohol'] } }],
     });
     TestBed.tick();
     expect(Array.from(dialog.querySelectorAll('[role="option"]')).some((o) => o.classList.contains('create'))).toBe(false);

@@ -92,7 +92,6 @@ public class McpConclusionTests(PostgresFixture postgres)
             Person luis = await db.Persons.SingleAsync(p => p.Id == luisId, ct);
             Person ana = await db.Persons.SingleAsync(p => p.Id == anaId, ct);
             Assert.Equal("male", luis.Sex);
-            Assert.Equal("unknown", luis.LivingStatus);
             Assert.Equal("unknown", ana.Sex);
             PersonName luisName = await db.PersonNames.SingleAsync(n => n.PersonId == luisId, ct);
             PersonName anaName = await db.PersonNames.SingleAsync(n => n.PersonId == anaId, ct);

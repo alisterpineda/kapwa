@@ -346,7 +346,7 @@ describe('TreePage', () => {
     http.expectOne('/api/search?q=luis&kind=person').flush({
       kind: 'person',
       truncated: false,
-      results: [{ id: 'p9', sex: 'male', livingStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Luis Cruz', writtenAs: null, writtenInSourceTitle: null } }],
+      results: [{ id: 'p9', sex: 'male', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Luis Cruz', writtenAs: null, writtenInSourceTitle: null } }],
     });
     await vi.waitFor(() => {
       TestBed.tick();
@@ -370,7 +370,7 @@ describe('TreePage', () => {
     http.expectOne('/api/search?q=luis&kind=person').flush({
       kind: 'person',
       truncated: false,
-      results: [{ id: 'p18', sex: 'male', livingStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Luis Cruz', writtenAs: null, writtenInSourceTitle: null } }],
+      results: [{ id: 'p18', sex: 'male', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Luis Cruz', writtenAs: null, writtenInSourceTitle: null } }],
     });
     await vi.waitFor(() => {
       TestBed.tick();

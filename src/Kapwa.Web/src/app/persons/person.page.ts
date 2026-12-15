@@ -84,7 +84,7 @@ export class PersonPage {
   }
 
   protected editDetails(person: PersonView): void {
-    this.open(PersonDetailsDialog, { personId: person.id, sex: person.sex, livingStatus: person.livingStatus });
+    this.open(PersonDetailsDialog, { personId: person.id, sex: person.sex });
   }
 
   protected addName(person: PersonView): void {

@@ -10,10 +10,9 @@ import { SaveState } from '../edit/save-state';
 export interface PersonDetailsContext {
   personId: string;
   sex: string;
-  livingStatus: string;
 }
 
-/** Edits a person's sex and living status. Closes with `true` once the server has saved them. */
+/** Edits a person's sex. Closes with `true` once the server has saved them. */
 @Component({
   selector: 'app-person-details-dialog',
   imports: [PersonDetailsFields, HlmAlert, HlmButton, HlmDialogImports],
@@ -45,9 +44,9 @@ export class PersonDetailsDialog {
   protected readonly message = this.write.message;
 
   constructor() {
-    const { sex, livingStatus } = this.context;
+    const { sex } = this.context;
     // The fields exist once the view is built.
-    afterNextRender(() => this.fields().set({ sex, livingStatus }));
+    afterNextRender(() => this.fields().set({ sex }));
   }
 
   protected save(event: Event): void {

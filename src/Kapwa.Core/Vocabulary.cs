@@ -58,8 +58,6 @@ public static class Vocabulary
 
     public const string Unknown = "unknown";
 
-    public const string Deceased = "deceased";
-
     public const string Proven = "proven";
     public const string Disproven = "disproven";
     public const string Male = "male";
@@ -127,10 +125,6 @@ public static class Vocabulary
     public const string SexTerms = $"{Male}, {Female}, {Unknown}, other";
 
     public static IReadOnlyList<string> Sexes { get; } = SplitTerms(SexTerms);
-
-    public const string LivingStatusTerms = $"living, {Deceased}, {Unknown}";
-
-    public static IReadOnlyList<string> LivingStatuses { get; } = SplitTerms(LivingStatusTerms);
 
     public const string RelationshipTypeTerms = $"{Birth}, {Adopted}, foster, step, guardian, {Unknown}";
 

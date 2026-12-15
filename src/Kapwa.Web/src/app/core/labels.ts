@@ -1,3 +1,5 @@
+import type { LifeStatusView } from './models';
+
 const words: Record<string, string> = {
   baptism: 'Baptism',
   birth: 'Birth',
@@ -51,14 +53,20 @@ export function sexLabel(sex: string | null | undefined): string {
   }
 }
 
-export function livingLabel(status: string | null | undefined): string {
-  switch (status) {
-    case 'living':
-      return 'Living';
-    case 'deceased':
-      return 'Deceased';
+/** The derived status and why: "Living · born 1952", "Deceased · burial recorded". */
+export function lifeStatusLabel(status: LifeStatusView): string {
+  const word = status.status === 'deceased' ? 'Deceased' : 'Living';
+  switch (status.reason) {
+    case 'death':
+      return `${word} · death recorded`;
+    case 'burial':
+      return `${word} · burial recorded`;
+    case 'birth':
+      return `${word} · born ${status.year}`;
+    case 'baptism':
+      return `${word} · baptised ${status.year}`;
     default:
-      return 'Living status unknown';
+      return `${word} · no death or birth recorded`;
   }
 }
 

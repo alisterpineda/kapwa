@@ -17,7 +17,7 @@ function item(id: string, title: string, locator: string, names: string[], perso
 }
 
 function source(id: string, title: string): SearchHit {
-  return { id, sex: null, livingStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: title, writtenAs: null, writtenInSourceTitle: null } };
+  return { id, sex: null, lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: title, writtenAs: null, writtenInSourceTitle: null } };
 }
 
 const anna = { id: 'p1', name: 'Anna Lindqvist' };

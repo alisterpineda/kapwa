@@ -71,7 +71,7 @@ public class RoleTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(person, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"/api/media/{fileId}", ct)).StatusCode);
 
-        var body = new { sex = "female", livingStatus = "unknown" };
+        var body = new { sex = "female" };
         foreach (HttpClient writer in new[] { adminWeb, editorWeb })
         {
             HttpResponseMessage saved = await WebTestClient.SendJsonAsync(writer, HttpMethod.Put, person, body, ct);

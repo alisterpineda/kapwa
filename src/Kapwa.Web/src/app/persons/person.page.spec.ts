@@ -26,7 +26,7 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
   return {
     id: 'p1',
     sex: 'male',
-    livingStatus: 'deceased',
+    lifeStatus: { status: 'deceased', reason: 'death', year: null },
     version: 1,
     photo: null,
     names: [
@@ -276,7 +276,7 @@ describe('PersonPage', () => {
     const el = await open(
       person({
         sex: 'male',
-        livingStatus: 'deceased',
+        lifeStatus: { status: 'deceased', reason: 'death', year: null },
         facts: [birth, marriage],
         relationships: [
           relationship('r1', 'child', { id: 'p3', name: 'Rosa Cruz', sex: 'female' }, { status: 'disproven' }),
@@ -311,10 +311,10 @@ describe('PersonPage', () => {
     expect(textOf(el.querySelector('app-person-header .life-line')!)).toMatch(line);
   });
 
-  it.each(['living', 'deceased', 'unknown'])(
-    'leaves out the life line when no life date is known, whatever the living status (%s)',
-    async (livingStatus) => {
-      const el = await open(person({ livingStatus, facts: [], relationships: [] }));
+  it.each([null, { status: 'living', reason: 'no_dates', year: null }, { status: 'deceased', reason: 'death', year: null }] as const)(
+    'leaves out the life line when no life date is known, whatever the life status (%j)',
+    async (lifeStatus) => {
+      const el = await open(person({ lifeStatus, facts: [], relationships: [] }));
       expect(el.querySelector('app-person-header .life-line')).toBeNull();
       expect(el.querySelector('app-person-header .identity')).toBeNull();
     },
@@ -323,7 +323,7 @@ describe('PersonPage', () => {
   it('leaves out the life line when the birth and death facts have no normalised date', async () => {
     const el = await open(
       person({
-        livingStatus: 'deceased',
+        lifeStatus: { status: 'deceased', reason: 'death', year: null },
         facts: [fact('b1', 'birth', 'event'), fact('d1', 'death', 'event')],
         relationships: [],
       }),
@@ -349,7 +349,7 @@ describe('PersonPage', () => {
     expect(anchor.getAttribute('target')).toBe('_blank');
     expect(anchor.getAttribute('rel')).toBe('noopener noreferrer');
     expect(textOf(anchor)).toBe('FamilySearch ABCD-123');
-    expect(textOf(el.querySelector('app-person-header .meta')!)).toBe('Male · Deceased · FamilySearch ABCD-123');
+    expect(textOf(el.querySelector('app-person-header .meta')!)).toBe('Male · Deceased · death recorded · FamilySearch ABCD-123');
   });
 
   it('names each citation chip by its record event and the place in the source', async () => {
@@ -599,7 +599,7 @@ describe('PersonPage', () => {
 
   it('marks an uncited fact in muted words and says which of birth and death is not recorded', async () => {
     const uncited = fact('s1', 'residence', 'state', { value: 'Manila' });
-    const el = await open(person({ livingStatus: 'deceased', facts: [uncited], relationships: [] }));
+    const el = await open(person({ lifeStatus: { status: 'deceased', reason: 'death', year: null }, facts: [uncited], relationships: [] }));
     const marker = el.querySelector('#fact-s1 .uncited')!;
     expect(textOf(marker)).toBe('no citation');
     expect(marker.closest('.text-muted-foreground')).not.toBeNull();
@@ -610,8 +610,8 @@ describe('PersonPage', () => {
     expect(el.querySelector('section.life .gap a, section.life .gap button')).toBeNull();
   });
 
-  it('does not ask for a death or burial of a living person', async () => {
-    const el = await open(person({ livingStatus: 'living', facts: [fact('s1', 'residence', 'state', { value: 'Manila' })], relationships: [] }));
+  it('does not ask for a death or burial of a living person known from a birth date', async () => {
+    const el = await open(person({ lifeStatus: { status: 'living', reason: 'birth', year: 1952 }, facts: [fact('s1', 'residence', 'state', { value: 'Manila' })], relationships: [] }));
     expect(Array.from(el.querySelectorAll('section.life .gap')).map(textOf)).toEqual(['No birth recorded']);
   });
 
@@ -750,7 +750,7 @@ describe('PersonPage', () => {
     const el = await open(
       person({
         sex: 'male',
-        livingStatus: 'unknown',
+        lifeStatus: { status: 'living', reason: 'no_dates', year: null },
         names: [
           {
             ...base.names[0],
@@ -772,7 +772,7 @@ describe('PersonPage', () => {
     expect(text).not.toMatch(/[a-z]_[a-z]/);
     expect(text).not.toContain('male,');
     expect(text).not.toContain('familysearch');
-    expect(text).toContain('Male · Living status unknown');
+    expect(text).toContain('Male · Living · no death or birth recorded');
     expect(text).toContain('Given name');
     expect(text).toContain('Juan');
     expect(text).toContain('Paternal surname');
@@ -1441,30 +1441,44 @@ describe('PersonPage', () => {
       document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
     });
 
-    it("saves the person's sex and living status and shows them without leaving the page", async () => {
+    it("saves the person's sex and shows them without leaving the page", async () => {
       const el = await open(person());
       buttonIn(el, 'Edit').click();
       await settle(el);
       choose('#person-sex', 'female');
-      choose('#person-living-status', 'deceased');
       document.body.querySelector<HTMLButtonElement>('app-person-details-dialog button[type="submit"]')!.click();
 
       const put = http.expectOne(url);
       expect(put.request.method).toBe('PUT');
-      expect(put.request.body).toEqual({ sex: 'female', livingStatus: 'deceased' });
+      expect(put.request.body).toEqual({ sex: 'female' });
       put.flush(null, { status: 204, statusText: 'No Content' });
       const reload = await pendingRequest(http, url);
       expect(el.textContent).not.toContain('No such person.');
-      expect(el.textContent).toContain('Male · Deceased');
+      expect(el.textContent).toContain('Male · Deceased · death recorded');
       reload.flush(person({ sex: 'female' }));
       await vi.waitFor(() => {
         TestBed.tick();
-        expect(el.querySelector('app-person-header .meta')!.textContent).toContain('Female · Deceased');
+        expect(el.querySelector('app-person-header .meta')!.textContent).toContain('Female · Deceased · death recorded');
       });
       expect(el.textContent).not.toContain('No such person.');
     });
 
-    it('edits sex and living status with no photo choice and sends no photo', async () => {
+    it('shows the derived life status and its reason in the header only when the read carries one', async () => {
+      const el = await open(person({ lifeStatus: { status: 'living', reason: 'birth', year: 1952 } }));
+      expect(el.querySelector('app-person-header .meta')!.textContent).toContain('Male · Living · born 1952');
+      buttonIn(el, 'Edit').click();
+      await settle(el);
+      expect(document.body.querySelector('app-person-details-dialog #person-sex')).not.toBeNull();
+      expect(document.body.querySelector('app-person-details-dialog #person-living-status')).toBeNull();
+      expect(document.body.querySelector('app-person-details-dialog')!.textContent).not.toContain('Living status');
+    });
+
+    it('shows the sex alone in the header when the read carries no life status', async () => {
+      const el = await open(person({ lifeStatus: null, externalIds: [] }));
+      expect(textOf(el.querySelector('app-person-header .meta')!)).toBe('Male');
+    });
+
+    it('edits sex with no photo choice and sends no photo', async () => {
       const el = await open(person());
       buttonIn(el, 'Edit').click();
       await settle(el);
@@ -1477,7 +1491,7 @@ describe('PersonPage', () => {
 
       const put = http.expectOne(url);
       expect(put.request.method).toBe('PUT');
-      expect(put.request.body).toEqual({ sex: 'female', livingStatus: 'deceased' });
+      expect(put.request.body).toEqual({ sex: 'female' });
     });
 
     it('makes a name the preferred one', async () => {
@@ -1547,8 +1561,8 @@ describe('PersonPage', () => {
         kind: 'person',
         truncated: false,
         results: [
-          { id: 'p9', sex: 'male', livingStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Other', writtenAs: null, writtenInSourceTitle: null } },
-          { id: 'p2', sex: 'male', livingStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Luis Cruz', writtenAs: null, writtenInSourceTitle: null } },
+          { id: 'p9', sex: 'male', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Other', writtenAs: null, writtenInSourceTitle: null } },
+          { id: 'p2', sex: 'male', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Luis Cruz', writtenAs: null, writtenInSourceTitle: null } },
         ],
       });
       await vi.waitFor(() => {
@@ -1585,7 +1599,7 @@ describe('PersonPage', () => {
       http.expectOne('/api/search?q=luis&kind=person').flush({
         kind: 'person',
         truncated: false,
-        results: [{ id: 'p2', sex: 'male', livingStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Luis Cruz', writtenAs: null, writtenInSourceTitle: null } }],
+        results: [{ id: 'p2', sex: 'male', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Luis Cruz', writtenAs: null, writtenInSourceTitle: null } }],
       });
       await vi.waitFor(() => {
         TestBed.tick();
@@ -1665,7 +1679,7 @@ describe('PersonPage', () => {
       const post = http.expectOne('/api/persons/p1/relatives');
       expect(post.request.body).toEqual({
         relation: 'spouse',
-        person: { nameAsWritten: 'Maria Santos', sex: 'unknown', livingStatus: 'unknown' },
+        person: { nameAsWritten: 'Maria Santos', sex: 'unknown' },
       });
     });
 
@@ -1705,7 +1719,7 @@ describe('PersonPage', () => {
       (await pendingRequest(http, '/api/search?q=cebu&kind=place')).flush({
         kind: 'place',
         truncated: false,
-        results: [{ id: 'pl2', sex: null, livingStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Cebu', writtenAs: null, writtenInSourceTitle: null, parentNames: [] } }],
+        results: [{ id: 'pl2', sex: null, lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Cebu', writtenAs: null, writtenInSourceTitle: null, parentNames: [] } }],
       });
       await vi.waitFor(() => {
         TestBed.tick();
@@ -2421,7 +2435,7 @@ describe('PersonPage', () => {
     const sourceHit = (id: string, title: string) => ({
       id,
       sex: null,
-      livingStatus: null,
+      lifeStatus: null,
       parentPlaceId: null,
       untrusted: { nameAsWritten: title, writtenAs: null, writtenInSourceTitle: null },
     });

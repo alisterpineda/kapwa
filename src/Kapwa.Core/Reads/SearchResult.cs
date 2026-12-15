@@ -8,13 +8,13 @@ public sealed record SearchResult(string Kind, IReadOnlyList<SearchHit> Results,
 public sealed record SearchHit(
     Guid Id,
     string? Sex,
-    string? LivingStatus,
     Guid? ParentPlaceId,
     UntrustedSearchHit Untrusted,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ContentType = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ByteSize = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? SourceId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? RepositoryIds = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? RepositoryIds = null,
+    LifeStatusView? LifeStatus = null);
 
 // ParentNames is set for a place only: the names of the places it sits in, its parent first and the root last.
 // OriginalFileName, SourceTitle and RepositoryNames are set for a file, and SourceTitle and Locator for a citation; they stay out of the JSON when null.

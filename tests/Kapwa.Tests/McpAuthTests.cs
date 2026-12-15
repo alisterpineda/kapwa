@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -168,21 +167,11 @@ public class McpAuthTests(PostgresFixture postgres)
             Assert.Throws<InvalidOperationException>(() => badFactory.CreateClient());
         }
 
-        async Task<HttpResponseMessage> CallCreateConclusionAsync(HttpClient target, string? token)
-        {
-            string body = """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_conclusion","arguments":{"kind":"person","person":{"nameAsWritten":"NAME"}}}}""";
-            using HttpRequestMessage request = new(HttpMethod.Post, "/mcp")
-            {
-                Content = new StringContent(body, Encoding.UTF8, "application/json"),
-            };
-            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
-            if (token is not null)
-            {
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            }
-
-            return await target.SendAsync(request, ct);
-        }
+        Task<HttpResponseMessage> CallCreateConclusionAsync(HttpClient target, string? token) =>
+            McpTestClient.PostAsync(
+                target,
+                """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_conclusion","arguments":{"kind":"person","person":{"nameAsWritten":"NAME"}}}}""",
+                token,
+                ct);
     }
 }

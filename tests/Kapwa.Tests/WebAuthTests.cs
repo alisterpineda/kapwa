@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json;
 
 using Kapwa.Core.Model;
@@ -52,13 +51,9 @@ public class WebAuthTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.SendAsync(withToken, ct)).StatusCode);
 
         using HttpClient signedIn = await WebTestClient.SignedInAsync(factory, user.Id);
-        using HttpRequestMessage mcp = new(HttpMethod.Post, "/mcp")
-        {
-            Content = new StringContent("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""", Encoding.UTF8, "application/json"),
-        };
-        mcp.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        mcp.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
-        Assert.Equal(HttpStatusCode.Unauthorized, (await signedIn.SendAsync(mcp, ct)).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await McpTestClient.PostAsync(signedIn, McpTestClient.ToolsListRequest, token: null, ct)).StatusCode);
     }
 
     [Fact]

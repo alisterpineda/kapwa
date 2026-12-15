@@ -1,3 +1,5 @@
+using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 
 using ModelContextProtocol.Client;
@@ -25,6 +27,25 @@ public static class McpTestClient
             null,
             true);
         return await McpClient.CreateAsync(transport, cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    public const string ToolsListRequest = """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""";
+
+    // Posts one JSON-RPC message to /mcp as an MCP client does, for a test that reads the HTTP answer itself.
+    public static async Task<HttpResponseMessage> PostAsync(HttpClient client, string body, string? token, CancellationToken ct)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Post, "/mcp")
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        if (token is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
+        return await client.SendAsync(request, ct);
     }
 
     public static async Task<CallToolResult> CallJsonAsync(McpClient client, string tool, string argumentsJson, CancellationToken ct)

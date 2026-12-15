@@ -163,6 +163,7 @@ builder.Services.AddAuthorization(o =>
         .Build();
 });
 builder.Services.AddAntiforgery(o => o.HeaderName = "X-XSRF-TOKEN");
+builder.Services.AddKapwaRateLimits(builder.Configuration);
 builder.Services
     .AddMcpServer(o => o.ServerInstructions = McpInstructions.Text)
     .WithHttpTransport(o => o.SessionMode = HttpServerSessionMode.Stateless)
@@ -188,6 +189,10 @@ if (!app.Environment.IsDevelopment())
 app.UseFrameProtection();
 app.UseStaticFiles();
 app.UseAuthentication();
+
+// The limits run before authorization, so a request that authorization refuses still counts against its
+// user or address. A request carrying an MCP token is checked here first, so it counts against its user.
+app.UseKapwaRateLimits(mcpAuthEnabled);
 app.UseAuthorization();
 app.UseAntiforgery();
 app.Use(async (context, next) =>

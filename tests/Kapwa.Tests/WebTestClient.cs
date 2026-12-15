@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Mvc.Testing.Handlers;
 
 using Xunit;
 
@@ -11,6 +12,14 @@ namespace Kapwa.Tests;
 public static class WebTestClient
 {
     public static HttpClient Anonymous(WebApplicationFactory<Program> factory) => factory.CreateClient(Options());
+
+    // A client whose requests arrive from the given address, keeping cookies as the other clients do.
+    public static HttpClient FromPeer(WebApplicationFactory<Program> factory, string peer, string baseAddress = "http://localhost")
+    {
+        IPAddress address = IPAddress.Parse(peer);
+        HttpMessageHandler server = factory.Server.CreateHandler(context => context.Connection.RemoteIpAddress = address);
+        return new HttpClient(new CookieContainerHandler { InnerHandler = server }) { BaseAddress = new Uri(baseAddress) };
+    }
 
     public static async Task<HttpClient> SignedInAsync(WebApplicationFactory<Program> factory, Guid userId)
     {

@@ -20,11 +20,22 @@ public class MaskingReadProjection : IReadProjection
             DescendantsView descendants => descendants with { Root = MaskDescendant(rules, descendants.Root) },
             PlacePageView place => MaskPlacePage(rules, place),
             CitationView citation => MaskCitation(rules, citation),
-            SearchResult search => search with { Results = [.. search.Results.Select(h => h with { LifeStatus = null })] },
+            SearchResult search => MaskSearch(rules, search),
             _ => value,
         };
         return (T?)projected;
     }
+
+    // A masked person found in a search or list shows by their masked name, with no written-as name from a citation.
+    private static SearchResult MaskSearch(AudienceRules rules, SearchResult search) =>
+        search with
+        {
+            Results = [.. search.Results.Select(h => h with
+            {
+                LifeStatus = null,
+                Untrusted = search.Kind == "person" && rules.MaskedName(h.Id) is { } name ? new UntrustedSearchHit(name.Display) : h.Untrusted,
+            })],
+        };
 
     // Only editors and admins read the derived life status.
     private static PersonView? MaskPerson(AudienceRules rules, PersonView person)

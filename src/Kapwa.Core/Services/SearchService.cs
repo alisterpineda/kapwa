@@ -34,9 +34,10 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
         ListRules.CheckLimit(limit);
 
         int take = limit + 1;
+        AudienceRules rules = await audience.ForAsync(actor, ct);
         List<SearchHit> hits = kind switch
         {
-            "person" => await FindPersonsAsync(normalized, take, ct),
+            "person" => await FindPersonsAsync(rules, normalized, take, ct),
             "place" when query.Contains(',') => await FindPlacesByPathAsync(query, take, ct),
             "place" => await FindPlacesAsync(normalized, take, ct),
             "repository" => await FindRepositoriesAsync(normalized, take, ct),
@@ -46,7 +47,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
         };
 
         bool truncated = hits.Count > limit;
-        return projection.Project(await audience.ForAsync(actor, ct), new SearchResult(kind, hits.Take(limit).ToList(), truncated))!;
+        return projection.Project(rules, new SearchResult(kind, hits.Take(limit).ToList(), truncated))!;
     }
 
     // Every kind's group for one text, run one after another since one DbContext cannot run queries in parallel.
@@ -61,8 +62,11 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
         return new SearchAllResult(persons, citations, placesFound, sources, repositories, files);
     }
 
-    private async Task<List<SearchHit>> FindPersonsAsync(string normalized, int take, CancellationToken ct)
+    // A person found by any of their names or by a citation name linked to them. A masked living person is matched
+    // only on the name as shown and sorts by it; a hidden one is never found, so neither counts toward the limit.
+    private async Task<List<SearchHit>> FindPersonsAsync(AudienceRules rules, string normalized, int take, CancellationToken ct)
     {
+        Guid[] living = rules.Masks ? [.. rules.LivingIds] : [];
         IQueryable<Guid> matchedByName = db.PersonNames.Where(n => n.SearchText.Contains(normalized)).Select(n => n.PersonId);
         var matchingCitationNames =
             from en in db.CitationNames
@@ -73,9 +77,10 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
         IQueryable<Guid> matchedByCitationName = matchingCitationNames.Select(m => m.PersonId);
         var rows = await (
             from p in db.Persons.AsNoTracking().Where(p => matchedByName.Contains(p.Id) || matchedByCitationName.Contains(p.Id))
+            where !living.Contains(p.Id)
             let first = db.PersonNames.Where(n => n.PersonId == p.Id).OrderBy(n => n.Order).ThenBy(n => n.Id).First()
             orderby first.SortKey, p.Id
-            select new { p.Id, p.Sex, first.NameAsWritten, ByName = matchedByName.Contains(p.Id) })
+            select new { p.Id, p.Sex, first.NameAsWritten, first.SortKey, ByName = matchedByName.Contains(p.Id) })
             .Take(take)
             .ToListAsync(ct);
 
@@ -99,15 +104,50 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
                     });
         }
 
-        DateOnly today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
-        Dictionary<Guid, LifeStatusView> statuses = await ReadQueries.LifeStatusesAsync(db, rows.Select(r => r.Id).ToArray(), today, ct);
-        return rows.Select(r =>
+        List<(string? SortKey, Guid Id, SearchHit Hit)> found = [];
+        foreach (var r in rows)
         {
             UntrustedSearchHit untrusted = !r.ByName && written.TryGetValue(r.Id, out var w)
                 ? new UntrustedSearchHit(r.NameAsWritten, w.WrittenAs, w.SourceTitle)
                 : new UntrustedSearchHit(r.NameAsWritten);
-            return new SearchHit(r.Id, r.Sex, null, untrusted, LifeStatus: statuses.GetValueOrDefault(r.Id));
-        }).ToList();
+            found.Add((r.SortKey, r.Id, new SearchHit(r.Id, r.Sex, null, untrusted)));
+        }
+
+        if (rules.Masks)
+        {
+            Guid[] shown = [.. rules.MaskedIds.Where(id => rules.MaskedName(id) is { } name && TextNormalizer.Normalize(name.Display).Contains(normalized, StringComparison.Ordinal))];
+            if (shown.Length > 0)
+            {
+                Dictionary<Guid, string> sexes = await db.Persons.AsNoTracking()
+                    .Where(p => shown.Contains(p.Id))
+                    .ToDictionaryAsync(p => p.Id, p => p.Sex, ct);
+                foreach (Guid id in shown.Where(sexes.ContainsKey))
+                {
+                    MaskedPersonName name = rules.MaskedName(id)!;
+                    found.Add((name.SortKey, id, new SearchHit(id, sexes[id], null, new UntrustedSearchHit(name.Display))));
+                }
+
+                // The database orders the keys under its own collation, as it ordered the rows above, so the masked rows
+                // fall among them where the database would put them; a missing key goes last, and ties go by ID. The
+                // query hangs the keys on one person found, since a query starts from a table.
+                string[] keys = [.. found.Select(f => f.SortKey).OfType<string>().Distinct()];
+                Guid anchor = found[0].Id;
+                List<string> ordered = await db.Persons.AsNoTracking()
+                    .Where(p => p.Id == anchor)
+                    .SelectMany(p => keys.Where(k => k != null))
+                    .OrderBy(k => k)
+                    .ToListAsync(ct);
+                Dictionary<string, int> ranks = ordered.Select((k, i) => (k, i)).ToDictionary(x => x.k, x => x.i);
+                found = [.. found
+                    .OrderBy(f => f.SortKey is null ? int.MaxValue : ranks[f.SortKey])
+                    .ThenBy(f => f.Id)
+                    .Take(take)];
+            }
+        }
+
+        DateOnly today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        Dictionary<Guid, LifeStatusView> statuses = await ReadQueries.LifeStatusesAsync(db, found.Select(f => f.Id).ToArray(), today, ct);
+        return found.Select(f => f.Hit with { LifeStatus = statuses.GetValueOrDefault(f.Id) }).ToList();
     }
 
     // A place found by its main name or any alternative name, once, ordered by main name, with the names of the places above it so that two of one name can be told apart.

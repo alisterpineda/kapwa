@@ -14,6 +14,8 @@ using ModelContextProtocol.Client;
 
 using Xunit;
 
+using static Kapwa.Tests.LivingSettings;
+
 namespace Kapwa.Tests;
 
 public class LivingPeopleReadTests(PostgresFixture postgres)
@@ -121,7 +123,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
         Assert.Equal("death", Assert.Single(deceased.GetProperty("facts").EnumerateArray()).GetProperty("type").GetString());
 
         // Facts, Notes and Citations in full ticked: her facts with their notes and citations, the notes on her relationship and the citation naming her.
-        Assert.Equal(HttpStatusCode.NoContent, (await SetLiving(adminWeb, Audience("masked", facts: true, notes: true, citationsInFull: true), Audience("visible"), ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked", facts: true, notes: true, citationsInFull: true), Audience("visible"), ct)).StatusCode);
         JsonElement withFacts = await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{ana}", ct);
         Assert.Equal("Living Reyes", Assert.Single(withFacts.GetProperty("names").EnumerateArray()).GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         JsonElement[] facts = withFacts.GetProperty("facts").EnumerateArray().ToArray();
@@ -138,14 +140,14 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
         Assert.Equal(JsonValueKind.Null, withFacts.GetProperty("photo").ValueKind);
 
         // Relationships unticked: the link to her father is gone.
-        Assert.Equal(HttpStatusCode.NoContent, (await SetLiving(adminWeb, Audience("masked", facts: true, notes: true, citationsInFull: true, relationships: false), Audience("visible"), ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked", facts: true, notes: true, citationsInFull: true, relationships: false), Audience("visible"), ct)).StatusCode);
         JsonElement unlinked = await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{ana}", ct);
         Assert.Empty(unlinked.GetProperty("relationships").EnumerateArray());
         Assert.Empty(unlinked.GetProperty("siblings").EnumerateArray());
         Assert.Empty(unlinked.GetProperty("familyEvents").EnumerateArray());
 
         // A viewer at Visible reads her as an editor does, except for the life status.
-        Assert.Equal(HttpStatusCode.NoContent, (await SetLiving(adminWeb, Audience("masked"), Audience("visible"), ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("visible"), ct)).StatusCode);
         JsonElement asViewer = await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{ana}", ct);
         Assert.Equal(["Ana Reyes", "Ana Cruz"], asViewer.GetProperty("names").EnumerateArray().Select(n => n.GetProperty("untrusted").GetProperty("nameAsWritten").GetString()).ToArray());
         Assert.Equal(2, asViewer.GetProperty("facts").GetArrayLength());
@@ -157,7 +159,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
         await AssertNoLifeStatusAsync(viewerWeb, "/api/persons", ana, ct);
 
         // Viewers masked with Facts and Photo on: the masked name, the birth and the photo, but no ID.
-        Assert.Equal(HttpStatusCode.NoContent, (await SetLiving(adminWeb, Audience("masked"), Audience("masked", facts: true, photo: true), ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked", facts: true, photo: true), ct)).StatusCode);
         JsonElement maskedViewer = await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{ana}", ct);
         Assert.Equal("Living Reyes", Assert.Single(maskedViewer.GetProperty("names").EnumerateArray()).GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Contains(maskedViewer.GetProperty("facts").EnumerateArray(), f => f.GetProperty("type").GetString() == "birth");
@@ -166,7 +168,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.OK, (await viewerWeb.GetAsync(photoUrl, ct)).StatusCode);
 
         // Visitors hidden: no page and no photo.
-        Assert.Equal(HttpStatusCode.NoContent, (await SetLiving(adminWeb, Audience("hidden"), Audience("visible"), ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("hidden"), Audience("visible"), ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync($"/api/persons/{ana}", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await noneWeb.GetAsync($"/api/persons/{ana}", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync(photoUrl, ct)).StatusCode);
@@ -298,7 +300,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
         Assert.Equal(3, editorRow.GetProperty("personCount").GetInt32());
 
         // Hidden, she is left out of the marriage's participants.
-        Assert.Equal(HttpStatusCode.NoContent, (await SetLiving(adminWeb, Audience("hidden"), Audience("visible"), ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("hidden"), Audience("visible"), ct)).StatusCode);
         JsonElement hidden = FactOf(await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{husband}", ct), marriage);
         Assert.Equal(JsonValueKind.Null, hidden.GetProperty("date").ValueKind);
         Assert.Equal(husband, Assert.Single(hidden.GetProperty("participants").EnumerateArray()).GetProperty("personId").GetGuid());
@@ -315,25 +317,6 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
 
     private static Task<HttpResponseMessage> Put(HttpClient web, string url, object body, CancellationToken ct) =>
         WebTestClient.SendJsonAsync(web, HttpMethod.Put, url, body, ct);
-
-    private static Task<HttpResponseMessage> SetLiving(HttpClient admin, object visitors, object viewers, CancellationToken ct) =>
-        Put(admin, "/api/admin/access/living", new { visitors, viewers }, ct);
-
-    // The surname-only form, as a new instance has it, with the boxes the test turns on.
-    private static object Audience(
-        string level, bool facts = false, bool relationships = true, bool photo = false, bool notes = false, bool externalIds = false, bool citationsInFull = false) => new
-        {
-            level,
-            givenName = "hidden",
-            surname = "full",
-            facts,
-            relationships,
-            photo,
-            notes,
-            externalIds,
-            citationsInFull,
-            sourceFiles = true,
-        };
 
     // The hit for the person is listed, and carries no life status.
     private static async Task AssertNoLifeStatusAsync(HttpClient web, string url, Guid personId, CancellationToken ct)

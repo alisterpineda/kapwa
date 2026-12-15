@@ -10,8 +10,9 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
 {
     public async Task<PersonView?> GetAsync(Actor actor, Guid personId, CancellationToken ct)
     {
+        AudienceRules rules = await audience.ForAsync(actor, ct);
         Person? person = await db.Persons.AsNoTracking().FirstOrDefaultAsync(p => p.Id == personId, ct);
-        if (person is null)
+        if (person is null || rules.IsHidden(personId))
         {
             return null;
         }
@@ -46,17 +47,21 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
             .OrderBy(r => r.Order)
             .ThenBy(r => r.Id)
             .ToListAsync(ct);
+        // Relatives the audience cannot follow are left out of the relationships, co-parents, siblings and family events.
+        relationships = relationships.Where(r => !rules.Unlinked(r.FromPersonId == personId ? r.ToPersonId : r.FromPersonId)).ToList();
         Guid[] childIds = relationships.Where(r => r.FromPersonId == personId).Select(r => r.ToPersonId).Distinct().ToArray();
         List<Relationship> siblingParents = await ReadQueries.ParentRelationships(db, childIds)
             .Where(r => r.FromPersonId != personId)
             .ToListAsync(ct);
+        siblingParents = siblingParents.Where(r => !rules.Unlinked(r.FromPersonId)).ToList();
         Guid[] parentIds = relationships.Where(r => r.ToPersonId == personId && r.Status != Vocabulary.Disproven).Select(r => r.FromPersonId).Distinct().ToArray();
         List<Relationship> siblingTies = await ReadQueries.ChildRelationships(db, parentIds)
             .Where(r => r.ToPersonId != personId)
             .ToListAsync(ct);
+        siblingTies = siblingTies.Where(r => !rules.Unlinked(r.ToPersonId) && !rules.Unlinked(r.FromPersonId)).ToList();
         Guid[] spouseIds = factViews
             .Where(f => f.Type == Vocabulary.Marriage)
-            .SelectMany(f => f.Participants.Where(p => p.PersonId != personId).Select(p => p.PersonId))
+            .SelectMany(f => f.Participants.Where(p => p.PersonId != personId && !rules.Unlinked(p.PersonId)).Select(p => p.PersonId))
             .Distinct()
             .ToArray();
         Guid[] otherIds = relationships.Select(r => r.FromPersonId == personId ? r.ToPersonId : r.FromPersonId)
@@ -194,7 +199,6 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
 
         DateOnly today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         LifeStatusView? lifeStatus = (await ReadQueries.LifeStatusesAsync(db, [personId], today, ct)).GetValueOrDefault(personId);
-        AudienceRules rules = await audience.ForAsync(actor, ct);
         return projection.Project(rules, new PersonView(person.Id, person.Sex, person.Version, names, factViews, relationshipViews, externalIds, namedIn, siblings, familyEvents, photo, lifeStatus));
     }
 }

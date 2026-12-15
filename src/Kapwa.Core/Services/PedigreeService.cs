@@ -22,7 +22,8 @@ public class PedigreeService(KapwaDbContext db, IReadProjection projection, Read
         }
 
         Person? root = await db.Persons.AsNoTracking().FirstOrDefaultAsync(p => p.Id == personId, ct);
-        if (root is null)
+        AudienceRules rules = await audience.ForAsync(actor, ct);
+        if (root is null || rules.IsHidden(root.Id))
         {
             return null;
         }
@@ -35,6 +36,9 @@ public class PedigreeService(KapwaDbContext db, IReadProjection projection, Read
             List<Relationship> relationships = await ReadQueries.ParentRelationships(db, childIds)
                 .Where(r => db.Persons.Any(p => p.Id == r.FromPersonId))
                 .ToListAsync(ct);
+            // A parent the audience cannot follow is left out with every line above them, and is not counted as another
+            // parent; a root the audience cannot follow is drawn alone.
+            relationships = relationships.Where(r => !rules.Unlinked(r.FromPersonId) && !rules.Unlinked(r.ToPersonId)).ToList();
             Guid[] parentIds = relationships.Select(r => r.FromPersonId).Distinct().ToArray();
             Dictionary<Guid, Person> parents = await db.Persons.AsNoTracking()
                 .Where(p => parentIds.Contains(p.Id))
@@ -85,6 +89,6 @@ public class PedigreeService(KapwaDbContext db, IReadProjection projection, Read
                     person.Life, person.BirthPlace, person.Conclusions, person.Cited, s.ParentsBeyond);
             })
             .ToList();
-        return projection.Project(await audience.ForAsync(actor, ct), new PedigreeView(root.Id, views));
+        return projection.Project(rules, new PedigreeView(root.Id, views));
     }
 }

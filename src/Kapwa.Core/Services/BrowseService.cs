@@ -86,14 +86,17 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection, ReadAu
                 namesByCitation[citation.Id].Take(ReadQueries.NamesPerCitation).ToList()));
 
     // The persons added last, each with their preferred name.
-    public Task<SearchResult> RecentPersonsAsync(Actor actor, int limit, CancellationToken ct)
+    public async Task<SearchResult> RecentPersonsAsync(Actor actor, int limit, CancellationToken ct)
     {
+        // Hidden people are left out in the query, so they never count toward the limit.
+        Guid[] hidden = [.. (await audience.ForAsync(actor, ct)).HiddenIds];
         IQueryable<SearchHit> newestFirst =
             from p in db.Persons.AsNoTracking()
+            where !hidden.Contains(p.Id)
             let first = db.PersonNames.Where(n => n.PersonId == p.Id).OrderBy(n => n.Order).ThenBy(n => n.Id).FirstOrDefault()
             orderby p.CreatedAt descending, p.Id descending
             select new SearchHit(p.Id, p.Sex, null, new UntrustedSearchHit(first == null ? null : first.NameAsWritten, null, null));
-        return RecentAsync(
+        return await RecentAsync(
             actor,
             "person",
             async take =>

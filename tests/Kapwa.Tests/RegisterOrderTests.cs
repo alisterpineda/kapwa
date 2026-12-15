@@ -46,8 +46,8 @@ public class RegisterOrderTests
 
     private static void AssertFirst(Source source, Citation first, Citation second)
     {
-        Assert.True(RegisterOrder.Compare(source, first, second) < 0);
-        Assert.True(RegisterOrder.Compare(source, second, first) > 0);
+        Assert.True(RegisterOrder.Compare(source, _ => false, first, second) < 0);
+        Assert.True(RegisterOrder.Compare(source, _ => false, second, first) > 0);
     }
 
     [Fact]
@@ -60,6 +60,20 @@ public class RegisterOrderTests
         Source dated = DatedSource("1916");
         AssertFirst(dated, At(2, "1915-03-02", "no. 9"), At(0, locator: "no. 1"));
         AssertFirst(dated, At(2, locator: "no. 9"), At(1, "1917-01-01", "no. 1"));
+    }
+
+    [Fact]
+    public void A_citation_whose_date_is_withheld_sorts_as_undated()
+    {
+        Source source = DatedSource();
+        Citation withheld = At(0, "1914-11-17", "no. 1");
+        Citation shown = At(1, "1915-03-02", "no. 9");
+        Assert.True(RegisterOrder.Compare(source, c => c == withheld, shown, withheld) < 0);
+        Assert.True(RegisterOrder.Compare(source, c => c == withheld, withheld, shown) > 0);
+
+        // Its source's date is withheld with it, so it still sorts after a citation dated by the source.
+        Source dated = DatedSource("1916");
+        Assert.True(RegisterOrder.Compare(dated, c => c == withheld, At(2, locator: "no. 5"), withheld) < 0);
     }
 
     [Fact]

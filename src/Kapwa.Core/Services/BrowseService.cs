@@ -65,12 +65,13 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection, ReadAu
             return null;
         }
 
+        // A masked citation's date is withheld, so it sorts as undated.
+        AudienceRules rules = await audience.ForAsync(actor, ct);
         List<Citation> citations = await db.Citations.AsNoTracking().Where(c => c.SourceId == sourceId).ToListAsync(ct);
-        citations.Sort((a, b) => RegisterOrder.Compare(source, a, b));
+        citations.Sort((a, b) => RegisterOrder.Compare(source, c => rules.CitationMasked(c.Id), a, b));
 
         // Filtered by the source, not by a list of citation IDs, since a source's citations have no cap.
         IQueryable<CitationName> names = db.CitationNames.Where(n => db.Citations.Any(c => c.Id == n.CitationId && c.SourceId == sourceId));
-        AudienceRules rules = await audience.ForAsync(actor, ct);
         ILookup<Guid, string> namesByCitation = await ReadQueries.NamesByCitationAsync(names, rules, ct);
         ILookup<Guid, Guid> personsByCitation = await ReadQueries.PersonsByCitationAsync(names, ct);
 

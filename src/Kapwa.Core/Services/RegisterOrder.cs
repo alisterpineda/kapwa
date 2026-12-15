@@ -6,9 +6,10 @@ namespace Kapwa.Core.Services;
 // The order a register holds its citations in: by record date, then by the natural order of where in the source, then oldest first.
 public static class RegisterOrder
 {
-    public static int Compare(Source source, Citation a, Citation b)
+    // A citation whose date is withheld from the reader sorts as undated, since its place among the dated ones would give it away.
+    public static int Compare(Source source, Func<Citation, bool> dateWithheld, Citation a, Citation b)
     {
-        int result = CompareDates(ReadQueries.RecordDate(a, source), ReadQueries.RecordDate(b, source));
+        int result = CompareDates(ShownDate(a), ShownDate(b));
         if (result == 0)
         {
             result = CompareValues(a.Locator, b.Locator);
@@ -20,6 +21,8 @@ public static class RegisterOrder
         }
 
         return result != 0 ? result : a.Id.CompareTo(b.Id);
+
+        DateView? ShownDate(Citation citation) => dateWithheld(citation) ? null : ReadQueries.RecordDate(citation, source);
     }
 
     // A citation with a record date comes before one with none; two dates compare by sort date.

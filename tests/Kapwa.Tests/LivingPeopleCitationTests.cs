@@ -144,6 +144,101 @@ public class LivingPeopleCitationTests(PostgresFixture postgres)
         Assert.DoesNotContain(hiddenListed.GetProperty("personIds").EnumerateArray(), p => p.GetGuid() == maria);
     }
 
+    [Fact]
+    public async Task A_masked_citation_withholds_its_dates_and_sorts_as_undated()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
+
+        // Ana is living (born 1960); Pedro died in 1990. The register holds three entries naming Pedro: the 1950 one and the
+        // 1990 one name him alone, and the 1980 one, their marriage, also names Ana, so its date is her marriage date.
+        Guid pedro;
+        Guid source = Guid.Empty;
+        Guid early = Guid.Empty;
+        Guid marriageEntry = Guid.Empty;
+        Guid late = Guid.Empty;
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            IServiceProvider services = scope.ServiceProvider;
+            Actor actor = new(editor.Id, editor.UserName!, "test");
+            ConclusionService conclusions = services.GetRequiredService<ConclusionService>();
+            Guid ana = (await conclusions.CreateAsync(
+                actor,
+                new NewConclusion("person", new NewPerson("Ana Reyes", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Reyes")])),
+                ct)).Id;
+            pedro = (await conclusions.CreateAsync(
+                actor,
+                new NewConclusion("person", new NewPerson("Pedro Cruz", "male", [new NewNamePart("given", "Pedro"), new NewNamePart("paternal_surname", "Cruz")])),
+                ct)).Id;
+            await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1960")), ct);
+            Guid death = (await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("death", [new NewFactParticipant(pedro, "subject")], Date: "1990")), ct)).Id;
+            Guid marriage = (await conclusions.CreateAsync(
+                actor,
+                new NewConclusion("fact", Fact: new NewFact("marriage", [new NewFactParticipant(ana, "spouse"), new NewFactParticipant(pedro, "spouse")], Date: "1980")),
+                ct)).Id;
+            await TestWrites.RunAsync(
+                services,
+                actor,
+                async (writes, token) =>
+                {
+                    source = await writes.CreateSourceAsync("Parish register", null, null, null, token);
+                    early = await writes.CreateCitationAsync(source, "no. 1", null, "1950", token);
+                    await writes.CreateCitationNameAsync(early, 0, "Pedro Cruz", null, pedro, token);
+                    marriageEntry = await writes.CreateCitationAsync(source, "no. 2", null, "1980", token);
+                    await writes.CreateCitationNameAsync(marriageEntry, 0, "Pedro Cruz", null, pedro, token);
+                    await writes.CreateCitationNameAsync(marriageEntry, 1, "Ana Reyes", null, ana, token);
+                    await writes.CreateCitationLinkAsync(marriageEntry, 0, marriage, null, false, token);
+                    late = await writes.CreateCitationAsync(source, "no. 3", null, "1990", token);
+                    await writes.CreateCitationNameAsync(late, 0, "Pedro Cruz", null, pedro, token);
+                    await writes.CreateCitationLinkAsync(late, 0, death, null, false, token);
+                },
+                ct);
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
+
+        // The editor reads the marriage entry's dates and the register in date order.
+        JsonElement whole = await WebTestClient.GetOkAsync(editorWeb, $"/api/citations/{marriageEntry}", ct);
+        Assert.Equal("1980", whole.GetProperty("date").GetProperty("normalized").GetString());
+        Assert.Equal("1980", whole.GetProperty("recordDate").GetProperty("normalized").GetString());
+        Assert.Equal([early, marriageEntry, late], await RegisterAsync(editorWeb, source, ct));
+
+        // Anonymous at the defaults: the masked entry has no date wherever it shows, and the register puts it last, as undated.
+        JsonElement read = await WebTestClient.GetOkAsync(anonymous, $"/api/citations/{marriageEntry}", ct);
+        Assert.Equal(JsonValueKind.Null, read.GetProperty("date").ValueKind);
+        Assert.Equal(JsonValueKind.Null, read.GetProperty("recordDate").ValueKind);
+        JsonElement page = await WebTestClient.GetOkAsync(anonymous, $"/api/sources/{source}", ct);
+        Assert.Equal([early, late, marriageEntry], [.. page.GetProperty("citations").EnumerateArray().Select(c => c.GetProperty("citationId").GetGuid())]);
+        Assert.Equal(JsonValueKind.Null, page.GetProperty("citations")[2].GetProperty("date").ValueKind);
+        Assert.Equal("1950", page.GetProperty("citations")[0].GetProperty("date").GetProperty("normalized").GetString());
+        JsonElement listed = (await ResultsAsync(anonymous, "/api/citations?q=pedro", ct)).Single(c => c.GetProperty("citationId").GetGuid() == marriageEntry);
+        Assert.Equal(JsonValueKind.Null, listed.GetProperty("date").ValueKind);
+
+        // On Pedro's page the marriage shared with Ana has lost its date, and so has its citation link; his named-in entry for
+        // the marriage has no date, while the entries naming him alone keep theirs.
+        JsonElement pedroPage = await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{pedro}", ct);
+        JsonElement married = pedroPage.GetProperty("facts").EnumerateArray().Single(f => f.GetProperty("type").GetString() == "marriage");
+        Assert.Equal(JsonValueKind.Null, married.GetProperty("date").ValueKind);
+        Assert.Equal(JsonValueKind.Null, Assert.Single(married.GetProperty("citations").EnumerateArray()).GetProperty("recordDate").ValueKind);
+        JsonElement[] namedIn = [.. pedroPage.GetProperty("namedIn").EnumerateArray()];
+        Assert.Equal(JsonValueKind.Null, namedIn.Single(n => n.GetProperty("citationId").GetGuid() == marriageEntry).GetProperty("recordDate").ValueKind);
+        Assert.Equal("1950", namedIn.Single(n => n.GetProperty("citationId").GetGuid() == early).GetProperty("recordDate").GetProperty("normalized").GetString());
+
+        // With Citations in full ticked the entry shows its dates and takes its place in the register again.
+        await SetVisitorsAsync(adminWeb, Audience("masked", citationsInFull: true), ct);
+        Assert.Equal("1980", (await WebTestClient.GetOkAsync(anonymous, $"/api/citations/{marriageEntry}", ct)).GetProperty("recordDate").GetProperty("normalized").GetString());
+        Assert.Equal([early, marriageEntry, late], await RegisterAsync(anonymous, source, ct));
+    }
+
+    private static async Task<Guid[]> RegisterAsync(HttpClient web, Guid source, CancellationToken ct) =>
+        [.. (await WebTestClient.GetOkAsync(web, $"/api/sources/{source}", ct)).GetProperty("citations").EnumerateArray().Select(c => c.GetProperty("citationId").GetGuid())];
+
     private static string?[] NameTexts(JsonElement citation) =>
         [.. citation.GetProperty("names").EnumerateArray().Select(n => n.GetProperty("untrusted").GetProperty("nameAsWritten").GetString())];
 

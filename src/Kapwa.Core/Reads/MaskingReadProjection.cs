@@ -74,7 +74,7 @@ public class MaskingReadProjection : IReadProjection
         return person with
         {
             Facts = [.. person.Facts.Select(f => ShareFact(rules, f)).OfType<FactView>()],
-            NamedIn = [.. person.NamedIn.Select(n => rules.CitationMasked(n.CitationId) ? n with { Untrusted = n.Untrusted with { Notes = null } } : n)],
+            NamedIn = [.. person.NamedIn.Select(n => rules.CitationMasked(n.CitationId) ? n with { Untrusted = n.Untrusted with { Notes = null }, RecordDate = null } : n)],
             Relationships = [.. person.Relationships.Select(r => MaskRelationship(rules, r, notes))],
             Siblings = [.. person.Siblings.Select(s => s with { Person = MaskRelated(rules, s.Person), Through = [.. s.Through.Select(t => t with { Parent = MaskRelated(rules, t.Parent) })] })],
             FamilyEvents = [.. person.FamilyEvents.Where(e => !rules.FactsProtected(e.Person.PersonId)).Select(e => e with { Person = MaskRelated(rules, e.Person) })],
@@ -138,24 +138,35 @@ public class MaskingReadProjection : IReadProjection
                 .OfType<FactView>()],
         };
 
-    // A citation list item leaves out the hidden people its names are linked to.
+    // A citation list item leaves out the hidden people its names are linked to, and a masked citation's date.
     private static CitationListItem MaskListItem(AudienceRules rules, CitationListItem item) =>
-        item with { PersonIds = VisibleIds(rules, item.PersonIds) };
+        item with
+        {
+            PersonIds = VisibleIds(rules, item.PersonIds),
+            Date = rules.CitationMasked(item.CitationId) ? null : item.Date,
+        };
 
-    // A citation link on a fact or relationship leaves out the hidden people its citation's names are linked to.
+    // A citation link on a fact or relationship leaves out the hidden people its citation's names are linked to, and a masked citation's date.
     private static CitationLinkView MaskLink(AudienceRules rules, CitationLinkView link) =>
-        link.PersonIds is null ? link : link with { PersonIds = VisibleIds(rules, link.PersonIds) };
+        link with
+        {
+            PersonIds = link.PersonIds is null ? null : VisibleIds(rules, link.PersonIds),
+            RecordDate = rules.CitationMasked(link.CitationId) ? null : link.RecordDate,
+        };
 
     // The people a citation's names are linked to, less the hidden ones.
     private static IReadOnlyList<Guid> VisibleIds(AudienceRules rules, IReadOnlyList<Guid> ids) => [.. ids.Where(id => !rules.IsHidden(id))];
 
     // The facts a citation cites follow the same rule as on a person's page; a cited fact of protected people only is left out.
-    // A citation naming a person whose citations are protected keeps its source title and locator and loses its text and images.
+    // A citation naming a person whose citations are protected keeps its source title and locator and loses its dates, text and
+    // images, since the date of a record naming them is often the date of one of their own events.
     private static CitationView MaskCitation(AudienceRules rules, CitationView citation)
     {
         bool masked = rules.CitationMasked(citation.Id);
         return citation with
         {
+            Date = masked ? null : citation.Date,
+            RecordDate = masked ? null : citation.RecordDate,
             Untrusted = masked ? citation.Untrusted with { Notes = null } : citation.Untrusted,
             Media = masked ? [] : citation.Media,
             Names = [.. citation.Names

@@ -1,0 +1,173 @@
+# Behind a reverse proxy
+
+A Kapwa instance on the internet sits behind a reverse proxy, such as nginx, Traefik or Caddy, that ends https and talks to Kapwa over plain http. The proxy passes the browser's scheme and address in the `X-Forwarded-Proto` and `X-Forwarded-For` headers. Kapwa takes them only from a proxy it has been told to trust, so tell it which one.
+
+| Setting | Environment variable | Default | What it is |
+|---|---|---|---|
+| `ReverseProxy:TrustedProxies` | `ReverseProxy__TrustedProxies` | only loopback, inside Kapwa's own container or host | The addresses or ranges of the proxies Kapwa takes forwarded headers from, separated by commas or spaces, such as `172.30.0.0/16, 10.0.0.5`. |
+
+Each entry is an IP address or a range such as `172.30.0.0/16`. Kapwa refuses to start when an entry is anything else, such as a host name, and the error names the entry and the setting. Setting it replaces the default: loopback is then trusted only when it is listed. A proxy seen at an IPv4 address written in IPv6 form (`::ffff:172.30.0.1`) is matched by its IPv4 form.
+
+`compose.yaml` sets it to `172.30.0.0/16`, the subnet it gives its own network, which fits a proxy on the Docker host (see "Keeping Kapwa's port to the proxy").
+
+## Why Kapwa must trust the proxy
+
+Without it, Kapwa ignores the forwarded headers and sees every request as plain http from the proxy's address:
+
+- The session cookie is not marked `Secure`.
+- Kapwa sends no `Strict-Transport-Security`, since it sends that header only over https.
+- The visitor rate limit counts every visitor as one client, the proxy, so one visitor can use up the limit for all (see "Rate limits").
+- Web sign-in sends the identity provider a callback URL that starts with `http://`, which the provider refuses.
+
+Kapwa takes only `X-Forwarded-For` and `X-Forwarded-Proto`, and takes one address from `X-Forwarded-For`, so it expects one proxy in front of it. It never reads `X-Forwarded-Host`.
+
+## Finding the value
+
+When a request comes through a proxy that Kapwa does not trust, Kapwa logs a warning, once for each address:
+
+```
+A request came through a proxy at 172.30.0.1 that Kapwa does not trust, so Kapwa ignored its X-Forwarded headers. If that is your reverse proxy, add 172.30.0.1 to ReverseProxy:TrustedProxies.
+```
+
+The address is the one Kapwa sees the proxy at. For a proxy in a container, `docker network inspect <network>` lists its address. For a proxy on the Docker host, Kapwa sees the network's gateway, which the same command shows.
+
+An address can change when a container or a network is recreated, so trust the network's range, not one address, and give the network a fixed subnet, as below.
+
+In Docker, the default never covers a proxy. Without `ReverseProxy:TrustedProxies`, Kapwa trusts only loopback, which in a container is the container itself: a proxy on the same host reaches Kapwa from the network's gateway, not from loopback. Outside Docker, a proxy on the same host as Kapwa is on loopback and needs no setting.
+
+## Keeping Kapwa's port to the proxy
+
+A sender that reaches Kapwa directly from a trusted address can claim any client address and scheme. Kapwa's port must be open to the proxy and nobody else, in one of two ways. Either one gives the network a fixed subnet, and `ReverseProxy:TrustedProxies` names that subnet. Pick a range that nothing else on the host uses, and keep the two equal when changing it.
+
+For a proxy on the Docker host, publish the port on loopback only, as `compose.yaml` does. The proxy reaches Kapwa at `127.0.0.1:8080`, and Kapwa sees it from the compose network's gateway, which is inside the subnet:
+
+```yaml
+services:
+  app:
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      ReverseProxy__TrustedProxies: 172.30.0.0/16
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/16
+```
+
+For a proxy in a container, drop `ports` and put Kapwa and the proxy on a network they share. Nothing outside Docker can then reach Kapwa, and the proxy reaches it at `http://app:8080`:
+
+```yaml
+services:
+  app:
+    networks:
+      - default
+      - proxy
+    environment:
+      ReverseProxy__TrustedProxies: 172.31.0.0/16
+
+networks:
+  proxy:
+    name: kapwa-proxy
+    ipam:
+      config:
+        - subnet: 172.31.0.0/16
+```
+
+Give the proxy's own compose file the same network as `external: true`, named `kapwa-proxy`.
+
+## What the proxy must do
+
+- Pass the browser's `Host` header unchanged. Kapwa ignores `X-Forwarded-Host` and builds the callback URL it sends the identity provider from the Host it receives, so a proxy that replaces Host breaks web sign-in.
+- Set `X-Forwarded-For` to the client's address, and `X-Forwarded-Proto` to `https`.
+- Allow a request body larger than `Media:MaxHoldingFileBytes` (environment variable `Media__MaxHoldingFileBytes`), 4294967296 bytes (4 GiB) by default. An upload onto a source sends the file as the request's body, so a proxy with a smaller limit refuses larger files before they reach Kapwa. Raise the proxy's limit together with the setting.
+
+The proxy need not send `Strict-Transport-Security` or frame protection: Kapwa sends them itself. Outside the Development environment, every response to an https request, including one a trusted proxy forwarded as https, carries `Strict-Transport-Security: max-age=2592000` (30 days), except for the hosts `localhost`, `127.0.0.1` and `[::1]`. Every response carries `X-Frame-Options: DENY`, and every response that sets no `Content-Security-Policy` of its own carries `Content-Security-Policy: frame-ancestors 'none'`, so no other site can frame Kapwa's pages. A proxy that adds its own `Strict-Transport-Security` sends the header twice, so set it in one place.
+
+## nginx
+
+nginx replaces `Host` with the name of the upstream unless told otherwise, and its default `client_max_body_size` is 1 MB, so an upload fails with a 413 until it is raised. This server block covers both:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name kapwa.example.com;
+
+    ssl_certificate     /etc/ssl/kapwa.example.com/fullchain.pem;
+    ssl_certificate_key /etc/ssl/kapwa.example.com/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        client_max_body_size 4200m;
+    }
+}
+```
+
+Change `proxy_pass` to `http://app:8080` for a proxy that shares a network with Kapwa.
+
+## Traefik
+
+Traefik passes the client's `Host` header to the service unless `passHostHeader` is set to false, so leave it at its default, and it sets `X-Forwarded-For` and `X-Forwarded-Proto` itself. Traefik's buffering middleware can limit the size of a request body: its `maxRequestBodyBytes` is unlimited by default, so if you use it, do not set it below the upload limit.
+
+## Caddy
+
+Caddy passes the incoming `Host` header to the backend unchanged and sets `X-Forwarded-For` and `X-Forwarded-Proto` itself:
+
+```
+kapwa.example.com {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+Caddy's documentation for `reverse_proxy` states no limit on the size of a request body. Make sure that nothing in your configuration sets one below the upload limit.
+
+## Rate limits
+
+Kapwa limits the requests under `/api` and `/mcp`, in fixed windows of one minute:
+
+| Setting | Environment variable | Default | What it counts |
+|---|---|---|---|
+| `RateLimiting:User:PermitLimit` | `RateLimiting__User__PermitLimit` | 1000 | The requests of one signed-in user, by web session or MCP token together. One user's count never refuses another user. |
+| `RateLimiting:Visitor:PermitLimit` | `RateLimiting__Visitor__PermitLimit` | 300 | The requests with no signed-in user, per client address: the web app's own requests before sign-in, visitors reading the tree while public access is on, and requests with a missing or invalid session or token, which still count when Kapwa refuses them. |
+
+Each must be a whole number of at least 1, and Kapwa refuses to start otherwise, naming the setting; one left blank counts as not set. The client address is the one a trusted proxy forwards, which is why the proxy must be trusted: otherwise every visitor shares the proxy's count. Visitors behind one shared address, such as an office's, share a count too, so raise the visitor limit if they reach it.
+
+A refused request answers 429 with a `Retry-After` header giving the seconds until the window ends and the body `{"code": "rate_limited", "message": "Too many requests. Wait a moment and try again."}`. `/health`, `/alive`, the web app's files and pages, `/signin-oidc` and `/.well-known/oauth-protected-resource` are never limited.
+
+## AllowedHosts
+
+`AllowedHosts` (environment variable `AllowedHosts`) lists the host names Kapwa answers to, separated by semicolons, such as `kapwa.example.com`, and `*.example.com` matches every subdomain. It is optional and defaults to `*`, any host. Behind a proxy that routes by Host it adds little, since the proxy sends Kapwa only the requests for Kapwa's own name. It is worth setting when anything other than such a proxy can reach Kapwa's port.
+
+Kapwa answers a request for any other host with 400 before anything else, `/health` and `/alive` included. A health probe must then send an allowed Host. Traefik's health check, for one, sends the address of the server it checks, such as the container's name, unless its `hostname` option is set.
+
+## The framework's variable
+
+`ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` still works, but it makes Kapwa trust forwarded headers from any sender, and Kapwa logs a warning at startup to say so. Set `ReverseProxy:TrustedProxies` instead, and remove the variable. When both are set, only the proxies `ReverseProxy:TrustedProxies` lists are trusted.
+
+## Signing in through Authentik
+
+Web sign-in and MCP access each need a provider in Authentik, and the two must agree so that one person is one Kapwa user. README.md's "Web sign-in" and "MCP tools" sections say what each setting does.
+
+For web sign-in, create an OAuth2/OpenID provider with the client type confidential and an application for it, here with the slug `kapwa`:
+
+- Redirect URI: `https://<kapwa>/signin-oidc`, where `<kapwa>` is the host the browser reaches Kapwa at, with strict matching.
+- `Oidc__Authority`: the provider's issuer, copied exactly from its discovery document (`https://<authentik>/application/o/kapwa/.well-known/openid-configuration`), trailing slash included: `https://<authentik>/application/o/kapwa/`.
+- `Oidc__ClientId` and `Oidc__ClientSecret`: the provider's client ID and client secret.
+
+For MCP clients, create a second provider with the client type public, which uses PKCE and has no secret, and an application for it, here with the slug `kapwa-mcp`:
+
+- Redirect URIs: those of the MCP clients you use, with strict matching. For claude.ai and Claude Desktop they are `https://claude.ai/api/mcp/auth_callback` and `https://claude.com/api/mcp/auth_callback`.
+- `McpAuth__Authority`: the provider's issuer, `https://<authentik>/application/o/kapwa-mcp/`, exactly, trailing slash included. Kapwa publishes it to MCP clients, which compare it with the issuer Authentik gives.
+- `McpAuth__Audience`: the provider's client ID, which Authentik puts in the tokens' `aud`.
+
+Both providers need:
+
+- A signing key, such as the authentik Self-signed Certificate, so their tokens are signed RS256. Without one, Authentik signs them HS256 with the client secret, which Kapwa does not accept.
+- The same subject mode, so that a person's web sign-in and their MCP tokens carry the same `sub` and open the same Kapwa user. The default, based on the user's hashed ID, does for both.
+- The `openid` and `profile` scope mappings. The default `profile` mapping sends the user's Authentik group names in a `groups` claim, which Kapwa reads by default, and with "Include claims in id_token" left on, as it is by default, the groups reach Kapwa at web sign-in and in MCP tokens. Set `Oidc__AdminGroup`, `Oidc__EditorGroup` and `Oidc__ViewerGroup` to the Authentik group names exactly, such as `kapwa-admins`.
+
+The connectors of claude.ai and Claude Desktop run on Anthropic's servers, which fetch Kapwa's `/.well-known/oauth-protected-resource` and Authentik's discovery document and exchange tokens at Authentik's token endpoint from `160.79.104.0/21`. Both Kapwa and Authentik must answer that range: no IP or country block, challenge page or sign-in gate in front of either may stop it. Claude Code connects from your own machine instead.

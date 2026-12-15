@@ -1,9 +1,13 @@
+# Runs Kapwa and its database, for a reverse proxy to serve over https. README.md's "Self-hosting with Docker
+# Compose" section says how to use this file, and docs/reverse-proxy.md how to put a proxy in front of it.
+
 services:
   db:
     image: postgres:18
+    restart: unless-stopped
     environment:
       POSTGRES_USER: kapwa
-      POSTGRES_PASSWORD: kapwa
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: kapwa
     volumes:
       - db-data:/var/lib/postgresql
@@ -15,14 +19,38 @@ services:
 
   app:
     build: .
-    ports: ["8080:8080"]
+    restart: unless-stopped
+    # This opens Kapwa to the host's loopback only, for a reverse proxy on the host. A proxy in a container
+    # reaches Kapwa over a network they share instead, as docs/reverse-proxy.md says.
+    ports: ["127.0.0.1:8080:8080"]
     environment:
-      ConnectionStrings__Kapwa: Host=db;Database=kapwa;Username=kapwa;Password=kapwa
+      ConnectionStrings__Kapwa: Host=db;Database=kapwa;Username=kapwa;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       Storage__Path: /data
+      # The proxy reaches Kapwa from this network's gateway, so trust the network's subnet. The networks block
+      # below takes the same value, so change it here only.
+      ReverseProxy__TrustedProxies: &compose-subnet 172.30.0.0/16
+      # Web sign-in, roles from groups and MCP access. docs/reverse-proxy.md gives the values for Authentik,
+      # and README.md's "Web sign-in" and "MCP tools" sections say what each one does.
+      # Oidc__Authority: https://auth.example.com/application/o/kapwa/
+      # Oidc__ClientId: <client ID>
+      # Oidc__ClientSecret: <client secret>
+      # Oidc__AdminGroup: kapwa-admins
+      # Oidc__EditorGroup: kapwa-editors
+      # Oidc__ViewerGroup: kapwa-viewers
+      # McpAuth__Authority: https://auth.example.com/application/o/kapwa-mcp/
+      # McpAuth__Audience: <MCP client ID>
     volumes:
       - media-data:/data/media
     depends_on:
       db: { condition: service_healthy }
+
+# A fixed subnet, the one ReverseProxy__TrustedProxies names above. Change it there if the host already uses
+# this range.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: *compose-subnet
 
 volumes:
   db-data:

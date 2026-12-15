@@ -29,13 +29,21 @@ ConnectionStrings__Kapwa='Host=localhost;Database=kapwa' Storage__Path=storage d
 
 ## Self-hosting with Docker Compose
 
-With Docker running, start Postgres and the API from the repository root:
+With Docker running, create a file named `.env` beside `compose.yaml` that holds the database password, a long random value of letters and digits, since it goes into a connection string:
 
-```sh
-docker compose up --build
+```
+POSTGRES_PASSWORD=<a long random value of letters and digits>
 ```
 
-The API applies its database migrations at startup and then answers a health check at <http://localhost:8080/health> with `Healthy`. The web app is at <http://localhost:8080>. Because `compose.yaml` starts no identity provider, a compose instance has neither web sign-in nor MCP access until the `Oidc` and `McpAuth` settings are given (see Web sign-in and MCP tools).
+Then start Postgres and the API from the repository root:
+
+```sh
+docker compose up -d --build
+```
+
+`compose.yaml` publishes Kapwa over plain http on `127.0.0.1:8080`, which only the host itself can reach, for a reverse proxy on the host to serve over https. [docs/reverse-proxy.md](docs/reverse-proxy.md) says how to set up the proxy, which proxies Kapwa trusts, and how to keep Kapwa's port to the proxy when the proxy runs in a container.
+
+The API applies its database migrations at startup and then answers a health check at <http://127.0.0.1:8080/health> with `Healthy`. The web app is at <http://127.0.0.1:8080> on the host, and at the proxy's https address everywhere else. Because `compose.yaml` starts no identity provider, a compose instance has neither web sign-in nor MCP access until the `Oidc` and `McpAuth` settings are given (see Web sign-in and MCP tools).
 
 Kapwa keeps its files on local disk under one data root, `Storage:Path` (environment variable `Storage__Path`), which is required like the connection string and has no default. The AppHost sets it to `.data` at the repository root, and `compose.yaml` sets it to `/data`. The root holds two folders: `media`, the stored files (the citation images from `attach_media` and the browser, the files kept on a source and the framed person photos), and `cache`, the thumbnails made from them. `Storage:MediaPath` (`Storage__MediaPath`) and `Storage:CachePath` (`Storage__CachePath`) move either folder elsewhere, for example the media folder onto a larger disk; one left blank counts as not set. At startup, before it migrates the database, the API creates each folder, writes and deletes a test file in it and logs where it is, and refuses to start when it cannot write to one, naming the folder and the setting that placed it. It also refuses to start when the media and cache folders are the same folder or one lies inside the other. `compose.yaml` keeps the media folder in a named volume at `/data/media`; the cache has no volume and is made again after the container is replaced.
 
@@ -47,7 +55,7 @@ The cache folder holds the `small` thumbnails: a WebP of each JPEG, PNG or WebP 
 
 The keys that sign the session cookie (ASP.NET Core's data protection keys) are kept in the database, in the `DataProtectionKeys` table, unencrypted. Sessions therefore outlast a replaced container, and the keys are backed up and restored with the database. A database backup holds keys that could forge a session, so keep it as safe as the database itself.
 
-The database credentials in `compose.yaml` (`kapwa` / `kapwa`) are for development only. Do not use them on an instance anyone else can reach.
+The database password comes from `.env`, and `docker compose` refuses to start without it, naming `POSTGRES_PASSWORD`. Postgres reads the password only when it creates an empty database volume, so a volume created by the earlier compose file keeps the password `kapwa`: change it in Postgres to the one in `.env` (`docker compose exec db psql -U kapwa -c "ALTER USER kapwa PASSWORD '…'"`), or start from a new volume. The earlier compose file also left a network without the fixed subnet `compose.yaml` now gives it, so run `docker compose down`, which keeps the volumes, before the first `docker compose up -d --build`, so the network is made again with that subnet and Kapwa trusts the proxy.
 
 ## Web app
 
@@ -68,7 +76,7 @@ Register `<kapwa>/signin-oidc` with the provider as the client's redirect URI, w
 
 The three are optional as a set. With none of them, as in `compose.yaml`, the API starts without web sign-in and `/api/auth/login` answers 404. With only some of them it refuses to start.
 
-A reverse proxy in front of Kapwa must send `X-Forwarded-Proto` and pass the browser's `Host` header through unchanged, so the redirect URI sent to the provider is built with the scheme and address the browser used. The image trusts `X-Forwarded-For` and `X-Forwarded-Proto`; it does not read `X-Forwarded-Host`.
+A reverse proxy in front of Kapwa must send `X-Forwarded-Proto` and pass the browser's `Host` header through unchanged, so the redirect URI sent to the provider is built with the scheme and address the browser used. Kapwa takes `X-Forwarded-For` and `X-Forwarded-Proto` only from the proxies `ReverseProxy:TrustedProxies` names, as [docs/reverse-proxy.md](docs/reverse-proxy.md) describes, and never reads `X-Forwarded-Host`.
 
 Signing in through the identity provider creates a Kapwa user automatically on first login, linked to the provider's `sub` claim with no separate setup step. A repeat sign-in with the same `sub` opens the same user, and an MCP OAuth token from the same provider that carries the same `sub` resolves to that same user as well. What a signed-in user may do depends on their role (see Roles below). A signed-in editor or admin can edit from the browser. Every write is one audited batch from the client "web", and it needs the antiforgery token that `GET /api/auth/me` issues, sent back in the `X-XSRF-TOKEN` header; without it the write is refused with 400 `antiforgery_failed`.
 
@@ -155,6 +163,8 @@ The plan and its phases are in [docs/kapwa-plan.md](docs/kapwa-plan.md).
 The words used for loading, the loading rules and two worked examples are in [docs/loading.md](docs/loading.md). The fixed term lists (fact types, participant roles and the rest) are in `Vocabulary` (`src/Kapwa.Core/Vocabulary.cs`).
 
 The modelling errors found while browsing the tree are logged in [docs/modelling-errors.md](docs/modelling-errors.md).
+
+Running Kapwa behind a reverse proxy, its rate limits and signing in through Authentik are in [docs/reverse-proxy.md](docs/reverse-proxy.md).
 
 ## Licence
 

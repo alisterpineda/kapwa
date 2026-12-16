@@ -9,6 +9,7 @@ import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
 import { AudienceSettingsView } from '../core/models';
+import { segmentedToggleItemClass } from '../core/segmented-toggle';
 import { AlsoShowsKey, NameForm, alsoShows, presetOf, presets } from './audience-terms';
 
 type Level = AudienceSettingsView['level'];
@@ -30,8 +31,7 @@ const nameFields: { field: 'givenName' | 'surname'; idPart: string; label: strin
   { field: 'surname', idPart: 'surname-label', label: 'Surname' },
 ];
 
-const toggleItemClass =
-  'text-muted-foreground hover:text-foreground data-[state=on]:bg-background data-[state=on]:text-foreground flex-1 rounded-md! border-0 bg-transparent hover:bg-transparent data-[state=on]:shadow-xs';
+const toggleItemClass = `${segmentedToggleItemClass} flex-1`;
 
 /** How living people show to one audience: a level and, when masked, presets with optional custom details. */
 @Component({

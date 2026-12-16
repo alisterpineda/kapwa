@@ -6,7 +6,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PlacePage } from './place.page';
 import { CitationLinkView, FactView, PlacePageView } from '../core/models';
-import { dialogDrawn, findButton, noContent, typeInto } from '../testing/dialog';
+import { dialogDrawn, findButton, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
 import { signInAs } from '../testing/session';
 import { pendingRequest } from '../testing/http';
 
@@ -74,6 +74,14 @@ describe('PlacePage', () => {
     document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
   });
 
+  function filterText(button: Element): string {
+    return button.textContent!.replace(/\s+/g, ' ').trim();
+  }
+
+  function findFilter(root: ParentNode, label: string): HTMLButtonElement {
+    return Array.from(root.querySelectorAll<HTMLButtonElement>('.fact-filters button')).find((b) => filterText(b) === label)!;
+  }
+
   async function open(body: PlacePageView | null): Promise<HTMLElement> {
     const harness = await RouterTestingHarness.create('/places/pl2');
     const request = await pendingRequest(http, url);
@@ -91,9 +99,8 @@ describe('PlacePage', () => {
     signInAs('viewer');
     const el = await open(place());
     expect(el.querySelector('h1')!.textContent).toContain('Maribojoc');
-    for (const text of ['Edit', 'Delete', 'Merge into another place…']) {
-      expect(findButton(el, text), text).toBeUndefined();
-    }
+    expect(findButton(el, 'Edit')).toBeUndefined();
+    expect(el.querySelector('button.row-menu')).toBeNull();
   });
 
   it('shows a place with the places above and below it', async () => {
@@ -121,29 +128,28 @@ describe('PlacePage', () => {
         ],
       }),
     );
-    expect(el.querySelector('h1')!.parentElement).toBe(findButton(el, 'Edit')!.parentElement);
+    expect(el.querySelector('header')!.contains(findButton(el, 'Edit')!)).toBe(true);
     expect(el.querySelector('.counts')!.textContent!.trim()).toBe('3 facts · 2 people · 2 citations · 1 place within');
-    const filters = Array.from(el.querySelectorAll('.fact-filters button')).map((b) => b.textContent!.trim());
+    const filters = Array.from(el.querySelectorAll('.fact-filters button')).map(filterText);
     expect(filters).toEqual(['All 3', 'Birth 1', 'Marriage 1', 'Residence 1']);
-    const rows = () => Array.from(el.querySelectorAll('table tbody tr'));
-    const kinds = () => rows().map((r) => r.querySelectorAll('td')[1].textContent!.trim());
-    expect(Array.from(el.querySelectorAll('table th')).map((h) => h.textContent!.trim())).toEqual(['Date', 'Fact', 'Who', 'Cited by']);
+    const rows = () => Array.from(el.querySelectorAll('.fact-row'));
+    const kinds = () => rows().map((r) => r.querySelector('.fact-type')!.textContent!.trim());
     expect(kinds()).toEqual(['Birth', 'Marriage', 'Residence']);
-    expect(rows()[2].querySelectorAll('td')[0].textContent).toContain('as of');
+    expect(rows()[2].querySelector('.fact-date')!.textContent).toContain('as of');
 
-    findButton(el, 'Date')!.click();
+    el.querySelector<HTMLButtonElement>('button.sort-date')!.click();
     TestBed.tick();
     expect(kinds()).toEqual(['Marriage', 'Birth', 'Residence']);
 
-    findButton(el, 'Marriage 1')!.click();
+    findFilter(el, 'Marriage 1').click();
     TestBed.tick();
     expect(kinds()).toEqual(['Marriage']);
-    const cells = rows()[0].querySelectorAll('td');
-    expect(Array.from(cells[2].querySelectorAll('a')).map((a) => a.getAttribute('href'))).toEqual(['/persons/p1', '/persons/p2']);
-    expect(cells[2].textContent!.replace(/\s+/g, ' ').trim()).toBe('Antonio & Aleja');
-    expect(cells[3].querySelectorAll('.citation-chip').length).toBe(1);
+    const who = rows()[0].querySelector('.fact-who')!;
+    expect(Array.from(who.querySelectorAll('a')).map((a) => a.getAttribute('href'))).toEqual(['/persons/p1', '/persons/p2']);
+    expect(who.textContent!.replace(/\s+/g, ' ').trim()).toBe('Antonio & Aleja');
+    expect(rows()[0].querySelectorAll('.citation-chip').length).toBe(1);
 
-    findButton(el, 'All 3')!.click();
+    findFilter(el, 'All 3').click();
     TestBed.tick();
     const birth = rows().find((r) => r.textContent!.includes('Birth'))!;
     expect(birth.querySelectorAll('.citation-chip').length).toBe(0);
@@ -154,6 +160,53 @@ describe('PlacePage', () => {
     const below = el.querySelector('.children')!;
     expect(below.textContent).toContain('Jandig');
     expect(below.textContent!.replace(/\s+/g, ' ')).toContain('6 facts · 6 people');
+  });
+
+  it('hides the type filter when all facts share one type and marks uncited facts', async () => {
+    const el = await open(
+      place({
+        factCount: 1,
+        personCount: 1,
+        citationCount: 0,
+        children: [],
+        facts: [fact('f1', 'residence', 'state', [['p1', 'subject', 'María']], null, [])],
+      }),
+    );
+    expect(el.querySelector('.fact-filters')).toBeNull();
+    expect(el.querySelector('.fact-citations')!.textContent).toContain('no citation');
+    expect(el.querySelector('.counts')!.textContent!.trim()).toBe('1 fact · 1 person · 0 citations');
+    expect(el.querySelector('.rail')!.textContent).toContain('No places inside Maribojoc.');
+  });
+
+  it('falls back to showing remaining facts if a filtered type disappears after reload', async () => {
+    const el = await open(
+      place({
+        factCount: 2,
+        facts: [
+          fact('f1', 'birth', 'event', [['p1', 'child', 'Antonio']], '1891', [link('l1', 'c1')]),
+          fact('f2', 'marriage', 'event', [['p1', 'groom', 'Antonio'], ['p2', 'bride', 'Aleja']], '1914-11-17', [link('l2', 'c1')]),
+        ],
+      }),
+    );
+    findFilter(el, 'Marriage 1').click();
+    TestBed.tick();
+    expect(Array.from(el.querySelectorAll('.fact-type')).map((e) => e.textContent!.trim())).toEqual(['Marriage']);
+
+    findButton(el, 'Edit')!.click();
+    await dialogDrawn('app-place-dialog');
+    document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
+    http.expectOne(url).flush(null, noContent);
+    (await pendingRequest(http, url)).flush(
+      place({
+        factCount: 1,
+        facts: [fact('f1', 'birth', 'event', [['p1', 'child', 'Antonio']], '1891', [link('l1', 'c1')])],
+      }),
+    );
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(el.querySelector('.fact-filters')).toBeNull();
+      expect(Array.from(el.querySelectorAll('.fact-type')).map((e) => e.textContent!.trim())).toEqual(['Birth']);
+    });
   });
 
   it('starts another place with every fact shown, in date order', async () => {
@@ -170,8 +223,8 @@ describe('PlacePage', () => {
     await harness.fixture.whenStable();
     harness.detectChanges();
     const el = harness.routeNativeElement as HTMLElement;
-    findButton(el, 'Date')!.click();
-    findButton(el, 'Birth 1')!.click();
+    el.querySelector<HTMLButtonElement>('button.sort-date')!.click();
+    findFilter(el, 'Birth 1').click();
     TestBed.tick();
     findButton(el, '2 citations')!.click();
     TestBed.tick();
@@ -192,10 +245,10 @@ describe('PlacePage', () => {
     await harness.fixture.whenStable();
     harness.detectChanges();
     const page = harness.routeNativeElement as HTMLElement;
-    const kinds = Array.from(page.querySelectorAll('table tbody tr')).map((r) => r.querySelectorAll('td')[1].textContent!.trim());
+    const kinds = Array.from(page.querySelectorAll('.fact-row')).map((r) => r.querySelector('.fact-type')!.textContent!.trim());
     expect(kinds).toEqual(['Birth', 'Death']);
-    expect(findButton(page, 'All 2')!.className).toContain('bg-primary');
-    expect(findButton(page, 'Birth 1')!.className).not.toContain('bg-primary');
+    expect(findFilter(page, 'All 2').getAttribute('data-state')).toBe('on');
+    expect(findFilter(page, 'Birth 1').getAttribute('data-state')).toBe('off');
     expect(page.querySelectorAll('.citation-chip').length).toBe(1);
     expect(findButton(page, '2 citations')).toBeTruthy();
   });
@@ -214,8 +267,10 @@ describe('PlacePage', () => {
 
   it('deletes a place nothing is in and explains why one in use cannot be', async () => {
     const used = await open(place());
-    expect(findButton(used, 'Delete')!.disabled).toBe(true);
-    expect(used.textContent).toContain('Move or remove its facts and the places in it first.');
+    const usedItems = openRowMenu(used);
+    const disabledDelete = usedItems.find((b) => b.textContent!.includes('Delete place'))!;
+    expect(disabledDelete.disabled).toBe(true);
+    expect(disabledDelete.textContent).toContain('Move or remove its facts and the places in it first.');
     TestBed.inject(Router).navigateByUrl('/places');
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/places'));
     http.verify();
@@ -224,12 +279,14 @@ describe('PlacePage', () => {
     (await pendingRequest(http, url)).flush(place({ factCount: 0, children: [] }));
     await vi.waitFor(() => {
       TestBed.tick();
-      expect(findButton(document.body, 'Delete')).toBeDefined();
+      expect(document.body.querySelector('button.row-menu')).not.toBeNull();
     });
     const el = document.body;
-    expect(findButton(el, 'Delete')!.disabled).toBe(false);
-    expect(el.textContent).not.toContain('Move or remove its facts and the places in it first.');
-    findButton(el, 'Delete')!.click();
+    expect(el.querySelector('.counts')!.textContent!.trim()).toBe('No facts or sub-places yet');
+    const deleteItem = menuItem(el, 'Delete place')!;
+    expect(deleteItem.disabled).toBe(false);
+    expect(deleteItem.textContent).not.toContain('Move or remove its facts and the places in it first.');
+    deleteItem.click();
     await dialogDrawn('app-delete-place-dialog');
     expect(document.body.querySelector('app-delete-place-dialog')!.textContent).toContain('Delete this place?');
     findButton(document.body.querySelector<HTMLElement>('app-delete-place-dialog')!, 'Delete')!.click();
@@ -307,6 +364,8 @@ describe('PlacePage', () => {
 
     findButton(el, 'Edit')!.click();
     await dialogDrawn('app-place-dialog');
+    const otherNamesGroup = document.body.querySelector('app-place-dialog [role="group"][aria-labelledby]')!;
+    expect(document.getElementById(otherNamesGroup.getAttribute('aria-labelledby')!)!.textContent!.trim()).toBe('Other names');
     expect(others()).toEqual(['Malabojoc', 'Mariboxoc']);
     dialogButtons('Make main')[1].click();
     TestBed.tick();
@@ -341,7 +400,7 @@ describe('PlacePage', () => {
 
   it('merges a place into another and shows the one that stays', async () => {
     const el = await open(place({ untrusted: { name: 'Malabojoc', alternativeNames: ['Maribojok'] } }));
-    findButton(el, 'Merge into another place…')!.click();
+    menuItem(el, 'Merge into another place…')!.click();
     await dialogDrawn('app-merge-place-dialog');
     const dialog = document.body.querySelector<HTMLElement>('app-merge-place-dialog')!;
     expect(findButton(dialog, 'Merge')!.disabled).toBe(true);

@@ -7,13 +7,26 @@ export function countText(count: number, singular: string, plural = `${singular}
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
-/** The counts under a place's name: "3 facts · 2 people · 2 citations · 1 place within". */
+/** The counts under a place's name, omitting empty dimensions so sparse places stay quiet. */
 export function placeCountsText(facts: number, people: number, citations: number, places: number): string {
-  return [countText(facts, 'fact'), countText(people, 'person', 'people'), countText(citations, 'citation'), countText(places, 'place', 'places') + ' within'].join(' · ');
+  if (facts === 0 && places === 0) {
+    return 'No facts or sub-places yet';
+  }
+  const parts: string[] = [];
+  if (facts > 0) {
+    parts.push(countText(facts, 'fact'), countText(people, 'person', 'people'), countText(citations, 'citation'));
+  }
+  if (places > 0) {
+    parts.push(countText(places, 'place', 'places') + ' within');
+  }
+  return parts.join(' · ');
 }
 
-/** A child place's counts: "6 facts · 6 people". */
+/** A child place's counts: "6 facts · 6 people", or "No facts" when empty. */
 export function childCountsText(facts: number, people: number): string {
+  if (facts === 0) {
+    return 'No facts';
+  }
   return `${countText(facts, 'fact')} · ${countText(people, 'person', 'people')}`;
 }
 
@@ -43,10 +56,10 @@ export function visibleFacts(facts: FactView[], type: string | null, ascending: 
 }
 
 /**
- * A fact's Date cell: its date in words; for a state with no date, "as of" the earliest record date of its links; else
- * "Undated".
+ * A fact's date text: its date in words; for a state with no date, "as of" the earliest record date of its links; else
+ * null when undated.
  */
-export function dateCellText(fact: FactView): string {
+export function dateCellText(fact: FactView): string | null {
   if (fact.date) {
     return formatDate(fact.date.normalized);
   }
@@ -59,7 +72,7 @@ export function dateCellText(fact: FactView): string {
       return `as of ${formatDate(earliest.normalized)}`;
     }
   }
-  return 'Undated';
+  return null;
 }
 
 /** The participants a fact lists under Who: everyone not in the parent role. */

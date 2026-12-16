@@ -1,5 +1,7 @@
 import { Component, afterNextRender, inject, viewChild } from '@angular/core';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucidePlus } from '@ng-icons/lucide';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -23,7 +25,8 @@ export interface PlaceContext {
  */
 @Component({
   selector: 'app-place-dialog',
-  imports: [ReactiveFormsModule, PlacePicker, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmDialogImports],
+  imports: [ReactiveFormsModule, NgIcon, PlacePicker, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmDialogImports],
+  providers: [provideIcons({ lucidePlus })],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
@@ -34,21 +37,26 @@ export interface PlaceContext {
         <label hlmFieldLabel for="place-name">Name</label>
         <input hlmInput id="place-name" type="text" formControlName="name" />
       </hlm-field>
-      <fieldset hlmFieldSet>
-        <legend hlmFieldLegend variant="label">Other names</legend>
-        <div formArrayName="others" class="grid gap-3">
-          @for (other of others.controls; track other; let i = $index) {
-            <div class="flex items-center gap-2">
-              <input hlmInput class="min-w-0 flex-1" type="text" aria-label="Other name" [formControlName]="i" />
-              <button hlmBtn type="button" variant="outline" (click)="makeMain(i)">Make main</button>
-              <button hlmBtn type="button" variant="outline" aria-label="Remove other name" (click)="removeOther(i)">Remove</button>
-            </div>
-          }
+      <div class="grid gap-3" role="group" aria-labelledby="place-other-names-label">
+        <div class="flex items-center justify-between gap-2">
+          <span hlmFieldTitle id="place-other-names-label">Other names</span>
+          <button hlmBtn type="button" variant="ghost" size="xs" class="text-muted-foreground hover:text-foreground gap-1" (click)="addOther()">
+            <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
+            <span>Add another name</span>
+          </button>
         </div>
-        <div>
-          <button hlmBtn type="button" variant="outline" size="sm" (click)="addOther()">Add another name</button>
-        </div>
-      </fieldset>
+        @if (others.controls.length > 0) {
+          <div formArrayName="others" class="grid gap-2">
+            @for (other of others.controls; track other; let i = $index) {
+              <div class="flex items-center gap-1.5">
+                <input hlmInput class="min-w-0 flex-1" type="text" aria-label="Other name" [formControlName]="i" />
+                <button hlmBtn type="button" variant="ghost" size="sm" class="text-muted-foreground hover:text-foreground shrink-0" (click)="makeMain(i)">Make main</button>
+                <button hlmBtn type="button" variant="ghost" size="sm" class="text-muted-foreground hover:text-destructive shrink-0" aria-label="Remove other name" (click)="removeOther(i)">Remove</button>
+              </div>
+            }
+          </div>
+        }
+      </div>
       <app-place-picker label="Inside" />
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>

@@ -46,12 +46,12 @@ export function namesThatMove(name: string, alternativeNames: string[], kept: { 
       @if (loadFailed()) {
         <div hlmAlert variant="destructive" role="alert">The place could not be loaded. Try again.</div>
       } @else if (kept(); as place) {
-        <div class="kept grid gap-1 text-sm">
+        <div class="kept grid gap-1 rounded-lg border border-border bg-muted/30 px-3.5 py-2.5 text-sm">
           <span class="font-medium">{{ place.untrusted.name }}</span>
           @if (place.ancestors.length > 0) {
-            <span class="text-muted-foreground">In {{ aboveNames() }}</span>
+            <span class="text-xs text-muted-foreground">In {{ aboveNames() }}</span>
           }
-          <span class="moves">{{ moves() }}</span>
+          <span class="moves pt-0.5 text-xs">{{ moves() }}</span>
         </div>
       }
     }

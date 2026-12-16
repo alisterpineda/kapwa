@@ -676,11 +676,18 @@ export interface AudienceSettingsView {
   sourceFiles: boolean;
 }
 
+/** Default living-people settings for each audience, as defined by the server. */
+export interface LivingPeopleDefaultsView {
+  visitors: AudienceSettingsView;
+  viewers: AudienceSettingsView;
+}
+
 /** Public access and how living people show to visitors and to viewers, for an admin. */
 export interface AdminAccessView {
   publicAccess: boolean;
   visitors: AudienceSettingsView;
   viewers: AudienceSettingsView;
+  defaults?: LivingPeopleDefaultsView;
 }
 
 /** One user in the admin's list, with the role the user has. */

@@ -1,7 +1,7 @@
 import type { ComponentType } from '@angular/cdk/portal';
 import { BrnDialogRef } from '@spartan-ng/brain/dialog';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { writeMessage } from '../core/edit.service';
 import { ConfirmContext, ConfirmDialog } from './confirm-dialog';
 import { SaveState } from './save-state';
@@ -96,13 +96,25 @@ export function confirmRemovalIn(
   askToConfirm(dialogs, context, () => write.run(action(), () => ref.close(true)));
 }
 
-/** Opens the confirmation and runs confirmed when the user confirms. */
-export function askToConfirm(dialogs: HlmDialogService, context: ConfirmContext, confirmed: () => void): void {
-  dialogs
+/** Opens the confirmation dialog and emits true if the user confirms, false otherwise. */
+export function confirm(dialogs: HlmDialogService, context: ConfirmContext): Observable<boolean> {
+  return dialogs
     .open<boolean>(ConfirmDialog, { contentClass: `sm:max-w-md ${dialogFits}`, context })
-    .closed$.subscribe((answer) => {
-      if (answer) {
-        confirmed();
-      }
-    });
+    .closed$.pipe(map(Boolean));
+}
+
+/** Opens the confirmation and runs confirmed when the user confirms, or cancelled when closed without confirming. */
+export function askToConfirm(
+  dialogs: HlmDialogService,
+  context: ConfirmContext,
+  confirmed: () => void,
+  cancelled?: () => void,
+): void {
+  confirm(dialogs, context).subscribe((answer) => {
+    if (answer) {
+      confirmed();
+    } else {
+      cancelled?.();
+    }
+  });
 }

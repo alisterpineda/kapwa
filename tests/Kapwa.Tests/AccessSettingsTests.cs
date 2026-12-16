@@ -48,12 +48,14 @@ public class AccessSettingsTests(PostgresFixture postgres)
         Assert.True(afterPublic.GetProperty("publicAccess").GetBoolean());
         AssertAudience(afterPublic.GetProperty("visitors"), "hidden", "hidden", "hidden", relationships: true, sourceFiles: false);
 
-        // Public access off, then masked visitors: public access stays off.
+        // Public access off, then masked visitors: public access stays off, and defaults stay unchanged.
         Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access", new { publicAccess = false }, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access/living", new { visitors = maskedVisitors, viewers }, ct)).StatusCode);
         JsonElement afterLiving = await adminWeb.GetFromJsonAsync<JsonElement>("/api/admin/access", ct);
         Assert.False(afterLiving.GetProperty("publicAccess").GetBoolean());
         AssertAudience(afterLiving.GetProperty("visitors"), "masked", "initial", "full", relationships: true, sourceFiles: true);
+        AssertAudience(afterLiving.GetProperty("defaults").GetProperty("visitors"), "masked", "hidden", "full", relationships: true, sourceFiles: false);
+        AssertAudience(afterLiving.GetProperty("defaults").GetProperty("viewers"), "visible", "hidden", "full", relationships: true, sourceFiles: true);
 
         // Anyone still reads only whether public access is on.
         JsonElement open = await anonymous.GetFromJsonAsync<JsonElement>("/api/access", ct);

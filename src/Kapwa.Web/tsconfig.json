@@ -42,7 +42,9 @@
       "@spartan-ng/helm/input-group": ["./libs/spartan/input-group/src/index.ts"],
       "@spartan-ng/helm/button-group": ["./libs/spartan/button-group/src/index.ts"],
       "@spartan-ng/helm/checkbox": ["./libs/spartan/checkbox/src/index.ts"],
-      "@spartan-ng/helm/autocomplete": ["./libs/spartan/autocomplete/src/index.ts"]
+      "@spartan-ng/helm/autocomplete": ["./libs/spartan/autocomplete/src/index.ts"],
+      "@spartan-ng/helm/switch": ["./libs/spartan/switch/src/index.ts"],
+      "@spartan-ng/helm/radio-group": ["./libs/spartan/radio-group/src/index.ts"]
     }
   },
   "angularCompilerOptions": {

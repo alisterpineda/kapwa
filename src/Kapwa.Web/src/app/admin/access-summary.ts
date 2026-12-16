@@ -42,3 +42,17 @@ function maskedRest(visitors: AudienceSettingsView): string {
   const shown = alsoShows.filter((box) => visitors[box.key]).map((box) => box.words);
   return shown.length === 0 ? 'and nothing else.' : `with ${list(shown)} and nothing else.`;
 }
+
+/** Plain-English summary of what one audience sees for living people, shown alongside the live preview. */
+export function audienceAccessSummary(audience: string, settings: AudienceSettingsView): string {
+  if (settings.level === 'visible') {
+    const files = settings.sourceFiles ? 'Source files will show.' : 'No source files will show.';
+    return `${audience} see living people in full: their names, dates, places, photos and notes. ${files}`;
+  }
+  const living =
+    settings.level === 'hidden'
+      ? 'Living people will not show at all.'
+      : `Living people will show as ${nameWords[settings.givenName][settings.surname]}, ${maskedRest(settings)}`;
+  const files = settings.sourceFiles ? 'Source files will show.' : 'No source files will show.';
+  return `${audience}: ${living} ${files}`;
+}

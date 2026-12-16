@@ -21,7 +21,13 @@ public static class AccessEndpoints
 
     public sealed record AccessDetails(bool PublicAccess);
 
-    public sealed record AdminAccessDetails(bool PublicAccess, AudienceSettings Visitors, AudienceSettings Viewers);
+    public sealed record LivingPeopleDefaults(AudienceSettings Visitors, AudienceSettings Viewers);
+
+    public sealed record AdminAccessDetails(
+        bool PublicAccess,
+        AudienceSettings Visitors,
+        AudienceSettings Viewers,
+        LivingPeopleDefaults Defaults);
 
     public sealed record LivingPeopleDetails(AudienceSettings? Visitors, AudienceSettings? Viewers);
 
@@ -31,7 +37,12 @@ public static class AccessEndpoints
     private static async Task<IResult> GetAdminAsync(InstanceSettings settings, CancellationToken ct)
     {
         AccessSettings access = await settings.GetAsync<AccessSettings>(ct);
-        return Results.Ok(new AdminAccessDetails(access.PublicAccess, access.Visitors, access.Viewers));
+        AccessSettings defaults = new();
+        return Results.Ok(new AdminAccessDetails(
+            access.PublicAccess,
+            access.Visitors,
+            access.Viewers,
+            new LivingPeopleDefaults(defaults.Visitors, defaults.Viewers)));
     }
 
     private static async Task<IResult> SetAsync(ClaimsPrincipal user, InstanceSettings settings, AccessDetails details, CancellationToken ct)

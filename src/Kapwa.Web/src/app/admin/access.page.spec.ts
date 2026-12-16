@@ -37,10 +37,26 @@ describe('AccessPage', () => {
   ): Promise<void> {
     const navigation = harness.navigateByUrl(url);
     (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'admin' });
-    (await pendingRequest(http, '/api/admin/access')).flush({ publicAccess, visitors, viewers });
+    (await pendingRequest(http, '/api/admin/access')).flush({
+      publicAccess,
+      visitors,
+      viewers,
+      defaults: { visitors: visitorsDefault, viewers: viewersDefault },
+    });
     await navigation;
     harness.detectChanges();
     root = harness.routeNativeElement as HTMLElement;
+  }
+
+  function publicSwitch(): HTMLButtonElement {
+    return root.querySelector<HTMLButtonElement>('#public-access-switch')!;
+  }
+
+  function clickPreset(label: string): void {
+    const btn = Array.from(root.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')).find((b) =>
+      b.textContent?.includes(label),
+    )!;
+    btn.click();
   }
 
   beforeEach(async () => {
@@ -53,11 +69,10 @@ describe('AccessPage', () => {
 
   it('asks before turning public access on and not before turning it off', async () => {
     await open(false);
-    expect(root.textContent).toContain('Public access is off');
     expect(root.textContent).toContain('Only signed-in editors and admins can change the tree.');
-    expect(findButton(root, 'Turn off')).toBeUndefined();
+    expect(publicSwitch().getAttribute('aria-checked')).toBe('false');
 
-    findButton(root, 'Turn on')!.click();
+    publicSwitch().click();
     await dialogDrawn('app-confirm-dialog');
     const dialog = document.body.querySelector('app-confirm-dialog')!;
     expect(dialog.textContent).toContain('Turn on public access?');
@@ -70,8 +85,10 @@ describe('AccessPage', () => {
     TestBed.tick();
     await vi.waitFor(() => expect(document.body.querySelector('app-confirm-dialog')).toBeNull());
     http.expectNone('/api/admin/access');
+    harness.detectChanges();
+    expect(publicSwitch().getAttribute('aria-checked')).toBe('false');
 
-    findButton(root, 'Turn on')!.click();
+    publicSwitch().click();
     await dialogDrawn('app-confirm-dialog');
     findButton(document.body.querySelector('app-confirm-dialog')!, 'Turn on')!.click();
     const on = await pendingRequest(http, '/api/admin/access');
@@ -79,23 +96,23 @@ describe('AccessPage', () => {
     expect(on.request.body).toEqual({ publicAccess: true });
     on.flush(null, noContent);
     harness.detectChanges();
-    expect(root.textContent).toContain('Public access is on');
+    expect(publicSwitch().getAttribute('aria-checked')).toBe('true');
     expect(TestBed.inject(SessionService).publicAccess()).toBe(true);
 
-    findButton(root, 'Turn off')!.click();
+    publicSwitch().click();
     harness.detectChanges();
     expect(document.body.querySelector('app-confirm-dialog')).toBeNull();
     const off = await pendingRequest(http, '/api/admin/access');
     expect(off.request.body).toEqual({ publicAccess: false });
     off.flush(null, noContent);
     harness.detectChanges();
-    expect(root.textContent).toContain('Public access is off');
+    expect(publicSwitch().getAttribute('aria-checked')).toBe('false');
     expect(TestBed.inject(SessionService).publicAccess()).toBe(false);
   });
 
   it('describes the saved visitor level when asking to turn public access on', async () => {
     const confirmText = async (): Promise<string> => {
-      findButton(root, 'Turn on')!.click();
+      publicSwitch().click();
       await dialogDrawn('app-confirm-dialog');
       const dialog = document.body.querySelector('app-confirm-dialog')!;
       const text = dialog.textContent ?? '';
@@ -112,9 +129,7 @@ describe('AccessPage', () => {
     expect(text).not.toContain('living people included');
 
     // An edit not yet saved does not change what the dialog describes.
-    const level = root.querySelector<HTMLSelectElement>('#visitors-level')!;
-    level.value = 'hidden';
-    level.dispatchEvent(new Event('change'));
+    root.querySelector<HTMLElement>('#visitors-level-hidden')!.click();
     harness.detectChanges();
     expect(await confirmText()).toContain("Living people will show as 'Living' and their surname");
 
@@ -127,31 +142,26 @@ describe('AccessPage', () => {
     expect(text).toContain('No source files will show.');
   });
 
-  it('fills the masked fields from a preset, shows Custom after a change by hand and saves both audiences', async () => {
+  it('fills the masked fields from a preset, shows Custom after a change by hand, supports Discard, and saves both audiences', async () => {
     await open(false, visitorsDefault);
-    // The control a label names, within the block of Visitors or Viewers.
-    const labelled = (audience: string, text: string) => {
-      const label = Array.from(root.querySelectorAll<HTMLLabelElement>(`section[aria-labelledby="${audience.toLowerCase()}-heading"] label`)).find(
-        (l) => l.textContent?.trim() === text,
-      )!;
-      return root.querySelector<HTMLElement>(`#${label.htmlFor}`)!;
-    };
     expect(root.textContent).toContain('Living people');
-    expect(labelled('Visitors', 'Preset')).toBeTruthy();
-    expect((labelled('Visitors', 'Preset') as HTMLSelectElement).selectedOptions[0].textContent?.trim()).toBe('Surname only');
-    expect(root.querySelector('#viewers-given-name')).toBeNull();
-    expect(root.querySelector('#viewers-source-files')).not.toBeNull();
 
-    const preset = labelled('Visitors', 'Preset') as HTMLSelectElement;
-    preset.value = 'initial-and-surname';
-    preset.dispatchEvent(new Event('change'));
-    harness.detectChanges();
-    expect((labelled('Visitors', 'Given name') as HTMLSelectElement).value).toBe('initial');
-    expect((labelled('Visitors', 'Surname') as HTMLSelectElement).value).toBe('full');
+    const surnamePreset = Array.from(root.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')).find((b) =>
+      b.textContent?.includes('Surname only'),
+    )!;
+    expect(surnamePreset.getAttribute('aria-pressed')).toBe('true');
+    expect(root.textContent).toContain('Living Reyes');
 
-    labelled('Visitors', 'Photo').click();
+    clickPreset('Initial and surname');
     harness.detectChanges();
-    expect((labelled('Visitors', 'Preset') as HTMLSelectElement).selectedOptions[0].textContent?.trim()).toBe('Custom');
+    expect(root.textContent).toContain('E. Reyes');
+    expect(root.textContent).toContain('Unsaved changes');
+
+    findButton(root, 'Customize details')!.click();
+    harness.detectChanges();
+    root.querySelector<HTMLElement>('#visitors-photo')!.click();
+    harness.detectChanges();
+    expect(root.textContent).toContain('Custom');
 
     findButton(root, 'Save')!.click();
     const put = await pendingRequest(http, '/api/admin/access/living');
@@ -163,19 +173,104 @@ describe('AccessPage', () => {
     put.flush({ code: 'invalid_value', message: 'Unknown level.' }, { status: 400, statusText: 'Bad Request' });
     harness.detectChanges();
     expect(root.querySelector('[role="alert"]')!.textContent).toContain('Unknown level.');
+
+    // Discard restores the saved settings.
+    findButton(root, 'Discard')!.click();
+    harness.detectChanges();
+    expect(root.textContent).toContain('Living Reyes');
+    expect(findButton(root, 'Discard')).toBeUndefined();
   });
 
-  it('sends the settings as loaded when saved without a change', async () => {
+  it('keeps Save disabled until a living-people setting changes', async () => {
     await open(false, visitorsDefault, { ...viewersDefault, level: 'hidden' });
+    expect(findButton(root, 'Save')!.disabled).toBe(true);
+
+    root.querySelector<HTMLElement>('#visitors-level-hidden')!.click();
+    harness.detectChanges();
+    expect(findButton(root, 'Save')!.disabled).toBe(false);
+
     findButton(root, 'Save')!.click();
     const put = await pendingRequest(http, '/api/admin/access/living');
-    expect(put.request.body).toEqual({ visitors: visitorsDefault, viewers: { ...viewersDefault, level: 'hidden' } });
+    expect(put.request.body).toEqual({
+      visitors: { ...visitorsDefault, level: 'hidden' },
+      viewers: { ...viewersDefault, level: 'hidden' },
+    });
     put.flush(null, noContent);
+    harness.detectChanges();
+    expect(findButton(root, 'Save')!.disabled).toBe(true);
+    expect(root.textContent).toContain('Saved');
   });
 
   it('sends the old public access address to the Access page', async () => {
     await open(false, undefined, undefined, '/admin/public-access');
     expect(TestBed.inject(Router).url).toBe('/admin/access');
     expect(root.textContent).toContain('Public access');
+  });
+
+  it('warns before navigating away with unsaved changes', async () => {
+    await open(false, visitorsDefault);
+    clickPreset('Anonymous');
+    harness.detectChanges();
+
+    const router = TestBed.inject(Router);
+    const blocked = router.navigateByUrl('/admin/users');
+    await dialogDrawn('app-confirm-dialog');
+    const dialog = document.body.querySelector('app-confirm-dialog')!;
+    expect(dialog.textContent).toContain('Leave without saving?');
+
+    findButton(dialog, 'Cancel')!.click();
+    TestBed.tick();
+    await vi.waitFor(() => expect(document.body.querySelector('app-confirm-dialog')).toBeNull());
+    expect(await blocked).toBe(false);
+    expect(router.url).toBe('/admin/access');
+
+    const leaving = router.navigateByUrl('/admin/users');
+    await dialogDrawn('app-confirm-dialog');
+    findButton(document.body.querySelector('app-confirm-dialog')!, 'Leave')!.click();
+    TestBed.tick();
+    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'admin' });
+    (await pendingRequest(http, '/api/admin/users')).flush({ rolesFromGroups: false, users: [] });
+    expect(await leaving).toBe(true);
+    expect(router.url).toBe('/admin/users');
+  });
+
+  it('stages server defaults when Reset to defaults is clicked and hides the button once at defaults', async () => {
+    await open(false, { ...visitorsDefault, level: 'hidden' }, { ...viewersDefault, sourceFiles: false });
+    expect(findButton(root, 'Reset to defaults')).toBeTruthy();
+    expect(findButton(root, 'Save')!.disabled).toBe(true);
+
+    findButton(root, 'Reset to defaults')!.click();
+    harness.detectChanges();
+    expect(findButton(root, 'Reset to defaults')).toBeUndefined();
+    expect(findButton(root, 'Save')!.disabled).toBe(false);
+    expect(root.textContent).toContain('Living Reyes');
+
+    findButton(root, 'Save')!.click();
+    const put = await pendingRequest(http, '/api/admin/access/living');
+    expect(put.request.body).toEqual({ visitors: visitorsDefault, viewers: viewersDefault });
+    put.flush(null, noContent);
+  });
+
+  it('keeps an already-selected segmented option active when clicked again', async () => {
+    await open(false, visitorsDefault);
+    const masked = root.querySelector<HTMLButtonElement>('#visitors-level-masked')!;
+    expect(masked.getAttribute('data-state')).toBe('on');
+
+    masked.click();
+    harness.detectChanges();
+    expect(masked.getAttribute('data-state')).toBe('on');
+    expect(masked.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('does not block navigating to /signed-out after the session is cleared', async () => {
+    await open(false, visitorsDefault);
+    clickPreset('Anonymous');
+    harness.detectChanges();
+
+    TestBed.inject(SessionService).user.set(null);
+    const router = TestBed.inject(Router);
+    expect(await router.navigateByUrl('/signed-out')).toBe(true);
+    expect(document.body.querySelector('app-confirm-dialog')).toBeNull();
+    expect(router.url).toBe('/signed-out');
   });
 });

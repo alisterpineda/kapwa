@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { Trail } from './core/trail';
 import { SignedOutPage } from './core/signed-out.page';
 import { adminGuard, editGuard, readGuard } from './core/session.guard';
+import { unsavedChangesGuard } from './core/unsaved-changes.guard';
 import { WaitingPage } from './core/waiting.page';
 import { SearchPage } from './search/search.page';
 import { NewPersonPage } from './persons/new-person.page';
@@ -108,6 +109,7 @@ export const routes: Routes = [
     path: 'admin/access',
     loadComponent: () => import('./admin/access.page').then((m) => m.AccessPage),
     canActivate: [adminGuard],
+    canDeactivate: [unsavedChangesGuard],
     data: { trail: { page: 'Access' } satisfies Trail },
   },
   { path: 'admin/public-access', redirectTo: 'admin/access' },

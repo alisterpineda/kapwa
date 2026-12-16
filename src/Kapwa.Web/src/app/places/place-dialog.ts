@@ -4,8 +4,8 @@ import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
-import { HlmLabel } from '@spartan-ng/helm/label';
 import { switchMap } from 'rxjs';
 import { EditService } from '../core/edit.service';
 import { existingPlace } from '../edit/place-choice';
@@ -23,19 +23,19 @@ export interface PlaceContext {
  */
 @Component({
   selector: 'app-place-dialog',
-  imports: [ReactiveFormsModule, PlacePicker, HlmAlert, HlmButton, HlmInput, HlmLabel, HlmDialogImports],
+  imports: [ReactiveFormsModule, PlacePicker, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
       <h2 hlmDialogTitle>{{ context.place ? 'Edit place' : 'New place' }}</h2>
     </hlm-dialog-header>
-    <form class="grid gap-6" novalidate [formGroup]="form" (submit)="save($event)">
-      <div class="grid gap-2">
-        <label hlmLabel for="place-name">Name</label>
+    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
+      <hlm-field>
+        <label hlmFieldLabel for="place-name">Name</label>
         <input hlmInput id="place-name" type="text" formControlName="name" />
-      </div>
-      <fieldset class="grid gap-3">
-        <legend class="mb-1 text-sm font-medium">Other names</legend>
+      </hlm-field>
+      <fieldset hlmFieldSet>
+        <legend hlmFieldLegend variant="label">Other names</legend>
         <div formArrayName="others" class="grid gap-3">
           @for (other of others.controls; track other; let i = $index) {
             <div class="flex items-center gap-2">

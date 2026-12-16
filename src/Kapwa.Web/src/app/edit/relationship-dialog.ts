@@ -4,8 +4,8 @@ import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports, HlmDialogService } from '@spartan-ng/helm/dialog';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
-import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { EditService } from '../core/edit.service';
 import { label } from '../core/labels';
@@ -58,33 +58,33 @@ export function relationshipContext(relationship: RelationshipView, person: Pers
  */
 @Component({
   selector: 'app-relationship-dialog',
-  imports: [CitationChooser, ReactiveFormsModule, HlmAlert, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports, HlmDialogImports],
+  imports: [CitationChooser, ReactiveFormsModule, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmNativeSelectImports, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
       <h2 hlmDialogTitle>Edit relationship</h2>
     </hlm-dialog-header>
-    <form class="grid gap-6" novalidate [formGroup]="form" (submit)="save($event)">
-      <div class="grid gap-2">
-        <label hlmLabel for="relationship-type">Type</label>
+    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
+      <hlm-field>
+        <label hlmFieldLabel for="relationship-type">Type</label>
         <hlm-native-select selectId="relationship-type" formControlName="relationshipType">
           @for (type of types; track type) {
             <option hlmNativeSelectOption [value]="type">{{ label(type) }}</option>
           }
         </hlm-native-select>
-      </div>
-      <div class="grid gap-2">
-        <label hlmLabel for="relationship-status">Status</label>
+      </hlm-field>
+      <hlm-field>
+        <label hlmFieldLabel for="relationship-status">Status</label>
         <hlm-native-select selectId="relationship-status" formControlName="status">
           @for (status of statuses; track status) {
             <option hlmNativeSelectOption [value]="status">{{ label(status) }}</option>
           }
         </hlm-native-select>
-      </div>
-      <div class="grid gap-2">
-        <label hlmLabel for="relationship-notes">Notes</label>
+      </hlm-field>
+      <hlm-field>
+        <label hlmFieldLabel for="relationship-notes">Notes</label>
         <textarea hlmInput id="relationship-notes" rows="3" formControlName="notes"></textarea>
-      </div>
+      </hlm-field>
       @if (context.citations; as citations) {
         <app-citation-chooser [people]="context.people ?? []" [links]="citations" (wrote)="context.savedWhileOpen?.()" />
       }

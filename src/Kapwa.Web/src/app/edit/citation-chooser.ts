@@ -4,7 +4,7 @@ import { lucideFileText, lucidePlus, lucideTriangleAlert, lucideX } from '@ng-ic
 import { BrnAutocomplete } from '@spartan-ng/brain/autocomplete';
 import { HlmAutocompleteImports } from '@spartan-ng/helm/autocomplete';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
-import { HlmLabel } from '@spartan-ng/helm/label';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { Subscription, forkJoin, of } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { formatDate } from '../core/dates';
@@ -68,12 +68,12 @@ interface OptionGroup {
  */
 @Component({
   selector: 'app-citation-chooser',
-  imports: [HlmAutocompleteImports, HlmLabel, NgIcon],
+  imports: [HlmAutocompleteImports, HlmFieldImports, NgIcon],
   providers: [provideIcons({ lucideFileText, lucidePlus, lucideTriangleAlert, lucideX })],
   host: { class: 'block' },
   template: `
-    <div class="grid gap-2">
-      <label hlmLabel [for]="inputId">Citations</label>
+    <hlm-field>
+      <label hlmFieldLabel [for]="inputId">Citations</label>
       @for (citation of chosen(); track citation.citationId) {
         <div class="rounded-md border px-3 py-2 text-sm" [attr.data-chosen-citation]="citation.citationId">
           <div class="flex items-start gap-2">
@@ -110,7 +110,7 @@ interface OptionGroup {
         </div>
       }
       @if (addFailed(); as text) {
-        <p class="text-destructive text-sm" role="alert">{{ text }}</p>
+        <hlm-field-error forceShow>{{ text }}</hlm-field-error>
       }
       <hlm-autocomplete autoHighlight [search]="text()" (searchChange)="onSearch($event)" (valueChange)="onChosen($event)">
         <hlm-autocomplete-input
@@ -165,9 +165,9 @@ interface OptionGroup {
         </hlm-autocomplete-content>
       </hlm-autocomplete>
       @if (failed()) {
-        <p class="text-destructive text-sm" role="alert">The search failed. Try again.</p>
+        <hlm-field-error forceShow>The search failed. Try again.</hlm-field-error>
       }
-    </div>
+    </hlm-field>
   `,
 })
 export class CitationChooser implements OnDestroy {

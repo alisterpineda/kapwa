@@ -1,8 +1,8 @@
-import { Component, viewChild } from '@angular/core';
+import { Component, signal, viewChild } from '@angular/core';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { label, sexLabel } from '../core/labels';
 import { NewPerson, NewPersonName } from '../core/models';
@@ -14,19 +14,19 @@ import { namePartTypes, sexes } from '../core/vocabulary';
  */
 @Component({
   selector: 'app-name-fields',
-  imports: [ReactiveFormsModule, HlmButton, HlmInput, HlmLabel, HlmNativeSelectImports],
+  imports: [ReactiveFormsModule, HlmButton, HlmFieldImports, HlmInput, HlmNativeSelectImports],
   template: `
-    <div class="grid gap-6" [formGroup]="form">
-      <div class="grid gap-2">
-        <label hlmLabel for="person-name-as-written">Name as written</label>
+    <div hlmFieldGroup [formGroup]="form">
+      <hlm-field>
+        <label hlmFieldLabel for="person-name-as-written">Name as written</label>
         <input hlmInput id="person-name-as-written" type="text" formControlName="nameAsWritten" />
-        @if (showBlankName) {
-          <p class="text-destructive text-sm" role="alert">Enter the name as written.</p>
+        @if (showBlankName()) {
+          <hlm-field-error forceShow>Enter the name as written.</hlm-field-error>
         }
-      </div>
+      </hlm-field>
 
-      <fieldset class="grid gap-3">
-        <legend class="mb-1 text-sm font-medium">Name parts</legend>
+      <fieldset hlmFieldSet>
+        <legend hlmFieldLegend variant="label">Name parts</legend>
         <div formArrayName="parts" class="grid gap-3">
           @for (part of parts.controls; track part; let i = $index) {
             <div class="flex items-center gap-2" [formGroupName]="i">
@@ -60,7 +60,7 @@ export class NameFields {
   });
 
   /** Whether the fields have been asked for their value while the name is blank. */
-  protected showBlankName = false;
+  protected readonly showBlankName = signal(false);
 
   /** Fills the fields with a name that already exists. */
   set(name: { nameAsWritten: string; parts: { type: string; value: string }[] }): void {
@@ -87,7 +87,7 @@ export class NameFields {
   /** The name the user wrote, or null while it is blank. Parts left without text are dropped. */
   value(): NewPersonName | null {
     const name = this.form.getRawValue().nameAsWritten.trim();
-    this.showBlankName = name === '';
+    this.showBlankName.set(name === '');
     if (name === '') {
       return null;
     }
@@ -101,17 +101,17 @@ export class NameFields {
 /** The select for a person's sex, starting at unknown. It sends nothing; ask it for `value()`. */
 @Component({
   selector: 'app-person-details-fields',
-  imports: [ReactiveFormsModule, HlmLabel, HlmNativeSelectImports],
+  imports: [ReactiveFormsModule, HlmFieldImports, HlmNativeSelectImports],
   template: `
-    <div class="grid gap-6" [formGroup]="form">
-      <div class="grid gap-2">
-        <label hlmLabel for="person-sex">Sex</label>
+    <div hlmFieldGroup [formGroup]="form">
+      <hlm-field>
+        <label hlmFieldLabel for="person-sex">Sex</label>
         <hlm-native-select selectId="person-sex" formControlName="sex">
           @for (sex of sexes; track sex) {
             <option hlmNativeSelectOption [value]="sex">{{ sexLabel(sex) }}</option>
           }
         </hlm-native-select>
-      </div>
+      </hlm-field>
     </div>
   `,
 })
@@ -139,9 +139,9 @@ export class PersonDetailsFields {
  */
 @Component({
   selector: 'app-person-form',
-  imports: [NameFields, PersonDetailsFields],
+  imports: [NameFields, PersonDetailsFields, HlmFieldImports],
   template: `
-    <div class="grid gap-6">
+    <div hlmFieldGroup>
       <app-name-fields />
       <app-person-details-fields />
     </div>

@@ -1,8 +1,8 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, TemplateRef, contentChild, input, signal } from '@angular/core';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
-import { HlmLabel } from '@spartan-ng/helm/label';
 import { SearchHit } from '../core/models';
 import { PickerSearch } from './picker-search';
 
@@ -13,12 +13,12 @@ import { PickerSearch } from './picker-search';
  */
 @Component({
   selector: 'app-record-picker',
-  imports: [NgTemplateOutlet, HlmButton, HlmInput, HlmLabel],
+  imports: [NgTemplateOutlet, HlmButton, HlmFieldImports, HlmInput],
   template: `
     <div class="grid gap-3">
       @if (!creating()) {
-        <div class="grid gap-2">
-          <label hlmLabel [for]="noun() + '-picker-search'">Find a {{ noun() }}</label>
+        <hlm-field>
+          <label hlmFieldLabel [for]="noun() + '-picker-search'">Find a {{ noun() }}</label>
           <div class="flex gap-2">
             <input
               #box
@@ -31,10 +31,10 @@ import { PickerSearch } from './picker-search';
             />
             <button hlmBtn type="button" variant="outline" size="sm" (click)="found().run(null, box.value)">Search</button>
           </div>
-        </div>
-        @if (found().failed()) {
-          <p class="text-destructive text-sm" role="alert">The search failed. Try again.</p>
-        }
+          @if (found().failed()) {
+            <hlm-field-error forceShow>The search failed. Try again.</hlm-field-error>
+          }
+        </hlm-field>
         @if (found().hits(); as hits) {
           @if (hits.length === 0) {
             <p class="text-muted-foreground text-sm">No {{ plural() }} match.</p>

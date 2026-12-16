@@ -183,14 +183,14 @@
        search's list hang below it; closed, it clips to nothing. -->
   <div hlmAccordion type="multiple">
     <div hlmAccordionItem data-section="where" [isOpened]="opened().where" (openedChange)="setOpened('where', $event)">
-      <hlm-accordion-trigger [level]="2" triggerClass="items-center py-3.5 hover:no-underline">
+      <hlm-accordion-trigger triggerClass="items-center py-3.5 hover:no-underline">
         <ng-container [ngTemplateOutlet]="sectionHeading" [ngTemplateOutletContext]="{ $implicit: 'Where it is', summary: whereSummary(), section: 'where' }" />
       </hlm-accordion-trigger>
       @if (!opened().where && form().locator.notes.trim(); as notes) {
         <p class="text-muted-foreground pb-3.5 text-xs leading-relaxed">{{ notes }}</p>
       }
-      <hlm-accordion-content class="text-sm data-[state=open]:h-auto! data-[state=open]:overflow-visible!" contentClass="grid gap-4 pb-5 [&_p:not(:last-child)]:mb-0">
-        <fieldset class="contents" [disabled]="!session.canEdit()">
+      <hlm-accordion-content class="text-sm data-[state=open]:h-auto! data-[state=open]:overflow-visible!">
+        <fieldset class="grid gap-4 pb-2.5 [&_p:not(:last-child)]:mb-0!" [disabled]="!session.canEdit()">
         @if (!existing()) {
         <div class="grid gap-1.5">
           <app-typeahead
@@ -311,11 +311,11 @@
       </hlm-accordion-content>
     </div>
     <div hlmAccordionItem data-section="names" [isOpened]="opened().names" (openedChange)="setOpened('names', $event)">
-      <hlm-accordion-trigger [level]="2" triggerClass="items-center py-3.5 hover:no-underline">
+      <hlm-accordion-trigger triggerClass="items-center py-3.5 hover:no-underline">
         <ng-container [ngTemplateOutlet]="sectionHeading" [ngTemplateOutletContext]="{ $implicit: 'Who it names', summary: nameCounts().names, section: 'names', unlinked: nameCounts().unlinked }" />
       </hlm-accordion-trigger>
-      <hlm-accordion-content class="text-sm data-[state=open]:h-auto! data-[state=open]:overflow-visible!" contentClass="grid gap-3 pb-5 [&_p:not(:last-child)]:mb-0">
-        <fieldset class="contents" [disabled]="!session.canEdit()">
+      <hlm-accordion-content class="text-sm data-[state=open]:h-auto! data-[state=open]:overflow-visible!">
+        <fieldset class="grid gap-3 pb-2.5 [&_p:not(:last-child)]:mb-0!" [disabled]="!session.canEdit()">
         @for (current of [round()]; track current) {
           <app-name-rows [names]="form().names" [shown]="shownProblems()" (changed)="setNames($event)" />
         }
@@ -323,11 +323,11 @@
       </hlm-accordion-content>
     </div>
     <div hlmAccordionItem data-section="facts" [isOpened]="opened().facts" (openedChange)="setOpened('facts', $event)">
-      <hlm-accordion-trigger [level]="2" triggerClass="items-center py-3.5 hover:no-underline">
+      <hlm-accordion-trigger triggerClass="items-center py-3.5 hover:no-underline">
         <ng-container [ngTemplateOutlet]="sectionHeading" [ngTemplateOutletContext]="{ $implicit: 'What it says', summary: factsSummary(), section: 'facts' }" />
       </hlm-accordion-trigger>
-      <hlm-accordion-content class="text-sm data-[state=open]:h-auto! data-[state=open]:overflow-visible!" contentClass="grid gap-3 pb-5 [&_p:not(:last-child)]:mb-0">
-        <fieldset class="contents" [disabled]="!session.canEdit()">
+      <hlm-accordion-content class="text-sm data-[state=open]:h-auto! data-[state=open]:overflow-visible!">
+        <fieldset class="grid gap-3 pb-2.5 [&_p:not(:last-child)]:mb-0!" [disabled]="!session.canEdit()">
         @for (current of [round()]; track current) {
           <app-fact-lines
             [facts]="form().facts"
@@ -342,11 +342,11 @@
       </hlm-accordion-content>
     </div>
     <div hlmAccordionItem data-section="relationships" [isOpened]="opened().relationships" (openedChange)="setOpened('relationships', $event)">
-      <hlm-accordion-trigger [level]="2" triggerClass="items-center py-3.5 hover:no-underline">
+      <hlm-accordion-trigger triggerClass="items-center py-3.5 hover:no-underline">
         <ng-container [ngTemplateOutlet]="sectionHeading" [ngTemplateOutletContext]="{ $implicit: 'How they are related', summary: relationshipsSummary(), section: 'relationships' }" />
       </hlm-accordion-trigger>
-      <hlm-accordion-content class="text-sm data-[state=open]:h-auto! data-[state=open]:overflow-visible!" contentClass="grid gap-3 pb-5 [&_p:not(:last-child)]:mb-0">
-        <fieldset class="contents" [disabled]="!session.canEdit()">
+      <hlm-accordion-content class="text-sm data-[state=open]:h-auto! data-[state=open]:overflow-visible!">
+        <fieldset class="grid gap-3 pb-2.5 [&_p:not(:last-child)]:mb-0!" [disabled]="!session.canEdit()">
         <app-family-lines
           [families]="form().families"
           [names]="form().names"

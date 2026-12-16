@@ -4,7 +4,7 @@ import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
-import { HlmLabel } from '@spartan-ng/helm/label';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
 import { EditService } from '../core/edit.service';
@@ -26,25 +26,25 @@ export interface RelativeContext {
 /** Adds a parent, spouse or child to a person, a parent or child cited by the citations chosen. Closes with `true` once the server has saved it. */
 @Component({
   selector: 'app-relative-dialog',
-  imports: [CitationChooser, PersonPicker, ReactiveFormsModule, HlmAlert, HlmButton, HlmLabel, HlmNativeSelectImports, HlmToggleGroupImports, HlmDialogImports],
+  imports: [CitationChooser, PersonPicker, ReactiveFormsModule, HlmAlert, HlmButton, HlmFieldImports, HlmNativeSelectImports, HlmToggleGroupImports, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
       <h2 hlmDialogTitle>{{ title }}</h2>
     </hlm-dialog-header>
-    <form class="grid gap-6" novalidate [formGroup]="form" (submit)="save($event)">
+    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
       <app-person-picker />
       @if (context.relation !== 'spouse') {
-        <div class="grid gap-2">
-          <label hlmLabel for="relative-type">Type</label>
+        <hlm-field>
+          <label hlmFieldLabel for="relative-type">Type</label>
           <hlm-native-select selectId="relative-type" formControlName="relationshipType">
             @for (type of types; track type) {
               <option hlmNativeSelectOption [value]="type">{{ label(type) }}</option>
             }
           </hlm-native-select>
-        </div>
-        <div class="grid gap-2" role="group" aria-labelledby="relative-status-label">
-          <span hlmLabel id="relative-status-label">Status</span>
+        </hlm-field>
+        <hlm-field aria-labelledby="relative-status-label">
+          <span hlmFieldTitle id="relative-status-label">Status</span>
           <div
             hlmToggleGroup
             type="single"
@@ -59,7 +59,7 @@ export interface RelativeContext {
               <button hlmToggleGroupItem type="button" class="data-[state=on]:border-primary" [value]="option">{{ label(option) }}</button>
             }
           </div>
-        </div>
+        </hlm-field>
         <app-citation-chooser [people]="people()" (wrote)="context.savedWhileOpen?.()" />
       }
       @if (message(); as text) {

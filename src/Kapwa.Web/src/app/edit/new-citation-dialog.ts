@@ -5,8 +5,8 @@ import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCheckboxImports } from '@spartan-ng/helm/checkbox';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
-import { HlmLabel } from '@spartan-ng/helm/label';
 import { Observable, map, of, switchMap, tap } from 'rxjs';
 import { noSourceMessage } from '../citations/citation-form';
 import { Typeahead } from '../citations/typeahead';
@@ -65,24 +65,24 @@ function listItem(view: CitationView): CitationListItem {
  */
 @Component({
   selector: 'app-new-citation-dialog',
-  imports: [DateInput, ReactiveFormsModule, Typeahead, HlmAlert, HlmButton, HlmCheckboxImports, HlmInput, HlmLabel, HlmDialogImports],
+  imports: [DateInput, ReactiveFormsModule, Typeahead, HlmAlert, HlmButton, HlmCheckboxImports, HlmFieldImports, HlmInput, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
       <h2 hlmDialogTitle>New citation</h2>
     </hlm-dialog-header>
-    <form class="grid gap-6" novalidate [formGroup]="form" (submit)="save($event)">
+    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
       @if (source(); as chosen) {
         @if (chosen.mode === 'existing') {
-          <div class="grid gap-2" role="group" aria-labelledby="new-citation-source-label">
-            <span hlmLabel id="new-citation-source-label">Source</span>
+          <hlm-field aria-labelledby="new-citation-source-label">
+            <span hlmFieldTitle id="new-citation-source-label">Source</span>
             <div class="flex min-h-9 items-center gap-2 rounded-md border py-1 ps-2.5 pe-1 text-sm" data-chosen-source>
               <span class="min-w-0 flex-1 truncate font-medium">{{ chosen.title }}</span>
               <button hlmBtn type="button" variant="ghost" size="sm" aria-label="Change source" (click)="changeSource()">Change</button>
             </div>
-          </div>
+          </hlm-field>
         } @else {
-          <div class="grid gap-2">
+          <div class="grid gap-1.5">
             <app-typeahead
               kind="source"
               label="Source"
@@ -94,13 +94,13 @@ function listItem(view: CitationView): CitationListItem {
               (extraPicked)="source.set({ mode: 'new', title: $event })"
             />
             @if (chosen.mode === 'new') {
-              <p class="text-muted-foreground text-sm">A new source, "{{ chosen.title }}", is made when you save.</p>
+              <hlm-field-description>A new source, "{{ chosen.title }}", is made when you save.</hlm-field-description>
             }
           </div>
         }
       }
-      <div class="grid gap-2">
-        <label hlmLabel for="new-citation-locator">Where in the source</label>
+      <hlm-field>
+        <label hlmFieldLabel for="new-citation-locator">Where in the source</label>
         <input
           hlmInput
           id="new-citation-locator"
@@ -109,14 +109,14 @@ function listItem(view: CitationView): CitationListItem {
           formControlName="locator"
           [attr.cdkFocusInitial]="context.source ? '' : null"
         />
-      </div>
-      <div class="grid gap-2">
-        <label hlmLabel for="new-citation-date">Record date</label>
+      </hlm-field>
+      <hlm-field>
+        <label hlmFieldLabel for="new-citation-date">Record date</label>
         <app-date-input inputId="new-citation-date" formControlName="date" />
-      </div>
+      </hlm-field>
       @if (context.people.length > 0) {
-        <div class="grid gap-2" role="group" aria-labelledby="new-citation-names-label">
-          <span hlmLabel id="new-citation-names-label">Names on this record</span>
+        <hlm-field aria-labelledby="new-citation-names-label">
+          <span hlmFieldTitle id="new-citation-names-label">Names on this record</span>
           @for (person of context.people; track person.id) {
             <div class="grid gap-1" [attr.data-name-for]="person.id">
               <div class="flex items-center gap-2">
@@ -141,8 +141,8 @@ function listItem(view: CitationView): CitationListItem {
               }
             </div>
           }
-          <p class="text-muted-foreground text-xs">As the record writes them. Add other names on the citation's page.</p>
-        </div>
+          <hlm-field-description>As the record writes them. Add other names on the citation's page.</hlm-field-description>
+        </hlm-field>
       }
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>

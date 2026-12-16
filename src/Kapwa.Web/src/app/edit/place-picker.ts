@@ -3,8 +3,8 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideMapPin, lucidePlus, lucideX } from '@ng-icons/lucide';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
-import { HlmLabel } from '@spartan-ng/helm/label';
 import { Observable, map, tap } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { EditService } from '../core/edit.service';
@@ -23,95 +23,99 @@ let nextId = 0;
  */
 @Component({
   selector: 'app-place-picker',
-  imports: [NgIcon, HlmBadge, HlmButton, HlmInput, HlmLabel],
+  imports: [NgIcon, HlmBadge, HlmButton, HlmFieldImports, HlmInput],
   providers: [provideIcons({ lucideMapPin, lucidePlus, lucideX })],
-  host: { class: 'relative grid gap-2', '(focusout)': 'list.focusOut($event)' },
+  host: { class: 'block', '(focusout)': 'list.focusOut($event)' },
   template: `
-    <label hlmLabel [for]="inputId">{{ label() }}</label>
-    @if (value(); as chosen) {
-      <div class="picked border-input flex min-h-9 items-center gap-2 rounded-md border py-1 pr-1 pl-2.5 shadow-xs">
-        <ng-icon name="lucideMapPin" size="16" class="text-muted-foreground shrink-0" aria-hidden="true" />
-        <div class="grid min-w-0 flex-1 text-sm">
-          <span class="flex items-center gap-2">
-            <span class="picked-name truncate">{{ nameOf(chosen) }}</span>
-            @if (chosen.kind === 'new') {
-              <span hlmBadge variant="secondary">New</span>
+    <hlm-field>
+      <label hlmFieldLabel [for]="inputId">{{ label() }}</label>
+      @if (value(); as chosen) {
+        <div class="picked border-input flex min-h-9 items-center gap-2 rounded-md border py-1 pr-1 pl-2.5 shadow-xs">
+          <ng-icon name="lucideMapPin" size="16" class="text-muted-foreground shrink-0" aria-hidden="true" />
+          <div class="grid min-w-0 flex-1 text-sm">
+            <span class="flex items-center gap-2">
+              <span class="picked-name truncate">{{ nameOf(chosen) }}</span>
+              @if (chosen.kind === 'new') {
+                <span hlmBadge variant="secondary">New</span>
+              }
+            </span>
+            @if (pathOf(chosen); as path) {
+              <span class="picked-path text-muted-foreground truncate text-xs">{{ path }}</span>
             }
-          </span>
-          @if (pathOf(chosen); as path) {
-            <span class="picked-path text-muted-foreground truncate text-xs">{{ path }}</span>
+          </div>
+          <button hlmBtn type="button" variant="ghost" size="icon-sm" class="clear" aria-label="Clear the place" (click)="clear()">
+            <ng-icon name="lucideX" size="16" aria-hidden="true" />
+          </button>
+        </div>
+      } @else {
+        <div class="relative">
+          <input
+            hlmInput
+            class="w-full"
+            type="text"
+            role="combobox"
+            autocomplete="off"
+            aria-autocomplete="list"
+            [id]="inputId"
+            [placeholder]="placeholder()"
+            [value]="text()"
+            [attr.aria-expanded]="open()"
+            [attr.aria-controls]="open() ? listId : null"
+            [attr.aria-activedescendant]="activeId()"
+            (input)="onInput($event)"
+            (keydown)="onKeydown($event)"
+          />
+          @if (open()) {
+            <div class="bg-popover text-popover-foreground absolute top-full z-10 mt-1 w-full overflow-hidden rounded-md border shadow-md">
+              <ul role="listbox" [id]="listId" [attr.aria-label]="label()" class="max-h-64 overflow-auto p-1">
+                @for (option of options(); track $index) {
+                  <li
+                    role="option"
+                    [id]="optionId($index)"
+                    class="flex cursor-pointer items-start gap-2 rounded-sm px-2 py-1.5 text-sm"
+                    [class.bg-accent]="active() === $index"
+                    [class.create]="option.kind === 'new'"
+                    [attr.aria-selected]="active() === $index"
+                    (mousedown)="$event.preventDefault()"
+                    (mouseenter)="active.set($index)"
+                    (click)="choose($index)"
+                  >
+                    <ng-icon
+                      [name]="option.kind === 'new' ? 'lucidePlus' : 'lucideMapPin'"
+                      size="16"
+                      class="text-muted-foreground mt-0.5 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span class="grid min-w-0">
+                      @if (option.kind === 'new') {
+                        <span>Create “{{ nameOf(option) }}”</span>
+                        <span class="text-muted-foreground text-xs">{{ pathOf(option) || 'At the top level' }}</span>
+                      } @else {
+                        <span>{{ nameOf(option) }}</span>
+                        @if (option.kind === 'place' && option.writtenAs) {
+                          <span class="also-written text-muted-foreground text-xs">also written {{ option.writtenAs }}</span>
+                        }
+                        @if (pathOf(option); as path) {
+                          <span class="text-muted-foreground text-xs">{{ path }}</span>
+                        }
+                      }
+                    </span>
+                  </li>
+                }
+              </ul>
+              @if (!typedPath() && allowNew()) {
+                <p class="hint text-muted-foreground border-t px-3 py-2 text-xs">
+                  Add the places it sits in after commas, as in “Tinago, Maribojoc, Bohol”.
+                </p>
+              }
+            </div>
           }
         </div>
-        <button hlmBtn type="button" variant="ghost" size="icon-sm" class="clear" aria-label="Clear the place" (click)="clear()">
-          <ng-icon name="lucideX" size="16" aria-hidden="true" />
-        </button>
-      </div>
-    } @else {
-      <input
-        hlmInput
-        class="w-full"
-        type="text"
-        role="combobox"
-        autocomplete="off"
-        aria-autocomplete="list"
-        [id]="inputId"
-        [placeholder]="placeholder()"
-        [value]="text()"
-        [attr.aria-expanded]="open()"
-        [attr.aria-controls]="open() ? listId : null"
-        [attr.aria-activedescendant]="activeId()"
-        (input)="onInput($event)"
-        (keydown)="onKeydown($event)"
-      />
-      @if (failed()) {
-        <p class="text-destructive text-sm" role="alert">The search failed. Try again.</p>
+        @if (failed()) {
+          <hlm-field-error forceShow>The search failed. Try again.</hlm-field-error>
+        }
       }
-      @if (open()) {
-        <div class="bg-popover text-popover-foreground absolute top-full z-10 mt-1 w-full overflow-hidden rounded-md border shadow-md">
-          <ul role="listbox" [id]="listId" [attr.aria-label]="label()" class="max-h-64 overflow-auto p-1">
-            @for (option of options(); track $index) {
-              <li
-                role="option"
-                [id]="optionId($index)"
-                class="flex cursor-pointer items-start gap-2 rounded-sm px-2 py-1.5 text-sm"
-                [class.bg-accent]="active() === $index"
-                [class.create]="option.kind === 'new'"
-                [attr.aria-selected]="active() === $index"
-                (mousedown)="$event.preventDefault()"
-                (mouseenter)="active.set($index)"
-                (click)="choose($index)"
-              >
-                <ng-icon
-                  [name]="option.kind === 'new' ? 'lucidePlus' : 'lucideMapPin'"
-                  size="16"
-                  class="text-muted-foreground mt-0.5 shrink-0"
-                  aria-hidden="true"
-                />
-                <span class="grid min-w-0">
-                  @if (option.kind === 'new') {
-                    <span>Create “{{ nameOf(option) }}”</span>
-                    <span class="text-muted-foreground text-xs">{{ pathOf(option) || 'At the top level' }}</span>
-                  } @else {
-                    <span>{{ nameOf(option) }}</span>
-                    @if (option.kind === 'place' && option.writtenAs) {
-                      <span class="also-written text-muted-foreground text-xs">also written {{ option.writtenAs }}</span>
-                    }
-                    @if (pathOf(option); as path) {
-                      <span class="text-muted-foreground text-xs">{{ path }}</span>
-                    }
-                  }
-                </span>
-              </li>
-            }
-          </ul>
-          @if (!typedPath() && allowNew()) {
-            <p class="hint text-muted-foreground border-t px-3 py-2 text-xs">
-              Add the places it sits in after commas, as in “Tinago, Maribojoc, Bohol”.
-            </p>
-          }
-        </div>
-      }
-    }
+    </hlm-field>
   `,
 })
 export class PlacePicker implements OnDestroy {

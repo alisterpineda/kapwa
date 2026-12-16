@@ -2,16 +2,17 @@ import { Component, inject, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmFieldGroup } from '@spartan-ng/helm/field';
 import { EditService } from '../core/edit.service';
 import { PersonForm } from '../edit/person-form';
 import { SaveState } from '../edit/save-state';
 
 /** The page that creates a person, and then opens their page. */
 @Component({
-  imports: [PersonForm, HlmAlert, HlmButton],
+  imports: [PersonForm, HlmAlert, HlmButton, HlmFieldGroup],
   template: `
     <h1 class="mb-4 text-2xl font-semibold">New person</h1>
-    <form class="grid max-w-xl gap-6" novalidate (submit)="save($event)">
+    <form hlmFieldGroup class="max-w-xl" novalidate (submit)="save($event)">
       <app-person-form />
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>

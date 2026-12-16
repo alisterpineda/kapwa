@@ -4,8 +4,8 @@ import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
-import { HlmLabel } from '@spartan-ng/helm/label';
 import { dateFormsMessage } from './citation-form';
 import { readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
@@ -36,33 +36,33 @@ export function sourceDateOf(source: { date?: DateView | null; untrusted: { date
 /** Edits a source's title, notes and holdings, or makes a new one. Closes with the source's ID once the server has saved it. */
 @Component({
   selector: 'app-source-dialog',
-  imports: [DateInput, ReactiveFormsModule, HoldingRows, HlmAlert, HlmButton, HlmInput, HlmLabel, HlmDialogImports],
+  imports: [DateInput, ReactiveFormsModule, HoldingRows, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
       <h2 hlmDialogTitle>{{ context.sourceId === undefined ? 'New source' : 'Edit source' }}</h2>
     </hlm-dialog-header>
-    <form class="grid gap-6" novalidate [formGroup]="form" (submit)="save($event)">
-      <div class="grid gap-2">
-        <label hlmLabel for="source-title">Title</label>
+    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
+      <hlm-field>
+        <label hlmFieldLabel for="source-title">Title</label>
         <input hlmInput id="source-title" type="text" formControlName="title" />
-      </div>
-      <div class="grid gap-2">
-        <label hlmLabel for="source-date-as-written">Date, in the source's words</label>
+      </hlm-field>
+      <hlm-field>
+        <label hlmFieldLabel for="source-date-as-written">Date, in the source's words</label>
         <input hlmInput id="source-date-as-written" type="text" formControlName="dateAsWritten" />
-      </div>
-      <div class="grid gap-2">
-        <label hlmLabel for="source-date">Date</label>
+      </hlm-field>
+      <hlm-field>
+        <label hlmFieldLabel for="source-date">Date</label>
         <app-date-input inputId="source-date" formControlName="date" />
-      </div>
-      <div class="grid gap-2">
-        <span hlmLabel>Held at</span>
+      </hlm-field>
+      <hlm-field>
+        <span hlmFieldTitle>Held at</span>
         <app-holding-rows />
-      </div>
-      <div class="grid gap-2">
-        <label hlmLabel for="source-notes">Notes</label>
+      </hlm-field>
+      <hlm-field>
+        <label hlmFieldLabel for="source-notes">Notes</label>
         <textarea hlmInput id="source-notes" rows="3" formControlName="notes"></textarea>
-      </div>
+      </hlm-field>
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }

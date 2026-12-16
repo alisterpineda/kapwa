@@ -1,7 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { BrnAccordionContent } from '@spartan-ng/brain/accordion';
-import { classes, hlm } from '@spartan-ng/helm/utils';
-import type { ClassValue } from 'cn';
+import { classes } from '@spartan-ng/helm/utils';
 
 @Component({
   selector: 'hlm-accordion-content',
@@ -12,22 +11,14 @@ import type { ClassValue } from 'cn';
     'data-slot': 'accordion-content',
   },
   template: `
-    <div [class]="_computedContentClass()">
+    <div
+      class="pt-0 pb-2.5 [&_a]:hover:text-foreground [&_a]:underline [&_a]:underline-offset-3 [&_p:not(:last-child)]:mb-4"
+    >
       <ng-content />
     </div>
   `,
 })
 export class HlmAccordionContent {
-  /** Classes for the wrapper inside, merged over its prose spacing; a form gives its own. */
-  public readonly contentClass = input<ClassValue>('');
-
-  protected readonly _computedContentClass = computed(() =>
-    hlm(
-      'pt-0 pb-4 [&_a]:hover:text-foreground [&_a]:underline [&_a]:underline-offset-3 [&_p:not(:last-child)]:mb-4',
-      this.contentClass(),
-    ),
-  );
-
   constructor() {
     classes(
       () =>

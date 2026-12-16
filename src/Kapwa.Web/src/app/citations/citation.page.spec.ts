@@ -1286,7 +1286,7 @@ describe('CitationPage on an existing citation', () => {
     expect(isOpen('facts')).toBe(true);
     expect(isOpen('relationships')).toBe(true);
     const where = root.querySelector<HTMLElement>('[data-section="where"]')!;
-    expect(where.querySelector('h2')!.textContent).toContain('Where it is');
+    expect(where.querySelector('h3')!.textContent).toContain('Where it is');
     expect(where.querySelector('[data-summary]')!.textContent).toBe('f. 84, no. 461');
 
     // Open, its fields are right below, so the summary steps aside until it folds again.
@@ -1301,14 +1301,24 @@ describe('CitationPage on an existing citation', () => {
     expect(where.querySelector('[data-summary]')!.textContent).toBe('f. 85, no. 461');
   });
 
+  it('lays out each accordion section inside its fieldset without inert contentClass attributes', async () => {
+    await open();
+    for (const section of ['where', 'names', 'facts', 'relationships']) {
+      const content = root.querySelector<HTMLElement>(`[data-section="${section}"] hlm-accordion-content`)!;
+      expect(content.hasAttribute('contentClass')).toBe(false);
+      const fieldset = content.querySelector<HTMLFieldSetElement>('fieldset')!;
+      expect(fieldset.classList.contains('grid')).toBe(true);
+    }
+  });
+
   it('opens and flags a folded section when a save finds something to fix in it', async () => {
     await open();
     type('#citation-date', 'sometime');
     expect(isOpen('where')).toBe(false);
     press('Save changes');
     expect(isOpen('where')).toBe(true);
-    expect(root.querySelector('[data-section="where"] h2')!.textContent).toContain('Needs attention');
-    expect(root.querySelector('[data-section="names"] h2')!.textContent).not.toContain('Needs attention');
+    expect(root.querySelector('[data-section="where"] h3')!.textContent).toContain('Needs attention');
+    expect(root.querySelector('[data-section="names"] h3')!.textContent).not.toContain('Needs attention');
     http.expectNone('/api/citations/c1');
   });
 
@@ -1357,7 +1367,7 @@ describe('CitationPage on an existing citation', () => {
     });
     const table = root.querySelector('table')!;
     expect(Array.from(table.querySelectorAll('th')).map((h) => h.textContent?.trim())).toEqual(['Name as written & notes', 'Person']);
-    const heading = root.querySelector('[data-section="names"] h2')!;
+    const heading = root.querySelector('[data-section="names"] h3')!;
     expect(heading.querySelector('[data-summary]')!.textContent).toBe('2 names');
     expect(heading.textContent).toContain('1 not linked');
     const rows = Array.from(root.querySelectorAll<HTMLElement>('tr[data-name-row]'));

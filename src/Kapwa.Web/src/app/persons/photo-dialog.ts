@@ -6,6 +6,7 @@ import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports, HlmDialogService } from '@spartan-ng/helm/dialog';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import {
   BehaviorSubject,
@@ -67,7 +68,7 @@ type Choices =
 /** Chooses, frames and removes a person's photo. Closes with `true` once the server has changed it. */
 @Component({
   selector: 'app-photo-dialog',
-  imports: [HlmAlert, HlmButton, HlmDialogImports, HlmInput, NgIcon, PhotoFramer],
+  imports: [HlmAlert, HlmButton, HlmDialogImports, HlmFieldImports, HlmInput, NgIcon, PhotoFramer],
   providers: [provideIcons({ lucideFileImage })],
   host: { class: 'grid gap-6', '(document:paste)': 'onPaste($event)' },
   template: `
@@ -93,20 +94,21 @@ type Choices =
                 </button>
               </p>
             } @else {
-              <label class="grid gap-1">
-                The original is saved to the new source
+              <hlm-field>
+                <label hlmFieldLabel for="photo-new-source-title">The original is saved to the new source</label>
                 <input
                   hlmInput
+                  id="photo-new-source-title"
                   class="w-full"
                   aria-label="Source title"
                   autocomplete="off"
                   [value]="newTitle()"
                   (input)="typeTitle($event)"
                 />
-              </label>
-              @if (titleExists()) {
-                <p class="text-muted-foreground">A source with this title exists</p>
-              }
+                @if (titleExists()) {
+                  <hlm-field-description>A source with this title exists</hlm-field-description>
+                }
+              </hlm-field>
               <div class="flex flex-wrap items-center gap-x-3">
                 @if (suggestions().add; as add) {
                   <button hlmBtn type="button" variant="link" size="sm" class="h-auto p-0" (click)="target.set(add)">

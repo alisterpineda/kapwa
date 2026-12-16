@@ -12,7 +12,7 @@ export class HlmAutocompleteStatus {
   constructor() {
     classes(
       () =>
-        'text-muted-foreground gap-2 px-3 py-2 text-sm flex w-full items-center justify-center text-center',
+        'text-muted-foreground gap-2 px-2.5 py-2 text-sm flex w-full items-center justify-center text-center',
     );
   }
 }

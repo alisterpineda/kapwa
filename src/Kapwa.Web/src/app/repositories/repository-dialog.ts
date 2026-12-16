@@ -4,8 +4,8 @@ import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
-import { HlmLabel } from '@spartan-ng/helm/label';
 import { EditService } from '../core/edit.service';
 import { RepositoryDetails } from '../core/models';
 import { SaveState, textOrNull } from '../edit/save-state';
@@ -21,25 +21,25 @@ export interface RepositoryContext {
  */
 @Component({
   selector: 'app-repository-dialog',
-  imports: [ReactiveFormsModule, HlmAlert, HlmButton, HlmInput, HlmLabel, HlmDialogImports],
+  imports: [ReactiveFormsModule, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
       <h2 hlmDialogTitle>{{ context.repository ? 'Edit repository' : 'New repository' }}</h2>
     </hlm-dialog-header>
-    <form class="grid gap-6" novalidate [formGroup]="form" (submit)="save($event)">
-      <div class="grid gap-2">
-        <label hlmLabel for="repository-name">Name</label>
+    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
+      <hlm-field>
+        <label hlmFieldLabel for="repository-name">Name</label>
         <input hlmInput id="repository-name" type="text" formControlName="name" />
-      </div>
-      <div class="grid gap-2">
-        <label hlmLabel for="repository-url">Link</label>
+      </hlm-field>
+      <hlm-field>
+        <label hlmFieldLabel for="repository-url">Link</label>
         <input hlmInput id="repository-url" type="text" formControlName="url" />
-      </div>
-      <div class="grid gap-2">
-        <label hlmLabel for="repository-notes">Notes</label>
+      </hlm-field>
+      <hlm-field>
+        <label hlmFieldLabel for="repository-notes">Notes</label>
         <textarea hlmInput id="repository-notes" rows="3" formControlName="notes"></textarea>
-      </div>
+      </hlm-field>
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }

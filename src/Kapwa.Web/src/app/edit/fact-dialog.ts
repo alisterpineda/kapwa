@@ -4,6 +4,7 @@ import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports, HlmDialogService } from '@spartan-ng/helm/dialog';
+import { HlmFieldGroup } from '@spartan-ng/helm/field';
 import { switchMap } from 'rxjs';
 import { readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
@@ -68,13 +69,13 @@ export function factContext(fact: FactView, title: string, personId: string): Fa
  */
 @Component({
   selector: 'app-fact-dialog',
-  imports: [CitationChooser, FactFields, ReactiveFormsModule, HlmAlert, HlmButton, HlmDialogImports],
+  imports: [CitationChooser, FactFields, ReactiveFormsModule, HlmAlert, HlmButton, HlmDialogImports, HlmFieldGroup],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
       <h2 hlmDialogTitle>Edit {{ context.title.toLowerCase() }}</h2>
     </hlm-dialog-header>
-    <form class="grid gap-6" novalidate [formGroup]="form" (submit)="save($event)">
+    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
       <app-fact-fields [form]="form" [type]="context.type" [boxes]="boxes" />
       @if (context.citations; as citations) {
         <app-citation-chooser [people]="context.people ?? []" [links]="citations" (wrote)="context.savedWhileOpen?.()" />

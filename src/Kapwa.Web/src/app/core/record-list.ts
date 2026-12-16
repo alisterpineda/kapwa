@@ -4,8 +4,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { RowData } from '@tanstack/angular-table';
 import { map } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
-import { HlmLabel } from '@spartan-ng/helm/label';
 import { DataTable, ListColumn } from './data-table';
 import { RecentOrSearch } from './recent-or-search';
 
@@ -16,11 +16,11 @@ import { RecentOrSearch } from './recent-or-search';
  */
 @Component({
   selector: 'app-record-list',
-  imports: [HlmButton, HlmInput, HlmLabel, DataTable],
+  imports: [HlmButton, HlmFieldImports, HlmInput, DataTable],
   template: `
     @let state = list();
-    <div class="grid gap-2">
-      <label hlmLabel [for]="noun() + '-search'">{{ searchLabel() }}</label>
+    <hlm-field>
+      <label hlmFieldLabel [for]="noun() + '-search'">{{ searchLabel() }}</label>
       <div class="flex gap-2">
         <input
           #box
@@ -33,7 +33,7 @@ import { RecentOrSearch } from './recent-or-search';
         />
         <button hlmBtn type="button" variant="outline" (click)="search(box.value)">Search</button>
       </div>
-    </div>
+    </hlm-field>
     @if (state.failed()) {
       <p class="text-destructive mt-4 text-sm" role="alert">
         {{ state.query() === null ? 'Could not load the ' + noun() + '. Try again.' : 'The search failed. Try again.' }}

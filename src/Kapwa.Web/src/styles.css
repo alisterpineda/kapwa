@@ -117,7 +117,7 @@
   }
 }
 
-/* The grip on a resizable handle, as Spartan's vega style draws it. */
+/* The grip on a resizable handle, as Spartan's nova style draws it. */
 @layer components {
   .spartan-resizable-handle-icon {
     @apply bg-border h-6 w-1 rounded-lg;

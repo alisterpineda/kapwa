@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
+import { HlmFieldGroup } from '@spartan-ng/helm/field';
 import { EditService } from '../core/edit.service';
 import { NameView } from '../core/models';
 import { NameFields } from '../edit/person-form';
@@ -18,13 +19,13 @@ export interface PersonNameContext {
 /** Adds a name to a person, or edits one. Closes with `true` once the server has saved it. */
 @Component({
   selector: 'app-person-name-dialog',
-  imports: [NameFields, HlmAlert, HlmButton, HlmDialogImports],
+  imports: [NameFields, HlmAlert, HlmButton, HlmDialogImports, HlmFieldGroup],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
       <h2 hlmDialogTitle>{{ context.name ? 'Edit name' : 'Add name' }}</h2>
     </hlm-dialog-header>
-    <form class="grid gap-6" novalidate (submit)="save($event)">
+    <form hlmFieldGroup novalidate (submit)="save($event)">
       <app-name-fields />
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>

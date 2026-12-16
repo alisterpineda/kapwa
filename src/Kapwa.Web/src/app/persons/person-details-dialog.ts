@@ -3,6 +3,7 @@ import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
+import { HlmFieldGroup } from '@spartan-ng/helm/field';
 import { EditService } from '../core/edit.service';
 import { PersonDetailsFields } from '../edit/person-form';
 import { SaveState } from '../edit/save-state';
@@ -15,13 +16,13 @@ export interface PersonDetailsContext {
 /** Edits a person's sex. Closes with `true` once the server has saved them. */
 @Component({
   selector: 'app-person-details-dialog',
-  imports: [PersonDetailsFields, HlmAlert, HlmButton, HlmDialogImports],
+  imports: [PersonDetailsFields, HlmAlert, HlmButton, HlmDialogImports, HlmFieldGroup],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
       <h2 hlmDialogTitle>Edit person</h2>
     </hlm-dialog-header>
-    <form class="grid gap-6" novalidate (submit)="save($event)">
+    <form hlmFieldGroup novalidate (submit)="save($event)">
       <app-person-details-fields />
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>

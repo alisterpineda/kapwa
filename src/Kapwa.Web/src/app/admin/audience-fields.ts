@@ -5,7 +5,7 @@ import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCheckboxImports } from '@spartan-ng/helm/checkbox';
 import { HlmCollapsibleImports } from '@spartan-ng/helm/collapsible';
-import { HlmLabel } from '@spartan-ng/helm/label';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
 import { AudienceSettingsView } from '../core/models';
@@ -42,18 +42,18 @@ const toggleItemClass =
     HlmButton,
     HlmCheckboxImports,
     HlmCollapsibleImports,
-    HlmLabel,
+    HlmFieldImports,
     HlmSwitchImports,
     HlmToggleGroupImports,
   ],
   providers: [provideIcons({ lucideChevronDown })],
   template: `
-    <section class="space-y-5" [attr.aria-labelledby]="id('heading')">
+    <section hlmFieldGroup [attr.aria-labelledby]="id('heading')">
       <h3 class="sr-only" [id]="id('heading')">{{ audience() }}</h3>
 
       <!-- Visibility level -->
-      <div class="space-y-2" role="group" [attr.aria-labelledby]="id('level-label')">
-        <span hlmLabel [id]="id('level-label')">Visibility</span>
+      <hlm-field [attr.aria-labelledby]="id('level-label')">
+        <span hlmFieldTitle [id]="id('level-label')">Visibility</span>
         <hlm-toggle-group
           class="bg-muted w-full max-w-xs rounded-lg p-[3px]"
           type="single"
@@ -74,14 +74,14 @@ const toggleItemClass =
             </button>
           }
         </hlm-toggle-group>
-        <p class="text-muted-foreground text-xs">{{ levelHint() }}</p>
-      </div>
+        <hlm-field-description>{{ levelHint() }}</hlm-field-description>
+      </hlm-field>
 
       @if (value().level === 'masked') {
         <!-- Presets -->
-        <div class="space-y-2.5" role="group" [attr.aria-labelledby]="id('preset-label')">
+        <hlm-field [attr.aria-labelledby]="id('preset-label')">
           <div class="flex items-center gap-2">
-            <span hlmLabel [id]="id('preset-label')">Preset</span>
+            <span hlmFieldTitle [id]="id('preset-label')">Preset</span>
             @if (preset() === 'custom') {
               <span hlmBadge variant="secondary">Custom</span>
             }
@@ -102,7 +102,7 @@ const toggleItemClass =
               </button>
             }
           </div>
-        </div>
+        </hlm-field>
 
         <!-- Collapsible custom details -->
         <hlm-collapsible [expanded]="customizeOpen()" (expandedChange)="customizeOpen.set($event)" class="block">
@@ -123,8 +123,8 @@ const toggleItemClass =
           <hlm-collapsible-content class="block space-y-5 pt-4">
             <div class="grid gap-4 sm:grid-cols-2">
               @for (part of nameFields; track part.field) {
-                <div class="space-y-2" role="group" [attr.aria-labelledby]="id(part.idPart)">
-                  <span hlmLabel class="text-muted-foreground text-xs" [id]="id(part.idPart)">{{ part.label }}</span>
+                <hlm-field [attr.aria-labelledby]="id(part.idPart)">
+                  <span hlmFieldTitle [id]="id(part.idPart)">{{ part.label }}</span>
                   <hlm-toggle-group
                     class="bg-muted w-full rounded-lg p-[3px]"
                     type="single"
@@ -139,37 +139,37 @@ const toggleItemClass =
                       </button>
                     }
                   </hlm-toggle-group>
-                </div>
+                </hlm-field>
               }
             </div>
 
-            <div class="space-y-2.5" role="group" [attr.aria-labelledby]="id('also-shows')">
-              <span hlmLabel class="text-muted-foreground text-xs" [id]="id('also-shows')">Also shows</span>
+            <hlm-field [attr.aria-labelledby]="id('also-shows')">
+              <span hlmFieldTitle [id]="id('also-shows')">Also shows</span>
               <div class="grid gap-x-4 gap-y-2.5 sm:grid-cols-2">
                 @for (box of checkboxes; track box.key) {
-                  <label class="flex cursor-pointer items-center gap-2.5 text-sm" [for]="id(box.key)">
+                  <hlm-field orientation="horizontal">
                     <hlm-checkbox [inputId]="id(box.key)" [checked]="value()[box.key]" (checkedChange)="tick(box.key, $event)" />
-                    <span>{{ box.label }}</span>
-                  </label>
+                    <label hlmFieldLabel class="cursor-pointer font-normal" [for]="id(box.key)">{{ box.label }}</label>
+                  </hlm-field>
                 }
               </div>
-            </div>
+            </hlm-field>
           </hlm-collapsible-content>
         </hlm-collapsible>
       }
 
       <!-- Source files -->
-      <div class="border-border flex items-center justify-between gap-4 border-t pt-5">
-        <label class="cursor-pointer space-y-0.5" [for]="id('source-files')">
-          <span class="block text-sm font-medium">Source files</span>
-          <span class="text-muted-foreground block text-xs">Show uploaded scans and documents.</span>
-        </label>
+      <hlm-field orientation="horizontal" class="border-border border-t pt-5">
+        <hlm-field-content>
+          <label hlmFieldLabel class="cursor-pointer" [for]="id('source-files')">Source files</label>
+          <hlm-field-description>Show uploaded scans and documents.</hlm-field-description>
+        </hlm-field-content>
         <hlm-switch
           [inputId]="id('source-files')"
           [checked]="value().sourceFiles"
           (checkedChange)="change({ sourceFiles: $event })"
         />
-      </div>
+      </hlm-field>
     </section>
   `,
 })

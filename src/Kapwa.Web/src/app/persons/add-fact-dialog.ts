@@ -4,7 +4,7 @@ import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
-import { HlmLabel } from '@spartan-ng/helm/label';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { switchMap } from 'rxjs';
 import { readableDate } from '../core/dates';
@@ -29,21 +29,21 @@ const types = factTypeDefinitions.filter((definition) => definition.people === '
 /** Adds a fact about a person, cited by the citations chosen. Closes with `true` once the server has saved it. */
 @Component({
   selector: 'app-add-fact-dialog',
-  imports: [CitationChooser, FactFields, ReactiveFormsModule, HlmAlert, HlmButton, HlmLabel, HlmNativeSelectImports, HlmDialogImports],
+  imports: [CitationChooser, FactFields, ReactiveFormsModule, HlmAlert, HlmButton, HlmFieldImports, HlmNativeSelectImports, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
       <h2 hlmDialogTitle>Add fact to {{ context.personName }}</h2>
     </hlm-dialog-header>
-    <form class="grid gap-6" novalidate [formGroup]="form" (submit)="save($event)">
-      <div class="grid gap-2">
-        <label hlmLabel for="add-fact-type">Type</label>
+    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
+      <hlm-field>
+        <label hlmFieldLabel for="add-fact-type">Type</label>
         <hlm-native-select selectId="add-fact-type" [formControl]="typeControl">
           @for (option of types; track option) {
             <option hlmNativeSelectOption [value]="option">{{ label(option) }}</option>
           }
         </hlm-native-select>
-      </div>
+      </hlm-field>
       <app-fact-fields [form]="form" [type]="type()" [boxes]="boxes()" />
       <app-citation-chooser [people]="people" (wrote)="context.savedWhileOpen?.()" />
       @if (message(); as text) {

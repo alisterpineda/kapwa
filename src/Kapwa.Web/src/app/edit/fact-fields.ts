@@ -1,7 +1,7 @@
 import { Component, input, viewChild } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
-import { HlmLabel } from '@spartan-ng/helm/label';
 import { Observable, of } from 'rxjs';
 import { FactBox, valueLabel } from '../core/vocabulary';
 import { DateInput } from './date-input';
@@ -24,29 +24,29 @@ export function factFieldsForm(): FormGroup<{
 /** The value, date and place of a fact, for the dialog that edits a fact and the one that adds it. */
 @Component({
   selector: 'app-fact-fields',
-  imports: [DateInput, PlacePicker, ReactiveFormsModule, HlmInput, HlmLabel],
-  host: { class: 'grid gap-6' },
+  imports: [DateInput, PlacePicker, ReactiveFormsModule, HlmFieldImports, HlmInput],
+  host: { class: 'block' },
   template: `
-    <div class="grid gap-6" [formGroup]="form()">
+    <div hlmFieldGroup [formGroup]="form()">
       @if (shows('value')) {
-        <div class="grid gap-2">
-          <label hlmLabel for="fact-value">{{ valueLabel(type()) }}</label>
+        <hlm-field>
+          <label hlmFieldLabel for="fact-value">{{ valueLabel(type()) }}</label>
           <input hlmInput id="fact-value" type="text" formControlName="value" />
-        </div>
+        </hlm-field>
       }
       @if (shows('date')) {
-        <div class="grid gap-2">
-          <label hlmLabel for="fact-date">Date</label>
+        <hlm-field>
+          <label hlmFieldLabel for="fact-date">Date</label>
           <app-date-input inputId="fact-date" formControlName="date" />
-        </div>
+        </hlm-field>
       }
       @if (shows('place')) {
         <app-place-picker />
       }
-      <div class="grid gap-2">
-        <label hlmLabel for="fact-notes">Notes</label>
+      <hlm-field>
+        <label hlmFieldLabel for="fact-notes">Notes</label>
         <textarea hlmInput id="fact-notes" rows="3" formControlName="notes"></textarea>
-      </div>
+      </hlm-field>
     </div>
   `,
 })

@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
-import { HlmLabel } from '@spartan-ng/helm/label';
 import { Typeahead } from '../citations/typeahead';
 import { noRepositoryMessage } from '../citations/citation-form';
 import { HoldingView, NewHolding, SearchHit } from '../core/models';
@@ -35,28 +35,34 @@ let nextKey = 0;
  */
 @Component({
   selector: 'app-holding-rows',
-  imports: [Typeahead, HlmButton, HlmInput, HlmLabel],
+  imports: [Typeahead, HlmButton, HlmFieldImports, HlmInput],
   template: `
     <div class="grid gap-4">
       @for (row of rows(); track row.key) {
-        <div class="holding grid gap-2">
-          <app-typeahead
-            kind="repository"
-            label="Repository"
-            placeholder="Search repositories by name"
-            extra="New repository"
-            [text]="row.repositoryName"
-            (typed)="typed(row.key, $event)"
-            (picked)="picked(row.key, $event)"
-            (extraPicked)="added(row.key, $event)"
-          />
-          @if (!row.chosen && row.repositoryName.trim() !== '') {
-            <p class="text-destructive text-sm" role="alert">{{ noRepositoryMessage }}</p>
-          }
-          <label hlmLabel [for]="'holding-note-' + row.key">Note</label>
-          <input hlmInput type="text" [id]="'holding-note-' + row.key" [value]="row.note" (input)="noted(row.key, $event)" />
-          <label hlmLabel [for]="'holding-url-' + row.key">Link</label>
-          <input hlmInput type="text" [id]="'holding-url-' + row.key" [value]="row.url" (input)="linked(row.key, $event)" />
+        <div class="holding grid gap-3">
+          <div class="grid gap-1.5">
+            <app-typeahead
+              kind="repository"
+              label="Repository"
+              placeholder="Search repositories by name"
+              extra="New repository"
+              [text]="row.repositoryName"
+              (typed)="typed(row.key, $event)"
+              (picked)="picked(row.key, $event)"
+              (extraPicked)="added(row.key, $event)"
+            />
+            @if (!row.chosen && row.repositoryName.trim() !== '') {
+              <hlm-field-error forceShow>{{ noRepositoryMessage }}</hlm-field-error>
+            }
+          </div>
+          <hlm-field>
+            <label hlmFieldLabel [for]="'holding-note-' + row.key">Note</label>
+            <input hlmInput type="text" [id]="'holding-note-' + row.key" [value]="row.note" (input)="noted(row.key, $event)" />
+          </hlm-field>
+          <hlm-field>
+            <label hlmFieldLabel [for]="'holding-url-' + row.key">Link</label>
+            <input hlmInput type="text" [id]="'holding-url-' + row.key" [value]="row.url" (input)="linked(row.key, $event)" />
+          </hlm-field>
           <div>
             <button hlmBtn type="button" variant="outline" size="sm" (click)="remove(row.key)">Remove</button>
           </div>

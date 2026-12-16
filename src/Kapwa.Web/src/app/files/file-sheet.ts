@@ -3,8 +3,8 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideDownload, lucideTrash } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
-import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmSheet, HlmSheetImports } from '@spartan-ng/helm/sheet';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { Subscription } from 'rxjs';
@@ -30,7 +30,7 @@ interface FileState {
  */
 @Component({
   selector: 'app-file-sheet',
-  imports: [HlmButton, HlmInput, HlmLabel, HlmSheetImports, HlmTextarea, NgIcon, FilePreview],
+  imports: [HlmButton, HlmFieldImports, HlmInput, HlmSheetImports, HlmTextarea, NgIcon, FilePreview],
   providers: [provideIcons({ lucideDownload, lucideTrash })],
   template: `
     <hlm-sheet side="right" (closed)="closedSheet()">
@@ -48,10 +48,10 @@ interface FileState {
               <p class="uploaded-as text-muted-foreground break-all text-sm">Uploaded as {{ original }}</p>
             }
           </div>
-          <div class="flex flex-col gap-4 px-4">
+          <div hlmFieldGroup class="px-4">
             <app-file-preview #preview [file]="file" />
-            <div class="space-y-1.5">
-              <label hlmLabel [for]="nameId">Name</label>
+            <hlm-field>
+              <label hlmFieldLabel [for]="nameId">Name</label>
               <input
                 hlmInput
                 class="name-box w-full"
@@ -64,9 +64,9 @@ interface FileState {
                 (keydown.enter)="$event.preventDefault(); saveName()"
                 (keydown.escape)="saveName()"
               />
-            </div>
-            <div class="space-y-1.5">
-              <label hlmLabel [for]="notesId">Notes</label>
+            </hlm-field>
+            <hlm-field>
+              <label hlmFieldLabel [for]="notesId">Notes</label>
               <textarea
                 hlmTextarea
                 class="notes-box w-full"
@@ -79,10 +79,10 @@ interface FileState {
                 (blur)="saveNotes()"
                 (keydown.escape)="saveNotes()"
               ></textarea>
-            </div>
+            </hlm-field>
             @if (holdings().length > 0) {
-              <fieldset class="file-holdings">
-                <legend class="mb-1.5 text-sm font-medium">Came from</legend>
+              <fieldset hlmFieldSet class="file-holdings">
+                <legend hlmFieldLegend variant="label">Came from</legend>
                 <div class="flex flex-wrap gap-x-4 gap-y-1.5">
                   @for (holding of holdings(); track holding.id) {
                     <label class="flex items-center gap-2 text-sm">

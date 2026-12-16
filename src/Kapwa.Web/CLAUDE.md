@@ -1,6 +1,6 @@
 # Kapwa Web UI Conventions
 
-Follow shadcn/ui and SpartanNG (Vega) defaults so pages stay calm, cohesive, and low-noise.
+Follow shadcn/ui and SpartanNG (Nova) defaults so pages stay calm, cohesive, and low-noise.
 
 ## Visual language
 

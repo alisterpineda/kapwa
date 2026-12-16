@@ -489,3 +489,6 @@ $RECYCLE.BIN/
 
 # Local dev data
 .data/
+
+# Local XDG tool state (e.g. sandboxed NuGet)
+.local/

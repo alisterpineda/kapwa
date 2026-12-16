@@ -6,7 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
 import { RepositoryPageView } from '../core/models';
 import { PageNames } from '../core/page-names';
-import { dialogDrawn, findButton, noContent, typeInto } from '../testing/dialog';
+import { dialogDrawn, findButton, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 
 const url = '/api/repositories/r1';
@@ -68,6 +68,7 @@ describe('RepositoryPage', () => {
     const el = await open(repository({ untrusted: { name: 'Archivo de Bohol', notes: null, url: null }, sources: [] }));
     expect(el.textContent).toContain('No sources are held here.');
     expect(el.querySelector('.notes')).toBeNull();
+    expect(el.querySelector('.rail')).toBeNull();
   });
 
   it('says when the repository does not exist', async () => {
@@ -114,8 +115,10 @@ describe('RepositoryPage', () => {
     const headerAnchors = header.querySelectorAll('a');
     expect(headerAnchors.length).toBe(1);
     expect(headerAnchors[0].getAttribute('href')).toBe('https://archive.example/');
+    expect(headerAnchors[0].textContent!.trim()).toBe('archive.example ↗');
     const items = Array.from(el.querySelectorAll('.sources li'));
     expect(items[0].querySelector('app-web-link a')!.getAttribute('href')).toBe('https://example.org/catalog/1');
+    expect(items[0].querySelector('app-web-link a')!.textContent!.trim()).toBe('example.org ↗');
     expect(items[1].querySelector('app-web-link')).toBeNull();
 
     findButton(el, 'Edit')!.click();
@@ -144,7 +147,7 @@ describe('RepositoryPage', () => {
 
   it('deletes a repository no source lists and opens the list', async () => {
     const el = await open(repository({ sources: [] }));
-    findButton(el, 'Delete')!.click();
+    menuItem(el, 'Delete repository')!.click();
     await dialogDrawn('app-delete-repository-dialog');
     findButton(document.body.querySelector<HTMLElement>('app-delete-repository-dialog')!, 'Delete')!.click();
     const request = http.expectOne(url);
@@ -157,8 +160,10 @@ describe('RepositoryPage', () => {
     await vi.waitFor(() => expect(document.body.textContent).toContain('No repositories yet.'));
   });
 
-  it('offers no Delete while a source lists the repository', async () => {
+  it('disables Delete in the menu while a source lists the repository', async () => {
     const el = await open(repository());
-    expect(findButton(el, 'Delete')).toBeUndefined();
+    const remove = openRowMenu(el).find((b) => b.textContent!.includes('Delete repository'))!;
+    expect(remove.disabled).toBe(true);
+    expect(remove.querySelector('.in-use')!.textContent).toContain('Remove it from its sources first.');
   });
 });

@@ -18,3 +18,7 @@ Use `src/app/admin/access.page.ts` as the reference pattern for admin and settin
 - **Dirty state:** Keep `Save` disabled when clean. When dirty, show `Unsaved changes` and `Discard` alongside `Save`; after saving, show a brief `Saved` check.
 - **Reset to defaults:** Return canonical `defaults` from the settings `GET` endpoint. Show a quiet `ghost` `Reset to defaults` button in the card header only when values differ from defaults, and have it stage defaults into the form (marking the card dirty) rather than writing immediately.
 - **Leave protection:** Wire `canDeactivate: [unsavedChangesGuard]` (`src/app/core/unsaved-changes.guard.ts`) on manual-save routes and add a `window:beforeunload` handler on the page component.
+
+## Running tests
+
+- Use `HOME=/tmp npm --prefix src/Kapwa.Web run test:ci` (or append `-- --include src/app/.../*.spec.ts` for a single spec) so Angular CLI runs non-interactively without reading `~/.angular-config.json` or prompting for autocompletion/analytics.

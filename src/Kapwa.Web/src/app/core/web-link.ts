@@ -13,7 +13,15 @@ export function webAddress(text: string | null | undefined): string | null {
   selector: 'app-web-link',
   template: `
     @if (address(); as href) {
-      <a class="underline break-all" [attr.href]="href" target="_blank" rel="noopener noreferrer">{{ href }}</a>
+      <a
+        class="hover:text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground"
+        [class.break-all]="!label()"
+        [attr.href]="href"
+        [attr.title]="label() ? href : null"
+        target="_blank"
+        rel="noopener noreferrer"
+        >{{ label() || href }}</a
+      >
     } @else if (plain(); as text) {
       <span class="break-all">{{ text }}</span>
     }
@@ -21,6 +29,8 @@ export function webAddress(text: string | null | undefined): string | null {
 })
 export class WebLink {
   readonly url = input.required<string | null | undefined>();
+  /** Optional short link text (e.g. "↗") when showing the raw URL inline would clutter a compact header. */
+  readonly label = input<string | null>(null);
 
   protected readonly address = computed(() => webAddress(this.url()));
   protected readonly plain = computed(() => (this.address() === null ? (this.url()?.trim() ?? '') : ''));

@@ -1,6 +1,6 @@
 import { Component, ElementRef, OnDestroy, computed, effect, inject, input, output, signal } from '@angular/core';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
-import { HlmLabel } from '@spartan-ng/helm/label';
 import { ApiService } from '../core/api.service';
 import { SearchHit } from '../core/models';
 import { ComboboxList } from '../edit/combobox-list';
@@ -14,61 +14,65 @@ let nextId = 0;
  */
 @Component({
   selector: 'app-typeahead',
-  imports: [HlmInput, HlmLabel],
-  host: { class: 'relative block', '(focusout)': 'onFocusOut($event)' },
+  imports: [HlmFieldImports, HlmInput],
+  host: { class: 'block', '(focusout)': 'onFocusOut($event)' },
   template: `
-    <label hlmLabel [for]="inputId">{{ label() }}</label>
-    <input
-      hlmInput
-      class="w-full"
-      type="text"
-      role="combobox"
-      autocomplete="off"
-      aria-autocomplete="list"
-      [id]="inputId"
-      [placeholder]="placeholder()"
-      [value]="value()"
-      [attr.aria-expanded]="open()"
-      [attr.aria-controls]="open() ? listId : null"
-      [attr.aria-activedescendant]="activeId()"
-      (input)="onInput($event)"
-      (keydown)="onKeydown($event)"
-    />
-    @if (searches()?.failed()) {
-      <p class="text-destructive text-sm" role="alert">The search failed. Try again.</p>
-    }
-    @if (open()) {
-      <ul
-        role="listbox"
-        [id]="listId"
-        [attr.aria-label]="label()"
-        class="bg-popover text-popover-foreground absolute z-10 mt-1 max-h-64 w-full overflow-auto rounded-md border shadow-md"
-      >
-        @for (option of options(); track $index) {
-          <li
-            role="option"
-            [id]="optionId($index)"
-            class="cursor-pointer px-3 py-2 text-sm"
-            [class.bg-accent]="active() === $index"
-            [attr.aria-selected]="active() === $index"
-            (mousedown)="$event.preventDefault()"
-            (click)="choose($index)"
+    <hlm-field>
+      <label hlmFieldLabel [for]="inputId">{{ label() }}</label>
+      <div class="relative">
+        <input
+          hlmInput
+          class="w-full"
+          type="text"
+          role="combobox"
+          autocomplete="off"
+          aria-autocomplete="list"
+          [id]="inputId"
+          [placeholder]="placeholder()"
+          [value]="value()"
+          [attr.aria-expanded]="open()"
+          [attr.aria-controls]="open() ? listId : null"
+          [attr.aria-activedescendant]="activeId()"
+          (input)="onInput($event)"
+          (keydown)="onKeydown($event)"
+        />
+        @if (open()) {
+          <ul
+            role="listbox"
+            [id]="listId"
+            [attr.aria-label]="label()"
+            class="bg-popover text-popover-foreground absolute top-full z-10 mt-1 max-h-64 w-full overflow-auto rounded-md border shadow-md"
           >
-            @if (option.hit; as hit) {
-              <span>{{ hit.untrusted.nameAsWritten ?? '(no name)' }}</span>
-              @if (kind() === 'person' && hit.untrusted.writtenAs) {
-                <span class="text-muted-foreground block text-xs">{{ hit.untrusted.writtenAs }}</span>
-              }
-            } @else {
-              <span>{{ option.extra }}</span>
+            @for (option of options(); track $index) {
+              <li
+                role="option"
+                [id]="optionId($index)"
+                class="cursor-pointer px-3 py-2 text-sm"
+                [class.bg-accent]="active() === $index"
+                [attr.aria-selected]="active() === $index"
+                (mousedown)="$event.preventDefault()"
+                (click)="choose($index)"
+              >
+                @if (option.hit; as hit) {
+                  <span>{{ hit.untrusted.nameAsWritten ?? '(no name)' }}</span>
+                  @if (kind() === 'person' && hit.untrusted.writtenAs) {
+                    <span class="text-muted-foreground block text-xs">{{ hit.untrusted.writtenAs }}</span>
+                  }
+                } @else {
+                  <span>{{ option.extra }}</span>
+                }
+              </li>
             }
-          </li>
+            @if (options().length === 0) {
+              <li class="text-muted-foreground px-3 py-2 text-sm">No matches.</li>
+            }
+          </ul>
         }
-        @if (options().length === 0) {
-          <li class="text-muted-foreground px-3 py-2 text-sm">No matches.</li>
-        }
-      </ul>
-    }
+      </div>
+      @if (searches()?.failed()) {
+        <hlm-field-error forceShow>The search failed. Try again.</hlm-field-error>
+      }
+    </hlm-field>
   `,
 })
 export class Typeahead implements OnDestroy {

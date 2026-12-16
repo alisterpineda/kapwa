@@ -6,8 +6,8 @@ import { BrnDialogState } from '@spartan-ng/brain/dialog';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCommandImports } from '@spartan-ng/helm/command';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
-import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmPopoverImports } from '@spartan-ng/helm/popover';
 import { readableDate } from '../core/dates';
@@ -52,7 +52,7 @@ function holds(line: FactLine, box: FactBox): boolean {
  */
 @Component({
   selector: 'app-fact-lines',
-  imports: [NgTemplateOutlet, DateInput, RemovalPrompt, RemovedMarker, RowMenu, PlacePicker, NgIcon, HlmButton, HlmCommandImports, HlmDropdownMenuImports, HlmInput, HlmLabel, HlmNativeSelectImports, HlmPopoverImports],
+  imports: [NgTemplateOutlet, DateInput, RemovalPrompt, RemovedMarker, RowMenu, PlacePicker, NgIcon, HlmButton, HlmCommandImports, HlmDropdownMenuImports, HlmFieldImports, HlmInput, HlmNativeSelectImports, HlmPopoverImports],
   providers: [provideIcons({ lucidePencil, lucidePlus })],
   template: `
     <div class="grid gap-4">
@@ -84,18 +84,20 @@ function holds(line: FactLine, box: FactBox): boolean {
       }
       <!-- Two groups can share a heading, for two people of one name; a line is in one group only. -->
       @for (group of groups(); track group.lines[0].key) {
-        <section class="grid gap-3">
-          <h3 class="font-medium">{{ group.heading }}</h3>
-          @for (line of group.lines; track line.key) {
-            <ng-container [ngTemplateOutlet]="lineTemplate" [ngTemplateOutletContext]="{ $implicit: line }" />
-          }
+        <section class="space-y-1.5">
+          <h3 class="text-muted-foreground text-xs font-medium">{{ group.heading }}</h3>
+          <div class="divide-y divide-border/70">
+            @for (line of group.lines; track line.key) {
+              <ng-container [ngTemplateOutlet]="lineTemplate" [ngTemplateOutletContext]="{ $implicit: line }" />
+            }
+          </div>
         </section>
       }
     </div>
     <ng-template #lineTemplate let-line>
         @if (line.deleted !== null) {
-          <div class="flex items-center justify-between gap-2 border-l-2 pl-3" data-fact-line [attr.id]="linkId(line)">
-            <p class="text-muted-foreground" [class.line-through]="line.removal !== null">Cites a deleted {{ line.deleted }}.</p>
+          <div class="flex items-center justify-between gap-2 py-2" data-fact-line [attr.id]="linkId(line)">
+            <p class="text-muted-foreground text-sm" [class.line-through]="line.removal !== null">Cites a deleted {{ line.deleted }}.</p>
             @if (line.removal !== null) {
               <app-removed-marker (undo)="requestRemoval(line, 'undo')" />
             } @else if (session.canEdit()) {
@@ -103,17 +105,23 @@ function holds(line: FactLine, box: FactBox): boolean {
             }
           </div>
         } @else {
-        <div class="grid gap-3 border-l-2 pl-3" data-fact-line [attr.data-new]="stored(line) ? null : ''" [attr.id]="linkId(line)">
+        <div
+          class="grid gap-3 py-2"
+          [class]="!stored(line) || (isOpen(line) && line.removal === null) ? 'bg-muted/30 my-1 rounded-md p-3' : ''"
+          data-fact-line
+          [attr.data-new]="stored(line) ? null : ''"
+          [attr.id]="linkId(line)"
+        >
           <div class="flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <span class="font-medium">{{ label(line.type) }}</span>
+            <div class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span class="text-sm font-medium">{{ label(line.type) }}</span>
               @if (!stored(line)) {
-                <span class="text-muted-foreground ml-2 text-sm">New · not saved yet</span>
+                <span class="text-muted-foreground text-xs">New · not saved yet</span>
               } @else if (isChanged(line)) {
-                <span class="text-muted-foreground ml-2 text-sm">Changed · not saved yet</span>
+                <span class="text-muted-foreground text-xs">Changed · not saved yet</span>
               }
               @if (stored(line) && (!isOpen(line) || line.removal !== null)) {
-                <span class="ml-2 text-sm" data-summary [class.line-through]="line.removal !== null">{{ summary(line) }}</span>
+                <span class="text-muted-foreground text-xs" data-summary [class.line-through]="line.removal !== null">{{ summary(line) }}</span>
               }
             </div>
             @if (stored(line) && line.removal !== null) {
@@ -169,8 +177,8 @@ function holds(line: FactLine, box: FactBox): boolean {
             @if (pair(line)) {
               <div class="grid gap-3 sm:grid-cols-2">
                 @for (slot of [0, 1]; track slot) {
-                  <div class="grid gap-2">
-                    <label hlmLabel [for]="id(line, 'who-' + slot)">{{
+                  <hlm-field>
+                    <label hlmFieldLabel [for]="id(line, 'who-' + slot)">{{
                       slot === 0 ? 'First person' : 'Second person'
                     }}</label>
                     <hlm-native-select
@@ -186,7 +194,7 @@ function holds(line: FactLine, box: FactBox): boolean {
                         </option>
                       }
                     </hlm-native-select>
-                  </div>
+                  </hlm-field>
                 }
               </div>
             } @else {
@@ -241,8 +249,8 @@ function holds(line: FactLine, box: FactBox): boolean {
 
           @if (line.existingFactId === null && (!stored(line) || (isOpen(line) && line.removal === null))) {
             @if (uses(line, 'value')) {
-              <div class="grid gap-2">
-                <label hlmLabel [for]="id(line, 'value')">{{ valueLabel(line.type) }}</label>
+              <hlm-field>
+                <label hlmFieldLabel [for]="id(line, 'value')">{{ valueLabel(line.type) }}</label>
                 <input
                   hlmInput
                   type="text"
@@ -250,21 +258,21 @@ function holds(line: FactLine, box: FactBox): boolean {
                   [value]="line.value"
                   (input)="typeInto(line, 'value', $event)"
                 />
-              </div>
+              </hlm-field>
             }
 
             @if (uses(line, 'date') || uses(line, 'place')) {
-              <div class="grid gap-3 sm:grid-cols-2">
+              <div class="grid gap-3">
                 @if (uses(line, 'date')) {
-                  <div class="grid content-start gap-2">
-                    <label hlmLabel [for]="id(line, 'date')">Date</label>
+                  <hlm-field>
+                    <label hlmFieldLabel [for]="id(line, 'date')">Date</label>
                     <app-date-input
                       [inputId]="id(line, 'date')"
                       [value]="line.date"
                       [forceError]="!!shown()[factDateKey(line)]"
                       (valueChange)="set(line, { date: $event })"
                     />
-                  </div>
+                  </hlm-field>
                 }
                 @if (uses(line, 'place')) {
                   <app-place-picker [value]="line.place" (valueChange)="set(line, { place: $event })" />

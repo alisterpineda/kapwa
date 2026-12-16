@@ -82,10 +82,16 @@ describe('CitationPage', () => {
     expect(saves.length).toBe(2);
   });
 
-  it('puts the scan and the form in panels the user can resize', () => {
+  it('starts centered without an image and opens resizable panels once an image is attached', () => {
+    const imagePane = root.querySelector<HTMLElement>('[data-image-pane]')!;
+    expect(imagePane.classList).toContain('hidden');
+    expect(findButton(root, 'Attach image')).toBeDefined();
+
+    drop(new File([new Uint8Array([1, 2, 3])], 'page.png', { type: 'image/png' }));
     const group = root.querySelector('hlm-resizable-group')!;
     const panels = group.querySelectorAll('hlm-resizable-panel');
     expect(panels.length).toBe(2);
+    expect(imagePane.classList).not.toContain('hidden');
     expect(panels[0].querySelector('app-image-panel')).not.toBeNull();
     expect(panels[1].querySelector('[data-section="where"]')).not.toBeNull();
     expect(group.querySelector('hlm-resizable-handle')!.getAttribute('role')).toBe('separator');
@@ -1324,7 +1330,7 @@ describe('CitationPage on an existing citation', () => {
     await open();
     const bar = root.querySelector<HTMLElement>('[data-save-bar]')!;
     expect(bar.textContent).not.toContain('Unsaved changes');
-    expect(findButton(bar, 'Discard changes')!.disabled).toBe(true);
+    expect(findButton(bar, 'Discard changes')).toBeUndefined();
     expect(findButton(bar, 'Save changes')!.disabled).toBe(true);
 
     type('#citation-locator', 'f. 85, no. 461');
@@ -1350,7 +1356,7 @@ describe('CitationPage on an existing citation', () => {
       ],
     });
     const table = root.querySelector('table')!;
-    expect(Array.from(table.querySelectorAll('th')).map((h) => h.textContent?.trim())).toEqual(['Name as written', 'Notes', 'Person']);
+    expect(Array.from(table.querySelectorAll('th')).map((h) => h.textContent?.trim())).toEqual(['Name as written & notes', 'Person']);
     const heading = root.querySelector('[data-section="names"] h2')!;
     expect(heading.querySelector('[data-summary]')!.textContent).toBe('2 names');
     expect(heading.textContent).toContain('1 not linked');
@@ -1394,15 +1400,15 @@ describe('CitationPage on an existing citation', () => {
     expect(root.querySelector('[data-source-link]')!.getAttribute('href')).toBe('/sources/s1');
   });
 
-  it('hides the scan on request below the wide layout and shows it again', async () => {
+  it('hides the image on request below the wide layout and shows it again', async () => {
     await open();
     const panel = root.querySelector('app-image-panel')!;
     const figure = () => panel.querySelector('figure')!;
     const controls = () => panel.querySelector('button[aria-label="Zoom in"]')!.parentElement!;
-    const hideButton = findButton(root, 'Hide scan')!;
-    // One row of controls: the panel's buttons sit in the viewer's toolbar, above the image.
     const toolbar = controls().parentElement!;
-    expect(findButton(toolbar, 'Hide scan')).toBe(hideButton);
+    const hideButton = findButton(toolbar, 'Hide image')!;
+    // One row of controls: the panel's buttons sit in the viewer's toolbar, above the image.
+    expect(hideButton).toBeDefined();
     expect(findButton(toolbar, 'Add an image')).toBeDefined();
     expect(hideButton.compareDocumentPosition(figure()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(hideButton.classList).toContain('lg:hidden');
@@ -1414,12 +1420,91 @@ describe('CitationPage on an existing citation', () => {
     expect(figure().classList).toContain('max-lg:hidden');
     expect(figure().classList).toContain('lg:flex-1');
     expect(controls().classList).toContain('max-lg:hidden');
-    expect(findButton(root, 'Hide scan')).toBeUndefined();
+    expect(findButton(toolbar, 'Hide image')).toBeUndefined();
 
-    findButton(root, 'Show scan')!.click();
+    findButton(toolbar, 'Show image')!.click();
     await settle();
     expect(figure().classList).not.toContain('max-lg:hidden');
-    expect(findButton(root, 'Hide scan')).toBeDefined();
+    expect(findButton(toolbar, 'Hide image')).toBeDefined();
+  });
+
+  it('uses a centered single-column layout when a stored citation has no image', async () => {
+    await open('', { ...stored(), media: [] });
+    expect(root.querySelector('[data-image-pane]')!.classList).toContain('hidden');
+    expect(findButton(root, 'Attach image')).toBeDefined();
+  });
+
+  it('toggles the image pane on desktop, keeps Show image reachable at narrow widths, and preserves viewer and editor state', async () => {
+    const base = stored();
+    await open('', {
+      ...base,
+      media: [
+        base.media[0],
+        { ...base.media[0], mediaId: 'm2' },
+      ],
+    });
+    const imagePane = () => root.querySelector<HTMLElement>('[data-image-pane]')!;
+    expect(imagePane().classList).not.toContain('hidden');
+
+    // Advance to image 2, zoom in, and open a stored fact editor before hiding the image pane.
+    root.querySelector<HTMLButtonElement>('button[aria-label="Next"]')!.click();
+    root.querySelector<HTMLButtonElement>('button[aria-label="Zoom in"]')!.click();
+    pressEdit(root.querySelector<HTMLElement>('#link-l1')!);
+    await settle();
+    expect(root.textContent).toContain('2 of 2');
+    expect(root.textContent).toContain('125%');
+    expect(findButton(root.querySelector<HTMLElement>('#link-l1')!, 'Close')).toBeDefined();
+
+    const toggle = () => root.querySelector<HTMLButtonElement>('[data-toggle-image-pane]')!;
+    expect(toggle().textContent!.trim()).toBe('Hide images (2)');
+    expect(toggle().classList).toContain('hidden');
+    toggle().click();
+    await settle();
+    expect(imagePane().classList).toContain('hidden');
+    expect(toggle().textContent!.trim()).toBe('Show images (2)');
+    expect(toggle().classList).toContain('inline-flex');
+    expect(toggle().classList).not.toContain('hidden');
+    expect(findButton(root.querySelector<HTMLElement>('#link-l1')!, 'Close')).toBeDefined();
+
+    toggle().click();
+    await settle();
+    expect(imagePane().classList).not.toContain('hidden');
+    expect(root.textContent).toContain('2 of 2');
+    expect(root.textContent).toContain('125%');
+  });
+
+  it('accepts an image dropped on the form even while the image pane is hidden, and leaves non-file drops alone', async () => {
+    await open();
+    root.querySelector<HTMLButtonElement>('[data-toggle-image-pane]')!.click();
+    await settle();
+    expect(root.querySelector('[data-image-pane]')!.classList).toContain('hidden');
+
+    const form = root.querySelector<HTMLFormElement>('form')!;
+    const textDragOver = new Event('dragover', { bubbles: true, cancelable: true });
+    Object.defineProperty(textDragOver, 'dataTransfer', { value: { types: ['text/plain'] } });
+    form.dispatchEvent(textDragOver);
+    expect(textDragOver.defaultPrevented).toBe(false);
+
+    const textDrop = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(textDrop, 'dataTransfer', { value: { types: ['text/plain'], files: [] } });
+    root.querySelector<HTMLInputElement>('#citation-locator')!.dispatchEvent(textDrop);
+    expect(textDrop.defaultPrevented).toBe(false);
+
+    const file = new File([new Uint8Array([1, 2, 3])], 'extra.png', { type: 'image/png' });
+    const fileDragOver = new Event('dragover', { bubbles: true, cancelable: true });
+    Object.defineProperty(fileDragOver, 'dataTransfer', { value: { types: ['Files'] } });
+    form.dispatchEvent(fileDragOver);
+    expect(fileDragOver.defaultPrevented).toBe(true);
+
+    const fileDrop = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(fileDrop, 'dataTransfer', { value: { types: ['Files'], files: [file] } });
+    form.dispatchEvent(fileDrop);
+    expect(fileDrop.defaultPrevented).toBe(true);
+    const upload = http.expectOne('/api/citations/c1/media?fileName=extra.png');
+    upload.flush({ id: 'm2', created: true });
+    (await pendingRequest(http, '/api/citations/c1')).flush(stored());
+    await settle();
+    expect(root.querySelector('[data-image-pane]')!.classList).not.toContain('hidden');
   });
 
   it('opens with the split the user last dragged to', async () => {

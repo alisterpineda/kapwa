@@ -3,7 +3,7 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucidePencil, lucidePlus } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
-import { HlmLabel } from '@spartan-ng/helm/label';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { relationshipTypeLabel } from '../core/labels';
 import { SessionService } from '../core/session.service';
@@ -34,7 +34,7 @@ import { RemovedMarker } from './removed-marker';
 /** The family lines the citation states, one line each. */
 @Component({
   selector: 'app-family-lines',
-  imports: [NgIcon, RemovalPrompt, RemovedMarker, HlmButton, HlmLabel, HlmNativeSelectImports],
+  imports: [NgIcon, RemovalPrompt, RemovedMarker, HlmButton, HlmFieldImports, HlmNativeSelectImports],
   providers: [provideIcons({ lucidePencil, lucidePlus })],
   template: `
     <div class="grid gap-4">
@@ -48,17 +48,17 @@ import { RemovedMarker } from './removed-marker';
       }
 
       @for (line of newFamilies(); track line.key) {
-        <div class="grid gap-3 border-l-2 pl-3" data-family-line data-new>
+        <div class="bg-muted/30 grid gap-3 rounded-md p-3" data-family-line data-new>
           <div class="flex items-center justify-between gap-2">
-            <h3 class="font-medium">Parents of …</h3>
+            <h3 class="text-sm font-medium">Parents of …</h3>
             <button hlmBtn variant="ghost" size="sm" type="button" aria-label="Remove this family line" (click)="removeFamily(line)">
               Remove
             </button>
           </div>
 
           <div class="grid gap-3 sm:grid-cols-3">
-            <div class="grid gap-2">
-              <label hlmLabel [for]="id('family', line.key, 'child')">Child</label>
+            <hlm-field>
+              <label hlmFieldLabel [for]="id('family', line.key, 'child')">Child</label>
               <hlm-native-select
                 data-child
                 [selectId]="id('family', line.key, 'child')"
@@ -70,10 +70,10 @@ import { RemovedMarker } from './removed-marker';
                   <option hlmNativeSelectOption [value]="'' + row.key">{{ row.nameAsWritten }}</option>
                 }
               </hlm-native-select>
-            </div>
+            </hlm-field>
             @for (slot of [0, 1]; track slot) {
-              <div class="grid gap-2">
-                <label hlmLabel [for]="id('family', line.key, 'parent-' + slot)">Parent</label>
+              <hlm-field>
+                <label hlmFieldLabel [for]="id('family', line.key, 'parent-' + slot)">Parent</label>
                 <hlm-native-select
                   data-parent
                   [selectId]="id('family', line.key, 'parent-' + slot)"
@@ -85,16 +85,16 @@ import { RemovedMarker } from './removed-marker';
                     <option hlmNativeSelectOption [value]="'' + row.key">{{ row.nameAsWritten }}</option>
                   }
                 </hlm-native-select>
-              </div>
+              </hlm-field>
             }
           </div>
           @if (shown()[familyKey(line)]; as text) {
-            <p class="text-destructive text-sm" role="alert">{{ text }}</p>
+            <hlm-field-error forceShow>{{ text }}</hlm-field-error>
           }
 
           @let stored = storedFamilyType(line);
-          <div class="grid gap-2 sm:max-w-xs">
-            <label hlmLabel [for]="id('family', line.key, 'type')">Type</label>
+          <hlm-field class="sm:max-w-xs">
+            <label hlmFieldLabel [for]="id('family', line.key, 'type')">Type</label>
             <hlm-native-select
               data-type
               [selectId]="id('family', line.key, 'type')"
@@ -106,49 +106,54 @@ import { RemovedMarker } from './removed-marker';
                 <option hlmNativeSelectOption [value]="type">{{ typeLabel(type) }}</option>
               }
             </hlm-native-select>
-          </div>
-          @if (stored !== null) {
-            <p class="text-muted-foreground text-sm">Already in the tree. This citation is added as evidence; nothing is duplicated.</p>
-          } @else {
-            <p class="text-muted-foreground text-sm">New</p>
-          }
+            @if (stored !== null) {
+              <hlm-field-description>Already in the tree. This citation is added as evidence; nothing is duplicated.</hlm-field-description>
+            } @else {
+              <hlm-field-description>New</hlm-field-description>
+            }
+          </hlm-field>
         </div>
       }
 
-      @for (line of storedFamilies(); track line.key) {
-        @let gone = removed(line.parents);
-        <div class="grid gap-3 border-l-2 pl-3" data-family-line data-stored>
-          <div class="flex items-center justify-between gap-2">
-            <h3 class="font-medium">Parents of {{ line.child.name }}</h3>
-            @if (gone) {
-              <app-removed-marker (undo)="requestRemoval(line.parents, 'undo')" />
-            } @else if (session.canEdit()) {
-              <button hlmBtn variant="ghost" size="sm" type="button" (click)="requestRemoval(line.parents, 'mark')">Remove</button>
-            }
-          </div>
-          <div class="grid gap-1" [class.line-through]="gone">
-            @for (parent of line.parents; track parent.citationLinkId) {
-              <div class="flex items-center gap-2 text-sm" [attr.id]="'link-' + parent.citationLinkId">
-                <span>{{ parent.from.name }}</span>
-                @if (!gone && session.canEdit()) {
-                  <button
-                    hlmBtn
-                    variant="ghost"
-                    size="icon-sm"
-                    type="button"
-                    data-edit-relationship
-                    [attr.aria-label]="'Edit relationship of ' + parent.from.name + ' to ' + line.child.name"
-                    (click)="editRelationship(parent)"
-                  >
-                    <ng-icon name="lucidePencil" />
-                  </button>
+      @if (storedFamilies().length > 0) {
+        <div class="divide-y divide-border/70">
+          @for (line of storedFamilies(); track line.key) {
+            @let gone = removed(line.parents);
+            <div class="grid gap-1.5 py-2.5 first:pt-0" data-family-line data-stored>
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-sm font-medium">Parents of {{ line.child.name }}</h3>
+                @if (gone) {
+                  <app-removed-marker (undo)="requestRemoval(line.parents, 'undo')" />
+                } @else if (session.canEdit()) {
+                  <button hlmBtn variant="ghost" size="xs" type="button" class="text-muted-foreground hover:text-foreground" (click)="requestRemoval(line.parents, 'mark')">Remove</button>
                 }
               </div>
-            }
-          </div>
-          <p class="text-muted-foreground text-sm">{{ summary(line.parents) }}</p>
-          @if (asking(line.parents); as count) {
-            <app-removal-prompt [text]="promptText(count)" (answered)="answer(line.parents, $event)" />
+              <div class="grid gap-0.5" [class.line-through]="gone">
+                @for (parent of line.parents; track parent.citationLinkId) {
+                  <div class="flex items-center gap-1.5 text-sm" [attr.id]="'link-' + parent.citationLinkId">
+                    <span>{{ parent.from.name }}</span>
+                    @if (!gone && session.canEdit()) {
+                      <button
+                        hlmBtn
+                        variant="ghost"
+                        size="icon-sm"
+                        type="button"
+                        class="text-muted-foreground hover:text-foreground size-7"
+                        data-edit-relationship
+                        [attr.aria-label]="'Edit relationship of ' + parent.from.name + ' to ' + line.child.name"
+                        (click)="editRelationship(parent)"
+                      >
+                        <ng-icon name="lucidePencil" class="text-xs" />
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+              <p class="text-muted-foreground text-xs">{{ summary(line.parents) }}</p>
+              @if (asking(line.parents); as count) {
+                <app-removal-prompt [text]="promptText(count)" (answered)="answer(line.parents, $event)" />
+              }
+            </div>
           }
         </div>
       }

@@ -2,10 +2,13 @@ import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideCheck, lucidePanelLeftClose, lucidePanelLeftOpen, lucidePlus } from '@ng-icons/lucide';
 import { HlmAccordionImports } from '@spartan-ng/helm/accordion';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
@@ -17,6 +20,7 @@ import { SourceDate, sourceDateOf } from '../citations/source-dialog';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { formatDate } from '../core/dates';
+import { imageTypes, notAnImageMessage } from '../core/files';
 import { label } from '../core/labels';
 import { LoadFailed } from '../core/load-failed';
 import { CitationHoldingView, CitationView, MediaView, SearchHit } from '../core/models';
@@ -96,6 +100,7 @@ function openSections(stored: boolean): Record<Section, boolean> {
     FamilyLines,
     ImagePanel,
     NameRows,
+    NgIcon,
     NgTemplateOutlet,
     RowMenu,
     Typeahead,
@@ -103,13 +108,14 @@ function openSections(stored: boolean): Record<Section, boolean> {
     HlmBadge,
     HlmButton,
     HlmDropdownMenuImports,
+    HlmFieldImports,
     HlmInput,
     HlmLabel,
     HlmNativeSelectImports,
     HlmResizableImports,
     WebLink,
   ],
-  providers: [CitationPersons],
+  providers: [CitationPersons, provideIcons({ lucideCheck, lucidePanelLeftClose, lucidePanelLeftOpen, lucidePlus })],
   templateUrl: './citation.page.html',
 })
 export class CitationPage {
@@ -171,16 +177,27 @@ export class CitationPage {
   private readonly attempted = signal(false);
   /** A new citation's chosen image, held until the citation is saved. */
   private readonly file = signal<File | null>(null);
+  /** Object URL for a new citation's held image, kept on the page so layout switches preserve the preview. */
+  protected readonly previewUrl = signal<string | null>(null);
+  /** Whether the citation currently holds at least one stored or pending image. */
+  protected readonly hasImage = computed(() => this.media().length > 0 || this.file() !== null);
+  /** Whether the user collapsed the desktop image pane to give the form full width. */
+  protected readonly imageHidden = signal(false);
+  /** Shows the side-by-side split whenever an image is attached and not hidden. */
+  protected readonly showSplit = computed(() => this.hasImage() && !this.imageHidden());
+  /** Formatted record date shown in the header metadata line. */
+  protected readonly recordDateDisplay = computed(() => formatDate(this.loaded().locator.date.trim()));
+  /** Shows a brief Saved check right after saving a stored citation. */
+  protected readonly justSaved = signal(false);
   /** Whether leaving now would lose anything: a change to the form, or a new citation's chosen image. */
   protected readonly unsaved = computed(() => this.changed() || this.file() !== null);
   /** The copies the From choice lists: the stored citation's, as loaded, since a copy must exist to be named. */
   protected readonly imageCopies = computed<ImageCopy[]>(() =>
     this.copies().map((copy) => ({ id: copy.id, name: copy.untrusted.repositoryName })),
   );
-  private readonly imagePanel = viewChild.required(ImagePanel);
-  private readonly formPanel = viewChild.required('formPanel', { read: ElementRef<HTMLElement> });
-  /** The share of the width, in percent, the scan and the form opened with. */
-  protected readonly split = readSplit();
+  private readonly formPanel = viewChild<ElementRef<HTMLElement>>('formPanel');
+  /** The share of the width, in percent, the image and the form opened with (updated as the user drags). */
+  protected split = readSplit();
 
   /** The draft kept for this citation from an earlier visit, shown until it is restored or discarded. */
   protected readonly offered = signal<CitationDraft | null>(null);
@@ -199,7 +216,10 @@ export class CitationPage {
   protected readonly message = signal<string | null>(null);
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.keepWaiting());
+    inject(DestroyRef).onDestroy(() => {
+      this.keepWaiting();
+      this.revokePreview();
+    });
     scrollToFragmentWhenReady(this.state);
     namePageWhenLoaded(this.state, 'citationId', (citation) => citation?.source.untrusted.title ?? '');
     // A load of the stored citation, by a route change or after a save, replaces the form and the copy it is compared with.
@@ -214,6 +234,7 @@ export class CitationPage {
         if (current.status !== 'loading' && this.reading) {
           this.reading = false;
           this.saving.set(false);
+          this.justSaved.set(true);
         }
       });
     });
@@ -303,16 +324,23 @@ export class CitationPage {
     if (this.sectionsFor !== view.id) {
       this.sectionsFor = view.id;
       this.opened.set(openSections(true));
+      this.imageHidden.set(false);
+      this.justSaved.set(false);
     }
     this.media.set(view.media);
     this.copies.set(view.repositories ?? []);
     this.sourceDate.set(sourceDateOf(view.source));
   }
 
+  protected toggleImagePane(): void {
+    this.imageHidden.update((hidden) => !hidden);
+  }
+
   /** Puts back what was loaded. */
   protected discard(): void {
     this.attempted.set(false);
     this.message.set(null);
+    this.justSaved.set(false);
     this.round.update((n) => n + 1);
     this.form.set(this.loaded());
     this.forgetDraft();
@@ -320,6 +348,7 @@ export class CitationPage {
 
   /** Keeps the split the user dragged to, for the next citation opened. */
   protected keepSplit(sizes: number[]): void {
+    this.split = sizes;
     try {
       window.localStorage.setItem(splitKey, JSON.stringify(sizes));
     } catch {
@@ -344,11 +373,41 @@ export class CitationPage {
     return { names: request.names?.length ?? 0, facts: request.facts?.length ?? 0, relationships: request.relationships?.length ?? 0 };
   });
 
+  protected onFormDragOver(event: Event): void {
+    const types = (event as DragEvent).dataTransfer?.types;
+    if (types && Array.from(types).includes('Files')) {
+      event.preventDefault();
+    }
+  }
+
+  protected onFormDrop(event: Event): void {
+    if ((event.target as HTMLElement | null)?.closest('[data-drop-area]')) {
+      return;
+    }
+    const file = (event as DragEvent).dataTransfer?.files?.[0] ?? null;
+    if (!file) {
+      return;
+    }
+    event.preventDefault();
+    if (!this.session.canEdit() || this.uploading()) {
+      return;
+    }
+    if (!imageTypes.includes(file.type)) {
+      this.uploadMessage.set(notAnImageMessage);
+      return;
+    }
+    this.uploadMessage.set(null);
+    this.imageChosen(file);
+  }
+
   /** Holds a new citation's image until it is saved; a stored citation's goes up at once. */
   protected imageChosen(file: File): void {
     const id = this.citationId();
     if (id === null) {
+      this.revokePreview();
       this.file.set(file);
+      this.previewUrl.set(URL.createObjectURL(file));
+      this.imageHidden.set(false);
       return;
     }
     this.uploadMessage.set(null);
@@ -356,6 +415,7 @@ export class CitationPage {
     this.edits.uploadMedia(id, file).subscribe({
       next: () => {
         this.uploading.set(false);
+        this.imageHidden.set(false);
         if (this.imageFailed()) {
           // The citation has its image now, so the address stops saying it has none.
           void this.router.navigate([], { relativeTo: this.route, queryParams: { imageFailed: null }, queryParamsHandling: 'merge', replaceUrl: true });
@@ -518,6 +578,7 @@ export class CitationPage {
     const id = this.citationId();
     const file = id === null ? this.file() : null;
     this.message.set(null);
+    this.justSaved.set(false);
     this.saving.set(true);
     // New places a fact line typed are created first; the form then holds them, so a save that fails does not create them twice.
     withPlacesCreated(form, (names, parentPlaceId) => this.edits.createPlacePath(names, parentPlaceId)).subscribe({
@@ -578,6 +639,7 @@ export class CitationPage {
 
   private saveChanges(id: string, form: CitationForm): void {
     this.message.set(null);
+    this.justSaved.set(false);
     this.saving.set(true);
     this.edits
       .saveCitation(id, toSaveRequest(form, this.loaded()))
@@ -595,12 +657,22 @@ export class CitationPage {
       });
   }
 
+  private revokePreview(): void {
+    const url = this.previewUrl();
+    if (url !== null) {
+      URL.revokeObjectURL(url);
+      this.previewUrl.set(null);
+    }
+  }
+
   /** Replaces the form with the one for the next citation in the same register, and goes back to its top. */
   private startNext(saved: CitationForm, sourceId: string, citationId: string, imageFailed: boolean): void {
     // The save may have given the people it named new facts and relationships.
     this.persons.forget();
+    this.revokePreview();
     this.file.set(null);
-    this.imagePanel().clear();
+    this.imageHidden.set(false);
+    this.uploadMessage.set(null);
     this.attempted.set(false);
     this.round.update((n) => n + 1);
     const next = nextCitationForm(saved, sourceId);
@@ -610,6 +682,9 @@ export class CitationPage {
     this.imageNotSaved.set(imageFailed ? { citationId, locator: saved.locator.locator.trim() } : null);
     // Below the wide layout the page scrolls; from it the form scrolls in its own panel.
     window.scrollTo(0, 0);
-    this.formPanel().nativeElement.scrollTop = 0;
+    const panel = this.formPanel()?.nativeElement;
+    if (panel) {
+      panel.scrollTop = 0;
+    }
   }
 }

@@ -36,62 +36,63 @@ interface RowSearch {
   imports: [RouterLink, PersonCellButton, PersonCellLabel, PersonPicker, RemovedMarker, RowMenu, HlmButton, HlmDropdownMenuImports, HlmInput],
   template: `
     <div class="max-sm:overflow-x-auto">
-      <table class="w-full table-fixed text-sm max-sm:min-w-[36rem]">
+      <table class="w-full table-fixed text-sm max-sm:min-w-[30rem]">
         <colgroup>
-          <col class="w-[30%]" />
-          <col class="w-[20%]" />
+          <col class="w-[56%]" />
           <col />
-          <col class="w-12" />
+          <col class="w-10" />
         </colgroup>
         <thead>
-          <tr class="text-muted-foreground border-b text-left">
-            <th class="px-2 py-2 font-medium">Name as written</th>
-            <th class="px-2 py-2 font-medium">Notes</th>
-            <th class="px-2 py-2 font-medium">Person</th>
+          <tr class="text-muted-foreground border-b border-border text-left text-xs">
+            <th class="px-1.5 py-2 font-medium">Name as written &amp; notes</th>
+            <th class="px-1.5 py-2 font-medium">Person</th>
             <td class="w-10"></td>
           </tr>
         </thead>
-        <tbody>
+        <tbody class="divide-y divide-border/70">
           @for (row of names(); track row.key; let last = $last; let index = $index) {
             @if (!last || session.canEdit()) {
-            <tr data-name-row class="align-top">
-              <td class="px-2 py-2">
-                <input
-                  hlmInput
-                  data-name-box
-                  type="text"
-                  autocomplete="off"
-                  class="w-full"
-                  [id]="'name-' + row.key"
-                  [attr.aria-label]="'Name as written, row ' + (index + 1)"
-                  [attr.placeholder]="last ? 'Add another name…' : null"
-                  [value]="row.nameAsWritten"
-                  [disabled]="row.removed"
-                  [class.line-through]="row.removed"
-                  (input)="typeName(row, $event)"
-                  (keydown.enter)="nextRow($event, row)"
-                />
+            <tr data-name-row class="align-top transition-colors hover:bg-muted/25">
+              <td class="px-1 py-1.5">
+                <div class="grid gap-0.5">
+                  <input
+                    hlmInput
+                    data-name-box
+                    type="text"
+                    autocomplete="off"
+                    class="h-8 w-full border-transparent bg-transparent px-1.5 font-medium shadow-none hover:border-border/70 focus-visible:border-ring focus-visible:bg-background"
+                    [class.font-normal]="last"
+                    [id]="'name-' + row.key"
+                    [attr.aria-label]="'Name as written, row ' + (index + 1)"
+                    [attr.placeholder]="last ? 'Add another name…' : null"
+                    [value]="row.nameAsWritten"
+                    [disabled]="row.removed"
+                    [class.line-through]="row.removed"
+                    (input)="typeName(row, $event)"
+                    (keydown.enter)="nextRow($event, row)"
+                  />
+                  <input
+                    hlmInput
+                    data-notes-box
+                    type="text"
+                    class="text-muted-foreground placeholder:text-muted-foreground/60 w-full border-transparent bg-transparent px-1.5 text-xs shadow-none hover:border-border/70 focus-visible:border-ring focus-visible:bg-background focus-visible:text-foreground"
+                    [class]="last && !row.notes ? 'h-0 min-h-0 overflow-hidden border-0 py-0 opacity-0 focus-visible:h-7 focus-visible:border focus-visible:py-1 focus-visible:opacity-100' : 'h-7'"
+                    [id]="'name-notes-' + row.key"
+                    [attr.aria-label]="'Notes, row ' + (index + 1)"
+                    [attr.placeholder]="session.canEdit() && !row.removed ? 'Add note…' : null"
+                    [value]="row.notes"
+                    [disabled]="row.removed"
+                    [class.line-through]="row.removed"
+                    (input)="typeNotes(row, $event)"
+                    (keydown.enter)="nextRow($event, row)"
+                  />
+                </div>
               </td>
-              <td class="px-2 py-2">
-                <input
-                  hlmInput
-                  data-notes-box
-                  type="text"
-                  class="w-full"
-                  [id]="'name-notes-' + row.key"
-                  [attr.aria-label]="'Notes, row ' + (index + 1)"
-                  [value]="row.notes"
-                  [disabled]="row.removed"
-                  [class.line-through]="row.removed"
-                  (input)="typeNotes(row, $event)"
-                  (keydown.enter)="nextRow($event, row)"
-                />
-              </td>
-              <td class="px-2 py-2">
+              <td class="px-1.5 py-2">
                 @if (!last && !row.removed) {
                   @if (!session.canEdit()) {
                     @if (row.link === 'person') {
-                      <a class="hover:underline" [routerLink]="['/persons', row.personId]">{{ row.personName }}</a>
+                      <a class="inline-block py-1 text-sm hover:underline" [routerLink]="['/persons', row.personId]">{{ row.personName }}</a>
                     }
                   } @else if (row.link === 'new') {
                     <button
@@ -118,34 +119,34 @@ interface RowSearch {
                   }
                 }
               </td>
-              <td class="px-2 py-2">
+              <td class="px-1 py-2 text-right">
                 @if (!last && !row.removed && session.canEdit()) {
                   <app-row-menu [label]="'Actions for ' + (row.nameAsWritten || 'this row')" [menu]="rowMenu" [data]="{ $implicit: row }" />
                 }
               </td>
             </tr>
             @if (hasExtra(row, last)) {
-              <tr data-name-extra>
-                <td colspan="4" class="px-2 pb-2">
-                  <div class="grid gap-2">
+              <tr data-name-extra class="border-t-0!">
+                <td colspan="3" class="px-2 pb-2.5 pt-0">
+                  <div class="grid gap-1.5">
                     @if (!last && row.removed) {
                       <app-removed-marker (undo)="undoRemove(row)" />
                     } @else if (!last && row.link === 'none' && session.canEdit()) {
                       @if (row.match; as match) {
-                        <div class="flex flex-wrap items-center gap-2">
+                        <div class="bg-muted/30 flex flex-wrap items-center gap-2 rounded-md px-2.5 py-1.5 text-xs">
                           @if (match.count === 1) {
                             <span class="font-medium">Same person?</span>
                             <a [routerLink]="['/persons', match.personId]" target="_blank" class="underline">{{ match.personName }}</a>
-                            <button hlmBtn variant="outline" size="sm" type="button" (click)="link(row, match)">Yes, link</button>
-                            <button hlmBtn variant="outline" size="sm" type="button" (click)="decline(row)">No</button>
+                            <button hlmBtn variant="outline" size="xs" type="button" (click)="link(row, match)">Yes, link</button>
+                            <button hlmBtn variant="ghost" size="xs" type="button" (click)="decline(row)">No</button>
                           } @else {
-                            <span>{{ match.count }} people in the tree have this name</span>
+                            <span class="text-muted-foreground">{{ match.count }} people in the tree have this name</span>
                           }
                         </div>
                       }
                     }
                     @if (shown()[nameKey(row)]; as text) {
-                      <p class="text-destructive text-sm" role="alert">{{ text }}</p>
+                      <p class="text-destructive text-xs" role="alert">{{ text }}</p>
                     }
                   </div>
                 </td>

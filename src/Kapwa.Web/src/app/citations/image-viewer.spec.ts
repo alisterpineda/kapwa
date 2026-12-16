@@ -281,6 +281,23 @@ describe('ImageViewer', () => {
     expect(v.transform()).toContain('scale(1)');
   });
 
+  it('shows a thumbnail strip for multiple images and jumps to the clicked one', async () => {
+    const v = await render([media('m1'), media('m2'), media('m3')]);
+    const strip = v.el.querySelector('ul[data-image-strip]')!;
+    const thumbs = Array.from(strip.querySelectorAll<HTMLButtonElement>('li > button'));
+    expect(thumbs.length).toBe(3);
+    expect(thumbs[0].getAttribute('role')).toBeNull();
+    expect(thumbs[0].getAttribute('aria-current')).toBe('true');
+    await v.click('Zoom in');
+    expect(v.transform()).toContain('scale(1.25)');
+    thumbs[2].click();
+    await v.settle();
+    expect(v.img()!.getAttribute('src')).toBe('/api/media/m3');
+    expect(v.el.textContent).toContain('3 of 3');
+    expect(v.transform()).toContain('scale(1)');
+    expect(thumbs[2].getAttribute('aria-current')).toBe('true');
+  });
+
   it('says when there are no images', async () => {
     const v = await render([]);
     expect(v.el.textContent).toContain('No images attached.');

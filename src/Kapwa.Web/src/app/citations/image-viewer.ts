@@ -57,32 +57,32 @@ export interface ImageCopyChoice {
       <p class="text-muted-foreground">No images attached.</p>
     } @else {
       <div class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-        <div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div class="flex flex-wrap items-center gap-1" [class]="collapsed() ? 'max-lg:hidden' : ''">
+        <div class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div class="flex flex-wrap items-center gap-0.5" [class]="collapsed() ? 'max-lg:hidden' : ''">
             @if (media().length > 1 && !localUrl()) {
               <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Previous" hlmTooltip="Previous image" (click)="step(-1)" [disabled]="index() === 0">
                 <ng-icon name="lucideChevronLeft" />
               </button>
-              <span class="text-muted-foreground px-1 text-sm tabular-nums">{{ index() + 1 }} of {{ media().length }}</span>
+              <span class="text-muted-foreground px-1 text-xs tabular-nums">{{ index() + 1 }} of {{ media().length }}</span>
               <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Next" hlmTooltip="Next image" (click)="step(1)" [disabled]="index() === media().length - 1">
                 <ng-icon name="lucideChevronRight" />
               </button>
-              <div class="bg-border mx-2 h-5 w-px" aria-hidden="true"></div>
+              <div class="bg-border mx-1.5 h-4 w-px" aria-hidden="true"></div>
             }
             <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Zoom out" hlmTooltip="Zoom out, or ⌘ + scroll" (click)="zoom(1 / zoomStep)">
               <ng-icon name="lucideMinus" />
             </button>
-            <span class="min-w-12 text-center text-sm tabular-nums">{{ percent() }}</span>
+            <span class="min-w-11 text-center text-xs tabular-nums text-muted-foreground">{{ percent() }}</span>
             <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Zoom in" hlmTooltip="Zoom in, or ⌘ + scroll" (click)="zoom(zoomStep)">
               <ng-icon name="lucidePlus" />
             </button>
-            <button hlmBtn variant="ghost" size="sm" type="button" (click)="reset()">Fit</button>
+            <button hlmBtn variant="ghost" size="sm" type="button" class="text-muted-foreground hover:text-foreground" (click)="reset()">Fit</button>
           </div>
           <div class="ml-auto flex flex-wrap items-center gap-2">
             @if (copies().length > 0 && !localUrl() && current(); as image) {
-              <label class="flex items-center gap-2 text-sm">
+              <label class="text-muted-foreground flex items-center gap-1.5 text-xs">
                 From
-                <select hlmInput class="w-auto" data-image-copy [disabled]="!canEdit()" [value]="copyShown()" (change)="onCopy($event, image.mediaId)">
+                <select hlmInput class="h-8 w-auto py-1 text-xs text-foreground" data-image-copy [disabled]="!canEdit()" [value]="copyShown()" (change)="onCopy($event, image.mediaId)">
                   @for (copy of copies(); track copy.id) {
                     <option [value]="copy.id" [selected]="copy.id === copyShown()">{{ copy.name }}</option>
                   }
@@ -99,7 +99,7 @@ export interface ImageCopyChoice {
               aria-label="Citation image"
               tabindex="0"
               [class]="scale() > 1 ? 'touch-none' : 'touch-pan-y'"
-              class="flex h-[40vh] lg:h-auto lg:min-h-0 lg:flex-1 cursor-grab items-center justify-center overflow-hidden border border-border bg-muted"
+              class="flex h-[40vh] lg:h-auto lg:min-h-0 lg:flex-1 cursor-grab items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/40"
               (wheel)="onWheel($event)"
               (pointerdown)="dragStart($event)"
               (pointermove)="dragMove($event)"
@@ -121,15 +121,38 @@ export interface ImageCopyChoice {
             @if (hint()) {
               <p
                 role="status"
-                class="pointer-events-none absolute inset-x-0 top-2 mx-auto w-fit rounded-md bg-foreground px-3 py-1 text-sm text-background"
+                class="pointer-events-none absolute inset-x-0 top-2 mx-auto w-fit rounded-md bg-foreground px-3 py-1 text-xs text-background"
               >
                 Hold ⌘ or Ctrl and scroll to zoom
               </p>
             }
             @if (givenName(); as name) {
-              <figcaption class="mt-1 text-sm text-muted-foreground">{{ name }}</figcaption>
+              <figcaption class="mt-1.5 text-xs text-muted-foreground">{{ name }}</figcaption>
             }
           </figure>
+          @if (media().length > 1 && !localUrl()) {
+            <ul
+              class="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5"
+              [class]="collapsed() ? 'max-lg:hidden' : ''"
+              data-image-strip
+              aria-label="Citation images"
+            >
+              @for (item of media(); track item.mediaId; let i = $index) {
+                <li class="shrink-0">
+                  <button
+                    type="button"
+                    class="bg-muted relative block size-11 cursor-pointer overflow-hidden rounded-md border transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    [class]="i === index() ? 'border-foreground ring-1 ring-foreground opacity-100' : 'border-border opacity-65 hover:opacity-100'"
+                    [attr.aria-label]="'Image ' + (i + 1) + ' of ' + media().length"
+                    [attr.aria-current]="i === index() ? 'true' : null"
+                    (click)="select(i)"
+                  >
+                    <img class="size-full object-cover" [src]="thumbUrl(item.mediaId)" alt="" draggable="false" />
+                  </button>
+                </li>
+              }
+            </ul>
+          }
         }
       </div>
     }
@@ -195,12 +218,17 @@ export class ImageViewer {
     this.copyChosen.emit({ mediaId, citationHoldingId: value || null });
   }
 
-  protected step(by: number): void {
-    const next = this.index() + by;
-    if (next >= 0 && next < this.media().length) {
+  protected readonly thumbUrl = mediaUrl;
+
+  protected select(next: number): void {
+    if (next >= 0 && next < this.media().length && next !== this.index()) {
       this.index.set(next);
       this.reset();
     }
+  }
+
+  protected step(by: number): void {
+    this.select(this.index() + by);
   }
 
   protected zoom(factor: number): void {

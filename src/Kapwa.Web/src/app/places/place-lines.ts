@@ -1,11 +1,9 @@
+import { countText } from '../core/counts';
 import { formatDate } from '../core/dates';
 import { CitationLinkView, FactParticipantView, FactView } from '../core/models';
 import { compareSortText, firstLinkPerCitation } from '../persons/person-lines';
 
-/** "1 fact" or "3 facts": the count with its noun, singular when 1. */
-export function countText(count: number, singular: string, plural = `${singular}s`): string {
-  return `${count} ${count === 1 ? singular : plural}`;
-}
+export { countText };
 
 /** The counts under a place's name, omitting empty dimensions so sparse places stay quiet. */
 export function placeCountsText(facts: number, people: number, citations: number, places: number): string {

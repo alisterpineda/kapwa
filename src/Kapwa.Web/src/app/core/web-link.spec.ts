@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { WebLink, webAddress } from './web-link';
+import { WebLink, webAddress, webHostLabel } from './web-link';
 
 @Component({
   imports: [WebLink],
@@ -47,5 +47,13 @@ describe('WebLink', () => {
     expect(webAddress(' https://example.org ')).toBe('https://example.org');
     expect(webAddress('javascript:alert(1)')).toBeNull();
     expect(webAddress(undefined)).toBeNull();
+  });
+
+  it('formats a compact hostname label for valid web addresses and returns null otherwise', () => {
+    expect(webHostLabel('https://www.familysearch.org/search/film/007768845')).toBe('familysearch.org ↗');
+    expect(webHostLabel('http://example.org/a')).toBe('example.org ↗');
+    expect(webHostLabel('javascript:alert(1)')).toBeNull();
+    expect(webHostLabel('https://not a url')).toBeNull();
+    expect(webHostLabel(null)).toBeNull();
   });
 });

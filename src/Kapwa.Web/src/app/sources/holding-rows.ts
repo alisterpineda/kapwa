@@ -1,4 +1,6 @@
 import { Component, signal } from '@angular/core';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucidePlus } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
@@ -35,41 +37,60 @@ let nextKey = 0;
  */
 @Component({
   selector: 'app-holding-rows',
-  imports: [Typeahead, HlmButton, HlmFieldImports, HlmInput],
+  imports: [Typeahead, NgIcon, HlmButton, HlmFieldImports, HlmInput],
+  providers: [provideIcons({ lucidePlus })],
   template: `
-    <div class="grid gap-4">
-      @for (row of rows(); track row.key) {
-        <div class="holding grid gap-3">
-          <div class="grid gap-1.5">
-            <app-typeahead
-              kind="repository"
-              label="Repository"
-              placeholder="Search repositories by name"
-              extra="New repository"
-              [text]="row.repositoryName"
-              (typed)="typed(row.key, $event)"
-              (picked)="picked(row.key, $event)"
-              (extraPicked)="added(row.key, $event)"
-            />
-            @if (!row.chosen && row.repositoryName.trim() !== '') {
-              <hlm-field-error forceShow>{{ noRepositoryMessage }}</hlm-field-error>
-            }
-          </div>
-          <hlm-field>
-            <label hlmFieldLabel [for]="'holding-note-' + row.key">Note</label>
-            <input hlmInput type="text" [id]="'holding-note-' + row.key" [value]="row.note" (input)="noted(row.key, $event)" />
-          </hlm-field>
-          <hlm-field>
-            <label hlmFieldLabel [for]="'holding-url-' + row.key">Link</label>
-            <input hlmInput type="text" [id]="'holding-url-' + row.key" [value]="row.url" (input)="linked(row.key, $event)" />
-          </hlm-field>
-          <div>
-            <button hlmBtn type="button" variant="outline" size="sm" (click)="remove(row.key)">Remove</button>
-          </div>
+    <div class="grid gap-2.5">
+      @if (rows().length > 0) {
+        <div class="divide-y divide-border/70 border-y border-border/70">
+          @for (row of rows(); track row.key) {
+            <div class="holding grid gap-3 py-3">
+              <div class="flex items-end justify-between gap-2">
+                <div class="grid min-w-0 flex-1 gap-1.5">
+                  <app-typeahead
+                    kind="repository"
+                    label="Repository"
+                    placeholder="Search repositories by name"
+                    extra="New repository"
+                    [text]="row.repositoryName"
+                    (typed)="typed(row.key, $event)"
+                    (picked)="picked(row.key, $event)"
+                    (extraPicked)="added(row.key, $event)"
+                  />
+                  @if (!row.chosen && row.repositoryName.trim() !== '') {
+                    <hlm-field-error forceShow>{{ noRepositoryMessage }}</hlm-field-error>
+                  }
+                </div>
+                <button
+                  hlmBtn
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  class="text-muted-foreground hover:text-foreground shrink-0"
+                  (click)="remove(row.key)"
+                >
+                  Remove
+                </button>
+              </div>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <hlm-field>
+                  <label hlmFieldLabel [for]="'holding-note-' + row.key">Note</label>
+                  <input hlmInput type="text" [id]="'holding-note-' + row.key" [value]="row.note" (input)="noted(row.key, $event)" />
+                </hlm-field>
+                <hlm-field>
+                  <label hlmFieldLabel [for]="'holding-url-' + row.key">Link</label>
+                  <input hlmInput type="text" [id]="'holding-url-' + row.key" [value]="row.url" (input)="linked(row.key, $event)" />
+                </hlm-field>
+              </div>
+            </div>
+          }
         </div>
       }
       <div>
-        <button hlmBtn type="button" variant="outline" size="sm" (click)="add()">Add repository</button>
+        <button hlmBtn type="button" variant="ghost" size="xs" class="text-muted-foreground hover:text-foreground -ml-2 gap-1" (click)="add()">
+          <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
+          <span>Add repository</span>
+        </button>
       </div>
     </div>
   `,

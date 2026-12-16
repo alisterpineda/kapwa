@@ -8,6 +8,19 @@ export function webAddress(text: string | null | undefined): string | null {
   return webAddressPattern.test(trimmed) ? trimmed : null;
 }
 
+/** Compact hostname label ("example.org ↗") for a web address, or null when the text is not a valid web address. */
+export function webHostLabel(text: string | null | undefined): string | null {
+  const href = webAddress(text);
+  if (!href) {
+    return null;
+  }
+  try {
+    return `${new URL(href).hostname.replace(/^www\./, '')} ↗`;
+  } catch {
+    return null;
+  }
+}
+
 /** A stored URL: a link when it is a web address, plain text when it is anything else, nothing when blank. */
 @Component({
   selector: 'app-web-link',

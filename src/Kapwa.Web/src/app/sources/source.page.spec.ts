@@ -155,6 +155,11 @@ describe('SourcePage', () => {
     });
   });
 
+  it("shows a source's date as written when no normalized date is stored", async () => {
+    const el = await open(source({ date: null, untrusted: { title: 'Maribojoc burials', notes: null, dateAsWritten: '1920–1935' } }));
+    expect(el.querySelector('p.source-date')!.textContent!.trim()).toBe('1920–1935');
+  });
+
   it("shows a source's date and edits it", async () => {
     const span = { normalized: 'bet 1915-12-01 and 1918-10-31', sortDate: '1915-12-01', sortDateEnd: '1918-10-31', qualifier: 'between', calendar: 'gregorian' };
     const el = await open(source({ date: span, untrusted: { title: 'Maribojoc baptisms', notes: 'Bound volume', dateAsWritten: 'Dec 1915 to Oct 1918' } }));
@@ -810,9 +815,9 @@ describe('SourcePage', () => {
     const files = [fileView('m1', 'scan 9.png', 'image/png', 10, 'Cover', ['h1', 'h2']), fileView('m2', 'b.pdf', 'application/pdf', 10)];
     const el = await open(heldAtTwo(files));
     await openSheet(el, 'Cover');
-    const boxes = () => Array.from(sheet().querySelectorAll<HTMLInputElement>('.file-holdings input[type="checkbox"]'));
+    const boxes = () => Array.from(sheet().querySelectorAll<HTMLButtonElement>('.file-holdings [role="checkbox"]'));
     expect(Array.from(sheet().querySelectorAll('.file-holdings label')).map((label) => label.textContent!.trim())).toEqual(['FamilySearch', 'Parish office']);
-    expect(boxes().map((box) => box.checked)).toEqual([true, true]);
+    expect(boxes().map((box) => box.getAttribute('aria-checked'))).toEqual(['true', 'true']);
 
     boxes()[0].click();
     TestBed.tick();
@@ -828,7 +833,7 @@ describe('SourcePage', () => {
       TestBed.tick();
       expect(el.querySelector('.source-files .file-from')!.textContent!.trim()).toBe('From Parish office');
     });
-    expect(boxes().map((box) => box.checked)).toEqual([false, true]);
+    expect(boxes().map((box) => box.getAttribute('aria-checked'))).toEqual(['false', 'true']);
 
     boxes()[0].click();
     TestBed.tick();

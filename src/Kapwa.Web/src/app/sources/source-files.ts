@@ -49,11 +49,14 @@ interface Upload {
     }),
   ],
   host: {
-    class: 'block rounded-lg border p-4 outline-none transition-colors',
+    class: 'block space-y-3 rounded-lg outline-none transition-colors',
     tabindex: '-1',
+    '[class.border]': 'dragging()',
     '[class.border-dashed]': 'dragging()',
     '[class.border-ring]': 'dragging()',
-    '[class.bg-muted]': 'dragging()',
+    '[class.bg-muted/40]': 'dragging()',
+    '[class.p-3]': 'dragging()',
+    '[class.-mx-3]': 'dragging()',
     '(dragenter)': 'onDragEnter($event)',
     '(dragover)': 'onDragOver($event)',
     '(dragleave)': 'onDragLeave()',
@@ -61,45 +64,55 @@ interface Upload {
     '(paste)': 'onPaste($event)',
   },
   template: `
-    <div class="flex flex-wrap items-center gap-3">
-      <h2 class="mr-auto font-semibold">Files</h2>
-      @if (session.canEdit() && holdings().length > 0) {
-        <label class="flex items-center gap-2 text-sm">
-          From
-          <hlm-native-select size="sm" selectClass="from" [value]="fromId() ?? ''" (valueChange)="from.set($event ?? '')">
-            <option hlmNativeSelectOption value="" [selected]="fromId() === null">Not said</option>
-            @for (holding of holdings(); track holding.id) {
-              <option hlmNativeSelectOption [value]="holding.id" [selected]="holding.id === fromId()">{{ holding.untrusted.repositoryName }}</option>
-            }
-          </hlm-native-select>
-        </label>
-      }
+    <header class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-baseline gap-2">
+        <h2 class="text-sm font-semibold">Files</h2>
+        @if (files().length > 0) {
+          <span class="text-xs tabular-nums text-muted-foreground">{{ files().length }}</span>
+        }
+      </div>
       @if (session.canEdit()) {
-        <button hlmBtn type="button" variant="outline" size="sm" class="add-files" (click)="picker.click()">
-          <ng-icon name="lucideUpload" />
-          Add files
-        </button>
-        <input #picker type="file" multiple class="hidden" aria-label="Files for this source" (change)="chosen(picker)" />
+        <div class="flex flex-wrap items-center gap-2">
+          @if (holdings().length > 0) {
+            <label class="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span>From</span>
+              <hlm-native-select size="sm" selectClass="from" [value]="fromId() ?? ''" (valueChange)="from.set($event ?? '')">
+                <option hlmNativeSelectOption value="" [selected]="fromId() === null">Not said</option>
+                @for (holding of holdings(); track holding.id) {
+                  <option hlmNativeSelectOption [value]="holding.id" [selected]="holding.id === fromId()">{{ holding.untrusted.repositoryName }}</option>
+                }
+              </hlm-native-select>
+            </label>
+          }
+          <button hlmBtn type="button" variant="outline" size="sm" class="add-files gap-1.5" (click)="picker.click()">
+            <ng-icon name="lucideUpload" class="text-xs" aria-hidden="true" />
+            <span>Add files</span>
+          </button>
+          <input #picker type="file" multiple class="hidden" aria-label="Files for this source" (change)="chosen(picker)" />
+        </div>
       }
-    </div>
+    </header>
     @if (files().length > 0 || uploads().length > 0) {
-      <ul class="mt-2 divide-y divide-border">
+      <ul class="divide-y divide-border/70 border-t border-border/70">
         @for (file of files(); track file.mediaId) {
-          <li class="file flex items-center gap-3 py-2">
-            <button type="button" class="open-file flex min-w-0 flex-1 items-center gap-3 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50" (click)="open(file)">
+          <li class="file flex items-center gap-3 py-2.5">
+            <button type="button" class="open-file group flex min-w-0 flex-1 items-center gap-3 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50" (click)="open(file)">
               @if (isImage(file) && !failedThumbnails().includes(file.mediaId)) {
-                <img class="size-11 shrink-0 rounded-md bg-muted object-cover" loading="lazy" alt="" [src]="thumbnail(file)" (error)="thumbnailFailed(file)" />
+                <img class="size-9 shrink-0 rounded-md border border-border bg-muted object-cover" loading="lazy" alt="" [src]="thumbnail(file)" (error)="thumbnailFailed(file)" />
               } @else {
-                <span class="flex size-11 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                  <ng-icon [name]="iconName(file)" size="20" />
+                <span class="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                  <ng-icon [name]="iconName(file)" size="16" />
                 </span>
               }
-              <span class="min-w-0">
-                <span class="file-title block break-words font-medium hover:underline">{{ titleOf(file) }}</span>
-                <span class="file-meta block break-all text-sm text-muted-foreground">{{ typeLabel(file.contentType) }}, {{ formatBytes(file.byteSize) }}</span>
-                @if (fromOf(file); as from) {
-                  <span class="file-from block break-words text-sm text-muted-foreground">{{ from }}</span>
-                }
+              <span class="min-w-0 flex-1 space-y-0.5">
+                <span class="file-title block break-words text-sm font-medium leading-snug group-hover:underline">{{ titleOf(file) }}</span>
+                <span class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+                  <span class="file-meta">{{ typeLabel(file.contentType) }}, {{ formatBytes(file.byteSize) }}</span>
+                  @if (fromOf(file); as from) {
+                    <span aria-hidden="true">·</span>
+                    <span class="file-from break-words">{{ from }}</span>
+                  }
+                </span>
               </span>
             </button>
             @if (session.canEdit()) {
@@ -108,15 +121,15 @@ interface Upload {
           </li>
         }
         @for (upload of uploads(); track upload.key) {
-          <li class="upload flex items-center gap-3 py-2" [attr.data-state]="upload.state">
-            <span class="flex size-11 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-              <ng-icon [name]="upload.state === 'failed' ? 'lucideX' : 'lucideUpload'" size="20" />
+          <li class="upload flex items-center gap-3 py-2.5" [attr.data-state]="upload.state">
+            <span class="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+              <ng-icon [name]="upload.state === 'failed' ? 'lucideX' : 'lucideUpload'" size="16" />
             </span>
             <div class="min-w-0 flex-1">
               <div class="flex items-baseline justify-between gap-3">
-                <span class="upload-name min-w-0 break-all">{{ upload.file.name || 'Unnamed file' }}</span>
+                <span class="upload-name min-w-0 break-all text-sm font-medium">{{ upload.file.name || 'Unnamed file' }}</span>
                 @if (upload.state === 'sending' || upload.state === 'waiting') {
-                  <span class="upload-status shrink-0 text-sm text-muted-foreground tabular-nums" role="status">{{ statusOf(upload) }}</span>
+                  <span class="upload-status shrink-0 text-xs text-muted-foreground tabular-nums" role="status">{{ statusOf(upload) }}</span>
                 }
               </div>
               @if (upload.state === 'sending') {
@@ -124,7 +137,7 @@ interface Upload {
                   <div class="h-full bg-primary transition-[width]" [style.width.%]="upload.percent ?? 0"></div>
                 </div>
               } @else if (upload.message; as text) {
-                <div class="upload-message text-sm" [class.text-destructive]="upload.state === 'failed'" [class.text-muted-foreground]="upload.state === 'duplicate'" [attr.role]="upload.state === 'failed' ? 'alert' : null">{{ text }}</div>
+                <div class="upload-message text-xs" [class.text-destructive]="upload.state === 'failed'" [class.text-muted-foreground]="upload.state === 'duplicate'" [attr.role]="upload.state === 'failed' ? 'alert' : null">{{ text }}</div>
               }
             </div>
             @if (upload.state === 'failed') {
@@ -147,12 +160,12 @@ interface Upload {
         }
       </ul>
     } @else if (session.canEdit()) {
-      <p class="drop-hint mt-2 rounded-md border border-dashed p-3 text-center text-sm text-muted-foreground">No files yet. Drop files here to save them on this source.</p>
+      <p class="drop-hint rounded-lg border border-dashed border-border px-4 py-5 text-center text-xs text-muted-foreground">No files yet. Drop files here to save them on this source.</p>
     } @else {
-      <p class="mt-2 text-sm text-muted-foreground">No files yet.</p>
+      <p class="border-t border-border/70 pt-3 text-sm text-muted-foreground">No files yet.</p>
     }
     @if (message(); as text) {
-      <p class="text-destructive mt-2 text-sm" role="alert">{{ text }}</p>
+      <p class="text-destructive text-sm" role="alert">{{ text }}</p>
     }
 
     <ng-template #fileMenu let-file>

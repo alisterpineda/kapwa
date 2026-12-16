@@ -200,8 +200,8 @@ describe('FilesPage', () => {
       expect(sheet()!.querySelector('button[aria-label="Next file"]')).toBeNull();
       expect(sheet()!.querySelector<HTMLTextAreaElement>('textarea.notes-box')!.value).toBe('From the film.');
       expect(sheet()!.querySelector('.uploaded-as')!.textContent!.trim()).toBe('Uploaded as index.pdf');
-      const boxes = Array.from(sheet()!.querySelectorAll<HTMLInputElement>('.file-holdings input[type="checkbox"]'));
-      expect(boxes.map((box) => box.checked)).toEqual([true, false]);
+      const boxes = Array.from(sheet()!.querySelectorAll<HTMLButtonElement>('.file-holdings [role="checkbox"]'));
+      expect(boxes.map((box) => box.getAttribute('aria-checked'))).toEqual(['true', 'false']);
     });
 
     it('opens a linked file on another source, loading that source', async () => {

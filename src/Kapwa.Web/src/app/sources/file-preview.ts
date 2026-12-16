@@ -23,7 +23,7 @@ type Shown = { kind: 'image' } | { kind: 'loading' } | { kind: 'text'; text: str
       @case ('image') {
         <a class="block" [href]="url()" target="_blank" rel="noopener" title="Open full size in a new tab">
           <img
-            class="preview-image max-h-[50vh] w-full rounded-md bg-muted object-contain"
+            class="preview-image max-h-72 w-full rounded-md border border-border bg-muted object-contain"
             alt=""
             [src]="url()"
             (load)="measured($event)"
@@ -31,14 +31,14 @@ type Shown = { kind: 'image' } | { kind: 'loading' } | { kind: 'text'; text: str
         </a>
       }
       @case ('text') {
-        <pre class="preview-text max-h-[50vh] overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-3 font-mono text-xs">{{ text() }}</pre>
+        <pre class="preview-text max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-muted p-3 font-mono text-xs">{{ text() }}</pre>
       }
       @case ('loading') {
-        <div class="flex h-40 items-center justify-center rounded-md bg-muted text-sm text-muted-foreground" role="status">Loading the preview…</div>
+        <div class="flex h-32 items-center justify-center rounded-md border border-border bg-muted text-xs text-muted-foreground" role="status">Loading the preview…</div>
       }
       @default {
-        <div class="no-preview flex h-40 flex-col items-center justify-center gap-2 rounded-md bg-muted p-4 text-center text-sm text-muted-foreground">
-          <ng-icon [name]="iconName()" size="28" />
+        <div class="no-preview flex h-32 flex-col items-center justify-center gap-2 rounded-md border border-border bg-muted p-4 text-center text-xs text-muted-foreground">
+          <ng-icon [name]="iconName()" size="24" />
           <span>{{ noPreview() }} Download it to open it.</span>
         </div>
       }

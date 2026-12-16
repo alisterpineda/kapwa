@@ -2,6 +2,7 @@ import { Component, DestroyRef, Injector, afterNextRender, computed, effect, inj
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideDownload, lucideTrash } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmCheckboxImports } from '@spartan-ng/helm/checkbox';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
@@ -30,7 +31,7 @@ interface FileState {
  */
 @Component({
   selector: 'app-file-sheet',
-  imports: [HlmButton, HlmFieldImports, HlmInput, HlmSheetImports, HlmTextarea, NgIcon, FilePreview],
+  imports: [HlmButton, HlmCheckboxImports, HlmFieldImports, HlmInput, HlmSheetImports, HlmTextarea, NgIcon, FilePreview],
   providers: [provideIcons({ lucideDownload, lucideTrash })],
   template: `
     <hlm-sheet side="right" (closed)="closedSheet()">
@@ -45,7 +46,7 @@ interface FileState {
               <p class="save-state shrink-0 text-xs text-muted-foreground" role="status">{{ stateText(file) }}</p>
             </div>
             @if (uploadedAs(file); as original) {
-              <p class="uploaded-as text-muted-foreground break-all text-sm">Uploaded as {{ original }}</p>
+              <p class="uploaded-as text-muted-foreground break-all text-xs">Uploaded as {{ original }}</p>
             }
           </div>
           <div hlmFieldGroup class="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
@@ -83,11 +84,17 @@ interface FileState {
             @if (holdings().length > 0) {
               <fieldset hlmFieldSet class="file-holdings">
                 <legend hlmFieldLegend variant="label">Came from</legend>
-                <div class="flex flex-wrap gap-x-4 gap-y-1.5">
+                <div class="flex flex-wrap gap-x-4 gap-y-2">
                   @for (holding of holdings(); track holding.id) {
-                    <label class="flex items-center gap-2 text-sm">
-                      <input type="checkbox" [disabled]="!session.canEdit()" [checked]="intendedState(file).holdingIds.includes(holding.id)" (change)="toggleHolding(file, holding.id)" />{{ holding.untrusted.repositoryName }}
-                    </label>
+                    <hlm-field orientation="horizontal" class="w-auto">
+                      <hlm-checkbox
+                        [inputId]="holdingCheckboxId(holding.id)"
+                        [disabled]="!session.canEdit()"
+                        [checked]="intendedState(file).holdingIds.includes(holding.id)"
+                        (checkedChange)="toggleHolding(file, holding.id)"
+                      />
+                      <label hlmFieldLabel class="cursor-pointer font-normal" [for]="holdingCheckboxId(holding.id)">{{ holding.untrusted.repositoryName }}</label>
+                    </hlm-field>
                   }
                 </div>
               </fieldset>
@@ -96,17 +103,17 @@ interface FileState {
               <p class="text-destructive text-sm" role="alert">{{ text }}</p>
             }
           </div>
-          <hlm-sheet-footer class="shrink-0 border-t">
-            <a hlmBtn class="sheet-download" [href]="url(file)" [attr.download]="file.untrusted.name ?? ''">
-              <ng-icon name="lucideDownload" />
-              Download
-            </a>
+          <hlm-sheet-footer class="bg-muted/30 shrink-0 flex-row items-center justify-between border-t py-3">
             @if (session.canEdit()) {
-              <button hlmBtn type="button" variant="outline" class="sheet-remove text-destructive" (click)="remove(file)">
-                <ng-icon name="lucideTrash" />
-                Remove
+              <button hlmBtn type="button" variant="ghost" size="sm" class="sheet-remove text-destructive hover:text-destructive gap-1.5" (click)="remove(file)">
+                <ng-icon name="lucideTrash" class="text-xs" aria-hidden="true" />
+                <span>Remove</span>
               </button>
             }
+            <a hlmBtn size="sm" class="sheet-download ml-auto gap-1.5" [href]="url(file)" [attr.download]="file.untrusted.name ?? ''">
+              <ng-icon name="lucideDownload" class="text-xs" aria-hidden="true" />
+              <span>Download</span>
+            </a>
           </hlm-sheet-footer>
         } @else if (loading()) {
           <p class="sheet-loading p-4 text-sm text-muted-foreground" role="status">Loading…</p>
@@ -141,6 +148,11 @@ export class FileSheet {
   private readonly shownId = computed(() => this.file()?.mediaId ?? null);
   protected readonly nameId = `file-name-${Math.random().toString(36).slice(2)}`;
   protected readonly notesId = `file-notes-${Math.random().toString(36).slice(2)}`;
+  private readonly holdingIdPrefix = `file-holding-${Math.random().toString(36).slice(2)}`;
+
+  protected holdingCheckboxId(holdingId: string): string {
+    return `${this.holdingIdPrefix}-${holdingId}`;
+  }
   /**
    * The name and notes being typed for the shown file. Whenever another file is shown they start from the newest the
    * file has or is about to have: one waiting or being sent, else one saved before the page has loaded again.

@@ -1,9 +1,10 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucidePlus } from '@ng-icons/lucide';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmCardImports } from '@spartan-ng/helm/card';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { formatDate } from '../core/dates';
 import { kinWord, label } from '../core/labels';
@@ -19,20 +20,24 @@ import { conclusionsCiting, distinctCitations, families, Family, hasParent, life
  */
 @Component({
   selector: 'app-family-rail',
-  imports: [NgTemplateOutlet, RouterLink, HlmBadge, HlmButton, HlmCardImports, HlmDropdownMenuImports, LinkChips],
+  imports: [NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmDropdownMenuImports, LinkChips],
+  providers: [provideIcons({ lucidePlus })],
   host: { class: 'block' },
   template: `
-    <section hlmCard size="sm" class="family mb-4">
-      <header hlmCardHeader class="flex flex-wrap items-center justify-between gap-2">
-        <h2 hlmCardTitle class="group-data-[size=sm]/card:text-base">Family</h2>
+    <section class="family space-y-4">
+      <header class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-sm font-semibold">Family</h2>
         @if (session.canEdit()) {
-          <button hlmBtn type="button" variant="outline" size="sm" class="add-relative" [hlmDropdownMenuTrigger]="addMenu" align="end">Add relative</button>
+          <button hlmBtn type="button" variant="ghost" size="xs" class="add-relative text-muted-foreground hover:text-foreground" [hlmDropdownMenuTrigger]="addMenu" align="end">
+            <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
+            <span>Add relative</span>
+          </button>
         }
       </header>
-      <div hlmCardContent class="space-y-4">
+      <div class="divide-y divide-border/70">
         @if (parents().length > 0) {
-          <section>
-            <h3 class="text-sm font-medium text-muted-foreground">Parents</h3>
+          <section class="py-3 first:pt-0 last:pb-0">
+            <h3 class="mb-1 text-xs font-medium text-muted-foreground">Parents</h3>
             <div>
               @for (rel of parents(); track rel.id) {
                 <ng-container *ngTemplateOutlet="tieRow; context: { $implicit: rel, kin: kinWord('parent', rel.otherPerson.sex) }" />
@@ -41,14 +46,16 @@ import { conclusionsCiting, distinctCitations, families, Family, hasParent, life
           </section>
         }
         @if (showSiblings()) {
-          <section>
-            <h3 class="text-sm font-medium text-muted-foreground">Siblings</h3>
+          <section class="py-3 first:pt-0 last:pb-0">
+            <h3 class="mb-1 text-xs font-medium text-muted-foreground">Siblings</h3>
             <div>
               @for (row of siblings(); track row.sibling.personId) {
-                <article class="sibling-row py-1">
-                  <a class="no-underline hover:underline" [routerLink]="['/persons', row.sibling.personId]">{{ name(row.sibling) }}</a>
-                  <ng-container *ngTemplateOutlet="years; context: { $implicit: row.sibling.life }" />
-                  <div class="meta text-sm text-muted-foreground">
+                <article class="sibling-row py-1.5">
+                  <div class="text-sm leading-snug">
+                    <a class="font-medium no-underline hover:underline" [routerLink]="['/persons', row.sibling.personId]">{{ name(row.sibling) }}</a>
+                    <ng-container *ngTemplateOutlet="years; context: { $implicit: row.sibling.life }" />
+                  </div>
+                  <div class="meta text-xs text-muted-foreground">
                     {{ siblingMeta(row) }}
                     @if (row.challenged) {
                       {{ ' ' }}<span hlmBadge variant="outline">{{ label('challenged') }}</span>
@@ -56,14 +63,14 @@ import { conclusionsCiting, distinctCitations, families, Family, hasParent, life
                   </div>
                 </article>
               } @empty {
-                <p class="py-1 text-muted-foreground">None recorded</p>
+                <p class="py-1 text-xs text-muted-foreground">None recorded</p>
               }
             </div>
           </section>
         }
         @if (familyList().length > 0) {
-          <section>
-            <h3 class="text-sm font-medium text-muted-foreground">{{ familiesHeading() }}</h3>
+          <section class="py-3 first:pt-0 last:pb-0">
+            <h3 class="mb-1 text-xs font-medium text-muted-foreground">{{ familiesHeading() }}</h3>
             <div class="space-y-2">
               @if (plainChildren()) {
                 @for (rel of familyList()[0].children; track rel.id) {
@@ -80,11 +87,11 @@ import { conclusionsCiting, distinctCitations, families, Family, hasParent, life
                         <ng-container *ngTemplateOutlet="coParentsRow; context: { $implicit: family }" />
                       }
                       @case ('unrecorded') {
-                        <p class="unrecorded text-sm text-muted-foreground">Other parent not recorded</p>
+                        <p class="unrecorded text-xs text-muted-foreground">Other parent not recorded</p>
                       }
                     }
                     @if (family.children.length > 0) {
-                      <div class="children mt-1 border-l-2 border-border pl-3">
+                      <div class="children mt-1 ml-1 border-l-2 border-border pl-3">
                         @for (rel of family.children; track rel.id) {
                           <ng-container *ngTemplateOutlet="tieRow; context: { $implicit: rel, kin: kinWord('child', rel.otherPerson.sex) }" />
                         }
@@ -97,18 +104,20 @@ import { conclusionsCiting, distinctCitations, families, Family, hasParent, life
           </section>
         }
         @if (parents().length === 0 && familyList().length === 0) {
-          <p class="text-muted-foreground">none yet</p>
+          <p class="text-xs text-muted-foreground">none yet</p>
         }
       </div>
     </section>
 
     <ng-template #tieRow let-rel let-kin="kin">
-      <article class="relationship-row py-1" [id]="'relationship-' + rel.id">
+      <article class="relationship-row py-1.5" [id]="'relationship-' + rel.id">
         <div class="flex items-start gap-2">
           <div class="min-w-0 flex-1">
-            <a class="no-underline hover:underline" [routerLink]="['/persons', rel.otherPerson.personId]">@if (rel.status === 'disproven') {<s>{{ name(rel.otherPerson) }}</s>} @else {{{ name(rel.otherPerson) }}}</a>
-            <ng-container *ngTemplateOutlet="years; context: { $implicit: rel.otherPerson.life }" />
-            <div class="meta text-sm text-muted-foreground">
+            <div class="text-sm leading-snug">
+              <a class="font-medium no-underline hover:underline" [routerLink]="['/persons', rel.otherPerson.personId]">@if (rel.status === 'disproven') {<s>{{ name(rel.otherPerson) }}</s>} @else {{{ name(rel.otherPerson) }}}</a>
+              <ng-container *ngTemplateOutlet="years; context: { $implicit: rel.otherPerson.life }" />
+            </div>
+            <div class="meta text-xs text-muted-foreground">
               {{ tieMeta(rel, kin) }}
               @if (evidenceOf(rel.citations, rel.untrusted.notes); as evidence) {
                 {{ ' · ' }}<ng-container *ngTemplateOutlet="toggle; context: { key: rel.id, text: evidence }" />
@@ -122,7 +131,7 @@ import { conclusionsCiting, distinctCitations, families, Family, hasParent, life
             </div>
           </div>
           @if (session.canEdit()) {
-            <button hlmBtn type="button" variant="ghost" size="sm" class="row-action" [attr.aria-label]="'Edit relationship with ' + name(rel.otherPerson)" (click)="edit.emit(rel)">Edit</button>
+            <button hlmBtn type="button" variant="ghost" size="xs" class="row-action text-muted-foreground hover:text-foreground" [attr.aria-label]="'Edit relationship with ' + name(rel.otherPerson)" (click)="edit.emit(rel)">Edit</button>
           }
         </div>
         @if (isOpen(rel.id)) {
@@ -132,10 +141,12 @@ import { conclusionsCiting, distinctCitations, families, Family, hasParent, life
     </ng-template>
 
     <ng-template #spouseRow let-family>
-      <article class="spouse-row">
-        <a class="no-underline hover:underline" [routerLink]="['/persons', family.spouse.personId]">{{ name(family.spouse) }}</a>
-        <ng-container *ngTemplateOutlet="years; context: { $implicit: family.spouse.life }" />
-        <div class="meta text-sm text-muted-foreground">
+      <article class="spouse-row py-1">
+        <div class="text-sm leading-snug">
+          <a class="font-medium no-underline hover:underline" [routerLink]="['/persons', family.spouse.personId]">{{ name(family.spouse) }}</a>
+          <ng-container *ngTemplateOutlet="years; context: { $implicit: family.spouse.life }" />
+        </div>
+        <div class="meta text-xs text-muted-foreground">
           {{ spouseMeta(family.marriage, family.spouse.sex) }}
           @if (evidenceOf(family.marriage.citations, family.marriage.untrusted.notes); as evidence) {
             {{ ' · ' }}<ng-container *ngTemplateOutlet="toggle; context: { key: 'fact-' + family.marriage.id + '-' + family.spouse.personId, text: evidence }" />
@@ -148,37 +159,37 @@ import { conclusionsCiting, distinctCitations, families, Family, hasParent, life
     </ng-template>
 
     <ng-template #coParentsRow let-family>
-      <div class="co-parents">
+      <div class="co-parents py-1 text-sm">
         <span class="text-muted-foreground">With </span>
         @for (coParent of family.coParents; track coParent.personId; let first = $first) {
-          {{ first ? '' : ' and ' }}<a class="no-underline hover:underline" [routerLink]="['/persons', coParent.personId]">{{ name(coParent) }}</a>
+          {{ first ? '' : ' and ' }}<a class="font-medium no-underline hover:underline" [routerLink]="['/persons', coParent.personId]">{{ name(coParent) }}</a>
         }
         @if (family.coParents.length === 1) {
           <ng-container *ngTemplateOutlet="years; context: { $implicit: family.coParents[0].life }" />
         }
         @if (family.noMarriage) {
-          <div class="meta text-sm text-muted-foreground">No marriage recorded</div>
+          <div class="meta text-xs text-muted-foreground">No marriage recorded</div>
         }
       </div>
     </ng-template>
 
     <ng-template #years let-life>
       @if (lifeYears(life); as text) {
-        {{ ' ' }}<span class="years text-muted-foreground">{{ text }}</span>
+        {{ ' ' }}<span class="years text-xs tabular-nums text-muted-foreground">{{ text }}</span>
       }
     </ng-template>
 
     <ng-template #toggle let-key="key" let-text="text">
-      <button type="button" class="evidence-toggle text-sm text-muted-foreground hover:underline" [attr.aria-expanded]="isOpen(key)" (click)="flip(key)">{{ text }}</button>
+      <button type="button" class="evidence-toggle text-xs text-muted-foreground hover:text-foreground hover:underline" [attr.aria-expanded]="isOpen(key)" (click)="flip(key)">{{ text }}</button>
     </ng-template>
 
     <ng-template #panel let-links="links" let-notes="notes">
-      <div class="evidence mt-1 text-sm">
+      <div class="evidence mt-1.5 text-xs">
         @if (links.length > 0) {
           <app-link-chips [links]="links" [backing]="backing()" />
         }
         @if (notes) {
-          <p class="notes whitespace-pre-line text-muted-foreground">{{ notes }}</p>
+          <p class="notes mt-1 whitespace-pre-line text-muted-foreground">{{ notes }}</p>
         }
       </div>
     </ng-template>

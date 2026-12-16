@@ -20,12 +20,12 @@ import { chipName, chipText, longLocator } from './person-lines';
     <hlm-hover-card>
       <a
         hlmBadge
-        variant="outline"
+        variant="secondary"
         hlmHoverCardTrigger
         [showDelay]="300"
         [hideDelay]="100"
         [animationDelay]="0"
-        class="citation-chip bg-muted/40 no-underline [a]:hover:border-foreground/20 [a]:hover:bg-accent [a]:hover:text-accent-foreground"
+        class="citation-chip bg-secondary/80 text-muted-foreground font-normal no-underline [a]:hover:bg-accent [a]:hover:text-foreground"
         [routerLink]="['/citations', citationId()]"
         [fragment]="linkId() ? 'link-' + linkId() : undefined"
         [attr.aria-label]="name()"

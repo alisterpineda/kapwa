@@ -30,20 +30,20 @@ const linksShown = 3;
   providers: [provideIcons({ lucideChevronDown, lucideChevronRight })],
   template: `
     <section class="life">
-      <div class="divide-y divide-border">
+      <div class="divide-y divide-border/70">
         @for (row of rows(); track rowId(row)) {
           <article
-            class="life-row grid grid-cols-[5rem_minmax(0,1fr)] gap-3 py-2"
+            class="life-row grid grid-cols-[4rem_minmax(0,1fr)] gap-4 py-3"
             [class.family]="row.kind === 'family'"
             [class.text-muted-foreground]="row.kind === 'family'"
             [id]="rowId(row)"
           >
-            <div class="life-year text-right text-sm text-muted-foreground">
+            <div class="life-year text-right text-xs tabular-nums text-muted-foreground leading-snug">
               @if (row.year; as year) {
                 @if (year.word) {
                   <span class="qualifier block">{{ year.word }}</span>
                 }
-                <span class="year block text-base text-foreground">{{ year.year }}</span>
+                <span class="year block text-sm font-medium" [class.text-foreground]="row.kind === 'own'">{{ year.year }}</span>
                 @if (row.yearTo) {
                   <span class="to block">{{ row.yearTo }}</span>
                 }
@@ -51,7 +51,7 @@ const linksShown = 3;
                   <span class="age block">{{ row.age }}</span>
                 }
               } @else {
-                <span class="undated block leading-6">undated</span>
+                <span class="undated block leading-5">undated</span>
               }
             </div>
             @if (row.kind === 'own') {
@@ -60,7 +60,7 @@ const linksShown = 3;
                   @if (row.alternatives.length > 0) {
                     <button
                       type="button"
-                      class="versions-toggle mt-1 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground hover:underline"
+                      class="versions-toggle mt-1.5 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
                       [attr.aria-expanded]="isOpen(row)"
                       [attr.aria-controls]="'versions-' + row.fact.id"
                       (click)="toggle(row)"
@@ -69,23 +69,23 @@ const linksShown = 3;
                       {{ row.alternatives.length + 1 }} versions of this {{ versionsNoun(row) }}
                     </button>
                     @if (isOpen(row)) {
-                      <div class="versions mt-2 overflow-x-auto rounded-md border border-border px-2 py-1" [id]="'versions-' + row.fact.id">
-                        <table class="w-full text-sm">
+                      <div class="versions mt-2 overflow-x-auto rounded-md border border-border bg-muted/30" [id]="'versions-' + row.fact.id">
+                        <table class="w-full text-xs">
                           <thead>
                             <tr class="text-left text-muted-foreground">
-                              <th scope="col" class="px-2 py-1 font-normal">Date</th>
-                              <th scope="col" class="px-2 py-1 font-normal">Place</th>
+                              <th scope="col" class="px-3 py-1.5 font-medium">Date</th>
+                              <th scope="col" class="px-3 py-1.5 font-medium">Place</th>
                               @if (hasDetails(row)) {
-                                <th scope="col" class="px-2 py-1 font-normal">Details</th>
+                                <th scope="col" class="px-3 py-1.5 font-medium">Details</th>
                               }
-                              <th scope="col" class="px-2 py-1 font-normal">Cited by</th>
-                              <th scope="col" class="w-8 px-0 py-1"><span class="sr-only">Actions</span></th>
+                              <th scope="col" class="px-3 py-1.5 font-medium">Cited by</th>
+                              <th scope="col" class="w-8 px-1 py-1.5"><span class="sr-only">Actions</span></th>
                             </tr>
                           </thead>
                           <tbody>
                             @for (version of versions(row); track version.fact.id; let first = $first) {
                               <tr class="version border-t border-border align-top" [class.alternative]="!first" [attr.id]="first ? null : rowId(version)">
-                                <td class="whitespace-nowrap px-2 py-2">
+                                <td class="whitespace-nowrap px-3 py-2">
                                   @if (factDate(version.fact); as date) {
                                     {{ date }}
                                   } @else {
@@ -95,7 +95,7 @@ const linksShown = 3;
                                     <span class="mt-1 block"><span hlmBadge variant="secondary">Preferred</span></span>
                                   }
                                 </td>
-                                <td class="px-2 py-2">
+                                <td class="px-3 py-2">
                                   @if (version.fact.place; as place) {
                                     <a class="hover:underline" [routerLink]="['/places', place.id]">{{ factPlace(version.fact) }}</a>
                                   } @else {
@@ -103,9 +103,9 @@ const linksShown = 3;
                                   }
                                 </td>
                                 @if (hasDetails(row)) {
-                                  <td class="px-2 py-2">{{ details(version.fact) }}</td>
+                                  <td class="px-3 py-2">{{ details(version.fact) }}</td>
                                 }
-                                <td class="px-2 py-2">
+                                <td class="px-3 py-2">
                                   @if (version.fact.citations.length > 0) {
                                     <app-link-chips [links]="version.fact.citations" [backing]="backing()" />
                                   } @else {
@@ -115,7 +115,7 @@ const linksShown = 3;
                                     <app-clamped-notes class="mt-1" [notes]="version.fact.untrusted.notes" />
                                   }
                                 </td>
-                                <td class="px-0 py-1">
+                                <td class="px-1 py-1">
                                   @if (session.canEdit()) {
                                     <app-row-menu [label]="'Actions for ' + versionLabel(version)" [menu]="versionMenu" [data]="{ $implicit: version.fact, first: first }" />
                                   }
@@ -129,20 +129,29 @@ const linksShown = 3;
                   }
                 </div>
             } @else {
-              <div class="life-line min-w-0">
-                {{ familyKin(row.event) }}
-                <a [routerLink]="['/persons', row.event.person.personId]" [fragment]="'fact-' + row.event.factId">{{ relatedName(row.event.person) }}</a>
-                {{ familyVerb(row.event.type) }}, {{ formatDate(row.event.date.normalized) }}
+              <div class="life-line flex min-w-0 items-baseline gap-2">
+                <span class="mt-1.5 size-1.5 shrink-0 rounded-full bg-border" aria-hidden="true"></span>
+                <span class="min-w-0">
+                  {{ familyKin(row.event) }}
+                  <a [routerLink]="['/persons', row.event.person.personId]" [fragment]="'fact-' + row.event.factId">{{ relatedName(row.event.person) }}</a>
+                  {{ familyVerb(row.event.type) }}, {{ formatDate(row.event.date.normalized) }}
+                </span>
               </div>
             }
           </article>
         }
       </div>
       @if (noBirth()) {
-        <p class="gap mt-2 rounded border border-dashed border-border px-3 py-2 text-sm text-muted-foreground">No birth recorded</p>
+        <div class="grid grid-cols-[4rem_minmax(0,1fr)] gap-4 border-t border-border/70 py-2.5 text-xs text-muted-foreground">
+          <span class="text-right" aria-hidden="true">—</span>
+          <p class="gap">No birth recorded</p>
+        </div>
       }
       @if (noDeath()) {
-        <p class="gap mt-2 rounded border border-dashed border-border px-3 py-2 text-sm text-muted-foreground">No death or burial recorded</p>
+        <div class="grid grid-cols-[4rem_minmax(0,1fr)] gap-4 border-t border-border/70 py-2.5 text-xs text-muted-foreground">
+          <span class="text-right" aria-hidden="true">—</span>
+          <p class="gap">No death or burial recorded</p>
+        </div>
       }
     </section>
     <ng-template #versionMenu let-fact let-first="first">
@@ -155,27 +164,27 @@ const linksShown = 3;
     </ng-template>
     <ng-template #factBody let-row>
       <div class="flex items-start gap-2">
-        <div class="life-line min-w-0 flex-1">
-          @for (piece of lineOf(row.fact); track $index) {@if (piece.placeId) {<a class="hover:underline" [routerLink]="['/places', piece.placeId]">{{ piece.text }}</a>} @else {{{ piece.text }}}}@if (row.fact.kind === 'event') {
+        <div class="life-line min-w-0 flex-1 leading-snug">
+          @for (piece of lineOf(row.fact); track $index; let first = $first) {@if (piece.placeId) {<a class="hover:underline" [routerLink]="['/places', piece.placeId]">{{ piece.text }}</a>} @else if (first) {<span class="font-medium">{{ piece.text }}</span>} @else {{{ piece.text }}}}@if (row.fact.kind === 'event') {
             @for (other of otherParticipants(row.fact, person().id); track other.personId; let first = $first) {
               {{ first ? ' with ' : ' and ' }}<a [routerLink]="['/persons', other.personId]">{{ other.untrusted.nameAsWritten ?? other.personId }}</a>
             }
             @if (ownRole(row.fact, person().id); as role) {
-              {{ ' ' }}<i class="written-role">"{{ role }}"</i>
+              {{ ' ' }}<i class="written-role text-muted-foreground">"{{ role }}"</i>
             }
           } @else if (row.fact.date && row.asOf[0]; as date) {, as of @if (date.link; as link) {<a [routerLink]="['/citations', link.citationId]" [fragment]="'link-' + link.citationLinkId">{{ date.text }}</a>} @else {{{ date.text }}}}
           @if (row.fact.unsourced) {
-            <span class="text-sm text-muted-foreground">{{ ' · ' }}<span class="uncited">no citation</span></span>
+            <span class="text-xs text-muted-foreground">{{ ' · ' }}<span class="uncited">no citation</span></span>
           }
         </div>
         @if (session.canEdit()) {
-          <button hlmBtn type="button" variant="ghost" size="sm" class="row-action -my-1" [attr.aria-label]="editLabel(row)" (click)="edit.emit(row.fact)">Edit</button>
+          <button hlmBtn type="button" variant="ghost" size="xs" class="row-action -my-1 text-muted-foreground hover:text-foreground" [attr.aria-label]="editLabel(row)" (click)="edit.emit(row.fact)">Edit</button>
         }
       </div>
       @if (row.fact.citations.length > 0) {
-        <app-link-chips class="mt-1" [links]="shownLinks(row.fact)" [backing]="backing()" />
+        <app-link-chips class="mt-1.5" [links]="shownLinks(row.fact)" [backing]="backing()" />
         @if (hiddenCount(row.fact); as hidden) {
-          <button type="button" class="more mt-1 text-sm text-muted-foreground hover:underline" (click)="expand(row.fact.id)">+{{ hidden }} more</button>
+          <button type="button" class="more mt-1 text-xs text-muted-foreground hover:text-foreground hover:underline" (click)="expand(row.fact.id)">+{{ hidden }} more</button>
         }
       }
       @if (row.fact.untrusted.notes) {

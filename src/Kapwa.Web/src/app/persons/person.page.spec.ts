@@ -191,9 +191,11 @@ describe('PersonPage', () => {
     return harness.routeNativeElement as HTMLElement;
   }
 
-  /** The card with this title, or undefined. */
-  const cardTitled = (el: Element, title: string) =>
-    Array.from(el.querySelectorAll('[hlmCard]')).find((c) => c.querySelector('[hlmCardTitle]')?.textContent?.trim() === title);
+  /** The rail section with this heading, or undefined. */
+  const sectionTitled = (el: Element, title: string) =>
+    Array.from(el.querySelectorAll('.rail > section, .rail app-family-rail > section')).find(
+      (c) => c.querySelector('h2')?.textContent?.trim() === title,
+    );
 
   /** The Edit button of a conclusion's row. */
   const rowAction = (row: ParentNode) => row.querySelector<HTMLButtonElement>('button.row-action')!;
@@ -724,21 +726,18 @@ describe('PersonPage', () => {
       'Edit relationship with Luis Cruz',
     ]);
     const menus = Array.from(el.querySelectorAll('button.row-menu')).filter(
-      (b) => !b.closest('header') && !cardTitled(el, 'Names')?.contains(b),
+      (b) => !b.closest('header') && !sectionTitled(el, 'Names')?.contains(b),
     );
     expect(menus).toEqual([]);
   });
 
-  it('lays the person out as Life, then a rail of Family and Names, with 16px card titles', async () => {
+  it('lays the person out as Life, then a flat rail of Family and Names', async () => {
     const el = await open(person());
     const titles = Array.from(el.querySelectorAll('h2')).map((h) => h.textContent?.trim());
     expect(titles).toEqual(['Family', 'Names']);
-    // The rail's cards are the small size, whose title would otherwise drop to 14px.
-    expect(Array.from(el.querySelectorAll('section[hlmCard]')).every((c) => c.getAttribute('data-size') === 'sm')).toBe(true);
-    expect(Array.from(el.querySelectorAll('h2')).every((h) => h.classList.contains('group-data-[size=sm]/card:text-base'))).toBe(true);
-    expect(Array.from(el.querySelectorAll('h2')).some((h) => h.classList.contains('group-data-[size=sm]/card:text-sm'))).toBe(false);
+    expect(el.querySelectorAll('[hlmCard]').length).toBe(0);
     const grid = el.querySelector('.rail')!.parentElement!;
-    expect(grid.className).toContain('xl:grid-cols-[minmax(0,1fr)_20rem]');
+    expect(grid.className).toContain('lg:grid-cols-[minmax(0,1fr)_19rem]');
     expect(grid.children[0].querySelector('app-life-list')).not.toBeNull();
     expect(grid.children[1].classList.contains('rail')).toBe(true);
     expect(el.querySelector('section.life')!.closest('[hlmCard]')).toBeNull();
@@ -778,7 +777,7 @@ describe('PersonPage', () => {
     expect(text).toContain('Paternal surname');
     expect(text).toContain('Cruz');
     expect(text).toContain('FamilySearch ABCD-123');
-    expect(text).toContain('Preferred');
+    expect(text).not.toContain('Preferred');
   });
 
   it('shows each name by its parts and the spellings the citations write', async () => {
@@ -814,7 +813,7 @@ describe('PersonPage', () => {
       { value: 'Tomasa', label: 'Given name' },
       { value: 'Molina', label: 'Paternal surname' },
     ]);
-    expect(textOf(card)).toContain('Preferred');
+    expect(textOf(card)).not.toContain('Preferred');
     const written = textOf(card.querySelector('p.written-as')!);
     expect(written).toContain('Written as');
     expect(written.match(/Tomasa Molinsa/gi)).toHaveLength(1);
@@ -1025,9 +1024,9 @@ describe('PersonPage', () => {
 
   it('says none yet in each section that has nothing to show', async () => {
     const el = await open(person({ facts: [], relationships: [], externalIds: [], namedIn: [] }));
-    const cards = Array.from(el.querySelectorAll('[hlmCard]'));
+    const sections = Array.from(el.querySelectorAll('section.family, section.names'));
     const said = Object.fromEntries(
-      cards.map((card) => [card.querySelector('h2')!.textContent!.trim(), card.textContent!.includes('none yet')]),
+      sections.map((section) => [section.querySelector('h2')!.textContent!.trim(), section.textContent!.includes('none yet')]),
     );
     expect(said).toEqual({ Family: true, Names: false });
     // The Life list's gap lines already say what is missing, so it adds no "none yet" of its own.
@@ -1496,7 +1495,9 @@ describe('PersonPage', () => {
 
     it('makes a name the preferred one', async () => {
       const el = await open(twoNames());
-      const names = cardTitled(el, 'Names')!.querySelectorAll('li');
+      const names = sectionTitled(el, 'Names')!.querySelectorAll('li');
+      expect(textOf(names[0])).toContain('Preferred');
+      expect(textOf(names[1])).not.toContain('Preferred');
       expect(openRowMenu(names[0]).map((item) => item.textContent?.trim())).toEqual(['Edit name', 'Remove name']);
       menuItem(names[1], 'Make preferred')!.click();
       const put = http.expectOne('/api/persons/p1/name-order');
@@ -1506,7 +1507,7 @@ describe('PersonPage', () => {
 
     it('edits a name and its parts with the existing values filled in', async () => {
       const el = await open(person());
-      menuItem(cardTitled(el, 'Names')!.querySelector('li')!, 'Edit name')!.click();
+      menuItem(sectionTitled(el, 'Names')!.querySelector('li')!, 'Edit name')!.click();
       await settle(el);
       const written = document.body.querySelector<HTMLInputElement>('#person-name-as-written')!;
       expect(written.value).toBe('Juan Cruz');
@@ -1520,7 +1521,7 @@ describe('PersonPage', () => {
 
     it("offers no remove on a person's only name", async () => {
       const el = await open(person());
-      const items = openRowMenu(cardTitled(el, 'Names')!.querySelector('li')!);
+      const items = openRowMenu(sectionTitled(el, 'Names')!.querySelector('li')!);
       expect(items.map((item) => item.textContent?.trim())).toEqual(['Edit name']);
     });
 

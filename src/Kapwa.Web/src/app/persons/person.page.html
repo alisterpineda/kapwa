@@ -7,16 +7,22 @@
   }
   @case ('ready') {
     @if (readyPerson(); as person) {
-      <header class="mb-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div class="flex min-w-0 items-start gap-4">
+      <header class="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-4 border-b border-border pb-5">
+        <div class="flex min-w-0 items-center gap-4">
           @if (session.canEdit()) {
             <button
               type="button"
-              class="shrink-0 rounded-full"
+              class="group/avatar relative shrink-0 cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               [attr.aria-label]="person.photo ? 'Change photo' : 'Add photo'"
               (click)="editPhoto(person)"
             >
               <ng-container *ngTemplateOutlet="photoOf; context: { $implicit: person }" />
+              <span
+                class="bg-background/80 text-foreground absolute inset-0 flex items-center justify-center rounded-full opacity-0 transition-opacity group-hover/avatar:opacity-100"
+                aria-hidden="true"
+              >
+                <ng-icon name="lucideCamera" class="text-base" />
+              </span>
             </button>
           } @else {
             <span class="shrink-0 rounded-full">
@@ -24,15 +30,21 @@
             </span>
           }
           <div class="min-w-0 space-y-1">
-            <h1 class="text-2xl font-semibold">{{ personName(person) }}</h1>
-            <app-person-header class="block space-y-1" [person]="person" />
+            <h1 class="text-2xl font-semibold tracking-tight leading-tight">{{ personName(person) }}</h1>
+            <app-person-header class="block space-y-0.5" [person]="person" />
           </div>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <a hlmBtn variant="outline" size="sm" [routerLink]="['/persons', person.id, 'tree']">Tree</a>
+          <a hlmBtn variant="outline" size="sm" class="gap-1.5" [routerLink]="['/persons', person.id, 'tree']">
+            <ng-icon name="lucideTreeDeciduous" class="text-sm" aria-hidden="true" />
+            <span>Tree</span>
+          </a>
           @if (session.canEdit()) {
             <div hlmButtonGroup>
-              <button hlmBtn type="button" variant="outline" size="sm" (click)="editDetails(person)">Edit</button>
+              <button hlmBtn type="button" variant="outline" size="sm" class="gap-1.5" (click)="editDetails(person)">
+                <ng-icon name="lucidePencil" class="text-xs" aria-hidden="true" />
+                <span>Edit</span>
+              </button>
               <button
                 hlmBtn
                 type="button"
@@ -54,7 +66,7 @@
         <div hlmAlert variant="destructive" role="alert" class="mb-4">{{ text }}</div>
       }
 
-      <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_19rem]">
         <div class="min-w-0">
           <div hlmTabs class="gap-3" [tab]="showCitations() ? 'citations' : 'life'" (tabActivated)="showView($event)">
             <div class="flex items-center justify-between gap-2">
@@ -63,71 +75,77 @@
                 <button hlmTabsTrigger="citations">Citations ({{ citationCount(person) }})</button>
               </div>
               @if (!showCitations() && session.canEdit()) {
-                <button hlmBtn type="button" variant="outline" size="sm" (click)="addFact(person)">Add fact</button>
+                <button hlmBtn type="button" variant="outline" size="sm" class="gap-1.5" (click)="addFact(person)">
+                  <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
+                  <span>Add fact</span>
+                </button>
               }
             </div>
-            <div hlmTabsContent="life" class="text-base">
+            <div hlmTabsContent="life" class="text-sm">
               @if (!showCitations()) {
                 <app-life-list [person]="person" (edit)="editFact(person, $event)" (makePreferred)="makeFactPreferred(person, $event)" />
               }
             </div>
-            <div hlmTabsContent="citations" class="text-base">
+            <div hlmTabsContent="citations" class="text-sm">
               @if (showCitations()) {
                 <app-citations-view [person]="person" />
               }
             </div>
           </div>
         </div>
-        <div class="rail min-w-0 xl:mt-12">
-        <app-family-rail [person]="person" (edit)="editRelationship(person, $event)" (add)="addRelative(person, $event)" />
+        <aside class="rail min-w-0 border-t border-border pt-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
+          <app-family-rail [person]="person" (edit)="editRelationship(person, $event)" (add)="addRelative(person, $event)" />
 
-        <section hlmCard size="sm" class="names mb-4">
-          <header hlmCardHeader class="flex items-center justify-between gap-2">
-            <h2 hlmCardTitle class="group-data-[size=sm]/card:text-base">Names</h2>
-            @if (session.canEdit()) {
-              <button hlmBtn type="button" variant="outline" size="sm" (click)="addName(person)">Add name</button>
-            }
-          </header>
-          <div hlmCardContent>
-          <ul class="divide-y divide-border">
-            @for (name of person.names; track name.id; let first = $first) {
-              <li class="name-row flex items-start gap-2 py-1.5">
-                <div class="min-w-0 flex-1">
-                <p>
-                  {{ name.untrusted.nameAsWritten }}
-                  @if (first) {
-                    <span hlmBadge variant="secondary">Preferred</span>
-                  }
-                </p>
-                @if (name.parts.length > 0) {
-                  <div class="name-parts mt-1 flex flex-wrap gap-x-4 gap-y-1">
-                    @for (part of name.parts; track $index) {
-                      <span class="name-part inline-flex flex-col">
-                        <span class="part-value">{{ part.untrusted.value }}</span>
-                        <span class="part-label text-xs text-muted-foreground">{{ label(part.type) }}</span>
-                      </span>
+          <hlm-separator class="my-5" />
+
+          <section class="names space-y-3">
+            <header class="flex items-center justify-between gap-2">
+              <h2 class="text-sm font-semibold">Names</h2>
+              @if (session.canEdit()) {
+                <button hlmBtn type="button" variant="ghost" size="xs" class="text-muted-foreground hover:text-foreground" (click)="addName(person)">
+                  <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
+                  <span>Add name</span>
+                </button>
+              }
+            </header>
+            <ul class="divide-y divide-border/70">
+              @for (name of person.names; track name.id; let first = $first) {
+                <li class="name-row flex items-start gap-2 py-2 first:pt-0">
+                  <div class="min-w-0 flex-1">
+                    <p class="flex flex-wrap items-center gap-1.5 text-sm font-medium leading-snug">
+                      <span>{{ name.untrusted.nameAsWritten }}</span>
+                      @if (first && person.names.length > 1) {
+                        <span hlmBadge variant="secondary" class="font-normal">Preferred</span>
+                      }
+                    </p>
+                    @if (name.parts.length > 0) {
+                      <div class="name-parts mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                        @for (part of name.parts; track $index) {
+                          <span class="name-part inline-flex flex-col">
+                            <span class="part-value text-foreground">{{ part.untrusted.value }}</span>
+                            <span class="part-label text-muted-foreground">{{ label(part.type) }}</span>
+                          </span>
+                        }
+                      </div>
                     }
                   </div>
-                }
-                </div>
-                @if (session.canEdit()) {
-                  <app-row-menu class="row-action" [label]="'Actions for the name ' + name.untrusted.nameAsWritten" [menu]="nameMenu" [data]="{ $implicit: name, person: person, first: first }" />
-                }
-              </li>
-            }
-          </ul>
-          @if (writtenAs(person); as written) {
-            <p class="written-as mt-2 text-sm text-muted-foreground">
-              @if (written.others.length > 0) {
-                Written as @for (spelling of written.others; track $index; let last = $last) {<span class="text-foreground">{{ spelling }}</span>{{ last ? '' : ', ' }}}
-              } @else {
-                Written as in the citations: {{ written.matched.join(', ') }}
+                  @if (session.canEdit()) {
+                    <app-row-menu class="row-action" [label]="'Actions for the name ' + name.untrusted.nameAsWritten" [menu]="nameMenu" [data]="{ $implicit: name, person: person, first: first }" />
+                  }
+                </li>
               }
-            </p>
-          }
-          </div>
-        </section>
-        </div>
+            </ul>
+            @if (writtenAs(person); as written) {
+              <p class="written-as text-xs text-muted-foreground">
+                @if (written.others.length > 0) {
+                  Written as @for (spelling of written.others; track $index; let last = $last) {<span class="text-foreground">{{ spelling }}</span>{{ last ? '' : ', ' }}}
+                } @else {
+                  Written as in the citations: {{ written.matched.join(', ') }}
+                }
+              </p>
+            }
+          </section>
+        </aside>
       </div>
     }
   }
@@ -154,13 +172,13 @@
 <ng-template #photoOf let-person>
   @if (person.photo; as photo) {
     <img
-      class="size-24 rounded-full object-cover"
+      class="size-16 rounded-full border border-border object-cover"
       [src]="photoUrl(person.id, photo.key)"
       [alt]="'Photo of ' + personName(person)"
     />
   } @else {
-    <span class="bg-muted text-muted-foreground flex size-24 items-center justify-center rounded-full">
-      <ng-icon name="lucideUserRound" class="text-4xl" aria-hidden="true" />
+    <span class="bg-muted text-muted-foreground flex size-16 items-center justify-center rounded-full border border-border">
+      <ng-icon name="lucideUserRound" class="text-2xl" aria-hidden="true" />
     </span>
   }
 </ng-template>

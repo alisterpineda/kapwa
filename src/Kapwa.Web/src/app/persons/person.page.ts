@@ -3,7 +3,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideEllipsis, lucideUserRound } from '@ng-icons/lucide';
+import { lucideCamera, lucideEllipsis, lucidePencil, lucidePlus, lucideTreeDeciduous, lucideUserRound } from '@ng-icons/lucide';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Observable, Subject } from 'rxjs';
@@ -11,7 +11,7 @@ import type { ComponentType } from '@angular/cdk/portal';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
-import { HlmCardImports } from '@spartan-ng/helm/card';
+import { HlmSeparator } from '@spartan-ng/helm/separator';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 import { RowMenu } from '../edit/row-menu';
@@ -38,8 +38,8 @@ import { AddFactDialog } from './add-fact-dialog';
 import { RelativeDialog } from './relative-dialog';
 
 @Component({
-  imports: [NgTemplateOutlet, LoadFailed, RouterLink, NgIcon, HlmAlert, HlmBadge, HlmButton, HlmButtonGroup, HlmCardImports, HlmDropdownMenuImports, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail],
-  providers: [provideIcons({ lucideEllipsis, lucideUserRound })],
+  imports: [NgTemplateOutlet, LoadFailed, RouterLink, NgIcon, HlmAlert, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail],
+  providers: [provideIcons({ lucideCamera, lucideEllipsis, lucidePencil, lucidePlus, lucideTreeDeciduous, lucideUserRound })],
   templateUrl: './person.page.html',
 })
 export class PersonPage {

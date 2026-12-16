@@ -37,18 +37,18 @@ type CitationRow = Pick<CitationCard, 'citationId' | 'recordDate' | 'locator' | 
   template: `
     <section class="citations-view">
       @if (cards().length === 0 && naming().length === 0) {
-        <p class="text-muted-foreground">none yet</p>
+        <p class="py-3 text-xs text-muted-foreground">none yet</p>
       }
-      <div class="divide-y divide-border">
+      <div class="divide-y divide-border/70">
         @for (card of cards(); track card.citationId) {
           <ng-container *ngTemplateOutlet="citationRow; context: { $implicit: card }" />
         }
         @if (namingRows().length > 0) {
-          <div class="naming-only grid grid-cols-[5rem_minmax(0,1fr)] gap-3 py-2">
+          <div class="naming-only grid grid-cols-[4rem_minmax(0,1fr)] gap-4 py-3">
             <div></div>
             <button
               type="button"
-              class="naming-toggle inline-flex items-center gap-1 justify-self-start text-left text-sm text-muted-foreground hover:text-foreground hover:underline"
+              class="naming-toggle inline-flex items-center gap-1 justify-self-start text-left text-xs text-muted-foreground hover:text-foreground hover:underline"
               [attr.aria-expanded]="namingShown()"
               aria-controls="named-in"
               (click)="namingShown.set(!namingShown())"
@@ -58,7 +58,7 @@ type CitationRow = Pick<CitationCard, 'citationId' | 'recordDate' | 'locator' | 
             </button>
           </div>
           @if (namingShown()) {
-            <div id="named-in" class="named-in divide-y divide-border">
+            <div id="named-in" class="named-in divide-y divide-border/70">
               @for (row of namingRows(); track row.citationId) {
                 <ng-container *ngTemplateOutlet="citationRow; context: { $implicit: row }" />
               }
@@ -69,29 +69,29 @@ type CitationRow = Pick<CitationCard, 'citationId' | 'recordDate' | 'locator' | 
     </section>
 
     <ng-template #citationRow let-row>
-      <article class="citation-row grid grid-cols-[5rem_minmax(0,1fr)] gap-3 py-2" [id]="'citation-' + row.citationId">
-        <div class="citation-year text-right text-sm text-muted-foreground">
+      <article class="citation-row grid grid-cols-[4rem_minmax(0,1fr)] gap-4 py-3" [id]="'citation-' + row.citationId">
+        <div class="citation-year text-right text-xs tabular-nums text-muted-foreground leading-snug">
           @if (row.recordDate && yearText(row.recordDate); as year) {
             @if (year.word) {
               <span class="qualifier block">{{ year.word }}</span>
             }
-            <span class="year block text-base text-foreground">{{ year.year }}</span>
+            <span class="year block text-sm font-medium text-foreground">{{ year.year }}</span>
             @if (ageAt(person(), row.recordDate); as age) {
               <span class="age block">{{ age }}</span>
             }
           } @else {
-            <span class="undated block leading-6">undated</span>
+            <span class="undated block leading-5">undated</span>
           }
         </div>
         <div class="min-w-0">
-          <h3 class="font-medium">
+          <h3 class="text-sm font-medium leading-snug">
             <a class="no-underline hover:underline" [routerLink]="['/citations', row.citationId]">{{ heading(row.recordDate?.normalized, row.sourceTitle) }}</a>
           </h3>
           @if (longLocator(row.locator); as where) {
-            <p class="locator text-sm text-muted-foreground">{{ where }}</p>
+            <p class="locator mt-0.5 text-xs text-muted-foreground">{{ where }}</p>
           }
           @for (name of row.names; track name.citationNameId) {
-            <p class="writes-name mt-1 text-sm text-muted-foreground">
+            <p class="writes-name mt-0.5 text-xs text-muted-foreground">
               @if (name.untrusted.nameAsWritten) {
                 Writes the name as “{{ name.untrusted.nameAsWritten }}”
               } @else {
@@ -103,7 +103,7 @@ type CitationRow = Pick<CitationCard, 'citationId' | 'recordDate' | 'locator' | 
             }
           }
           @if (row.supports.length > 0) {
-            <ul class="supports mt-2 space-y-1 border-l-2 border-border pl-3">
+            <ul class="supports mt-2 space-y-1 border-l-2 border-border pl-3 text-xs">
               @for (support of row.supports; track $index) {
                 <li class="support-line">
                   @if (support.kind === 'fact') {
@@ -112,7 +112,7 @@ type CitationRow = Pick<CitationCard, 'citationId' | 'recordDate' | 'locator' | 
                       {{ first ? ' with ' : ' and ' }}<a [routerLink]="['/persons', other.personId]">{{ other.untrusted.nameAsWritten ?? other.personId }}</a>
                     }
                     @if (ownRole(support.fact, person().id); as role) {
-                      {{ ' ' }}<i class="written-role">"{{ role }}"</i>
+                      {{ ' ' }}<i class="written-role text-muted-foreground">"{{ role }}"</i>
                     }
                   } @else {
                     @let rel = support.relationship;

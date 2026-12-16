@@ -51,8 +51,8 @@ export class FilesPage {
       header: 'Name',
       cell: ({ row }) => recordLink(['/files'], shownFileName(row.original.untrusted.nameAsWritten), null, { file: row.original.id }),
     },
-    { id: 'type', header: 'Type', cell: ({ row }) => fileTypeLabel(row.original.contentType ?? '') },
-    { id: 'size', header: 'Size', cell: ({ row }) => formatBytes(row.original.byteSize ?? 0) },
+    { id: 'type', header: 'Type', cell: ({ row }) => fileTypeLabel(row.original.contentType ?? ''), meta: { cellClass: 'whitespace-nowrap' } },
+    { id: 'size', header: 'Size', cell: ({ row }) => formatBytes(row.original.byteSize ?? 0), meta: { cellClass: 'whitespace-nowrap tabular-nums' } },
     {
       id: 'source',
       header: 'Source',

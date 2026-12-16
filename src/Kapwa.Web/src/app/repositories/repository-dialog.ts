@@ -6,6 +6,7 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
+import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { EditService } from '../core/edit.service';
 import { RepositoryDetails } from '../core/models';
 import { SaveState, textOrNull } from '../edit/save-state';
@@ -21,7 +22,7 @@ export interface RepositoryContext {
  */
 @Component({
   selector: 'app-repository-dialog',
-  imports: [ReactiveFormsModule, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmDialogImports],
+  imports: [ReactiveFormsModule, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmTextarea, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
@@ -38,7 +39,7 @@ export interface RepositoryContext {
       </hlm-field>
       <hlm-field>
         <label hlmFieldLabel for="repository-notes">Notes</label>
-        <textarea hlmInput id="repository-notes" rows="3" formControlName="notes"></textarea>
+        <textarea hlmTextarea id="repository-notes" rows="3" formControlName="notes"></textarea>
       </hlm-field>
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>

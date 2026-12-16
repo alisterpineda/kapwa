@@ -29,7 +29,7 @@ import { PickerSearch } from './picker-search';
               [placeholder]="placeholder()"
               (keydown.enter)="found().run($event, box.value)"
             />
-            <button hlmBtn type="button" variant="outline" size="sm" (click)="found().run(null, box.value)">Search</button>
+            <button hlmBtn type="button" variant="outline" (click)="found().run(null, box.value)">Search</button>
           </div>
           @if (found().failed()) {
             <hlm-field-error forceShow>The search failed. Try again.</hlm-field-error>
@@ -45,7 +45,7 @@ import { PickerSearch } from './picker-search';
                   <button
                     hlmBtn
                     type="button"
-                    class="hit"
+                    class="hit w-full justify-start"
                     [variant]="chosen()?.id === hit.id ? 'secondary' : 'ghost'"
                     size="sm"
                     [attr.aria-pressed]="chosen()?.id === hit.id"

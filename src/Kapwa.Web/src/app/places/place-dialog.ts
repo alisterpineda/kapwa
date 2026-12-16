@@ -40,8 +40,8 @@ export interface PlaceContext {
           @for (other of others.controls; track other; let i = $index) {
             <div class="flex items-center gap-2">
               <input hlmInput class="min-w-0 flex-1" type="text" aria-label="Other name" [formControlName]="i" />
-              <button hlmBtn type="button" variant="outline" size="sm" (click)="makeMain(i)">Make main</button>
-              <button hlmBtn type="button" variant="outline" size="sm" aria-label="Remove other name" (click)="removeOther(i)">Remove</button>
+              <button hlmBtn type="button" variant="outline" (click)="makeMain(i)">Make main</button>
+              <button hlmBtn type="button" variant="outline" aria-label="Remove other name" (click)="removeOther(i)">Remove</button>
             </div>
           }
         </div>

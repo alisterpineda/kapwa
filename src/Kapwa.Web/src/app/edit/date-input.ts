@@ -66,6 +66,7 @@ const precisionLabels: Record<DatePrecision, string | null> = {
       <input
         #startInput
         hlmInputGroupInput
+        class="ps-2.5!"
         type="text"
         autocomplete="off"
         [id]="inputId()"
@@ -113,21 +114,19 @@ const precisionLabels: Record<DatePrecision, string | null> = {
       }
     </div>
 
-    <div class="min-h-5">
-      @if (composed().readable; as shown) {
-        <p class="text-muted-foreground flex flex-wrap items-center gap-x-1.5 text-sm" data-date-preview>
-          <span>Shown as {{ shown }}</span>
-          @if (precisionLabel(); as precision) {
-            <span aria-hidden="true">·</span>
-            <span>{{ precision }}</span>
-          }
-        </p>
-      } @else if (showError()) {
-        <p class="text-destructive text-sm" role="alert" data-date-error>{{ composed().error }}</p>
-      } @else if (typingHint(); as hint) {
-        <p class="text-muted-foreground text-sm" data-date-hint>{{ hint }}</p>
-      }
-    </div>
+    @if (composed().readable; as shown) {
+      <p class="text-muted-foreground flex flex-wrap items-center gap-x-1.5 text-sm" data-date-preview>
+        <span>Shown as {{ shown }}</span>
+        @if (precisionLabel(); as precision) {
+          <span aria-hidden="true">·</span>
+          <span>{{ precision }}</span>
+        }
+      </p>
+    } @else if (showError()) {
+      <p class="text-destructive text-sm" role="alert" data-date-error>{{ composed().error }}</p>
+    } @else if (typingHint(); as hint) {
+      <p class="text-muted-foreground text-sm" data-date-hint>{{ hint }}</p>
+    }
 
     <ng-template #qualifierMenu>
       <hlm-dropdown-menu class="w-52">

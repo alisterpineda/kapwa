@@ -34,9 +34,9 @@ interface FileState {
   providers: [provideIcons({ lucideDownload, lucideTrash })],
   template: `
     <hlm-sheet side="right" (closed)="closedSheet()">
-      <hlm-sheet-content *hlmSheetPortal="let ctx" class="file-sheet w-full gap-0 overflow-y-auto">
+      <hlm-sheet-content *hlmSheetPortal="let ctx" class="file-sheet w-full gap-0 overflow-hidden">
         @if (file(); as file) {
-          <div hlmSheetHeader class="gap-0.5 pr-12">
+          <div hlmSheetHeader class="shrink-0 gap-0.5 pr-12">
             <h2 hlmSheetTitle class="break-words">{{ titleOf(file) }}</h2>
             <div class="flex items-baseline justify-between gap-3">
               <p hlmSheetDescription class="details">
@@ -48,7 +48,7 @@ interface FileState {
               <p class="uploaded-as text-muted-foreground break-all text-sm">Uploaded as {{ original }}</p>
             }
           </div>
-          <div hlmFieldGroup class="px-4">
+          <div hlmFieldGroup class="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
             <app-file-preview #preview [file]="file" />
             <hlm-field>
               <label hlmFieldLabel [for]="nameId">Name</label>
@@ -96,7 +96,7 @@ interface FileState {
               <p class="text-destructive text-sm" role="alert">{{ text }}</p>
             }
           </div>
-          <hlm-sheet-footer>
+          <hlm-sheet-footer class="shrink-0 border-t">
             <a hlmBtn class="sheet-download" [href]="url(file)" [attr.download]="file.untrusted.name ?? ''">
               <ng-icon name="lucideDownload" />
               Download

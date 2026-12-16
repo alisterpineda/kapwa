@@ -19,7 +19,7 @@ import { namePartTypes, sexes } from '../core/vocabulary';
     <div hlmFieldGroup [formGroup]="form">
       <hlm-field>
         <label hlmFieldLabel for="person-name-as-written">Name as written</label>
-        <input hlmInput id="person-name-as-written" type="text" formControlName="nameAsWritten" />
+        <input hlmInput id="person-name-as-written" type="text" formControlName="nameAsWritten" [forceInvalid]="showBlankName()" />
         @if (showBlankName()) {
           <hlm-field-error forceShow>Enter the name as written.</hlm-field-error>
         }
@@ -31,13 +31,13 @@ import { namePartTypes, sexes } from '../core/vocabulary';
           @for (part of parts.controls; track part; let i = $index) {
             <div class="flex items-center gap-2" [formGroupName]="i">
               <label class="sr-only" [for]="'person-part-type-' + i">Part type</label>
-              <hlm-native-select [selectId]="'person-part-type-' + i" formControlName="type">
+              <hlm-native-select class="w-40 shrink-0" [selectId]="'person-part-type-' + i" formControlName="type">
                 @for (type of types; track type) {
                   <option hlmNativeSelectOption [value]="type">{{ label(type) }}</option>
                 }
               </hlm-native-select>
               <input hlmInput class="min-w-0 flex-1" type="text" aria-label="Part value" formControlName="value" />
-              <button hlmBtn type="button" variant="outline" size="sm" (click)="removePart(i)">Remove</button>
+              <button hlmBtn type="button" variant="outline" (click)="removePart(i)">Remove</button>
             </div>
           }
         </div>

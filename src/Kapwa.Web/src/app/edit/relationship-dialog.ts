@@ -5,10 +5,10 @@ import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports, HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
-import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
+import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { EditService } from '../core/edit.service';
-import { label } from '../core/labels';
+import { label, relationshipTypeLabel } from '../core/labels';
 import { CitationLinkView, RelationshipView } from '../core/models';
 import { relatedName } from '../persons/person-lines';
 import { parentChildStatuses, parentChildTypes } from '../core/vocabulary';
@@ -58,7 +58,7 @@ export function relationshipContext(relationship: RelationshipView, person: Pers
  */
 @Component({
   selector: 'app-relationship-dialog',
-  imports: [CitationChooser, ReactiveFormsModule, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmNativeSelectImports, HlmDialogImports],
+  imports: [CitationChooser, ReactiveFormsModule, HlmAlert, HlmButton, HlmFieldImports, HlmNativeSelectImports, HlmTextarea, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
@@ -69,7 +69,7 @@ export function relationshipContext(relationship: RelationshipView, person: Pers
         <label hlmFieldLabel for="relationship-type">Type</label>
         <hlm-native-select selectId="relationship-type" formControlName="relationshipType">
           @for (type of types; track type) {
-            <option hlmNativeSelectOption [value]="type">{{ label(type) }}</option>
+            <option hlmNativeSelectOption [value]="type">{{ typeLabel(type) }}</option>
           }
         </hlm-native-select>
       </hlm-field>
@@ -83,7 +83,7 @@ export function relationshipContext(relationship: RelationshipView, person: Pers
       </hlm-field>
       <hlm-field>
         <label hlmFieldLabel for="relationship-notes">Notes</label>
-        <textarea hlmInput id="relationship-notes" rows="3" formControlName="notes"></textarea>
+        <textarea hlmTextarea id="relationship-notes" rows="3" formControlName="notes"></textarea>
       </hlm-field>
       @if (context.citations; as citations) {
         <app-citation-chooser [people]="context.people ?? []" [links]="citations" (wrote)="context.savedWhileOpen?.()" />
@@ -111,6 +111,7 @@ export class RelationshipDialog {
   private readonly chooser = viewChild(CitationChooser);
 
   protected readonly label = label;
+  protected readonly typeLabel = relationshipTypeLabel;
   protected readonly types = parentChildTypes;
   protected readonly statuses = parentChildStatuses;
 

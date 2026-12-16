@@ -13,6 +13,7 @@ import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmResizableImports } from '@spartan-ng/helm/resizable';
+import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Subject, catchError, finalize, map, of, switchMap } from 'rxjs';
 import { DateInput } from '../edit/date-input';
@@ -61,7 +62,7 @@ import { FamilyLines } from './family-lines';
 import { ImagePanel } from './image-panel';
 import { ImageCopy, ImageCopyChoice } from './image-viewer';
 import { NameRows } from './name-rows';
-import { Section, factsSummary, nameCounts, relationshipsSummary, sectionsWith, whereSummary } from './section-summaries';
+import { Section, counted, factsSummary, nameCounts, relationshipsSummary, sectionsWith, whereSummary } from './section-summaries';
 import { Typeahead } from './typeahead';
 
 /** Where the share of the width the user gave the scan and the form is kept, for every citation. */
@@ -113,6 +114,7 @@ function openSections(stored: boolean): Record<Section, boolean> {
     HlmLabel,
     HlmNativeSelectImports,
     HlmResizableImports,
+    HlmTextarea,
     WebLink,
   ],
   providers: [CitationPersons, provideIcons({ lucideCheck, lucidePanelLeftClose, lucidePanelLeftOpen, lucidePlus })],
@@ -364,13 +366,16 @@ export class CitationPage {
     this.opened.update((opened) => ({ ...opened, [section]: open }));
   }
 
-  /** How many names, facts and relationships a save would send. */
-  protected readonly counts = computed(() => {
+  /** How many names, facts and relationships a save would send, formatted for the header subtitle. */
+  protected readonly countsSummary = computed(() => {
     if (this.existing()) {
-      return { names: 0, facts: 0, relationships: 0 };
+      return '';
     }
     const request = toSaveRequest(this.form());
-    return { names: request.names?.length ?? 0, facts: request.facts?.length ?? 0, relationships: request.relationships?.length ?? 0 };
+    const names = request.names?.length ?? 0;
+    const facts = request.facts?.length ?? 0;
+    const relationships = request.relationships?.length ?? 0;
+    return `${counted(names, 'name', 'names')} · ${counted(facts, 'fact', 'facts')} · ${counted(relationships, 'relationship', 'relationships')}`;
   });
 
   protected onFormDragOver(event: Event): void {

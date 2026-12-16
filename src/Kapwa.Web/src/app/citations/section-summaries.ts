@@ -25,7 +25,7 @@ export function sectionsWith(problemKeys: string[]): Set<Section> {
   return new Set(problemKeys.map(sectionOf));
 }
 
-function counted(count: number, one: string, many: string): string {
+export function counted(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 

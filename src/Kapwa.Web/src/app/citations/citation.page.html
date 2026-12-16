@@ -50,12 +50,10 @@
       } @else {
         <div class="min-w-0 flex-1 space-y-1">
           <h1 class="text-2xl font-semibold tracking-tight leading-tight">New citation</h1>
-          <p class="text-muted-foreground text-xs" data-counts>
-            {{ counts().names }} names · {{ counts().facts }} facts · {{ counts().relationships }} relationships
-          </p>
+          <p class="text-muted-foreground text-xs" data-counts>{{ countsSummary() }}</p>
         </div>
       }
-      <div class="ml-auto flex shrink-0 flex-wrap items-center gap-2">
+      <div class="ml-auto flex flex-wrap items-center gap-2">
         <span class="flex items-center gap-1.5 text-xs" role="status">
           @if (unsaved()) {
             <span class="bg-primary inline-block size-1.5 rounded-full" aria-hidden="true"></span>
@@ -123,7 +121,7 @@
       [defaultSize]="split[1]"
       [minSize]="30"
     >
-      <div [class]="showSplit() ? 'contents' : 'mx-auto grid w-full max-w-4xl content-start gap-4'">
+      <div [class]="showSplit() ? 'contents' : 'mx-auto grid w-full max-w-4xl min-w-0 content-start gap-4'">
         @if (!hasImage() && session.canEdit()) {
           <div>
             <ng-container [ngTemplateOutlet]="imagePanelTpl" [ngTemplateOutletContext]="{ compact: true }" />
@@ -190,7 +188,7 @@
         <p class="text-muted-foreground pb-3.5 text-xs leading-relaxed">{{ notes }}</p>
       }
       <hlm-accordion-content class="text-sm data-[state=open]:h-auto! data-[state=open]:overflow-visible!">
-        <fieldset class="grid gap-4 pb-2.5 [&_p:not(:last-child)]:mb-0!" [disabled]="!session.canEdit()">
+        <fieldset class="grid min-w-0 gap-4 pb-2.5 [&_p:not(:last-child)]:mb-0!" [disabled]="!session.canEdit()">
         @if (!existing()) {
         <div class="grid gap-1.5">
           <app-typeahead
@@ -215,7 +213,7 @@
         @if (form().source.mode === 'new') {
           <hlm-field>
             <label hlmFieldLabel for="citation-source-notes">Source notes</label>
-            <textarea hlmInput id="citation-source-notes" rows="3" [value]="form().source.notes" (input)="setSourceNotes($event)"></textarea>
+            <textarea hlmTextarea id="citation-source-notes" rows="3" [value]="form().source.notes" (input)="setSourceNotes($event)"></textarea>
           </hlm-field>
         }
 
@@ -274,9 +272,8 @@
                         hlmBtn
                         type="button"
                         variant="ghost"
-                        [size]="row.id !== null ? 'xs' : 'sm'"
+                        [size]="row.id !== null ? 'xs' : 'default'"
                         class="text-muted-foreground hover:text-foreground shrink-0"
-                        [class.h-9]="row.id === null"
                         [attr.aria-label]="'Remove ' + (row.repositoryName || 'repository')"
                         (click)="removeRepository(row)"
                       >
@@ -305,7 +302,7 @@
 
         <hlm-field>
           <label hlmFieldLabel for="citation-notes">Notes</label>
-          <textarea hlmInput id="citation-notes" rows="4" class="min-h-20 resize-y" [value]="form().locator.notes" (input)="setLocator('notes', $event)"></textarea>
+          <textarea hlmTextarea id="citation-notes" rows="4" class="min-h-20 resize-y" [value]="form().locator.notes" (input)="setLocator('notes', $event)"></textarea>
         </hlm-field>
         </fieldset>
       </hlm-accordion-content>
@@ -315,7 +312,7 @@
         <ng-container [ngTemplateOutlet]="sectionHeading" [ngTemplateOutletContext]="{ $implicit: 'Who it names', summary: nameCounts().names, section: 'names', unlinked: nameCounts().unlinked }" />
       </hlm-accordion-trigger>
       <hlm-accordion-content class="text-sm data-[state=open]:h-auto! data-[state=open]:overflow-visible!">
-        <fieldset class="grid gap-3 pb-2.5 [&_p:not(:last-child)]:mb-0!" [disabled]="!session.canEdit()">
+        <fieldset class="grid min-w-0 gap-3 pb-2.5 [&_p:not(:last-child)]:mb-0!" [disabled]="!session.canEdit()">
         @for (current of [round()]; track current) {
           <app-name-rows [names]="form().names" [shown]="shownProblems()" (changed)="setNames($event)" />
         }
@@ -327,7 +324,7 @@
         <ng-container [ngTemplateOutlet]="sectionHeading" [ngTemplateOutletContext]="{ $implicit: 'What it says', summary: factsSummary(), section: 'facts' }" />
       </hlm-accordion-trigger>
       <hlm-accordion-content class="text-sm data-[state=open]:h-auto! data-[state=open]:overflow-visible!">
-        <fieldset class="grid gap-3 pb-2.5 [&_p:not(:last-child)]:mb-0!" [disabled]="!session.canEdit()">
+        <fieldset class="grid min-w-0 gap-3 pb-2.5 [&_p:not(:last-child)]:mb-0!" [disabled]="!session.canEdit()">
         @for (current of [round()]; track current) {
           <app-fact-lines
             [facts]="form().facts"
@@ -346,7 +343,7 @@
         <ng-container [ngTemplateOutlet]="sectionHeading" [ngTemplateOutletContext]="{ $implicit: 'How they are related', summary: relationshipsSummary(), section: 'relationships' }" />
       </hlm-accordion-trigger>
       <hlm-accordion-content class="text-sm data-[state=open]:h-auto! data-[state=open]:overflow-visible!">
-        <fieldset class="grid gap-3 pb-2.5 [&_p:not(:last-child)]:mb-0!" [disabled]="!session.canEdit()">
+        <fieldset class="grid min-w-0 gap-3 pb-2.5 [&_p:not(:last-child)]:mb-0!" [disabled]="!session.canEdit()">
         <app-family-lines
           [families]="form().families"
           [names]="form().names"

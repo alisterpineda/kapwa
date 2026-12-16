@@ -34,6 +34,7 @@ interface RowSearch {
 @Component({
   selector: 'app-name-rows',
   imports: [RouterLink, PersonCellButton, PersonCellLabel, PersonPicker, RemovedMarker, RowMenu, HlmButton, HlmDropdownMenuImports, HlmInput],
+  host: { class: 'block min-w-0' },
   template: `
     <div class="max-sm:overflow-x-auto">
       <table class="w-full table-fixed text-sm max-sm:min-w-[30rem]">

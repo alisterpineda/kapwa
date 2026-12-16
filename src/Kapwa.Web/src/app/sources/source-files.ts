@@ -5,7 +5,7 @@ import { lucideRotateCw, lucideUpload, lucideX } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
-import { HlmInput } from '@spartan-ng/helm/input';
+import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { Subscription } from 'rxjs';
 import { mediaUrl, thumbnailUrl } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
@@ -39,7 +39,7 @@ interface Upload {
  */
 @Component({
   selector: 'app-source-files',
-  imports: [HlmButton, HlmDropdownMenuImports, HlmInput, NgIcon, RowMenu, FileSheet],
+  imports: [HlmButton, HlmDropdownMenuImports, HlmNativeSelectImports, NgIcon, RowMenu, FileSheet],
   providers: [
     provideIcons({
       ...fileIcons,
@@ -66,12 +66,12 @@ interface Upload {
       @if (session.canEdit() && holdings().length > 0) {
         <label class="flex items-center gap-2 text-sm">
           From
-          <select hlmInput class="from w-auto" [value]="fromId() ?? ''" (change)="from.set($any($event.target).value)">
-            <option value="" [selected]="fromId() === null">Not said</option>
+          <hlm-native-select size="sm" selectClass="from" [value]="fromId() ?? ''" (valueChange)="from.set($event ?? '')">
+            <option hlmNativeSelectOption value="" [selected]="fromId() === null">Not said</option>
             @for (holding of holdings(); track holding.id) {
-              <option [value]="holding.id" [selected]="holding.id === fromId()">{{ holding.untrusted.repositoryName }}</option>
+              <option hlmNativeSelectOption [value]="holding.id" [selected]="holding.id === fromId()">{{ holding.untrusted.repositoryName }}</option>
             }
-          </select>
+          </hlm-native-select>
         </label>
       }
       @if (session.canEdit()) {

@@ -63,7 +63,7 @@ export function recordLink(link: string[], text: string, note: string | null = n
           @for (row of table.getRowModel().rows; track row.id) {
             <tr hlmTr>
               @for (cell of row.getAllCells(); track cell.id) {
-                <td hlmTd class="whitespace-normal">
+                <td hlmTd [class]="cellClass(cell)">
                   <ng-container *flexRenderCell="cell; let value">{{ value }}</ng-container>
                 </td>
               }
@@ -86,4 +86,9 @@ export class DataTable<T extends RowData> {
     data: this.rows(),
     getRowId: this.rowId(),
   }));
+
+  protected cellClass(cell: { column: { columnDef: { meta?: unknown } } }): string {
+    const meta = cell.column.columnDef.meta as { cellClass?: string } | undefined;
+    return meta?.cellClass ?? 'whitespace-normal';
+  }
 }

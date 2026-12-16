@@ -6,6 +6,7 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
+import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { dateFormsMessage } from './citation-form';
 import { readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
@@ -36,7 +37,7 @@ export function sourceDateOf(source: { date?: DateView | null; untrusted: { date
 /** Edits a source's title, notes and holdings, or makes a new one. Closes with the source's ID once the server has saved it. */
 @Component({
   selector: 'app-source-dialog',
-  imports: [DateInput, ReactiveFormsModule, HoldingRows, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmDialogImports],
+  imports: [DateInput, ReactiveFormsModule, HoldingRows, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmTextarea, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
@@ -61,7 +62,7 @@ export function sourceDateOf(source: { date?: DateView | null; untrusted: { date
       </hlm-field>
       <hlm-field>
         <label hlmFieldLabel for="source-notes">Notes</label>
-        <textarea hlmInput id="source-notes" rows="3" formControlName="notes"></textarea>
+        <textarea hlmTextarea id="source-notes" rows="3" formControlName="notes"></textarea>
       </hlm-field>
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>

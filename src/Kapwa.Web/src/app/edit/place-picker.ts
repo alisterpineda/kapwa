@@ -30,7 +30,7 @@ let nextId = 0;
     <hlm-field>
       <label hlmFieldLabel [for]="inputId">{{ label() }}</label>
       @if (value(); as chosen) {
-        <div class="picked border-input flex min-h-9 items-center gap-2 rounded-md border py-1 pr-1 pl-2.5 shadow-xs">
+        <div class="picked border-input flex min-h-8 items-center gap-2 rounded-lg border py-0.5 pr-1 pl-2.5">
           <ng-icon name="lucideMapPin" size="16" class="text-muted-foreground shrink-0" aria-hidden="true" />
           <div class="grid min-w-0 flex-1 text-sm">
             <span class="flex items-center gap-2">
@@ -43,7 +43,7 @@ let nextId = 0;
               <span class="picked-path text-muted-foreground truncate text-xs">{{ path }}</span>
             }
           </div>
-          <button hlmBtn type="button" variant="ghost" size="icon-sm" class="clear" aria-label="Clear the place" (click)="clear()">
+          <button hlmBtn type="button" variant="ghost" size="icon-xs" class="clear" aria-label="Clear the place" (click)="clear()">
             <ng-icon name="lucideX" size="16" aria-hidden="true" />
           </button>
         </div>

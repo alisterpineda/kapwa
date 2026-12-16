@@ -76,9 +76,9 @@ function listItem(view: CitationView): CitationListItem {
         @if (chosen.mode === 'existing') {
           <hlm-field aria-labelledby="new-citation-source-label">
             <span hlmFieldTitle id="new-citation-source-label">Source</span>
-            <div class="flex min-h-9 items-center gap-2 rounded-md border py-1 ps-2.5 pe-1 text-sm" data-chosen-source>
+            <div class="border-input flex min-h-8 items-center gap-2 rounded-lg border py-0.5 ps-2.5 pe-1 text-sm" data-chosen-source>
               <span class="min-w-0 flex-1 truncate font-medium">{{ chosen.title }}</span>
-              <button hlmBtn type="button" variant="ghost" size="sm" aria-label="Change source" (click)="changeSource()">Change</button>
+              <button hlmBtn type="button" variant="ghost" size="xs" aria-label="Change source" (click)="changeSource()">Change</button>
             </div>
           </hlm-field>
         } @else {

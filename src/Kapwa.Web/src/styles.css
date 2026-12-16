@@ -123,3 +123,14 @@
     @apply bg-border h-6 w-1 rounded-lg;
   }
 }
+
+/* Ensure native select dropdown arrows stay hidden alongside Spartan's Lucide chevron. */
+select[data-slot='native-select'] {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  background-image: none;
+}
+select[data-slot='native-select']::picker-icon {
+  display: none;
+}

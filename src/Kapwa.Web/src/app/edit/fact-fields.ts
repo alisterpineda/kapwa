@@ -2,6 +2,7 @@ import { Component, input, viewChild } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
+import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { Observable, of } from 'rxjs';
 import { FactBox, valueLabel } from '../core/vocabulary';
 import { DateInput } from './date-input';
@@ -24,7 +25,7 @@ export function factFieldsForm(): FormGroup<{
 /** The value, date and place of a fact, for the dialog that edits a fact and the one that adds it. */
 @Component({
   selector: 'app-fact-fields',
-  imports: [DateInput, PlacePicker, ReactiveFormsModule, HlmFieldImports, HlmInput],
+  imports: [DateInput, PlacePicker, ReactiveFormsModule, HlmFieldImports, HlmInput, HlmTextarea],
   host: { class: 'block' },
   template: `
     <div hlmFieldGroup [formGroup]="form()">
@@ -45,7 +46,7 @@ export function factFieldsForm(): FormGroup<{
       }
       <hlm-field>
         <label hlmFieldLabel for="fact-notes">Notes</label>
-        <textarea hlmInput id="fact-notes" rows="3" formControlName="notes"></textarea>
+        <textarea hlmTextarea id="fact-notes" rows="3" formControlName="notes"></textarea>
       </hlm-field>
     </div>
   `,

@@ -8,7 +8,7 @@ import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
 import { EditService } from '../core/edit.service';
-import { label } from '../core/labels';
+import { label, relationshipTypeLabel } from '../core/labels';
 import { NewRelative } from '../core/models';
 import { parentChildStatuses, parentChildTypes } from '../core/vocabulary';
 import { CitationChooser } from '../edit/citation-chooser';
@@ -39,7 +39,7 @@ export interface RelativeContext {
           <label hlmFieldLabel for="relative-type">Type</label>
           <hlm-native-select selectId="relative-type" formControlName="relationshipType">
             @for (type of types; track type) {
-              <option hlmNativeSelectOption [value]="type">{{ label(type) }}</option>
+              <option hlmNativeSelectOption [value]="type">{{ typeLabel(type) }}</option>
             }
           </hlm-native-select>
         </hlm-field>
@@ -88,6 +88,7 @@ export class RelativeDialog {
     this.context.relation === 'spouse' ? 'Add spouse' : `Add ${this.context.relation} of ${this.context.personName}`;
 
   protected readonly label = label;
+  protected readonly typeLabel = relationshipTypeLabel;
   protected readonly types = parentChildTypes;
   protected readonly statuses = parentChildStatuses;
 

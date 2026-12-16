@@ -98,7 +98,7 @@ function levelLabel(level: AudienceSettingsView['level']): string {
 
           <!-- Public access -->
           <section hlmCard class="gap-0 py-0" aria-labelledby="public-access-heading">
-            <div class="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
+            <div class="flex items-start justify-between gap-4 p-5 sm:items-center">
               <div class="min-w-0 space-y-1">
                 <div class="flex items-center gap-2">
                   <h2 class="text-base font-semibold" id="public-access-heading">Public access</h2>

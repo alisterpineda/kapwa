@@ -45,7 +45,7 @@ export interface FramedPhoto {
         Zoom
         <input
           type="range"
-          class="min-w-0 flex-1"
+          class="accent-primary min-w-0 flex-1"
           aria-label="Zoom"
           min="0"
           max="1"

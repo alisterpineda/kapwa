@@ -926,6 +926,8 @@ describe('CitationPage', () => {
     choose(line.querySelector<HTMLSelectElement>('[data-child] select')!, '0');
     const parents = line.querySelectorAll<HTMLSelectElement>('[data-parent] select');
     choose(parents[0], '1');
+    harness.detectChanges();
+    expect(root.textContent).toContain('3 names · 0 facts · 1 relationship');
     choose(parents[1], '2');
     const type = line.querySelector<HTMLSelectElement>('[data-type] select')!;
     expect(type.value).toBe('birth');

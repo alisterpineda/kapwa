@@ -83,6 +83,9 @@ describe('tree lines', () => {
     expect(lifeLine(family[1])).toBe('b. about 1891');
     expect(lifeLine({ ...family[2], birthPlace: { name: 'Maribojoc' } })).toBe('b. Maribojoc');
     expect(lifeLine(family[2])).toBe('Dates not recorded');
+    const diedIn1950 = { ...family[2], life: { birth: null, death: year('1950-01-01') }, birthPlace: { name: 'Maribojoc' } };
+    expect(lifeLine(diedIn1950)).toBe('d. 1950 · b. Maribojoc');
+    expect(lifeLine({ ...diedIn1950, life: { birth: year('1891-01-01'), death: year('1950-01-01') } })).toBe('1891 – 1950 · Maribojoc');
   });
 
   it('counts the cited conclusions on the last line', () => {

@@ -49,14 +49,18 @@ export function partnerName(partner: TreePersonView, person: TreePersonView, mar
   return `${marriage ? 'Spouse of' : 'Co-parent with'} ${relatedName(person)}: ${nameWithYears(partner)}`;
 }
 
-/** The box's life line: the life years and the birthplace, "b. about 1891 · Maribojoc". */
+/**
+ * The box's life line: the life years and the birthplace, "b. about 1891 · Maribojoc". With no birth date the
+ * place is marked as the birthplace, "d. 1950 · b. Maribojoc", so it does not read as where they died.
+ */
 export function lifeLine(person: TreePersonView): string {
   const years = lifeYears(person.life);
   const place = person.birthPlace?.name;
   if (!place) {
     return years ?? 'Dates not recorded';
   }
-  return years ? `${years} · ${place}` : `b. ${place}`;
+  const birthplace = person.life?.birth ? place : `b. ${place}`;
+  return years ? `${years} · ${birthplace}` : birthplace;
 }
 
 /**

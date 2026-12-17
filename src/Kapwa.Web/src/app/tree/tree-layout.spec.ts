@@ -56,6 +56,26 @@ function walk(path: string): { stretches: Stretch[]; points: { x: number; y: num
   return { stretches, points };
 }
 
+/** Every place a level stretch of one link passes through an upright of another, which reads as a join. */
+function crossings(links: readonly TreeLink[]): string[] {
+  const found: string[] = [];
+  for (const a of links) {
+    for (const b of links) {
+      if (a === b) {
+        continue;
+      }
+      for (const level of walk(a.path).stretches.filter((s) => !s.upright)) {
+        for (const upright of walk(b.path).stretches.filter((s) => s.upright)) {
+          if (upright.at > level.from && upright.at < level.to && level.at >= upright.from && level.at <= upright.to) {
+            found.push(`${a.key} crosses ${b.key} at ${upright.at},${level.at}`);
+          }
+        }
+      }
+    }
+  }
+  return found;
+}
+
 /** The x of a link's upright. */
 const spineOf = (link: TreeLink) => walk(link.path).stretches.find((s) => s.upright)!.at;
 
@@ -230,7 +250,29 @@ describe('layoutTree', () => {
         expect(shared, `${s.key} and ${t.key}`).toBeLessThanOrEqual(0);
       }
     }
+    expect(crossings(links)).toEqual([]);
     expect(nodes.every((n) => n.x >= 0 && n.y >= 0 && n.x + n.width <= width && n.y + n.height <= height)).toBe(true);
+  });
+
+  it("stands a person's families' uprights so that no family's line crosses another's", () => {
+    const children = (id: string, count: number) => Array.from({ length: count }, (_, i) => descendant(`${id}${i}`));
+    const shapes = [
+      // A later family's children reach above the earlier one's box.
+      [1, 3],
+      // An earlier family's children reach below the later one's box.
+      [3, 1],
+      [1, 3, 1],
+      [2, 0, 4, 1],
+      [4, 1, 1, 4],
+    ];
+    for (const counts of shapes) {
+      const root = descendant(
+        'p1',
+        counts.map((count, f) => ({ kind: 'marriage' as const, coParents: [partner(`w${f}`)], children: children(`c${f}_`, count) })),
+      );
+      const { links } = layoutTree(slots(1), root, true);
+      expect(crossings(links), counts.join(',')).toEqual([]);
+    }
   });
 
   it('lists nodes as the page reads them: root, ancestors by slot, then descendants depth first', () => {

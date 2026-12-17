@@ -116,6 +116,50 @@ function fork(spineX: number, ends: readonly Point[]): string {
   return `M${top.x},${top.y}H${spineX}V${bottom.y}H${bottom.x}${runs.join('')}`;
 }
 
+/** A family's line to its children: where it meets the boxes it joins, and its children's boxes. */
+interface FamilyLine {
+  key: string;
+  joined: Point[];
+  children: Point[];
+}
+
+/**
+ * A person's families in the order their uprights stand across the gap, nearest the children first. A family's runs
+ * to its own boxes pass every upright farther from the children than its own, and its children's runs every upright
+ * nearer to them, so wherever one of those uprights spans such a run's height, the lines cross and the child reads as
+ * the other family's too. Of two families, one order always crosses nothing: a later family's children above an
+ * earlier family's boxes put it nearer the children, and an earlier family's children below a later family's boxes
+ * put that one nearer. Otherwise the families keep their order, the first nearest.
+ */
+function uprightOrder(families: readonly FamilyLine[]): FamilyLine[] {
+  const spans = families.map((family) => {
+    const ys = [...family.joined, ...family.children].map((p) => p.y);
+    return { top: Math.min(...ys), bottom: Math.max(...ys) };
+  });
+  const within = (p: Point, f: number) => p.y >= spans[f].top && p.y <= spans[f].bottom;
+  // Whether the lines cross with `near`'s upright nearer the children than `far`'s.
+  const crosses = (near: number, far: number) =>
+    families[near].joined.some((p) => within(p, far)) || families[far].children.some((p) => within(p, near));
+  // nearer[f] holds the families whose uprights must stand nearer the children than f's.
+  const nearer = families.map(() => new Set<number>());
+  families.forEach((_, f) => {
+    for (let g = f + 1; g < families.length; g++) {
+      if (crosses(f, g) && !crosses(g, f)) {
+        nearer[f].add(g);
+      } else if (crosses(g, f) && !crosses(f, g)) {
+        nearer[g].add(f);
+      }
+    }
+  });
+  // The first family not yet placed whose nearer families all are; with none, as a guard, the first not yet placed.
+  const placed = new Set<number>();
+  while (placed.size < families.length) {
+    const waiting = families.map((_, f) => f).filter((f) => !placed.has(f));
+    placed.add(waiting.find((f) => [...nearer[f]].every((g) => placed.has(g))) ?? waiting[0]);
+  }
+  return [...placed].map((f) => families[f]);
+}
+
 /** The middle of a node's left or right edge, where a line meets it. */
 function edgeMiddle(node: Placed, side: 'left' | 'right'): Point {
   return { x: side === 'left' ? node.x : node.x + node.width, y: node.y + node.height / 2 };
@@ -335,13 +379,11 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
   // under them.
   const stackTop = (node: HierarchyPointNode<DownDatum>) => node.x - point.get(node)! - down.x;
   /**
-   * One line per family that has children, by family: its upright, and the points it joins, the boxes `joinedBoxes`
-   * gives and then each child's box. Several families' uprights stand apart across the gap, the first nearest the
-   * children, so each reads as its own.
+   * One line per family that has children, by family: the boxes `joinedBoxes` gives and each child's box. A person's
+   * families are gathered with the left of the person's column, as their uprights are placed once every child is.
    */
-  type Family = { key: string; spineX: number; ends: Point[] };
-  const families: Family[] = [];
-  const familiesOf = new Map<HierarchyPointNode<DownDatum>, (Family | null)[]>();
+  const groups: { left: number; families: FamilyLine[] }[] = [];
+  const familiesOf = new Map<HierarchyPointNode<DownDatum>, (FamilyLine | null)[]>();
   down.eachBefore((node) => {
     const datum = node.data;
     const left = -node.depth * ancestorPitch - boxWidth / 2;
@@ -364,7 +406,7 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
         height: boxHeight,
       };
       nodes.push(self);
-      familiesOf.get(node.parent!)![datum.family]!.ends.push(edgeMiddle(self, 'right'));
+      familiesOf.get(node.parent!)![datum.family]!.children.push(edgeMiddle(self, 'right'));
     }
     const offsets = stackBoxes(datum.node);
     const stack: Placed[] = [self];
@@ -390,23 +432,19 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
         stack.push(box);
       });
     });
-    const joined = joinedBoxes(datum.node);
-    const bearing = joined.filter((boxes) => boxes !== null).length;
-    let order = 0;
-    familiesOf.set(
-      node,
-      joined.map((boxes, f) => {
-        if (boxes === null) {
-          return null;
-        }
-        const spineX = left - columnGap + (columnGap * ++order) / (bearing + 1);
-        const family: Family = { key: `family:${datum.path}.${f}`, spineX, ends: boxes.map((i) => edgeMiddle(stack[i], 'left')) };
-        families.push(family);
-        return family;
-      }),
+    const lines = joinedBoxes(datum.node).map((boxes, f): FamilyLine | null =>
+      boxes && { key: `family:${datum.path}.${f}`, joined: boxes.map((i) => edgeMiddle(stack[i], 'left')), children: [] },
     );
+    familiesOf.set(node, lines);
+    groups.push({ left, families: lines.filter((line) => line !== null) });
   });
-  links.push(...families.map((family) => ({ key: family.key, path: fork(family.spineX, family.ends) })));
+  // Several families' uprights stand apart across the gap, in the order `uprightOrder` gives, so each reads as its own.
+  for (const { left, families } of groups) {
+    uprightOrder(families).forEach((family, rank) => {
+      const spineX = left - columnGap + (columnGap * (rank + 1)) / (families.length + 1);
+      links.push({ key: family.key, path: fork(spineX, [...family.joined, ...family.children]) });
+    });
+  }
 
   // Move everything so the chart starts at the padding.
   const bounds = boundsOf(nodes)!;

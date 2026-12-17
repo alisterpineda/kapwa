@@ -1,3 +1,4 @@
+import '../testing/layout';
 import { TestBed } from '@angular/core/testing';
 import { HttpEventType, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -222,7 +223,7 @@ describe('SourcePage', () => {
     TestBed.tick();
     await answerRepositorySearch(http, 'Family', ['FamilySearch']);
     TestBed.tick();
-    document.body.querySelectorAll<HTMLElement>('app-holding-dialog [role="option"]')[0].click();
+    document.body.querySelectorAll<HTMLElement>('[role="option"]')[0].click();
     TestBed.tick();
     typeInto('#holding-note', 'Microfilm 007768845, item 2');
     typeInto('#holding-url', 'https://www.familysearch.org/search/catalog/1');
@@ -242,7 +243,7 @@ describe('SourcePage', () => {
     TestBed.tick();
     await answerRepositorySearch(http, 'Maribojoc parish', []);
     TestBed.tick();
-    const options = document.body.querySelectorAll<HTMLElement>('app-holding-dialog [role="option"]');
+    const options = document.body.querySelectorAll<HTMLElement>('[role="option"]');
     options[options.length - 1].click();
     TestBed.tick();
     document.body.querySelector<HTMLButtonElement>('app-holding-dialog button[type="submit"]')!.click();

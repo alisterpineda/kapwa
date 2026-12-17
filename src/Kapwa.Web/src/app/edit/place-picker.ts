@@ -1,17 +1,18 @@
-import { Component, ElementRef, Injector, OnDestroy, afterNextRender, computed, inject, input, model, signal } from '@angular/core';
+import { Component, Injector, OnDestroy, afterNextRender, computed, effect, inject, input, model, signal, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideMapPin, lucidePlus, lucideX } from '@ng-icons/lucide';
+import { BrnAutocomplete } from '@spartan-ng/brain/autocomplete';
+import { HlmAutocompleteImports } from '@spartan-ng/helm/autocomplete';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
-import { HlmInput } from '@spartan-ng/helm/input';
 import { Observable, map, tap } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { EditService } from '../core/edit.service';
 import { PlacePathMatch } from '../core/models';
-import { ComboboxList } from './combobox-list';
 import { PlaceChoice, existingPlace, placeName, placePath, resolvePlace } from './place-choice';
 import { PickerSearch, TypedSearch } from './picker-search';
+import { SearchList } from './search-list';
 
 let nextId = 0;
 
@@ -23,9 +24,9 @@ let nextId = 0;
  */
 @Component({
   selector: 'app-place-picker',
-  imports: [NgIcon, HlmBadge, HlmButton, HlmFieldImports, HlmInput],
+  imports: [NgIcon, HlmAutocompleteImports, HlmBadge, HlmButton, HlmFieldImports],
   providers: [provideIcons({ lucideMapPin, lucidePlus, lucideX })],
-  host: { class: 'block', '(focusout)': 'list.focusOut($event)' },
+  host: { class: 'block' },
   template: `
     <hlm-field>
       <label hlmFieldLabel [for]="inputId">{{ label() }}</label>
@@ -48,69 +49,48 @@ let nextId = 0;
           </button>
         </div>
       } @else {
-        <div class="relative">
-          <input
-            hlmInput
-            class="w-full"
-            type="text"
-            role="combobox"
-            autocomplete="off"
-            aria-autocomplete="list"
-            [id]="inputId"
-            [placeholder]="placeholder()"
-            [value]="text()"
-            [attr.aria-expanded]="open()"
-            [attr.aria-controls]="open() ? listId : null"
-            [attr.aria-activedescendant]="activeId()"
-            (input)="onInput($event)"
-            (keydown)="onKeydown($event)"
-          />
-          @if (open()) {
-            <div class="bg-popover text-popover-foreground absolute top-full z-10 mt-1 w-full overflow-hidden rounded-md border shadow-md">
-              <ul role="listbox" [id]="listId" [attr.aria-label]="label()" class="max-h-64 overflow-auto p-1">
-                @for (option of options(); track $index) {
-                  <li
-                    role="option"
-                    [id]="optionId($index)"
-                    class="flex cursor-pointer items-start gap-2 rounded-sm px-2 py-1.5 text-sm"
-                    [class.bg-accent]="active() === $index"
-                    [class.create]="option.kind === 'new'"
-                    [attr.aria-selected]="active() === $index"
-                    (mousedown)="$event.preventDefault()"
-                    (mouseenter)="active.set($index)"
-                    (click)="choose($index)"
-                  >
-                    <ng-icon
-                      [name]="option.kind === 'new' ? 'lucidePlus' : 'lucideMapPin'"
-                      size="16"
-                      class="text-muted-foreground mt-0.5 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span class="grid min-w-0">
-                      @if (option.kind === 'new') {
-                        <span>Create “{{ nameOf(option) }}”</span>
-                        <span class="text-muted-foreground text-xs">{{ pathOf(option) || 'At the top level' }}</span>
-                      } @else {
-                        <span>{{ nameOf(option) }}</span>
-                        @if (option.kind === 'place' && option.writtenAs) {
-                          <span class="also-written text-muted-foreground text-xs">also written {{ option.writtenAs }}</span>
+        <hlm-autocomplete
+          autoHighlight
+          [search]="text()"
+          (searchChange)="onSearch($event)"
+          (valueChange)="choose($event)"
+          (stateChanged)="list.stateChanged($event)"
+        >
+          <hlm-autocomplete-input [inputId]="inputId" [placeholder]="placeholder()" />
+          <ng-template hlmAutocompletePortal>
+            @if (listShown()) {
+              <hlm-autocomplete-content>
+                <div hlmAutocompleteList [aria-label]="label()">
+                  @for (option of options(); track $index) {
+                    <hlm-autocomplete-item [value]="option" [disabled]="pending()" class="items-start" [class.create]="option.kind === 'new'">
+                      <ng-icon [name]="option.kind === 'new' ? 'lucidePlus' : 'lucideMapPin'" size="16" class="text-muted-foreground mt-0.5" aria-hidden="true" />
+                      <span class="grid min-w-0">
+                        @if (option.kind === 'new') {
+                          <span>Create “{{ nameOf(option) }}”</span>
+                          <span class="text-muted-foreground text-xs">{{ pathOf(option) || 'At the top level' }}</span>
+                        } @else {
+                          <span>{{ nameOf(option) }}</span>
+                          @if (option.kind === 'place' && option.writtenAs) {
+                            <span class="also-written text-muted-foreground text-xs">also written {{ option.writtenAs }}</span>
+                          }
+                          @if (pathOf(option); as path) {
+                            <span class="text-muted-foreground text-xs">{{ path }}</span>
+                          }
                         }
-                        @if (pathOf(option); as path) {
-                          <span class="text-muted-foreground text-xs">{{ path }}</span>
-                        }
-                      }
-                    </span>
-                  </li>
+                      </span>
+                    </hlm-autocomplete-item>
+                  }
+                </div>
+                <hlm-autocomplete-empty>No places match.</hlm-autocomplete-empty>
+                @if (!typedPath() && allowNew()) {
+                  <p class="hint text-muted-foreground border-t px-3 py-2 text-xs">
+                    Add the places it sits in after commas, as in “Tinago, Maribojoc, Bohol”.
+                  </p>
                 }
-              </ul>
-              @if (!typedPath() && allowNew()) {
-                <p class="hint text-muted-foreground border-t px-3 py-2 text-xs">
-                  Add the places it sits in after commas, as in “Tinago, Maribojoc, Bohol”.
-                </p>
-              }
-            </div>
-          }
-        </div>
+              </hlm-autocomplete-content>
+            }
+          </ng-template>
+        </hlm-autocomplete>
         @if (failed()) {
           <hlm-field-error forceShow>The search failed. Try again.</hlm-field-error>
         }
@@ -126,15 +106,13 @@ export class PlacePicker implements OnDestroy {
   /** The place chosen, or none. */
   readonly value = model<PlaceChoice | null>(null);
 
-  private readonly number = nextId++;
-  protected readonly inputId = `place-picker-${this.number}`;
-  protected readonly listId = `place-picker-${this.number}-list`;
+  protected readonly inputId = `place-picker-${nextId++}`;
   protected readonly placeholder = computed(() => (this.allowNew() ? 'Search places, or type a new one' : 'Search places'));
 
   private readonly api = inject(ApiService);
   private readonly edits = inject(EditService);
   private readonly injector = inject(Injector);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly autocomplete = viewChild(BrnAutocomplete);
 
   /** Places found by name, for text without commas. */
   private readonly byName = new PickerSearch(this.api, 'place');
@@ -145,8 +123,8 @@ export class PlacePicker implements OnDestroy {
 
   protected readonly text = signal('');
   protected readonly typedPath = computed(() => this.text().includes(','));
-  protected readonly list = new ComboboxList(this.host.nativeElement);
-  protected readonly active = this.list.active;
+  /** The search that answers the text as typed now. */
+  private readonly search = computed(() => (this.typedPath() ? this.byPath : this.byName));
   protected readonly failed = computed(() => this.byName.failed() || this.byPath.failed());
 
   protected readonly options = computed<PlaceChoice[]>(() => {
@@ -168,14 +146,36 @@ export class PlacePicker implements OnDestroy {
     return this.allowNew() ? [...found, { kind: 'new', parentPlaceId: null, parentNames: [], names: [this.text().trim()] }] : found;
   });
 
-  /** Whether the options answer the text as typed now. */
-  private readonly current = computed(() => (this.typedPath() ? this.byPath : this.byName).answered() === this.text().trim());
-
-  protected readonly open = computed(() => this.list.shown() && this.options().length > 0);
-  protected readonly activeId = computed(() => (this.open() && this.active() >= 0 ? this.optionId(this.active()) : null));
+  /** Whether the list has anything to show: two letters or more are typed, and a search has answered since. */
+  protected readonly listShown = computed(() => this.text().trim().length >= 2 && this.search().hits() !== null);
+  /**
+   * Whether a search is still to answer the text in the box. Until it does, the options are for earlier text, so none
+   * can be taken: Enter would otherwise take a place for text no longer there.
+   */
+  protected readonly pending = computed(() => this.search().answered() !== this.text().trim());
+  protected readonly list = new SearchList(this.autocomplete, this.listShown);
 
   protected readonly nameOf = placeName;
   protected readonly pathOf = placePath;
+
+  constructor() {
+    // Spartan highlights the first row as the text changes, but the search answers a moment later, and until then the
+    // rows cannot be taken. Once the answer is drawn, its first row is highlighted, for Enter to take.
+    effect(() => {
+      if (!this.listShown() || this.pending()) {
+        return;
+      }
+      afterNextRender(
+        () => {
+          const autocomplete = this.autocomplete();
+          if (autocomplete?.isExpanded()) {
+            autocomplete.keyManager.setFirstItemActive();
+          }
+        },
+        { injector: this.injector },
+      );
+    });
+  }
 
   ngOnDestroy(): void {
     this.byName.cancel();
@@ -193,16 +193,9 @@ export class PlacePicker implements OnDestroy {
     );
   }
 
-  protected optionId(index: number): string {
-    return `${this.listId}-${index}`;
-  }
-
-  protected onInput(event: Event): void {
-    const text = (event.target as HTMLInputElement).value;
+  protected onSearch(text: string): void {
     this.text.set(text);
-    this.active.set(-1);
     const q = text.trim();
-    this.list.shown.set(q.length >= 2);
     if (q.includes(',')) {
       this.byName.clear();
       this.byPath.runSoon(q);
@@ -212,21 +205,7 @@ export class PlacePicker implements OnDestroy {
     }
   }
 
-  protected onKeydown(event: KeyboardEvent): void {
-    // Enter with nothing highlighted takes the first option, which is the best match, but only once the search has
-    // answered what is typed now: until then the options are for earlier text.
-    if (event.key === 'Enter' && this.open() && this.active() < 0) {
-      event.preventDefault();
-      if (this.current()) {
-        this.choose(0);
-      }
-      return;
-    }
-    this.list.keydown(event, this.open(), this.options().length, (index) => this.choose(index));
-  }
-
-  protected choose(index: number): void {
-    const option = this.options()[index];
+  protected choose(option: PlaceChoice | null | undefined): void {
     if (!option) {
       return;
     }
@@ -241,7 +220,6 @@ export class PlacePicker implements OnDestroy {
   }
 
   private reset(): void {
-    this.list.close();
     this.text.set('');
     this.byName.clear();
     this.byPath.clear();

@@ -1,3 +1,4 @@
+import '../testing/layout';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -42,11 +43,15 @@ describe('Typeahead', () => {
       box.value = text;
       box.dispatchEvent(new Event('input'));
     };
-    const key = (k: string) => {
-      box.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+    const key = (k: 'ArrowDown' | 'Enter' | 'Escape') => {
+      // The list's key manager reads the key code.
+      const keyCode = { ArrowDown: 40, Enter: 13, Escape: 27 }[k];
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: k, keyCode, bubbles: true }));
       fixture.detectChanges();
     };
-    return { http, fixture, box, type, key, host: fixture.componentInstance };
+    // The list floats in an overlay on the page, not inside the box.
+    const options = () => Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]'));
+    return { http, fixture, box, type, key, options, host: fixture.componentInstance };
   }
 
   it('searches once after a pause in typing and not for one character', () => {
@@ -64,7 +69,7 @@ describe('Typeahead', () => {
   });
 
   it('picks the option the arrow keys reached', () => {
-    const { http, fixture, box, type, key, host } = setup();
+    const { http, fixture, box, type, key, options, host } = setup();
     type('Mar');
     vi.advanceTimersByTime(300);
     http
@@ -76,26 +81,78 @@ describe('Typeahead', () => {
     expect(box.getAttribute('aria-activedescendant')).toBeNull();
     key('ArrowDown');
     key('ArrowDown');
-    const options = (fixture.nativeElement as HTMLElement).querySelectorAll('[role="option"]');
-    expect(options.length).toBe(2);
-    expect(box.getAttribute('aria-activedescendant')).toBe(options[1].id);
+    expect(options().length).toBe(2);
+    expect(box.getAttribute('aria-activedescendant')).toBe(options()[1].id);
     key('Enter');
 
     expect(host.picked.map((h) => h.id)).toEqual(['b']);
+    expect(box.value).toBe('Maribojoc B');
     expect(box.getAttribute('aria-expanded')).toBe('false');
-    expect((fixture.nativeElement as HTMLElement).querySelector('[role="listbox"]')).toBeNull();
+  });
+
+  it('shows no list under two letters or before the search answers', () => {
+    const { http, fixture, box, type, options } = setup();
+    type('M');
+    fixture.detectChanges();
+    expect(box.getAttribute('aria-expanded')).toBe('false');
+
+    type('Mar');
+    fixture.detectChanges();
+    expect(box.getAttribute('aria-expanded')).toBe('false');
+    vi.advanceTimersByTime(300);
+    http.expectOne('/api/search?q=Mar&kind=source').flush({ kind: 'source', truncated: false, results: [hit('a', 'Maribojoc A')] });
+    fixture.detectChanges();
+    expect(box.getAttribute('aria-expanded')).toBe('true');
+    expect(options().length).toBe(1);
+
+    type('M');
+    fixture.detectChanges();
+    expect(box.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('stays closed after Escape until the arrow keys open it again', () => {
+    const { http, fixture, box, type, key, options } = setup();
+    type('Mar');
+    vi.advanceTimersByTime(300);
+    http.expectOne('/api/search?q=Mar&kind=source').flush({ kind: 'source', truncated: false, results: [hit('a', 'Maribojoc A')] });
+    fixture.detectChanges();
+    expect(box.getAttribute('aria-expanded')).toBe('true');
+
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
+    fixture.detectChanges();
+    expect(box.getAttribute('aria-expanded')).toBe('false');
+
+    key('ArrowDown');
+    expect(box.getAttribute('aria-expanded')).toBe('true');
+    expect(box.getAttribute('aria-activedescendant')).toBe(options()[0].id);
+  });
+
+  it('takes no record found for earlier text', () => {
+    const { http, fixture, type, key, options, host } = setup();
+    type('Mar');
+    vi.advanceTimersByTime(300);
+    http.expectOne('/api/search?q=Mar&kind=source').flush({ kind: 'source', truncated: false, results: [hit('a', 'Maribojoc A')] });
+    fixture.detectChanges();
+
+    type('Mari');
+    fixture.detectChanges();
+    expect(options()[0].getAttribute('aria-disabled')).toBe('true');
+    key('ArrowDown');
+    key('Enter');
+    expect(host.picked).toEqual([]);
+    vi.advanceTimersByTime(300);
+    http.expectOne('/api/search?q=Mari&kind=source').flush({ kind: 'source', truncated: false, results: [] });
   });
 
   it('offers the extra option with what was typed', () => {
-    const { http, fixture, type, key, host } = setup('New source');
+    const { http, fixture, type, key, options, host } = setup('New source');
     type('Mar');
     vi.advanceTimersByTime(300);
     http.expectOne('/api/search?q=Mar&kind=source').flush({ kind: 'source', truncated: false, results: [] });
     fixture.detectChanges();
 
-    const options = (fixture.nativeElement as HTMLElement).querySelectorAll('[role="option"]');
-    expect(options.length).toBe(1);
-    expect(options[0].textContent).toContain('New source');
+    expect(options().length).toBe(1);
+    expect(options()[0].textContent).toContain('New source');
     key('Enter');
     expect(host.extraPicked).toEqual([]);
     key('ArrowDown');

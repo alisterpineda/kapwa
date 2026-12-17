@@ -1,74 +1,66 @@
-import { Component, ElementRef, OnDestroy, computed, effect, inject, input, output, signal } from '@angular/core';
+import { Component, OnDestroy, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import { BrnAutocomplete } from '@spartan-ng/brain/autocomplete';
+import { HlmAutocompleteImports } from '@spartan-ng/helm/autocomplete';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
-import { HlmInput } from '@spartan-ng/helm/input';
 import { ApiService } from '../core/api.service';
 import { SearchHit } from '../core/models';
-import { ComboboxList } from '../edit/combobox-list';
 import { PickerSearch } from '../edit/picker-search';
+import { SearchList } from '../edit/search-list';
 
 let nextId = 0;
 
+/** A row of the list: a record found, or the optional last row that reports the typed text. */
+interface Option {
+  hit: SearchHit | null;
+  /** The extra option's label. */
+  extra: string | null;
+  /** The text the extra option reports. */
+  text: string;
+}
+
 /**
- * A search box that looks for records while the user types and offers what it finds in a list beneath, with the
- * combobox roles. An optional last option, such as "New source", reports the typed text instead of a record.
+ * A search box that looks for records while the user types and offers what it finds in a list beneath. An optional
+ * last option, such as "New source", reports the typed text instead of a record.
  */
 @Component({
   selector: 'app-typeahead',
-  imports: [HlmFieldImports, HlmInput],
-  host: { class: 'block', '(focusout)': 'onFocusOut($event)' },
+  imports: [HlmAutocompleteImports, HlmFieldImports],
+  host: { class: 'block' },
   template: `
     <hlm-field>
       <label hlmFieldLabel [for]="inputId">{{ label() }}</label>
-      <div class="relative">
-        <input
-          hlmInput
-          class="w-full"
-          type="text"
-          role="combobox"
-          autocomplete="off"
-          aria-autocomplete="list"
-          [id]="inputId"
-          [placeholder]="placeholder()"
-          [value]="value()"
-          [attr.aria-expanded]="open()"
-          [attr.aria-controls]="open() ? listId : null"
-          [attr.aria-activedescendant]="activeId()"
-          (input)="onInput($event)"
-          (keydown)="onKeydown($event)"
-        />
-        @if (open()) {
-          <ul
-            role="listbox"
-            [id]="listId"
-            [attr.aria-label]="label()"
-            class="bg-popover text-popover-foreground absolute top-full z-10 mt-1 max-h-64 w-full overflow-auto rounded-md border shadow-md"
-          >
-            @for (option of options(); track $index) {
-              <li
-                role="option"
-                [id]="optionId($index)"
-                class="cursor-pointer px-3 py-2 text-sm"
-                [class.bg-accent]="active() === $index"
-                [attr.aria-selected]="active() === $index"
-                (mousedown)="$event.preventDefault()"
-                (click)="choose($index)"
-              >
-                @if (option.hit; as hit) {
-                  <span>{{ hit.untrusted.nameAsWritten ?? '(no name)' }}</span>
-                  @if (kind() === 'person' && hit.untrusted.writtenAs) {
-                    <span class="text-muted-foreground block text-xs">{{ hit.untrusted.writtenAs }}</span>
-                  }
-                } @else {
-                  <span>{{ option.extra }}</span>
+      <hlm-autocomplete
+        [search]="value()"
+        [itemToString]="optionText"
+        (searchChange)="onSearch($event)"
+        (valueChange)="choose($event)"
+        (stateChanged)="list.stateChanged($event)"
+      >
+        <hlm-autocomplete-input [inputId]="inputId" [placeholder]="placeholder()" />
+        <ng-template hlmAutocompletePortal>
+          @if (listShown()) {
+            <hlm-autocomplete-content>
+              <div hlmAutocompleteList [aria-label]="label()">
+                @for (option of options(); track $index) {
+                  <hlm-autocomplete-item [value]="option" [disabled]="option.hit !== null && pending()">
+                    @if (option.hit; as hit) {
+                      <span class="min-w-0">
+                        <span>{{ hit.untrusted.nameAsWritten ?? '(no name)' }}</span>
+                        @if (kind() === 'person' && hit.untrusted.writtenAs) {
+                          <span class="text-muted-foreground block text-xs">{{ hit.untrusted.writtenAs }}</span>
+                        }
+                      </span>
+                    } @else {
+                      {{ option.extra }}
+                    }
+                  </hlm-autocomplete-item>
                 }
-              </li>
-            }
-            @if (options().length === 0) {
-              <li class="text-muted-foreground px-3 py-2 text-sm">No matches.</li>
-            }
-          </ul>
-        }
-      </div>
+              </div>
+              <hlm-autocomplete-empty>No matches.</hlm-autocomplete-empty>
+            </hlm-autocomplete-content>
+          }
+        </ng-template>
+      </hlm-autocomplete>
       @if (searches()?.failed()) {
         <hlm-field-error forceShow>The search failed. Try again.</hlm-field-error>
       }
@@ -88,27 +80,32 @@ export class Typeahead implements OnDestroy {
   readonly extraPicked = output<string>();
   readonly typed = output<string>();
 
-  private readonly number = nextId++;
-  protected readonly inputId = `typeahead-${this.number}`;
-  protected readonly listId = `typeahead-${this.number}-list`;
+  protected readonly inputId = `typeahead-${nextId++}`;
 
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly api = inject(ApiService);
+  private readonly autocomplete = viewChild.required(BrnAutocomplete);
   protected readonly searches = signal<PickerSearch | null>(null);
 
+  /** What the user typed, or null while the box shows the text given. */
   private readonly typedText = signal<string | null>(null);
   protected readonly value = computed(() => this.typedText() ?? this.text());
-  private readonly list = new ComboboxList(this.host.nativeElement);
-  private readonly shown = this.list.shown;
-  protected readonly active = this.list.active;
 
-  protected readonly options = computed<{ hit: SearchHit | null; extra: string | null }[]>(() => {
-    const options = (this.searches()?.hits() ?? []).map((hit) => ({ hit, extra: null }));
+  /** The records found, then the extra option, which carries the text it reports. */
+  protected readonly options = computed<Option[]>(() => {
+    const options: Option[] = (this.searches()?.hits() ?? []).map((hit) => ({ hit, extra: null, text: '' }));
     const extra = this.extra();
-    return extra === null ? options : [...options, { hit: null, extra }];
+    return extra === null ? options : [...options, { hit: null, extra, text: this.value() }];
   });
-  protected readonly open = computed(() => this.shown() && ((this.searches()?.hits() ?? null) !== null || this.extra() !== null));
-  protected readonly activeId = computed(() => (this.open() && this.active() >= 0 ? this.optionId(this.active()) : null));
+  /** Whether the list has anything to show: two letters or more are typed, and a search has answered or there is an extra option. */
+  protected readonly listShown = computed(
+    () => this.value().trim().length >= 2 && ((this.searches()?.hits() ?? null) !== null || this.extra() !== null),
+  );
+  /** Whether a search is still to answer the text in the box; until it does, the records offered are for earlier text and cannot be taken. */
+  protected readonly pending = computed(() => this.searches()?.answered() !== this.value().trim());
+  protected readonly list = new SearchList(this.autocomplete, this.listShown);
+
+  /** What the box shows once an option is chosen. */
+  protected readonly optionText = (option: Option) => (option.hit ? (option.hit.untrusted.nameAsWritten ?? '') : option.text);
 
   constructor() {
     // When the text given changes, such as the form being replaced, the box follows it instead of what was typed.
@@ -132,38 +129,23 @@ export class Typeahead implements OnDestroy {
     return search;
   }
 
-  protected optionId(index: number): string {
-    return `${this.listId}-${index}`;
-  }
-
-  protected onInput(event: Event): void {
-    const text = (event.target as HTMLInputElement).value;
+  protected onSearch(text: string): void {
     this.typedText.set(text);
-    this.active.set(-1);
-    this.shown.set(text.trim().length >= 2);
+    // Nothing is highlighted until the arrow keys reach it, so Enter takes no row the new text has not offered.
+    this.autocomplete().keyManager.setActiveItem(-1);
     this.found.runSoon(text);
     this.typed.emit(text);
   }
 
-  protected onKeydown(event: KeyboardEvent): void {
-    this.list.keydown(event, this.open(), this.options().length, (index) => this.choose(index));
-  }
-
-  protected onFocusOut(event: FocusEvent): void {
-    this.list.focusOut(event);
-  }
-
-  protected choose(index: number): void {
-    const option = this.options()[index];
+  protected choose(option: Option | null | undefined): void {
     if (!option) {
       return;
     }
-    this.list.close();
     if (option.hit) {
       this.typedText.set(option.hit.untrusted.nameAsWritten ?? '');
       this.picked.emit(option.hit);
     } else {
-      this.extraPicked.emit(this.value());
+      this.extraPicked.emit(option.text);
     }
   }
 }

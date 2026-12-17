@@ -1,3 +1,4 @@
+import '../testing/layout';
 import { DIALOG_DATA } from '@angular/cdk/dialog';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -49,7 +50,7 @@ describe('NewCitationDialog', () => {
     vi.advanceTimersByTime(250);
     http.expectOne('/api/search?q=Ellis%20Island%20manifests&kind=source').flush({ kind: 'source', truncated: false, results: [] });
     fixture.detectChanges();
-    Array.from(el.querySelectorAll<HTMLElement>('[role="option"]')).find((o) => o.textContent?.trim() === 'New source')!.click();
+    Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find((o) => o.textContent?.trim() === 'New source')!.click();
     fixture.detectChanges();
     expect(el.textContent).toContain('A new source, "Ellis Island manifests", is made when you save.');
 
@@ -102,7 +103,7 @@ describe('NewCitationDialog', () => {
       results: [{ id: 's5', sex: null, lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Gävle marriages', writtenAs: null, writtenInSourceTitle: null } }],
     });
     fixture.detectChanges();
-    Array.from(el.querySelectorAll<HTMLElement>('[role="option"]')).find((o) => o.textContent?.trim() === 'Gävle marriages')!.click();
+    Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find((o) => o.textContent?.trim() === 'Gävle marriages')!.click();
     fixture.detectChanges();
     // The source picked shows as chosen, in place of the search.
     expect(el.querySelector('[data-chosen-source]')!.textContent).toContain('Gävle marriages');

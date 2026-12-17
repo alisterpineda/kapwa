@@ -1,3 +1,4 @@
+import '../testing/layout';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -312,7 +313,7 @@ describe('PlacePage', () => {
       results: [{ id: 'pl9', sex: null, lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Cebu', writtenAs: null, writtenInSourceTitle: null, parentNames: [] } }],
     });
     TestBed.tick();
-    document.body.querySelector<HTMLElement>('app-place-dialog [role="option"]')!.click();
+    document.body.querySelector<HTMLElement>('[role="option"]')!.click();
     document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
     const put = http.expectOne(url);
     expect(put.request.method).toBe('PUT');
@@ -412,8 +413,8 @@ describe('PlacePage', () => {
       results: [{ id: 'pl7', sex: null, lifeStatus: null, parentPlaceId: 'pl1', untrusted: { nameAsWritten: 'Maribojoc', writtenAs: null, writtenInSourceTitle: null, parentNames: ['Bohol'] } }],
     });
     TestBed.tick();
-    expect(Array.from(dialog.querySelectorAll('[role="option"]')).some((o) => o.classList.contains('create'))).toBe(false);
-    dialog.querySelector<HTMLElement>('[role="option"]')!.click();
+    expect(Array.from(document.body.querySelectorAll('[role="option"]')).some((o) => o.classList.contains('create'))).toBe(false);
+    document.body.querySelector<HTMLElement>('[role="option"]')!.click();
     (await pendingRequest(http, '/api/places/pl7')).flush(
       place({ id: 'pl7', untrusted: { name: 'Maribojoc', alternativeNames: ['Malabojoc'] }, children: [], factCount: 5 }),
     );

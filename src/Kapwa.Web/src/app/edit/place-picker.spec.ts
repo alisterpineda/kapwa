@@ -1,3 +1,4 @@
+import '../testing/layout';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -26,9 +27,9 @@ describe('PlacePicker', () => {
 
   const box = () => el.querySelector<HTMLInputElement>('input[role="combobox"]')!;
   const text = (e: Element) => (e.textContent ?? '').replace(/\s+/g, ' ').trim();
-  /** Each option's lines, joined by a bar. */
+  /** Each option's lines, joined by a bar. The list floats in an overlay on the page, not inside the picker. */
   const options = () =>
-    Array.from(el.querySelectorAll('[role="option"]')).map((option) => Array.from(option.querySelectorAll('span.grid > span')).map(text).join(' | '));
+    Array.from(document.body.querySelectorAll('[role="option"]')).map((option) => Array.from(option.querySelectorAll('span.grid > span')).map(text).join(' | '));
   /** The chosen place's name, whether it is new, and the places it sits in. */
   const picked = () =>
     [el.querySelector('.picked-name'), el.querySelector('.picked [hlmBadge]'), el.querySelector('.picked-path')]
@@ -41,8 +42,9 @@ describe('PlacePicker', () => {
     box().dispatchEvent(new Event('input'));
   }
 
-  function key(name: string): void {
-    box().dispatchEvent(new KeyboardEvent('keydown', { key: name, cancelable: true }));
+  function key(name: 'ArrowDown' | 'Enter'): void {
+    // The list's key manager reads the key code.
+    box().dispatchEvent(new KeyboardEvent('keydown', { key: name, keyCode: name === 'ArrowDown' ? 40 : 13, cancelable: true }));
     draw();
   }
 
@@ -63,9 +65,9 @@ describe('PlacePicker', () => {
     });
     draw();
     expect(options()).toEqual(['San Isidro | Bohol, Philippines', 'San Isidro | Cebu, Philippines', 'Create “san isidro” | At the top level']);
-    expect(el.querySelector('.hint')).not.toBeNull();
+    expect(document.body.querySelector('.hint')).not.toBeNull();
 
-    key('ArrowDown');
+    // The first is highlighted once the search answers.
     key('ArrowDown');
     key('Enter');
     expect(picked()).toBe('San Isidro | Cebu, Philippines');
@@ -118,9 +120,9 @@ describe('PlacePicker', () => {
     });
     draw();
     expect(options()).toEqual(['Create “Tinago” | Jandig (new), Maribojoc, Bohol']);
-    expect(el.querySelector('.hint')).toBeNull();
+    expect(document.body.querySelector('.hint')).toBeNull();
 
-    // Enter with nothing highlighted takes the first option.
+    // Once the search answers, its first option is highlighted, for Enter to take.
     key('Enter');
     expect(picked()).toBe('Tinago | New | Jandig (new), Maribojoc, Bohol');
     http.expectNone('/api/places/path');

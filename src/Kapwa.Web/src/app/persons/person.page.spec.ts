@@ -1737,9 +1737,9 @@ describe('PersonPage', () => {
       });
       await vi.waitFor(() => {
         TestBed.tick();
-        expect(document.body.querySelector('app-fact-dialog [role="option"]')).not.toBeNull();
+        expect(document.body.querySelector('[role="option"]')).not.toBeNull();
       });
-      document.body.querySelector<HTMLElement>('app-fact-dialog [role="option"]')!.click();
+      document.body.querySelector<HTMLElement>('[role="option"]')!.click();
       saveIn('app-fact-dialog').click();
       const put = http.expectOne('/api/facts/f1');
       expect(put.request.method).toBe('PUT');
@@ -1765,9 +1765,9 @@ describe('PersonPage', () => {
       });
       await vi.waitFor(() => {
         TestBed.tick();
-        expect(document.body.querySelector('app-fact-dialog [role="option"]')).not.toBeNull();
+        expect(document.body.querySelector('[role="option"]')).not.toBeNull();
       });
-      document.body.querySelector<HTMLElement>('app-fact-dialog [role="option"]')!.click();
+      document.body.querySelector<HTMLElement>('[role="option"]')!.click();
       saveIn('app-fact-dialog').click();
       const post = http.expectOne('/api/places/path');
       expect(post.request.body).toEqual({ names: ['Tinago'], parentPlaceId: 'pl3' });

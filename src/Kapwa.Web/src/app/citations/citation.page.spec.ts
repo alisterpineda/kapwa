@@ -1,3 +1,4 @@
+import '../testing/layout';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -135,7 +136,8 @@ describe('CitationPage', () => {
     typeRepository(index, text);
     await answerRepositorySearch(http, text, [name]);
     harness.detectChanges();
-    root.querySelectorAll<HTMLElement>('[data-repository-row]')[index].querySelector<HTMLElement>('[role="option"]')!.click();
+    // The row's list floats in an overlay on the page, and is the only list open.
+    document.body.querySelector<HTMLElement>('[role="option"]')!.click();
     harness.detectChanges();
   }
 
@@ -158,7 +160,7 @@ describe('CitationPage', () => {
       results: [{ id: 's1', sex: null, lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Maribojoc baptisms', writtenAs: null, writtenInSourceTitle: null } }],
     });
     harness.detectChanges();
-    root.querySelector<HTMLElement>('[role="option"]')!.click();
+    document.body.querySelector<HTMLElement>('[role="option"]')!.click();
     harness.detectChanges();
   }
 
@@ -192,7 +194,7 @@ describe('CitationPage', () => {
 
   async function chooseNewSource(title: string): Promise<void> {
     type('input[role="combobox"]', title);
-    root.querySelector<HTMLElement>('[role="option"]')!.click();
+    document.body.querySelector<HTMLElement>('[role="option"]')!.click();
     harness.detectChanges();
   }
 
@@ -233,7 +235,7 @@ describe('CitationPage', () => {
     typeRepository(1, 'Parish archive');
     await answerRepositorySearch(http, 'Parish archive', []);
     harness.detectChanges();
-    const options = root.querySelectorAll<HTMLElement>('[data-repository-row]')[1].querySelectorAll<HTMLElement>('[role="option"]');
+    const options = document.body.querySelectorAll<HTMLElement>('[role="option"]');
     expect(options[options.length - 1].textContent).toContain('New repository');
     options[options.length - 1].click();
     harness.detectChanges();
@@ -1120,7 +1122,7 @@ describe('CitationPage', () => {
 
     it('chooses a source made by the save by its new ID', async () => {
       type('input[role="combobox"]', 'Libro de bautismos');
-      root.querySelector<HTMLElement>('[role="option"]')!.click();
+      document.body.querySelector<HTMLElement>('[role="option"]')!.click();
       harness.detectChanges();
       typeLocators();
       press('Save and start the next citation');
@@ -1639,7 +1641,7 @@ describe('CitationPage on an existing citation', () => {
       matches: [{ placeId: 'pl1', untrusted: { placeNames: ['Jandig', 'Maribojoc'], newNames: ['Tinago'] } }],
     });
     harness.detectChanges();
-    baptism.querySelector<HTMLElement>('[role="option"]')!.click();
+    document.body.querySelector<HTMLElement>('[role="option"]')!.click();
     harness.detectChanges();
 
     press('Save changes');
@@ -2706,7 +2708,7 @@ describe('CitationPage draft', () => {
     await go('/citations/new');
     press('Restore');
     type('input[role="combobox"]', 'Libro');
-    root.querySelector<HTMLElement>('[role="option"]')!.click();
+    document.body.querySelector<HTMLElement>('[role="option"]')!.click();
     harness.detectChanges();
     type('#citation-locator', 'f. 1');
     press('Save citation');

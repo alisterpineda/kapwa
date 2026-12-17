@@ -130,8 +130,8 @@
           </ol>
         </nav>
         <div class="flex-1 md:hidden"></div>
-        <button hlmBtn type="button" variant="outline" aria-label="Search" class="w-64 max-md:hidden" (click)="palette.open()">
-          <ng-icon name="lucideSearch" />
+        <button hlmBtn type="button" variant="outline" aria-label="Search" class="bg-input/30 border-input/30 text-muted-foreground hover:bg-input/50 hover:text-muted-foreground w-64 justify-start gap-2 pl-2.5 font-normal shadow-none max-md:hidden" (click)="palette.open()">
+          <ng-icon name="lucideSearch" class="opacity-50" />
           <span class="flex-1 text-start">Search…</span>
           <kbd hlmKbd aria-hidden="true">{{ paletteShortcut }}</kbd>
         </button>

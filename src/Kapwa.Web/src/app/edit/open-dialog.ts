@@ -1,9 +1,9 @@
 import type { ComponentType } from '@angular/cdk/portal';
 import { BrnDialogRef } from '@spartan-ng/brain/dialog';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
-import { Observable, map } from 'rxjs';
+import { Observable } from 'rxjs';
 import { writeMessage } from '../core/edit.service';
-import { ConfirmContext, ConfirmDialog } from './confirm-dialog';
+import { ConfirmContext, Confirmations } from './confirm-dialog';
 import { SaveState } from './save-state';
 
 /** Keeps a dialog inside the window: one taller than the window scrolls, so its buttons can always be reached. */
@@ -66,13 +66,13 @@ export function openReloadingDialog(
  * message to show when it has not, since the confirmation is closed by then and cannot show it.
  */
 export function confirmThen(
-  dialogs: HlmDialogService,
+  confirmations: Confirmations,
   context: ConfirmContext,
   action: () => Observable<unknown>,
   done: () => void,
   refused: (message: string) => void,
 ): void {
-  askToConfirm(dialogs, context, () =>
+  askToConfirm(confirmations, context, () =>
     action().subscribe({
       next: done,
       error: (error: unknown) => refused(writeMessage(error)),
@@ -86,31 +86,29 @@ export function confirmThen(
  * removed the record.
  */
 export function confirmRemovalIn(
-  dialogs: HlmDialogService,
+  confirmations: Confirmations,
   ref: BrnDialogRef<boolean>,
   write: SaveState,
   context: ConfirmContext,
   action: () => Observable<unknown>,
 ): void {
   write.message.set(null);
-  askToConfirm(dialogs, context, () => write.run(action(), () => ref.close(true)));
+  askToConfirm(confirmations, context, () => write.run(action(), () => ref.close(true)));
 }
 
-/** Opens the confirmation dialog and emits true if the user confirms, false otherwise. */
-export function confirm(dialogs: HlmDialogService, context: ConfirmContext): Observable<boolean> {
-  return dialogs
-    .open<boolean>(ConfirmDialog, { contentClass: `sm:max-w-md ${dialogFits}`, context })
-    .closed$.pipe(map(Boolean));
+/** Asks in the confirmation dialog and emits true if the user confirms, false otherwise. */
+export function confirm(confirmations: Confirmations, context: ConfirmContext): Observable<boolean> {
+  return confirmations.ask(context);
 }
 
 /** Opens the confirmation and runs confirmed when the user confirms, or cancelled when closed without confirming. */
 export function askToConfirm(
-  dialogs: HlmDialogService,
+  confirmations: Confirmations,
   context: ConfirmContext,
   confirmed: () => void,
   cancelled?: () => void,
 ): void {
-  confirm(dialogs, context).subscribe((answer) => {
+  confirm(confirmations, context).subscribe((answer) => {
     if (answer) {
       confirmed();
     } else {

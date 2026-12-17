@@ -6,10 +6,11 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PersonPage } from './person.page';
 import { CitationLinkView, LifeDatesView, PersonView, RelatedPersonView } from '../core/models';
-import { dialogDrawn, findButton, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
+import { confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 import { PhotoImaging } from './photo-imaging';
 import { signInAs } from '../testing/session';
+import { Toasts } from '../core/toasts';
 
 const url = '/api/persons/p1';
 
@@ -169,6 +170,7 @@ describe('PersonPage', () => {
         provideRouter([{ path: 'persons/:personId', component: PersonPage }]),
       ],
     });
+    hostConfirmations();
     http = TestBed.inject(HttpTestingController);
     signInAs('editor');
   });
@@ -1416,8 +1418,7 @@ describe('PersonPage', () => {
 
     const buttonIn = (root: ParentNode, text: string): HTMLButtonElement => findButton(root, text)!;
 
-    const dialogs =
-      'app-person-details-dialog, app-person-name-dialog, app-confirm-dialog, app-relative-dialog, app-add-fact-dialog, app-fact-dialog, app-relationship-dialog, app-citation-link-dialog';
+    const dialogs = `app-person-details-dialog, app-person-name-dialog, ${confirmDialog}, app-relative-dialog, app-add-fact-dialog, app-fact-dialog, app-relationship-dialog, app-citation-link-dialog`;
     const dialog = () => document.body.querySelector(dialogs);
 
     const saveIn = (dialogTag: string) =>
@@ -1531,11 +1532,23 @@ describe('PersonPage', () => {
       menuItem(el.querySelector('header')!, 'Delete person')!.click();
       await settle(el);
       http.expectNone(url);
-      buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Delete person').click();
+      buttonIn(document.body.querySelector(confirmDialog)!, 'Delete person').click();
       const del = await pendingRequest(http, url);
       expect(del.request.method).toBe('DELETE');
       del.flush(null, { status: 204, statusText: 'No Content' });
       await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/'));
+    });
+
+    it('says in a toast why deleting the person was refused, and stays on the page', async () => {
+      const shown = vi.spyOn(TestBed.inject(Toasts), 'error').mockImplementation(() => undefined);
+      const el = await open(person());
+      menuItem(el.querySelector('header')!, 'Delete person')!.click();
+      await settle(el);
+      buttonIn(document.body.querySelector(confirmDialog)!, 'Delete person').click();
+      (await pendingRequest(http, url)).flush({ code: 'conflict', message: 'The person changed.' }, { status: 409, statusText: 'Conflict' });
+      expect(shown).toHaveBeenCalledExactlyOnceWith('Could not delete the person', 'The person changed.');
+      expect(el.querySelector('[role="alert"]')).toBeNull();
+      expect(TestBed.inject(Router).url).not.toBe('/');
     });
 
     it("keeps the dialog open with the server's message when a save is refused", async () => {
@@ -2027,8 +2040,8 @@ describe('PersonPage', () => {
       rowAction(el.querySelector('#relationship-r1')!).click();
       await settle(el);
       buttonIn(document.body.querySelector('app-relationship-dialog')!, 'Remove relationship').click();
-      await dialogDrawn('app-confirm-dialog');
-      buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Remove').click();
+      await dialogDrawn(confirmDialog);
+      buttonIn(document.body.querySelector(confirmDialog)!, 'Remove').click();
       const del = await pendingRequest(http, '/api/relationships/r1');
       expect(del.request.method).toBe('DELETE');
     });
@@ -2041,11 +2054,11 @@ describe('PersonPage', () => {
       expect(chosenIn(factDialog())).toEqual(['cit1', 'cit4']);
 
       buttonIn(factDialog(), 'Remove fact').click();
-      await dialogDrawn('app-confirm-dialog');
-      const prompt = document.body.querySelector('app-confirm-dialog')!.textContent ?? '';
+      await dialogDrawn(confirmDialog);
+      const prompt = document.body.querySelector(confirmDialog)!.textContent ?? '';
       expect(prompt).toContain('Remove this fact? Its citation links are removed with it.');
       http.expectNone('/api/facts/f1');
-      buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Remove').click();
+      buttonIn(document.body.querySelector(confirmDialog)!, 'Remove').click();
       const del = await pendingRequest(http, '/api/facts/f1');
       expect(del.request.method).toBe('DELETE');
       del.flush(null, noContent);
@@ -2067,8 +2080,8 @@ describe('PersonPage', () => {
       expect(chosenIn(relationshipDialog())).toEqual(['cit2', 'cit5']);
 
       buttonIn(relationshipDialog(), 'Remove relationship').click();
-      await dialogDrawn('app-confirm-dialog');
-      buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Remove').click();
+      await dialogDrawn(confirmDialog);
+      buttonIn(document.body.querySelector(confirmDialog)!, 'Remove').click();
       const del = await pendingRequest(http, '/api/relationships/r1');
       expect(del.request.method).toBe('DELETE');
       del.flush(null, noContent);
@@ -2081,8 +2094,8 @@ describe('PersonPage', () => {
       rowAction(el.querySelector('#fact-f1')!).click();
       await settle(el);
       buttonIn(document.body.querySelector('app-fact-dialog')!, 'Remove fact').click();
-      await dialogDrawn('app-confirm-dialog');
-      buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Remove').click();
+      await dialogDrawn(confirmDialog);
+      buttonIn(document.body.querySelector(confirmDialog)!, 'Remove').click();
       const del = await pendingRequest(http, '/api/facts/f1');
       TestBed.tick();
       expect(saveIn('app-fact-dialog').disabled).toBe(true);
@@ -2168,12 +2181,12 @@ describe('PersonPage', () => {
       rowAction(el.querySelector('#relationship-r1')!).click();
       await settle(el);
       buttonIn(document.body.querySelector('app-relationship-dialog')!, 'Remove relationship').click();
-      await dialogDrawn('app-confirm-dialog');
-      expect(document.body.querySelector('app-confirm-dialog')!.textContent).toContain(
+      await dialogDrawn(confirmDialog);
+      expect(document.body.querySelector(confirmDialog)!.textContent).toContain(
         'Remove this relationship? Its citation links are removed with it.',
       );
       http.expectNone('/api/relationships/r1');
-      buttonIn(document.body.querySelector('app-confirm-dialog')!, 'Remove').click();
+      buttonIn(document.body.querySelector(confirmDialog)!, 'Remove').click();
       const del = await pendingRequest(http, '/api/relationships/r1');
       expect(del.request.method).toBe('DELETE');
       del.flush(null, noContent);
@@ -2311,10 +2324,10 @@ describe('PersonPage', () => {
       http.expectOne((r) => choicesUrl(r, null)).flush({ truncated: false, choices: [] });
       expect(dialogButton('Adjust framing')).toBeDefined();
       dialogButton('Remove photo')!.click();
-      await dialogDrawn('app-confirm-dialog');
+      await dialogDrawn(confirmDialog);
       http.expectNone('/api/persons/p1/photo');
-      expect(document.body.querySelector('app-confirm-dialog')!.textContent).toContain("Remove this person's photo?");
-      findButton(document.body.querySelector('app-confirm-dialog')!, 'Remove photo')!.click();
+      expect(document.body.querySelector(confirmDialog)!.textContent).toContain("Remove this person's photo?");
+      findButton(document.body.querySelector(confirmDialog)!, 'Remove photo')!.click();
       const del = await pendingRequest(http, '/api/persons/p1/photo');
       expect(del.request.method).toBe('DELETE');
       del.flush(null, noContent);

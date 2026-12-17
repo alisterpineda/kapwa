@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { CanDeactivateFn } from '@angular/router';
-import { HlmDialogService } from '@spartan-ng/helm/dialog';
+import { Confirmations } from '../edit/confirm-dialog';
 import { confirm } from '../edit/open-dialog';
 import { SessionService } from './session.service';
 
@@ -14,7 +14,7 @@ export const unsavedChangesGuard: CanDeactivateFn<HasUnsavedChanges> = (componen
   if (!component.hasUnsavedChanges() || inject(SessionService).user() === null || nextState?.url === '/signed-out') {
     return true;
   }
-  return confirm(inject(HlmDialogService), {
+  return confirm(inject(Confirmations), {
     title: 'Leave without saving?',
     text: 'You have unsaved changes on this page. Leaving will discard them.',
     confirmLabel: 'Leave',

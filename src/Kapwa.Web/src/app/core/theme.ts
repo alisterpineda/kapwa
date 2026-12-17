@@ -26,10 +26,14 @@ const storageKey = 'kapwa.theme';
 @Injectable({ providedIn: 'root' })
 export class AppTheme {
   private readonly chosen = signal<ThemeChoice>('auto');
+  private readonly shownDark = signal(false);
   private systemIsDark = false;
 
   /** The theme chosen. */
   readonly choice = this.chosen.asReadonly();
+
+  /** Whether the app is shown dark: chosen so, or on auto with the operating system set to dark. */
+  readonly dark = this.shownDark.asReadonly();
 
   start(): void {
     this.chosen.set(asThemeChoice(readPreference(storageKey)) ?? 'auto');
@@ -55,6 +59,7 @@ export class AppTheme {
   private apply(): void {
     const choice = this.chosen();
     const dark = choice === 'auto' ? this.systemIsDark : choice === 'dark';
+    this.shownDark.set(dark);
     document.documentElement.classList.toggle('dark', dark);
   }
 }

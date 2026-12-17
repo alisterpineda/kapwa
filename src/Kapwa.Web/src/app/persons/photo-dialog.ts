@@ -5,7 +5,7 @@ import { lucideFileImage } from '@ng-icons/lucide';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports, HlmDialogService } from '@spartan-ng/helm/dialog';
+import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import {
@@ -30,6 +30,7 @@ import { confirmRemovalIn } from '../edit/open-dialog';
 import { SaveState } from '../edit/save-state';
 import { PhotoFramer } from './photo-framer';
 import { PhotoImaging } from './photo-imaging';
+import { Confirmations } from '../edit/confirm-dialog';
 
 export interface PhotoDialogContext {
   personId: string;
@@ -271,7 +272,7 @@ type Choices =
 export class PhotoDialog {
   private readonly api = inject(ApiService);
   private readonly edits = inject(EditService);
-  private readonly dialogs = inject(HlmDialogService);
+  private readonly confirmations = inject(Confirmations);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<PhotoDialogContext>();
 
@@ -565,7 +566,7 @@ export class PhotoDialog {
 
   protected remove(): void {
     confirmRemovalIn(
-      this.dialogs,
+      this.confirmations,
       this.ref,
       this.write,
       { title: 'Remove photo', text: "Remove this person's photo?", confirmLabel: 'Remove photo' },

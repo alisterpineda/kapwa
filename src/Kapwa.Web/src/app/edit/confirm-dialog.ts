@@ -1,7 +1,6 @@
-import { Component, inject } from '@angular/core';
-import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
-import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports } from '@spartan-ng/helm/dialog';
+import { Component, Injectable, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { HlmAlertDialog, HlmAlertDialogImports } from '@spartan-ng/helm/alert-dialog';
+import { Observable } from 'rxjs';
 
 export interface ConfirmContext {
   title: string;
@@ -9,23 +8,108 @@ export interface ConfirmContext {
   confirmLabel: string;
 }
 
-/** Asks the user to confirm something that cannot be done in a click. Closes with `true` when they confirm. */
+/** A question waiting for the user's answer, and what to tell the one who asked it. */
+export interface ConfirmRequest {
+  readonly context: ConfirmContext;
+  /** Tells the asker the answer, once; later calls do nothing. */
+  answer(confirmed: boolean): void;
+}
+
+/**
+ * Asks the user to confirm something that cannot be done in a click, in the one alert dialog the app's frame holds. One
+ * question is asked at a time: a new one answers the one still open with no.
+ */
+@Injectable({ providedIn: 'root' })
+export class Confirmations {
+  private readonly current = signal<ConfirmRequest | null>(null);
+
+  /** The question being asked, or null when none is. */
+  readonly request = this.current.asReadonly();
+
+  /** Asks when subscribed to, and emits once: true when the user confirms, false when they cancel or close it. */
+  ask(context: ConfirmContext): Observable<boolean> {
+    return new Observable<boolean>((subscriber) => {
+      let answered = false;
+      const request: ConfirmRequest = {
+        context,
+        answer: (confirmed) => {
+          if (!answered) {
+            answered = true;
+            subscriber.next(confirmed);
+            subscriber.complete();
+          }
+        },
+      };
+      this.current()?.answer(false);
+      this.current.set(request);
+      // Whoever asked has stopped listening, so the question is put away unanswered.
+      return () => {
+        answered = true;
+        if (this.current() === request) {
+          this.current.set(null);
+        }
+      };
+    });
+  }
+
+  /** Puts the question away and tells the asker the answer, so an asker that asks again finds the dialog free. */
+  settle(request: ConfirmRequest, confirmed: boolean): void {
+    if (this.current() === request) {
+      this.current.set(null);
+    }
+    request.answer(confirmed);
+  }
+}
+
+/**
+ * The alert dialog every confirmation is asked in, placed once in the app's frame. It opens when a question is asked
+ * and answers it when it closes: yes from the confirm button, no from Cancel or Escape. A click outside does not close it.
+ */
 @Component({
-  selector: 'app-confirm-dialog',
-  imports: [HlmButton, HlmDialogImports],
-  host: { class: 'grid gap-6' },
+  selector: 'app-confirm-host',
+  imports: [HlmAlertDialogImports],
   template: `
-    <hlm-dialog-header>
-      <h2 hlmDialogTitle>{{ context.title }}</h2>
-      <p hlmDialogDescription>{{ context.text }}</p>
-    </hlm-dialog-header>
-    <hlm-dialog-footer>
-      <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
-      <button hlmBtn type="button" variant="destructive" (click)="ref.close(true)">{{ context.confirmLabel }}</button>
-    </hlm-dialog-footer>
+    <hlm-alert-dialog (closed)="closed($event)">
+      <hlm-alert-dialog-content *hlmAlertDialogPortal="let ctx">
+        @if (confirmations.request(); as request) {
+          <hlm-alert-dialog-header>
+            <h2 hlmAlertDialogTitle>{{ request.context.title }}</h2>
+            <p hlmAlertDialogDescription>{{ request.context.text }}</p>
+          </hlm-alert-dialog-header>
+          <hlm-alert-dialog-footer>
+            <button hlmAlertDialogCancel>Cancel</button>
+            <button hlmAlertDialogAction variant="destructive" (click)="ctx.close(true)">{{ request.context.confirmLabel }}</button>
+          </hlm-alert-dialog-footer>
+        }
+      </hlm-alert-dialog-content>
+    </hlm-alert-dialog>
   `,
 })
-export class ConfirmDialog {
-  protected readonly context = injectBrnDialogContext<ConfirmContext>();
-  protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
+export class ConfirmHost {
+  protected readonly confirmations = inject(Confirmations);
+  private readonly dialog = viewChild.required(HlmAlertDialog);
+  /** The question the open dialog was opened for, which its closing answers. */
+  private asked: ConfirmRequest | null = null;
+
+  constructor() {
+    effect(() => {
+      const request = this.confirmations.request();
+      untracked(() => {
+        if (request) {
+          this.asked = request;
+          this.dialog().open();
+        } else {
+          this.dialog().close();
+        }
+      });
+    });
+  }
+
+  protected closed(result: unknown): void {
+    const asked = this.asked;
+    this.asked = null;
+    if (asked) {
+      this.confirmations.settle(asked, result === true);
+    }
+  }
 }

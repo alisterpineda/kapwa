@@ -6,6 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { expect, vi } from 'vitest';
 import { routes } from '../app.routes';
 import { SessionService } from '../core/session.service';
+import { Toasts } from '../core/toasts';
 import { noContent } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 
@@ -36,7 +37,8 @@ describe('UsersPage', () => {
     harness = await RouterTestingHarness.create();
   });
 
-  it('changes a role and shows why a change was refused', async () => {
+  it('changes a role and says in a toast why a change was refused', async () => {
+    const shown = vi.spyOn(TestBed.inject(Toasts), 'error').mockImplementation(() => undefined);
     await open(false);
     const rows = Array.from(root.querySelectorAll('tbody tr'));
     expect(rows.length).toBe(2);
@@ -64,7 +66,7 @@ describe('UsersPage', () => {
     );
     harness.detectChanges();
     harness.detectChanges();
-    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Kapwa needs at least one admin.');
+    expect(shown).toHaveBeenCalledExactlyOnceWith("Could not change owner's role", 'Kapwa needs at least one admin.');
     expect(root.querySelectorAll('tbody tr')[0].querySelector('select')!.value).toBe('admin');
   });
 

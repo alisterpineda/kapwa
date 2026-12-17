@@ -3,6 +3,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from './api.service';
+import { Toasts } from './toasts';
 
 /** What a user may do: an admin and an editor read and write, a viewer reads, and `none` waits for an admin. */
 export type Role = 'admin' | 'editor' | 'viewer' | 'none';
@@ -18,6 +19,7 @@ export class SessionService {
   private readonly http = inject(HttpClient);
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
+  private readonly toasts = inject(Toasts);
 
   readonly user = signal<SessionUser | null>(null);
 
@@ -60,16 +62,12 @@ export class SessionService {
     return user;
   }
 
-  /** Whether the last sign-out failed, which leaves the session as it was. The frame says so above the page. */
-  readonly signOutFailed = signal(false);
-
-  /** Ends the session and opens the signed-out page; when that fails, the user stays where they are. */
+  /** Ends the session and opens the signed-out page; when that fails, the user stays where they are and a toast says so. */
   async signOut(): Promise<void> {
-    this.signOutFailed.set(false);
     try {
       await firstValueFrom(this.http.post('/api/auth/logout', null));
     } catch {
-      this.signOutFailed.set(true);
+      this.toasts.error('Could not sign out. Try again.');
       return;
     }
     this.user.set(null);

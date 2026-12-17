@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, linkedSignal, signal } from '@angular/core';
+import { Component, inject, linkedSignal } from '@angular/core';
 import { Router } from '@angular/router';
 import { map, of } from 'rxjs';
 import { HlmNativeSelect, HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
@@ -10,6 +10,7 @@ import { LoadFailed } from '../core/load-failed';
 import { AdminUser, AdminUsers } from '../core/models';
 import { Loaded, loadOn } from '../core/route-load';
 import { Role, SessionService } from '../core/session.service';
+import { Toasts } from '../core/toasts';
 
 /** The roles an admin can give, with what each is called. */
 const roles: { value: Role; label: string }[] = [
@@ -31,9 +32,6 @@ const roles: { value: Role; label: string }[] = [
         @let result = current.value;
         @if (result.rolesFromGroups) {
           <p class="text-muted-foreground mb-4">Roles come from the identity provider's groups, so they are set there and shown here as they are.</p>
-        }
-        @if (message(); as text) {
-          <p class="text-destructive mb-4 text-sm" role="alert">{{ text }}</p>
         }
         <div hlmTableContainer class="rounded-md border">
           <table hlmTable>
@@ -94,15 +92,13 @@ export class UsersPage {
     const current = this.state();
     return current.status === 'ready' ? current.value.users : [];
   });
-  /** Why the last change was refused, or null. */
-  protected readonly message = signal<string | null>(null);
+  private readonly toasts = inject(Toasts);
 
   protected roleLabel(role: Role): string {
     return roles.find((r) => r.value === role)?.label ?? role;
   }
 
   protected setRole(user: AdminUser, role: Role, picker: HlmNativeSelect): void {
-    this.message.set(null);
     this.edit.setUserRole(user.id, role).subscribe({
       next: () => {
         this.users.update((all) => all.map((u) => (u.id === user.id ? { ...u, role } : u)));
@@ -112,7 +108,7 @@ export class UsersPage {
         }
       },
       error: (error: unknown) => {
-        this.message.set(writeMessage(error));
+        this.toasts.error(`Could not change ${user.userName}'s role`, writeMessage(error));
         // The picker goes back to the role the user still has, which an earlier change may have set since.
         picker.writeValue(this.users().find((u) => u.id === user.id)?.role ?? user.role);
       },

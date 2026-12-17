@@ -6,8 +6,9 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { SourcePage } from './source.page';
 import { CitationListItem, MediaView, SourcePageView } from '../core/models';
 import { PageNames } from '../core/page-names';
-import { dialogDrawn, findButton, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
+import { confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
 import { signInAs } from '../testing/session';
+import { Toasts } from '../core/toasts';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
 
 const url = '/api/sources/s1';
@@ -46,6 +47,7 @@ describe('SourcePage', () => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'sources/:sourceId', component: SourcePage }])],
     });
+    hostConfirmations();
     http = TestBed.inject(HttpTestingController);
     signInAs('editor');
   });
@@ -279,7 +281,9 @@ describe('SourcePage', () => {
     await pendingRequest(http, url);
   });
 
-  it('removes a holding from its menu without asking, and says why one is refused', async () => {
+  it('asks before removing a holding, and says in a toast why one is refused', async () => {
+    const toasts = TestBed.inject(Toasts);
+    const shown = vi.spyOn(toasts, 'error').mockImplementation(() => undefined);
     const el = await open(
       source({
         holdings: [
@@ -289,28 +293,37 @@ describe('SourcePage', () => {
         files: [fileView('m1', 'a.pdf', 'application/pdf', 10, null, ['h1'])],
       }),
     );
+
     menuItem(holdingRow(el, 'FamilySearch'), 'Remove')!.click();
+    await dialogDrawn(confirmDialog);
+    expect(document.body.querySelector(confirmDialog)!.textContent).toContain('Remove FamilySearch from this source?');
+    findButton(document.body.querySelector(confirmDialog)!, 'Cancel')!.click();
     TestBed.tick();
-    expect(document.body.querySelector('app-confirm-dialog')).toBeNull();
-    const refused = http.expectOne('/api/holdings/h2');
+    await vi.waitFor(() => expect(document.body.querySelector(confirmDialog)).toBeNull());
+    http.expectNone('/api/holdings/h2');
+
+    menuItem(holdingRow(el, 'FamilySearch'), 'Remove')!.click();
+    await dialogDrawn(confirmDialog);
+    findButton(document.body.querySelector(confirmDialog)!, 'Remove')!.click();
+    const refused = await pendingRequest(http, '/api/holdings/h2');
     expect(refused.request.method).toBe('DELETE');
     refused.flush({ code: 'holding_in_use', message: "Citations name this repository's copy. Remove it from those citations first." }, { status: 400, statusText: 'Bad Request' });
-    await vi.waitFor(() => {
-      TestBed.tick();
-      expect(el.querySelector('.holding-message')!.textContent).toContain("Citations name this repository's copy.");
-    });
+    expect(shown).toHaveBeenCalledWith('Could not remove FamilySearch', "Citations name this repository's copy. Remove it from those citations first.");
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+    await vi.waitFor(() => expect(document.body.querySelector(confirmDialog)).toBeNull());
 
     menuItem(holdingRow(el, 'Parish office'), 'Remove')!.click();
-    TestBed.tick();
-    const removed = http.expectOne('/api/holdings/h1');
+    await dialogDrawn(confirmDialog);
+    findButton(document.body.querySelector(confirmDialog)!, 'Remove')!.click();
+    const removed = await pendingRequest(http, '/api/holdings/h1');
     expect(removed.request.method).toBe('DELETE');
     removed.flush(null, noContent);
     (await pendingRequest(http, url)).flush(source({ holdings: [{ id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null, url: null } }] }));
     await vi.waitFor(() => {
       TestBed.tick();
-      expect(el.querySelector('.holding-message')).toBeNull();
       expect(el.querySelectorAll('.holdings li').length).toBe(1);
     });
+    expect(shown).toHaveBeenCalledTimes(1);
   });
 
   it("shows a holding's link, and plain text for one that is not a web address", async () => {
@@ -684,8 +697,8 @@ describe('SourcePage', () => {
     // Remove a.pdf via the sheet; the reloaded source no longer lists m1.
     await openSheet(el, 'a.pdf');
     sheet().querySelector<HTMLButtonElement>('button.sheet-remove')!.click();
-    await dialogDrawn('app-confirm-dialog');
-    findButton(document.body.querySelector('app-confirm-dialog')!, 'Remove')!.click();
+    await dialogDrawn(confirmDialog);
+    findButton(document.body.querySelector(confirmDialog)!, 'Remove')!.click();
     (await pendingRequest(http, '/api/media/m1')).flush(null, noContent);
     (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m2', 'b.pdf', 'application/pdf', 1)]));
     TestBed.tick();
@@ -712,6 +725,7 @@ describe('SourcePage', () => {
   });
 
   it('reverts the Came from choice when saving fails so the user can retry it, without tagging remaining files in the batch', async () => {
+    const shown = vi.spyOn(TestBed.inject(Toasts), 'error').mockImplementation(() => undefined);
     const el = await open(heldAtTwo([]));
     choose(picker(el), new File(['a'], 'a.pdf'), new File(['b'], 'b.pdf'));
     TestBed.tick();
@@ -725,7 +739,7 @@ describe('SourcePage', () => {
     http.expectOne('/api/media/m1').flush({ message: 'Try again.' }, { status: 500, statusText: 'Server Error' });
     TestBed.tick();
     http.expectNone('/api/media/m2');
-    expect(el.querySelector('.source-files [role="alert"]')!.textContent).toContain('Try again.');
+    expect(shown).toHaveBeenCalledExactlyOnceWith('Could not set where these files came from', 'Try again.');
     expect(el.querySelector<HTMLSelectElement>('.source-files .upload-batch select.from')!.value).toBe('');
     expect(el.querySelector('.source-files .batch-save-state')).toBeNull();
 
@@ -1188,22 +1202,33 @@ describe('SourcePage', () => {
     const items = openRowMenu(row);
     expect(items.map((item) => item.textContent!.trim())).toEqual(['Open', 'Download', 'Rename', 'Remove']);
     items[3].click();
-    await dialogDrawn('app-confirm-dialog');
-    const dialog = document.body.querySelector('app-confirm-dialog')!;
+    await dialogDrawn(confirmDialog);
+    const dialog = document.body.querySelector(confirmDialog)!;
     expect(dialog.textContent).toContain('Remove Page2.pdf from this source?');
 
     findButton(dialog, 'Cancel')!.click();
     TestBed.tick();
-    await vi.waitFor(() => expect(document.body.querySelector('app-confirm-dialog')).toBeNull());
+    await vi.waitFor(() => expect(document.body.querySelector(confirmDialog)).toBeNull());
     http.expectNone('/api/media/m1');
 
     menuItem(row, 'Remove')!.click();
-    await dialogDrawn('app-confirm-dialog');
-    findButton(document.body.querySelector('app-confirm-dialog')!, 'Remove')!.click();
+    await dialogDrawn(confirmDialog);
+    findButton(document.body.querySelector(confirmDialog)!, 'Remove')!.click();
     const del = await pendingRequest(http, '/api/media/m1');
     expect(del.request.method).toBe('DELETE');
     del.flush(null, noContent);
     (await pendingRequest(http, url)).flush(withFiles([]));
+  });
+
+  it('says in a toast why removing a file from its menu was refused', async () => {
+    const shown = vi.spyOn(TestBed.inject(Toasts), 'error').mockImplementation(() => undefined);
+    const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048)]));
+    menuItem(el.querySelector('.source-files .file')!, 'Remove')!.click();
+    await dialogDrawn(confirmDialog);
+    findButton(document.body.querySelector(confirmDialog)!, 'Remove')!.click();
+    (await pendingRequest(http, '/api/media/m1')).flush({ code: 'media_in_use', message: 'A person uses it as a photo.' }, { status: 400, statusText: 'Bad Request' });
+    expect(shown).toHaveBeenCalledExactlyOnceWith('Could not remove Page2.pdf', 'A person uses it as a photo.');
+    expect(el.querySelector('.source-files [role="alert"]')).toBeNull();
   });
 
   it('opens the sheet at the name box from Rename in its menu', async () => {
@@ -1217,8 +1242,8 @@ describe('SourcePage', () => {
     const el = await open(withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 2048)]));
     await openSheet(el, 'Page2.pdf');
     sheet().querySelector<HTMLButtonElement>('button.sheet-remove')!.click();
-    await dialogDrawn('app-confirm-dialog');
-    findButton(document.body.querySelector('app-confirm-dialog')!, 'Remove')!.click();
+    await dialogDrawn(confirmDialog);
+    findButton(document.body.querySelector(confirmDialog)!, 'Remove')!.click();
     (await pendingRequest(http, '/api/media/m1')).flush(null, noContent);
     (await pendingRequest(http, url)).flush(withFiles([]));
     await vi.waitFor(() => {

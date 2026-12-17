@@ -45,7 +45,9 @@
       "@spartan-ng/helm/toggle": ["./libs/spartan/toggle/src/index.ts"],
       "@spartan-ng/helm/toggle-group": ["./libs/spartan/toggle-group/src/index.ts"],
       "@spartan-ng/helm/tooltip": ["./libs/spartan/tooltip/src/index.ts"],
-      "@spartan-ng/helm/utils": ["./libs/spartan/utils/src/index.ts"]
+      "@spartan-ng/helm/utils": ["./libs/spartan/utils/src/index.ts"],
+      "@spartan-ng/helm/sonner": ["./libs/spartan/sonner/src/index.ts"],
+      "@spartan-ng/helm/alert-dialog": ["./libs/spartan/alert-dialog/src/index.ts"]
     }
   },
   "angularCompilerOptions": {

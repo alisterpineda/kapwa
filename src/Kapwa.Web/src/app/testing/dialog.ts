@@ -1,5 +1,19 @@
 import { TestBed } from '@angular/core/testing';
 import { expect, vi } from 'vitest';
+import { ConfirmHost } from '../edit/confirm-dialog';
+
+/** Where a confirmation is asked: the alert dialog the app's frame holds. */
+export const confirmDialog = '[role="alertdialog"]';
+
+/** Puts the confirmations' alert dialog on the page, as the app's frame does, for a test that renders a page alone. */
+export function hostConfirmations(): void {
+  TestBed.createComponent(ConfirmHost).autoDetectChanges();
+}
+
+/** Empties the overlays a test drew in the page body, such as dialogs and menus, so none is left for the next test. */
+export function clearOverlays(): void {
+  document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
+}
 
 /** What a write that answers with no body is flushed with. */
 export const noContent = { status: 204, statusText: 'No Content' };

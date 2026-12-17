@@ -7,7 +7,7 @@ import { expect, vi } from 'vitest';
 import { routes } from '../app.routes';
 import { AudienceSettingsView } from '../core/models';
 import { SessionService } from '../core/session.service';
-import { dialogDrawn, findButton, noContent } from '../testing/dialog';
+import { confirmDialog, dialogDrawn, findButton, hostConfirmations, noContent } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 
 const visitorsDefault: AudienceSettingsView = {
@@ -63,6 +63,7 @@ describe('AccessPage', () => {
     await TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
     }).compileComponents();
+    hostConfirmations();
     http = TestBed.inject(HttpTestingController);
     harness = await RouterTestingHarness.create();
   });
@@ -73,8 +74,8 @@ describe('AccessPage', () => {
     expect(publicSwitch().getAttribute('aria-checked')).toBe('false');
 
     publicSwitch().click();
-    await dialogDrawn('app-confirm-dialog');
-    const dialog = document.body.querySelector('app-confirm-dialog')!;
+    await dialogDrawn(confirmDialog);
+    const dialog = document.body.querySelector(confirmDialog)!;
     expect(dialog.textContent).toContain('Turn on public access?');
     expect(dialog.textContent).toContain(
       "Anyone with this site's address will see every person in the tree, living people included: their names, dates, places and record images. No sign-in is needed.",
@@ -83,14 +84,14 @@ describe('AccessPage', () => {
 
     findButton(dialog, 'Cancel')!.click();
     TestBed.tick();
-    await vi.waitFor(() => expect(document.body.querySelector('app-confirm-dialog')).toBeNull());
+    await vi.waitFor(() => expect(document.body.querySelector(confirmDialog)).toBeNull());
     http.expectNone('/api/admin/access');
     harness.detectChanges();
     expect(publicSwitch().getAttribute('aria-checked')).toBe('false');
 
     publicSwitch().click();
-    await dialogDrawn('app-confirm-dialog');
-    findButton(document.body.querySelector('app-confirm-dialog')!, 'Turn on')!.click();
+    await dialogDrawn(confirmDialog);
+    findButton(document.body.querySelector(confirmDialog)!, 'Turn on')!.click();
     const on = await pendingRequest(http, '/api/admin/access');
     expect(on.request.method).toBe('PUT');
     expect(on.request.body).toEqual({ publicAccess: true });
@@ -101,7 +102,7 @@ describe('AccessPage', () => {
 
     publicSwitch().click();
     harness.detectChanges();
-    expect(document.body.querySelector('app-confirm-dialog')).toBeNull();
+    expect(document.body.querySelector(confirmDialog)).toBeNull();
     const off = await pendingRequest(http, '/api/admin/access');
     expect(off.request.body).toEqual({ publicAccess: false });
     off.flush(null, noContent);
@@ -113,12 +114,12 @@ describe('AccessPage', () => {
   it('describes the saved visitor level when asking to turn public access on', async () => {
     const confirmText = async (): Promise<string> => {
       publicSwitch().click();
-      await dialogDrawn('app-confirm-dialog');
-      const dialog = document.body.querySelector('app-confirm-dialog')!;
+      await dialogDrawn(confirmDialog);
+      const dialog = document.body.querySelector(confirmDialog)!;
       const text = dialog.textContent ?? '';
       findButton(dialog, 'Cancel')!.click();
       TestBed.tick();
-      await vi.waitFor(() => expect(document.body.querySelector('app-confirm-dialog')).toBeNull());
+      await vi.waitFor(() => expect(document.body.querySelector(confirmDialog)).toBeNull());
       return text;
     };
 
@@ -214,19 +215,19 @@ describe('AccessPage', () => {
 
     const router = TestBed.inject(Router);
     const blocked = router.navigateByUrl('/admin/users');
-    await dialogDrawn('app-confirm-dialog');
-    const dialog = document.body.querySelector('app-confirm-dialog')!;
+    await dialogDrawn(confirmDialog);
+    const dialog = document.body.querySelector(confirmDialog)!;
     expect(dialog.textContent).toContain('Leave without saving?');
 
     findButton(dialog, 'Cancel')!.click();
     TestBed.tick();
-    await vi.waitFor(() => expect(document.body.querySelector('app-confirm-dialog')).toBeNull());
+    await vi.waitFor(() => expect(document.body.querySelector(confirmDialog)).toBeNull());
     expect(await blocked).toBe(false);
     expect(router.url).toBe('/admin/access');
 
     const leaving = router.navigateByUrl('/admin/users');
-    await dialogDrawn('app-confirm-dialog');
-    findButton(document.body.querySelector('app-confirm-dialog')!, 'Leave')!.click();
+    await dialogDrawn(confirmDialog);
+    findButton(document.body.querySelector(confirmDialog)!, 'Leave')!.click();
     TestBed.tick();
     (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'admin' });
     (await pendingRequest(http, '/api/admin/users')).flush({ rolesFromGroups: false, users: [] });
@@ -270,7 +271,7 @@ describe('AccessPage', () => {
     TestBed.inject(SessionService).user.set(null);
     const router = TestBed.inject(Router);
     expect(await router.navigateByUrl('/signed-out')).toBe(true);
-    expect(document.body.querySelector('app-confirm-dialog')).toBeNull();
+    expect(document.body.querySelector(confirmDialog)).toBeNull();
     expect(router.url).toBe('/signed-out');
   });
 });

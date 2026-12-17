@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucidePencil, lucidePlus } from '@ng-icons/lucide';
@@ -10,18 +10,20 @@ import { Subject } from 'rxjs';
 import { SourceDialog, sourceDateOf } from '../citations/source-dialog';
 import { ApiService } from '../core/api.service';
 import { countText } from '../core/counts';
-import { EditService, writeMessage } from '../core/edit.service';
+import { EditService } from '../core/edit.service';
 import { formatDate } from '../core/dates';
 import { citationLocator } from '../core/locator';
 import { LoadFailed } from '../core/load-failed';
 import { HoldingView, SourcePageView } from '../core/models';
 import { SessionService } from '../core/session.service';
+import { Toasts } from '../core/toasts';
 import { WebLink, webHostLabel } from '../core/web-link';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
-import { openEditDialog } from '../edit/open-dialog';
+import { confirmThen, openEditDialog } from '../edit/open-dialog';
 import { RowMenu } from '../edit/row-menu';
 import { HoldingDialog } from './holding-dialog';
 import { SourceFiles } from './source-files';
+import { Confirmations } from '../edit/confirm-dialog';
 
 /** One source and every citation under it, in the order the server gives them. */
 @Component({
@@ -130,9 +132,6 @@ import { SourceFiles } from './source-files';
                         }
                       </ul>
                     }
-                    @if (holdingMessage(); as text) {
-                      <p class="holding-message text-destructive text-xs" role="alert">{{ text }}</p>
-                    }
                   </section>
                 }
                 @if ((source.holdings.length > 0 || session.canEdit()) && source.untrusted.notes) {
@@ -164,7 +163,9 @@ export class SourcePage {
   protected readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
   private readonly dialogs = inject(HlmDialogService);
+  private readonly confirmations = inject(Confirmations);
   private readonly edits = inject(EditService);
+  private readonly toasts = inject(Toasts);
   /** Fires when a write has succeeded, so the page loads again. */
   protected readonly saved = new Subject<void>();
 
@@ -173,8 +174,6 @@ export class SourcePage {
   protected readonly citationLocator = citationLocator;
   protected readonly formatDate = formatDate;
   protected readonly webHostLabel = webHostLabel;
-  /** Why the last holding removal was refused, shown under the holdings. */
-  protected readonly holdingMessage = signal<string | null>(null);
 
   constructor() {
     namePageWhenLoaded(this.state, 'sourceId', (source) => source.untrusted.title);
@@ -214,21 +213,25 @@ export class SourcePage {
   }
 
   protected addHolding(source: SourcePageView): void {
-    this.holdingMessage.set(null);
     openEditDialog(this.dialogs, HoldingDialog, { sourceId: source.id }, () => this.saved.next(), 'sm:max-w-md');
   }
 
   protected editHolding(source: SourcePageView, holding: HoldingView): void {
-    this.holdingMessage.set(null);
     openEditDialog(this.dialogs, HoldingDialog, { sourceId: source.id, holding }, () => this.saved.next(), 'sm:max-w-md');
   }
 
-  /** Removes the holding without asking: the source's files stay and only lose it from their lists. */
+  /**
+   * Asks, then removes the holding: the source's files stay and only lose it from their lists. A refusal, such as a
+   * citation still naming this repository's copy, shows in a toast.
+   */
   protected removeHolding(holding: HoldingView): void {
-    this.holdingMessage.set(null);
-    this.edits.removeHolding(holding.id).subscribe({
-      next: () => this.saved.next(),
-      error: (error: unknown) => this.holdingMessage.set(writeMessage(error)),
-    });
+    const name = holding.untrusted.repositoryName;
+    confirmThen(
+      this.confirmations,
+      { title: 'Remove repository', text: `Remove ${name} from this source? Its files stay.`, confirmLabel: 'Remove' },
+      () => this.edits.removeHolding(holding.id),
+      () => this.saved.next(),
+      (message) => this.toasts.error(`Could not remove ${name}`, message),
+    );
   }
 }

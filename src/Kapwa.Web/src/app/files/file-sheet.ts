@@ -3,7 +3,6 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideDownload, lucideTrash } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCheckboxImports } from '@spartan-ng/helm/checkbox';
-import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmSheet, HlmSheetImports } from '@spartan-ng/helm/sheet';
@@ -16,6 +15,7 @@ import { HoldingView, MediaView } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { FilePreview } from '../sources/file-preview';
 import { confirmRemoveFile } from './remove-file';
+import { Confirmations } from '../edit/confirm-dialog';
 
 /** What the server holds for a source file that the sheet changes: its name, its notes and the holdings it came from. */
 interface FileState {
@@ -125,7 +125,7 @@ interface FileState {
 export class FileSheet {
   protected readonly session = inject(SessionService);
   private readonly edits = inject(EditService);
-  private readonly dialogs = inject(HlmDialogService);
+  private readonly confirmations = inject(Confirmations);
   private readonly injector = inject(Injector);
 
   /** The file shown, or null while the page is still loading it. */
@@ -139,8 +139,8 @@ export class FileSheet {
   readonly closed = output<void>();
   /** Fires when a file has been changed or removed, so the page can load again. */
   readonly changed = output<void>();
-  /** Says why a file no longer shown could not be saved, for the page to show. */
-  readonly failed = output<string>();
+  /** Says that a file no longer shown could not be saved, and why, for the page to show in a toast. */
+  readonly failed = output<{ title: string; description: string }>();
 
   protected readonly formatBytes = formatBytes;
   protected readonly typeLabel = fileTypeLabel;
@@ -344,11 +344,11 @@ export class FileSheet {
       error: (error: unknown) => {
         this.sending = null;
         this.sendingState.set(null);
-        const text = `Could not save ${this.titleOf(file)}. ${writeMessage(error)}`;
+        const title = `Could not save ${this.titleOf(file)}`;
         if (this.shownId() === file.mediaId) {
-          this.message.set(text);
+          this.message.set(`${title}. ${writeMessage(error)}`);
         } else {
-          this.failed.emit(text);
+          this.failed.emit({ title, description: writeMessage(error) });
         }
         this.sendWaiting();
       },
@@ -373,7 +373,7 @@ export class FileSheet {
   protected remove(file: MediaView): void {
     this.message.set(null);
     confirmRemoveFile(
-      this.dialogs,
+      this.confirmations,
       this.edits,
       file,
       this.sourceTitle() ?? 'this source',

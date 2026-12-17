@@ -7,6 +7,7 @@ import { routes } from '../app.routes';
 import { splitKey } from './citation.page';
 import { emptyFact, emptyForm, emptyName, emptyRepositoryRow, formFromCitation } from './citation-form';
 import { CitationView } from '../core/models';
+import { Confirmations } from '../edit/confirm-dialog';
 import { commandItems, dialogDrawn, findButton, menuItem, noContent, openMenuFrom, openPopoverFrom, openRowMenu } from '../testing/dialog';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
 
@@ -1793,7 +1794,7 @@ describe('CitationPage on an existing citation', () => {
 
     findButton(root.querySelector<HTMLElement>('[data-repository-row]')!, 'Remove')!.click();
     harness.detectChanges();
-    expect(document.body.querySelector('app-confirm-dialog')).toBeNull();
+    expect(TestBed.inject(Confirmations).request()).toBeNull();
     expect(root.querySelectorAll('[data-repository-row]').length).toBe(0);
 
     press('Save changes');

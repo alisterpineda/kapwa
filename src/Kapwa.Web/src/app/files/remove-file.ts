@@ -1,7 +1,7 @@
-import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { EditService, writeMessage } from '../core/edit.service';
 import { shownFileName } from '../core/files';
 import { MediaView } from '../core/models';
+import { Confirmations } from '../edit/confirm-dialog';
 import { askToConfirm } from '../edit/open-dialog';
 
 /**
@@ -9,7 +9,7 @@ import { askToConfirm } from '../edit/open-dialog';
  * removes it: `removed` runs once it is gone, and `failed` says why it could not be.
  */
 export function confirmRemoveFile(
-  dialogs: HlmDialogService,
+  confirmations: Confirmations,
   edits: EditService,
   file: MediaView,
   from: string,
@@ -17,7 +17,7 @@ export function confirmRemoveFile(
   failed: (text: string) => void,
 ): void {
   askToConfirm(
-    dialogs,
+    confirmations,
     { title: 'Remove file', text: `Remove ${shownFileName(file.untrusted.name)} from ${from}?`, confirmLabel: 'Remove' },
     () =>
       edits.deleteMedia(file.mediaId).subscribe({

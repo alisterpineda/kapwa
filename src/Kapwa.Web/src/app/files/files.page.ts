@@ -9,6 +9,7 @@ import { SearchHit, SearchResult, SourcePageView } from '../core/models';
 import { RecentOrSearch } from '../core/recent-or-search';
 import { RecordList } from '../core/record-list';
 import { FileSheet } from './file-sheet';
+import { Toasts } from '../core/toasts';
 
 /** How many files the page lists before a search. */
 export const filesListed = 50;
@@ -25,9 +26,6 @@ export const filesListed = 50;
       <h1 class="text-2xl font-semibold">Files</h1>
     </header>
     <app-record-list noun="files" searchLabel="Search files by name" [list]="list" [columns]="columns" [rowId]="rowId" />
-    @if (message(); as text) {
-      <p class="text-destructive mt-2 text-sm" role="alert">{{ text }}</p>
-    }
     <app-file-sheet
       [file]="shownFile()"
       [holdings]="shownSource()?.holdings ?? []"
@@ -35,7 +33,7 @@ export const filesListed = 50;
       [loading]="shownHit() !== null && shownFile() === null"
       (closed)="sheetClosed()"
       (changed)="changed()"
-      (failed)="message.set($event)"
+      (failed)="toasts.error($event.title, $event.description)"
     />
   `,
 })
@@ -61,7 +59,7 @@ export class FilesPage {
     { id: 'repository', header: 'Repository', cell: ({ row }) => (row.original.untrusted.repositoryNames ?? []).join(', ') },
   ];
   protected readonly rowId = (hit: SearchHit) => hit.id;
-  protected readonly message = signal<string | null>(null);
+  protected readonly toasts = inject(Toasts);
 
   private readonly sheet = viewChild.required(FileSheet);
   protected readonly rows = computed(() => this.list.found()?.results ?? []);
@@ -105,7 +103,6 @@ export class FilesPage {
           }
           if (!this.sheetOpen) {
             this.sheetOpen = true;
-            this.message.set(null);
             this.sheet().open();
           }
         } else if (this.sheetOpen) {
@@ -128,7 +125,7 @@ export class FilesPage {
           this.showFile(null);
         }
       },
-      error: () => this.message.set('Could not load the file. Try again.'),
+      error: () => this.toasts.error('Could not load the file. Try again.'),
     });
   }
 

@@ -8,6 +8,7 @@ import { App } from './app';
 import { routes } from './app.routes';
 import { BrowserLocation } from './core/browser-location';
 import { SessionService } from './core/session.service';
+import { Toasts } from './core/toasts';
 import { pendingRequest } from './testing/http';
 
 describe('App', () => {
@@ -255,7 +256,8 @@ describe('App', () => {
     expect(root.querySelector('header')!.textContent).not.toContain('New');
   });
 
-  it('says when signing out failed, outside the sidebar', async () => {
+  it('says in a toast when signing out failed, and stays on the page', async () => {
+    const shown = vi.spyOn(TestBed.inject(Toasts), 'error').mockImplementation(() => undefined);
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/', fixture);
     (await menuItem(root, fixture, 'Sign out'))!.click();
@@ -263,13 +265,13 @@ describe('App', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    const alert = root.querySelector('main [role="alert"]');
-    expect(alert?.textContent).toContain('Could not sign out. Try again.');
-    expect(root.querySelector('hlm-sidebar [role="alert"]')).toBeNull();
+    expect(shown).toHaveBeenCalledExactlyOnceWith('Could not sign out. Try again.');
+    expect(root.querySelector('main [role="alert"]')).toBeNull();
     expect(TestBed.inject(Router).url).toBe('/');
   });
 
-  it('says when signing out from the waiting page failed, once, and stays there', async () => {
+  it('says in a toast when signing out from the waiting page failed, once, and stays there', async () => {
+    const shown = vi.spyOn(TestBed.inject(Toasts), 'error').mockImplementation(() => undefined);
     const fixture = TestBed.createComponent(App);
     const harness = await RouterTestingHarness.create();
     const navigation = harness.navigateByUrl('/');
@@ -278,7 +280,6 @@ describe('App', () => {
     await navigation;
     await fixture.whenStable();
     fixture.detectChanges();
-    const root = fixture.nativeElement as HTMLElement;
     Array.from(harness.routeNativeElement!.querySelectorAll('button'))
       .find((button) => button.textContent?.trim() === 'Sign out')!
       .click();
@@ -286,26 +287,8 @@ describe('App', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    const saysFailed = (part: Element | null) =>
-      Array.from(part?.querySelectorAll('[role="alert"]') ?? []).filter((alert) =>
-        alert.textContent?.includes('Could not sign out. Try again.'),
-      ).length;
-    expect(saysFailed(root.querySelector('main'))).toBe(1);
-    expect(saysFailed(harness.routeNativeElement)).toBe(0);
+    expect(shown).toHaveBeenCalledExactlyOnceWith('Could not sign out. Try again.');
     expect(TestBed.inject(Router).url).toBe('/waiting');
-  });
-
-  it('drops the failed sign-out message when another page is opened', async () => {
-    const fixture = TestBed.createComponent(App);
-    const root = await openTree('/', fixture);
-    (await menuItem(root, fixture, 'Sign out'))!.click();
-    (await pendingRequest(http, '/api/auth/logout')).flush(null, { status: 500, statusText: 'Server Error' });
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(root.querySelector('main [role="alert"]')).toBeTruthy();
-
-    await signedIn(TestBed.inject(Router).navigateByUrl('/persons/p1'), fixture);
-    expect(root.querySelector('main [role="alert"]')).toBeNull();
   });
 
   it('closes an open dialog when another page is opened', async () => {

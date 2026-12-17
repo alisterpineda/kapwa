@@ -3,7 +3,7 @@ import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports, HlmDialogService } from '@spartan-ng/helm/dialog';
+import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
@@ -12,7 +12,7 @@ import { label, relationshipTypeLabel } from '../core/labels';
 import { CitationLinkView, RelationshipView } from '../core/models';
 import { relatedName } from '../persons/person-lines';
 import { parentChildStatuses, parentChildTypes } from '../core/vocabulary';
-import { ConfirmContext } from './confirm-dialog';
+import { ConfirmContext, Confirmations } from './confirm-dialog';
 import { CitationChooser } from './citation-chooser';
 import { PersonToName } from './new-citation-dialog';
 import { SavesWhileOpen, confirmRemovalIn } from './open-dialog';
@@ -105,7 +105,7 @@ export function relationshipContext(relationship: RelationshipView, person: Pers
 })
 export class RelationshipDialog {
   private readonly edits = inject(EditService);
-  private readonly dialogs = inject(HlmDialogService);
+  private readonly confirmations = inject(Confirmations);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<RelationshipContext & SavesWhileOpen>();
   private readonly chooser = viewChild(CitationChooser);
@@ -141,7 +141,7 @@ export class RelationshipDialog {
   }
 
   protected remove(): void {
-    confirmRemovalIn(this.dialogs, this.ref, this.write, removeRelationshipPrompt, () =>
+    confirmRemovalIn(this.confirmations, this.ref, this.write, removeRelationshipPrompt, () =>
       this.edits.deleteRelationship(this.context.relationshipId),
     );
   }

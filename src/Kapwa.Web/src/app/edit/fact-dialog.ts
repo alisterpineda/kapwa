@@ -3,14 +3,14 @@ import { ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports, HlmDialogService } from '@spartan-ng/helm/dialog';
+import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldGroup } from '@spartan-ng/helm/field';
 import { switchMap } from 'rxjs';
 import { readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
 import { CitationLinkView, FactView } from '../core/models';
 import { FactBox, factBoxes } from '../core/vocabulary';
-import { ConfirmContext } from './confirm-dialog';
+import { ConfirmContext, Confirmations } from './confirm-dialog';
 import { CitationChooser } from './citation-chooser';
 import { FactFields, factFieldsForm } from './fact-fields';
 import { existingPlace } from './place-choice';
@@ -97,7 +97,7 @@ export function factContext(fact: FactView, title: string, personId: string): Fa
 })
 export class FactDialog {
   private readonly edits = inject(EditService);
-  private readonly dialogs = inject(HlmDialogService);
+  private readonly confirmations = inject(Confirmations);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<FactContext & SavesWhileOpen>();
   private readonly fields = viewChild.required(FactFields);
@@ -160,7 +160,7 @@ export class FactDialog {
   }
 
   protected remove(): void {
-    confirmRemovalIn(this.dialogs, this.ref, this.write, removeFactPrompt, () =>
+    confirmRemovalIn(this.confirmations, this.ref, this.write, removeFactPrompt, () =>
       this.edits.deleteFact(this.context.factId),
     );
   }

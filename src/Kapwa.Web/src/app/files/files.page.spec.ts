@@ -6,7 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
 import { Router } from '@angular/router';
 import { MediaView, SourcePageView } from '../core/models';
-import { dialogDrawn, findButton, noContent, typeInto } from '../testing/dialog';
+import { confirmDialog, dialogDrawn, findButton, hostConfirmations, noContent, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 
 describe('FilesPage', () => {
@@ -18,6 +18,7 @@ describe('FilesPage', () => {
     await TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
     }).compileComponents();
+    hostConfirmations();
     http = TestBed.inject(HttpTestingController);
     harness = await RouterTestingHarness.create();
     const navigation = harness.navigateByUrl('/files');
@@ -276,8 +277,8 @@ describe('FilesPage', () => {
       await dialogDrawn('.file-sheet');
       await vi.waitFor(() => expect(nameBox().value).toBe('Burial index'));
       sheet()!.querySelector<HTMLButtonElement>('button.sheet-remove')!.click();
-      await dialogDrawn('app-confirm-dialog');
-      const dialog = document.body.querySelector('app-confirm-dialog')!;
+      await dialogDrawn(confirmDialog);
+      const dialog = document.body.querySelector(confirmDialog)!;
       expect(dialog.textContent).toContain('Remove Burial index from Burial Records?');
       findButton(dialog, 'Remove')!.click();
       (await pendingRequest(http, '/api/media/m1')).flush(null, noContent);

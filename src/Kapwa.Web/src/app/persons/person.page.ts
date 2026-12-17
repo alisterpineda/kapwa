@@ -1,10 +1,9 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCamera, lucideEllipsis, lucidePencil, lucidePlus, lucideTreeDeciduous, lucideUserRound } from '@ng-icons/lucide';
-import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Observable, Subject } from 'rxjs';
 import type { ComponentType } from '@angular/cdk/portal';
@@ -20,9 +19,10 @@ import { EditService, writeMessage } from '../core/edit.service';
 import { NameView, NewRelative, PersonView } from '../core/models';
 import { label, unnamedPersonName } from '../core/labels';
 import { SessionService } from '../core/session.service';
+import { Toasts } from '../core/toasts';
 import { loadByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 import { LoadFailed } from '../core/load-failed';
-import { ConfirmContext } from '../edit/confirm-dialog';
+import { ConfirmContext, Confirmations } from '../edit/confirm-dialog';
 import { confirmThen, openReloadingDialog } from '../edit/open-dialog';
 import { FactDialog, factContext } from '../edit/fact-dialog';
 import { RelationshipDialog, relationshipContext } from '../edit/relationship-dialog';
@@ -38,7 +38,7 @@ import { AddFactDialog } from './add-fact-dialog';
 import { RelativeDialog } from './relative-dialog';
 
 @Component({
-  imports: [NgTemplateOutlet, LoadFailed, RouterLink, NgIcon, HlmAlert, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail],
+  imports: [NgTemplateOutlet, LoadFailed, RouterLink, NgIcon, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail],
   providers: [provideIcons({ lucideCamera, lucideEllipsis, lucidePencil, lucidePlus, lucideTreeDeciduous, lucideUserRound })],
   templateUrl: './person.page.html',
 })
@@ -47,14 +47,14 @@ export class PersonPage {
   private readonly api = inject(ApiService);
   private readonly edits = inject(EditService);
   private readonly dialogs = inject(HlmDialogService);
+  private readonly confirmations = inject(Confirmations);
+  private readonly toasts = inject(Toasts);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   /** Fires when a write has succeeded, so the page loads again. */
   protected readonly saved = new Subject<void>();
 
   protected readonly state = loadByRoute((params) => this.api.person(params.get('personId') ?? ''), this.saved);
-  /** What went wrong with the last remove, reorder or delete, which have no dialog to say it in. */
-  protected readonly actionMessage = signal<string | null>(null);
   protected readonly readyPerson = readyValue(this.state);
 
   private readonly viewParam = toSignal(this.route.queryParamMap, { requireSync: true });
@@ -104,6 +104,7 @@ export class PersonPage {
       { title: 'Remove name', text: `Remove the name "${name.untrusted.nameAsWritten ?? ''}" from this person?`, confirmLabel: 'Remove' },
       () => this.edits.deletePersonName(name.id),
       () => this.saved.next(),
+      'Could not remove the name',
     );
   }
 
@@ -119,12 +120,11 @@ export class PersonPage {
     this.sendOrder(this.edits.orderPersonFacts(person.id, [fact.id, ...others.map((f) => f.id)]));
   }
 
-  /** Sends a new order, reloading the page when it is taken and showing the server's message when it is refused. */
+  /** Sends a new order, reloading the page when it is taken and saying in a toast why when it is refused. */
   private sendOrder(request: Observable<void>): void {
-    this.actionMessage.set(null);
     request.subscribe({
       next: () => this.saved.next(),
-      error: (error: unknown) => this.actionMessage.set(writeMessage(error)),
+      error: (error: unknown) => this.toasts.error('Could not change the order', writeMessage(error)),
     });
   }
 
@@ -153,6 +153,7 @@ export class PersonPage {
       },
       () => this.edits.deletePerson(person.id),
       () => void this.router.navigateByUrl('/'),
+      'Could not delete the person',
     );
   }
 
@@ -160,9 +161,9 @@ export class PersonPage {
     openReloadingDialog(this.dialogs, component, context, () => this.saved.next(), width);
   }
 
-  private confirm(context: ConfirmContext, action: () => Observable<unknown>, done: () => void): void {
-    this.actionMessage.set(null);
-    confirmThen(this.dialogs, context, action, done, (message) => this.actionMessage.set(message));
+  /** Asks, then runs the action; a refusal shows in a toast under `failedTitle`, since there is no dialog to say it in. */
+  private confirm(context: ConfirmContext, action: () => Observable<unknown>, done: () => void, failedTitle: string): void {
+    confirmThen(this.confirmations, context, action, done, (message) => this.toasts.error(failedTitle, message));
   }
 }
 

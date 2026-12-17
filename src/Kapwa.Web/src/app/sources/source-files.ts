@@ -3,7 +3,6 @@ import { Component, DestroyRef, computed, effect, inject, input, output, signal,
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideRotateCw, lucideUpload, lucideX } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { Subscription } from 'rxjs';
@@ -13,9 +12,11 @@ import { EditService, writeMessage } from '../core/edit.service';
 import { fileIconName, fileIcons, fileTypeLabel, formatBytes, imageTypes, sameIds, shownFileName } from '../core/files';
 import { HoldingView, MediaView } from '../core/models';
 import { SessionService } from '../core/session.service';
+import { Toasts } from '../core/toasts';
 import { confirmRemoveFile } from '../files/remove-file';
 import { RowMenu } from '../edit/row-menu';
 import { FileSheet } from '../files/file-sheet';
+import { Confirmations } from '../edit/confirm-dialog';
 
 /** A file chosen, dropped or pasted onto the section, from when it is taken until it is saved or set aside. */
 interface Upload {
@@ -217,9 +218,6 @@ interface UploadBatch {
     } @else {
       <p class="border-t border-border/70 pt-3 text-sm text-muted-foreground">No files yet.</p>
     }
-    @if (message(); as text) {
-      <p class="text-destructive text-sm" role="alert">{{ text }}</p>
-    }
 
     <ng-template #fileMenu let-file>
       <hlm-dropdown-menu class="min-w-44">
@@ -236,14 +234,15 @@ interface UploadBatch {
       [holdings]="holdings()"
       (closed)="sheetClosed()"
       (changed)="changed.emit()"
-      (failed)="message.set($event)"
+      (failed)="toasts.error($event.title, $event.description)"
     />
   `,
 })
 export class SourceFiles {
   protected readonly session = inject(SessionService);
   private readonly edits = inject(EditService);
-  private readonly dialogs = inject(HlmDialogService);
+  private readonly confirmations = inject(Confirmations);
+  protected readonly toasts = inject(Toasts);
 
   readonly sourceId = input.required<string>();
   readonly files = input.required<MediaView[]>();
@@ -254,7 +253,6 @@ export class SourceFiles {
 
   protected readonly formatBytes = formatBytes;
   protected readonly typeLabel = fileTypeLabel;
-  protected readonly message = signal<string | null>(null);
   protected readonly uploads = signal<Upload[]>([]);
   protected readonly dragging = signal(false);
   /** The files whose thumbnail did not load, shown by their type icon instead. */
@@ -468,7 +466,6 @@ export class SourceFiles {
     if (files.length === 0 || !this.session.canEdit()) {
       return;
     }
-    this.message.set(null);
     const current = this.batch();
     const keepCurrent = current !== null && !current.dismissed && this.batchPendingCount() > 0;
     const activeBatch: UploadBatch = keepCurrent
@@ -496,7 +493,6 @@ export class SourceFiles {
     if (previousHoldingId === nextId) {
       return;
     }
-    this.message.set(null);
     this.batchSaved.set(false);
     this.batch.set({ ...current, holdingId: nextId });
     this.uploads.update((list) =>
@@ -655,7 +651,7 @@ export class SourceFiles {
                 : latest,
             );
           }
-          this.message.set(writeMessage(error));
+          this.toasts.error('Could not set where these files came from', writeMessage(error));
           if (this.tagQueue.size > 0) {
             this.flushBatchTags();
           } else {
@@ -825,7 +821,6 @@ export class SourceFiles {
 
   /** Opens the sheet on a file, with the name box focused when `toName` asks for it. */
   protected open(file: MediaView, toName = false): void {
-    this.message.set(null);
     this.shownId.set(file.mediaId);
     this.sheet().open(toName);
   }
@@ -844,9 +839,8 @@ export class SourceFiles {
   }
 
   protected remove(file: MediaView): void {
-    this.message.set(null);
     confirmRemoveFile(
-      this.dialogs,
+      this.confirmations,
       this.edits,
       file,
       'this source',
@@ -854,7 +848,7 @@ export class SourceFiles {
         this.pruneBatchFile(file.mediaId);
         this.changed.emit();
       },
-      (text) => this.message.set(text),
+      (text) => this.toasts.error(`Could not remove ${shownFileName(file.untrusted.name)}`, text),
     );
   }
 }

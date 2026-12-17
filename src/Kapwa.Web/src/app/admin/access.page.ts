@@ -5,7 +5,6 @@ import { map, of } from 'rxjs';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
-import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmSeparator } from '@spartan-ng/helm/separator';
 import { HlmSwitch, HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmTabsImports } from '@spartan-ng/helm/tabs';
@@ -20,6 +19,7 @@ import { askToConfirm } from '../edit/open-dialog';
 import { visitorAccessSummary } from './access-summary';
 import { AudienceFields } from './audience-fields';
 import { AudiencePreview } from './audience-preview';
+import { Confirmations } from '../edit/confirm-dialog';
 
 const defaultVisitorsFallback: AudienceSettingsView = {
   level: 'masked',
@@ -227,7 +227,7 @@ export class AccessPage implements HasUnsavedChanges {
   private readonly api = inject(ApiService);
   private readonly edit = inject(EditService);
   private readonly session = inject(SessionService);
-  private readonly dialogs = inject(HlmDialogService);
+  private readonly confirmations = inject(Confirmations);
 
   protected readonly levelLabel = levelLabel;
   protected readonly activeTab = signal<'visitors' | 'viewers'>('visitors');
@@ -295,7 +295,7 @@ export class AccessPage implements HasUnsavedChanges {
 
   protected turnOn(sw?: HlmSwitch): void {
     askToConfirm(
-      this.dialogs,
+      this.confirmations,
       {
         title: 'Turn on public access?',
         text: visitorAccessSummary(this.savedVisitors()),

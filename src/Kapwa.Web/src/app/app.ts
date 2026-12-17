@@ -9,13 +9,16 @@ import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmSidebarImports } from '@spartan-ng/helm/sidebar';
 import { HlmSkeletonImports } from '@spartan-ng/helm/skeleton';
+import { HlmToasterImports } from '@spartan-ng/helm/sonner';
 import { BrowserLocation } from './core/browser-location';
 import { PageNames } from './core/page-names';
 import { recordKinds } from './core/record-kinds';
 import { returnTarget, signInUrl } from './core/session.guard';
 import { SessionService } from './core/session.service';
+import { AppTheme } from './core/theme';
 import { Trail } from './core/trail';
 import { CommandPalette } from './search/command-palette';
+import { ConfirmHost } from './edit/confirm-dialog';
 import { dialogFits } from './edit/open-dialog';
 import { ThemeDialog } from './shell/theme-dialog';
 
@@ -47,7 +50,9 @@ interface Crumb {
     HlmSidebarImports,
     HlmSkeletonImports,
     HlmButton,
+    HlmToasterImports,
     CommandPalette,
+    ConfirmHost,
   ],
   providers: [provideIcons({ lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideSearch, lucideGlobe, lucideSunMoon, lucideTreeDeciduous, lucideUserCog, lucideUsers })],
   selector: 'app-root',
@@ -55,6 +60,8 @@ interface Crumb {
 })
 export class App {
   protected readonly session = inject(SessionService);
+  /** The theme shown, which the toaster follows. */
+  protected readonly theme = inject(AppTheme);
   private readonly router = inject(Router);
   private readonly pageNames = inject(PageNames);
   private readonly dialogs = inject(HlmDialogService);
@@ -127,7 +134,6 @@ export class App {
       }
       if (event instanceof NavigationEnd) {
         this.readPage();
-        this.session.signOutFailed.set(false);
       }
     });
   }

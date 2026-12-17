@@ -83,6 +83,17 @@ describe('UsersPage', () => {
     expect(rows(root)[0].querySelector('select')!.value).toBe('admin');
   });
 
+  it('moves to the last page that has rows when a saved user leaves the last page', async () => {
+    const { root, answer, http } = await openUsersPage('/admin/users?role=editor&page=2');
+    expect(await answer(page([maria], { total: 51, page: 2 }))).toEqual({ role: 'editor', page: '2', pageSize: '50' });
+    pick(rows(root)[0].querySelector('select')!, 'viewer');
+    (await pendingRequest(http, '/api/admin/users/u2/role')).flush(null, noContent);
+    expect(await answer(page([], { total: 50, page: 2 }))).toEqual({ role: 'editor', page: '2', pageSize: '50' });
+    expect(await answer(page([owner], { total: 50, page: 1 }))).toEqual({ role: 'editor', pageSize: '50' });
+    expect(address()).toEqual({ role: 'editor' });
+    expect(rows(root).length).toBe(1);
+  });
+
   it('keeps the role the server holds when an earlier change is refused after a later one was saved', async () => {
     const { root, answer, http, harness } = await openUsersPage();
     await answer(page([owner, maria]));

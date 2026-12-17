@@ -1,4 +1,4 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, effect, input, output, untracked } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideArrowDown,
@@ -153,6 +153,17 @@ export class ListPager {
   readonly singular = input.required<string>();
   readonly plural = input.required<string>();
   readonly pageChange = output<number>();
+
+  constructor() {
+    // A page past the last, from an old address or after a row left the list, moves to the last page that has rows:
+    // there the buttons to page back would be missing whenever the rows left fit on one page.
+    effect(() => {
+      const last = Math.ceil(this.total() / this.pageSize());
+      if (last >= 1 && this.page() > last) {
+        untracked(() => this.pageChange.emit(last));
+      }
+    });
+  }
 
   protected readonly rangeText = computed(() => {
     const total = this.total();

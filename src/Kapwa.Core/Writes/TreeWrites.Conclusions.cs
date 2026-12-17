@@ -79,7 +79,7 @@ public partial class TreeWrites
         CheckNotNegative(position, "The position");
 
         Guid nameId = await ResolveAsync<PersonName>(personName, ct);
-        NamePart part = new() { CreatedAt = clock.GetUtcNow(), PersonNameId = nameId, Position = position, Type = type, Value = value };
+        NamePart part = new() { CreatedAt = clock.GetUtcNow(), PersonNameId = nameId, Position = position, Type = type, Value = value, SearchText = TextNormalizer.Normalize(value) };
         db.NameParts.Add(part);
         await db.SaveChangesAsync(ct);
         return part.Id;

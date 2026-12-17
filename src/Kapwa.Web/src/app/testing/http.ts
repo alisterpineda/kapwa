@@ -10,10 +10,13 @@ export async function pendingRequest(http: HttpTestingController, url: string): 
   return request;
 }
 
-/** Waits for the one request to `url` still open, leaving alone the ones a later request dropped. */
-export async function openRequest(http: HttpTestingController, url: string): Promise<TestRequest> {
+/**
+ * Waits for the one request still open that `match` finds, by its URL or by a test of the request, leaving alone the
+ * ones a later request dropped.
+ */
+export async function openRequest(http: HttpTestingController, match: Parameters<HttpTestingController['match']>[0]): Promise<TestRequest> {
   return vi.waitFor(() => {
-    const open = http.match(url).filter((request) => !request.cancelled);
+    const open = http.match(match).filter((request) => !request.cancelled);
     expect(open.length).toBe(1);
     return open[0];
   });

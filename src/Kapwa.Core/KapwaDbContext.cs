@@ -219,6 +219,8 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         {
             part.Property(p => p.Type).HasMaxLength(TextLimits.Short);
             part.Property(p => p.Value).HasMaxLength(TextLimits.Short);
+            part.Property(p => p.SearchText).HasMaxLength(TextLimits.Short);
+            part.HasIndex(p => p.SearchText);
             part.HasOne<PersonName>().WithMany().HasForeignKey(p => p.PersonNameId).OnDelete(DeleteBehavior.Restrict);
         });
 

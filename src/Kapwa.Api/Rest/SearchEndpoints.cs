@@ -16,6 +16,8 @@ public static class SearchEndpoints
         app.MapGet("/api/search/all", SearchAllAsync).RequireTreeRead();
         app.MapGet("/api/citations", CitationsAsync).RequireTreeRead();
         app.MapGet("/api/persons", RecentPersonsAsync).RequireTreeRead();
+        app.MapGet("/api/persons/list", ListPersonsAsync).RequireTreeRead();
+        app.MapGet("/api/persons/list/surnames", ListSurnamesAsync).RequireTreeRead();
         app.MapGet("/api/places", RecentPlacesAsync).RequireTreeRead();
         app.MapGet("/api/sources", RecentSourcesAsync).RequireTreeRead();
         app.MapGet("/api/repositories", RecentRepositoriesAsync).RequireTreeRead();
@@ -31,6 +33,21 @@ public static class SearchEndpoints
     // The persons added last.
     private static async Task<IResult> RecentPersonsAsync(ClaimsPrincipal user, BrowseService browse, int? limit, CancellationToken ct) =>
         Results.Ok(await browse.RecentPersonsAsync(ActorClaims.ToReadActor(user), limit ?? DefaultLimit, ct));
+
+    // The people list: searched, filtered, sorted and paged as PersonListQuery.Parse reads the address.
+    private static async Task<IResult> ListPersonsAsync(ClaimsPrincipal user, PersonListService people, HttpRequest request, CancellationToken ct) =>
+        Results.Ok(await people.ListAsync(ActorClaims.ToReadActor(user), PersonListQuery.Parse(Parameters(request)), ct));
+
+    // The surnames a surname filter on the people list can pick from, under the list's other filters, narrowed by find.
+    private static async Task<IResult> ListSurnamesAsync(ClaimsPrincipal user, PersonListService people, HttpRequest request, CancellationToken ct)
+    {
+        Dictionary<string, string[]> parameters = Parameters(request);
+        return Results.Ok(await people.SurnamesAsync(
+            ActorClaims.ToReadActor(user), PersonListQuery.Parse(parameters), PersonListQuery.ParseFind(parameters), ct));
+    }
+
+    private static Dictionary<string, string[]> Parameters(HttpRequest request) =>
+        request.Query.ToDictionary(p => p.Key, p => p.Value.OfType<string>().ToArray());
 
     // The places added last.
     private static async Task<IResult> RecentPlacesAsync(ClaimsPrincipal user, BrowseService browse, int? limit, CancellationToken ct) =>

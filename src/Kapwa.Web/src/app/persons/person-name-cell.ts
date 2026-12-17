@@ -1,7 +1,12 @@
 import { Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { unnamedPersonName } from '../core/labels';
-import { SearchHit } from '../core/models';
+
+/** What the cell needs of a person found in a search or listed. */
+export interface NamedPerson {
+  id: string;
+  untrusted: { nameAsWritten: string | null; writtenAs?: string | null; writtenInSourceTitle?: string | null };
+}
 
 /** A person's name in a table, which leads to their page, and how a source wrote it when the search matched that. */
 @Component({
@@ -16,7 +21,7 @@ import { SearchHit } from '../core/models';
   `,
 })
 export class PersonNameCell {
-  readonly person = input.required<SearchHit>();
+  readonly person = input.required<NamedPerson>();
 
   protected readonly unnamedPersonName = unnamedPersonName;
 }

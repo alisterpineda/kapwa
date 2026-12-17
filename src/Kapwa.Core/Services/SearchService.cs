@@ -68,13 +68,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
     {
         Guid[] living = rules.Masks ? [.. rules.LivingIds] : [];
         IQueryable<Guid> matchedByName = db.PersonNames.Where(n => n.SearchText.Contains(normalized)).Select(n => n.PersonId);
-        var matchingCitationNames =
-            from en in db.CitationNames
-            join c in db.Citations on en.CitationId equals c.Id
-            join s in db.Sources on c.SourceId equals s.Id
-            where en.PersonId != null && en.SearchText.Contains(normalized)
-            select new { PersonId = en.PersonId!.Value, en.NameAsWritten, SourceTitle = s.Title, CitationId = c.Id, en.Position };
-        IQueryable<Guid> matchedByCitationName = matchingCitationNames.Select(m => m.PersonId);
+        IQueryable<Guid> matchedByCitationName = MatchingCitationNames(db, normalized).Select(m => m.PersonId);
         var rows = await (
             from p in db.Persons.AsNoTracking().Where(p => matchedByName.Contains(p.Id) || matchedByCitationName.Contains(p.Id))
             where !living.Contains(p.Id)
@@ -84,25 +78,8 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
             .Take(take)
             .ToListAsync(ct);
 
-        Guid[] viaCitationNameOnly = rows.Where(r => !r.ByName).Select(r => r.Id).ToArray();
-        Dictionary<Guid, (string? WrittenAs, string SourceTitle)> written = [];
-        if (viaCitationNameOnly.Length > 0)
-        {
-            var candidates = await matchingCitationNames.Where(m => viaCitationNameOnly.Contains(m.PersonId)).ToListAsync(ct);
-            written = candidates
-                .GroupBy(c => c.PersonId)
-                .ToDictionary(
-                    g => g.Key,
-                    g =>
-                    {
-                        var best = g
-                            .OrderBy(c => c.SourceTitle, StringComparer.Ordinal)
-                            .ThenBy(c => c.CitationId)
-                            .ThenBy(c => c.Position)
-                            .First();
-                        return ((string?)best.NameAsWritten, best.SourceTitle);
-                    });
-        }
+        Dictionary<Guid, (string? WrittenAs, string SourceTitle)> written =
+            await WrittenAsAsync(db, normalized, rows.Where(r => !r.ByName).Select(r => r.Id).ToArray(), ct);
 
         List<(string? SortKey, Guid Id, SearchHit Hit)> found = [];
         foreach (var r in rows)
@@ -148,6 +125,54 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
         DateOnly today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         Dictionary<Guid, LifeStatusView> statuses = await ReadQueries.LifeStatusesAsync(db, found.Select(f => f.Id).ToArray(), today, ct);
         return found.Select(f => f.Hit with { LifeStatus = statuses.GetValueOrDefault(f.Id) }).ToList();
+    }
+
+    // The citation names linked to a person that a normalised query finds, each with the title of its citation's source.
+    internal static IQueryable<CitationNameMatch> MatchingCitationNames(KapwaDbContext db, string normalized) =>
+        from en in db.CitationNames
+        join c in db.Citations on en.CitationId equals c.Id
+        join s in db.Sources on c.SourceId equals s.Id
+        where en.PersonId != null && en.SearchText.Contains(normalized)
+        select new CitationNameMatch { PersonId = en.PersonId!.Value, NameAsWritten = en.NameAsWritten, SourceTitle = s.Title, CitationId = c.Id, Position = en.Position };
+
+    // For people a query found only through a citation name: the name as that citation wrote it and its source's title,
+    // from the first match by source title, then citation, then position.
+    internal static async Task<Dictionary<Guid, (string? WrittenAs, string SourceTitle)>> WrittenAsAsync(
+        KapwaDbContext db, string normalized, Guid[] personIds, CancellationToken ct)
+    {
+        if (personIds.Length == 0)
+        {
+            return [];
+        }
+
+        List<CitationNameMatch> candidates = await MatchingCitationNames(db, normalized).Where(m => personIds.Contains(m.PersonId)).ToListAsync(ct);
+        return candidates
+            .GroupBy(c => c.PersonId)
+            .ToDictionary(
+                g => g.Key,
+                g =>
+                {
+                    CitationNameMatch best = g
+                        .OrderBy(c => c.SourceTitle, StringComparer.Ordinal)
+                        .ThenBy(c => c.CitationId)
+                        .ThenBy(c => c.Position)
+                        .First();
+                    return (best.NameAsWritten, best.SourceTitle);
+                });
+    }
+
+    // Set by member initialisation, not a constructor, so a query can filter on it after the select.
+    internal sealed class CitationNameMatch
+    {
+        public Guid PersonId { get; init; }
+
+        public string? NameAsWritten { get; init; }
+
+        public required string SourceTitle { get; init; }
+
+        public Guid CitationId { get; init; }
+
+        public int Position { get; init; }
     }
 
     // A place found by its main name or any alternative name, once, ordered by main name, with the names of the places above it so that two of one name can be told apart.

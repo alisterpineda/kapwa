@@ -435,7 +435,7 @@ public partial class TreeWrites
     private static (string? Name, string SearchText) NameAndSearchText(string? name, string? originalFileName)
     {
         string? shown = name ?? originalFileName;
-        return (shown, TextNormalizer.Normalize(shown ?? "") + "\n" + TextNormalizer.Normalize(originalFileName ?? ""));
+        return (shown, TextNormalizer.FileSearchText(shown, originalFileName));
     }
 
     // Adds a file to its source, unless the source already holds a live file with the same bytes.

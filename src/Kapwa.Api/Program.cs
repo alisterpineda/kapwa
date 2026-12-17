@@ -178,7 +178,15 @@ storageFolders.Prepare(app.Services.GetRequiredService<ILoggerFactory>().CreateL
 await using (AsyncServiceScope scope = app.Services.CreateAsyncScope())
 {
     KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+    bool migrating = (await db.Database.GetPendingMigrationsAsync()).Any();
     await db.Database.MigrateAsync();
+    if (migrating)
+    {
+        // A migration's search text is filled in SQL, which only comes close to how Kapwa writes it.
+        int corrected = await SearchTextRefresh.RunAsync(db, CancellationToken.None);
+        app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Kapwa.Migrations")
+            .LogInformation("Corrected {Count} search texts after migrating.", corrected);
+    }
 }
 
 // Everything after this, the HSTS check, the cookie's Secure flag and the rate limits, sees the client's own

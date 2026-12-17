@@ -44,6 +44,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ExternalIdService>();
         services.AddScoped<SearchService>();
         services.AddScoped<BrowseService>();
+        services.AddScoped<PersonListService>();
         services.AddSingleton(folders);
         services.AddSingleton<IMediaStorage>(new LocalDiskMediaStorage(folders.MediaPath));
         services.AddSingleton<ThumbnailService>(sp => new ThumbnailService(sp.GetRequiredService<IMediaStorage>(), folders));

@@ -311,6 +311,50 @@ export interface SearchHit {
   untrusted: { nameAsWritten: string | null; writtenAs: string | null; writtenInSourceTitle: string | null; parentNames?: string[] | null; newNames?: string[] | null; originalFileName?: string | null; sourceTitle?: string; repositoryNames?: string[] };
 }
 
+/** One page of the people list, how many people match in all, and the counts the filters show beside their options. */
+export interface PersonListResult {
+  results: PersonListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  facets: PersonListFacets;
+}
+
+/**
+ * A person as the list shows them. A null value is withheld from the reader: `lifeStatus` for anyone but editors and
+ * admins, and the dates and counts for a living person the reader may not see in full.
+ */
+export interface PersonListItem {
+  id: string;
+  sex: string;
+  lifeStatus: LifeStatusView | null;
+  born: LifeYearView | null;
+  died: LifeYearView | null;
+  citations: number | null;
+  unsourcedFacts: number | null;
+  parents: number | null;
+  addedAt: string;
+  untrusted: { nameAsWritten: string | null; writtenAs: string | null; writtenInSourceTitle: string | null };
+}
+
+/** The year of a person's preferred birth or death, and the fact it comes from: birth or baptism, death or burial. */
+export interface LifeYearView {
+  year: number;
+  fact: 'birth' | 'baptism' | 'death' | 'burial';
+}
+
+/** For each filter, how many people match with that option picked and every other filter as it is. */
+export interface PersonListFacets {
+  sex: Record<string, number>;
+  /** Null for anyone but editors and admins. */
+  status: Record<string, number> | null;
+}
+
+/** The surnames a surname filter can pick from, most common first, with how many people each would keep. */
+export interface SurnameOptionsResult {
+  surnames: { count: number; untrusted: { surname: string } }[];
+}
+
 /** What one text finds in every kind: each group as that kind's own search or list answers it. */
 export interface SearchAllResult {
   persons: SearchResult;

@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { AccessView, AdminAccessView, AdminUsers, CitationView, CitationListResult, DescendantsView, PedigreeView, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, RepositoryPageView, SearchAllResult, SearchResult, SourcePageView } from './models';
+import { AccessView, AdminAccessView, AdminUsers, CitationView, CitationListResult, DescendantsView, PedigreeView, PersonListResult, PersonView, SurnameOptionsResult, PhotoChoicesResult, PlacePageView, PlacePathMatches, RepositoryPageView, SearchAllResult, SearchResult, SourcePageView } from './models';
 
 /** The address of a file's small thumbnail, a WebP the server makes for a JPEG, PNG or WebP image. */
 export function thumbnailUrl(mediaId: string): string {
@@ -104,6 +104,16 @@ export class ApiService {
       params['personId'] = personId;
     }
     return this.http.get<CitationListResult>(`/api/citations`, { params });
+  }
+
+  /** One page of the people list, searched, filtered and sorted as the parameters say (see `persons/people-query.ts`). */
+  listPersons(params: Record<string, string | string[]>): Observable<PersonListResult> {
+    return this.http.get<PersonListResult>('/api/persons/list', { params });
+  }
+
+  /** The surnames a surname filter on the people list can pick from, under the list's other filters, narrowed by `find`. */
+  personSurnames(params: Record<string, string | string[]>): Observable<SurnameOptionsResult> {
+    return this.http.get<SurnameOptionsResult>('/api/persons/list/surnames', { params });
   }
 
   /** The persons added last. */

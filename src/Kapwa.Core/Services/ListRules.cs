@@ -7,10 +7,13 @@ public static class ListRules
 {
     public const int MaxLimit = 50;
 
+    // Whether text a search or list is given to match fits: at most TextLimits.Short characters, and no NUL.
+    public static bool FitsQueryText(string text) => text.Length <= TextLimits.Short && !text.Contains('\0');
+
     // The query as it is matched against stored search text. A query that is too long, holds a NUL or is blank is refused.
     public static string NormalizeQuery(string query)
     {
-        if (query.Length > TextLimits.Short || query.Contains('\0'))
+        if (!FitsQueryText(query))
         {
             throw new WriteRejectedException("invalid_query", $"The query holds at most {TextLimits.Short} characters and no NUL character.");
         }

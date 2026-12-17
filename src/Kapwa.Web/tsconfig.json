@@ -47,7 +47,9 @@
       "@spartan-ng/helm/tooltip": ["./libs/spartan/tooltip/src/index.ts"],
       "@spartan-ng/helm/utils": ["./libs/spartan/utils/src/index.ts"],
       "@spartan-ng/helm/sonner": ["./libs/spartan/sonner/src/index.ts"],
-      "@spartan-ng/helm/alert-dialog": ["./libs/spartan/alert-dialog/src/index.ts"]
+      "@spartan-ng/helm/alert-dialog": ["./libs/spartan/alert-dialog/src/index.ts"],
+      "@spartan-ng/helm/avatar": ["./libs/spartan/avatar/src/index.ts"],
+      "@spartan-ng/helm/empty": ["./libs/spartan/empty/src/index.ts"]
     }
   },
   "angularCompilerOptions": {

@@ -632,6 +632,11 @@ namespace Kapwa.Core.Migrations
                     b.Property<int>("Position")
                         .HasColumnType("integer");
 
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(512)
@@ -651,6 +656,8 @@ namespace Kapwa.Core.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("PersonNameId");
+
+                    b.HasIndex("SearchText");
 
                     b.ToTable("NameParts");
                 });

@@ -41,6 +41,11 @@ export function label(term: string | null | undefined): string {
 }
 
 export function sexLabel(sex: string | null | undefined): string {
+  return sex === 'male' || sex === 'female' || sex === 'other' ? sexWord(sex) : 'Sex unknown';
+}
+
+/** The word for a sex where a list or filter already says it is one: "Male", "Unknown". */
+export function sexWord(sex: string | null | undefined): string {
   switch (sex) {
     case 'male':
       return 'Male';
@@ -49,24 +54,29 @@ export function sexLabel(sex: string | null | undefined): string {
     case 'other':
       return 'Other';
     default:
-      return 'Sex unknown';
+      return 'Unknown';
   }
 }
 
 /** The derived status and why: "Living · born 1952", "Deceased · burial recorded". */
 export function lifeStatusLabel(status: LifeStatusView): string {
-  const word = status.status === 'deceased' ? 'Deceased' : 'Living';
+  const basis = lifeBasisLabel(status);
+  return `${status.status === 'deceased' ? 'Deceased' : 'Living'} · ${basis.charAt(0).toLowerCase()}${basis.slice(1)}`;
+}
+
+/** What a derived life status rests on, without the status: "Baptised 1985", "Death recorded". */
+export function lifeBasisLabel(status: LifeStatusView): string {
   switch (status.reason) {
     case 'death':
-      return `${word} · death recorded`;
+      return 'Death recorded';
     case 'burial':
-      return `${word} · burial recorded`;
+      return 'Burial recorded';
     case 'birth':
-      return `${word} · born ${status.year}`;
+      return `Born ${status.year}`;
     case 'baptism':
-      return `${word} · baptised ${status.year}`;
+      return `Baptised ${status.year}`;
     default:
-      return `${word} · no death or birth recorded`;
+      return 'No death or birth recorded';
   }
 }
 

@@ -152,7 +152,7 @@ internal static class ReadQueries
         OwnFactParticipants(db).Where(p => personIds.Contains(p.PersonId));
 
     // The participant rows that make facts their person's own, for every person.
-    private static IQueryable<FactParticipant> OwnFactParticipants(KapwaDbContext db) =>
+    public static IQueryable<FactParticipant> OwnFactParticipants(KapwaDbContext db) =>
         db.FactParticipants.AsNoTracking()
             .Where(p => !db.FactParticipants.Any(q => q.FactId == p.FactId && q.PersonId == p.PersonId && q.Role == Vocabulary.Parent));
 
@@ -178,10 +178,13 @@ internal static class ReadQueries
         public DateOnly? LatestBaptism { get; init; }
     }
 
+    // Built from the people's own facts grouped once by person, not looked up person by person, so the whole tree's
+    // evidence costs one pass over the facts; a person with no own facts has no evidence.
     private static IQueryable<LifeEvidenceShape> EvidenceShape(KapwaDbContext db, Guid[]? personIds)
     {
+        IQueryable<FactParticipant> participants = personIds is null ? OwnFactParticipants(db) : OwnFactParticipants(db, personIds);
         var own =
-            from p in OwnFactParticipants(db)
+            from p in participants
             join f in db.Facts on p.FactId equals f.Id
             select new
             {
@@ -191,15 +194,29 @@ internal static class ReadQueries
                     : f.DateQualifier == Vocabulary.After ? null
                     : f.SortDate,
             };
+        var evidence = own
+            .GroupBy(o => o.PersonId)
+            .Select(g => new
+            {
+                PersonId = g.Key,
+                Death = g.Count(o => o.Type == Vocabulary.Death) > 0,
+                Burial = g.Count(o => o.Type == Vocabulary.Burial) > 0,
+                LatestBirth = g.Where(o => o.Type == Vocabulary.Birth).Max(o => o.Counted),
+                LatestBaptism = g.Where(o => o.Type == Vocabulary.Baptism).Max(o => o.Counted),
+            });
         IQueryable<Person> people = personIds is null ? db.Persons.AsNoTracking() : db.Persons.AsNoTracking().Where(p => personIds.Contains(p.Id));
-        return people.Select(person => new LifeEvidenceShape
-        {
-            PersonId = person.Id,
-            Death = own.Any(o => o.PersonId == person.Id && o.Type == Vocabulary.Death),
-            Burial = own.Any(o => o.PersonId == person.Id && o.Type == Vocabulary.Burial),
-            LatestBirth = own.Where(o => o.PersonId == person.Id && o.Type == Vocabulary.Birth).Max(o => o.Counted),
-            LatestBaptism = own.Where(o => o.PersonId == person.Id && o.Type == Vocabulary.Baptism).Max(o => o.Counted),
-        });
+        return
+            from person in people
+            join e in evidence on person.Id equals e.PersonId into found
+            from e in found.DefaultIfEmpty()
+            select new LifeEvidenceShape
+            {
+                PersonId = person.Id,
+                Death = (bool?)e.Death ?? false,
+                Burial = (bool?)e.Burial ?? false,
+                LatestBirth = e.LatestBirth,
+                LatestBaptism = e.LatestBaptism,
+            };
     }
 
     // The living people: no own death or burial, and no counted birth or baptism date more than 110 years before today (cutoff is the day 110 years back).

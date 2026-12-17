@@ -128,7 +128,7 @@ export function formatDate(normalized: string): string {
 }
 
 // Makes text comparable the way the server's TextNormalizer does: no accents, lower case, single spaces.
-function normalizeText(text: string): string {
+export function normalizeText(text: string): string {
   return text
     .normalize('NFD')
     .replace(/\p{Mn}/gu, '')

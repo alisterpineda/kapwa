@@ -50,6 +50,7 @@ public class QueryFilterTests(PostgresFixture postgres)
         string sourceRoot = Path.Combine(root, "src");
         string migrations = Path.DirectorySeparatorChar + "Migrations" + Path.DirectorySeparatorChar;
         string recordLocks = Path.Combine(sourceRoot, "Kapwa.Core", "RecordLocks.cs");
+        string searchTextRefresh = Path.Combine(sourceRoot, "Kapwa.Core", "SearchTextRefresh.cs");
 
         List<string> offenders = [];
         foreach (string file in Directory.EnumerateFiles(sourceRoot, "*.cs", SearchOption.AllDirectories))
@@ -60,10 +61,17 @@ public class QueryFilterTests(PostgresFixture postgres)
             }
 
             bool isRecordLocks = Path.GetFullPath(file) == Path.GetFullPath(recordLocks);
+            // Search text is derived, so correcting it after a migration changes nothing anyone wrote.
+            bool isSearchTextRefresh = Path.GetFullPath(file) == Path.GetFullPath(searchTextRefresh);
             foreach (BypassFinding finding in UnauditedWriteScanner.Scan(File.ReadAllText(file)))
             {
                 // The advisory locks are raw SQL that writes nothing.
                 if (isRecordLocks && finding.Kind == BypassKind.RawSql)
+                {
+                    continue;
+                }
+
+                if (isSearchTextRefresh && finding.Kind == BypassKind.BulkWrite)
                 {
                     continue;
                 }

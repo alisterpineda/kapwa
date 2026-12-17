@@ -38,7 +38,7 @@ const icons: Record<ThemeChoice, string> = {
         <button
           hlmToggleGroupItem
           type="button"
-          class="h-auto flex-col gap-2 py-3 data-[state=on]:border-primary"
+          class="h-auto flex-col gap-2 py-3"
           [value]="choice.value"
         >
           <ng-icon [name]="icons[choice.value]" />

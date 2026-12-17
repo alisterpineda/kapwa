@@ -56,7 +56,7 @@ export interface RelativeContext {
             (valueChange)="choose($event)"
           >
             @for (option of statuses; track option) {
-              <button hlmToggleGroupItem type="button" class="data-[state=on]:border-primary" [value]="option">{{ label(option) }}</button>
+              <button hlmToggleGroupItem type="button" [value]="option">{{ label(option) }}</button>
             }
           </div>
         </hlm-field>

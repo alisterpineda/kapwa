@@ -1,6 +1,10 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input, output, signal } from '@angular/core';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideImage } from '@ng-icons/lucide';
+import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmEmptyImports } from '@spartan-ng/helm/empty';
 import { ImageCopy, ImageCopyChoice, ImageViewer } from '../citations/image-viewer';
 import { chosenFile, droppedFile, imageTypes, notAnImageMessage, pastedFile } from '../core/files';
 import { MediaView } from '../core/models';
@@ -13,7 +17,8 @@ import { MediaView } from '../core/models';
  */
 @Component({
   selector: 'app-image-panel',
-  imports: [NgTemplateOutlet, HlmButton, ImageViewer],
+  imports: [NgTemplateOutlet, HlmAlert, HlmButton, HlmEmptyImports, ImageViewer, NgIcon],
+  providers: [provideIcons({ lucideImage })],
   host: { '(document:paste)': 'onPaste($event)' },
   template: `
     <div data-drop-area class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" (dragover)="$event.preventDefault()" (drop)="onDrop($event)">
@@ -48,29 +53,34 @@ import { MediaView } from '../core/models';
         </app-image-viewer>
       } @else if (compact()) {
         @if (canEdit()) {
-          <div class="bg-muted/20 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-border px-4 py-3">
-            <div class="min-w-0">
-              <p class="text-xs font-medium text-foreground">No image attached</p>
-              <p class="text-muted-foreground text-xs">Drop an image here, paste from the clipboard, or choose a file.</p>
-            </div>
-            <ng-container [ngTemplateOutlet]="tools" />
-          </div>
+          <hlm-empty class="border p-4">
+            <hlm-empty-header>
+              <p hlmEmptyTitle>No image attached</p>
+              <p hlmEmptyDescription>Drop an image here, paste from the clipboard, or choose a file.</p>
+            </hlm-empty-header>
+            <hlm-empty-content>
+              <ng-container [ngTemplateOutlet]="tools" />
+            </hlm-empty-content>
+          </hlm-empty>
         }
       } @else {
-        <div class="bg-muted/30 flex h-[40vh] flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border p-6 text-center lg:h-auto lg:min-h-0 lg:flex-1">
-          <div class="space-y-1">
-            <p class="text-sm font-medium text-foreground">{{ canEdit() ? 'No image attached' : 'This citation has no image.' }}</p>
+        <hlm-empty class="h-[40vh] border lg:h-auto lg:min-h-0">
+          <hlm-empty-header>
+            <hlm-empty-media variant="icon"><ng-icon name="lucideImage" /></hlm-empty-media>
+            <p hlmEmptyTitle>{{ canEdit() ? 'No image attached' : 'This citation has no image.' }}</p>
             @if (canEdit()) {
-              <p class="text-muted-foreground max-w-xs text-xs">Drop an image here, or paste one from the clipboard.</p>
+              <p hlmEmptyDescription>Drop an image here, or paste one from the clipboard.</p>
             }
-          </div>
+          </hlm-empty-header>
           @if (canEdit()) {
-            <ng-container [ngTemplateOutlet]="tools" />
+            <hlm-empty-content>
+              <ng-container [ngTemplateOutlet]="tools" />
+            </hlm-empty-content>
           }
-        </div>
+        </hlm-empty>
       }
       @if (message(); as text) {
-        <p class="text-destructive mt-2 text-sm" role="alert">{{ text }}</p>
+        <div hlmAlert variant="destructive" class="mt-2">{{ text }}</div>
       }
     </div>
   `,

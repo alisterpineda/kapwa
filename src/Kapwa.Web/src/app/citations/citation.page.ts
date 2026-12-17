@@ -64,6 +64,8 @@ import { ImageCopy, ImageCopyChoice } from './image-viewer';
 import { NameRows } from './name-rows';
 import { Section, counted, factsSummary, nameCounts, relationshipsSummary, sectionsWith, whereSummary } from './section-summaries';
 import { Typeahead } from './typeahead';
+import { HlmAlertImports } from '@spartan-ng/helm/alert';
+import { HlmItemImports } from '@spartan-ng/helm/item';
 
 /** Where the share of the width the user gave the scan and the form is kept, for every citation. */
 export const splitKey = 'kapwa.citationSplit';
@@ -92,7 +94,7 @@ function openSections(stored: boolean): Record<Section, boolean> {
  * buttons, and under it the image on the left and one form on the right, with a handle between them that moves the split.
  */
 @Component({
-  imports: [
+  imports: [HlmItemImports, HlmAlertImports, 
     DatePipe,
     DateInput,
     LoadFailed,

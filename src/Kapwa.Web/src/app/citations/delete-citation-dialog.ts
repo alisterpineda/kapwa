@@ -7,6 +7,8 @@ import { EditService } from '../core/edit.service';
 import { UnsupportedChoice } from '../core/models';
 import { SaveState } from '../edit/save-state';
 import { DeletionCounts } from './citation-form';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
+import { HlmRadioGroupImports } from '@spartan-ng/helm/radio-group';
 
 export interface DeleteCitationContext extends DeletionCounts {
   citationId: string;
@@ -15,7 +17,7 @@ export interface DeleteCitationContext extends DeletionCounts {
 /** Asks whether to delete a stored citation, and what to do with what only it supports. Closes with `true` once it is deleted. */
 @Component({
   selector: 'app-delete-citation-dialog',
-  imports: [HlmAlert, HlmButton, HlmDialogImports],
+  imports: [HlmRadioGroupImports, HlmFieldImports, HlmAlert, HlmButton, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
@@ -26,16 +28,20 @@ export interface DeleteCitationContext extends DeletionCounts {
       </p>
     </hlm-dialog-header>
     @if (context.onlyHere > 0) {
-      <fieldset class="grid gap-2">
-        <legend class="mb-1 text-sm">
+      <fieldset hlmFieldSet>
+        <legend hlmFieldLegend variant="label">
           {{ context.onlyHere }} {{ context.onlyHere === 1 ? 'fact or relationship is' : 'facts and relationships are' }} cited by this citation only.
         </legend>
-        <label class="flex items-center gap-2 text-sm">
-          <input type="radio" name="delete-conclusions" [checked]="conclusions() === 'keep'" (change)="conclusions.set('keep')" />Keep them, uncited
-        </label>
-        <label class="flex items-center gap-2 text-sm">
-          <input type="radio" name="delete-conclusions" [checked]="conclusions() === 'remove'" (change)="conclusions.set('remove')" />Remove them too
-        </label>
+        <hlm-radio-group name="delete-conclusions" [value]="conclusions()" (valueChange)="conclusions.set($any($event))">
+          <hlm-field orientation="horizontal">
+            <hlm-radio value="keep" inputId="delete-conclusions-keep"><hlm-radio-indicator indicator /></hlm-radio>
+            <label hlmFieldLabel class="font-normal" for="delete-conclusions-keep">Keep them, uncited</label>
+          </hlm-field>
+          <hlm-field orientation="horizontal">
+            <hlm-radio value="remove" inputId="delete-conclusions-remove"><hlm-radio-indicator indicator /></hlm-radio>
+            <label hlmFieldLabel class="font-normal" for="delete-conclusions-remove">Remove them too</label>
+          </hlm-field>
+        </hlm-radio-group>
       </fieldset>
     }
     @if (message(); as text) {

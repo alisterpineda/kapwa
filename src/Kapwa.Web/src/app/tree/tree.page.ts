@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronLeft, lucideChevronRight, lucideLocateFixed, lucideMaximize, lucideMinus, lucidePlus, lucideUserPlus } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmButtonGroupImports } from '@spartan-ng/helm/button-group';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Subject, forkJoin } from 'rxjs';
 import { ApiService } from '../core/api.service';
@@ -40,7 +41,7 @@ type ToggleState = 'closed' | 'open' | 'loading' | 'failed';
  * the URL as `up` and `down`, lists of person IDs. Clicking a box re-roots the tree on that person.
  */
 @Component({
-  imports: [LoadFailed, RouterLink, HlmButton, NgIcon, PanZoom, PanZoomContent, TreeBox],
+  imports: [LoadFailed, RouterLink, HlmButton, HlmButtonGroupImports, NgIcon, PanZoom, PanZoomContent, TreeBox],
   providers: [provideIcons({ lucideChevronLeft, lucideChevronRight, lucidePlus, lucideMinus, lucideMaximize, lucideLocateFixed, lucideUserPlus })],
   templateUrl: './tree.page.html',
   host: { class: 'block' },

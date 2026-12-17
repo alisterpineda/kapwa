@@ -12,13 +12,13 @@
           @if (session.canEdit()) {
             <button
               type="button"
-              class="group/avatar relative shrink-0 cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              class="group/photo relative shrink-0 cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               [attr.aria-label]="person.photo ? 'Change photo' : 'Add photo'"
               (click)="editPhoto(person)"
             >
               <ng-container *ngTemplateOutlet="photoOf; context: { $implicit: person }" />
               <span
-                class="bg-background/80 text-foreground absolute inset-0 flex items-center justify-center rounded-full opacity-0 transition-opacity group-hover/avatar:opacity-100"
+                class="bg-background/80 text-foreground absolute inset-0 flex items-center justify-center rounded-full opacity-0 transition-opacity group-hover/photo:opacity-100"
                 aria-hidden="true"
               >
                 <ng-icon name="lucideCamera" class="text-base" />
@@ -167,15 +167,10 @@
 </ng-template>
 
 <ng-template #photoOf let-person>
-  @if (person.photo; as photo) {
-    <img
-      class="size-16 rounded-full border border-border object-cover"
-      [src]="photoUrl(person.id, photo.key)"
-      [alt]="'Photo of ' + personName(person)"
-    />
-  } @else {
-    <span class="bg-muted text-muted-foreground flex size-16 items-center justify-center rounded-full border border-border">
-      <ng-icon name="lucideUserRound" class="text-2xl" aria-hidden="true" />
-    </span>
-  }
+  <span hlmAvatar class="size-16">
+    @if (person.photo; as photo) {
+      <img hlmAvatarImage [src]="photoUrl(person.id, photo.key)" [alt]="'Photo of ' + personName(person)" />
+    }
+    <span hlmAvatarFallback><ng-icon name="lucideUserRound" class="text-2xl" aria-hidden="true" /></span>
+  </span>
 </ng-template>

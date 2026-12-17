@@ -5,7 +5,6 @@ import { map, of } from 'rxjs';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
-import { HlmSeparator } from '@spartan-ng/helm/separator';
 import { HlmSwitch, HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 import { ApiService } from '../core/api.service';
@@ -20,6 +19,7 @@ import { visitorAccessSummary } from './access-summary';
 import { AudienceFields } from './audience-fields';
 import { AudiencePreview } from './audience-preview';
 import { Confirmations } from '../edit/confirm-dialog';
+import { HlmAlert } from '@spartan-ng/helm/alert';
 
 const defaultVisitorsFallback: AudienceSettingsView = {
   level: 'masked',
@@ -70,12 +70,11 @@ function levelLabel(level: AudienceSettingsView['level']): string {
  * people show to visitors and to viewers, which one Save button sets.
  */
 @Component({
-  imports: [
+  imports: [HlmAlert, 
     NgIcon,
     HlmBadge,
     HlmButton,
     HlmCardImports,
-    HlmSeparator,
     HlmSwitchImports,
     HlmTabsImports,
     LoadFailed,
@@ -97,11 +96,10 @@ function levelLabel(level: AudienceSettingsView['level']): string {
           @let on = publicAccess();
 
           <!-- Public access -->
-          <section hlmCard class="gap-0 py-0" aria-labelledby="public-access-heading">
-            <div class="flex items-start justify-between gap-4 p-5 sm:items-center">
-              <div class="min-w-0 space-y-1">
+          <section hlmCard aria-labelledby="public-access-heading">
+            <div hlmCardHeader>
                 <div class="flex items-center gap-2">
-                  <h2 class="text-base font-semibold" id="public-access-heading">Public access</h2>
+                  <h2 hlmCardTitle id="public-access-heading">Public access</h2>
                   <span hlmBadge variant="secondary" class="gap-1.5">
                     <span
                       class="size-1.5 rounded-full"
@@ -111,37 +109,35 @@ function levelLabel(level: AudienceSettingsView['level']): string {
                     {{ on ? 'On' : 'Off' }}
                   </span>
                 </div>
-                <p class="text-muted-foreground text-sm">
+                <p hlmCardDescription>
                   Anyone with this site's address can read the tree without signing in. Only signed-in editors and admins can change the
                   tree.
                 </p>
+              <div hlmCardAction>
+                <hlm-switch
+                  #publicSwitch
+                  inputId="public-access-switch"
+                  aria-label="Public access"
+                  [checked]="on"
+                  (checkedChange)="togglePublic($event, publicSwitch)"
+                />
               </div>
-              <hlm-switch
-                #publicSwitch
-                class="shrink-0"
-                inputId="public-access-switch"
-                aria-label="Public access"
-                [checked]="on"
-                (checkedChange)="togglePublic($event, publicSwitch)"
-              />
             </div>
 
             @if (message(); as text) {
-              <div class="px-5 pb-4">
-                <p class="text-destructive text-sm" role="alert">{{ text }}</p>
+              <div hlmCardContent>
+                <div hlmAlert variant="destructive">{{ text }}</div>
               </div>
             }
           </section>
 
           <!-- Living people -->
-          <section hlmCard class="gap-0 overflow-hidden py-0" aria-labelledby="living-people-heading">
+          <section hlmCard class="gap-0" aria-labelledby="living-people-heading">
             <hlm-tabs [tab]="activeTab()" (tabActivated)="activeTab.set($any($event))" class="gap-0">
-              <div class="border-border flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
-                <div>
-                  <h2 class="text-base font-semibold" id="living-people-heading">Living people</h2>
-                  <p class="text-muted-foreground text-xs">Editors and admins always see everyone.</p>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
+              <div hlmCardHeader class="border-b">
+                <h2 hlmCardTitle id="living-people-heading">Living people</h2>
+                <p hlmCardDescription>Editors and admins always see everyone.</p>
+                <div hlmCardAction class="flex flex-wrap items-center justify-end gap-2">
                   @if (!atDefaults()) {
                     <button
                       hlmBtn
@@ -169,38 +165,37 @@ function levelLabel(level: AudienceSettingsView['level']): string {
               </div>
 
               @if (!on && activeTab() === 'visitors') {
-                <p class="text-muted-foreground px-5 pt-3 text-xs">
+                <p class="text-muted-foreground px-4 pt-3 text-xs">
                   Public access is off — visitor settings apply once turned on.
                 </p>
               }
 
               <div hlmTabsContent="visitors" class="mt-0 grid divide-y lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-                <div class="p-5 lg:col-span-7">
+                <div class="p-4 lg:col-span-7">
                   <app-audience-fields audience="Visitors" [(value)]="visitors" />
                 </div>
-                <div class="bg-muted/20 p-5 lg:col-span-5">
+                <div class="bg-muted/20 p-4 lg:col-span-5">
                   <app-audience-preview [value]="visitors()" />
                 </div>
               </div>
 
               <div hlmTabsContent="viewers" class="mt-0 grid divide-y lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-                <div class="p-5 lg:col-span-7">
+                <div class="p-4 lg:col-span-7">
                   <app-audience-fields audience="Viewers" [(value)]="viewers" />
                 </div>
-                <div class="bg-muted/20 p-5 lg:col-span-5">
+                <div class="bg-muted/20 p-4 lg:col-span-5">
                   <app-audience-preview [value]="viewers()" />
                 </div>
               </div>
             </hlm-tabs>
 
             @if (livingMessage(); as text) {
-              <div class="border-t px-5 py-3">
-                <p class="text-destructive text-sm" role="alert">{{ text }}</p>
+              <div hlmCardContent class="border-t py-3">
+                <div hlmAlert variant="destructive">{{ text }}</div>
               </div>
             }
 
-            <hlm-separator />
-            <div class="bg-muted/30 flex items-center justify-between gap-3 px-5 py-3">
+            <div hlmCardFooter class="justify-between gap-3">
               <div class="flex items-center gap-2 text-xs">
                 @if (dirty()) {
                   <span class="bg-primary inline-block size-1.5 rounded-full" aria-hidden="true"></span>

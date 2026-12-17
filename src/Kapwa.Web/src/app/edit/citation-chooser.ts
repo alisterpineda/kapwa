@@ -14,6 +14,10 @@ import { CitationChanges, CitationLinkView, CitationListItem, SearchHit } from '
 import { NewCitationContext, NewCitationDialog, PersonToName } from './new-citation-dialog';
 import { openEditDialog } from './open-dialog';
 import { TypedSearch } from './picker-search';
+import { HlmBadge } from '@spartan-ng/helm/badge';
+import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmItemImports } from '@spartan-ng/helm/item';
+import { HlmAlertImports } from '@spartan-ng/helm/alert';
 
 let nextId = 0;
 
@@ -68,28 +72,32 @@ interface OptionGroup {
  */
 @Component({
   selector: 'app-citation-chooser',
-  imports: [HlmAutocompleteImports, HlmFieldImports, NgIcon],
+  imports: [HlmAlertImports, HlmItemImports, HlmButton, HlmBadge, HlmAutocompleteImports, HlmFieldImports, NgIcon],
   providers: [provideIcons({ lucideFileText, lucidePlus, lucideTriangleAlert, lucideX })],
   host: { class: 'block' },
   template: `
     <hlm-field>
       <label hlmFieldLabel [for]="inputId">Citations</label>
       @for (citation of chosen(); track citation.citationId) {
-        <div class="rounded-md border px-3 py-2 text-sm" [attr.data-chosen-citation]="citation.citationId">
-          <div class="flex items-start gap-2">
-            <ng-icon name="lucideFileText" class="text-muted-foreground mt-0.5 shrink-0" aria-hidden="true" />
-            <div class="min-w-0 flex-1">
+        <div hlmItem variant="outline" size="sm" [attr.data-chosen-citation]="citation.citationId">
+          <div hlmItemMedia variant="icon"><ng-icon name="lucideFileText" aria-hidden="true" /></div>
+          <div hlmItemContent class="min-w-0">
+            <div>
               <span>{{ citation.untrusted.sourceTitle }}</span>
               @if (locator(citation); as where) {
                 <span> · {{ where }}</span>
               }
-              @if (details(citation); as line) {
-                <span class="text-muted-foreground block text-xs">{{ line }}</span>
-              }
             </div>
+            @if (details(citation); as line) {
+              <p hlmItemDescription>{{ line }}</p>
+            }
+          </div>
+          <div hlmItemActions>
             <button
+              hlmBtn
               type="button"
-              class="text-muted-foreground hover:text-foreground -m-1 shrink-0 rounded p-1"
+              variant="ghost"
+              size="icon-xs"
               [attr.aria-label]="'Remove ' + citation.untrusted.sourceTitle"
               (click)="remove(citation.citationId)"
             >
@@ -97,14 +105,14 @@ interface OptionGroup {
             </button>
           </div>
           @for (person of unnamed(citation); track person.id) {
-            <div class="bg-amber-500/10 text-amber-800 dark:text-amber-300 mt-2 flex flex-wrap items-center justify-between gap-2 rounded px-2 py-1.5 text-xs" role="status">
-              <span class="flex items-center gap-1.5">
-                <ng-icon name="lucideTriangleAlert" aria-hidden="true" />
-                This citation doesn't name {{ person.name }}.
-              </span>
-              <button type="button" class="font-medium underline-offset-2 hover:underline" [disabled]="adding() !== null" (click)="addPerson(citation, person)">
-                Add {{ person.name }} to it
-              </button>
+            <div hlmAlert class="basis-full border-warning/30 bg-warning/10 text-warning-foreground" role="status">
+              <ng-icon name="lucideTriangleAlert" aria-hidden="true" />
+              <div hlmAlertTitle>This citation doesn't name {{ person.name }}.</div>
+              <div hlmAlertDescription>
+                <button hlmBtn type="button" variant="outline" size="xs" [disabled]="adding() !== null" (click)="addPerson(citation, person)">
+                  Add {{ person.name }} to it
+                </button>
+              </div>
             </div>
           }
         </div>
@@ -134,7 +142,7 @@ interface OptionGroup {
                         <span> · {{ where }}</span>
                       }
                       @if (named(hit); as person) {
-                        <span class="bg-primary/10 text-primary ml-1.5 rounded px-1.5 py-0.5 text-xs whitespace-nowrap">names {{ person.name }}</span>
+                        <span hlmBadge variant="secondary" class="ml-1.5">names {{ person.name }}</span>
                       }
                       @if (details(hit); as line) {
                         <span class="text-muted-foreground block text-xs">{{ line }}</span>

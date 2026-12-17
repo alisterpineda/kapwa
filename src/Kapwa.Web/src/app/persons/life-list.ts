@@ -14,6 +14,7 @@ import { CitationLinkView, FactView, PersonView } from '../core/models';
 import { ClampedNotes } from './clamped-notes';
 import { LinkChips } from './link-chips';
 import { factLine, conclusionsCiting, factDate, factPlace, factTitle, familyEventKin, familyEventVerb, LifeRow, lifeRows, LinePiece, OwnLifeRow, otherParticipants, ownRole, preferredFact, relatedName } from './person-lines';
+import { HlmTableImports } from '@spartan-ng/helm/table';
 
 /** How many citation links of a conclusion show before "+N more" is pressed. */
 const linksShown = 3;
@@ -26,7 +27,7 @@ const linksShown = 3;
  */
 @Component({
   selector: 'app-life-list',
-  imports: [NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmDropdownMenuImports, RowMenu, LinkChips, ClampedNotes],
+  imports: [HlmTableImports, NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmDropdownMenuImports, RowMenu, LinkChips, ClampedNotes],
   providers: [provideIcons({ lucideChevronDown, lucideChevronRight })],
   template: `
     <section class="life">
@@ -69,23 +70,23 @@ const linksShown = 3;
                       {{ row.alternatives.length + 1 }} versions of this {{ versionsNoun(row) }}
                     </button>
                     @if (isOpen(row)) {
-                      <div class="versions mt-2 overflow-x-auto rounded-md border border-border bg-muted/30" [id]="'versions-' + row.fact.id">
-                        <table class="w-full text-xs">
-                          <thead>
-                            <tr class="text-left text-muted-foreground">
-                              <th scope="col" class="px-3 py-1.5 font-medium">Date</th>
-                              <th scope="col" class="px-3 py-1.5 font-medium">Place</th>
+                      <div hlmTableContainer class="versions mt-2 rounded-md border" [id]="'versions-' + row.fact.id">
+                        <table hlmTable>
+                          <thead hlmTHead>
+                            <tr hlmTr>
+                              <th hlmTh scope="col">Date</th>
+                              <th hlmTh scope="col">Place</th>
                               @if (hasDetails(row)) {
-                                <th scope="col" class="px-3 py-1.5 font-medium">Details</th>
+                                <th hlmTh scope="col">Details</th>
                               }
-                              <th scope="col" class="px-3 py-1.5 font-medium">Cited by</th>
-                              <th scope="col" class="w-8 px-1 py-1.5"><span class="sr-only">Actions</span></th>
+                              <th hlmTh scope="col">Cited by</th>
+                              <th hlmTh scope="col" class="w-8"><span class="sr-only">Actions</span></th>
                             </tr>
                           </thead>
-                          <tbody>
+                          <tbody hlmTBody>
                             @for (version of versions(row); track version.fact.id; let first = $first) {
-                              <tr class="version border-t border-border align-top" [class.alternative]="!first" [attr.id]="first ? null : rowId(version)">
-                                <td class="whitespace-nowrap px-3 py-2">
+                              <tr hlmTr class="version" [class.alternative]="!first" [attr.id]="first ? null : rowId(version)">
+                                <td hlmTd class="align-top">
                                   @if (factDate(version.fact); as date) {
                                     {{ date }}
                                   } @else {
@@ -95,7 +96,7 @@ const linksShown = 3;
                                     <span class="mt-1 block"><span hlmBadge variant="secondary">Preferred</span></span>
                                   }
                                 </td>
-                                <td class="px-3 py-2">
+                                <td hlmTd class="align-top whitespace-normal">
                                   @if (version.fact.place; as place) {
                                     <a class="hover:underline" [routerLink]="['/places', place.id]">{{ factPlace(version.fact) }}</a>
                                   } @else {
@@ -103,9 +104,9 @@ const linksShown = 3;
                                   }
                                 </td>
                                 @if (hasDetails(row)) {
-                                  <td class="px-3 py-2">{{ details(version.fact) }}</td>
+                                  <td hlmTd class="align-top whitespace-normal">{{ details(version.fact) }}</td>
                                 }
-                                <td class="px-3 py-2">
+                                <td hlmTd class="align-top whitespace-normal">
                                   @if (version.fact.citations.length > 0) {
                                     <app-link-chips [links]="version.fact.citations" [backing]="backing()" />
                                   } @else {
@@ -115,7 +116,7 @@ const linksShown = 3;
                                     <app-clamped-notes class="mt-1" [notes]="version.fact.untrusted.notes" />
                                   }
                                 </td>
-                                <td class="px-1 py-1">
+                                <td hlmTd class="py-1 align-top">
                                   @if (session.canEdit()) {
                                     <app-row-menu [label]="'Actions for ' + versionLabel(version)" [menu]="versionMenu" [data]="{ $implicit: version.fact, first: first }" />
                                   }

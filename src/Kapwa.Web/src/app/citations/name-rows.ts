@@ -15,6 +15,8 @@ import { NameMatch, NameRow, Problems, nameKey, withTrailingEmptyName } from './
 import { PersonCellButton, PersonCellLabel } from './person-cell-button';
 import { PersonPicker } from './person-picker';
 import { RemovedMarker } from './removed-marker';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
+import { HlmItemImports } from '@spartan-ng/helm/item';
 
 /** Unknown first, so a new person's sex is not guessed. */
 const sexChoices = ['unknown', ...sexes.filter((sex) => sex !== 'unknown')];
@@ -33,7 +35,7 @@ interface RowSearch {
  */
 @Component({
   selector: 'app-name-rows',
-  imports: [RouterLink, PersonCellButton, PersonCellLabel, PersonPicker, RemovedMarker, RowMenu, HlmButton, HlmDropdownMenuImports, HlmInput],
+  imports: [HlmItemImports, HlmFieldImports, RouterLink, PersonCellButton, PersonCellLabel, PersonPicker, RemovedMarker, RowMenu, HlmButton, HlmDropdownMenuImports, HlmInput],
   host: { class: 'block min-w-0' },
   template: `
     <div class="max-sm:overflow-x-auto">
@@ -134,20 +136,27 @@ interface RowSearch {
                       <app-removed-marker (undo)="undoRemove(row)" />
                     } @else if (!last && row.link === 'none' && session.canEdit()) {
                       @if (row.match; as match) {
-                        <div class="bg-muted/30 flex flex-wrap items-center gap-2 rounded-md px-2.5 py-1.5 text-xs">
+                        <div hlmItem variant="muted" size="xs">
+                          <div hlmItemContent>
+                            @if (match.count === 1) {
+                              <p hlmItemDescription>
+                                Same person?&nbsp;<a [routerLink]="['/persons', match.personId]" target="_blank">{{ match.personName }}</a>
+                              </p>
+                            } @else {
+                              <p hlmItemDescription>{{ match.count }} people in the tree have this name</p>
+                            }
+                          </div>
                           @if (match.count === 1) {
-                            <span class="font-medium">Same person?</span>
-                            <a [routerLink]="['/persons', match.personId]" target="_blank" class="underline">{{ match.personName }}</a>
-                            <button hlmBtn variant="outline" size="xs" type="button" (click)="link(row, match)">Yes, link</button>
-                            <button hlmBtn variant="ghost" size="xs" type="button" (click)="decline(row)">No</button>
-                          } @else {
-                            <span class="text-muted-foreground">{{ match.count }} people in the tree have this name</span>
+                            <div hlmItemActions>
+                              <button hlmBtn variant="outline" size="xs" type="button" (click)="link(row, match)">Yes, link</button>
+                              <button hlmBtn variant="ghost" size="xs" type="button" (click)="decline(row)">No</button>
+                            </div>
                           }
                         </div>
                       }
                     }
                     @if (shown()[nameKey(row)]; as text) {
-                      <p class="text-destructive text-xs" role="alert">{{ text }}</p>
+                      <hlm-field-error forceShow>{{ text }}</hlm-field-error>
                     }
                   </div>
                 </td>

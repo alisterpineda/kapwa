@@ -13,6 +13,7 @@ import { PlaceChoice } from '../edit/place-choice';
 import { PlacePicker } from '../edit/place-picker';
 import { SaveState } from '../edit/save-state';
 import { countText } from './place-lines';
+import { HlmItemImports } from '@spartan-ng/helm/item';
 
 export interface MergePlaceContext {
   placeId: string;
@@ -34,7 +35,7 @@ export function namesThatMove(name: string, alternativeNames: string[], kept: { 
  */
 @Component({
   selector: 'app-merge-place-dialog',
-  imports: [HlmAlert, HlmButton, HlmDialogImports, PlacePicker],
+  imports: [HlmItemImports, HlmAlert, HlmButton, HlmDialogImports, PlacePicker],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
@@ -46,12 +47,14 @@ export function namesThatMove(name: string, alternativeNames: string[], kept: { 
       @if (loadFailed()) {
         <div hlmAlert variant="destructive" role="alert">The place could not be loaded. Try again.</div>
       } @else if (kept(); as place) {
-        <div class="kept grid gap-1 rounded-lg border border-border bg-muted/30 px-3.5 py-2.5 text-sm">
-          <span class="font-medium">{{ place.untrusted.name }}</span>
-          @if (place.ancestors.length > 0) {
-            <span class="text-xs text-muted-foreground">In {{ aboveNames() }}</span>
-          }
-          <span class="moves pt-0.5 text-xs">{{ moves() }}</span>
+        <div hlmItem variant="muted" class="kept">
+          <div hlmItemContent>
+            <span hlmItemTitle>{{ place.untrusted.name }}</span>
+            @if (place.ancestors.length > 0) {
+              <p hlmItemDescription>In {{ aboveNames() }}</p>
+            }
+            <p hlmItemDescription class="moves">{{ moves() }}</p>
+          </div>
         </div>
       }
     }

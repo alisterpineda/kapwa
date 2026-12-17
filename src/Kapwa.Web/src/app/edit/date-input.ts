@@ -13,6 +13,7 @@ import {
   detectDateShortcut,
   isPlausibleDatePrefix,
 } from '../core/dates';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 
 const precisionLabels: Record<DatePrecision, string | null> = {
   year: 'Year only',
@@ -28,7 +29,7 @@ const precisionLabels: Record<DatePrecision, string | null> = {
  */
 @Component({
   selector: 'app-date-input',
-  imports: [HlmDropdownMenuImports, HlmInputGroupImports, NgIcon],
+  imports: [HlmFieldImports, HlmDropdownMenuImports, HlmInputGroupImports, NgIcon],
   providers: [
     provideIcons({ lucideCheck, lucideChevronDown, lucideX }),
     {
@@ -123,7 +124,7 @@ const precisionLabels: Record<DatePrecision, string | null> = {
         }
       </p>
     } @else if (showError()) {
-      <p class="text-destructive text-sm" role="alert" data-date-error>{{ composed().error }}</p>
+      <hlm-field-error forceShow data-date-error>{{ composed().error }}</hlm-field-error>
     } @else if (typingHint(); as hint) {
       <p class="text-muted-foreground text-sm" data-date-hint>{{ hint }}</p>
     }

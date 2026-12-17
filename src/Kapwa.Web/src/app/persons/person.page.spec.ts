@@ -2363,7 +2363,7 @@ describe('PersonPage', () => {
       });
       const dialog = document.body.querySelector('app-photo-dialog')!;
       expect(dialog.querySelector('button[data-photo-tile]')).toBeNull();
-      expect(dialog.querySelector('input[type="range"]')!.getAttribute('aria-label')).toBe('Zoom');
+      expect(dialog.querySelector('[role="slider"]')!.getAttribute('aria-label')).toBe('Zoom');
       await vi.waitFor(() => {
         TestBed.tick();
         expect(dialogButton('Save photo')!.disabled).toBe(false);

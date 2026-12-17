@@ -127,7 +127,7 @@
             <ng-container [ngTemplateOutlet]="imagePanelTpl" [ngTemplateOutletContext]="{ compact: true }" />
           </div>
         } @else if (!showSplit() && uploadMessage(); as text) {
-          <p class="text-destructive text-sm" role="alert">{{ text }}</p>
+          <div hlmAlert variant="destructive">{{ text }}</div>
         }
         <ng-container [ngTemplateOutlet]="formBody" />
       </div>
@@ -148,33 +148,37 @@
     (copyChosen)="imageCopyChosen($event)"
   />
   @if (uploadMessage(); as text) {
-    <p class="text-destructive mt-2 text-sm" role="alert">{{ text }}</p>
+    <div hlmAlert variant="destructive" class="mt-2">{{ text }}</div>
   }
 </ng-template>
 
 <ng-template #formBody>
   @if (session.canEdit() && offered(); as draft) {
-    <div class="bg-muted/30 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border px-4 py-3 text-sm" role="status" data-draft-notice>
-      <span>Restore unsaved work from {{ draft.savedAt | date: 'medium' }}?</span>
-      <div class="flex items-center gap-2">
+    <div hlmItem variant="outline" role="status" data-draft-notice>
+      <div hlmItemContent>
+        <p hlmItemTitle>Restore unsaved work from {{ draft.savedAt | date: 'medium' }}?</p>
+      </div>
+      <div hlmItemActions>
         <button hlmBtn type="button" variant="outline" size="sm" (click)="forgetDraft()">Dismiss</button>
         <button hlmBtn type="button" size="sm" (click)="restoreDraft()">Restore</button>
       </div>
     </div>
   }
   @if (message(); as text) {
-    <p class="text-destructive text-sm" role="alert">{{ text }}</p>
+    <div hlmAlert variant="destructive">{{ text }}</div>
   }
   @if (imageNotSaved(); as saved) {
-    <p class="text-destructive text-sm" role="alert">
-      {{ saved.locator ? 'Citation ' + saved.locator : 'The citation' }} was saved, but its image was not.
-      <a class="underline" [routerLink]="['/citations', saved.citationId]">Open it</a>
-    </p>
+    <div hlmAlert variant="destructive">
+      <p hlmAlertDescription>
+        {{ saved.locator ? 'Citation ' + saved.locator : 'The citation' }} was saved, but its image was not.
+        <a [routerLink]="['/citations', saved.citationId]">Open it</a>
+      </p>
+    </div>
   }
   @if (imageFailed()) {
-    <p class="text-destructive text-sm" role="alert" data-image-failed>
+    <div hlmAlert variant="destructive" data-image-failed>
       The citation was saved, but its image was not. Add it again in the image panel.
-    </p>
+    </div>
   }
 
   <!-- Each section folds under a calm heading that sums it up. Open, a section grows with what is typed and lets a
@@ -370,7 +374,7 @@
     }
     @if (unlinked) {
       <span class="sr-only">, </span>
-      <span hlmBadge variant="outline" class="border-amber-500/30 bg-amber-500/10 font-normal text-amber-800 dark:text-amber-300">{{ unlinked }} not linked</span>
+      <span hlmBadge variant="outline" class="border-warning/30 bg-warning/10 text-warning-foreground font-normal">{{ unlinked }} not linked</span>
     }
     @if (troubled().has(section)) {
       <span class="sr-only">, </span>

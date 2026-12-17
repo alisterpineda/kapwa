@@ -3,10 +3,13 @@ import { Component, computed, inject, isDevMode, signal } from '@angular/core';
 import { NavigationEnd, NavigationStart, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideSearch, lucideGlobe, lucideSunMoon, lucideTreeDeciduous, lucideUserCog, lucideUsers } from '@ng-icons/lucide';
+import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
+import { HlmKbdImports } from '@spartan-ng/helm/kbd';
+import { HlmSeparator } from '@spartan-ng/helm/separator';
 import { HlmSidebarImports } from '@spartan-ng/helm/sidebar';
 import { HlmSkeletonImports } from '@spartan-ng/helm/skeleton';
 import { HlmToasterImports } from '@spartan-ng/helm/sonner';
@@ -45,8 +48,11 @@ interface Crumb {
     RouterLink,
     RouterLinkActive,
     NgIcon,
+    HlmAvatarImports,
     HlmBreadcrumbImports,
     HlmDropdownMenuImports,
+    HlmKbdImports,
+    HlmSeparator,
     HlmSidebarImports,
     HlmSkeletonImports,
     HlmButton,

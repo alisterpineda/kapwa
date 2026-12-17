@@ -36,9 +36,10 @@ import { PhotoDialog } from './photo-dialog';
 import { PersonNameDialog } from './person-name-dialog';
 import { AddFactDialog } from './add-fact-dialog';
 import { RelativeDialog } from './relative-dialog';
+import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 
 @Component({
-  imports: [NgTemplateOutlet, LoadFailed, RouterLink, NgIcon, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail],
+  imports: [HlmAvatarImports, NgTemplateOutlet, LoadFailed, RouterLink, NgIcon, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail],
   providers: [provideIcons({ lucideCamera, lucideEllipsis, lucidePencil, lucidePlus, lucideTreeDeciduous, lucideUserRound })],
   templateUrl: './person.page.html',
 })

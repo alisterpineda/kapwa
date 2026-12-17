@@ -2,7 +2,6 @@ import { Component, OnInit, computed, input, model, signal } from '@angular/core
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronDown } from '@ng-icons/lucide';
 import { HlmBadge } from '@spartan-ng/helm/badge';
-import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCheckboxImports } from '@spartan-ng/helm/checkbox';
 import { HlmCollapsibleImports } from '@spartan-ng/helm/collapsible';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
@@ -36,7 +35,6 @@ const nameFields: { field: 'givenName' | 'surname'; idPart: string; label: strin
   imports: [
     NgIcon,
     HlmBadge,
-    HlmButton,
     HlmCheckboxImports,
     HlmCollapsibleImports,
     HlmFieldImports,
@@ -84,22 +82,20 @@ const nameFields: { field: 'givenName' | 'surname'; idPart: string; label: strin
               <span hlmBadge variant="secondary">Custom</span>
             }
           </div>
-          <div class="flex flex-wrap gap-1.5">
+          <hlm-toggle-group
+            class="flex-wrap"
+            type="single"
+            variant="outline"
+            size="sm"
+            spacing="1.5"
+            [nullable]="false"
+            [value]="preset()"
+            (valueChange)="choosePreset($any($event))"
+          >
             @for (option of presets; track option.key) {
-              @let active = preset() === option.key;
-              <button
-                hlmBtn
-                type="button"
-                size="sm"
-                [variant]="active ? 'secondary' : 'outline'"
-                [class]="active ? 'border-foreground/20 border font-medium shadow-none' : 'text-muted-foreground font-normal shadow-none'"
-                [attr.aria-pressed]="active"
-                (click)="choosePreset(option.key)"
-              >
-                {{ option.label }}
-              </button>
+              <button hlmToggleGroupItem type="button" [value]="option.key">{{ option.label }}</button>
             }
-          </div>
+          </hlm-toggle-group>
         </hlm-field>
 
         <!-- Collapsible custom details -->

@@ -86,11 +86,9 @@
                 aria-label="Account menu"
                 [hlmDropdownMenuTrigger]="userMenu"
               >
-                <span
-                  class="bg-sidebar-accent text-sidebar-accent-foreground flex aspect-square size-8 items-center justify-center rounded-lg border text-sm font-medium uppercase"
-                  aria-hidden="true"
-                  >{{ user.userName.charAt(0) }}</span
-                >
+                <span hlmAvatar aria-hidden="true">
+                  <span hlmAvatarFallback>{{ user.userName.charAt(0).toUpperCase() }}</span>
+                </span>
                 <span class="user-name min-w-0 flex-1 truncate">{{ user.userName }}</span>
                 <ng-icon name="lucideChevronsUpDown" class="text-muted-foreground ms-auto" />
               </button>
@@ -111,7 +109,7 @@
     <header class="bg-background sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b px-4">
       @if (session.canRead()) {
         <button hlmSidebarTrigger type="button" class="-ms-1" aria-label="Toggle sidebar" srOnlyText="Toggle sidebar"></button>
-        <div class="bg-border me-2 h-4 w-px max-md:hidden" aria-hidden="true"></div>
+        <hlm-separator orientation="vertical" class="me-2 h-4 data-vertical:self-center max-md:hidden" />
         <nav hlmBreadcrumb class="min-w-0 flex-1 max-md:hidden" aria-label="Breadcrumb">
           <ol hlmBreadcrumbList class="flex-nowrap">
             @for (crumb of crumbs(); track $index) {
@@ -132,15 +130,10 @@
           </ol>
         </nav>
         <div class="flex-1 md:hidden"></div>
-        <button
-          type="button"
-          aria-label="Search"
-          class="border-input text-muted-foreground hover:bg-accent hidden h-8 w-64 items-center gap-2 rounded-lg border px-2.5 text-sm md:flex"
-          (click)="palette.open()"
-        >
-          <ng-icon name="lucideSearch" class="shrink-0" />
+        <button hlmBtn type="button" variant="outline" aria-label="Search" class="w-64 max-md:hidden" (click)="palette.open()">
+          <ng-icon name="lucideSearch" />
           <span class="flex-1 text-start">Search…</span>
-          <kbd class="bg-muted text-muted-foreground rounded border px-1.5 font-mono text-xs" aria-hidden="true">⌘K</kbd>
+          <kbd hlmKbd aria-hidden="true">⌘K</kbd>
         </button>
         <button hlmBtn variant="ghost" size="icon" type="button" aria-label="Search" class="md:hidden" (click)="palette.open()">
           <ng-icon name="lucideSearch" />

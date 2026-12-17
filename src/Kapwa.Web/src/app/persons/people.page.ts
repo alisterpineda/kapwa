@@ -45,6 +45,7 @@ import {
   statusValues,
 } from './people-query';
 import { PersonNameCell } from './person-name-cell';
+import { HlmAlert } from '@spartan-ng/helm/alert';
 
 /** How many people a page of the list holds. */
 export const peoplePageSize = 50;
@@ -90,7 +91,7 @@ type Loaded = { result: PersonListResult; failed: false } | { result: null; fail
  * comes back on reload; which columns show is kept in this browser.
  */
 @Component({
-  imports: [
+  imports: [HlmAlert, 
     DatePipe,
     FacetFilter,
     FilterChip,
@@ -190,7 +191,7 @@ type Loaded = { result: PersonListResult; failed: false } | { result: null; fail
 
     @let state = loaded();
     @if (state?.failed) {
-      <p class="text-destructive mt-4 text-sm" role="alert">Could not load the people. Try again.</p>
+      <div hlmAlert variant="destructive" class="mt-4">Could not load the people. Try again.</div>
     } @else if (state?.result; as list) {
       @if (list.total === 0) {
         @if (narrowed()) {
@@ -277,7 +278,7 @@ type Loaded = { result: PersonListResult; failed: false } | { result: null; fail
                           <span [class.text-muted-foreground]="!person.citations">{{ person.citations ?? '—' }}</span>
                         }
                         @case ('unsourced') {
-                          <span [class]="person.unsourcedFacts ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground'">{{ person.unsourcedFacts ?? '—' }}</span>
+                          <span [class]="person.unsourcedFacts ? 'text-warning-foreground' : 'text-muted-foreground'">{{ person.unsourcedFacts ?? '—' }}</span>
                         }
                         @case ('parents') {
                           <span [class.text-muted-foreground]="!person.parents">{{ person.parents ?? '—' }}</span>

@@ -40,6 +40,8 @@ import { focusNewLine } from './focus-new-line';
 import { RemovalAnswer, RemovalPrompt } from './removal-prompt';
 import { RemovedMarker } from './removed-marker';
 import { describe } from './fact-words';
+import { HlmCheckboxImports } from '@spartan-ng/helm/checkbox';
+import { HlmRadioGroupImports } from '@spartan-ng/helm/radio-group';
 
 /** Whether a fact line holds something in the box. */
 function holds(line: FactLine, box: FactBox): boolean {
@@ -52,7 +54,7 @@ function holds(line: FactLine, box: FactBox): boolean {
  */
 @Component({
   selector: 'app-fact-lines',
-  imports: [NgTemplateOutlet, DateInput, RemovalPrompt, RemovedMarker, RowMenu, PlacePicker, NgIcon, HlmButton, HlmCommandImports, HlmDropdownMenuImports, HlmFieldImports, HlmInput, HlmNativeSelectImports, HlmPopoverImports],
+  imports: [HlmRadioGroupImports, HlmCheckboxImports, NgTemplateOutlet, DateInput, RemovalPrompt, RemovedMarker, RowMenu, PlacePicker, NgIcon, HlmButton, HlmCommandImports, HlmDropdownMenuImports, HlmFieldImports, HlmInput, HlmNativeSelectImports, HlmPopoverImports],
   providers: [provideIcons({ lucidePencil, lucidePlus })],
   template: `
     <div class="grid gap-4">
@@ -161,7 +163,7 @@ function holds(line: FactLine, box: FactBox): boolean {
 
           @if (stored(line) && (!isOpen(line) || line.removal !== null)) {
             @if (line.removal === null && shown()[factDateKey(line)]; as text) {
-              <p class="text-destructive text-sm" role="alert">{{ text }}</p>
+              <hlm-field-error forceShow>{{ text }}</hlm-field-error>
             }
           }
           @if (line.removal === 'asking') {
@@ -199,15 +201,16 @@ function holds(line: FactLine, box: FactBox): boolean {
               </div>
             } @else {
               <fieldset class="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <legend class="text-sm font-medium">Who</legend>
+                <legend hlmFieldLegend variant="label">Who</legend>
                 @for (row of people(); track row.key) {
-                  <label class="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
+                  <hlm-field orientation="horizontal" class="w-auto">
+                    <hlm-checkbox
+                      [inputId]="id(line, 'who-person-' + row.key)"
                       [checked]="line.people.includes(row.key)"
-                      (change)="toggle(line, row.key)"
-                    />{{ row.nameAsWritten }}
-                  </label>
+                      (checkedChange)="toggle(line, row.key)"
+                    />
+                    <label hlmFieldLabel class="font-normal" [for]="id(line, 'who-person-' + row.key)">{{ row.nameAsWritten }}</label>
+                  </hlm-field>
                 } @empty {
                   <span class="text-muted-foreground text-sm"
                     >Link a name or add it to the tree to choose it here.</span
@@ -216,33 +219,31 @@ function holds(line: FactLine, box: FactBox): boolean {
               </fieldset>
             }
             @if (shown()[factKey(line)]; as text) {
-              <p class="text-destructive text-sm" role="alert">{{ text }}</p>
+              <hlm-field-error forceShow>{{ text }}</hlm-field-error>
             }
           </div>
           }
 
           @if (offered(line); as facts) {
             @if (facts.length > 0) {
-              <fieldset class="grid gap-1">
-                <legend class="text-sm font-medium">Which fact</legend>
-                <label class="flex items-center gap-2 text-sm">
-                  <input
-                    type="radio"
-                    [name]="id(line, 'which')"
-                    [checked]="line.existingFactId === null"
-                    (change)="set(line, { existingFactId: null })"
-                  />A new fact
-                </label>
-                @for (fact of facts; track fact.id) {
-                  <label class="flex items-center gap-2 text-sm">
-                    <input
-                      type="radio"
-                      [name]="id(line, 'which')"
-                      [checked]="line.existingFactId === fact.id"
-                      (change)="set(line, { existingFactId: fact.id })"
-                    />Same as: {{ describe(fact) }}
-                  </label>
-                }
+              <fieldset hlmFieldSet>
+                <legend hlmFieldLegend variant="label">Which fact</legend>
+                <hlm-radio-group
+                  [name]="id(line, 'which')"
+                  [value]="line.existingFactId ?? ''"
+                  (valueChange)="set(line, { existingFactId: $any($event) || null })"
+                >
+                  <hlm-field orientation="horizontal">
+                    <hlm-radio value="" [inputId]="id(line, 'which-new')"><hlm-radio-indicator indicator /></hlm-radio>
+                    <label hlmFieldLabel class="font-normal" [for]="id(line, 'which-new')">A new fact</label>
+                  </hlm-field>
+                  @for (fact of facts; track fact.id) {
+                    <hlm-field orientation="horizontal">
+                      <hlm-radio [value]="fact.id" [inputId]="id(line, 'which-' + fact.id)"><hlm-radio-indicator indicator /></hlm-radio>
+                      <label hlmFieldLabel class="font-normal" [for]="id(line, 'which-' + fact.id)">Same as: {{ describe(fact) }}</label>
+                    </hlm-field>
+                  }
+                </hlm-radio-group>
               </fieldset>
             }
           }

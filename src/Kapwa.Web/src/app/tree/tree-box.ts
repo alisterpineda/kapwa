@@ -43,7 +43,10 @@ const sexEdges: Record<string, string> = {
         }
       </button>
       <a
-        class="absolute right-1 top-1 rounded p-1 text-muted-foreground hover:text-foreground"
+        hlmBtn
+        variant="ghost"
+        size="icon-xs"
+        class="absolute right-1 top-1"
         [routerLink]="['/persons', node().person.personId]"
         [attr.aria-label]="'Open ' + name()"
       >

@@ -68,7 +68,7 @@ describe('ImageViewer', () => {
       { id: 'h1', name: 'FamilySearch' },
       { id: 'h2', name: 'Parish B' },
     ]);
-    const select = () => v.el.querySelector<HTMLSelectElement>('select[data-image-copy]')!;
+    const select = () => v.el.querySelector<HTMLSelectElement>('[data-image-copy] select')!;
     const shown = () => select().selectedOptions[0].textContent!.trim();
     expect(v.el.textContent).toContain('From');
     expect(shown()).toBe('FamilySearch');
@@ -81,7 +81,7 @@ describe('ImageViewer', () => {
 
   it('offers no From choice without copies', async () => {
     const v = await render([media('m1')]);
-    expect(v.el.querySelector('select[data-image-copy]')).toBeNull();
+    expect(v.el.querySelector('[data-image-copy] select')).toBeNull();
   });
 
   it('draws its controls as SpartanNG buttons', async () => {

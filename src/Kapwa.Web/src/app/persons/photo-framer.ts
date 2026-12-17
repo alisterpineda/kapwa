@@ -1,4 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmSliderImports } from '@spartan-ng/helm/slider';
 import { PhotoFrameView } from '../core/models';
 import { PixelFrame, fromFractions, initialFrame, minFrameSize, moveFrame, toFractions, zoomFrame } from './photo-frame';
 import { LoadedImage, PhotoImaging } from './photo-imaging';
@@ -15,10 +17,11 @@ export interface FramedPhoto {
  */
 @Component({
   selector: 'app-photo-framer',
+  imports: [HlmAlert, HlmSliderImports],
   host: { class: 'grid gap-3' },
   template: `
     @if (failed()) {
-      <p class="text-destructive text-sm" role="alert">Could not load this image.</p>
+      <div hlmAlert variant="destructive">Could not load this image.</div>
     } @else if (loaded(); as image) {
       <div
         class="bg-muted relative mx-auto max-h-[50vh] w-full max-w-lg touch-none overflow-hidden select-none"
@@ -41,20 +44,19 @@ export interface FramedPhoto {
           (pointercancel)="dragEnd($event)"
         ></div>
       </div>
-      <label class="flex items-center gap-3 text-sm">
-        Zoom
-        <input
-          type="range"
-          class="accent-primary min-w-0 flex-1"
+      <div class="flex items-center gap-3 text-sm">
+        <span aria-hidden="true">Zoom</span>
+        <hlm-slider
+          class="min-w-0 flex-1"
           aria-label="Zoom"
-          min="0"
-          max="1"
-          step="0.001"
-          [value]="zoomLevel()"
+          [min]="0"
+          [max]="1"
+          [step]="0.001"
+          [value]="[zoomLevel()]"
           [disabled]="!canZoom()"
-          (input)="zoomTo($event, image)"
+          (valueChange)="zoomTo($event, image)"
         />
-      </label>
+      </div>
     } @else {
       <p class="text-muted-foreground text-sm" role="status">Loading the image…</p>
     }
@@ -159,8 +161,8 @@ export class PhotoFramer {
     return image !== null && Math.min(image.width, image.height) > minFrameSize;
   });
 
-  protected zoomTo(event: Event, image: LoadedImage): void {
-    const level = Number((event.target as HTMLInputElement).value);
+  protected zoomTo(value: number[], image: LoadedImage): void {
+    const level = value[0];
     const shorter = Math.min(image.width, image.height);
     const size = shorter * Math.pow(minFrameSize / shorter, level);
     const current = this.frame();

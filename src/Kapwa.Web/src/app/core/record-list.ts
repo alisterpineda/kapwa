@@ -8,6 +8,7 @@ import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { DataTable, ListColumn } from './data-table';
 import { RecentOrSearch } from './recent-or-search';
+import { HlmAlert } from '@spartan-ng/helm/alert';
 
 /**
  * The body of a page that lists one kind of record: a search box, then a table of the records added last or of the
@@ -16,7 +17,7 @@ import { RecentOrSearch } from './recent-or-search';
  */
 @Component({
   selector: 'app-record-list',
-  imports: [HlmButton, HlmFieldImports, HlmInput, DataTable],
+  imports: [HlmAlert, HlmButton, HlmFieldImports, HlmInput, DataTable],
   template: `
     @let state = list();
     <hlm-field>
@@ -35,9 +36,9 @@ import { RecentOrSearch } from './recent-or-search';
       </div>
     </hlm-field>
     @if (state.failed()) {
-      <p class="text-destructive mt-4 text-sm" role="alert">
+      <div hlmAlert variant="destructive" class="mt-4">
         {{ state.query() === null ? 'Could not load the ' + noun() + '. Try again.' : 'The search failed. Try again.' }}
-      </p>
+      </div>
     } @else if (state.found(); as found) {
       @if (found.results.length === 0) {
         <p class="text-muted-foreground mt-4">{{ state.query() === null ? 'No ' + noun() + ' yet.' : 'No ' + noun() + ' match.' }}</p>

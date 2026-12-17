@@ -17,6 +17,9 @@ import { confirmRemoveFile } from '../files/remove-file';
 import { RowMenu } from '../edit/row-menu';
 import { FileSheet } from '../files/file-sheet';
 import { Confirmations } from '../edit/confirm-dialog';
+import { HlmProgressImports } from '@spartan-ng/helm/progress';
+import { HlmEmptyImports } from '@spartan-ng/helm/empty';
+import { HlmItemImports } from '@spartan-ng/helm/item';
 
 /** A file chosen, dropped or pasted onto the section, from when it is taken until it is saved or set aside. */
 interface Upload {
@@ -81,7 +84,7 @@ interface UploadBatch {
  */
 @Component({
   selector: 'app-source-files',
-  imports: [HlmButton, HlmDropdownMenuImports, HlmNativeSelectImports, NgIcon, RowMenu, FileSheet],
+  imports: [HlmItemImports, HlmEmptyImports, HlmProgressImports, HlmButton, HlmDropdownMenuImports, HlmNativeSelectImports, NgIcon, RowMenu, FileSheet],
   providers: [
     provideIcons({
       ...fileIcons,
@@ -124,26 +127,28 @@ interface UploadBatch {
       }
     </header>
     @if (showBatchBar()) {
-      <div class="upload-batch flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs">
-        <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-          <span class="batch-summary font-medium text-foreground">{{ batchSummary() }}</span>
-          <span class="text-muted-foreground" aria-hidden="true">·</span>
-          <label class="flex items-center gap-1.5 text-muted-foreground">
-            <span>Came from</span>
-            <hlm-native-select size="sm" selectClass="from" [value]="batchHoldingId() ?? ''" (valueChange)="chooseBatchHolding($event ?? '')">
-              <option hlmNativeSelectOption value="" [selected]="batchHoldingId() === null">Unspecified</option>
-              @for (holding of holdings(); track holding.id) {
-                <option hlmNativeSelectOption [value]="holding.id" [selected]="holding.id === batchHoldingId()">{{ holding.untrusted.repositoryName }}</option>
-              }
-            </hlm-native-select>
-          </label>
-          @if (batchSaveState(); as state) {
-            <span class="batch-save-state text-muted-foreground" role="status">{{ state }}</span>
-          }
+      <div hlmItem variant="muted" size="xs" class="upload-batch">
+        <div hlmItemContent>
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+            <span hlmItemTitle class="batch-summary">{{ batchSummary() }}</span>
+            <span class="text-muted-foreground" aria-hidden="true">·</span>
+            <label class="flex items-center gap-1.5 text-muted-foreground">
+              <span>Came from</span>
+              <hlm-native-select size="sm" selectClass="from" [value]="batchHoldingId() ?? ''" (valueChange)="chooseBatchHolding($event ?? '')">
+                <option hlmNativeSelectOption value="" [selected]="batchHoldingId() === null">Unspecified</option>
+                @for (holding of holdings(); track holding.id) {
+                  <option hlmNativeSelectOption [value]="holding.id" [selected]="holding.id === batchHoldingId()">{{ holding.untrusted.repositoryName }}</option>
+                }
+              </hlm-native-select>
+            </label>
+            @if (batchSaveState(); as state) {
+              <span class="batch-save-state text-muted-foreground" role="status">{{ state }}</span>
+            }
+          </div>
         </div>
-        <button hlmBtn type="button" variant="ghost" size="sm" class="batch-done h-7 px-2 text-xs text-muted-foreground hover:text-foreground" (click)="dismissBatch()">
-          Done
-        </button>
+        <div hlmItemActions>
+          <button hlmBtn type="button" variant="ghost" size="sm" class="batch-done" (click)="dismissBatch()">Done</button>
+        </div>
       </div>
     }
     @if (files().length > 0 || uploads().length > 0) {
@@ -187,9 +192,9 @@ interface UploadBatch {
                 }
               </div>
               @if (upload.state === 'sending') {
-                <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                  <div class="h-full bg-primary transition-[width]" [style.width.%]="upload.percent ?? 0"></div>
-                </div>
+                <hlm-progress class="mt-1.5" aria-hidden="true" [value]="upload.percent ?? 0">
+                  <hlm-progress-indicator />
+                </hlm-progress>
               } @else if (upload.message; as text) {
                 <div class="upload-message text-xs" [class.text-destructive]="upload.state === 'failed'" [class.text-muted-foreground]="upload.state === 'duplicate'" [attr.role]="upload.state === 'failed' ? 'alert' : null">{{ text }}</div>
               }
@@ -214,7 +219,9 @@ interface UploadBatch {
         }
       </ul>
     } @else if (session.canEdit()) {
-      <p class="drop-hint rounded-lg border border-dashed border-border px-4 py-5 text-center text-xs text-muted-foreground">No files yet. Drop files here to save them on this source.</p>
+      <hlm-empty class="drop-hint border p-4">
+        <p hlmEmptyDescription>No files yet. Drop files here to save them on this source.</p>
+      </hlm-empty>
     } @else {
       <p class="border-t border-border/70 pt-3 text-sm text-muted-foreground">No files yet.</p>
     }

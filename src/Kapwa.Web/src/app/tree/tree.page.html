@@ -13,12 +13,12 @@
           <div class="pointer-events-auto min-w-0 rounded-lg border bg-background/90 px-3 py-2 shadow-sm backdrop-blur-sm">
             <h1 class="text-xl font-semibold">Tree of <a [routerLink]="['/persons', tree.pedigree.rootPersonId]">{{ rootName() }}</a></h1>
           </div>
-          <div class="pointer-events-auto flex items-center gap-1 rounded-lg border bg-background/90 p-1 shadow-sm backdrop-blur-sm" role="toolbar" aria-label="View">
-            <button type="button" hlmBtn variant="ghost" size="icon" aria-label="Zoom out" (click)="zoomOut()"><ng-icon name="lucideMinus" aria-hidden="true" /></button>
-            <span class="w-12 text-center text-sm tabular-nums text-muted-foreground" aria-live="polite">{{ zoomPercent() }}%</span>
-            <button type="button" hlmBtn variant="ghost" size="icon" aria-label="Zoom in" (click)="zoomIn()"><ng-icon name="lucidePlus" aria-hidden="true" /></button>
-            <button type="button" hlmBtn variant="ghost" size="icon" aria-label="Fit the tree" (click)="fit()"><ng-icon name="lucideMaximize" aria-hidden="true" /></button>
-            <button type="button" hlmBtn variant="ghost" size="icon" [attr.aria-label]="'Centre on ' + rootName()" (click)="centreOnRoot()"><ng-icon name="lucideLocateFixed" aria-hidden="true" /></button>
+          <div hlmButtonGroup class="pointer-events-auto" role="toolbar" aria-label="View">
+            <button type="button" hlmBtn variant="outline" size="icon" aria-label="Zoom out" (click)="zoomOut()"><ng-icon name="lucideMinus" aria-hidden="true" /></button>
+            <span hlmButtonGroupText class="w-16 justify-center tabular-nums" aria-live="polite">{{ zoomPercent() }}%</span>
+            <button type="button" hlmBtn variant="outline" size="icon" aria-label="Zoom in" (click)="zoomIn()"><ng-icon name="lucidePlus" aria-hidden="true" /></button>
+            <button type="button" hlmBtn variant="outline" size="icon" aria-label="Fit the tree" (click)="fit()"><ng-icon name="lucideMaximize" aria-hidden="true" /></button>
+            <button type="button" hlmBtn variant="outline" size="icon" [attr.aria-label]="'Centre on ' + rootName()" (click)="centreOnRoot()"><ng-icon name="lucideLocateFixed" aria-hidden="true" /></button>
           </div>
         </div>
         @if (layout(); as chart) {
@@ -51,7 +51,10 @@
                       @for (t of node.toggles; track t.direction) {
                         <button
                           type="button"
-                          class="tree-toggle absolute top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full border bg-background text-muted-foreground shadow-sm hover:text-foreground"
+                          hlmBtn
+                          variant="outline"
+                          size="icon-xs"
+                          class="tree-toggle absolute top-1/2 -translate-y-1/2 rounded-full"
                           [class.-right-3]="t.direction === 'up'"
                           [class.-left-3]="t.direction === 'down'"
                           [class.text-destructive]="toggleState(node, t) === 'failed'"

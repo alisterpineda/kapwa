@@ -561,7 +561,7 @@ describe('CitationPage', () => {
 
   function tick(line: HTMLElement, text: string): void {
     const label = Array.from(line.querySelectorAll('label')).find((l) => l.textContent?.trim() === text)!;
-    label.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+    line.querySelector<HTMLButtonElement>(`#${label.getAttribute('for')}`)!.click();
     harness.detectChanges();
   }
 
@@ -1892,7 +1892,7 @@ describe('CitationPage on an existing citation', () => {
     const copy = { id: 'h1', holdingId: 'hd-h1', repositoryId: 'r-h1', untrusted: { repositoryName: 'FamilySearch', locator: null, url: null, holdingUrl: null } };
     const image = { mediaId: 'm1', citationId: 'c1', citationHoldingId: 'h1', sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { name: null, originalFileName: null, notes: null } };
     await open('', stored({ repositories: [copy], media: [image] }), 'viewer');
-    const select = root.querySelector<HTMLSelectElement>('select[data-image-copy]')!;
+    const select = root.querySelector<HTMLSelectElement>('[data-image-copy] select')!;
     expect(select.selectedOptions[0].textContent!.trim()).toBe('FamilySearch');
     expect(select.disabled).toBe(true);
   });
@@ -1907,7 +1907,7 @@ describe('CitationPage on an existing citation', () => {
     const image = (holding: string | null) => ({ mediaId: 'm1', citationId: 'c1', citationHoldingId: holding, sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { name: null, originalFileName: null, notes: null } });
     const copies = [copy('h1', 'FamilySearch'), copy('h2', 'Parish B')];
     await open('', stored({ repositories: copies, media: [image('h1')] }));
-    const select = root.querySelector<HTMLSelectElement>('select[data-image-copy]')!;
+    const select = root.querySelector<HTMLSelectElement>('[data-image-copy] select')!;
     expect(Array.from(select.options).map((o) => o.textContent!.trim())).toEqual(['FamilySearch', 'Parish B', 'Not said']);
     expect(select.value).toBe('h1');
     select.value = 'h2';
@@ -1918,7 +1918,7 @@ describe('CitationPage on an existing citation', () => {
     put.flush(null, noContent);
     (await pendingRequest(http, '/api/citations/c1')).flush(stored({ repositories: copies, media: [image('h2')] }));
     await settle();
-    expect(root.querySelector<HTMLSelectElement>('select[data-image-copy]')!.value).toBe('h2');
+    expect(root.querySelector<HTMLSelectElement>('[data-image-copy] select')!.value).toBe('h2');
   });
 
   it('shows the stored copy again when a change of copy is refused', async () => {
@@ -1931,7 +1931,7 @@ describe('CitationPage on an existing citation', () => {
     const image = { mediaId: 'm1', citationId: 'c1', citationHoldingId: 'h1', sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { name: null, originalFileName: null, notes: null } };
     const copies = [copy('h1', 'FamilySearch'), copy('h2', 'Parish B')];
     await open('', stored({ repositories: copies, media: [image] }));
-    const select = root.querySelector<HTMLSelectElement>('select[data-image-copy]')!;
+    const select = root.querySelector<HTMLSelectElement>('[data-image-copy] select')!;
     select.value = 'h2';
     select.dispatchEvent(new Event('change'));
     await settle();
@@ -1940,7 +1940,7 @@ describe('CitationPage on an existing citation', () => {
       .flush({ code: 'record_not_found', message: 'No such copy.' }, { status: 404, statusText: 'Not Found' });
     (await pendingRequest(http, '/api/citations/c1')).flush(stored({ repositories: copies, media: [{ ...image }] }));
     await settle();
-    expect(root.querySelector<HTMLSelectElement>('select[data-image-copy]')!.value).toBe('h1');
+    expect(root.querySelector<HTMLSelectElement>('[data-image-copy] select')!.value).toBe('h1');
   });
 
   it('takes no image on a copy removed after it took an image since the citation was read', async () => {
@@ -1969,7 +1969,7 @@ describe('CitationPage on an existing citation', () => {
     expect(root.querySelectorAll('[data-repository-row]').length).toBe(0);
 
     // Until the save, the image still names its copy in the From choice, and a drop still uploads with no copy.
-    expect(root.querySelector<HTMLSelectElement>('select[data-image-copy]')!.value).toBe('h1');
+    expect(root.querySelector<HTMLSelectElement>('[data-image-copy] select')!.value).toBe('h1');
     expect(root.textContent).not.toContain('Add a repository to attach an image');
     dropped();
     http.expectOne('/api/citations/c1/media?fileName=page.png');
@@ -2119,7 +2119,7 @@ describe('CitationPage on an existing citation', () => {
       // The lines are filled in where they now sit, and the page still sends them in the order they were added.
       for (const line of newFacts()) {
         const who = Array.from(line.querySelectorAll('label')).find((l) => l.textContent?.trim() === 'Eleuterio Alagon')!;
-        who.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+        line.querySelector<HTMLButtonElement>(`#${who.getAttribute('for')}`)!.click();
         harness.detectChanges();
       }
       http.match('/api/persons/p1').forEach((request) =>
@@ -2377,7 +2377,7 @@ describe('CitationPage on an existing citation', () => {
       addToTree(nameRow(1));
       addFact('Residence');
       const line = root.querySelector<HTMLElement>('[data-fact-line][data-new]')!;
-      const who = line.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+      const who = line.querySelectorAll<HTMLButtonElement>('[role="checkbox"]');
       who[1].click();
       harness.detectChanges();
       removeName(1);

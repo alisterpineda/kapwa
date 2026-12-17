@@ -1,5 +1,5 @@
 import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmInput } from '@spartan-ng/helm/input';
+import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmTooltip } from '@spartan-ng/helm/tooltip';
 import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -47,7 +47,7 @@ export interface ImageCopyChoice {
  */
 @Component({
   selector: 'app-image-viewer',
-  imports: [HlmButton, HlmInput, HlmTooltip, NgIcon],
+  imports: [HlmButton, HlmNativeSelectImports, HlmTooltip, NgIcon],
   // From the wide layout the viewer fills the height its column leaves it, so a toolbar that wraps shrinks the frame
   // rather than pushing it below the window.
   host: { class: 'lg:flex lg:min-h-0 lg:flex-1 lg:flex-col' },
@@ -82,12 +82,12 @@ export interface ImageCopyChoice {
             @if (copies().length > 0 && !localUrl() && current(); as image) {
               <label class="text-muted-foreground flex items-center gap-1.5 text-xs">
                 From
-                <select hlmInput class="h-8 w-auto py-1 text-xs text-foreground" data-image-copy [disabled]="!canEdit()" [value]="copyShown()" (change)="onCopy($event, image.mediaId)">
+                <hlm-native-select size="sm" data-image-copy [disabled]="!canEdit()" [value]="copyShown()" (valueChange)="onCopy($event ?? '', image.mediaId)">
                   @for (copy of copies(); track copy.id) {
-                    <option [value]="copy.id" [selected]="copy.id === copyShown()">{{ copy.name }}</option>
+                    <option hlmNativeSelectOption [value]="copy.id" [selected]="copy.id === copyShown()">{{ copy.name }}</option>
                   }
-                  <option value="" [selected]="copyShown() === ''">Not said</option>
-                </select>
+                  <option hlmNativeSelectOption value="" [selected]="copyShown() === ''">Not said</option>
+                </hlm-native-select>
               </label>
             }
             <ng-content />
@@ -212,8 +212,7 @@ export class ImageViewer {
   /** The scale when Safari's pinch gesture began, while one is under way. */
   private gestureFrom: number | null = null;
 
-  protected onCopy(event: Event, mediaId: string): void {
-    const value = (event.target as HTMLSelectElement).value;
+  protected onCopy(value: string, mediaId: string): void {
     this.copyShown.set(value);
     this.copyChosen.emit({ mediaId, citationHoldingId: value || null });
   }

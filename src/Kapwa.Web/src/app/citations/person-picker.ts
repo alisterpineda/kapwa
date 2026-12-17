@@ -8,6 +8,7 @@ import { sameText } from '../core/dates';
 import { SearchHit } from '../core/models';
 import { PickerSearch } from '../edit/picker-search';
 import { PersonCellButton, PersonCellLabel } from './person-cell-button';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 
 /** The tree answers the search, so the list shows every hit it gives rather than narrowing them again. */
 const keepEvery = () => true;
@@ -21,7 +22,7 @@ let nextId = 0;
  */
 @Component({
   selector: 'app-person-picker',
-  imports: [HlmButton, HlmCommandImports, HlmPopoverImports, PersonCellButton, PersonCellLabel],
+  imports: [HlmFieldImports, HlmButton, HlmCommandImports, HlmPopoverImports, PersonCellButton, PersonCellLabel],
   host: { class: 'block min-w-0' },
   template: `
     <hlm-popover align="start" sideOffset="4" [state]="state()" (stateChanged)="changed($event)">
@@ -45,7 +46,7 @@ let nextId = 0;
           variant="outline"
           size="sm"
           type="button"
-          class="border-amber-500/40 bg-amber-500/10 text-amber-800 hover:bg-amber-500/20 hover:text-amber-900 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-300 dark:hover:bg-amber-400/20 dark:hover:text-amber-200"
+          class="border-warning/30 bg-warning/10 text-warning-foreground hover:bg-warning/20 hover:text-warning-foreground aria-expanded:bg-warning/20 aria-expanded:text-warning-foreground dark:border-warning/30 dark:bg-warning/10 dark:hover:bg-warning/20"
           [attr.aria-label]="'Link ' + (name().trim() || 'this name') + ' to a person'"
         >
           <app-person-cell-label icon="lucideLink">Link to a person…</app-person-cell-label>
@@ -88,14 +89,14 @@ let nextId = 0;
               </hlm-command-group>
             }
             @if (search.failed()) {
-              <p class="text-destructive px-2 py-1.5 text-sm" role="alert">The search failed. Try again.</p>
+              <hlm-field-error forceShow class="block px-2 py-1.5">The search failed. Try again.</hlm-field-error>
             } @else if (search.hits()?.length === 0) {
               <p class="text-muted-foreground px-2 py-1.5 text-sm">No one in the tree by that name.</p>
             } @else if (query().trim().length < 2) {
               <p class="text-muted-foreground px-2 py-1.5 text-sm">Type at least two letters of a name.</p>
             }
             @if (name().trim() !== '') {
-              <div class="bg-border -mx-1 my-1 h-px" aria-hidden="true"></div>
+              <hlm-command-separator class="my-1" />
               <button hlmCommandItem data-add-person value="add-to-tree" (selected)="add()">
                 Add “{{ name().trim() }}” to the tree
               </button>

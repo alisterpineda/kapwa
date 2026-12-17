@@ -31,6 +31,8 @@ import { SaveState } from '../edit/save-state';
 import { PhotoFramer } from './photo-framer';
 import { PhotoImaging } from './photo-imaging';
 import { Confirmations } from '../edit/confirm-dialog';
+import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
+import { HlmEmptyImports } from '@spartan-ng/helm/empty';
 
 export interface PhotoDialogContext {
   personId: string;
@@ -69,7 +71,7 @@ type Choices =
 /** Chooses, frames and removes a person's photo. Closes with `true` once the server has changed it. */
 @Component({
   selector: 'app-photo-dialog',
-  imports: [HlmAlert, HlmButton, HlmDialogImports, HlmFieldImports, HlmInput, NgIcon, PhotoFramer],
+  imports: [HlmEmptyImports, HlmAvatarImports, HlmAlert, HlmButton, HlmDialogImports, HlmFieldImports, HlmInput, NgIcon, PhotoFramer],
   providers: [provideIcons({ lucideFileImage })],
   host: { class: 'grid gap-6', '(document:paste)': 'onPaste($event)' },
   template: `
@@ -127,16 +129,14 @@ type Choices =
         }
       </app-photo-framer>
       @if (refusal(); as text) {
-        <p class="text-destructive text-sm" role="alert">{{ text }}</p>
+        <div hlmAlert variant="destructive">{{ text }}</div>
       }
     } @else {
       @if (context.photo; as photo) {
         <div class="flex items-center gap-4">
-          <img
-            class="size-20 shrink-0 rounded-full object-cover"
-            [src]="photoUrl(context.personId, photo.key)"
-            [alt]="'Photo of ' + context.personName"
-          />
+          <span hlmAvatar class="size-20">
+            <img hlmAvatarImage [src]="photoUrl(context.personId, photo.key)" [alt]="'Photo of ' + context.personName" />
+          </span>
           <div class="flex flex-wrap items-center gap-2">
             @if (photo.originalRemoved) {
               <span class="text-muted-foreground text-sm">Original removed</span>
@@ -165,9 +165,9 @@ type Choices =
           </div>
         </div>
       }
-      <div
+      <hlm-empty
         data-drop-area
-        class="bg-muted text-muted-foreground flex flex-wrap items-center justify-center gap-3 border border-dashed border-border p-4 text-center text-sm"
+        class="border p-4"
         (dragover)="$event.preventDefault()"
         (drop)="onDrop($event)"
       >
@@ -179,11 +179,13 @@ type Choices =
           aria-label="Image file"
           (change)="onPick($event)"
         />
-        <span>Drop an image here, or paste one from the clipboard.</span>
-        <button hlmBtn type="button" variant="outline" size="sm" (click)="picker.click()">Choose a file</button>
-      </div>
+        <p hlmEmptyDescription>Drop an image here, or paste one from the clipboard.</p>
+        <hlm-empty-content>
+          <button hlmBtn type="button" variant="outline" size="sm" (click)="picker.click()">Choose a file</button>
+        </hlm-empty-content>
+      </hlm-empty>
       @if (refusal(); as text) {
-        <p class="text-destructive text-sm" role="alert">{{ text }}</p>
+        <div hlmAlert variant="destructive">{{ text }}</div>
       }
       <div class="grid gap-3">
         <input
@@ -198,9 +200,7 @@ type Choices =
         @let found = choices();
         @switch (found.status) {
           @case ('failed') {
-            <p class="text-destructive text-sm" role="alert">
-              Could not load the images. Try again.
-            </p>
+            <div hlmAlert variant="destructive">Could not load the images. Try again.</div>
           }
           @case ('ready') {
             @if (found.result.choices.length === 0) {

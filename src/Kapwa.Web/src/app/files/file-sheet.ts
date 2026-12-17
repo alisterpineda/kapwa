@@ -16,6 +16,7 @@ import { SessionService } from '../core/session.service';
 import { FilePreview } from '../sources/file-preview';
 import { confirmRemoveFile } from './remove-file';
 import { Confirmations } from '../edit/confirm-dialog';
+import { HlmAlert } from '@spartan-ng/helm/alert';
 
 /** What the server holds for a source file that the sheet changes: its name, its notes and the holdings it came from. */
 interface FileState {
@@ -31,7 +32,7 @@ interface FileState {
  */
 @Component({
   selector: 'app-file-sheet',
-  imports: [HlmButton, HlmCheckboxImports, HlmFieldImports, HlmInput, HlmSheetImports, HlmTextarea, NgIcon, FilePreview],
+  imports: [HlmAlert, HlmButton, HlmCheckboxImports, HlmFieldImports, HlmInput, HlmSheetImports, HlmTextarea, NgIcon, FilePreview],
   providers: [provideIcons({ lucideDownload, lucideTrash })],
   template: `
     <hlm-sheet side="right" (closed)="closedSheet()">
@@ -100,7 +101,7 @@ interface FileState {
               </fieldset>
             }
             @if (message(); as text) {
-              <p class="text-destructive text-sm" role="alert">{{ text }}</p>
+              <div hlmAlert variant="destructive">{{ text }}</div>
             }
           </div>
           <hlm-sheet-footer class="bg-muted/30 shrink-0 flex-row items-center justify-between border-t py-3">

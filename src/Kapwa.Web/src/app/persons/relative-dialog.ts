@@ -47,15 +47,17 @@ export interface RelativeContext {
     <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
       <app-person-picker />
       @if (context.relation !== 'spouse') {
-        <hlm-field>
-          <label hlmFieldLabel for="relative-type">Type</label>
-          <hlm-native-select selectId="relative-type" formControlName="relationshipType">
-            @for (type of types; track type) {
-              <option hlmNativeSelectOption [value]="type">{{ typeLabel(type) }}</option>
-            }
-          </hlm-native-select>
-        </hlm-field>
-        <app-relationship-status-field fieldId="relative-status" [(value)]="status" />
+        <div class="grid items-start gap-4 sm:grid-cols-2">
+          <hlm-field>
+            <label hlmFieldLabel for="relative-type">Type</label>
+            <hlm-native-select selectId="relative-type" formControlName="relationshipType">
+              @for (type of types; track type) {
+                <option hlmNativeSelectOption [value]="type">{{ typeLabel(type) }}</option>
+              }
+            </hlm-native-select>
+          </hlm-field>
+          <app-relationship-status-field fieldId="relative-status" [(value)]="status" />
+        </div>
       }
       <hlm-field>
         <label hlmFieldLabel for="relative-notes">Notes</label>

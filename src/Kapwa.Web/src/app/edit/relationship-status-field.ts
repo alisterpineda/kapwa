@@ -1,42 +1,33 @@
 import { Component, input, model } from '@angular/core';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
-import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
+import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { label } from '../core/labels';
 import { parentChildStatuses } from '../core/vocabulary';
 
 /**
- * A parent-child relationship's status, which most relationships leave unset: one toggle per status, and pressing the
- * pressed one again unsets it.
+ * A parent-child relationship's status, which most relationships leave unset: a select whose first option, "Not in
+ * doubt", is no status. What disproven does is said only once it is chosen.
  */
 @Component({
   selector: 'app-relationship-status-field',
-  imports: [HlmFieldImports, HlmToggleGroupImports],
+  imports: [HlmFieldImports, HlmNativeSelectImports],
   template: `
-    <hlm-field [attr.aria-labelledby]="fieldId() + '-label'">
-      <span hlmFieldTitle [id]="fieldId() + '-label'">Status</span>
-      <div
-        hlmToggleGroup
-        type="single"
-        variant="outline"
-        spacing="2"
-        [attr.aria-labelledby]="fieldId() + '-label'"
-        [attr.aria-describedby]="fieldId() + '-description'"
-        [nullable]="true"
-        [value]="value()"
-        (valueChange)="choose($event)"
-      >
+    <hlm-field>
+      <label hlmFieldLabel [for]="fieldId()">Status</label>
+      <hlm-native-select [selectId]="fieldId()" [value]="value() ?? ''" (valueChange)="choose($event)">
+        <option hlmNativeSelectOption value="">Not in doubt</option>
         @for (option of statuses; track option) {
-          <button hlmToggleGroupItem type="button" [value]="option">{{ label(option) }}</button>
+          <option hlmNativeSelectOption [value]="option">{{ label(option) }}</option>
         }
-      </div>
-      <p hlmFieldDescription [id]="fieldId() + '-description'">
-        Optional. A disproven link stays on record but out of the tree.
-      </p>
+      </hlm-native-select>
+      @if (value() === 'disproven') {
+        <p hlmFieldDescription>Stays on record but out of the tree.</p>
+      }
     </hlm-field>
   `,
 })
 export class RelationshipStatusField {
-  /** The prefix of the field's element IDs, unique on the page. */
+  /** The select's element ID, unique on the page. */
   readonly fieldId = input.required<string>();
   /** The chosen status, or null for none. */
   readonly value = model<string | null>(null);
@@ -44,7 +35,7 @@ export class RelationshipStatusField {
   protected readonly label = label;
   protected readonly statuses = parentChildStatuses;
 
-  protected choose(value: unknown): void {
-    this.value.set(typeof value === 'string' ? value : null);
+  protected choose(value: string | null | undefined): void {
+    this.value.set(value ? value : null);
   }
 }

@@ -2171,7 +2171,9 @@ describe('CitationPage on an existing citation', () => {
       harness.detectChanges();
       await dialogDrawn('app-relationship-dialog');
       expect(document.body.querySelector<HTMLTextAreaElement>('#relationship-notes')!.value).toBe('kept');
-      findButton(document.body.querySelector('app-relationship-dialog')!, 'Challenged')!.click();
+      const status = document.body.querySelector<HTMLSelectElement>('#relationship-status')!;
+      status.value = 'challenged';
+      status.dispatchEvent(new Event('change'));
       TestBed.tick();
       document.body.querySelector<HTMLButtonElement>('app-relationship-dialog button[type="submit"]')!.click();
       const first = http.expectOne('/api/relationships/r1');

@@ -66,15 +66,17 @@ export function relationshipContext(relationship: RelationshipView, person: Pers
       <h2 hlmDialogTitle>Edit relationship</h2>
     </hlm-dialog-header>
     <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
-      <hlm-field>
-        <label hlmFieldLabel for="relationship-type">Type</label>
-        <hlm-native-select selectId="relationship-type" formControlName="relationshipType">
-          @for (type of types; track type) {
-            <option hlmNativeSelectOption [value]="type">{{ typeLabel(type) }}</option>
-          }
-        </hlm-native-select>
-      </hlm-field>
-      <app-relationship-status-field fieldId="relationship-status" [(value)]="status" />
+      <div class="grid items-start gap-4 sm:grid-cols-2">
+        <hlm-field>
+          <label hlmFieldLabel for="relationship-type">Type</label>
+          <hlm-native-select selectId="relationship-type" formControlName="relationshipType">
+            @for (type of types; track type) {
+              <option hlmNativeSelectOption [value]="type">{{ typeLabel(type) }}</option>
+            }
+          </hlm-native-select>
+        </hlm-field>
+        <app-relationship-status-field fieldId="relationship-status" [(value)]="status" />
+      </div>
       <hlm-field>
         <label hlmFieldLabel for="relationship-notes">Notes</label>
         <textarea hlmTextarea id="relationship-notes" rows="3" formControlName="notes"></textarea>

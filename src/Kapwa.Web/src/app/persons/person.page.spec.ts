@@ -1593,8 +1593,6 @@ describe('PersonPage', () => {
       reload.flush(person());
     });
 
-    const statusButton = (name: string, dialog = 'app-relative-dialog') => findButton(document.body.querySelector(dialog)!, name)!;
-
     it('adds a parent with the status, notes and citation chosen', async () => {
       const el = await open(
         person({ names: [{ id: 'n1', order: 0, untrusted: { nameAsWritten: 'Eleuterio Alagon' }, sortKey: 'alagon eleuterio', parts: [] }] }),
@@ -1603,8 +1601,9 @@ describe('PersonPage', () => {
       await settle(el);
       const dialog = () => document.body.querySelector('app-relative-dialog')!;
       expect(dialog().querySelector('h2')!.textContent!.trim()).toBe('Add parent of Eleuterio Alagon');
-      expect(['Challenged', 'Disproven'].map((n) => statusButton(n).getAttribute('aria-pressed'))).toEqual(['false', 'false']);
-      expect(findButton(dialog(), 'Proven')).toBeUndefined();
+      const status = () => dialog().querySelector<HTMLSelectElement>('#relative-status')!;
+      expect(status().value).toBe('');
+      expect(Array.from(status().options).map((o) => o.textContent!.trim())).toEqual(['Not in doubt', 'Challenged', 'Disproven']);
       expect(dialog().querySelector('app-citation-chooser label')!.textContent!.trim()).toBe('Citations');
 
       type('#person-picker-search', 'luis');
@@ -1648,13 +1647,14 @@ describe('PersonPage', () => {
       expect(dialog().querySelector('[data-chosen-citation]')!.textContent).toContain("This citation doesn't name Luis Cruz.");
       expect(dialog().querySelector('[data-chosen-citation]')!.textContent).not.toContain('Eleuterio Alagon.');
       expect(dialog().querySelector('app-citation-chooser textarea')).toBeNull();
-      // Pressing a pressed status again leaves the tie with none.
-      statusButton('Disproven').click();
+      // What disproven does is said only while it is chosen, and Not in doubt leaves the tie with no status.
+      choose('#relative-status', 'disproven');
       TestBed.tick();
-      statusButton('Disproven').click();
+      expect(dialog().querySelector('app-relationship-status-field')!.textContent).toContain('Stays on record but out of the tree.');
+      choose('#relative-status', '');
       TestBed.tick();
-      expect(['Challenged', 'Disproven'].map((n) => statusButton(n).getAttribute('aria-pressed'))).toEqual(['false', 'false']);
-      statusButton('Challenged').click();
+      expect(dialog().querySelector('app-relationship-status-field')!.textContent).not.toContain('Stays on record');
+      choose('#relative-status', 'challenged');
       TestBed.tick();
       saveIn('app-relative-dialog').click();
       const post = http.expectOne('/api/persons/p1/relatives');
@@ -2032,9 +2032,9 @@ describe('PersonPage', () => {
       // The citations should name both people the relationship joins.
       expect(document.body.querySelector('app-relationship-dialog [data-chosen-citation="cit2"]')!.textContent).toContain("This citation doesn't name Luis Cruz.");
       choose('#relationship-type', 'adopted');
-      statusButton('Disproven', 'app-relationship-dialog').click();
+      choose('#relationship-status', 'disproven');
       TestBed.tick();
-      statusButton('Challenged', 'app-relationship-dialog').click();
+      choose('#relationship-status', 'challenged');
       TestBed.tick();
       saveIn('app-relationship-dialog').click();
       const put = http.expectOne('/api/relationships/r1');

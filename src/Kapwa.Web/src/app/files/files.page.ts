@@ -328,17 +328,17 @@ export class FilesPage {
     effect(() => {
       const rows = this.rows();
       if (rows.length > 0) {
-        const entries: [string, string][] = [];
+        const labels: [string, string][] = [];
         for (const row of rows) {
-          entries.push([row.sourceId, row.untrusted.sourceTitle]);
+          labels.push([row.sourceId, row.untrusted.sourceTitle]);
           row.repositoryIds.forEach((id, i) => {
             const name = row.untrusted.repositoryNames[i];
             if (name) {
-              entries.push([id, name]);
+              labels.push([id, name]);
             }
           });
         }
-        untracked(() => this.ctrl.rememberLabels(entries));
+        untracked(() => this.ctrl.rememberLabels(labels));
       }
     });
 

@@ -146,10 +146,10 @@ export function createListController<S extends string, K extends string, C exten
       )
     : computed<TaggedOptions>(() => null);
 
-  function rememberLabels(entries: Iterable<[string, string]>): void {
+  function rememberLabels(labels: Iterable<[string, string]>): void {
     const next = new Map(knownLabels());
     let changed = false;
-    for (const [id, label] of entries) {
+    for (const [id, label] of labels) {
       if (next.get(id) !== label) {
         next.set(id, label);
         changed = true;

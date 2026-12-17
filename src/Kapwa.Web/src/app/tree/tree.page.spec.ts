@@ -55,7 +55,6 @@ describe('TreePage', () => {
         provideHttpClientTesting(),
         provideRouter([
           { path: 'persons/:personId/tree', component: TreePage },
-          { path: 'persons/:personId/pedigree', redirectTo: 'persons/:personId/tree' },
         ]),
       ],
     });
@@ -432,7 +431,7 @@ describe('TreePage', () => {
     expect(node(el, 'down:0.0.0.0.0')?.textContent).toContain('Grandchild');
   });
 
-  it("re-roots from a person's card with no branches open, and sends old pedigree links to the tree", async () => {
+  it("re-roots from a person's card with no branches open", async () => {
     const { harness, el } = await open('/persons/p1/tree?down=c2&evidence=1');
     await openCard(harness, atSlot(el, '3')!);
     inCard('Centre tree here')!.click();
@@ -441,11 +440,6 @@ describe('TreePage', () => {
     expect(url()).toBe('/persons/p3/tree?evidence=1');
     expect(card()).toBeNull();
     expect(el.querySelector('h1')?.textContent).toContain('Tree of Mother Name');
-
-    await harness.navigateByUrl('/persons/p1/pedigree?up=p8');
-    await answerRoot();
-    (await pendingRequest(http, '/api/persons/p8/pedigree?generations=3')).flush({ rootPersonId: 'p8', slots: [slot(1, 'p8', 'Great Grandfather')] });
-    expect(url()).toBe('/persons/p1/tree?up=p8');
   });
 
   it('adds a parent from an end of line and reads the whole tree again', async () => {

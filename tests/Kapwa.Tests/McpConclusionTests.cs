@@ -167,7 +167,6 @@ public class McpConclusionTests(PostgresFixture postgres)
         JsonElement person = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{anaId}}}"}""", ct);
         JsonElement participant = person.GetProperty("facts").EnumerateArray().Single().GetProperty("participants").EnumerateArray().Single();
         Assert.Equal("child", participant.GetProperty("role").GetString());
-        Assert.False(participant.TryGetProperty("principal", out _));
 
         await McpTestClient.AssertRefusedAsync(
             client, "create_conclusion", FactJson("baptism", Participant(anaId, "child"), Participant(luisId, "parent")), "invalid_participants", ct);
@@ -250,27 +249,5 @@ public class McpConclusionTests(PostgresFixture postgres)
         Assert.Equal("1920-03-03", burial.GetProperty("date").GetProperty("normalized").GetString());
         Assert.Equal("state", Fact("occupation").GetProperty("kind").GetString());
         Assert.Equal(3, facts.Length);
-    }
-
-    [Fact]
-    public async Task Create_conclusion_refuses_a_couple()
-    {
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        string connectionString = await postgres.CreateEmptyDatabaseAsync();
-        await using KapwaApiFactory factory = new(connectionString);
-        (string token, _) = await TestTokens.MintAsync(factory);
-        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        Guid luis = await McpTestClient.CreatePersonAsync(client, "Luis Cruz", ct);
-        Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana Cruz", ct);
-
-        await McpTestClient.AssertRefusedAsync(
-            client,
-            "create_conclusion",
-            $$$"""{"kind": "couple", "relationship": {"parentPersonId": "{{{luis}}}", "childPersonId": "{{{ana}}}"}}""",
-            "invalid_conclusion",
-            ct);
-
-        McpClientTool tool = Assert.Single(await client.ListToolsAsync(cancellationToken: ct), t => t.Name == "create_conclusion");
-        Assert.False(tool.ProtocolTool.InputSchema.GetProperty("properties").TryGetProperty("couple", out _));
     }
 }

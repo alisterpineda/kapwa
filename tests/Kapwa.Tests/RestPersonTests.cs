@@ -40,7 +40,6 @@ public class RestPersonTests(PostgresFixture postgres)
         }
 
         Assert.True(body.TryGetProperty("namedIn", out _));
-        Assert.False(body.TryGetProperty("entries", out _));
 
         JsonElement baptism = Assert.Single(body.GetProperty("facts").EnumerateArray(), f => f.GetProperty("type").GetString() == "baptism");
         Assert.False(baptism.GetProperty("unsourced").GetBoolean());

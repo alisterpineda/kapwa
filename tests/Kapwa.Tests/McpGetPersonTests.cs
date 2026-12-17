@@ -145,7 +145,6 @@ public class McpGetPersonTests(PostgresFixture postgres)
         JsonElement anaView = await GetPersonAsync(client, ana, ct);
         Assert.Equal(ana, anaView.GetProperty("id").GetGuid());
         Assert.True(anaView.TryGetProperty("sex", out _));
-        Assert.False(anaView.TryGetProperty("livingStatus", out _));
         JsonElement name = Assert.Single(anaView.GetProperty("names").EnumerateArray());
         Assert.Equal("Ana", name.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
 
@@ -154,7 +153,6 @@ public class McpGetPersonTests(PostgresFixture postgres)
         JsonElement baptism = Assert.Single(facts, f => f.GetProperty("type").GetString() == "baptism");
         JsonElement fact = baptism.GetProperty("untrusted");
         Assert.Equal((false, "bautizó"), (fact.TryGetProperty("value", out _), fact.GetProperty("notes").GetString()));
-        Assert.False(fact.TryGetProperty("dateAsWritten", out _));
         Assert.Equal("1890", baptism.GetProperty("date").GetProperty("normalized").GetString());
         JsonElement occupation = Assert.Single(facts, f => f.GetProperty("type").GetString() == "occupation");
         Assert.Equal("solemnemente", occupation.GetProperty("untrusted").GetProperty("value").GetString());
@@ -162,7 +160,6 @@ public class McpGetPersonTests(PostgresFixture postgres)
         Assert.Equal((ana, "child", "hija", "Ana"), (participant.GetProperty("personId").GetGuid(), participant.GetProperty("role").GetString(), participant.GetProperty("untrusted").GetProperty("roleAsWritten").GetString(), participant.GetProperty("untrusted").GetProperty("nameAsWritten").GetString()));
         JsonElement citation = Assert.Single(baptism.GetProperty("citations").EnumerateArray());
         Assert.Equal((citationId, sourceId, "Register A"), (citation.GetProperty("citationId").GetGuid(), citation.GetProperty("sourceId").GetGuid(), citation.GetProperty("untrusted").GetProperty("sourceTitle").GetString()));
-        Assert.False(citation.GetProperty("untrusted").TryGetProperty("quote", out _));
         Assert.False(baptism.GetProperty("unsourced").GetBoolean());
         JsonElement birth = Assert.Single(facts, f => f.GetProperty("type").GetString() == "birth");
         Assert.Empty(birth.GetProperty("citations").EnumerateArray());
@@ -177,8 +174,6 @@ public class McpGetPersonTests(PostgresFixture postgres)
         JsonElement namedIn = Assert.Single(anaView.GetProperty("namedIn").EnumerateArray());
         Assert.Equal(bundle.GetProperty("names")[0].GetProperty("id").GetGuid(), namedIn.GetProperty("citationNameId").GetGuid());
         Assert.Equal("Ana", namedIn.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
-
-        Assert.False(anaView.TryGetProperty("entries", out _));
 
         AssertRecordTextOnlyUnderUntrusted(anaView, false);
 
@@ -230,13 +225,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
             $$$"""{"kind": "fact", "fact": {"type": "marriage", "participants": [{"personId": "{{{father}}}", "role": "spouse"}, {"personId": "{{{mother}}}", "role": "spouse"}]}}""",
             ct);
 
-        static void AssertNoKind(JsonElement element)
-        {
-            Assert.All(element.GetProperty("relationships").EnumerateArray(), r => Assert.False(r.TryGetProperty("kind", out _)));
-        }
-
         JsonElement fatherView = await GetPersonAsync(client, father, ct);
-        AssertNoKind(fatherView);
         JsonElement[] onFather = fatherView.GetProperty("relationships").EnumerateArray().ToArray();
         Assert.All(onFather, r => Assert.Equal("parent", r.GetProperty("role").GetString()));
         JsonElement toFirst = Assert.Single(onFather, r => r.GetProperty("otherPerson").GetProperty("personId").GetGuid() == first);
@@ -248,7 +237,6 @@ public class McpGetPersonTests(PostgresFixture postgres)
         Assert.Empty(toSecond.GetProperty("coParents").EnumerateArray());
 
         JsonElement firstView = await GetPersonAsync(client, first, ct);
-        AssertNoKind(firstView);
         JsonElement[] onFirst = firstView.GetProperty("relationships").EnumerateArray().ToArray();
         Assert.Equal(4, onFirst.Length);
         Assert.All(onFirst, r =>

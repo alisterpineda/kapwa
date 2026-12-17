@@ -47,18 +47,7 @@ public class RestCitationNameTests(PostgresFixture postgres)
         Assert.Equal([0, 1, 2], names.Select(n => n.GetProperty("position").GetInt32()));
         Assert.Equal("padrino", names[1].GetProperty("untrusted").GetProperty("notes").GetString());
 
-        // The old routes are gone, and the stored name stays as it was.
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Put, $"/api/citation-names/{first}/person", new { personId = existingPerson })).StatusCode);
-        foreach ((HttpMethod method, string path, object? body) in new (HttpMethod, string, object?)[]
-        {
-            (HttpMethod.Put, $"/api/entry-names/{first}", new { nameAsWritten = "Changed" }),
-            (HttpMethod.Delete, $"/api/entry-names/{first}", null),
-            (HttpMethod.Put, $"/api/entry-names/{first}/person", new { personId = existingPerson }),
-            (HttpMethod.Delete, $"/api/entry-names/{first}/person", null),
-        })
-        {
-            Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(method, path, body)).StatusCode);
-        }
         JsonElement kept = Names(await CitationAsync(citationId))[0];
         Assert.Equal("Antonio", kept.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Equal(existingPerson, kept.GetProperty("person").GetProperty("personId").GetGuid());

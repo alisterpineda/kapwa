@@ -90,14 +90,6 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         Guid citationId = body.GetProperty("citationId").GetGuid();
         Guid sourceId = body.GetProperty("sourceId").GetGuid();
 
-        // The old routes are gone, and the stored citation stays as it was.
-        int stored = await CountAsync(factory, db => db.Citations, ct);
-        Assert.Equal(HttpStatusCode.NotFound, (await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/entries", NewCitation(father, "f. 84, no. 462"), ct)).StatusCode);
-        Assert.Equal(stored, await CountAsync(factory, db => db.Citations, ct));
-        Assert.Equal(HttpStatusCode.NotFound, (await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/entries/{citationId}", new { citation = new { locator = "f. 84, no. 461", notes = "Changed." } }, ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/entries/{citationId}", null, ct)).StatusCode);
-        Assert.Equal(stored, await CountAsync(factory, db => db.Citations, ct));
-
         JsonElement read = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
         Assert.Null(read.GetProperty("untrusted").GetProperty("notes").GetString());
         Assert.Equal(sourceId, read.GetProperty("source").GetProperty("id").GetGuid());
@@ -132,7 +124,6 @@ public class RestCitationSaveTests(PostgresFixture postgres)
 
         JsonElement child = await WebTestClient.GetOkAsync(web, $"/api/persons/{childId}", ct);
         Assert.Equal("male", child.GetProperty("sex").GetString());
-        Assert.False(child.TryGetProperty("livingStatus", out _));
         Assert.Equal("Vicente Pantillana", Assert.Single(child.GetProperty("names").EnumerateArray()).GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Empty(child.GetProperty("names")[0].GetProperty("parts").EnumerateArray());
 

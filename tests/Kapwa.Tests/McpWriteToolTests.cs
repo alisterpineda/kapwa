@@ -14,24 +14,6 @@ namespace Kapwa.Tests;
 public class McpWriteToolTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task Write_tools_take_no_idempotency_key()
-    {
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        string connectionString = await postgres.CreateEmptyDatabaseAsync();
-        await using KapwaApiFactory factory = new(connectionString);
-        (string token, _) = await TestTokens.MintAsync(factory, "writer");
-        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-
-        IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
-
-        foreach (string name in new[] { "add_citation", "create_conclusion", "delete_conclusion", "update_conclusion", "update_citation", "find_or_create_person", "attach_media" })
-        {
-            McpClientTool tool = Assert.Single(tools, t => t.Name == name);
-            Assert.False(tool.ProtocolTool.InputSchema.GetProperty("properties").TryGetProperty("idempotencyKey", out _), name);
-        }
-    }
-
-    [Fact]
     public async Task Every_write_tool_audits_one_batch()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

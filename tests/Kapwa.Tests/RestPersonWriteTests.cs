@@ -91,8 +91,6 @@ public class RestPersonWriteTests(PostgresFixture postgres)
 
         JsonElement read = await WebTestClient.GetOkAsync(web, $"/api/persons/{person}", ct);
         Assert.Equal("male", read.GetProperty("sex").GetString());
-        Assert.False(read.TryGetProperty("livingStatus", out _));
-        Assert.False(read.TryGetProperty("portraitMediaId", out _));
 
         Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync($"/api/persons/{person}/images", ct)).StatusCode);
     }

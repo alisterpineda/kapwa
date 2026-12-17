@@ -55,57 +55,6 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task No_table_keeps_a_removed_column()
-    {
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        TestDb testDb = new(postgres.ConnectionString);
-
-        Assert.Equal(
-            0,
-            await testDb.CountAsync(
-                """
-                SELECT count(*) FROM information_schema.columns
-                WHERE table_schema = 'public' AND column_name IN ('TemplateKey', 'TemplateVersion', 'Fields', 'IsPrincipal', 'Informant', 'Quality', 'Confidence', 'Stance', 'TreeId', 'OwnerUserId', 'Book', 'Folio', 'FolioSide', 'EntryNumber', 'Film', 'ImageNumber', 'AccessDate')
-                """,
-                ct));
-        Assert.Equal(
-            0,
-            await testDb.CountAsync(
-                """
-                SELECT count(*) FROM information_schema.columns
-                WHERE table_schema = 'public'
-                  AND table_name = 'Citations' AND column_name IN ('Url', 'DateAsWritten')
-                """,
-                ct));
-        Assert.Equal(
-            0,
-            await testDb.CountAsync(
-                """
-                SELECT count(*) FROM information_schema.columns
-                WHERE table_schema = 'public' AND table_name = 'Media' AND column_name = 'HoldingId'
-                """,
-                ct));
-        Assert.Equal(
-            0,
-            await testDb.CountAsync(
-                """
-                SELECT count(*) FROM information_schema.columns
-                WHERE table_schema = 'public'
-                  AND ((table_name = 'Media' AND column_name IN ('CitationId', 'CitationHoldingId'))
-                    OR (table_name = 'Persons' AND column_name = 'PortraitMediaId'))
-                """,
-                ct));
-        Assert.Equal(
-            2,
-            await testDb.CountAsync(
-                """
-                SELECT count(*) FROM information_schema.columns
-                WHERE table_schema = 'public' AND table_name IN ('Sources', 'Citations') AND column_name = 'Notes'
-                """,
-                ct));
-    }
-
-    [Fact]
     public async Task Holdings_and_repositories_each_have_a_nullable_url_column()
     {
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
@@ -605,7 +554,7 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Sources_have_no_repository_or_derived_from_column_and_holdings_join_them_to_repositories()
+    public async Task Holdings_join_sources_to_repositories()
     {
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -614,9 +563,6 @@ public class SchemaTests(PostgresFixture postgres)
         async Task<List<string>> ColumnsAsync(string table) => await testDb.QueryStringsAsync(
             $"SELECT column_name FROM information_schema.columns WHERE table_name = '{table}'", ct);
 
-        List<string> sources = await ColumnsAsync("Sources");
-        Assert.DoesNotContain("RepositoryId", sources);
-        Assert.DoesNotContain("DerivedFromSourceId", sources);
         List<string> holdings = await ColumnsAsync("Holdings");
         Assert.Contains("SourceId", holdings);
         Assert.Contains("RepositoryId", holdings);

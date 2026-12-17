@@ -19,7 +19,6 @@ import {
 import { firstValueFrom, of } from 'rxjs';
 import { PlaceChoice, existingPlace } from '../edit/place-choice';
 import { draftKey, readDraft, saveDraft } from './citation-draft';
-import { writePreference } from '../core/preferences';
 
 function name(key: number, nameAsWritten: string, link: NameRow['link'], removed = false): NameRow {
   return { ...emptyName(key), nameAsWritten, link, personId: link === 'person' ? `p${key}` : null, removed };
@@ -82,29 +81,6 @@ describe('citation form', () => {
       { heading: 'Unnamed person', lines: [unnamedA] },
       { heading: 'Unnamed person', lines: [unnamedB] },
     ]);
-  });
-
-  it('groups by name the stored facts of a draft kept before facts carried person IDs', () => {
-    const rows = [{ ...name(0, 'Aleja Ramasola', 'person'), personName: 'Aleja Ramasola' }];
-    const byName = (name: string) => [{ personId: null, name }];
-    const residence: FactLine = { ...emptyFact(1, 'residence'), citationLinkId: 'l1', citedPersons: byName('Aleja Ramasola') };
-    const death: FactLine = { ...emptyFact(2, 'death'), citationLinkId: 'l2', citedPersons: byName('Aleja Ramasola') };
-    const birth: FactLine = { ...emptyFact(3, 'birth'), citationLinkId: 'l3', citedPersons: byName('Pedro') };
-    expect(factGroups([birth, residence, death], rows)).toEqual([
-      { heading: 'Aleja Ramasola', lines: [residence, death] },
-      { heading: 'Pedro', lines: [birth] },
-    ]);
-  });
-
-  it('reads a draft kept when a name had a description as the same row with notes', () => {
-    const key = draftKey('draft-name-notes');
-    const current = { ...emptyForm(), names: [{ ...name(0, 'Vicente Pantillana', 'none'), notes: 'padrino' }, emptyName(1)] };
-    const old = JSON.parse(JSON.stringify(current));
-    old.names = old.names.map((row: Record<string, unknown>) =>
-      Object.fromEntries(Object.entries(row).map(([field, value]) => (field === 'notes' ? ['description', value] : [field, value]))),
-    );
-    writePreference(key, JSON.stringify({ form: old, savedAt: 1 }));
-    expect(JSON.stringify(readDraft(key)!.form.names)).toBe(JSON.stringify(current.names));
   });
 
   it('heads a stored fact about a person with no name as written as an unnamed person', () => {
@@ -282,17 +258,9 @@ describe('citation form', () => {
       expect(await firstValueFrom(withPlacesCreated(form, () => of({ id: 'x' })))).toBe(form);
     });
 
-    it('reads a draft kept with a place ID and name as the same line with a place choice', () => {
+    it('keeps a line\'s choice of an existing place in a draft', () => {
       const key = draftKey('draft-places');
       const current = { ...emptyForm(), facts: [line(0, 'residence', existingPlace('pl2', 'Maribojoc'))] };
-      const old = JSON.parse(JSON.stringify(current));
-      old.facts[0] = Object.fromEntries(
-        Object.entries(old.facts[0]).flatMap(([field, value]) => (field === 'place' ? [['placeId', 'pl2'], ['placeName', 'Maribojoc']] : [[field, value]])),
-      );
-      writePreference(key, JSON.stringify({ form: old, savedAt: 1 }));
-      const read = readDraft(key)!;
-      expect(JSON.stringify(read.form.facts[0])).toBe(JSON.stringify(current.facts[0]));
-
       saveDraft(key, current);
       expect(readDraft(key)!.form.facts[0].place).toEqual(existingPlace('pl2', 'Maribojoc'));
     });

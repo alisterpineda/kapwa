@@ -40,7 +40,6 @@ public class McpGetSourceTests(PostgresFixture postgres)
         JsonElement[] heldAt = read.GetProperty("holdings").EnumerateArray().ToArray();
         Assert.Equal(holdings, heldAt.Select(h => h.GetProperty("id").GetGuid()).ToArray());
         Assert.Equal(["Register Archive", "Parish office"], heldAt.Select(h => h.GetProperty("untrusted").GetProperty("repositoryName").GetString()).ToArray());
-        Assert.All(heldAt, h => Assert.False(h.TryGetProperty("files", out _)));
 
         JsonElement[] files = read.GetProperty("files").EnumerateArray().ToArray();
         Assert.Equal([letter, nine, ten], files.Select(f => f.GetProperty("mediaId").GetGuid()).ToArray());

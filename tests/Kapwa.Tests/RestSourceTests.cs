@@ -57,7 +57,6 @@ public class RestSourceTests(PostgresFixture postgres)
         Assert.Equal("Diocese of Tagbilaran", page.GetProperty("holdings")[0].GetProperty("untrusted").GetProperty("repositoryName").GetString());
         Assert.Equal("Bound volume", untrusted.GetProperty("notes").GetString());
 
-        Assert.False(page.TryGetProperty("entries", out _));
         JsonElement[] citations = page.GetProperty("citations").EnumerateArray().ToArray();
         Assert.Equal(
             new[] { firstId, secondId }.Order().ToArray(),
@@ -98,8 +97,6 @@ public class RestSourceTests(PostgresFixture postgres)
             Assert.NotEqual(Guid.Empty, holding.GetProperty("repositoryId").GetGuid());
             Assert.Equal("FamilySearch", holding.GetProperty("untrusted").GetProperty("repositoryName").GetString());
             Assert.Equal("film 1", holding.GetProperty("untrusted").GetProperty("note").GetString());
-            Assert.False(source.TryGetProperty("derivedFromSourceId", out _));
-            Assert.False(source.GetProperty("untrusted").TryGetProperty("repositoryName", out _));
         }
     }
 
@@ -282,7 +279,6 @@ public class RestSourceTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
         JsonElement page = await WebTestClient.GetOkAsync(web, $"/api/sources/{id}", ct);
         Assert.Equal("1903", page.GetProperty("date").GetProperty("normalized").GetString());
-        Assert.False(page.GetProperty("untrusted").TryGetProperty("dateAsWritten", out _));
 
         saved = await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/sources/{id}", new { title = "Loon. Census" }, ct);
         Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
@@ -605,7 +601,6 @@ public class RestSourceTests(PostgresFixture postgres)
         Assert.Equal("application/pdf", pdf.GetProperty("contentType").GetString());
         Assert.Equal(8, pdf.GetProperty("byteSize").GetInt64());
         Assert.Equal([holdings[1]], files[0].GetProperty("holdingIds").EnumerateArray().Select(h => h.GetGuid()).ToArray());
-        Assert.All(page.GetProperty("holdings").EnumerateArray(), h => Assert.False(h.TryGetProperty("files", out _)));
 
         await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
         {

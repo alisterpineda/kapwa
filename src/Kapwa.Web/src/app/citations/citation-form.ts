@@ -136,8 +136,7 @@ export type Removal = null | 'asking' | UnsupportedChoice;
 
 /** A person a stored line is about, with the name it is shown under. */
 export interface CitedPerson {
-  /** Null only on a line from a draft kept before lines carried person IDs, which has the name alone. */
-  personId: string | null;
+  personId: string;
   name: string;
 }
 
@@ -201,15 +200,13 @@ export function isStored(line: FactLine): boolean {
 export function factGroups(facts: readonly FactLine[], names: readonly NameRow[]): { heading: string; lines: FactLine[] }[] {
   const groups = new Map<string, { heading: string; first: CitedPerson; size: number; lines: FactLine[] }>();
   const noOne: FactLine[] = [];
-  // A person with no ID, from an old draft, has only the name to go by.
-  const personKey = (person: CitedPerson) => (person.personId !== null ? `id:${person.personId}` : `name:${person.name}`);
   for (const line of facts) {
     if (!isStored(line)) continue;
     if (line.citedPersons.length === 0) {
       noOne.push(line);
       continue;
     }
-    const people = new Set(line.citedPersons.map(personKey));
+    const people = new Set(line.citedPersons.map((person) => person.personId));
     const key = JSON.stringify([...people].sort());
     const group = groups.get(key);
     if (group) {
@@ -219,9 +216,7 @@ export function factGroups(facts: readonly FactLine[], names: readonly NameRow[]
     }
   }
   const position = (first: CitedPerson) => {
-    const at = names.findIndex((n) =>
-      first.personId !== null ? n.personId === first.personId : n.personName === first.name || n.nameAsWritten === first.name,
-    );
+    const at = names.findIndex((n) => n.personId === first.personId);
     return at < 0 ? Number.MAX_SAFE_INTEGER : at;
   };
   const ordered = [...groups.values()].sort((a, b) => {
@@ -907,8 +902,8 @@ export function withStoredRelationshipNotesFrom(form: CitationForm, read: Citati
 }
 
 /**
- * The form with the people of each stored fact line taken from the form as it was read, so that a line kept in a
- * draft from before lines carried person IDs groups by person and is not marked changed.
+ * The form with the people of each stored fact line taken from the form as it was read, since the form never changes
+ * them and a draft may hold names that have changed since.
  */
 export function withCitedPersonsFrom(form: CitationForm, read: CitationForm): CitationForm {
   const persons = new Map(read.facts.filter(isStored).map((line) => [line.citationLinkId, line.citedPersons]));

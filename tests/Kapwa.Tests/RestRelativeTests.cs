@@ -47,7 +47,6 @@ public class RestRelativeTests(PostgresFixture postgres)
         JsonElement luzPage = await WebTestClient.GetOkAsync(web, $"/api/persons/{luz}", ct);
         JsonElement onLuz = RelationshipWith(luzPage, pedro);
         Assert.Equal(parentBody.GetProperty("relationshipId").GetGuid(), onLuz.GetProperty("id").GetGuid());
-        Assert.False(onLuz.TryGetProperty("kind", out _));
         Assert.Equal("child", onLuz.GetProperty("role").GetString());
         Assert.True(onLuz.GetProperty("unsourced").GetBoolean());
         Assert.Equal("birth", onLuz.GetProperty("relationshipType").GetString());

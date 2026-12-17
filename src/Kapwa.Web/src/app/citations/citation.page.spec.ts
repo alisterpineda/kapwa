@@ -1534,25 +1534,6 @@ describe('CitationPage on an existing citation', () => {
     }
   });
 
-  it('restores a draft kept before fact lines carried person IDs without marking its stored facts changed', async () => {
-    const kept = formFromCitation(stored());
-    // Such a draft had the names alone, where the people are now.
-    const oldLine = (line: object) =>
-      Object.fromEntries(Object.entries(line).map(([field, value]) => (field === 'citedPersons' ? ['personNames', (value as { name: string }[]).map((p) => p.name)] : [field, value])));
-    const old = { ...kept, facts: kept.facts.map(oldLine) };
-    window.localStorage.setItem('kapwa.citationDraft.c1', JSON.stringify({ savedAt: 1, form: old }));
-    try {
-      await open();
-      press('Restore');
-      harness.detectChanges();
-      expect(root.querySelector('[data-save-bar]')!.textContent).not.toContain('Unsaved changes');
-      expect(root.textContent).not.toContain('Changed · not saved yet');
-      expect(root.textContent).toContain('Eleuterio Alagon');
-    } finally {
-      window.localStorage.clear();
-    }
-  });
-
   it('restores a draft over the copies stored now, so saving it removes none added since', async () => {
     const copy = (id: string, repositoryId: string, name: string, url: string | null) => ({
       id,
@@ -2515,94 +2496,6 @@ describe('CitationPage draft', () => {
     expect(root.querySelector<HTMLInputElement>('#name-0')!.value).toBe('Typed on a');
   });
 
-  const repositoryBox = (index: number) =>
-    root.querySelectorAll<HTMLElement>('[data-repository-row]')[index].querySelector<HTMLInputElement>('input[role="combobox"]')!;
-
-  /** A draft as kept when the form had book, folio, film and the like, and a new source's repository, note and link. */
-  const oldLocator = {
-    book: '2',
-    folio: '84',
-    folioSide: 'verso',
-    entryNumber: '461',
-    film: '007768837',
-    imageNumber: '113',
-    dateAsWritten: 'catorce de Octubre',
-    date: '1917-10-14',
-    url: 'https://example.org/image/5',
-    accessDate: '2026-12-01',
-    recordId: '',
-    notes: 'Faded',
-  };
-  const oldSource = {
-    mode: 'new',
-    id: null,
-    title: 'Libro de bautismos',
-    repositoryName: 'Old archive',
-    repositoryChosen: true,
-    holdingNote: 'film 2',
-    holdingUrl: '',
-    notes: '',
-  };
-
-  async function keepOldDraft(locator: object, source: object = oldSource): Promise<void> {
-    await go('/');
-    http.match(() => true);
-    const { repositories: _repositories, ...blank } = emptyForm().locator;
-    const form = { ...emptyForm(), source, locator: { ...blank, ...locator } };
-    window.localStorage.setItem('kapwa.citationDraft.new', JSON.stringify({ savedAt: 1, form }));
-    await go('/citations/new');
-    expect(noticeShown()).toBe(true);
-    press('Restore');
-  }
-
-  it('opens a draft kept in the old shape with its place in the source as text and a FamilySearch row', async () => {
-    await keepOldDraft(oldLocator);
-    expect(root.querySelector<HTMLInputElement>('#citation-locator')!.value).toBe('bk. 2, f. 84v, no. 461');
-    expect(root.querySelector<HTMLInputElement>('#citation-date')!.value).toBe('1917-10-14');
-    expect(root.querySelector<HTMLTextAreaElement>('#citation-notes')!.value).toBe('Faded\n\nAccessed: 2026-12-01\nDate as written: catorce de Octubre');
-    expect(root.querySelectorAll('[data-repository-row]').length).toBe(2);
-    expect(repositoryBox(0).value).toBe('Old archive');
-    expect(repositoryBox(1).value).toBe('FamilySearch');
-    expect(root.querySelector<HTMLInputElement>('#repository-1-locator')!.value).toBe('film 007768837, image 113');
-    expect(root.querySelector<HTMLInputElement>('#repository-1-url')!.value).toBe('https://example.org/image/5');
-
-    press('Save citation');
-    const post = http.expectOne('/api/citations');
-    expect(post.request.body.source).toEqual({ title: 'Libro de bautismos' });
-    expect(post.request.body.citation).toEqual({
-      locator: 'bk. 2, f. 84v, no. 461',
-      date: '1917-10-14',
-      notes: 'Faded\n\nAccessed: 2026-12-01\nDate as written: catorce de Octubre',
-      repositories: [
-        { repositoryName: 'Old archive' },
-        { repositoryName: 'FamilySearch', locator: 'film 007768837, image 113', url: 'https://example.org/image/5' },
-      ],
-    });
-  });
-
-  it('opens an old draft\'s record ID as the FamilySearch row\'s link, a side with no folio as recto or verso, and no row when it had nothing for one', async () => {
-    const source = { ...oldSource, repositoryName: '', repositoryChosen: false };
-    await keepOldDraft({ ...oldLocator, book: '', folio: '', folioSide: 'recto', film: '', imageNumber: '', url: '', recordId: 'ABCD-123' }, source);
-    expect(root.querySelector<HTMLInputElement>('#citation-locator')!.value).toBe('recto, no. 461');
-    expect(root.querySelectorAll('[data-repository-row]').length).toBe(1);
-    expect(repositoryBox(0).value).toBe('FamilySearch');
-    expect(root.querySelector<HTMLInputElement>('#repository-0-locator')!.value).toBe('');
-    expect(root.querySelector<HTMLInputElement>('#repository-0-url')!.value).toBe('https://www.familysearch.org/ark:/61903/ABCD-123');
-
-    await keepOldDraft({ ...oldLocator, film: '', imageNumber: '', url: '' }, source);
-    expect(root.querySelectorAll('[data-repository-row]').length).toBe(0);
-  });
-
-  it('opens a draft kept before a new source had a holding with its repository as a chosen row', async () => {
-    const { repositoryChosen: _chosen, holdingNote: _note, holdingUrl: _url, ...kept } = oldSource;
-    await keepOldDraft({ ...oldLocator, film: '', imageNumber: '', url: '' }, kept);
-    expect(root.querySelectorAll('[data-repository-row]').length).toBe(1);
-    expect(repositoryBox(0).value).toBe('Old archive');
-    press('Save citation');
-    const post = http.expectOne('/api/citations');
-    expect(post.request.body.citation.repositories).toEqual([{ repositoryName: 'Old archive' }]);
-  });
-
   it('does not offer a draft kept by a screen whose form had other parts', async () => {
     await go('/');
     http.match(() => true);
@@ -2634,71 +2527,6 @@ describe('CitationPage draft', () => {
     expect(noticeShown()).toBe(true);
     press('Restore');
     expect(root.querySelector<HTMLInputElement>('#name-0')!.value).toBe('Kept');
-  });
-
-  it('offers a draft kept before the record date', async () => {
-    const { dateAsWritten: _written, date: _date, ...locator } = oldLocator;
-    await keepOldDraft(locator, { ...oldSource, repositoryName: '', repositoryChosen: false });
-    expect(root.querySelector<HTMLInputElement>('#repository-0-locator')!.value).toBe('film 007768837, image 113');
-    expect(root.querySelector<HTMLInputElement>('#citation-date')!.value).toBe('');
-  });
-
-  it('offers a draft kept before fact lines carried person IDs', async () => {
-    await go('/');
-    http.match(() => true);
-    const { citedPersons: _citedPersons, ...line } = { ...emptyFact(0, 'birth'), quote: 'Kept quote' };
-    const fact = { ...line, personNames: [] };
-    const form = { ...emptyForm(), names: [{ ...emptyName(0), nameAsWritten: 'Kept' }], facts: [fact] };
-    window.localStorage.setItem('kapwa.citationDraft.new', JSON.stringify({ savedAt: 1, form }));
-    await go('/citations/new');
-    expect(noticeShown()).toBe(true);
-    press('Restore');
-    expect(root.querySelector<HTMLInputElement>('#name-0')!.value).toBe('Kept');
-    expect(root.querySelectorAll('[data-fact-line]').length).toBe(1);
-  });
-
-  it('offers a draft kept with couple lines and drops them', async () => {
-    await go('/');
-    http.match(() => true);
-    const couple = { citationLinkId: 'l1', relationshipId: 'r1', kind: 'couple', from: { personId: 'p1', name: 'A' }, to: { personId: 'p2', name: 'B' }, relationshipType: 'marriage', status: null, notes: '', quote: '', citedByCount: 1, removal: null };
-    const source = { ...emptyForm().source, mode: 'new' as const, title: 'Libro de bautismos' };
-    const form = { ...emptyForm(), source, names: [{ ...emptyName(0), nameAsWritten: 'Kept' }], couples: [{ key: 0, people: [-1, -1], quote: '' }], storedRelationships: [couple] };
-    window.localStorage.setItem('kapwa.citationDraft.new', JSON.stringify({ savedAt: 1, form }));
-    await go('/citations/new');
-    expect(noticeShown()).toBe(true);
-    press('Restore');
-    expect(root.textContent).not.toContain('Married couple');
-    expect(root.querySelector('[data-family-line]')).toBeNull();
-    type('#citation-locator', 'f. 1');
-    press('Save citation');
-    const post = http.expectOne('/api/citations');
-    expect(post.request.body.relationships ?? []).toEqual([]);
-  });
-
-  it('offers a draft kept under the old key and moves it to the new one', async () => {
-    await go('/');
-    http.match(() => true);
-    const kept = JSON.stringify({ savedAt: 1, form: { ...emptyForm(), names: [{ ...emptyName(0), nameAsWritten: 'Kept before' }] } });
-    window.localStorage.setItem('kapwa.entryDraft.new', kept);
-    await go('/citations/new');
-    expect(noticeShown()).toBe(true);
-    press('Restore');
-    expect(root.querySelector<HTMLInputElement>('#name-0')!.value).toBe('Kept before');
-    expect(window.localStorage.getItem('kapwa.citationDraft.new')).toBe(kept);
-    expect(window.localStorage.getItem('kapwa.entryDraft.new')).toBeNull();
-  });
-
-  it('prefers the draft under the new key', async () => {
-    await go('/');
-    http.match(() => true);
-    const draft = (name: string) => JSON.stringify({ savedAt: 1, form: { ...emptyForm(), names: [{ ...emptyName(0), nameAsWritten: name }] } });
-    window.localStorage.setItem('kapwa.entryDraft.new', draft('Under the old key'));
-    window.localStorage.setItem('kapwa.citationDraft.new', draft('Under the new key'));
-    await go('/citations/new');
-    expect(noticeShown()).toBe(true);
-    press('Restore');
-    expect(root.querySelector<HTMLInputElement>('#name-0')!.value).toBe('Under the new key');
-    expect(window.localStorage.getItem('kapwa.entryDraft.new')).toBe(draft('Under the old key'));
   });
 
   it('saving or discarding clears the draft', async () => {

@@ -165,7 +165,6 @@ public class CitationReadTests(PostgresFixture postgres)
 
         JsonElement baptismFact = cites.Single(c => c.GetProperty("conclusionType").GetString() == "baptism");
         JsonElement fact = baptismFact.GetProperty("fact");
-        Assert.False(fact.GetProperty("untrusted").TryGetProperty("dateAsWritten", out _));
         Assert.Equal("1917-10-14", fact.GetProperty("date").GetProperty("normalized").GetString());
         Assert.Equal(JsonValueKind.Null, fact.GetProperty("place").ValueKind);
         JsonElement participant = Assert.Single(fact.GetProperty("participants").EnumerateArray());

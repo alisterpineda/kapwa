@@ -42,8 +42,6 @@ export const routes: Routes = [
     canActivate: [readGuard],
     data: { trail: { record: 'personId', view: 'Tree' } satisfies Trail, wide: true },
   },
-  // The tree was the pedigree until it grew descendants; old links still work.
-  { path: 'persons/:personId/pedigree', redirectTo: 'persons/:personId/tree' },
   {
     path: 'citations',
     loadComponent: () => import('./citations/citations.page').then((m) => m.CitationsPage),

@@ -1,10 +1,11 @@
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmTooltip } from '@spartan-ng/helm/tooltip';
-import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronLeft, lucideChevronRight, lucideMinus, lucidePlus } from '@ng-icons/lucide';
 import { mediaUrl } from '../core/api.service';
+import { Keyboard } from '../core/keyboard';
 import { MediaView } from '../core/models';
 
 const zoomStep = 1.25;
@@ -69,11 +70,11 @@ export interface ImageCopyChoice {
               </button>
               <div class="bg-border mx-1.5 h-4 w-px" aria-hidden="true"></div>
             }
-            <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Zoom out" hlmTooltip="Zoom out, or ⌘ + scroll" (click)="zoom(1 / zoomStep)">
+            <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Zoom out" [hlmTooltip]="'Zoom out, or ' + modifier + ' + scroll'" (click)="zoom(1 / zoomStep)">
               <ng-icon name="lucideMinus" />
             </button>
             <span class="min-w-11 text-center text-xs tabular-nums text-muted-foreground">{{ percent() }}</span>
-            <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Zoom in" hlmTooltip="Zoom in, or ⌘ + scroll" (click)="zoom(zoomStep)">
+            <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Zoom in" [hlmTooltip]="'Zoom in, or ' + modifier + ' + scroll'" (click)="zoom(zoomStep)">
               <ng-icon name="lucidePlus" />
             </button>
             <button hlmBtn variant="ghost" size="sm" type="button" class="text-muted-foreground hover:text-foreground" (click)="reset()">Fit</button>
@@ -123,7 +124,7 @@ export interface ImageCopyChoice {
                 role="status"
                 class="pointer-events-none absolute inset-x-0 top-2 mx-auto w-fit rounded-md bg-foreground px-3 py-1 text-xs text-background"
               >
-                Hold ⌘ or Ctrl and scroll to zoom
+                Hold {{ modifier }} and scroll to zoom
               </p>
             }
             @if (givenName(); as name) {
@@ -202,6 +203,8 @@ export class ImageViewer {
   );
 
   protected readonly hint = signal(false);
+  /** The key the zoom labels say to hold with the wheel. Either Cmd or Ctrl zooms; this names the user's. */
+  protected readonly modifier = inject(Keyboard).modifier;
   protected readonly percent = computed(() => Math.round(this.scale() * 100) + '%');
 
   private hintTimer: ReturnType<typeof setTimeout> | undefined;

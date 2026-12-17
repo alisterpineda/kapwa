@@ -7,6 +7,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { App } from './app';
 import { routes } from './app.routes';
 import { BrowserLocation } from './core/browser-location';
+import { Keyboard } from './core/keyboard';
 import { SessionService } from './core/session.service';
 import { Toasts } from './core/toasts';
 import { pendingRequest } from './testing/http';
@@ -411,7 +412,7 @@ describe('App', () => {
     expect(root.querySelector('header input[type="search"]')).toBeNull();
     expect(searchButtons()).toHaveLength(2);
     const wide = searchButtons().find((button) => button.textContent?.includes('Search…'));
-    expect(wide?.textContent).toContain('⌘K');
+    expect(wide?.querySelector('kbd')?.textContent?.trim()).toBe(TestBed.inject(Keyboard).shortcut('K'));
 
     wide!.click();
     fixture.detectChanges();

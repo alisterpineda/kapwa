@@ -14,6 +14,7 @@ import { HlmSidebarImports } from '@spartan-ng/helm/sidebar';
 import { HlmSkeletonImports } from '@spartan-ng/helm/skeleton';
 import { HlmToasterImports } from '@spartan-ng/helm/sonner';
 import { BrowserLocation } from './core/browser-location';
+import { Keyboard } from './core/keyboard';
 import { PageNames } from './core/page-names';
 import { recordKinds } from './core/record-kinds';
 import { returnTarget, signInUrl } from './core/session.guard';
@@ -74,6 +75,8 @@ export class App {
   private readonly location = inject(BrowserLocation);
   /** Every open dialog, whichever service opened it. */
   private readonly openDialogs = inject(Dialog);
+  /** The keys that open the command palette, as the header's search button shows them. */
+  protected readonly paletteShortcut = inject(Keyboard).shortcut('K');
 
   /**
    * The route of the page that is open: its parameters, the first segment of its path, which names the sidebar item it is

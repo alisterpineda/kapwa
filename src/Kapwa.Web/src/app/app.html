@@ -133,7 +133,7 @@
         <button hlmBtn type="button" variant="outline" aria-label="Search" class="w-64 max-md:hidden" (click)="palette.open()">
           <ng-icon name="lucideSearch" />
           <span class="flex-1 text-start">Search…</span>
-          <kbd hlmKbd aria-hidden="true">⌘K</kbd>
+          <kbd hlmKbd aria-hidden="true">{{ paletteShortcut }}</kbd>
         </button>
         <button hlmBtn variant="ghost" size="icon" type="button" aria-label="Search" class="md:hidden" (click)="palette.open()">
           <ng-icon name="lucideSearch" />

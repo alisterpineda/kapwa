@@ -1,6 +1,7 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ImageViewer } from './image-viewer';
+import { Keyboard } from '../core/keyboard';
 import { MediaView } from '../core/models';
 
 function media(id: string, name: string | null = null, citationHoldingId = 'h1', originalFileName: string | null = null): MediaView {
@@ -129,7 +130,7 @@ describe('ImageViewer', () => {
       v.fixture.detectChanges();
       expect(v.transform()).toContain('scale(1)');
       expect(plain.defaultPrevented).toBe(false);
-      expect(v.el.querySelector('[role="status"]')?.textContent).toContain('Hold ⌘ or Ctrl and scroll to zoom');
+      expect(v.el.querySelector('[role="status"]')?.textContent).toContain(`Hold ${TestBed.inject(Keyboard).modifier} and scroll to zoom`);
       const ctrl = wheel({ deltaY: -10, ctrlKey: true });
       v.fixture.detectChanges();
       expect(scaleNow()).toBeCloseTo(Math.exp(0.1), 3);

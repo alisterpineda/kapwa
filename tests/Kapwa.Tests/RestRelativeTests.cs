@@ -50,7 +50,7 @@ public class RestRelativeTests(PostgresFixture postgres)
         Assert.Equal("child", onLuz.GetProperty("role").GetString());
         Assert.True(onLuz.GetProperty("unsourced").GetBoolean());
         Assert.Equal("birth", onLuz.GetProperty("relationshipType").GetString());
-        Assert.Equal("proven", onLuz.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, onLuz.GetProperty("status").ValueKind);
         JsonElement onPedro = RelationshipWith(await WebTestClient.GetOkAsync(web, $"/api/persons/{pedro}", ct), luz);
         Assert.Equal("parent", onPedro.GetProperty("role").GetString());
 
@@ -110,7 +110,7 @@ public class RestRelativeTests(PostgresFixture postgres)
         Guid luz = await CreatePersonAsync("Luz Alagon");
         Guid maria = await CreatePersonAsync("Maria Santos");
 
-        HttpResponseMessage added = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/persons/{luz}/relatives", new { relation = "spouse", personId = maria }, ct);
+        HttpResponseMessage added = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/persons/{luz}/relatives", new { relation = "spouse", personId = maria, notes = "Called husband and wife in the census." }, ct);
         Assert.Equal(HttpStatusCode.OK, added.StatusCode);
         JsonElement body = await added.Content.ReadFromJsonAsync<JsonElement>(ct);
         Guid factId = body.GetProperty("factId").GetGuid();
@@ -123,6 +123,7 @@ public class RestRelativeTests(PostgresFixture postgres)
             JsonElement marriage = read.GetProperty("facts").EnumerateArray().Single(f => f.GetProperty("type").GetString() == "marriage");
             Assert.Equal(factId, marriage.GetProperty("id").GetGuid());
             Assert.True(marriage.GetProperty("unsourced").GetBoolean());
+            Assert.Equal("Called husband and wife in the census.", marriage.GetProperty("untrusted").GetProperty("notes").GetString());
             Assert.True(!marriage.TryGetProperty("date", out JsonElement date) || date.ValueKind == JsonValueKind.Null);
             JsonElement[] participants = [.. marriage.GetProperty("participants").EnumerateArray()];
             Assert.Equal(2, participants.Length);
@@ -134,7 +135,7 @@ public class RestRelativeTests(PostgresFixture postgres)
         await AssertRejectedAsync(maria, new { relation = "spouse", personId = luz }, "relationship_exists");
         await AssertRejectedAsync(luz, new { relation = "spouse", personId = luz }, "invalid_participants");
         await AssertRejectedAsync(luz, new { relation = "spouse", personId = maria, relationshipType = "unknown" }, "invalid_value");
-        await AssertRejectedAsync(luz, new { relation = "spouse", personId = maria, status = "proven" }, "invalid_value");
+        await AssertRejectedAsync(luz, new { relation = "spouse", personId = maria, status = "challenged" }, "invalid_value");
 
         HttpResponseMessage created = await WebTestClient.SendJsonAsync(
             web, HttpMethod.Post, $"/api/persons/{luz}/relatives", new { relation = "spouse", person = new { nameAsWritten = "Ana Reyes" } }, ct);
@@ -173,6 +174,7 @@ public class RestRelativeTests(PostgresFixture postgres)
             person = new { nameAsWritten = "Pedro Alagon" },
             status = "challenged",
             citations = new[] { new { citationId = baptism.CitationId } },
+            notes = "Named as father in the margin only.",
         });
         Assert.Equal(HttpStatusCode.OK, added.StatusCode);
         Guid relationshipId = (await added.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("relationshipId").GetGuid();
@@ -180,6 +182,7 @@ public class RestRelativeTests(PostgresFixture postgres)
         JsonElement relationship = (await WebTestClient.GetOkAsync(web, $"/api/persons/{child}", ct)).GetProperty("relationships").EnumerateArray().Single();
         Assert.Equal(relationshipId, relationship.GetProperty("id").GetGuid());
         Assert.Equal("challenged", relationship.GetProperty("status").GetString());
+        Assert.Equal("Named as father in the margin only.", relationship.GetProperty("untrusted").GetProperty("notes").GetString());
         JsonElement link = relationship.GetProperty("citations").EnumerateArray().Single();
         Assert.Equal(baptism.CitationId, link.GetProperty("citationId").GetGuid());
         JsonElement cite = (await WebTestClient.GetOkAsync(web, $"/api/citations/{baptism.CitationId}", ct)).GetProperty("cites").EnumerateArray()

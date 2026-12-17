@@ -536,7 +536,7 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
                 target = await writes.CreateRelationshipAsync(
                     from, to,
                     item.RelationshipType ?? Vocabulary.DefaultRelationshipType,
-                    item.Status ?? Vocabulary.DefaultRelationshipStatus,
+                    item.Status,
                     0,
                     item.Notes,
                     ct);

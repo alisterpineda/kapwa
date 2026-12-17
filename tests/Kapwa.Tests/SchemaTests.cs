@@ -276,7 +276,6 @@ public class SchemaTests(PostgresFixture postgres)
             FromPersonId = parent.Id,
             ToPersonId = child.Id,
             RelationshipType = Vocabulary.Birth,
-            Status = Vocabulary.Proven,
             CreatedAt = now,
         };
 
@@ -883,7 +882,7 @@ public class SchemaTests(PostgresFixture postgres)
                 Fact(baptism, "nueve de Octubre", "esta Iglesia", "reasoning"),
                 Fact(birth, null, null, null),
                 Fact(plain, null, null, "kept"),
-                $"""INSERT INTO "Relationships" ("Id", "FromPersonId", "ToPersonId", "RelationshipType", "Status", "Order", "CreatedAt") VALUES ('{relationship}', '{parent}', '{child}', 'birth', 'proven', 0, now());""",
+                $"""INSERT INTO "Relationships" ("Id", "FromPersonId", "ToPersonId", "RelationshipType", "Status", "Order", "CreatedAt") VALUES ('{relationship}', '{parent}', '{child}', 'birth', 'challenged', 0, now());""",
                 Link(late, baptism, null, "bautizó", "checked"),
                 Link(early, baptism, null, null, "later copy"),
                 Link(gone, baptism, null, "removed", null, deleted: true),
@@ -2556,5 +2555,63 @@ public class SchemaTests(PostgresFixture postgres)
             new[] { $"{onlyDate}/2/migration", $"{withNotes}/2/migration" }.Order(StringComparer.Ordinal).ToList(),
             (await testDb.QueryStringsAsync("""SELECT "RecordId"::text || '/' || "VersionAfter"::text || '/' || "ClientId" FROM "AuditEntries" WHERE "RecordType" = 'source' AND "OperationType" = 'Update'""", ct)).Order(StringComparer.Ordinal).ToList());
         Assert.Equal(1, await testDb.CountAsync("""SELECT count(DISTINCT "BatchId") FROM "AuditEntries" WHERE "RecordType" = 'source'""", ct));
+    }
+
+    [Fact]
+    public async Task Dropping_proven_leaves_a_proven_relationship_with_no_status()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        Guid parent = Guid.CreateVersion7();
+        Guid first = Guid.CreateVersion7();
+        Guid second = Guid.CreateVersion7();
+        Guid third = Guid.CreateVersion7();
+        Guid proven = Guid.CreateVersion7();
+        Guid challenged = Guid.CreateVersion7();
+        Guid disproven = Guid.CreateVersion7();
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("AddNamePartSearchText", ct);
+        }
+
+        await testDb.ExecuteAsync(
+            """
+            INSERT INTO "Persons" ("Id", "Sex", "CreatedAt") VALUES
+                (@parent, 'unknown', now()), (@first, 'unknown', now()), (@second, 'unknown', now()), (@third, 'unknown', now());
+            INSERT INTO "Relationships" ("Id", "FromPersonId", "ToPersonId", "RelationshipType", "Status", "Order", "CreatedAt") VALUES
+                (@proven, @parent, @first, 'birth', 'proven', 0, now()),
+                (@challenged, @parent, @second, 'birth', 'challenged', 0, now()),
+                (@disproven, @parent, @third, 'birth', 'disproven', 0, now());
+            """,
+            ct,
+            ("parent", parent),
+            ("first", first),
+            ("second", second),
+            ("third", third),
+            ("proven", proven),
+            ("challenged", challenged),
+            ("disproven", disproven));
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+        }
+
+        Task<List<string>> Row(Guid id) => testDb.QueryStringsAsync($"""SELECT coalesce("Status", '-') || '|' || "Version"::text FROM "Relationships" WHERE "Id" = '{id}'""", ct);
+        Assert.Equal(["-|2"], await Row(proven));
+        Assert.Equal(["challenged|1"], await Row(challenged));
+        Assert.Equal(["disproven|1"], await Row(disproven));
+
+        // The changed relationship is audited with client ID 'migration', from proven to no status.
+        Assert.Equal(
+            [$"{proven}/2/migration/proven/-"],
+            await testDb.QueryStringsAsync(
+                """
+                SELECT "RecordId"::text || '/' || "VersionAfter"::text || '/' || "ClientId" || '/' || ("Before"->>'status') || '/' || coalesce("After"->>'status', '-')
+                FROM "AuditEntries" WHERE "RecordType" = 'relationship' AND "OperationType" = 'Update'
+                """,
+                ct));
     }
 }

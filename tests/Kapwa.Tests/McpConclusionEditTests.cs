@@ -66,7 +66,15 @@ public class McpConclusionEditTests(PostgresFixture postgres)
         Assert.Equal("kept", relationship.GetProperty("untrusted").GetProperty("notes").GetString());
 
         await McpTestClient.AssertRefusedAsync(
-            client, "update_conclusion", $$$"""{"kind": "relationship", "id": "{{{relationshipId}}}", "clear": ["status"]}""", "invalid_value", ct);
+            client, "update_conclusion", $$$"""{"kind": "relationship", "id": "{{{relationshipId}}}", "status": "proven"}""", "invalid_value", ct);
+        await McpTestClient.AssertRefusedAsync(
+            client, "update_conclusion", $$$"""{"kind": "relationship", "id": "{{{relationshipId}}}", "status": "challenged", "clear": ["status"]}""", "invalid_value", ct);
+        await McpTestClient.AssertRefusedAsync(
+            client, "update_conclusion", $$$"""{"kind": "relationship", "id": "{{{relationshipId}}}", "clear": ["relationshipType"]}""", "invalid_value", ct);
+        await McpTestClient.CallOkAsync(
+            client, "update_conclusion", $$$"""{"kind": "relationship", "id": "{{{relationshipId}}}", "clear": ["status"]}""", ct);
+        relationship = Assert.Single((await GetPersonAsync(client, person, ct)).GetProperty("relationships").EnumerateArray().ToArray());
+        Assert.True(!relationship.TryGetProperty("status", out JsonElement cleared) || cleared.ValueKind == JsonValueKind.Null);
         await McpTestClient.AssertRefusedAsync(
             client, "update_conclusion", $$$"""{"kind": "relationship", "id": "{{{relationshipId}}}", "value": "x"}""", "invalid_value", ct);
         await McpTestClient.CallOkAsync(

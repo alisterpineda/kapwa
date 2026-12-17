@@ -490,6 +490,8 @@ export interface NewRelative {
   relationshipType?: string;
   status?: string;
   citations?: { citationId: string }[];
+  /** The reasoning behind the tie; for a spouse, kept on the marriage fact. */
+  notes?: string;
 }
 
 /** A fact about a person, saved from their page: the person is its only participant, and it may cite several citations. */

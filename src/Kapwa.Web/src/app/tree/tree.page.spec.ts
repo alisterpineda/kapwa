@@ -460,7 +460,6 @@ describe('TreePage', () => {
       expect(dialog().querySelectorAll('button.hit').length).toBe(1);
     });
     dialog().querySelector<HTMLButtonElement>('button.hit')!.click();
-    Array.from(dialog().querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.trim() === 'Proven')!.click();
     document.body.querySelector<HTMLButtonElement>('app-relative-dialog button[type="submit"]')!.click();
     http.expectOne('/api/persons/p3/relatives').flush({ relationshipId: 'r9', personId: 'p9' });
     await answerRoot();
@@ -484,7 +483,6 @@ describe('TreePage', () => {
       expect(dialog().querySelectorAll('button.hit').length).toBe(1);
     });
     dialog().querySelector<HTMLButtonElement>('button.hit')!.click();
-    Array.from(dialog().querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.trim() === 'Proven')!.click();
     document.body.querySelector<HTMLButtonElement>('app-relative-dialog button[type="submit"]')!.click();
     http.expectOne('/api/persons/p9/relatives').flush({ relationshipId: 'r18', personId: 'p18' });
 

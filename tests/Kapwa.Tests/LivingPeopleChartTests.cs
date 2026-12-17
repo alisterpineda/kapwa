@@ -62,11 +62,11 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
                 actor,
                 async (writes, token) =>
                 {
-                    await writes.CreateRelationshipAsync(g, l, Vocabulary.Birth, "proven", 0, null, token);
-                    await writes.CreateRelationshipAsync(g, d, Vocabulary.Birth, "proven", 1, null, token);
-                    await writes.CreateRelationshipAsync(l, i, Vocabulary.Birth, "proven", 0, null, token);
-                    await writes.CreateRelationshipAsync(p, c, Vocabulary.Birth, "proven", 0, null, token);
-                    await writes.CreateRelationshipAsync(c, l2, Vocabulary.Birth, "proven", 0, null, token);
+                    await writes.CreateRelationshipAsync(g, l, Vocabulary.Birth, null, 0, null, token);
+                    await writes.CreateRelationshipAsync(g, d, Vocabulary.Birth, null, 1, null, token);
+                    await writes.CreateRelationshipAsync(l, i, Vocabulary.Birth, null, 0, null, token);
+                    await writes.CreateRelationshipAsync(p, c, Vocabulary.Birth, null, 0, null, token);
+                    await writes.CreateRelationshipAsync(c, l2, Vocabulary.Birth, null, 0, null, token);
                 },
                 ct);
         }

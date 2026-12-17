@@ -50,7 +50,7 @@ public class ConclusionService(TreeWriter writer, TreeWrites writes)
                             relationship.ParentPersonId,
                             relationship.ChildPersonId,
                             relationship.RelationshipType ?? Vocabulary.DefaultRelationshipType,
-                            relationship.Status ?? Vocabulary.DefaultRelationshipStatus,
+                            relationship.Status,
                             relationship.Order ?? 0,
                             relationship.Notes,
                             ct);

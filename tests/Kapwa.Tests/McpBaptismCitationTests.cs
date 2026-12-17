@@ -44,7 +44,7 @@ public class McpBaptismCitationTests(PostgresFixture postgres)
         Assert.Equal(2, relationships.Length);
         foreach (JsonElement relationship in relationships)
         {
-            Assert.Equal("proven", relationship.GetProperty("status").GetString());
+            Assert.True(!relationship.TryGetProperty("status", out JsonElement status) || status.ValueKind == JsonValueKind.Null);
             Assert.Single(Items(relationship.GetProperty("citations")));
         }
 

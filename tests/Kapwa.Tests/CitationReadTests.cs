@@ -186,7 +186,7 @@ public class CitationReadTests(PostgresFixture postgres)
 
         JsonElement grandfatherToFather = ParentLink(cites, baptism.Persons["paternalGrandfather"], baptism.Persons["father"]);
         Assert.Equal("birth", grandfatherToFather.GetProperty("relationship").GetProperty("relationshipType").GetString());
-        Assert.Equal("proven", grandfatherToFather.GetProperty("relationship").GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, grandfatherToFather.GetProperty("relationship").GetProperty("status").ValueKind);
         Assert.Equal(2, grandfatherToFather.GetProperty("citedByCount").GetInt32());
         Assert.Equal(1, ParentLink(cites, baptism.Persons["father"], baptism.Persons["child"]).GetProperty("citedByCount").GetInt32());
 

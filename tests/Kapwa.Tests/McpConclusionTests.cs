@@ -111,7 +111,7 @@ public class McpConclusionTests(PostgresFixture postgres)
             Assert.Equal(luisId, relationship.FromPersonId);
             Assert.Equal(anaId, relationship.ToPersonId);
             Assert.Equal("birth", relationship.RelationshipType);
-            Assert.Equal("proven", relationship.Status);
+            Assert.Null(relationship.Status);
             Assert.Equal(0, await db.CitationLinks.CountAsync(ct));
         }
 

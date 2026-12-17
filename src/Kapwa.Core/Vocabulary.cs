@@ -58,7 +58,7 @@ public static class Vocabulary
 
     public const string Unknown = "unknown";
 
-    public const string Proven = "proven";
+    public const string Challenged = "challenged";
     public const string Disproven = "disproven";
     public const string Male = "male";
     public const string Female = "female";
@@ -109,10 +109,8 @@ public static class Vocabulary
     // The definition of a fact type, or null for a type the vocabulary does not hold.
     public static FactTypeDefinition? FactTypeDefinitionOf(string type) => FactTypeDefinitions.FirstOrDefault(d => d.Type == type);
 
-    // The type and the status a relationship takes when whoever creates it gives none.
+    // The type a relationship takes when whoever creates it gives none.
     public const string DefaultRelationshipType = Birth;
-
-    public const string DefaultRelationshipStatus = Proven;
 
     // Whether a fact type records something that happened (event) or something that held for a while (state).
     public static string FactKindOf(string type) => FactTypeDefinitionOf(type)?.Kind ?? State;
@@ -130,7 +128,12 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> RelationshipTypes { get; } = SplitTerms(RelationshipTypeTerms);
 
-    public const string RelationshipStatusTerms = $"{Proven}, challenged, {Disproven}";
+    public const string RelationshipStatusTerms = $"{Challenged}, {Disproven}";
+
+    // What a relationship's status means, for the MCP tool descriptions: it is optional, and most relationships have none.
+    public const string RelationshipStatusMeaning =
+        "optional, and left out for a relationship no one doubts: " + Challenged + " when it is in doubt, " + Disproven
+        + " when it has been shown wrong, which keeps it on record with its citations and notes but out of every tree, ancestor, descendant, sibling and co-parent read";
 
     public static IReadOnlyList<string> RelationshipStatuses { get; } = SplitTerms(RelationshipStatusTerms);
 

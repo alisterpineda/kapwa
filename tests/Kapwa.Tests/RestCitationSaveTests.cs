@@ -69,7 +69,7 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         Assert.Equal(2, facts.Count);
         Assert.All(facts, f => Assert.Null(f.Notes));
         Assert.Equal(2, relationships.Count);
-        Assert.All(relationships, r => Assert.Equal(Vocabulary.DefaultRelationshipStatus, r.Status));
+        Assert.All(relationships, r => Assert.Null(r.Status));
         Assert.All(relationships, r => Assert.Null(r.Notes));
     }
 

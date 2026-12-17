@@ -48,7 +48,7 @@ public class ConclusionEditService(TreeWriter writer, TreeWrites writes, KapwaDb
         return new UpdateConclusionResult(batchId, factId);
     }
 
-    // Changes the relationship's type, status or notes the patch gives, empties its notes when Clear lists them and keeps the rest.
+    // Changes the relationship's type, status or notes the patch gives, empties its status or notes when Clear lists them and keeps the rest.
     public async Task<UpdateConclusionResult> PatchRelationshipAsync(Actor actor, Guid relationshipId, ConclusionPatch patch, CancellationToken ct)
     {
         HashSet<string> clear = CheckPatch(patch, fact: false);
@@ -61,7 +61,7 @@ public class ConclusionEditService(TreeWriter writer, TreeWrites writes, KapwaDb
                 await writes.UpdateRelationshipAsync(
                     relationshipId,
                     patch.RelationshipType ?? stored.RelationshipType,
-                    patch.Status ?? stored.Status,
+                    PatchValues.Overlay("status", patch.Status, stored.Status, clear),
                     PatchValues.Overlay("notes", patch.Notes, stored.Notes, clear),
                     ct);
             },
@@ -112,7 +112,7 @@ public class ConclusionEditService(TreeWriter writer, TreeWrites writes, KapwaDb
     // refused as it is read.
     private static HashSet<string> CheckPatch(ConclusionPatch patch, bool fact)
     {
-        HashSet<string> clear = PatchValues.Cleared(patch.Clear, fact ? ["value", "date", "placeId", "notes"] : ["notes"]);
+        HashSet<string> clear = PatchValues.Cleared(patch.Clear, fact ? ["value", "date", "placeId", "notes"] : ["status", "notes"]);
 
         bool otherKind = fact
             ? patch.RelationshipType is not null || patch.Status is not null

@@ -116,7 +116,7 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, Conclusio
                     cited.FromPersonId,
                     cited.ToPersonId,
                     cited.RelationshipType ?? Vocabulary.DefaultRelationshipType,
-                    cited.Status ?? Vocabulary.DefaultRelationshipStatus,
+                    cited.Status,
                     0,
                     null,
                     ct);

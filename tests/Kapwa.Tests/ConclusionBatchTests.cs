@@ -36,7 +36,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
                 await writes.CreatePersonNameAsync(p2, "Ana Cruz", 0, null, ct);
                 Guid fact = await writes.CreateFactAsync("birth", null, null, null, 0, null, ct);
                 await writes.CreateFactParticipantAsync(fact, p2, "child", null, ct);
-                await writes.CreateRelationshipAsync(p1, p2, "birth", "proven", 0, null, ct);
+                await writes.CreateRelationshipAsync(p1, p2, "birth", null, 0, null, ct);
             },
             ct);
 
@@ -46,7 +46,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
             Assert.Equal(p1, relationship.FromPersonId);
             Assert.Equal(p2, relationship.ToPersonId);
             Assert.Equal("birth", relationship.RelationshipType);
-            Assert.Equal("proven", relationship.Status);
+            Assert.Null(relationship.Status);
             Assert.Equal(p2, (await read.FactParticipants.SingleAsync(ct)).PersonId);
             Assert.Equal("Ana Cruz", (await read.PersonNames.SingleAsync(ct)).NameAsWritten);
 
@@ -60,11 +60,11 @@ public class ConclusionBatchTests(PostgresFixture postgres)
         Task Refuse(Func<TreeWrites, CancellationToken, Task> work, string code) =>
             WriteAssert.RejectedAsync(scope.ServiceProvider, actor, work, code, ct);
 
-        await Refuse((writes, ct) => writes.CreateRelationshipAsync(p1, p1, "birth", "proven", 0, null, ct), "invalid_relationship");
+        await Refuse((writes, ct) => writes.CreateRelationshipAsync(p1, p1, "birth", null, 0, null, ct), "invalid_relationship");
         await Refuse((writes, ct) => writes.CreateFactAsync("parent_child", null, null, null, 0, null, ct), "unknown_type");
         await Refuse((writes, ct) => writes.CreatePersonAsync("m", ct), "invalid_value");
         await Refuse((writes, ct) => writes.CreatePersonNameAsync(p1, "   ", 0, null, ct), "invalid_text");
-        await Refuse((writes, ct) => writes.CreateRelationshipAsync(p1, p2, "sibling", "proven", 0, null, ct), "invalid_value");
+        await Refuse((writes, ct) => writes.CreateRelationshipAsync(p1, p2, "sibling", null, 0, null, ct), "invalid_value");
 
         await using KapwaDbContext after = database.CreateDbContext();
         Assert.Equal(2, await after.Persons.CountAsync(ct));
@@ -97,7 +97,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
                 Guid p2 = await writes.CreatePersonAsync("female", ct);
                 factId = await writes.CreateFactAsync("birth", null, null, null, 0, null, ct);
                 await writes.CreateFactParticipantAsync(factId, p2, "child", null, ct);
-                relationshipId = await writes.CreateRelationshipAsync(p1, p2, "birth", "proven", 0, null, ct);
+                relationshipId = await writes.CreateRelationshipAsync(p1, p2, "birth", null, 0, null, ct);
                 factLinkId = await writes.CreateCitationLinkAsync(citationId, 0, factId, null, true, ct);
                 relationshipLinkId = await writes.CreateCitationLinkAsync(citationId, 1, null, relationshipId, false, ct);
             },
@@ -137,7 +137,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
             Assert.All(audit, a => Assert.Equal(AuditOperationType.Update, a.OperationType));
             Assert.Contains("\"date\": null", audit[0].Before);
             Assert.Contains("1890", audit[0].After);
-            Assert.Contains("proven", audit[1].Before);
+            Assert.Contains("\"status\": null", audit[1].Before);
             Assert.Contains("challenged", audit[1].After);
         }
 
@@ -148,8 +148,8 @@ public class ConclusionBatchTests(PostgresFixture postgres)
         await Refuse((writes, ct) => writes.CreateCitationLinkAsync(citationId, 2, null, null, false, ct), "invalid_value");
         await Refuse((writes, ct) => writes.CreateCitationLinkAsync(citationId, 2, factId, null, false, ct), "already_cited");
         await Refuse((writes, ct) => writes.CreateCitationLinkAsync(citationId, 2, null, relationshipId, false, ct), "already_cited");
-        await Refuse((writes, ct) => writes.UpdateRelationshipAsync(relationshipId, "sibling", "proven", null, ct), "invalid_value");
-        await Refuse((writes, ct) => writes.UpdateRelationshipAsync(relationshipId, "birth", null, null, ct), "invalid_value");
+        await Refuse((writes, ct) => writes.UpdateRelationshipAsync(relationshipId, "sibling", null, null, ct), "invalid_value");
+        await Refuse((writes, ct) => writes.UpdateRelationshipAsync(relationshipId, "birth", "proven", null, ct), "invalid_value");
 
         await Refuse((writes, ct) => writes.CreateFactAsync("marital_status", "single", null, null, 0, null, ct), "unknown_type");
     }
@@ -176,7 +176,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
                 firstPersonId = await writes.CreatePersonAsync("male", ct);
                 secondPersonId = await writes.CreatePersonAsync("female", ct);
                 factId = await writes.CreateFactAsync("birth", null, null, null, 0, "fact reasoning", ct);
-                relationshipId = await writes.CreateRelationshipAsync(firstPersonId, secondPersonId, "birth", "proven", 0, "relationship reasoning", ct);
+                relationshipId = await writes.CreateRelationshipAsync(firstPersonId, secondPersonId, "birth", null, 0, "relationship reasoning", ct);
             },
             ct);
 
@@ -202,7 +202,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
             async (writes, ct) =>
             {
                 await writes.UpdateFactAsync(factId, null, null, null, "new fact reasoning", ct);
-                await writes.UpdateRelationshipAsync(relationshipId, "birth", "proven", "new relationship reasoning", ct);
+                await writes.UpdateRelationshipAsync(relationshipId, "birth", null, "new relationship reasoning", ct);
             },
             ct);
         Assert.Equal(("new fact reasoning", "new relationship reasoning"), await StoredAsync());
@@ -224,7 +224,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
             async (writes, ct) =>
             {
                 await writes.UpdateFactAsync(factId, null, null, null, null, ct);
-                await writes.UpdateRelationshipAsync(relationshipId, "birth", "proven", null, ct);
+                await writes.UpdateRelationshipAsync(relationshipId, "birth", null, null, ct);
             },
             ct);
         Assert.Equal((null, null), await StoredAsync());
@@ -235,8 +235,8 @@ public class ConclusionBatchTests(PostgresFixture postgres)
 
         await Refuse((writes, ct) => writes.CreateFactAsync("birth", null, null, null, 0, tooLong, ct));
         await Refuse((writes, ct) => writes.UpdateFactAsync(factId, null, null, null, tooLong, ct));
-        await Refuse((writes, ct) => writes.CreateRelationshipAsync(firstPersonId, secondPersonId, "birth", "proven", 0, tooLong, ct));
-        await Refuse((writes, ct) => writes.UpdateRelationshipAsync(relationshipId, "birth", "proven", tooLong, ct));
+        await Refuse((writes, ct) => writes.CreateRelationshipAsync(firstPersonId, secondPersonId, "birth", null, 0, tooLong, ct));
+        await Refuse((writes, ct) => writes.UpdateRelationshipAsync(relationshipId, "birth", null, tooLong, ct));
     }
 
     [Fact]
@@ -260,7 +260,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
             async (writes, ct) =>
             {
                 child = await writes.CreatePersonAsync("male", ct);
-                await writes.CreateRelationshipAsync(theirs, child, "birth", "proven", 0, null, ct);
+                await writes.CreateRelationshipAsync(theirs, child, "birth", null, 0, null, ct);
             },
             ct);
 

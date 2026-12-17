@@ -1,4 +1,4 @@
-import { Component, inject, viewChild } from '@angular/core';
+import { Component, inject, signal, viewChild } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
@@ -8,12 +8,13 @@ import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { EditService } from '../core/edit.service';
-import { label, relationshipTypeLabel } from '../core/labels';
+import { relationshipTypeLabel } from '../core/labels';
 import { CitationLinkView, RelationshipView } from '../core/models';
 import { relatedName } from '../persons/person-lines';
-import { parentChildStatuses, parentChildTypes } from '../core/vocabulary';
+import { parentChildTypes } from '../core/vocabulary';
 import { ConfirmContext, Confirmations } from './confirm-dialog';
 import { CitationChooser } from './citation-chooser';
+import { RelationshipStatusField } from './relationship-status-field';
 import { PersonToName } from './new-citation-dialog';
 import { SavesWhileOpen, confirmRemovalIn } from './open-dialog';
 import { SaveState, textOrNull } from './save-state';
@@ -58,7 +59,7 @@ export function relationshipContext(relationship: RelationshipView, person: Pers
  */
 @Component({
   selector: 'app-relationship-dialog',
-  imports: [CitationChooser, ReactiveFormsModule, HlmAlert, HlmButton, HlmFieldImports, HlmNativeSelectImports, HlmTextarea, HlmDialogImports],
+  imports: [CitationChooser, RelationshipStatusField, ReactiveFormsModule, HlmAlert, HlmButton, HlmFieldImports, HlmNativeSelectImports, HlmTextarea, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
@@ -73,14 +74,7 @@ export function relationshipContext(relationship: RelationshipView, person: Pers
           }
         </hlm-native-select>
       </hlm-field>
-      <hlm-field>
-        <label hlmFieldLabel for="relationship-status">Status</label>
-        <hlm-native-select selectId="relationship-status" formControlName="status">
-          @for (status of statuses; track status) {
-            <option hlmNativeSelectOption [value]="status">{{ label(status) }}</option>
-          }
-        </hlm-native-select>
-      </hlm-field>
+      <app-relationship-status-field fieldId="relationship-status" [(value)]="status" />
       <hlm-field>
         <label hlmFieldLabel for="relationship-notes">Notes</label>
         <textarea hlmTextarea id="relationship-notes" rows="3" formControlName="notes"></textarea>
@@ -110,16 +104,14 @@ export class RelationshipDialog {
   protected readonly context = injectBrnDialogContext<RelationshipContext & SavesWhileOpen>();
   private readonly chooser = viewChild(CitationChooser);
 
-  protected readonly label = label;
   protected readonly typeLabel = relationshipTypeLabel;
   protected readonly types = parentChildTypes;
-  protected readonly statuses = parentChildStatuses;
 
   protected readonly form = new FormGroup({
     relationshipType: new FormControl(this.context.relationshipType, { nonNullable: true }),
-    status: new FormControl(this.context.status ?? parentChildStatuses[0], { nonNullable: true }),
     notes: new FormControl(this.context.notes ?? '', { nonNullable: true }),
   });
+  protected readonly status = signal<string | null>(this.context.status);
 
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
@@ -127,7 +119,8 @@ export class RelationshipDialog {
 
   protected save(event: Event): void {
     event.preventDefault();
-    const { relationshipType, status, notes } = this.form.getRawValue();
+    const { relationshipType, notes } = this.form.getRawValue();
+    const status = this.status();
     const chooser = this.chooser();
     this.write.run(
       this.edits.updateRelationship(this.context.relationshipId, {

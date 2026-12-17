@@ -46,14 +46,14 @@ public class DescendantsTests(PostgresFixture postgres)
         await FactAsync(services, actor, ct, Vocabulary.Birth, "1901", (d, Vocabulary.Child));
         await LinkAsync(
             services, actor, ct,
-            (root, a, "proven", Vocabulary.Birth), (first, a, "proven", Vocabulary.Birth),
-            (root, b, "proven", Vocabulary.Birth), (other, b, "proven", Vocabulary.Birth),
-            (root, c, "proven", Vocabulary.Adopted),
+            (root, a, null, Vocabulary.Birth), (first, a, null, Vocabulary.Birth),
+            (root, b, null, Vocabulary.Birth), (other, b, null, Vocabulary.Birth),
+            (root, c, null, Vocabulary.Adopted),
             (root, d, "challenged", Vocabulary.Unknown),
-            (root, step, "proven", "step"),
-            (root, foster, "proven", "foster"),
+            (root, step, null, "step"),
+            (root, foster, null, "foster"),
             (root, disproven, "disproven", Vocabulary.Birth),
-            (a, grandchild, "proven", Vocabulary.Birth));
+            (a, grandchild, null, Vocabulary.Birth));
 
         DescendantsView? view = await services.GetRequiredService<DescendantsService>().GetAsync(actor, root, 1, ct);
 
@@ -93,7 +93,7 @@ public class DescendantsTests(PostgresFixture postgres)
         Guid g2 = await TestTrees.AddPersonAsync(services, actor, "G2", "male", ct);
         Guid g3 = await TestTrees.AddPersonAsync(services, actor, "G3", "male", ct);
         Guid g4 = await TestTrees.AddPersonAsync(services, actor, "G4", "male", ct);
-        await LinkAsync(services, actor, ct, (g1, g2, "proven", Vocabulary.Birth), (g2, g3, "proven", Vocabulary.Birth), (g3, g4, "proven", Vocabulary.Birth));
+        await LinkAsync(services, actor, ct, (g1, g2, null, Vocabulary.Birth), (g2, g3, null, Vocabulary.Birth), (g3, g4, null, Vocabulary.Birth));
         DescendantsService descendants = services.GetRequiredService<DescendantsService>();
 
         DescendantsView? two = await descendants.GetAsync(actor, g1, 2, ct);
@@ -128,7 +128,7 @@ public class DescendantsTests(PostgresFixture postgres)
         Guid root = await TestTrees.AddPersonAsync(services, actor, "Root", "male", ct);
         Guid child = await TestTrees.AddPersonAsync(services, actor, "Child", "male", ct);
         Guid wife = await TestTrees.AddPersonAsync(services, actor, "Wife", "female", ct);
-        await LinkAsync(services, actor, ct, (root, child, "proven", Vocabulary.Birth));
+        await LinkAsync(services, actor, ct, (root, child, null, Vocabulary.Birth));
         await FactAsync(services, actor, ct, Vocabulary.Marriage, null, (child, Vocabulary.Spouse), (wife, Vocabulary.Spouse));
 
         DescendantsView? view = await services.GetRequiredService<DescendantsService>().GetAsync(actor, root, 2, ct);
@@ -155,7 +155,7 @@ public class DescendantsTests(PostgresFixture postgres)
             Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, owner.UserName!, ct);
             parent = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "Ana", "female", ct);
             Guid ben = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "Ben", "male", ct);
-            await LinkAsync(scope.ServiceProvider, actor, ct, (parent, ben, "proven", Vocabulary.Birth));
+            await LinkAsync(scope.ServiceProvider, actor, ct, (parent, ben, null, Vocabulary.Birth));
         }
 
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
@@ -196,7 +196,7 @@ public class DescendantsTests(PostgresFixture postgres)
             ct);
     }
 
-    private static async Task LinkAsync(IServiceProvider services, Actor actor, CancellationToken ct, params (Guid Parent, Guid Child, string Status, string Type)[] links)
+    private static async Task LinkAsync(IServiceProvider services, Actor actor, CancellationToken ct, params (Guid Parent, Guid Child, string? Status, string Type)[] links)
     {
         await TestWrites.RunAsync(
             services,

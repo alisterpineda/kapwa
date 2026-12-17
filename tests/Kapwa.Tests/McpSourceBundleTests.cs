@@ -690,7 +690,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
             Relationship relationship = await db.Relationships.SingleAsync(ct);
             Assert.Equal(relationshipId, relationship.Id);
             Assert.Equal("birth", relationship.RelationshipType);
-            Assert.Equal("proven", relationship.Status);
+            Assert.Null(relationship.Status);
 
             List<CitationLink> links = await db.CitationLinks.OrderBy(l => l.Id).ToListAsync(ct);
             Assert.Equal(2, links.Count);

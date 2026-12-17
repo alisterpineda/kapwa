@@ -329,16 +329,14 @@ public partial class TreeWrites
         await db.SaveChangesAsync(ct);
     }
 
-    // A relationship's type and status; a status is required.
+    // A relationship's type and its status, which may be left out.
     private static void CheckRelationshipValues(string relationshipType, string? status)
     {
         CheckMember(relationshipType, Vocabulary.RelationshipTypes, "invalid_value", "The relationship type");
-        if (status is null)
+        if (status is not null)
         {
-            throw new WriteRejectedException("invalid_value", "A relationship needs a status.");
+            CheckMember(status, Vocabulary.RelationshipStatuses, "invalid_value", "The relationship status");
         }
-
-        CheckMember(status, Vocabulary.RelationshipStatuses, "invalid_value", "The relationship status");
     }
 
     // A type that takes no value refuses one; a type with fixed terms accepts only those.

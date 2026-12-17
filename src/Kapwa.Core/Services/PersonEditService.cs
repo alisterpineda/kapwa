@@ -180,7 +180,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionS
         return added;
     }
 
-    // A spouse is added as an undated marriage fact that cites nothing, with the two people as its spouses.
+    // A spouse is added as an undated marriage fact that cites nothing, with the two people as its spouses and the notes given.
     private async Task<AddedRelative> AddSpouseAsync(Actor actor, Guid personId, NewRelative relative, CancellationToken ct)
     {
         if (relative.RelationshipType is not null || relative.Status is not null)
@@ -215,7 +215,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionS
                 int order = await EvidenceService.NextOrderAsync(db, personId, Vocabulary.Marriage, [], ct);
                 Guid otherId = await WriteRelativeAsync(relative, ct);
                 Guid factId = await ConclusionService.AddFactAsync(
-                    writes, Vocabulary.Marriage, null, null, null, order, null,
+                    writes, Vocabulary.Marriage, null, null, null, order, relative.Notes,
                     [(personId, Vocabulary.Spouse, null), (otherId, Vocabulary.Spouse, null)], ct);
                 return new AddedRelative(null, factId, otherId);
             },
@@ -245,9 +245,9 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionS
                     fromId,
                     toId,
                     relative.RelationshipType ?? Vocabulary.DefaultRelationshipType,
-                    relative.Status ?? Vocabulary.DefaultRelationshipStatus,
+                    relative.Status,
                     0,
-                    null,
+                    relative.Notes,
                     ct);
 
                 await CiteAsync(relative.Citations, relationshipId, fact: false, ct);

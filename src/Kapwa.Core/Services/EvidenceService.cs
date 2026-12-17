@@ -425,7 +425,7 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
                     from,
                     to,
                     item.RelationshipType ?? Vocabulary.DefaultRelationshipType,
-                    item.Status ?? Vocabulary.DefaultRelationshipStatus,
+                    item.Status,
                     item.Order ?? 0,
                     item.RelationshipNotes,
                     ct);

@@ -70,7 +70,7 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
       {
         id: 'r1',
         relationshipType: 'birth',
-        status: 'proven',
+        status: null,
         role: 'parent',
         otherPerson: { personId: 'p2', sex: 'male', untrusted: { nameAsWritten: 'Luis Cruz' } },
         coParents: [],
@@ -147,7 +147,7 @@ function relationship(
   return {
     id,
     relationshipType: 'birth',
-    status: 'proven',
+    status: null,
     role,
     otherPerson: { personId: other.id, sex: other.sex, untrusted: { nameAsWritten: other.name } },
     coParents: [],
@@ -1078,11 +1078,11 @@ describe('PersonPage', () => {
           {
             person: related('s1', 'Ben Alagon', 'male', life('1895', '1960')),
             through: [
-              { parent: agustin, relationshipType: 'birth', status: 'proven' },
-              { parent: tomasa, relationshipType: 'birth', status: 'proven' },
+              { parent: agustin, relationshipType: 'birth', status: null },
+              { parent: tomasa, relationshipType: 'birth', status: null },
             ],
           },
-          { person: related('s2', 'Carla Alagon', 'female'), through: [{ parent: agustin, relationshipType: 'step', status: 'proven' }] },
+          { person: related('s2', 'Carla Alagon', 'female'), through: [{ parent: agustin, relationshipType: 'step', status: null }] },
         ],
       }),
     );
@@ -1584,20 +1584,18 @@ describe('PersonPage', () => {
         expect(document.body.querySelectorAll('app-relative-dialog button.hit').length).toBe(2);
       });
       document.body.querySelectorAll<HTMLButtonElement>('app-relative-dialog button.hit')[1].click();
-      statusButton('Proven').click();
       saveIn('app-relative-dialog').click();
       const post = http.expectOne('/api/persons/p1/relatives');
       expect(post.request.method).toBe('POST');
-      expect(post.request.body).toEqual({ relation: 'parent', personId: 'p2', relationshipType: 'birth', status: 'proven' });
+      expect(post.request.body).toEqual({ relation: 'parent', personId: 'p2', relationshipType: 'birth' });
       post.flush({ relationshipId: 'r9', personId: 'p2' });
       const reload = await pendingRequest(http, url);
       reload.flush(person());
     });
 
-    const statusButton = (name: string) =>
-      Array.from(document.body.querySelectorAll<HTMLButtonElement>('app-relative-dialog button')).find((b) => b.textContent?.trim() === name)!;
+    const statusButton = (name: string, dialog = 'app-relative-dialog') => findButton(document.body.querySelector(dialog)!, name)!;
 
-    it('adds a parent only once a status is chosen, with the citation that shows it', async () => {
+    it('adds a parent with the status, notes and citation chosen', async () => {
       const el = await open(
         person({ names: [{ id: 'n1', order: 0, untrusted: { nameAsWritten: 'Eleuterio Alagon' }, sortKey: 'alagon eleuterio', parts: [] }] }),
       );
@@ -1605,7 +1603,8 @@ describe('PersonPage', () => {
       await settle(el);
       const dialog = () => document.body.querySelector('app-relative-dialog')!;
       expect(dialog().querySelector('h2')!.textContent!.trim()).toBe('Add parent of Eleuterio Alagon');
-      expect(['Proven', 'Challenged', 'Disproven'].map((n) => statusButton(n).getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false']);
+      expect(['Challenged', 'Disproven'].map((n) => statusButton(n).getAttribute('aria-pressed'))).toEqual(['false', 'false']);
+      expect(findButton(dialog(), 'Proven')).toBeUndefined();
       expect(dialog().querySelector('app-citation-chooser label')!.textContent!.trim()).toBe('Citations');
 
       type('#person-picker-search', 'luis');
@@ -1620,12 +1619,7 @@ describe('PersonPage', () => {
         expect(dialog().querySelectorAll('button.hit').length).toBe(1);
       });
       dialog().querySelector<HTMLButtonElement>('button.hit')!.click();
-      saveIn('app-relative-dialog').click();
-      TestBed.tick();
-      expect(dialog().querySelector('[role="alert"]')!.textContent).toContain('Choose a status.');
-      http.expectNone('/api/persons/p1/relatives');
-
-      expect(dialog().querySelector('textarea')).toBeNull();
+      type('#relative-notes', ' Named as father in the margin only. ');
       type('app-citation-chooser input[role="combobox"]', 'Maribojoc');
       const found = await vi.waitFor(() => http.expectOne('/api/citations?q=Maribojoc&limit=8'));
       found.flush({
@@ -1654,6 +1648,12 @@ describe('PersonPage', () => {
       expect(dialog().querySelector('[data-chosen-citation]')!.textContent).toContain("This citation doesn't name Luis Cruz.");
       expect(dialog().querySelector('[data-chosen-citation]')!.textContent).not.toContain('Eleuterio Alagon.');
       expect(dialog().querySelector('app-citation-chooser textarea')).toBeNull();
+      // Pressing a pressed status again leaves the tie with none.
+      statusButton('Disproven').click();
+      TestBed.tick();
+      statusButton('Disproven').click();
+      TestBed.tick();
+      expect(['Challenged', 'Disproven'].map((n) => statusButton(n).getAttribute('aria-pressed'))).toEqual(['false', 'false']);
       statusButton('Challenged').click();
       TestBed.tick();
       saveIn('app-relative-dialog').click();
@@ -1661,6 +1661,7 @@ describe('PersonPage', () => {
       expect(post.request.body).toEqual({
         relation: 'parent',
         personId: 'p2',
+        notes: 'Named as father in the margin only.',
         relationshipType: 'birth',
         status: 'challenged',
         citations: [{ citationId: 'c1' }],
@@ -1670,7 +1671,7 @@ describe('PersonPage', () => {
       reload.flush(person());
     });
 
-    it('offers a spouse neither a status nor citations', async () => {
+    it('offers a spouse notes but neither a status nor citations', async () => {
       const el = await open(person());
       addRelative(el, 'Add spouse');
       await settle(el);
@@ -1678,6 +1679,7 @@ describe('PersonPage', () => {
       expect(dialog.querySelector('h2')!.textContent!.trim()).toBe('Add spouse');
       expect(dialog.textContent).not.toContain('Status');
       expect(dialog.querySelector('app-citation-chooser')).toBeNull();
+      expect(dialog.querySelector('#relative-notes')).not.toBeNull();
     });
 
     it('leaves the type and status out when a spouse is added', async () => {
@@ -1689,11 +1691,13 @@ describe('PersonPage', () => {
         .click();
       TestBed.tick();
       type('#person-name-as-written', 'Maria Santos');
+      type('#relative-notes', 'Called husband and wife in the census.');
       saveIn('app-relative-dialog').click();
       const post = http.expectOne('/api/persons/p1/relatives');
       expect(post.request.body).toEqual({
         relation: 'spouse',
         person: { nameAsWritten: 'Maria Santos', sex: 'unknown' },
+        notes: 'Called husband and wife in the census.',
       });
     });
 
@@ -2028,7 +2032,10 @@ describe('PersonPage', () => {
       // The citations should name both people the relationship joins.
       expect(document.body.querySelector('app-relationship-dialog [data-chosen-citation="cit2"]')!.textContent).toContain("This citation doesn't name Luis Cruz.");
       choose('#relationship-type', 'adopted');
-      choose('#relationship-status', 'challenged');
+      statusButton('Disproven', 'app-relationship-dialog').click();
+      TestBed.tick();
+      statusButton('Challenged', 'app-relationship-dialog').click();
+      TestBed.tick();
       saveIn('app-relationship-dialog').click();
       const put = http.expectOne('/api/relationships/r1');
       expect(put.request.method).toBe('PUT');

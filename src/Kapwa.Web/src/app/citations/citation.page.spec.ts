@@ -992,7 +992,7 @@ describe('CitationPage', () => {
           id: 'r1',
           kind: 'parent_child',
           relationshipType: 'adopted',
-          status: 'proven',
+          status: null,
           role: 'child',
           otherPerson: { personId: 'p2', sex: 'male', untrusted: { nameAsWritten: 'Agustin Alagon' } },
           order: 0,
@@ -1991,7 +1991,7 @@ describe('CitationPage on an existing citation', () => {
       conclusionType: 'parent_child',
       targetDeleted: false,
       persons: [from, to],
-      relationship: { relationshipType: types[index], status: 'proven', untrusted: { notes } },
+      relationship: { relationshipType: types[index], status: null, untrusted: { notes } },
       citedByCount: counts[index],
     });
     const body = stored();
@@ -2154,8 +2154,8 @@ describe('CitationPage on an existing citation', () => {
       for (const name of ['Eleuterio Alagon', 'Antonio Alagon', 'Tomasa Pantillana']) {
         expect(lines[0].textContent).toContain(name);
       }
-      expect(compact(lines[0])).toContain('By birth · proven · cited by this citation only');
-      expect(compact(lines[1])).toContain('Adopted · proven · cited by 2 citations');
+      expect(compact(lines[0])).toContain('By birth · cited by this citation only');
+      expect(compact(lines[1])).toContain('Adopted · cited by 2 citations');
       expect(lines[0].querySelector('select')).toBeNull();
       expect(lines[1].querySelector('select')).toBeNull();
       expect(root.querySelector('#link-l4')).not.toBeNull();
@@ -2171,9 +2171,7 @@ describe('CitationPage on an existing citation', () => {
       harness.detectChanges();
       await dialogDrawn('app-relationship-dialog');
       expect(document.body.querySelector<HTMLTextAreaElement>('#relationship-notes')!.value).toBe('kept');
-      const select = document.body.querySelector<HTMLSelectElement>('#relationship-status')!;
-      select.value = 'challenged';
-      select.dispatchEvent(new Event('change'));
+      findButton(document.body.querySelector('app-relationship-dialog')!, 'Challenged')!.click();
       TestBed.tick();
       document.body.querySelector<HTMLButtonElement>('app-relationship-dialog button[type="submit"]')!.click();
       const first = http.expectOne('/api/relationships/r1');
@@ -2211,7 +2209,7 @@ describe('CitationPage on an existing citation', () => {
       await open('', related());
       type('#name-1', 'Someone else');
       await editRelationship(familyLines()[1], 'step', related(['birth', 'birth', 'step']), 'r3');
-      expect(compact(familyLines()[1])).toContain('Step · proven · cited by 2 citations');
+      expect(compact(familyLines()[1])).toContain('Step · cited by 2 citations');
       expect(root.querySelector<HTMLInputElement>('#name-1')!.value).toBe('Someone else');
       expect(saveChanges().disabled).toBe(false);
 

@@ -204,7 +204,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
         async Task<Guid> PersonAsync(string name, string sex) =>
             (await McpTestClient.CallOkAsync(client, "create_conclusion", $$$"""{"kind": "person", "person": {"nameAsWritten": "{{{name}}}", "sex": "{{{sex}}}"}}""", ct)).GetProperty("id").GetGuid();
 
-        async Task RelateAsync(Guid parent, Guid child, int order, string status = "proven") =>
+        async Task RelateAsync(Guid parent, Guid child, int order, string? status = null) =>
             await McpTestClient.RelateAsync(client, parent, child, ct, status: status, order: order);
 
         Guid father = await PersonAsync("Luis", "male");

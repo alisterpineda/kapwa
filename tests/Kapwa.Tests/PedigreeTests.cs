@@ -35,7 +35,7 @@ public class PedigreeTests(PostgresFixture postgres)
         Guid g5 = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "G5", "male", ct);
         Guid m = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "M", "female", ct);
         Guid mm = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "MM", "female", ct);
-        await LinkAsync(scope.ServiceProvider, actor, ct, (g2, g1, 0, "proven", Vocabulary.Birth), (m, g1, 0, "proven", Vocabulary.Birth), (g3, g2, 0, "proven", Vocabulary.Birth), (g4, g3, 0, "proven", Vocabulary.Birth), (g5, g4, 0, "proven", Vocabulary.Birth), (mm, m, 0, "proven", Vocabulary.Birth));
+        await LinkAsync(scope.ServiceProvider, actor, ct, (g2, g1, 0, null, Vocabulary.Birth), (m, g1, 0, null, Vocabulary.Birth), (g3, g2, 0, null, Vocabulary.Birth), (g4, g3, 0, null, Vocabulary.Birth), (g5, g4, 0, null, Vocabulary.Birth), (mm, m, 0, null, Vocabulary.Birth));
 
         PedigreeView? view = await scope.ServiceProvider.GetRequiredService<PedigreeService>().GetAsync(actor, g1, PedigreeService.DefaultGenerations, ct);
 
@@ -65,8 +65,8 @@ public class PedigreeTests(PostgresFixture postgres)
         Guid stepGrandmother = await TestTrees.AddPersonAsync(services, actor, "Step Grandmother", "female", ct);
         await LinkAsync(
             services, actor, ct,
-            (father, root, 0, "proven", Vocabulary.Birth), (mother, root, 0, "proven", Vocabulary.Birth),
-            (grandfather, father, 0, "proven", Vocabulary.Birth), (stepGrandmother, mother, 0, "proven", "step"));
+            (father, root, 0, null, Vocabulary.Birth), (mother, root, 0, null, Vocabulary.Birth),
+            (grandfather, father, 0, null, Vocabulary.Birth), (stepGrandmother, mother, 0, null, "step"));
         PedigreeService pedigree = services.GetRequiredService<PedigreeService>();
 
         PedigreeView? two = await pedigree.GetAsync(actor, root, 2, ct);
@@ -103,16 +103,9 @@ public class PedigreeTests(PostgresFixture postgres)
 
         await LinkAsync(
             services, actor, ct,
-            (d, child, 0, "disproven", Vocabulary.Birth), (f0, child, 1, "proven", Vocabulary.Birth), (f1, child, 2, "proven", Vocabulary.Birth), (u, child, 3, "proven", Vocabulary.Birth), (w, child, 4, "challenged", Vocabulary.Birth),
-            (u, second, 0, "proven", Vocabulary.Birth), (f0, second, 1, "proven", Vocabulary.Birth),
-            (w, third, 0, "proven", Vocabulary.Birth));
-        await using (KapwaDbContext db = database.CreateDbContext())
-        {
-            Relationship fromW = await db.Relationships.SingleAsync(r => r.FromPersonId == w && r.ToPersonId == child, ct);
-            fromW.Status = null;
-            await db.SaveChangesAsync(ct);
-        }
-
+            (d, child, 0, "disproven", Vocabulary.Birth), (f0, child, 1, null, Vocabulary.Birth), (f1, child, 2, null, Vocabulary.Birth), (u, child, 3, null, Vocabulary.Birth), (w, child, 4, null, Vocabulary.Birth),
+            (u, second, 0, null, Vocabulary.Birth), (f0, second, 1, null, Vocabulary.Birth),
+            (w, third, 0, null, Vocabulary.Birth));
         PedigreeService pedigree = services.GetRequiredService<PedigreeService>();
         PedigreeView first = (await pedigree.GetAsync(actor, child, PedigreeService.DefaultGenerations, ct))!;
         Assert.Equal(
@@ -146,8 +139,8 @@ public class PedigreeTests(PostgresFixture postgres)
         Guid f = await TestTrees.AddPersonAsync(services, actor, "F", "male", ct);
         await LinkAsync(
             services, actor, ct,
-            (u, child, 0, "proven", Vocabulary.Birth), (u, child, 1, "proven", Vocabulary.Birth),
-            (f, other, 0, "proven", Vocabulary.Birth), (f, other, 1, "challenged", Vocabulary.Birth));
+            (u, child, 0, null, Vocabulary.Birth), (u, child, 1, null, Vocabulary.Birth),
+            (f, other, 0, null, Vocabulary.Birth), (f, other, 1, "challenged", Vocabulary.Birth));
 
         PedigreeService pedigree = services.GetRequiredService<PedigreeService>();
         PedigreeView first = (await pedigree.GetAsync(actor, child, PedigreeService.DefaultGenerations, ct))!;
@@ -185,11 +178,11 @@ public class PedigreeTests(PostgresFixture postgres)
         Guid fosterFather = await TestTrees.AddPersonAsync(services, actor, "FosterFather", "male", ct);
         await LinkAsync(
             services, actor, ct,
-            (stepFather, first, 0, "proven", "step"), (birthFather, first, 1, "proven", Vocabulary.Birth),
-            (adoptiveMother, first, 0, "proven", Vocabulary.Adopted), (birthMother, first, 2, "proven", Vocabulary.Birth),
-            (guardian, first, 0, "proven", "guardian"),
-            (unknownFather, second, 0, "proven", Vocabulary.Unknown), (adoptiveFather, second, 1, "proven", Vocabulary.Adopted),
-            (fosterFather, third, 0, "proven", "foster"));
+            (stepFather, first, 0, null, "step"), (birthFather, first, 1, null, Vocabulary.Birth),
+            (adoptiveMother, first, 0, null, Vocabulary.Adopted), (birthMother, first, 2, null, Vocabulary.Birth),
+            (guardian, first, 0, null, "guardian"),
+            (unknownFather, second, 0, null, Vocabulary.Unknown), (adoptiveFather, second, 1, null, Vocabulary.Adopted),
+            (fosterFather, third, 0, null, "foster"));
 
         PedigreeService pedigree = services.GetRequiredService<PedigreeService>();
         PedigreeView firstView = (await pedigree.GetAsync(actor, first, PedigreeService.DefaultGenerations, ct))!;
@@ -226,9 +219,9 @@ public class PedigreeTests(PostgresFixture postgres)
         Guid adoptiveMother = await TestTrees.AddPersonAsync(services, actor, "AdoptiveMother", "female", ct);
         await LinkAsync(
             services, actor, ct,
-            (adoptiveFather, child, 0, "proven", Vocabulary.Adopted), (birthMother, child, 1, "proven", Vocabulary.Birth),
-            (birthParent, child, 2, "proven", Vocabulary.Birth),
-            (birthParent, other, 0, "proven", Vocabulary.Birth), (adoptiveMother, other, 1, "proven", Vocabulary.Adopted));
+            (adoptiveFather, child, 0, null, Vocabulary.Adopted), (birthMother, child, 1, null, Vocabulary.Birth),
+            (birthParent, child, 2, null, Vocabulary.Birth),
+            (birthParent, other, 0, null, Vocabulary.Birth), (adoptiveMother, other, 1, null, Vocabulary.Adopted));
 
         PedigreeService pedigree = services.GetRequiredService<PedigreeService>();
         PedigreeView view = (await pedigree.GetAsync(actor, child, PedigreeService.DefaultGenerations, ct))!;
@@ -336,7 +329,7 @@ public class PedigreeTests(PostgresFixture postgres)
         IServiceProvider services,
         Actor actor,
         CancellationToken ct,
-        params (Guid Parent, Guid Child, int Order, string Status, string Type)[] links)
+        params (Guid Parent, Guid Child, int Order, string? Status, string Type)[] links)
     {
         await TestWrites.RunAsync(
             services,

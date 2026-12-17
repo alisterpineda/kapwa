@@ -735,17 +735,24 @@ export interface AdminAccessView {
 }
 
 /** One user in the admin's list, with the role the user has. */
-export interface AdminUser {
+export interface UserTableItem {
   id: string;
   userName: string;
   role: Role;
   createdAt: string;
 }
 
-/** The admin's list of users, and whether their roles come from the identity provider's groups instead of being set here. */
-export interface AdminUsers {
+/**
+ * A page of the admin's list of users, whether their roles come from the identity provider's groups instead of being
+ * set here, and how many users each role would match under the search alone.
+ */
+export interface UserTableResult {
+  results: UserTableItem[];
+  total: number;
+  page: number;
+  pageSize: number;
   rolesFromGroups: boolean;
-  users: AdminUser[];
+  facets: { role: Record<Role, number> };
 }
 
 /** One option a searchable pick-list filter offers, with how many rows would match it under every other filter. */

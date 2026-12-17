@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { AccessView, AdminAccessView, AdminUsers, CitationListResult, CitationTableResult, CitationView, DescendantsView, FileTableResult, ListOptionsResult, PedigreeView, PersonListResult, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, PlaceTableResult, RepositoryPageView, RepositoryTableResult, SearchAllResult, SearchResult, SourcePageView, SourceTableResult, SurnameOptionsResult } from './models';
+import { AccessView, AdminAccessView, CitationListResult, CitationTableResult, CitationView, DescendantsView, FileTableResult, ListOptionsResult, PedigreeView, PersonListResult, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, PlaceTableResult, RepositoryPageView, RepositoryTableResult, SearchAllResult, SearchResult, SourcePageView, SourceTableResult, SurnameOptionsResult, UserTableResult } from './models';
 
 /** The address of a file's small thumbnail, a WebP the server makes for a JPEG, PNG or WebP image. */
 export function thumbnailUrl(mediaId: string): string {
@@ -186,8 +186,8 @@ export class ApiService {
     return this.http.get<AdminAccessView>('/api/admin/access');
   }
 
-  /** The users and their roles, for an admin. */
-  adminUsers(): Observable<AdminUsers> {
-    return this.http.get<AdminUsers>('/api/admin/users');
+  /** A page of the users and their roles, for an admin, searched, filtered by role, sorted and paged as `params` say. */
+  listUsers(params: Record<string, string | string[]>): Observable<UserTableResult> {
+    return this.http.get<UserTableResult>('/api/admin/users', { params });
   }
 }

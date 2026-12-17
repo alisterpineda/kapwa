@@ -10,7 +10,7 @@ import { BrowserLocation } from './core/browser-location';
 import { Keyboard } from './core/keyboard';
 import { SessionService } from './core/session.service';
 import { Toasts } from './core/toasts';
-import { pendingRequest } from './testing/http';
+import { openRequest, pendingRequest } from './testing/http';
 
 describe('App', () => {
   const assign = vi.fn<(url: string) => void>();
@@ -187,7 +187,7 @@ describe('App', () => {
     const harness = await RouterTestingHarness.create();
     const navigation = harness.navigateByUrl('/admin/users');
     (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'admin' });
-    (await pendingRequest(http, '/api/admin/users')).flush({ rolesFromGroups: false, users: [] });
+    (await openRequest(http, (r) => r.url === '/api/admin/users')).flush({ results: [], total: 0, page: 1, pageSize: 50, rolesFromGroups: false, facets: { role: { admin: 0, editor: 0, viewer: 0, none: 0 } } });
     await navigation;
     await adminFixture.whenStable();
     adminFixture.detectChanges();
@@ -212,7 +212,7 @@ describe('App', () => {
     await opened;
     await adminFixture.whenStable();
     expect(router.url).toBe('/');
-    http.expectNone('/api/admin/users');
+    http.expectNone((r) => r.url === '/api/admin/users');
   });
 
   it('marks the sidebar item of the kind of record the page shows', async () => {

@@ -1,5 +1,9 @@
+using System.Linq.Expressions;
+
 using Kapwa.Core;
 using Kapwa.Core.Model;
+using Kapwa.Core.Reads;
+using Kapwa.Core.Services;
 using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
@@ -11,14 +15,54 @@ namespace Kapwa.Api.Auth;
 // Lists users and sets their roles from the Users page. When groups are configured the identity provider owns the roles.
 public sealed class UserRoleService(KapwaDbContext db, IOptions<GroupOptions> groupOptions)
 {
-    public sealed record UserRow(Guid Id, string UserName, string Role, DateTimeOffset CreatedAt);
-
     public bool RolesFromGroups => groupOptions.Value.Configured;
 
-    public async Task<IReadOnlyList<UserRow>> ListAsync(CancellationToken ct)
+    // The users the query keeps, one page of them in its order, and how many users each role would keep under the search
+    // alone.
+    public async Task<UserTableResult> ListAsync(UserListQuery query, CancellationToken ct)
     {
-        List<User> users = await db.Users.AsNoTracking().OrderBy(u => u.UserName).ToListAsync(ct);
-        return [.. users.Select(u => new UserRow(u.Id, u.UserName!, UserRoles.Wire(u.Role), u.CreatedAt))];
+        IQueryable<User> searched = db.Users.AsNoTracking();
+        if (query.Text is not null)
+        {
+            string like = $"%{ListQuery.EscapeLike(query.Text)}%";
+            searched = searched.Where(u => EF.Functions.ILike(u.UserName!, like, "\\"));
+        }
+
+        Dictionary<UserRole, int> counts = await searched.GroupBy(u => u.Role).Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        Dictionary<string, int> roleFacet = Enum.GetValues<UserRole>().ToDictionary(UserRoles.Wire, r => counts.GetValueOrDefault(r));
+
+        IReadOnlyList<UserRole> roles = query.Roles ?? [];
+        IQueryable<User> matching = roles.Count > 0 ? searched.Where(u => roles.Contains(u.Role)) : searched;
+        int total = roles.Count > 0 ? roles.Sum(r => counts.GetValueOrDefault(r)) : counts.Values.Sum();
+
+        long skip = (long)(query.Page - 1) * query.PageSize;
+        List<User> page = skip >= total
+            ? []
+            : await Ordered(matching, query).Skip((int)skip).Take(query.PageSize).ToListAsync(ct);
+
+        return new UserTableResult(
+            [.. page.Select(u => new UserTableItem(u.Id, u.UserName!, UserRoles.Wire(u.Role), u.CreatedAt))],
+            total,
+            query.Page,
+            query.PageSize,
+            RolesFromGroups,
+            new UserListFacets(roleFacet));
+    }
+
+    private static IQueryable<User> Ordered(IQueryable<User> users, UserListQuery query)
+    {
+        bool descending = query.Descending;
+        IOrderedQueryable<User> By<T>(Expression<Func<User, T>> value) =>
+            ListQuery.OrderBy(users, descending, value, null, u => u.CreatedAt, u => u.Id);
+
+        return query.Sort switch
+        {
+            UserListQuery.ByCreated => ListQuery.OrderByAdded(users, descending, u => u.CreatedAt, u => u.Id),
+            UserListQuery.ByName => By(u => u.UserName),
+            // Most access first: admin, editor, viewer, then no access.
+            _ => By(u => u.Role == UserRole.Admin ? 0 : u.Role == UserRole.Editor ? 1 : u.Role == UserRole.Viewer ? 2 : 3),
+        };
     }
 
     public async Task SetRoleAsync(Guid userId, UserRole role, CancellationToken ct)

@@ -1,64 +1,77 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Router, provideRouter } from '@angular/router';
-import { RouterTestingHarness } from '@angular/router/testing';
+import { Router } from '@angular/router';
 import { expect, vi } from 'vitest';
-import { routes } from '../app.routes';
+import { UserTableItem, UserTableResult } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
-import { noContent } from '../testing/dialog';
+import { clearOverlays, findButton, noContent } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
+import { address, openListPage } from '../testing/list-page';
+import { usersColumnsKey } from './users.page';
+
+const owner: UserTableItem = { id: 'u1', userName: 'owner', role: 'admin', createdAt: '2026-12-01T10:00:00Z' };
+const maria: UserTableItem = { id: 'u2', userName: 'maria', role: 'editor', createdAt: '2026-12-02T10:00:00Z' };
+
+const page = (results: UserTableItem[], more: Partial<UserTableResult> = {}): UserTableResult => ({
+  results,
+  total: results.length,
+  page: 1,
+  pageSize: 50,
+  rolesFromGroups: false,
+  facets: { role: { admin: 1, editor: 1, viewer: 0, none: 0 } },
+  ...more,
+});
+
+const headers = (root: HTMLElement) => Array.from(root.querySelectorAll('.users th')).map((th) => th.textContent!.trim());
+const rows = (root: HTMLElement) => Array.from(root.querySelectorAll('tbody tr'));
+const openUsersPage = (url = '/admin/users') => openListPage<UserTableResult>(url, '/api/admin/users', 'admin');
+
+function pick(select: HTMLSelectElement, value: string): void {
+  select.value = value;
+  select.dispatchEvent(new Event('change'));
+}
 
 describe('UsersPage', () => {
-  let http: HttpTestingController;
-  let harness: RouterTestingHarness;
-  let root: HTMLElement;
+  beforeEach(() => localStorage.removeItem(usersColumnsKey));
+  afterEach(() => clearOverlays());
 
-  const users = [
-    { id: 'u1', userName: 'owner', role: 'admin', createdAt: '2026-12-01T10:00:00Z' },
-    { id: 'u2', userName: 'maria', role: 'editor', createdAt: '2026-12-02T10:00:00Z' },
-  ];
-
-  async function open(rolesFromGroups: boolean): Promise<void> {
-    const navigation = harness.navigateByUrl('/admin/users');
-    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'admin' });
-    (await pendingRequest(http, '/api/admin/users')).flush({ rolesFromGroups, users });
-    await navigation;
-    harness.detectChanges();
-    root = harness.routeNativeElement as HTMLElement;
-  }
-
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
-    }).compileComponents();
-    http = TestBed.inject(HttpTestingController);
-    harness = await RouterTestingHarness.create();
+  it('lists the newest users first with their roles and when each was created', async () => {
+    const { root, answer } = await openUsersPage();
+    expect(await answer(page([maria, owner]))).toEqual({ pageSize: '50' });
+    expect(headers(root)).toEqual(['Name', 'Role', 'Created']);
+    expect(rows(root).map((r) => r.querySelector('td')!.textContent!.trim())).toEqual(['maria', 'owner']);
+    expect(root.querySelector('.range')?.textContent?.trim()).toBe('1–2 of 2 users');
   });
 
-  it('changes a role and says in a toast why a change was refused', async () => {
-    const shown = vi.spyOn(TestBed.inject(Toasts), 'error').mockImplementation(() => undefined);
-    await open(false);
-    const rows = Array.from(root.querySelectorAll('tbody tr'));
-    expect(rows.length).toBe(2);
-    expect(rows[0].textContent).toContain('owner');
-    expect(rows[1].textContent).toContain('maria');
+  it('sends the search, role and sort the address names, and Reset clears the search and roles', async () => {
+    const { root, answer } = await openUsersPage('/admin/users?q=mar&role=editor,none&sort=name');
+    expect(await answer(page([maria]))).toEqual({ q: 'mar', role: 'editor,none', sort: 'name', pageSize: '50' });
+    expect(root.querySelector('[aria-label="Role: Editor, No access"]')).not.toBeNull();
 
-    const select = rows[1].querySelector('select')!;
+    findButton(root, 'Reset')!.click();
+    expect(await answer(page([maria, owner]))).toEqual({ sort: 'name', pageSize: '50' });
+    expect(address()).toEqual({ sort: 'name' });
+
+    findButton(root.querySelector('thead')!, 'Role')!.click();
+    expect(await answer(page([owner, maria]))).toEqual({ sort: 'role', pageSize: '50' });
+  });
+
+  it('changes a role, reads the list again, and says in a toast why a change was refused', async () => {
+    const { root, answer, http, harness } = await openUsersPage();
+    const shown = vi.spyOn(TestBed.inject(Toasts), 'error').mockImplementation(() => undefined);
+    await answer(page([owner, maria]));
+
+    const select = rows(root)[1].querySelector('select')!;
     expect(select.value).toBe('editor');
-    select.value = 'viewer';
-    select.dispatchEvent(new Event('change'));
+    pick(select, 'viewer');
     const request = await pendingRequest(http, '/api/admin/users/u2/role');
     expect(request.request.method).toBe('PUT');
     expect(request.request.body).toEqual({ role: 'viewer' });
     request.flush(null, noContent);
-    harness.detectChanges();
-    expect(root.querySelector('[role="alert"]')).toBeNull();
+    await answer(page([owner, { ...maria, role: 'viewer' }], { facets: { role: { admin: 1, editor: 0, viewer: 1, none: 0 } } }));
+    expect(rows(root)[1].querySelector('select')!.value).toBe('viewer');
 
-    const first = root.querySelectorAll('tbody tr')[0].querySelector('select')!;
-    first.value = 'viewer';
-    first.dispatchEvent(new Event('change'));
+    pick(rows(root)[0].querySelector('select')!, 'viewer');
     harness.detectChanges();
     (await pendingRequest(http, '/api/admin/users/u1/role')).flush(
       { code: 'last_admin', message: 'Kapwa needs at least one admin.' },
@@ -67,17 +80,16 @@ describe('UsersPage', () => {
     harness.detectChanges();
     harness.detectChanges();
     expect(shown).toHaveBeenCalledExactlyOnceWith("Could not change owner's role", 'Kapwa needs at least one admin.');
-    expect(root.querySelectorAll('tbody tr')[0].querySelector('select')!.value).toBe('admin');
+    expect(rows(root)[0].querySelector('select')!.value).toBe('admin');
   });
 
   it('keeps the role the server holds when an earlier change is refused after a later one was saved', async () => {
-    await open(false);
-    const select = root.querySelectorAll('tbody tr')[1].querySelector('select')!;
-    select.value = 'viewer';
-    select.dispatchEvent(new Event('change'));
+    const { root, answer, http, harness } = await openUsersPage();
+    await answer(page([owner, maria]));
+    const select = rows(root)[1].querySelector('select')!;
+    pick(select, 'viewer');
     const first = await pendingRequest(http, '/api/admin/users/u2/role');
-    select.value = 'none';
-    select.dispatchEvent(new Event('change'));
+    pick(select, 'none');
     const requests = http.match('/api/admin/users/u2/role');
     expect(requests.length).toBe(1);
     requests[0].flush(null, noContent);
@@ -85,14 +97,13 @@ describe('UsersPage', () => {
     first.flush({ code: 'conflict', message: 'Could not save.' }, { status: 400, statusText: 'Bad Request' });
     harness.detectChanges();
     harness.detectChanges();
-    expect(root.querySelectorAll('tbody tr')[1].querySelector('select')!.value).toBe('none');
+    expect(rows(root)[1].querySelector('select')!.value).toBe('none');
   });
 
   it('sends an admin who gives up their own admin role home with the new role', async () => {
-    await open(false);
-    const own = root.querySelectorAll('tbody tr')[0].querySelector('select')!;
-    own.value = 'editor';
-    own.dispatchEvent(new Event('change'));
+    const { root, answer, http } = await openUsersPage();
+    await answer(page([owner, maria]));
+    pick(rows(root)[0].querySelector('select')!, 'editor');
     (await pendingRequest(http, '/api/admin/users/u1/role')).flush(null, noContent);
     (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'editor' });
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/'));
@@ -100,9 +111,16 @@ describe('UsersPage', () => {
   });
 
   it('shows the roles as text with a note when they come from groups', async () => {
-    await open(true);
+    const { root, answer } = await openUsersPage();
+    await answer(page([owner, maria], { rolesFromGroups: true }));
     expect(root.querySelector('select')).toBeNull();
     expect(root.textContent).toContain('Roles come from the identity provider');
-    expect(root.querySelectorAll('tbody tr')[1].textContent).toContain('Editor');
+    expect(rows(root)[1].textContent).toContain('Editor');
+  });
+
+  it('says so when the list cannot be loaded', async () => {
+    const { root, answer } = await openUsersPage();
+    await answer(null);
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Could not load the users');
   });
 });

@@ -73,7 +73,7 @@ public class LivingPeopleMediaTests(PostgresFixture postgres)
         }
 
         Assert.Empty((await WebTestClient.GetOkAsync(anonymous, $"/api/sources/{source}", ct)).GetProperty("files").EnumerateArray());
-        Assert.Empty((await WebTestClient.GetOkAsync(anonymous, "/api/files", ct)).GetProperty("results").EnumerateArray());
+        Assert.Empty((await WebTestClient.GetOkAsync(anonymous, "/api/files/list", ct)).GetProperty("results").EnumerateArray());
         Assert.Empty((await WebTestClient.GetOkAsync(anonymous, "/api/search?kind=file&q=register", ct)).GetProperty("results").EnumerateArray());
 
         // A viewer, with source files on and living people visible, reads both, and get_media returns them.
@@ -85,7 +85,7 @@ public class LivingPeopleMediaTests(PostgresFixture postgres)
         }
 
         Assert.Equal(file, Assert.Single((await WebTestClient.GetOkAsync(viewerWeb, $"/api/sources/{source}", ct)).GetProperty("files").EnumerateArray()).GetProperty("mediaId").GetGuid());
-        Assert.Equal(file, Assert.Single((await WebTestClient.GetOkAsync(viewerWeb, "/api/files", ct)).GetProperty("results").EnumerateArray()).GetProperty("id").GetGuid());
+        Assert.Equal(file, Assert.Single((await WebTestClient.GetOkAsync(viewerWeb, "/api/files/list", ct)).GetProperty("results").EnumerateArray()).GetProperty("id").GetGuid());
         Assert.Equal(file, Assert.Single((await WebTestClient.GetOkAsync(viewerWeb, "/api/search?kind=file&q=register", ct)).GetProperty("results").EnumerateArray()).GetProperty("id").GetGuid());
 
         // With viewers' source files off, the source file is not found for them and the citation image still returns.

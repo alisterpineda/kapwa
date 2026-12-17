@@ -4,7 +4,6 @@ using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
 
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Query;
 
 namespace Kapwa.Core.Services;
 
@@ -170,12 +169,12 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
 
         if (query.Born is { } born)
         {
-            listing.Filters.Add(("born", Compose(r => r.BornYear, born.Keeps())));
+            listing.Filters.Add(("born", ListQuery.Compose<Row, int?>(r => r.BornYear, born.Keeps())));
         }
 
         if (query.Died is { } died)
         {
-            listing.Filters.Add(("died", Compose(r => r.DiedYear, died.Keeps())));
+            listing.Filters.Add(("died", ListQuery.Compose<Row, int?>(r => r.DiedYear, died.Keeps())));
         }
 
         // A count the audience may not see is no count, so it passes neither has nor none.
@@ -183,7 +182,7 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
         {
             if (has is { } wanted)
             {
-                listing.Filters.Add((facet, Compose(count, n => n != null && (wanted ? n > 0 : n == 0))));
+                listing.Filters.Add((facet, ListQuery.Compose(count, n => n != null && (wanted ? n > 0 : n == 0))));
             }
         }
 
@@ -349,18 +348,12 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
     private static IQueryable<Row> Ordered(IQueryable<Row> rows, PersonListQuery query)
     {
         bool descending = query.Descending;
-        IOrderedQueryable<Row> By<T>(Expression<Func<Row, T>> value, Expression<Func<Row, bool>>? missing = null)
-        {
-            IOrderedQueryable<Row> ordered = missing is null ? rows.OrderBy(r => 0) : rows.OrderBy(missing);
-            ordered = descending ? ordered.ThenByDescending(value) : ordered.ThenBy(value);
-            return ordered.ThenByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id);
-        }
+        IOrderedQueryable<Row> By<T>(Expression<Func<Row, T>> value, Expression<Func<Row, bool>>? missing = null) =>
+            ListQuery.OrderBy(rows, descending, value, missing, r => r.CreatedAt, r => r.Id);
 
         return query.Sort switch
         {
-            PersonListQuery.ByAdded => descending
-                ? rows.OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id)
-                : rows.OrderBy(r => r.CreatedAt).ThenBy(r => r.Id),
+            PersonListQuery.ByAdded => ListQuery.OrderByAdded(rows, descending, r => r.CreatedAt, r => r.Id),
             PersonListQuery.ByName => By(r => r.SortKey, r => r.SortKey == null || r.SortKey == ""),
             PersonListQuery.BySex => By(
                 r => r.Sex == Vocabulary.Female ? 0 : r.Sex == Vocabulary.Male ? 1 : 2,
@@ -420,14 +413,10 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
         return await SearchService.WrittenAsAsync(db, normalized, [.. unmasked.Where(id => !byName.Contains(id))], ct);
     }
 
-    // value(row) tested by test, as one expression a query can translate.
-    private static Expression<Func<Row, bool>> Compose<T>(Expression<Func<Row, T>> value, Expression<Func<T, bool>> test) =>
-        Expression.Lambda<Func<Row, bool>>(
-            ReplacingExpressionVisitor.Replace(test.Parameters[0], value.Body, test.Body),
-            value.Parameters);
-
     private sealed class Listing(IQueryable<Row> rows, AudienceRules rules, bool readsStatus, DateOnly today)
     {
+        private readonly FacetedListing<Row> inner = new(rows);
+
         public AudienceRules Rules { get; } = rules;
 
         public bool ReadsStatus { get; } = readsStatus;
@@ -439,11 +428,10 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
         // The normalised search text, when the query searches.
         public string? Search { get; set; }
 
-        public List<(string Facet, Expression<Func<Row, bool>> Keeps)> Filters { get; } = [];
+        public List<(string Facet, Expression<Func<Row, bool>> Keeps)> Filters => inner.Filters;
 
         // The rows every filter keeps, but those of the facets named, which are being counted.
-        public IQueryable<Row> Matching(params string[] leftOut) =>
-            Filters.Where(f => !leftOut.Contains(f.Facet)).Aggregate(rows, (query, filter) => query.Where(filter.Keeps));
+        public IQueryable<Row> Matching(params string[] leftOut) => inner.Matching(leftOut);
     }
 
     // Set by member initialisation, not a constructor, so a query can filter and sort on it after the select.

@@ -568,7 +568,7 @@ public class RestMediaTests(PostgresFixture postgres)
             (await WebTestClient.GetOkAsync(web, url, ct)).GetProperty("results").EnumerateArray().Select(h => h.GetProperty("id").GetGuid()).ToArray();
 
         Assert.Equal([fileId], await FilesOfSourceAsync());
-        Assert.Equal([fileId], await IdsAsync("/api/files"));
+        Assert.Equal([fileId], await IdsAsync("/api/files/list"));
         Assert.Equal([fileId], await IdsAsync("/api/search?kind=file&q=baptism"));
 
         JsonElement read = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);

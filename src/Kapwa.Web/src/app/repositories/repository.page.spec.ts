@@ -155,7 +155,7 @@ describe('RepositoryPage', () => {
     request.flush(null, noContent);
     await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/repositories'));
-    (await pendingRequest(http, '/api/repositories?limit=50')).flush({ results: [] });
+    (await pendingRequest(http, '/api/repositories/list?pageSize=50')).flush({ results: [], total: 0, page: 1, pageSize: 50 });
     // The list page must render once before the test ends: torn down before its first render, its list has no inputs yet.
     await vi.waitFor(() => expect(document.body.textContent).toContain('No repositories yet.'));
   });

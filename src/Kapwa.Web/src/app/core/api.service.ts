@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { AccessView, AdminAccessView, AdminUsers, CitationView, CitationListResult, DescendantsView, PedigreeView, PersonListResult, PersonView, SurnameOptionsResult, PhotoChoicesResult, PlacePageView, PlacePathMatches, RepositoryPageView, SearchAllResult, SearchResult, SourcePageView } from './models';
+import { AccessView, AdminAccessView, AdminUsers, CitationListResult, CitationTableResult, CitationView, DescendantsView, FileTableResult, ListOptionsResult, PedigreeView, PersonListResult, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, PlaceTableResult, RepositoryPageView, RepositoryTableResult, SearchAllResult, SearchResult, SourcePageView, SourceTableResult, SurnameOptionsResult } from './models';
 
 /** The address of a file's small thumbnail, a WebP the server makes for a JPEG, PNG or WebP image. */
 export function thumbnailUrl(mediaId: string): string {
@@ -106,6 +106,61 @@ export class ApiService {
     return this.http.get<CitationListResult>(`/api/citations`, { params });
   }
 
+  /** One page of the citations list, searched, filtered and sorted as the parameters say. */
+  listCitations(params: Record<string, string | string[]>): Observable<CitationTableResult> {
+    return this.http.get<CitationTableResult>('/api/citations/list', { params });
+  }
+
+  /** The sources a source filter on the citations list can pick from, under the list's other filters, narrowed by `find`. */
+  citationSources(params: Record<string, string | string[]>): Observable<ListOptionsResult> {
+    return this.http.get<ListOptionsResult>('/api/citations/list/sources', { params });
+  }
+
+  /** The repositories a repository filter on the citations list can pick from, under the list's other filters, narrowed by `find`. */
+  citationRepositories(params: Record<string, string | string[]>): Observable<ListOptionsResult> {
+    return this.http.get<ListOptionsResult>('/api/citations/list/repositories', { params });
+  }
+
+  /** One page of the places list. */
+  listPlaces(params: Record<string, string | string[]>): Observable<PlaceTableResult> {
+    return this.http.get<PlaceTableResult>('/api/places/list', { params });
+  }
+
+  /** Parent places offered by the places list's In filter. */
+  placeParents(params: Record<string, string | string[]>): Observable<ListOptionsResult> {
+    return this.http.get<ListOptionsResult>('/api/places/list/parents', { params });
+  }
+
+  /** One page of the sources list. */
+  listSources(params: Record<string, string | string[]>): Observable<SourceTableResult> {
+    return this.http.get<SourceTableResult>('/api/sources/list', { params });
+  }
+
+  /** Repositories offered by the sources list's Repository filter. */
+  sourceRepositories(params: Record<string, string | string[]>): Observable<ListOptionsResult> {
+    return this.http.get<ListOptionsResult>('/api/sources/list/repositories', { params });
+  }
+
+  /** One page of the repositories list. */
+  listRepositories(params: Record<string, string | string[]>): Observable<RepositoryTableResult> {
+    return this.http.get<RepositoryTableResult>('/api/repositories/list', { params });
+  }
+
+  /** One page of the source files list. */
+  listFiles(params: Record<string, string | string[]>): Observable<FileTableResult> {
+    return this.http.get<FileTableResult>('/api/files/list', { params });
+  }
+
+  /** Repositories offered by the files list's Repository filter. */
+  fileRepositories(params: Record<string, string | string[]>): Observable<ListOptionsResult> {
+    return this.http.get<ListOptionsResult>('/api/files/list/repositories', { params });
+  }
+
+  /** Sources offered by the files list's Source filter. */
+  fileSources(params: Record<string, string | string[]>): Observable<ListOptionsResult> {
+    return this.http.get<ListOptionsResult>('/api/files/list/sources', { params });
+  }
+
   /** One page of the people list, searched, filtered and sorted as the parameters say (see `persons/people-query.ts`). */
   listPersons(params: Record<string, string | string[]>): Observable<PersonListResult> {
     return this.http.get<PersonListResult>('/api/persons/list', { params });
@@ -134,25 +189,5 @@ export class ApiService {
   /** The users and their roles, for an admin. */
   adminUsers(): Observable<AdminUsers> {
     return this.http.get<AdminUsers>('/api/admin/users');
-  }
-
-  /** The places added last. */
-  recentPlaces(limit: number): Observable<SearchResult> {
-    return this.http.get<SearchResult>(`/api/places`, { params: { limit } });
-  }
-
-  /** The repositories added last. */
-  recentRepositories(limit: number): Observable<SearchResult> {
-    return this.http.get<SearchResult>(`/api/repositories`, { params: { limit } });
-  }
-
-  /** The sources added last. */
-  recentSources(limit: number): Observable<SearchResult> {
-    return this.http.get<SearchResult>(`/api/sources`, { params: { limit } });
-  }
-
-  /** The holding files uploaded last. */
-  recentFiles(limit: number): Observable<SearchResult> {
-    return this.http.get<SearchResult>(`/api/files`, { params: { limit } });
   }
 }

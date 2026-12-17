@@ -1,95 +1,113 @@
-import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
-import { RouterTestingHarness } from '@angular/router/testing';
-import { routes } from '../app.routes';
-import { findButton, typeInto } from '../testing/dialog';
-import { pendingRequest } from '../testing/http';
+import { CitationTableItem, CitationTableResult } from '../core/models';
+import { clearOverlays, findButton, openMenuFrom, typeInto } from '../testing/dialog';
+import { openRequest } from '../testing/http';
+import { address, openListPage } from '../testing/list-page';
+import { citationsColumnsKey } from './citations.page';
+
+const citation = (id: string, sourceTitle: string, more: Partial<CitationTableItem> = {}): CitationTableItem => ({
+  id,
+  sourceId: 's1',
+  date: { normalized: '1880-05-01', sortDate: '1880-05-01', sortDateEnd: null, qualifier: 'exact', calendar: 'gregorian' },
+  nameCount: 2,
+  unlinkedCount: 1,
+  imageCount: 1,
+  addedAt: '2026-12-01T10:00:00Z',
+  untrusted: { sourceTitle, locator: 'f. 12v', names: ['Al Reyes', 'Padre Jose'] },
+  ...more,
+});
+
+const page = (results: CitationTableItem[], more: Partial<CitationTableResult> = {}): CitationTableResult => ({
+  results,
+  total: results.length,
+  page: 1,
+  pageSize: 50,
+  ...more,
+});
+
+const titles = (root: HTMLElement) => Array.from(root.querySelectorAll('.citations tbody a')).map((a) => a.textContent!.trim());
+const headers = (root: HTMLElement) => Array.from(root.querySelectorAll('.citations th')).map((th) => th.textContent!.trim());
+const openCitationsPage = (url: string, role = 'editor') => openListPage<CitationTableResult>(url, '/api/citations/list', role);
 
 describe('CitationsPage', () => {
-  let http: HttpTestingController;
-  let root: HTMLElement;
-  let harness: RouterTestingHarness;
+  beforeEach(() => localStorage.removeItem(citationsColumnsKey));
+  afterEach(() => clearOverlays());
 
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
-    }).compileComponents();
-    http = TestBed.inject(HttpTestingController);
-    harness = await RouterTestingHarness.create();
-    const navigation = harness.navigateByUrl('/citations');
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
-    await navigation;
-    root = harness.routeNativeElement as HTMLElement;
-  });
-
-  const citation = (citationId: string, sourceTitle: string, names: string[] = []) => ({
-    citationId,
-    sourceId: 's1',
-    createdAt: '2026-12-01T00:00:00Z',
-    untrusted: { sourceTitle, locator: 'f. 88, no. 45', names },
-  });
-
-  const titles = () => Array.from(root.querySelectorAll('.citations a')).map((a) => a.textContent!.trim());
-
-  async function answerRecent(body: object): Promise<void> {
-    (await pendingRequest(http, '/api/citations?limit=50')).flush(body);
-    harness.detectChanges();
-  }
-
-  it('lists the citations added last, and leads to a new one', async () => {
-    await answerRecent({ truncated: true, results: [citation('c1', 'Maribojoc baptisms', ['Juan Alagon', 'Aleja Ramasola'])] });
-    expect(titles()).toEqual(['Maribojoc baptisms']);
-    expect(root.querySelector('.citations a')?.getAttribute('href')).toBe('/citations/c1');
-    expect(Array.from(root.querySelectorAll('.citations th')).map((th) => th.textContent!.trim())).toEqual(['Source', 'Where', 'Names']);
-    expect(Array.from(root.querySelectorAll('.citations tbody td')).map((td) => td.textContent!.trim())).toEqual([
-      'Maribojoc baptisms',
-      'f. 88, no. 45',
-      'Juan Alagon, Aleja Ramasola',
-    ]);
-    expect(root.textContent).toContain('There are more citations than shown. Search to find the others.');
+  it('lists newest citations first with default columns and leads to a new one', async () => {
+    const { root, answer } = await openCitationsPage('/citations');
+    const params = await answer(page([citation('c1', 'Baptism register')]));
+    expect(params).toEqual({ pageSize: '50' });
+    expect(titles(root)).toEqual(['Baptism register']);
+    expect(headers(root)).toEqual(['Source', 'Where', 'Date', 'Names', 'Unlinked']);
+    expect(root.querySelector('.citations tbody a')?.getAttribute('href')).toBe('/citations/c1');
+    expect(root.querySelector('.range')?.textContent?.trim()).toBe('1–1 of 1 citation');
     const add = Array.from(root.querySelectorAll('a')).find((a) => a.textContent?.trim() === 'New citation');
     expect(add?.getAttribute('href')).toBe('/citations/new');
   });
 
-  it('says when the tree has no citations', async () => {
-    await answerRecent({ truncated: false, results: [] });
+  it('shows empty states for no citations and no matches', async () => {
+    const { root, answer } = await openCitationsPage('/citations');
+    await answer(page([]));
     expect(root.textContent).toContain('No citations yet.');
+
+    const box = root.querySelector('#citations-search') as HTMLInputElement;
+    typeInto('#citations-search', 'missing');
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await answer(page([]));
+    expect(root.textContent).toContain('No citations match');
+    expect(findButton(root, 'Clear search and filters')).toBeTruthy();
   });
 
-  it('lists the citations a search finds, and the ones added last again when the text is cleared', async () => {
-    await answerRecent({ truncated: false, results: [citation('c1', 'Maribojoc baptisms')] });
-    typeInto('#citations-search', ' loon ');
-    findButton(root, 'Search')!.click();
-    (await pendingRequest(http, '/api/citations?q=loon&limit=50')).flush({ truncated: true, results: [citation('c2', 'Loon marriages')] });
-    harness.detectChanges();
-    expect(titles()).toEqual(['Loon marriages']);
-    expect(root.textContent).toContain('More citations than shown. Narrow the search.');
-    expect(root.textContent).not.toContain('Added last');
+  it('sorts by column header, toggles optional columns and persists them', async () => {
+    const { harness, root, answer } = await openCitationsPage('/citations');
+    await answer(page([citation('c1', 'Baptism register')]));
 
-    typeInto('#citations-search', '');
-    findButton(root, 'Search')!.click();
-    await answerRecent({ truncated: false, results: [citation('c1', 'Maribojoc baptisms')] });
-    expect(titles()).toEqual(['Maribojoc baptisms']);
+    findButton(root, 'Date')!.click();
+    expect(await answer(page([citation('c1', 'Baptism register')]))).toEqual({ sort: 'date', pageSize: '50' });
+    expect(address()).toEqual({ sort: 'date' });
+
+    openMenuFrom(findButton(root, 'Columns')!);
+    findButton(document.body, 'Images')!.click();
+    harness.detectChanges();
+    expect(headers(root)).toEqual(['Source', 'Where', 'Date', 'Names', 'Unlinked', 'Images']);
+    expect(JSON.parse(localStorage.getItem(citationsColumnsKey)!)).toContain('images');
   });
 
-  it('says when no citation matches', async () => {
-    await answerRecent({ truncated: false, results: [citation('c1', 'Maribojoc baptisms')] });
-    typeInto('#citations-search', 'zzz');
-    findButton(root, 'Search')!.click();
-    (await pendingRequest(http, '/api/citations?q=zzz&limit=50')).flush({ truncated: false, results: [] });
+  it('adds a source filter chip, loads options, and does not show stale source options when switching to repository', async () => {
+    const { http, harness, root, answer } = await openCitationsPage('/citations');
+    await answer(page([citation('c1', 'Baptism register')]));
+
+    const offered = openMenuFrom(findButton(root, 'Filter')!);
+    offered.find((b) => b.textContent!.trim() === 'Source')!.click();
+    await new Promise((r) => setTimeout(r, 250));
     harness.detectChanges();
-    expect(root.textContent).toContain('No citations match.');
+
+    const optReq = await openRequest(http, (r) => r.url === '/api/citations/list/sources');
+    optReq.flush({ options: [{ id: 's1', count: 3, untrusted: { label: 'Baptism register' } }] });
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+
+    const label = Array.from(document.body.querySelectorAll('ul[aria-label="Sources"] label')).find((l) => l.textContent?.includes('Baptism register'));
+    expect(label).toBeTruthy();
+    (label as HTMLElement).click();
+    expect(await answer(page([citation('c1', 'Baptism register')]))).toEqual({ source: 's1', pageSize: '50' });
+    expect(address()).toEqual({ source: 's1' });
+
+    // Switching immediately to Repository must show loading rather than stale Source options.
+    const nextOffered = openMenuFrom(findButton(root, 'Filter')!);
+    nextOffered.find((b) => b.textContent!.trim() === 'Repository')!.click();
+    await new Promise((r) => setTimeout(r, 20));
+    harness.detectChanges();
+    expect(document.body.textContent).toContain('Loading repositories…');
+    expect(document.body.querySelector('ul[aria-label="Repositories"]')).toBeNull();
   });
 
-  it('shows no earlier list when a search fails', async () => {
-    await answerRecent({ truncated: false, results: [citation('c1', 'Maribojoc baptisms')] });
-    typeInto('#citations-search', 'loon');
-    findButton(root, 'Search')!.click();
-    (await pendingRequest(http, '/api/citations?q=loon&limit=50')).flush(null, { status: 500, statusText: 'Server Error' });
-    harness.detectChanges();
-    expect(root.textContent).toContain('The search failed. Try again.');
-    expect(titles()).toEqual([]);
+  it('cancels a pending search debounce when destroyed', async () => {
+    const { harness, answer } = await openCitationsPage('/citations');
+    await answer(page([citation('c1', 'Baptism register')]));
+
+    typeInto('#citations-search', 'baptism');
+    harness.fixture.destroy();
+    await new Promise((r) => setTimeout(r, 350));
+    expect(address()).toEqual({});
   });
 });

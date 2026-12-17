@@ -85,20 +85,7 @@ internal static class ReadQueries
     public static async Task<List<SearchHit>> FileHitsAsync(KapwaDbContext db, IQueryable<SourceFileRow> page, CancellationToken ct)
     {
         List<SourceFileRow> rows = await page.ToListAsync(ct);
-        Guid[] mediaIds = rows.Select(r => r.Media.Id).ToArray();
-        var links = await (
-            from l in db.SourceFileHoldings.AsNoTracking()
-            join h in db.Holdings on l.HoldingId equals h.Id
-            join r in db.Repositories on h.RepositoryId equals r.Id
-            where mediaIds.Contains(l.MediaId)
-            select new { l.MediaId, RepositoryId = r.Id, r.Name })
-            .ToListAsync(ct);
-        ILookup<Guid, (Guid Id, string Name)> repositoriesOf = links
-            .Select(l => (l.MediaId, Repository: (l.RepositoryId, l.Name)))
-            .Distinct()
-            .OrderBy(l => l.Repository.Name, StringComparer.Ordinal)
-            .ThenBy(l => l.Repository.RepositoryId)
-            .ToLookup(l => l.MediaId, l => l.Repository);
+        ILookup<Guid, (Guid Id, string Name)> repositoriesOf = await RepositoriesOfFilesAsync(db, rows.Select(r => r.Media.Id).ToArray(), ct);
         return rows.Select(f =>
         {
             List<(Guid Id, string Name)> repositories = repositoriesOf[f.Media.Id].ToList();
@@ -112,6 +99,45 @@ internal static class ReadQueries
                 f.Source.Id,
                 repositories.Select(r => r.Id).ToList());
         }).ToList();
+    }
+
+    // The live repositories each source file came from, ordered by name then ID, deduplicated per file.
+    public static async Task<ILookup<Guid, (Guid Id, string Name)>> RepositoriesOfFilesAsync(KapwaDbContext db, Guid[] mediaIds, CancellationToken ct)
+    {
+        var links = await (
+            from l in db.SourceFileHoldings.AsNoTracking()
+            join h in db.Holdings.AsNoTracking() on l.HoldingId equals h.Id
+            join r in db.Repositories.AsNoTracking() on h.RepositoryId equals r.Id
+            where mediaIds.Contains(l.MediaId)
+            select new { l.MediaId, RepositoryId = r.Id, r.Name })
+            .ToListAsync(ct);
+        return links
+            .Select(l => (l.MediaId, Repository: (l.RepositoryId, l.Name)))
+            .Distinct()
+            .OrderBy(l => l.Repository.Name, StringComparer.Ordinal)
+            .ThenBy(l => l.Repository.RepositoryId)
+            .ToLookup(l => l.MediaId, l => l.Repository);
+    }
+
+    // Facts with no participant in a role other than parent among the protected people: a fact shared with one is left off place views.
+    public static IQueryable<Fact> VisiblePlaceFacts(KapwaDbContext db, IQueryable<Fact> facts, Guid[] protectedIds) =>
+        protectedIds.Length == 0
+            ? facts
+            : facts.Where(f => !db.FactParticipants.Any(p => p.FactId == f.Id && p.Role != Vocabulary.Parent && protectedIds.Contains(p.PersonId)));
+
+    // Distinct non-parent participants per place across the given visible facts.
+    public static IQueryable<PlacePersonCount> PlacePersonCounts(KapwaDbContext db, IQueryable<Fact> visibleFacts) =>
+        db.FactParticipants.AsNoTracking()
+            .Where(p => p.Role != Vocabulary.Parent)
+            .Join(visibleFacts.Where(f => f.PlaceId != null), p => p.FactId, f => f.Id, (p, f) => new { PlaceId = f.PlaceId!.Value, p.PersonId })
+            .GroupBy(x => x.PlaceId)
+            .Select(g => new PlacePersonCount { PlaceId = g.Key, Count = g.Select(x => x.PersonId).Distinct().Count() });
+
+    public sealed class PlacePersonCount
+    {
+        public Guid PlaceId { get; init; }
+
+        public int Count { get; init; }
     }
 
     public sealed class SourceFileRow

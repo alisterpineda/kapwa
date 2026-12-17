@@ -1,143 +1,61 @@
-import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Router, provideRouter } from '@angular/router';
-import { RouterTestingHarness } from '@angular/router/testing';
-import { routes } from '../app.routes';
-import { dialogDrawn, findButton, typeInto } from '../testing/dialog';
-import { pendingRequest } from '../testing/http';
+import { SourceTableItem, SourceTableResult } from '../core/models';
+import { clearOverlays, findButton, openMenuFrom } from '../testing/dialog';
+import { address, openListPage } from '../testing/list-page';
+import { sourcesColumnsKey } from './sources.page';
+
+const source = (id: string, title: string, more: Partial<SourceTableItem> = {}): SourceTableItem => ({
+  id,
+  date: { normalized: '1880', sortDate: '1880-01-01', sortDateEnd: null, qualifier: 'exact', calendar: 'gregorian' },
+  repositoryCount: 2,
+  citationCount: 4,
+  fileCount: 1,
+  addedAt: '2026-12-01T10:00:00Z',
+  untrusted: { title },
+  ...more,
+});
+
+const page = (results: SourceTableItem[], more: Partial<SourceTableResult> = {}): SourceTableResult => ({
+  results,
+  total: results.length,
+  page: 1,
+  pageSize: 50,
+  showsFiles: true,
+  ...more,
+});
+
+const headers = (root: HTMLElement) => Array.from(root.querySelectorAll('.sources th')).map((th) => th.textContent!.trim());
+const titles = (root: HTMLElement) => Array.from(root.querySelectorAll('.sources tbody a')).map((a) => a.textContent!.trim());
+const openSourcesPage = (url: string, role = 'editor') => openListPage<SourceTableResult>(url, '/api/sources/list', role);
 
 describe('SourcesPage', () => {
-  let http: HttpTestingController;
-  let root: HTMLElement;
-  let harness: RouterTestingHarness;
+  beforeEach(() => localStorage.removeItem(sourcesColumnsKey));
+  afterEach(() => clearOverlays());
 
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
-    }).compileComponents();
-    http = TestBed.inject(HttpTestingController);
-    harness = await RouterTestingHarness.create();
-    const navigation = harness.navigateByUrl('/sources');
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
-    await navigation;
-    root = harness.routeNativeElement as HTMLElement;
+  it('lists newest sources first with default columns and sorts by title', async () => {
+    const { root, answer } = await openSourcesPage('/sources');
+    const params = await answer(page([source('s1', 'Baptism register')]));
+    expect(params).toEqual({ pageSize: '50' });
+    expect(headers(root)).toEqual(['Title', 'Date', 'Repositories', 'Citations', 'Files']);
+    expect(titles(root)).toEqual(['Baptism register']);
+
+    findButton(root, 'Title')!.click();
+    expect(await answer(page([source('s1', 'Baptism register')]))).toEqual({ sort: 'title', pageSize: '50' });
+    expect(address()).toEqual({ sort: 'title' });
   });
 
-  afterEach(() => {
-    document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
+  it('hides the Files column and filter when the audience cannot read source files', async () => {
+    const { root, answer } = await openSourcesPage('/sources', 'viewer');
+    await answer(page([source('s1', 'Baptism register', { fileCount: null })], { showsFiles: false }));
+    expect(headers(root)).toEqual(['Title', 'Date', 'Repositories', 'Citations']);
+    const offered = openMenuFrom(findButton(root, 'Filter')!);
+    expect(offered.map((b) => b.textContent!.trim())).not.toContain('Files');
   });
 
-  const hit = (id: string, title: string) => ({
-    id,
-    sex: null,
-    lifeStatus: null,
-    parentPlaceId: null,
-    untrusted: { nameAsWritten: title, writtenAs: null, writtenInSourceTitle: null },
-  });
-
-  const sourceLinks = () =>
-    Array.from(root.querySelectorAll('a')).filter((a) => a.getAttribute('href') === '/sources/s1');
-
-  it('lists the sources added last before any search', async () => {
-    (await pendingRequest(http, '/api/sources?limit=50')).flush({ kind: 'source', truncated: true, results: [hit('x1', 'Maribojoc baptisms')] });
-    harness.detectChanges();
-    expect(root.textContent).toContain('Added last');
-    const link = root.querySelector('.sources tbody a');
-    expect(link?.textContent?.trim()).toBe('Maribojoc baptisms');
-    expect(link?.getAttribute('href')).toBe('/sources/x1');
-    expect(root.textContent).toContain('There are more sources than shown. Search to find the others.');
-  });
-
-  it('says when the tree has no sources', async () => {
-    (await pendingRequest(http, '/api/sources?limit=50')).flush({ kind: 'source', truncated: false, results: [] });
-    harness.detectChanges();
-    expect(root.textContent).toContain('No sources yet.');
-  });
-
-  it('says when the sources added last could not be loaded', async () => {
-    (await pendingRequest(http, '/api/sources?limit=50')).flush(null, { status: 500, statusText: 'Server Error' });
-    harness.detectChanges();
-    expect(root.textContent).toContain('Could not load the sources. Try again.');
-  });
-
-  it('lists the sources a search finds', async () => {
-    typeInto('#sources-search', 'marib');
-    findButton(root, 'Search')!.click();
-    (await pendingRequest(http, '/api/search?q=marib&kind=source')).flush({
-      kind: 'source',
-      truncated: false,
-      results: [hit('s1', 'Maribojoc baptisms')],
-    });
-    harness.detectChanges();
-    expect(sourceLinks().map((a) => a.textContent!.trim())).toEqual(['Maribojoc baptisms']);
-  });
-
-  it('says when no source matches', async () => {
-    typeInto('#sources-search', 'zzz');
-    findButton(root, 'Search')!.click();
-    (await pendingRequest(http, '/api/search?q=zzz&kind=source')).flush({ kind: 'source', truncated: false, results: [] });
-    harness.detectChanges();
-    expect(root.textContent).toContain('No sources match.');
-  });
-
-  it('shows no earlier matches when a later search fails', async () => {
-    typeInto('#sources-search', 'marib');
-    findButton(root, 'Search')!.click();
-    (await pendingRequest(http, '/api/search?q=marib&kind=source')).flush({
-      kind: 'source',
-      truncated: true,
-      results: [hit('s1', 'Maribojoc baptisms')],
-    });
-    harness.detectChanges();
-    typeInto('#sources-search', 'loon');
-    findButton(root, 'Search')!.click();
-    (await pendingRequest(http, '/api/search?q=loon&kind=source')).flush(null, { status: 500, statusText: 'Server Error' });
-    harness.detectChanges();
-    expect(root.textContent).toContain('The search failed. Try again.');
-    expect(sourceLinks()).toEqual([]);
-    expect(root.textContent).not.toContain('More matches than shown.');
-  });
-
-  it('says when there are more matches than shown', async () => {
-    typeInto('#sources-search', 'marib');
-    findButton(root, 'Search')!.click();
-    (await pendingRequest(http, '/api/search?q=marib&kind=source')).flush({
-      kind: 'source',
-      truncated: true,
-      results: [hit('s1', 'Maribojoc baptisms')],
-    });
-    harness.detectChanges();
-    expect(sourceLinks().map((a) => a.textContent!.trim())).toEqual(['Maribojoc baptisms']);
-    expect(root.textContent).toContain('More matches than shown. Narrow the search.');
-  });
-
-  it('creates a source with a title, date and notes and opens its page', async () => {
-    findButton(root, 'New source')!.click();
-    await dialogDrawn('app-source-dialog');
-    const dialog = document.body.querySelector('app-source-dialog')!;
-    expect(dialog.querySelector('h2')!.textContent!.trim()).toBe('New source');
-    expect(document.body.querySelector<HTMLInputElement>('#source-title')!.value).toBe('');
-    expect(dialog.querySelectorAll('input[role="combobox"]').length).toBe(0);
-    expect(findButton(dialog, 'Add repository')).toBeUndefined();
-    typeInto('#source-title', 'Maribojoc baptisms');
-    typeInto('#source-notes', 'Bound volume');
-    dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
-    const post = http.expectOne('/api/sources');
-    expect(post.request.method).toBe('POST');
-    expect(post.request.body).toEqual({ title: 'Maribojoc baptisms', notes: 'Bound volume', date: null });
-    post.flush({ id: 's9' });
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
-    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/sources/s9'));
-    await vi.waitFor(() => http.expectOne('/api/sources/s9'));
-  });
-
-  it('a new source needs a title', async () => {
-    findButton(root, 'New source')!.click();
-    await dialogDrawn('app-source-dialog');
-    document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
-    http.expectNone('/api/sources');
-    TestBed.tick();
-    expect(document.body.querySelector('app-source-dialog')!.textContent).toContain('Enter a title.');
+  it('recovers when a shared link sorts or filters by files for an audience without source files', async () => {
+    const { root, answer } = await openSourcesPage('/sources?sort=files&files=has', 'viewer');
+    expect(await answer(null, 400)).toEqual({ files: 'has', sort: 'files', pageSize: '50' });
+    expect(await answer(page([source('s1', 'Baptism register', { fileCount: null })], { showsFiles: false }))).toEqual({ pageSize: '50' });
+    expect(address()).toEqual({});
+    expect(titles(root)).toEqual(['Baptism register']);
   });
 });

@@ -1,12 +1,8 @@
-import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Router, provideRouter } from '@angular/router';
-import { RouterTestingHarness } from '@angular/router/testing';
-import { routes } from '../app.routes';
+import { HttpTestingController } from '@angular/common/http/testing';
 import { PersonListItem, PersonListResult } from '../core/models';
 import { clearOverlays, findButton, openMenuFrom, typeInto } from '../testing/dialog';
 import { openRequest } from '../testing/http';
+import { address, openListPage, paramsOf } from '../testing/list-page';
 import { peopleColumnsKey } from './people.page';
 
 const person = (id: string, name: string | null, more: Partial<PersonListItem> = {}): PersonListItem => ({
@@ -32,22 +28,10 @@ const page = (results: PersonListItem[], more: Partial<PersonListResult> = {}): 
   ...more,
 });
 
-/** The address's query parameters. */
-const address = () => TestBed.inject(Router).parseUrl(TestBed.inject(Router).url).queryParams;
-
 /** The names the list shows, in order. */
 const names = (root: HTMLElement) => Array.from(root.querySelectorAll('.people tbody a')).map((a) => a.textContent!.trim());
 const headers = (root: HTMLElement) => Array.from(root.querySelectorAll('.people th')).map((th) => th.textContent!.trim());
 const firstRow = (root: HTMLElement) => Array.from(root.querySelectorAll('.people tbody tr:first-child td')).map((td) => td.textContent!.trim());
-
-/** The parameters of a list request, each value as a string or, repeated, as a list. */
-function paramsOf(request: TestRequest): Record<string, string | string[]> {
-  const params = request.request.params;
-  return Object.fromEntries(params.keys().map((k) => [k, params.getAll(k)!.length > 1 ? params.getAll(k)! : params.get(k)!]));
-}
-
-/** Waits for the one list request still open. */
-const listRequest = (http: HttpTestingController) => openRequest(http, (r) => r.url === '/api/persons/list');
 
 /** Waits for the one request still open for the surnames to pick from, with this find text. */
 const surnamesRequest = (http: HttpTestingController, find: string | null) =>
@@ -58,33 +42,7 @@ const listedSurnames = () =>
   Array.from(document.body.querySelectorAll('ul[aria-label="Surnames"] li')).map((li) => li.textContent!.replace(/\s+/g, ' ').trim());
 
 /** Opens the People page at `url`, signed in with `role`. */
-async function openPeoplePage(url: string, role = 'editor') {
-  await TestBed.configureTestingModule({
-    providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
-  }).compileComponents();
-  const http = TestBed.inject(HttpTestingController);
-  const harness = await RouterTestingHarness.create();
-  const navigation = harness.navigateByUrl(url);
-  await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role }));
-  await navigation;
-  const root = harness.routeNativeElement as HTMLElement;
-
-  /** Answers the open list request and draws the result, and gives the parameters it was sent with. */
-  async function answer(body: PersonListResult | null): Promise<Record<string, string | string[]>> {
-    const request = await listRequest(http);
-    const params = paramsOf(request);
-    if (body) {
-      request.flush(body);
-    } else {
-      request.flush(null, { status: 500, statusText: 'Server Error' });
-    }
-    await harness.fixture.whenStable();
-    harness.detectChanges();
-    return params;
-  }
-
-  return { http, harness, root, answer };
-}
+const openPeoplePage = (url: string, role = 'editor') => openListPage<PersonListResult>(url, '/api/persons/list', role);
 
 describe('PeoplePage', () => {
   beforeEach(() => localStorage.removeItem(peopleColumnsKey));

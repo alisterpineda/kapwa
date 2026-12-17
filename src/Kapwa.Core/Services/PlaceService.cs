@@ -63,20 +63,12 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
     // The live place a merged place's ID now leads to, or null when the ID is of no merged place.
     public Task<Guid?> MergedIntoAsync(Guid placeId, CancellationToken ct) => ReadQueries.MergedPlaceAsync(db, placeId, ct);
 
-    // The facts with no participant in a role other than parent among the protected people: a fact shared with one is
-    // left off place pages, since its place is withheld.
     private IQueryable<Fact> VisibleFacts(IQueryable<Fact> facts, Guid[] protectedIds) =>
-        protectedIds.Length == 0
-            ? facts
-            : facts.Where(f => !db.FactParticipants.Any(p => p.FactId == f.Id && p.Role != Vocabulary.Parent && protectedIds.Contains(p.PersonId)));
+        ReadQueries.VisiblePlaceFacts(db, facts, protectedIds);
 
     // How many people the facts at each place name in a role other than parent; a place with none has no item.
     private async Task<Dictionary<Guid, int>> PersonCountsAsync(Guid[] placeIds, Guid[] protectedIds, CancellationToken ct) =>
-        await db.FactParticipants.AsNoTracking()
-            .Where(p => p.Role != Vocabulary.Parent)
-            .Join(VisibleFacts(db.Facts, protectedIds).Where(f => f.PlaceId != null && placeIds.Contains(f.PlaceId.Value)), p => p.FactId, f => f.Id, (p, f) => new { PlaceId = f.PlaceId!.Value, p.PersonId })
-            .GroupBy(x => x.PlaceId)
-            .Select(g => new { PlaceId = g.Key, Count = g.Select(x => x.PersonId).Distinct().Count() })
+        await ReadQueries.PlacePersonCounts(db, VisibleFacts(db.Facts, protectedIds).Where(f => f.PlaceId != null && placeIds.Contains(f.PlaceId.Value)))
             .ToDictionaryAsync(g => g.PlaceId, g => g.Count, ct);
 
     public async Task<Guid> CreateAsync(Actor actor, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames, CancellationToken ct)

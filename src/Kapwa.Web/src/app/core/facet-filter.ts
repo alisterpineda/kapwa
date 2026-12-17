@@ -8,7 +8,7 @@ import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmPopoverImports } from '@spartan-ng/helm/popover';
 import { HlmSeparator } from '@spartan-ng/helm/separator';
 
-/** One option of a filter, with how many people would match with it picked; null while the counts are loading. */
+/** One option of a filter, with how many rows would match with it picked; null while the counts are loading. */
 export interface FacetOption {
   value: string;
   label: string;
@@ -62,7 +62,7 @@ let nextFacetId = 0;
   `,
 })
 export class FacetFilter {
-  /** What the filter is on, as its button says it: "Sex". */
+  /** What the filter is on, as its button says it: "Sex", "Type". */
   readonly label = input.required<string>();
   readonly options = input.required<FacetOption[]>();
   readonly picked = input.required<string[]>();

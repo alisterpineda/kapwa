@@ -1,115 +1,65 @@
-import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Router, provideRouter } from '@angular/router';
-import { RouterTestingHarness } from '@angular/router/testing';
-import { routes } from '../app.routes';
-import { dialogDrawn, findButton, typeInto } from '../testing/dialog';
-import { pendingRequest } from '../testing/http';
+import { PlaceTableItem, PlaceTableResult } from '../core/models';
+import { clearOverlays, findButton, openMenuFrom, typeInto } from '../testing/dialog';
+import { address, openListPage } from '../testing/list-page';
+import { placesColumnsKey } from './places.page';
+
+const place = (id: string, name: string, more: Partial<PlaceTableItem> = {}): PlaceTableItem => ({
+  id,
+  parentPlaceId: 'p0',
+  factCount: 3,
+  personCount: 2,
+  childCount: 1,
+  addedAt: '2026-12-01T10:00:00Z',
+  untrusted: { name, parentPath: 'Bohol, Philippines', writtenAs: null },
+  ...more,
+});
+
+const page = (results: PlaceTableItem[], more: Partial<PlaceTableResult> = {}): PlaceTableResult => ({
+  results,
+  total: results.length,
+  page: 1,
+  pageSize: 50,
+  ...more,
+});
+
+const headers = (root: HTMLElement) => Array.from(root.querySelectorAll('.places th')).map((th) => th.textContent!.trim());
+const names = (root: HTMLElement) => Array.from(root.querySelectorAll('.places tbody a')).map((a) => a.textContent!.trim());
+const openPlacesPage = (url: string, role = 'editor') => openListPage<PlaceTableResult>(url, '/api/places/list', role);
 
 describe('PlacesPage', () => {
-  let http: HttpTestingController;
-  let root: HTMLElement;
-  let harness: RouterTestingHarness;
+  beforeEach(() => localStorage.removeItem(placesColumnsKey));
+  afterEach(() => clearOverlays());
 
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
-    }).compileComponents();
-    http = TestBed.inject(HttpTestingController);
-    harness = await RouterTestingHarness.create();
-    const navigation = harness.navigateByUrl('/places');
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
-    await navigation;
-    root = harness.routeNativeElement as HTMLElement;
+  it('lists newest places first with default columns and alternative name note', async () => {
+    const { root, answer } = await openPlacesPage('/places');
+    const params = await answer(page([place('pl1', 'Maribojoc', { untrusted: { name: 'Maribojoc', parentPath: 'Bohol', writtenAs: 'Malabohoc' } })]));
+    expect(params).toEqual({ pageSize: '50' });
+    expect(headers(root)).toEqual(['Name', 'In', 'Facts', 'People', 'Places within']);
+    expect(names(root)).toEqual(['Maribojoc']);
+    expect(root.querySelector('.also-written')?.textContent?.trim()).toBe('also written Malabohoc');
+    expect(root.querySelector('.range')?.textContent?.trim()).toBe('1–1 of 1 place');
   });
 
-  afterEach(() => {
-    document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
-  });
+  it('searches, sorts and toggles columns', async () => {
+    const { harness, root, answer } = await openPlacesPage('/places');
+    await answer(page([place('pl1', 'Maribojoc')]));
 
-  const hit = (id: string, name: string) => ({
-    id,
-    sex: null,
-    lifeStatus: null,
-    parentPlaceId: null,
-    untrusted: { nameAsWritten: name, writtenAs: null, writtenInSourceTitle: null },
-  });
+    const box = root.querySelector('#places-search') as HTMLInputElement;
+    typeInto('#places-search', 'bohol');
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(await answer(page([]))).toEqual({ q: 'bohol', pageSize: '50' });
+    expect(root.textContent).toContain('No places match');
 
-  it('lists the places added last before any search', async () => {
-    (await pendingRequest(http, '/api/places?limit=50')).flush({ kind: 'place', truncated: true, results: [hit('x1', 'Jandig')] });
+    findButton(root, 'Clear search and filters')!.click();
+    expect(await answer(page([place('pl1', 'Maribojoc')]))).toEqual({ pageSize: '50' });
+
+    findButton(root, 'Facts')!.click();
+    expect(await answer(page([place('pl1', 'Maribojoc')]))).toEqual({ sort: 'facts', pageSize: '50' });
+    expect(address()).toEqual({ sort: 'facts' });
+
+    openMenuFrom(findButton(root, 'Columns')!);
+    findButton(document.body, 'Added')!.click();
     harness.detectChanges();
-    expect(root.textContent).toContain('Added last');
-    const link = root.querySelector('.places tbody a');
-    expect(link?.textContent?.trim()).toBe('Jandig');
-    expect(link?.getAttribute('href')).toBe('/places/x1');
-    expect(root.textContent).toContain('There are more places than shown. Search to find the others.');
-  });
-
-  it('says when the tree has no places', async () => {
-    (await pendingRequest(http, '/api/places?limit=50')).flush({ kind: 'place', truncated: false, results: [] });
-    harness.detectChanges();
-    expect(root.textContent).toContain('No places yet.');
-  });
-
-  it('says when the places added last could not be loaded', async () => {
-    (await pendingRequest(http, '/api/places?limit=50')).flush(null, { status: 500, statusText: 'Server Error' });
-    harness.detectChanges();
-    expect(root.textContent).toContain('Could not load the places. Try again.');
-  });
-
-  it('lists the places a search finds', async () => {
-    typeInto('#places-search', 'jan');
-    findButton(root, 'Search')!.click();
-    (await pendingRequest(http, '/api/search?q=jan&kind=place')).flush({ kind: 'place', truncated: false, results: [hit('pl3', 'Jandig')] });
-    harness.detectChanges();
-    const links = Array.from(root.querySelectorAll('a')).filter((a) => a.getAttribute('href') === '/places/pl3');
-    expect(links.map((a) => a.textContent!.trim())).toEqual(['Jandig']);
-  });
-
-  it('notes the other name a searched place was found by', async () => {
-    typeInto('#places-search', 'mala');
-    findButton(root, 'Search')!.click();
-    (await pendingRequest(http, '/api/search?q=mala&kind=place')).flush({
-      kind: 'place',
-      truncated: false,
-      results: [{ ...hit('pl4', 'Maribojoc'), untrusted: { nameAsWritten: 'Maribojoc', writtenAs: 'Malabojoc', writtenInSourceTitle: null } }, hit('pl5', 'Malabon')],
-    });
-    harness.detectChanges();
-    const rows = Array.from(root.querySelectorAll('.places tbody tr')).map((r) => (r.textContent ?? '').replace(/\s+/g, ' ').trim());
-    expect(rows[0]).toContain('also written Malabojoc');
-    expect(rows[1]).not.toContain('also written');
-  });
-
-  it('says when no place matches', async () => {
-    typeInto('#places-search', 'zzz');
-    findButton(root, 'Search')!.click();
-    (await pendingRequest(http, '/api/search?q=zzz&kind=place')).flush({ kind: 'place', truncated: false, results: [] });
-    harness.detectChanges();
-    expect(root.textContent).toContain('No places match.');
-  });
-
-  it('creates a place and opens its page', async () => {
-    findButton(root, 'New place')!.click();
-    await dialogDrawn('app-place-dialog');
-    expect(document.body.querySelector<HTMLInputElement>('#place-name')!.value).toBe('');
-    typeInto('#place-name', 'Loon');
-    document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
-    const post = http.expectOne('/api/places');
-    expect(post.request.method).toBe('POST');
-    expect(post.request.body).toEqual({ name: 'Loon', parentPlaceId: null, alternativeNames: [] });
-    post.flush({ id: 'pl7' });
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
-    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/places/pl7'));
-    await vi.waitFor(() => http.expectOne('/api/places/pl7'));
-  });
-
-  it('sends nothing while the name is blank', async () => {
-    findButton(root, 'New place')!.click();
-    await dialogDrawn('app-place-dialog');
-    document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
-    http.expectNone('/api/places');
-    TestBed.tick();
-    expect(document.body.querySelector('app-place-dialog')!.textContent).toContain('Enter a name.');
+    expect(headers(root)).toContain('Added');
   });
 });

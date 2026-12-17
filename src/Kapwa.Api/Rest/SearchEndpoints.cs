@@ -15,13 +15,20 @@ public static class SearchEndpoints
         app.MapGet("/api/search", SearchAsync).RequireTreeRead();
         app.MapGet("/api/search/all", SearchAllAsync).RequireTreeRead();
         app.MapGet("/api/citations", CitationsAsync).RequireTreeRead();
+        app.MapGet("/api/citations/list", ListCitationsAsync).RequireTreeRead();
+        app.MapGet("/api/citations/list/sources", ListCitationSourcesAsync).RequireTreeRead();
+        app.MapGet("/api/citations/list/repositories", ListCitationRepositoriesAsync).RequireTreeRead();
         app.MapGet("/api/persons", RecentPersonsAsync).RequireTreeRead();
         app.MapGet("/api/persons/list", ListPersonsAsync).RequireTreeRead();
         app.MapGet("/api/persons/list/surnames", ListSurnamesAsync).RequireTreeRead();
-        app.MapGet("/api/places", RecentPlacesAsync).RequireTreeRead();
-        app.MapGet("/api/sources", RecentSourcesAsync).RequireTreeRead();
-        app.MapGet("/api/repositories", RecentRepositoriesAsync).RequireTreeRead();
-        app.MapGet("/api/files", RecentFilesAsync).RequireTreeRead();
+        app.MapGet("/api/places/list", ListPlacesAsync).RequireTreeRead();
+        app.MapGet("/api/places/list/parents", ListPlaceParentsAsync).RequireTreeRead();
+        app.MapGet("/api/sources/list", ListSourcesAsync).RequireTreeRead();
+        app.MapGet("/api/sources/list/repositories", ListSourceRepositoriesAsync).RequireTreeRead();
+        app.MapGet("/api/repositories/list", ListRepositoriesAsync).RequireTreeRead();
+        app.MapGet("/api/files/list", ListFilesAsync).RequireTreeRead();
+        app.MapGet("/api/files/list/repositories", ListFileRepositoriesAsync).RequireTreeRead();
+        app.MapGet("/api/files/list/sources", ListFileSourcesAsync).RequireTreeRead();
         return app;
     }
 
@@ -46,24 +53,65 @@ public static class SearchEndpoints
             ActorClaims.ToReadActor(user), PersonListQuery.Parse(parameters), PersonListQuery.ParseFind(parameters), ct));
     }
 
+    private static async Task<IResult> ListCitationsAsync(ClaimsPrincipal user, CitationListService citations, HttpRequest request, CancellationToken ct) =>
+        Results.Ok(await citations.ListAsync(ActorClaims.ToReadActor(user), CitationListQuery.Parse(Parameters(request)), ct));
+
+    private static async Task<IResult> ListCitationSourcesAsync(ClaimsPrincipal user, CitationListService citations, HttpRequest request, CancellationToken ct)
+    {
+        Dictionary<string, string[]> parameters = Parameters(request);
+        return Results.Ok(await citations.SourcesAsync(
+            ActorClaims.ToReadActor(user), CitationListQuery.Parse(parameters), ListQuery.ParseFind(parameters), ct));
+    }
+
+    private static async Task<IResult> ListCitationRepositoriesAsync(ClaimsPrincipal user, CitationListService citations, HttpRequest request, CancellationToken ct)
+    {
+        Dictionary<string, string[]> parameters = Parameters(request);
+        return Results.Ok(await citations.RepositoriesAsync(
+            ActorClaims.ToReadActor(user), CitationListQuery.Parse(parameters), ListQuery.ParseFind(parameters), ct));
+    }
+
+    private static async Task<IResult> ListPlacesAsync(ClaimsPrincipal user, PlaceListService places, HttpRequest request, CancellationToken ct) =>
+        Results.Ok(await places.ListAsync(ActorClaims.ToReadActor(user), PlaceListQuery.Parse(Parameters(request)), ct));
+
+    private static async Task<IResult> ListPlaceParentsAsync(ClaimsPrincipal user, PlaceListService places, HttpRequest request, CancellationToken ct)
+    {
+        Dictionary<string, string[]> parameters = Parameters(request);
+        return Results.Ok(await places.ParentsAsync(
+            ActorClaims.ToReadActor(user), PlaceListQuery.Parse(parameters), ListQuery.ParseFind(parameters), ct));
+    }
+
+    private static async Task<IResult> ListSourcesAsync(ClaimsPrincipal user, SourceListService sources, HttpRequest request, CancellationToken ct) =>
+        Results.Ok(await sources.ListAsync(ActorClaims.ToReadActor(user), SourceListQuery.Parse(Parameters(request)), ct));
+
+    private static async Task<IResult> ListSourceRepositoriesAsync(ClaimsPrincipal user, SourceListService sources, HttpRequest request, CancellationToken ct)
+    {
+        Dictionary<string, string[]> parameters = Parameters(request);
+        return Results.Ok(await sources.RepositoriesAsync(
+            ActorClaims.ToReadActor(user), SourceListQuery.Parse(parameters), ListQuery.ParseFind(parameters), ct));
+    }
+
+    private static async Task<IResult> ListRepositoriesAsync(ClaimsPrincipal user, RepositoryListService repositories, HttpRequest request, CancellationToken ct) =>
+        Results.Ok(await repositories.ListAsync(ActorClaims.ToReadActor(user), RepositoryListQuery.Parse(Parameters(request)), ct));
+
+    private static async Task<IResult> ListFilesAsync(ClaimsPrincipal user, FileListService files, HttpRequest request, CancellationToken ct) =>
+        Results.Ok(await files.ListAsync(ActorClaims.ToReadActor(user), FileListQuery.Parse(Parameters(request)), ct));
+
+    private static async Task<IResult> ListFileRepositoriesAsync(ClaimsPrincipal user, FileListService files, HttpRequest request, CancellationToken ct)
+    {
+        Dictionary<string, string[]> parameters = Parameters(request);
+        return Results.Ok(await files.RepositoriesAsync(
+            ActorClaims.ToReadActor(user), FileListQuery.Parse(parameters), ListQuery.ParseFind(parameters), ct));
+    }
+
+    private static async Task<IResult> ListFileSourcesAsync(ClaimsPrincipal user, FileListService files, HttpRequest request, CancellationToken ct)
+    {
+        Dictionary<string, string[]> parameters = Parameters(request);
+        return Results.Ok(await files.SourcesAsync(
+            ActorClaims.ToReadActor(user), FileListQuery.Parse(parameters), ListQuery.ParseFind(parameters), ct));
+    }
+
     private static Dictionary<string, string[]> Parameters(HttpRequest request) =>
         request.Query.ToDictionary(p => p.Key, p => p.Value.OfType<string>().ToArray());
-
-    // The places added last.
-    private static async Task<IResult> RecentPlacesAsync(ClaimsPrincipal user, BrowseService browse, int? limit, CancellationToken ct) =>
-        Results.Ok(await browse.RecentPlacesAsync(ActorClaims.ToReadActor(user), limit ?? DefaultLimit, ct));
-
-    // The sources added last.
-    private static async Task<IResult> RecentSourcesAsync(ClaimsPrincipal user, BrowseService browse, int? limit, CancellationToken ct) =>
-        Results.Ok(await browse.RecentSourcesAsync(ActorClaims.ToReadActor(user), limit ?? DefaultLimit, ct));
-
-    // The repositories added last.
-    private static async Task<IResult> RecentRepositoriesAsync(ClaimsPrincipal user, BrowseService browse, int? limit, CancellationToken ct) =>
-        Results.Ok(await browse.RecentRepositoriesAsync(ActorClaims.ToReadActor(user), limit ?? DefaultLimit, ct));
-
-    // The holding files uploaded last.
-    private static async Task<IResult> RecentFilesAsync(ClaimsPrincipal user, BrowseService browse, int? limit, CancellationToken ct) =>
-        Results.Ok(await browse.RecentFilesAsync(ActorClaims.ToReadActor(user), limit ?? DefaultLimit, ct));
 
     private static async Task<IResult> SearchAsync(ClaimsPrincipal user, SearchService search, string? q, string? kind, int? limit, CancellationToken ct) =>
         Results.Ok(await search.SearchAsync(ActorClaims.ToReadActor(user), kind ?? "person", q ?? "", limit ?? DefaultLimit, ct));

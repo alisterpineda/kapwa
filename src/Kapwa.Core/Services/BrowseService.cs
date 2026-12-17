@@ -119,64 +119,6 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection, ReadAu
             ct);
     }
 
-    // The places added last.
-    public Task<SearchResult> RecentPlacesAsync(Actor actor, int limit, CancellationToken ct) =>
-        RecentAsync(
-            actor,
-            "place",
-            from p in db.Places.AsNoTracking()
-            orderby p.CreatedAt descending, p.Id descending
-            select new SearchHit(p.Id, null, p.ParentPlaceId, new UntrustedSearchHit(p.Name, null, null)),
-            limit,
-            ct);
-
-    // The sources added last.
-    public Task<SearchResult> RecentSourcesAsync(Actor actor, int limit, CancellationToken ct) =>
-        RecentAsync(
-            actor,
-            "source",
-            from s in db.Sources.AsNoTracking()
-            orderby s.CreatedAt descending, s.Id descending
-            select new SearchHit(s.Id, null, null, new UntrustedSearchHit(s.Title, null, null)),
-            limit,
-            ct);
-
-    // The repositories added last.
-    public Task<SearchResult> RecentRepositoriesAsync(Actor actor, int limit, CancellationToken ct) =>
-        RecentAsync(
-            actor,
-            "repository",
-            from r in db.Repositories.AsNoTracking()
-            orderby r.CreatedAt descending, r.Id descending
-            select new SearchHit(r.Id, null, null, new UntrustedSearchHit(r.Name, null, null)),
-            limit,
-            ct);
-
-    // The source files uploaded last, each with its source and the repositories of its holdings; citation images are not listed.
-    public async Task<SearchResult> RecentFilesAsync(Actor actor, int limit, CancellationToken ct)
-    {
-        // With source files off no file is listed, and none counts toward the limit.
-        bool shown = (await audience.ForAsync(actor, ct)).ShowsSourceFiles;
-        return await RecentAsync(
-            actor,
-            "file",
-            take => shown
-                ? ReadQueries.FileHitsAsync(
-                    db,
-                    ReadQueries.SourceFiles(db)
-                        .OrderByDescending(f => f.Media.CreatedAt)
-                        .ThenByDescending(f => f.Media.Id)
-                        .Take(take),
-                    ct)
-                : Task.FromResult(new List<SearchHit>()),
-            limit,
-            ct);
-    }
-
-    // The first rows of a list that is already newest first, and whether it holds more than the limit.
-    private Task<SearchResult> RecentAsync(Actor actor, string kind, IQueryable<SearchHit> newestFirst, int limit, CancellationToken ct) =>
-        RecentAsync(actor, kind, take => newestFirst.Take(take).ToListAsync(ct), limit, ct);
-
     // The first rows that a loader gives newest first, asked for one past the limit to tell whether there are more.
     private async Task<SearchResult> RecentAsync(Actor actor, string kind, Func<int, Task<List<SearchHit>>> loadNewestFirst, int limit, CancellationToken ct)
     {

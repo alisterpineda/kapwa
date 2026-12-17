@@ -1,0 +1,192 @@
+import { Component, computed, input, output } from '@angular/core';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import {
+  lucideArrowDown,
+  lucideArrowUp,
+  lucideChevronLeft,
+  lucideChevronRight,
+  lucideChevronsUpDown,
+  lucideSearch,
+  lucideSearchX,
+  lucideSettings2,
+  lucideX,
+} from '@ng-icons/lucide';
+import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
+import { HlmEmptyImports } from '@spartan-ng/helm/empty';
+import { HlmInputGroupImports } from '@spartan-ng/helm/input-group';
+import { ListColumnDef, SortDir } from './list-query';
+
+/** The toolbar search box shared by every list page. */
+@Component({
+  selector: 'app-list-search',
+  imports: [HlmInputGroupImports, NgIcon],
+  providers: [provideIcons({ lucideSearch, lucideX })],
+  template: `
+    <hlm-input-group class="w-full sm:w-64">
+      <input
+        hlmInputGroupInput
+        [id]="inputId()"
+        type="search"
+        [placeholder]="placeholder()"
+        [attr.aria-label]="ariaLabel()"
+        [value]="value()"
+        (input)="valueChange.emit($any($event.target).value)"
+        (keydown.enter)="apply.emit()"
+      />
+      <hlm-input-group-addon>
+        <ng-icon name="lucideSearch" />
+      </hlm-input-group-addon>
+      @if (value() !== '') {
+        <hlm-input-group-addon align="inline-end">
+          <button hlmInputGroupButton size="icon-xs" aria-label="Clear search" (click)="clear.emit()">
+            <ng-icon name="lucideX" />
+          </button>
+        </hlm-input-group-addon>
+      }
+    </hlm-input-group>
+  `,
+})
+export class ListSearch {
+  readonly inputId = input.required<string>();
+  readonly placeholder = input.required<string>();
+  readonly ariaLabel = input.required<string>();
+  readonly value = input.required<string>();
+  readonly valueChange = output<string>();
+  readonly apply = output<void>();
+  readonly clear = output<void>();
+}
+
+/** A sortable column header button that shows the current sort direction and toggles it on click. */
+@Component({
+  selector: 'app-sort-header',
+  imports: [HlmButton, NgIcon],
+  providers: [provideIcons({ lucideArrowDown, lucideArrowUp, lucideChevronsUpDown })],
+  template: `
+    <button
+      hlmBtn
+      variant="ghost"
+      size="sm"
+      type="button"
+      class="h-8 px-2.5"
+      [class]="numeric() ? '-me-2.5' : '-ms-2.5'"
+      (click)="sorted.emit()"
+    >
+      {{ label() }}<ng-icon [name]="icon()" [class.text-muted-foreground]="!active()" />
+    </button>
+  `,
+})
+export class SortHeader {
+  readonly label = input.required<string>();
+  readonly active = input.required<boolean>();
+  readonly dir = input.required<SortDir>();
+  readonly numeric = input(false);
+  readonly sorted = output<void>();
+
+  protected readonly icon = computed(() => (!this.active() ? 'lucideChevronsUpDown' : this.dir() === 'asc' ? 'lucideArrowUp' : 'lucideArrowDown'));
+}
+
+/** The Columns dropdown menu that toggles optional columns and resets them to default. */
+@Component({
+  selector: 'app-columns-menu',
+  imports: [HlmButton, HlmDropdownMenuImports, NgIcon],
+  providers: [provideIcons({ lucideSettings2 })],
+  template: `
+    <button hlmBtn variant="outline" size="sm" type="button" [hlmDropdownMenuTrigger]="menu" align="end">
+      <ng-icon name="lucideSettings2" />Columns
+    </button>
+    <ng-template #menu>
+      <hlm-dropdown-menu class="min-w-52">
+        <div hlmDropdownMenuLabel class="text-muted-foreground text-xs font-normal">Shown columns</div>
+        @for (column of columns(); track column.key) {
+          <button hlmDropdownMenuCheckbox type="button" keepOpen [checked]="shown().includes(column.key)" (triggered)="toggle.emit(column.key)">
+            <hlm-dropdown-menu-checkbox-indicator />
+            {{ column.label }}
+          </button>
+        }
+        <div hlmDropdownMenuSeparator></div>
+        <button hlmDropdownMenuItem type="button" (triggered)="resetToDefault.emit()">Reset to default</button>
+      </hlm-dropdown-menu>
+    </ng-template>
+  `,
+})
+export class ColumnsMenu {
+  readonly columns = input.required<readonly ListColumnDef[]>();
+  readonly shown = input.required<readonly string[]>();
+  readonly toggle = output<string>();
+  readonly resetToDefault = output<void>();
+}
+
+/** The range count and previous/next page buttons below a list table. */
+@Component({
+  selector: 'app-list-pager',
+  imports: [HlmButton, NgIcon],
+  providers: [provideIcons({ lucideChevronLeft, lucideChevronRight })],
+  template: `
+    <div class="text-muted-foreground mt-2 flex items-center justify-between gap-2 text-sm">
+      <p class="range">{{ rangeText() }}</p>
+      @if (total() > pageSize()) {
+        <div class="flex items-center gap-2">
+          <button hlmBtn variant="outline" size="icon-sm" type="button" aria-label="Previous page" [disabled]="page() <= 1" (click)="pageChange.emit(page() - 1)">
+            <ng-icon name="lucideChevronLeft" />
+          </button>
+          <button
+            hlmBtn
+            variant="outline"
+            size="icon-sm"
+            type="button"
+            aria-label="Next page"
+            [disabled]="page() * pageSize() >= total()"
+            (click)="pageChange.emit(page() + 1)"
+          >
+            <ng-icon name="lucideChevronRight" />
+          </button>
+        </div>
+      }
+    </div>
+  `,
+})
+export class ListPager {
+  readonly page = input.required<number>();
+  readonly pageSize = input.required<number>();
+  readonly total = input.required<number>();
+  readonly singular = input.required<string>();
+  readonly plural = input.required<string>();
+  readonly pageChange = output<number>();
+
+  protected readonly rangeText = computed(() => {
+    const total = this.total();
+    const first = (this.page() - 1) * this.pageSize() + 1;
+    const last = Math.min(this.page() * this.pageSize(), total);
+    const noun = total === 1 ? this.singular() : this.plural();
+    return first > total ? `${total} ${noun}` : `${first}–${last} of ${total} ${noun}`;
+  });
+}
+
+/** The empty state for a list: no matches (with Clear button) or no records yet. */
+@Component({
+  selector: 'app-list-empty',
+  imports: [HlmButton, HlmEmptyImports, NgIcon],
+  providers: [provideIcons({ lucideSearchX })],
+  template: `
+    @if (narrowed()) {
+      <hlm-empty class="mt-4 border">
+        <hlm-empty-header>
+          <hlm-empty-media variant="icon"><ng-icon name="lucideSearchX" /></hlm-empty-media>
+          <div hlmEmptyTitle>No {{ plural() }} match</div>
+          <p hlmEmptyDescription>Try a shorter search or fewer filters.</p>
+        </hlm-empty-header>
+        <hlm-empty-content>
+          <button hlmBtn variant="outline" size="sm" type="button" (click)="reset.emit()">Clear search and filters</button>
+        </hlm-empty-content>
+      </hlm-empty>
+    } @else {
+      <p class="text-muted-foreground mt-4">No {{ plural() }} yet.</p>
+    }
+  `,
+})
+export class ListEmpty {
+  readonly narrowed = input.required<boolean>();
+  readonly plural = input.required<string>();
+  readonly reset = output<void>();
+}

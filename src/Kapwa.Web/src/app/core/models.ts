@@ -745,3 +745,118 @@ export interface AdminUsers {
   rolesFromGroups: boolean;
   users: AdminUser[];
 }
+
+/** One option a searchable pick-list filter offers, with how many rows would match it under every other filter. */
+export interface ListOption {
+  id: string;
+  count: number;
+  untrusted: { label: string };
+}
+
+export interface ListOptionsResult {
+  options: ListOption[];
+}
+
+/** One row of the citations list page. Withheld values on masked citations are null. */
+export interface CitationTableItem {
+  id: string;
+  sourceId: string;
+  date: DateView | null;
+  nameCount: number;
+  unlinkedCount: number;
+  imageCount: number | null;
+  addedAt: string;
+  untrusted: {
+    sourceTitle: string;
+    locator: string | null;
+    names: string[];
+  };
+}
+
+/** One page of the citations list, with the total number of matching citations. */
+export interface CitationTableResult {
+  results: CitationTableItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface PlaceTableItem {
+  id: string;
+  parentPlaceId: string | null;
+  factCount: number;
+  personCount: number;
+  childCount: number;
+  addedAt: string;
+  untrusted: {
+    name: string;
+    parentPath: string | null;
+    writtenAs: string | null;
+  };
+}
+
+export interface PlaceTableResult {
+  results: PlaceTableItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface SourceTableItem {
+  id: string;
+  date: DateView | null;
+  repositoryCount: number;
+  citationCount: number;
+  fileCount: number | null;
+  addedAt: string;
+  untrusted: { title: string };
+}
+
+export interface SourceTableResult {
+  results: SourceTableItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  showsFiles: boolean;
+}
+
+export interface RepositoryTableItem {
+  id: string;
+  sourceCount: number;
+  addedAt: string;
+  untrusted: { name: string; url: string | null };
+}
+
+export interface RepositoryTableResult {
+  results: RepositoryTableItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface FileTableItem {
+  id: string;
+  sourceId: string;
+  contentType: string;
+  byteSize: number;
+  uploadedAt: string;
+  repositoryIds: string[];
+  untrusted: {
+    name: string | null;
+    originalFileName: string | null;
+    sourceTitle: string;
+    repositoryNames: string[];
+  };
+}
+
+export interface FileListFacets {
+  type: Record<string, number>;
+}
+
+export interface FileTableResult {
+  results: FileTableItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  facets: FileListFacets;
+}

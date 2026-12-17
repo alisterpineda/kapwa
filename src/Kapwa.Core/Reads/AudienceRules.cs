@@ -63,6 +63,9 @@ public sealed class AudienceRules
     // Whether a citation names a person whose citations are protected.
     public bool CitationMasked(Guid citationId) => Masks && maskedCitations.Contains(citationId);
 
+    // The citations that name a person whose citations are protected.
+    public IReadOnlySet<Guid> MaskedCitationIds => Masks ? maskedCitations : [];
+
     // The IDs behind each rule, for queries that filter before the rows come back.
     public IEnumerable<Guid> HiddenIds => living.Where(IsHidden);
 

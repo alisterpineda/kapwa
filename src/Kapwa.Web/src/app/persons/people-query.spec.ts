@@ -19,10 +19,10 @@ describe('people query', () => {
     };
     const query = parse(params);
     expect(query.filters).toEqual([
-      { kind: 'surname', op: 'none', values: ['Cruz', 'Bautista'] },
-      { kind: 'born', op: 'between', from: 1850, to: 1900 },
-      { kind: 'died', op: 'unknown', from: null, to: null },
-      { kind: 'unsourced', op: 'has' },
+      { kind: 'surname', mode: 'pick', op: 'none', values: ['Cruz', 'Bautista'] },
+      { kind: 'born', mode: 'year', op: 'between', from: 1850, to: 1900 },
+      { kind: 'died', mode: 'year', op: 'unknown', from: null, to: null },
+      { kind: 'unsourced', mode: 'presence', op: 'has' },
     ]);
     expect(peopleQueryParams(query)).toEqual(params);
     expect(isNarrowed(query)).toBe(true);
@@ -49,7 +49,7 @@ describe('people query', () => {
   });
 
   it('keeps a filter that is not filled in out of the address', () => {
-    const query = { ...parse({}), filters: [{ kind: 'born' as const, op: 'between' as const, from: 1900, to: null }] };
+    const query = { ...parse({}), filters: [{ kind: 'born' as const, mode: 'year' as const, op: 'between' as const, from: 1900, to: null }] };
     expect(peopleQueryParams(query)).toEqual({});
   });
 });

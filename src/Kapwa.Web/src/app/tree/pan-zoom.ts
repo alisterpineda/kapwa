@@ -29,6 +29,17 @@ export interface Point {
   y: number;
 }
 
+/** A rectangle of the content, in CSS pixels before zoom. */
+export interface Area {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** How far in from the uncovered part's edges `reveal` brings an area. */
+const revealMargin = 24;
+
 /** Where the content starts in the scrolled area, the room after it, and the uncovered part's centre in the viewport. */
 interface Frame {
   start: Point;
@@ -156,6 +167,46 @@ export class PanZoom {
     const { start } = this.frame();
     const zoom = this.current();
     this.scrollTo({ x: start.x + point.x * zoom - at.x, y: start.y + point.y * zoom - at.y });
+  }
+
+  /**
+   * Scrolls the least distance that brings `area` into the uncovered part of the viewport, with a margin, without
+   * taking `keep` further out of it than it is; where the area is too big to fit, its top left edges come into view. The scroll is eased,
+   * so a pan or a scroll of the user's own stops it, unless they ask for reduced motion. Nothing moves when the area is
+   * already in view.
+   */
+  reveal(area: Area, keep: Area): void {
+    this.applyFrame();
+    const viewport = { left: revealMargin, top: this.insetTop() + revealMargin, right: this.host.clientWidth - revealMargin, bottom: this.host.clientHeight - revealMargin };
+    const a = this.viewportArea(area);
+    const k = this.viewportArea(keep);
+    // How far to scroll along one axis: just enough to bring the area's far end in, never past its near end, and
+    // never so far that `keep` goes further out of view than it already is.
+    const along = (low: number, high: number, start: number, end: number, keepLow: number, keepHigh: number) => {
+      const delta = low < start ? low - start : high > end ? Math.min(high - end, low - start) : 0;
+      return delta > 0 ? Math.min(delta, Math.max(0, keepLow - start)) : Math.max(delta, Math.min(0, keepHigh - end));
+    };
+    const dx = along(a.left, a.right, viewport.left, viewport.right, k.left, k.right);
+    const dy = along(a.top, a.bottom, viewport.top, viewport.bottom, k.top, k.bottom);
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) {
+      return;
+    }
+    const scroll = this.scroll();
+    const target = { x: scroll.x + dx, y: scroll.y + dy };
+    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced || typeof this.host.scrollTo !== 'function') {
+      this.scrollTo(target);
+      return;
+    }
+    this.host.scrollTo({ left: target.x, top: target.y, behavior: 'smooth' });
+    this.scrollSet = target;
+  }
+
+  /** Where `area` is in the viewport now, by its edges. */
+  private viewportArea(area: Area): { left: number; top: number; right: number; bottom: number } {
+    const from = this.viewportPoint({ x: area.x, y: area.y });
+    const to = this.viewportPoint({ x: area.x + area.width, y: area.y + area.height });
+    return { left: from.x, top: from.y, right: to.x, bottom: to.y };
   }
 
   /** The frame for the viewport's size and inset now: the slack of the uncovered part on each side, the inset above. */

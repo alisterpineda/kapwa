@@ -1,12 +1,15 @@
 import { Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideExternalLink } from '@ng-icons/lucide';
+import { lucideLocateFixed, lucideUserRound } from '@ng-icons/lucide';
+import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
+import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { unnamedPersonName } from '../core/labels';
-import { lifeYears } from '../persons/person-lines';
+import { HlmPopoverImports } from '@spartan-ng/helm/popover';
+import { photoUrl } from '../core/api.service';
+import { nameInitials, unnamedPersonName } from '../core/labels';
 import { PersonNode } from './tree-layout';
-import { countsLine } from './tree-lines';
+import { citedShare, countsLine, evidenceOf, lifeLine } from './tree-lines';
 
 const sexEdges: Record<string, string> = {
   male: 'border-l-sky-700',
@@ -14,59 +17,130 @@ const sexEdges: Record<string, string> = {
 };
 
 /**
- * A person's box in the tree: the name, life years and how much is cited, with a link to their page. A partner's box
- * leaves out what is cited and marks a spouse "m.". Clicking the box puts the person at the root of the tree.
+ * A person's box in the tree: their photo, name, life years and birthplace, and how much is cited. A partner's box
+ * leaves out what is cited and marks a spouse. Clicking the box opens a card with the way to their page and to centre
+ * the tree on them; a double-click centres it at once. With `evidence`, a ring round the photo fills with the share of
+ * their conclusions that are cited, amber when it is under two thirds.
  */
 @Component({
   selector: 'app-tree-box',
-  imports: [RouterLink, HlmButton, NgIcon],
-  providers: [provideIcons({ lucideExternalLink })],
+  imports: [RouterLink, HlmAvatarImports, HlmBadge, HlmButton, HlmPopoverImports, NgIcon],
+  providers: [provideIcons({ lucideLocateFixed, lucideUserRound })],
   host: { class: 'block h-full' },
   template: `
-    <div
-      class="tree-box relative h-full rounded-lg border border-l-4 bg-card text-card-foreground {{ edge() }}"
-      [class.ring-2]="node().side === 'root'"
-      [class.ring-ring]="node().side === 'root'"
-    >
-      <button
-        type="button"
-        hlmBtn
-        variant="ghost"
-        class="h-full w-full flex-col items-start justify-center gap-0 whitespace-normal py-1 pr-8 text-left"
-        [attr.aria-label]="node().name"
-        (click)="reroot.emit(node().person.personId)"
+    <div hlmPopover align="start" sideOffset="6" class="block h-full">
+      <div
+        class="tree-box relative h-full rounded-lg border border-l-4 bg-card text-card-foreground {{ edge() }}"
+        [class.ring-2]="root()"
+        [class.ring-primary]="root()"
+        [class.ring-offset-2]="root()"
+        [class.ring-offset-background]="root()"
       >
-        <span class="line-clamp-2 text-sm font-semibold leading-5 wrap-anywhere" [attr.title]="name()">{{ name() }}</span>
-        <span class="text-xs leading-4 text-muted-foreground">{{ years() }}</span>
-        @if (node().side !== 'partner') {
-          <span class="line-clamp-1 text-xs leading-4 text-muted-foreground">{{ counts() }}</span>
+        <button
+          type="button"
+          hlmBtn
+          hlmPopoverTrigger
+          variant="ghost"
+          class="h-full w-full justify-start gap-2.5 whitespace-normal px-2.5 py-1 text-left"
+          [class.pr-14]="node().moreParents > 0"
+          [attr.aria-label]="node().name"
+          (dblclick)="centre()"
+        >
+          <span class="tree-ring shrink-0 rounded-full p-0.5" [style.background]="ring()">
+            <span class="block rounded-full bg-card p-0.5">
+              <span hlmAvatar aria-hidden="true">
+                @if (photo(); as src) {
+                  <img hlmAvatarImage [src]="src" alt="" />
+                }
+                <span hlmAvatarFallback class="text-xs font-medium">{{ initials() }}</span>
+              </span>
+            </span>
+          </span>
+          <span class="flex min-w-0 flex-1 flex-col items-start">
+            <span class="flex max-w-full items-center gap-1.5">
+              <span class="line-clamp-2 text-sm font-semibold leading-5 wrap-anywhere" [attr.title]="name()">{{ name() }}</span>
+              @if (node().marriage) {
+                <span hlmBadge variant="secondary" class="shrink-0">Spouse</span>
+              }
+            </span>
+            <span class="line-clamp-1 text-xs leading-4 text-muted-foreground">{{ life() }}</span>
+            @if (node().side !== 'partner') {
+              <span class="tree-counts line-clamp-1 text-xs leading-4" [class.text-warning-foreground]="weak()" [class.text-muted-foreground]="!weak()">
+                {{ counts() }}
+              </span>
+            }
+          </span>
+        </button>
+        @if (node().moreParents > 0) {
+          <a class="absolute bottom-1 right-2 text-xs underline" [routerLink]="['/persons', node().person.personId]">+{{ node().moreParents }} more</a>
         }
-      </button>
-      <a
-        hlmBtn
-        variant="ghost"
-        size="icon-xs"
-        class="absolute right-1 top-1"
-        [routerLink]="['/persons', node().person.personId]"
-        [attr.aria-label]="'Open ' + name()"
-      >
-        <ng-icon name="lucideExternalLink" size="14" aria-hidden="true" />
-      </a>
-      @if (node().moreParents > 0) {
-        <a class="absolute bottom-1 right-2 text-xs underline" [routerLink]="['/persons', node().person.personId]">+{{ node().moreParents }} more</a>
-      }
-      @if (node().marriage) {
-        <span class="absolute bottom-1 right-2 text-xs text-muted-foreground">m.</span>
-      }
+      </div>
+      <hlm-popover-content *hlmPopoverPortal="let ctx" class="tree-card w-72 gap-3 p-3">
+        <div class="flex items-center gap-3">
+          <span hlmAvatar size="lg" aria-hidden="true">
+            @if (photo(); as src) {
+              <img hlmAvatarImage [src]="src" alt="" />
+            }
+            <span hlmAvatarFallback class="text-sm font-medium">{{ initials() }}</span>
+          </span>
+          <div hlmPopoverHeader class="min-w-0">
+            <h2 hlmPopoverTitle class="wrap-anywhere">{{ name() }}</h2>
+            <p hlmPopoverDescription class="text-xs">{{ life() }}</p>
+          </div>
+        </div>
+        <p class="text-muted-foreground text-xs">{{ countsInFull() }}</p>
+        <div class="flex flex-wrap gap-2">
+          <a hlmBtn size="sm" [routerLink]="['/persons', node().person.personId]">
+            <ng-icon name="lucideUserRound" aria-hidden="true" />
+            Person page
+          </a>
+          @if (!root()) {
+            <button type="button" hlmBtn size="sm" variant="outline" (click)="ctx.close(); centre()">
+              <ng-icon name="lucideLocateFixed" aria-hidden="true" />
+              Centre tree here
+            </button>
+          }
+        </div>
+        @if (!root()) {
+          <p class="text-muted-foreground text-xs">Double-click a box to centre the tree on it.</p>
+        }
+      </hlm-popover-content>
     </div>
   `,
 })
 export class TreeBox {
   readonly node = input.required<PersonNode>();
+  /** Whether the ring round the photo shows how much of the person's conclusions are cited. */
+  readonly evidence = input(false);
+  /** Asks for the tree to be centred on this person. */
   readonly reroot = output<string>();
 
+  protected readonly root = computed(() => this.node().side === 'root');
   protected readonly name = computed(() => this.node().person.untrusted.nameAsWritten ?? unnamedPersonName);
-  protected readonly years = computed(() => lifeYears(this.node().person.life) ?? 'Dates not recorded');
+  protected readonly initials = computed(() => nameInitials(this.node().person.untrusted.nameAsWritten));
+  protected readonly photo = computed(() => {
+    const { personId, photoKey } = this.node().person;
+    return photoKey ? photoUrl(personId, photoKey) : null;
+  });
+  protected readonly life = computed(() => lifeLine(this.node().person));
   protected readonly counts = computed(() => countsLine(this.node().person));
+  protected readonly countsInFull = computed(() => countsLine(this.node().person, true));
   protected readonly edge = computed(() => sexEdges[this.node().person.sex ?? ''] ?? 'border-l-muted-foreground');
+  protected readonly weak = computed(() => this.evidence() && evidenceOf(this.node().person) === 'weak');
+  /** The ring round the photo: the share cited filled in, the rest in the border colour; none when off or nothing is concluded. */
+  protected readonly ring = computed(() => {
+    const cited = citedShare(this.node().person);
+    if (!this.evidence() || cited === null) {
+      return 'transparent';
+    }
+    const share = 100 * cited;
+    const fill = this.weak() ? 'var(--warning)' : 'var(--foreground)';
+    return `conic-gradient(${fill} 0% ${share}%, var(--border) ${share}% 100%)`;
+  });
+
+  protected centre(): void {
+    if (!this.root()) {
+      this.reroot.emit(this.node().person.personId);
+    }
+  }
 }

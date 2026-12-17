@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Reads;
 
-// What a box in the tree says about a person: the first name, sex, preferred birth and death, the birthplace, and how
-// many of the person's conclusions are cited. Shared by the pedigree and the descendants reads.
+// What a box in the tree says about a person: the first name, sex, preferred birth and death, the birthplace, how
+// many of the person's conclusions are cited, and their photo. Shared by the pedigree and the descendants reads.
 public class TreePeopleReader(KapwaDbContext db)
 {
     public async Task<Dictionary<Guid, TreePersonView>> ReadAsync(Guid[] personIds, CancellationToken ct)
@@ -18,6 +18,9 @@ public class TreePeopleReader(KapwaDbContext db)
             .Where(p => birthPlaceIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, p => p.Name, ct);
         Dictionary<Guid, (int Conclusions, int Cited)> counts = await CountConclusionsAsync(personIds, ct);
+        Dictionary<Guid, string> photoKeys = await db.Persons.AsNoTracking()
+            .Where(p => personIds.Contains(p.Id) && p.PhotoKey != null)
+            .ToDictionaryAsync(p => p.Id, p => p.PhotoKey!, ct);
 
         return sexes.Keys.ToDictionary(
             id => id,
@@ -32,7 +35,8 @@ public class TreePeopleReader(KapwaDbContext db)
                     ReadQueries.ViewLife(life.Birth, life.Death),
                     life.Birth?.PlaceId is { } placeId && placeNames.TryGetValue(placeId, out string? name) ? new UntrustedPlaceName(name) : null,
                     conclusions,
-                    cited);
+                    cited,
+                    photoKeys.GetValueOrDefault(id));
             });
     }
 

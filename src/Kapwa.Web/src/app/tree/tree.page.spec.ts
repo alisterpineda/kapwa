@@ -86,25 +86,47 @@ describe('TreePage', () => {
     node(el, key)!.querySelector<HTMLButtonElement>(`.tree-toggle[data-direction="${direction}"]`)!;
   const url = () => TestBed.inject(Router).url;
 
-  it('draws the root and its ancestors, and offers to add parents at every end of line', async () => {
+  /** The card a click on a box opens, drawn outside the page. */
+  const card = () => document.body.querySelector<HTMLElement>('.tree-card');
+  const inCard = (text: string) => Array.from(card()!.querySelectorAll<HTMLElement>('a, button')).find((b) => b.textContent?.trim() === text);
+  const closeCards = () => document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
+
+  async function openCard(harness: RouterTestingHarness, box: HTMLElement): Promise<void> {
+    box.querySelector<HTMLButtonElement>('app-tree-box button')!.click();
+    await vi.waitFor(() => {
+      harness.detectChanges();
+      expect(card()).not.toBeNull();
+    });
+  }
+
+  it('draws the root and its ancestors, and offers to add parents beside each person with none', async () => {
     const { el } = await open();
     expect(el.querySelector('h1')?.textContent).toContain('Tree of Root Name');
     for (const [slotId, name] of [['1', 'Root Name'], ['2', 'Father Name'], ['3', 'Mother Name'], ['8', 'Great Grandfather'], ['9', 'Great Grandmother']]) {
       expect(atSlot(el, slotId)?.querySelector('app-tree-box button')?.textContent).toContain(name);
     }
     expect(atSlot(el, '2')!.querySelector('app-tree-box button')?.getAttribute('aria-label')).toBe('Father of Root Name: Father Name');
-    expect(atSlot(el, '6')?.textContent?.trim()).toBe('Add father');
-    expect(atSlot(el, '7')?.textContent?.trim()).toBe('Add mother');
-    expect(atSlot(el, '6')!.querySelector('button')!.getAttribute('aria-label')).toBe('Add father of Mother Name');
-    expect(atSlot(el, '10')?.querySelector('button')?.getAttribute('aria-label')).toBe('Add father of Paternal Grandmother');
-    expect(atSlot(el, '19')?.querySelector('button')?.getAttribute('aria-label')).toBe('Add mother of Great Grandmother');
+    expect(atSlot(el, '6')?.textContent?.trim()).toBe('Add parents');
+    expect(atSlot(el, '6')!.querySelector('button')!.getAttribute('aria-label')).toBe('Add parents of Mother Name');
+    expect(atSlot(el, '7')).toBeNull();
+    expect(atSlot(el, '10')?.querySelector('button')?.getAttribute('aria-label')).toBe('Add parents of Paternal Grandmother');
+    expect(atSlot(el, '18')?.querySelector('button')?.getAttribute('aria-label')).toBe('Add parents of Great Grandmother');
+    expect(atSlot(el, '19')).toBeNull();
     expect(atSlot(el, '16')).toBeNull();
     expect(atSlot(el, '17')).toBeNull();
     const more = Array.from(atSlot(el, '3')!.querySelectorAll('a')).find((a) => a.textContent?.includes('more'));
     expect(more?.getAttribute('href')).toBe('/persons/p3');
   });
 
-  it('draws each box with life years, birthplace, citations, sex and an open link', async () => {
+  it('offers a viewer no way to add parents', async () => {
+    signInAs('viewer');
+    const { el } = await open();
+    expect(el.querySelector('.tree-add')).toBeNull();
+    expect(atSlot(el, '6')).toBeNull();
+    expect(el.querySelectorAll('path[stroke-dasharray]').length).toBe(0);
+  });
+
+  it('draws each box with a photo, life years, birthplace, citations and sex, ringing the root', async () => {
     const harness = await RouterTestingHarness.create('/persons/p1/tree');
     await answerRoot('p1', 'Eleuterio Alagon', {
       pedigree: {
@@ -117,6 +139,7 @@ describe('TreePage', () => {
             birthPlace: { name: 'Maribojoc' },
             conclusions: 9,
             cited: 9,
+            photoKey: 'k2',
           },
           { ...slot(3, 'p3', 'Aleja Ramasola'), conclusions: 0 },
         ],
@@ -127,18 +150,22 @@ describe('TreePage', () => {
     const el = harness.routeNativeElement as HTMLElement;
 
     const father = atSlot(el, '2')!.querySelector<HTMLElement>('.tree-box')!;
-    expect(father.textContent).toContain('b. about 1891');
-    expect(father.textContent).toContain('b. Maribojoc · 9 of 9 cited');
+    expect(father.textContent).toContain('b. about 1891 · Maribojoc');
+    expect(father.textContent).toContain('9 of 9 cited');
+    expect(father.querySelector('img')?.getAttribute('src')).toBe('/api/persons/p2/photo/k2');
     expect(father.classList.contains('border-l-sky-700')).toBe(true);
     expect(father.querySelector('button')?.getAttribute('aria-label')).toBe('Father of Eleuterio Alagon: Antonio Alagon, b. about 1891');
     const mother = atSlot(el, '3')!.querySelector<HTMLElement>('.tree-box')!;
     expect(mother.textContent).toContain('Dates not recorded');
     expect(mother.textContent).toContain('No conclusions yet');
     expect(mother.classList.contains('border-l-rose-700')).toBe(true);
-    expect(atSlot(el, '1')!.textContent).toContain('1 of 2 cited');
-    const link = atSlot(el, '2')!.querySelector('a[aria-label^="Open"]');
-    expect(link?.getAttribute('aria-label')).toBe('Open Antonio Alagon');
-    expect(link?.getAttribute('href')).toBe('/persons/p2');
+    expect(mother.querySelector('img')).toBeNull();
+    expect(mother.textContent).toContain('AR');
+    const root = atSlot(el, '1')!.querySelector<HTMLElement>('.tree-box')!;
+    expect(root.textContent).toContain('1 of 2 cited');
+    expect(root.classList.contains('ring-2')).toBe(true);
+    expect(father.classList.contains('ring-2')).toBe(false);
+    expect(el.querySelector('a[aria-label^="Open"]')).toBeNull();
   });
 
   it("shows a partner's name and years only, marking a marriage", async () => {
@@ -173,13 +200,13 @@ describe('TreePage', () => {
     const wifeBox = wife.querySelector<HTMLElement>('.tree-box')!;
     expect(wifeBox.textContent).toContain('First Wife');
     expect(wifeBox.textContent).toContain('b. 1895');
-    expect(wifeBox.textContent).toContain('m.');
+    expect(wifeBox.querySelector('[hlmBadge]')?.textContent?.trim()).toBe('Spouse');
     expect(wifeBox.classList.contains('border-l-rose-700')).toBe(true);
     expect(wifeBox.textContent).not.toContain('cited');
     expect(wifeBox.textContent).not.toContain('No conclusions yet');
     const coParent = node(el, 'partner:0.1.0')!.querySelector<HTMLElement>('.tree-box')!;
     expect(coParent.textContent).toContain('Other Mother');
-    expect(coParent.textContent).not.toContain('m.');
+    expect(coParent.textContent).not.toContain('Spouse');
     expect(coParent.textContent).not.toContain('No conclusions yet');
     expect(parseFloat(wife.style.height)).toBeLessThan(parseFloat(node(el, 'root')!.style.height));
   });
@@ -188,7 +215,6 @@ describe('TreePage', () => {
     const { harness, el } = await open();
     const wife = node(el, 'partner:0.0.0')!;
     expect(wife.querySelector('app-tree-box button')?.getAttribute('aria-label')).toBe('Spouse of Root Name: First Wife');
-    expect(wife.querySelector('a[aria-label^="Open"]')?.getAttribute('href')).toBe('/persons/w1');
     expect(node(el, 'unrecorded:0.1')?.textContent?.trim()).toBe('Other parent not recorded');
     expect(el.querySelector('.tree-family')).toBeNull();
     const child = node(el, 'down:0.0.0')!;
@@ -196,10 +222,57 @@ describe('TreePage', () => {
     expect(parseFloat(child.style.left)).toBeLessThan(parseFloat(node(el, 'root')!.style.left));
     expect(node(el, 'down:0.1.0')!.querySelector('.tree-toggle')).toBeNull();
 
-    wife.querySelector<HTMLButtonElement>('app-tree-box button')!.click();
+    wife.querySelector<HTMLButtonElement>('app-tree-box button')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     await answerRoot('w1', 'First Wife');
     await settle(harness);
     expect(url()).toBe('/persons/w1/tree');
+  });
+
+  it("opens a card on a click with the way to the person's page and to centre the tree on them", async () => {
+    const { harness, el } = await open();
+    await openCard(harness, node(el, 'partner:0.0.0')!);
+    expect(card()!.querySelector('h2')?.textContent?.trim()).toBe('First Wife');
+    expect(inCard('Person page')?.getAttribute('href')).toBe('/persons/w1');
+    expect(inCard('Centre tree here')).toBeDefined();
+    closeCards();
+
+    await openCard(harness, node(el, 'root')!);
+    expect(inCard('Person page')?.getAttribute('href')).toBe('/persons/p1');
+    expect(inCard('Centre tree here')).toBeUndefined();
+    closeCards();
+  });
+
+  it('rings each photo with the share cited when the Evidence view is on, and keeps it in the URL', async () => {
+    const harness = await RouterTestingHarness.create('/persons/p1/tree');
+    const tree = { pedigree: pedigree('p1', 'Root Name'), descendants: descendants('p1', 'Root Name') };
+    tree.pedigree.slots = tree.pedigree.slots.map((s) =>
+      s.number === 2 ? { ...s, conclusions: 3, cited: 1 } : s.number === 3 ? { ...s, conclusions: 3, cited: 3 } : s,
+    );
+    await answerRoot('p1', 'Root Name', tree);
+    await settle(harness);
+    const el = harness.routeNativeElement as HTMLElement;
+    const ring = (slotId: string) => atSlot(el, slotId)!.querySelector<HTMLElement>('.tree-ring')!.style.background;
+    const counts = (slotId: string) => atSlot(el, slotId)!.querySelector<HTMLElement>('.tree-counts')!;
+    const evidence = () => Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.trim() === 'Evidence')!;
+    expect(evidence().getAttribute('aria-pressed')).toBe('false');
+    expect(ring('2')).not.toContain('gradient');
+    expect(el.querySelector('.tree-evidence-key')).toBeNull();
+
+    evidence().click();
+    await settle(harness);
+    expect(url()).toBe('/persons/p1/tree?evidence=1');
+    expect(evidence().getAttribute('aria-pressed')).toBe('true');
+    expect(el.querySelector('.tree-evidence-key')?.textContent).toContain('amber when under two thirds');
+    expect(ring('2')).toContain('var(--warning)');
+    expect(counts('2').classList.contains('text-warning-foreground')).toBe(true);
+    expect(ring('3')).toContain('var(--foreground)');
+    expect(counts('3').classList.contains('text-warning-foreground')).toBe(false);
+    expect(ring('4')).not.toContain('gradient');
+
+    evidence().click();
+    await settle(harness);
+    expect(url()).toBe('/persons/p1/tree');
+    expect(ring('2')).not.toContain('gradient');
   });
 
   /**
@@ -207,7 +280,7 @@ describe('TreePage', () => {
    * Returns where a box's centre is in it, at zoom 1 with nothing over its top, the content starting three quarters
    * of the viewport in.
    */
-  function giveViewport(el: HTMLElement): (box: HTMLElement) => { x: number; y: number } {
+  function giveViewport(el: HTMLElement): (box: HTMLElement) => { x: number; y: number; right: number } {
     const viewport = el.querySelector<HTMLElement>('.tree-viewport')!;
     let left = 2000;
     let top = 2000;
@@ -220,8 +293,21 @@ describe('TreePage', () => {
     return (box) => ({
       x: 600 + parseFloat(box.style.left) + parseFloat(box.style.width) / 2 - left,
       y: 300 + parseFloat(box.style.top) + parseFloat(box.style.height) / 2 - top,
+      right: 600 + parseFloat(box.style.left) + parseFloat(box.style.width) - left,
     });
   }
+
+  /** Scrolls the viewport `giveViewport` sized so the centre of `box` is at `at`. */
+  function scrollBoxTo(el: HTMLElement, box: HTMLElement, at: { x: number; y: number }): void {
+    const viewport = el.querySelector<HTMLElement>('.tree-viewport')!;
+    viewport.scrollLeft = 600 + parseFloat(box.style.left) + parseFloat(box.style.width) / 2 - at.x;
+    viewport.scrollTop = 300 + parseFloat(box.style.top) + parseFloat(box.style.height) / 2 - at.y;
+  }
+
+  const greatGrandparents = {
+    rootPersonId: 'p8',
+    slots: [slot(1, 'p8', 'Great Grandfather'), slot(2, 'p16', 'Second Great Grandfather'), slot(3, 'p17', 'Second Great Grandmother')],
+  };
 
   it('centres the root once the branches the URL opens have arrived', async () => {
     const harness = await RouterTestingHarness.create('/persons/p1/tree?up=p8');
@@ -238,22 +324,21 @@ describe('TreePage', () => {
     });
     await settle(harness);
     expect(atSlot(el, '16')).not.toBeNull();
-    expect(inView(node(el, 'root')!)).toEqual({ x: 400, y: 200 });
+    expect(inView(node(el, 'root')!)).toMatchObject({ x: 400, y: 200 });
   });
 
   it('keeps the box whose branch opens or closes where it was in the view', async () => {
     const { harness, el } = await open();
     const inViewport = giveViewport(el);
     const box = () => node(el, 'up:8')!;
+    // At the left margin, so the box and the branch it opens fill the width of the view exactly.
+    scrollBoxTo(el, box(), { x: 24 + 128, y: 200 });
     const inView = () => inViewport(box());
     const before = inView();
     const placed = box().style.top;
 
     toggle(el, 'up:8', 'up').click();
-    (await pendingRequest(http, '/api/persons/p8/pedigree?generations=3')).flush({
-      rootPersonId: 'p8',
-      slots: [slot(1, 'p8', 'Great Grandfather'), slot(2, 'p16', 'Second Great Grandfather'), slot(3, 'p17', 'Second Great Grandmother')],
-    });
+    (await pendingRequest(http, '/api/persons/p8/pedigree?generations=3')).flush(greatGrandparents);
     await settle(harness);
     expect(atSlot(el, '16')).not.toBeNull();
     expect(box().style.top).not.toBe(placed);
@@ -264,6 +349,24 @@ describe('TreePage', () => {
     expect(atSlot(el, '16')).toBeNull();
     expect(box().style.top).toBe(placed);
     expect(inView()).toEqual(before);
+  });
+
+  it('slides a branch that opens past the edge of the view into it, keeping the box that opened it in view', async () => {
+    const { harness, el } = await open();
+    const inView = giveViewport(el);
+    const box = () => node(el, 'up:8')!;
+    scrollBoxTo(el, box(), { x: 600, y: 200 });
+
+    toggle(el, 'up:8', 'up').click();
+    (await pendingRequest(http, '/api/persons/p8/pedigree?generations=3')).flush(greatGrandparents);
+    await settle(harness);
+    // The farthest of what arrived, the button to add the parents of the second great grandfather, comes in to the margin.
+    expect(atSlot(el, '32')?.textContent?.trim()).toBe('Add parents');
+    const rights = Array.from(el.querySelectorAll<HTMLElement>('.tree-node')).map((n) => inView(n).right);
+    expect(Math.max(...rights)).toBe(inView(atSlot(el, '32')!).right);
+    expect(inView(atSlot(el, '32')!).right).toBe(800 - 24);
+    expect(inView(box()).x).toBeGreaterThan(0);
+    expect(inView(box()).y).toBe(200);
   });
 
   it('opens and closes a branch upward, keeping it in the URL', async () => {
@@ -321,12 +424,14 @@ describe('TreePage', () => {
     expect(node(el, 'down:0.0.0.0.0')?.textContent).toContain('Grandchild');
   });
 
-  it('re-roots on the clicked person with no branches open, and sends old pedigree links to the tree', async () => {
-    const { harness, el } = await open('/persons/p1/tree?down=c2');
-    atSlot(el, '3')!.querySelector<HTMLButtonElement>('app-tree-box button')!.click();
+  it("re-roots from a person's card with no branches open, and sends old pedigree links to the tree", async () => {
+    const { harness, el } = await open('/persons/p1/tree?down=c2&evidence=1');
+    await openCard(harness, atSlot(el, '3')!);
+    inCard('Centre tree here')!.click();
     await answerRoot('p3', 'Mother Name');
     await settle(harness);
-    expect(url()).toBe('/persons/p3/tree');
+    expect(url()).toBe('/persons/p3/tree?evidence=1');
+    expect(card()).toBeNull();
     expect(el.querySelector('h1')?.textContent).toContain('Tree of Mother Name');
 
     await harness.navigateByUrl('/persons/p1/pedigree?up=p8');
@@ -337,7 +442,7 @@ describe('TreePage', () => {
 
   it('adds a parent from an end of line and reads the whole tree again', async () => {
     const { el } = await open();
-    atSlot(el, '7')!.querySelector('button')!.click();
+    atSlot(el, '6')!.querySelector('button')!.click();
     await dialogDrawn('app-relative-dialog');
     const dialog = () => document.body.querySelector('app-relative-dialog')!;
     expect(dialog().querySelector('h2')!.textContent!.trim()).toBe('Add parent of Mother Name');

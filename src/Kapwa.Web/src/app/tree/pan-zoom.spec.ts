@@ -1,5 +1,6 @@
 import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { afterEach, vi } from 'vitest';
 import { PanZoom, PanZoomContent, maxZoom, minZoom } from './pan-zoom';
 
 @Component({
@@ -154,5 +155,50 @@ describe('PanZoom', () => {
     expect(panZoom.zoom()).toBeLessThan(zoomed);
     viewport.dispatchEvent(new KeyboardEvent('keydown', { key: '0', bubbles: true }));
     expect(panZoom.zoom()).toBeCloseTo(0.38);
+  });
+
+  describe('reveal', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    /** Places the content's top left at the viewport's, so content points are viewport points. */
+    function atOrigin() {
+      const made = create();
+      made.panZoom.placeAt({ x: 0, y: 0 }, { x: 0, y: 0 });
+      return made;
+    }
+
+    it('scrolls just far enough to bring an area in with a margin, easing the scroll', () => {
+      const { viewport, panZoom } = atOrigin();
+      const scrollTo = vi.fn();
+      viewport.scrollTo = scrollTo;
+      panZoom.reveal({ x: 900, y: 100, width: 200, height: 100 }, { x: 700, y: 100, width: 100, height: 100 });
+      expect(scrollTo).toHaveBeenCalledWith({ left: 600 + 1100 - 776, top: 300, behavior: 'smooth' });
+      expect(panZoom.viewportPoint({ x: 0, y: 0 })).toEqual({ x: 0, y: 0 });
+    });
+
+    it('jumps when the user asks for reduced motion, and keeps the box to hold in view over the far end of the area', () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }));
+      const { viewport, panZoom } = atOrigin();
+      viewport.scrollTo = vi.fn();
+      panZoom.reveal({ x: 200, y: 100, width: 1200, height: 100 }, { x: 100, y: 100, width: 100, height: 100 });
+      expect(viewport.scrollTo).not.toHaveBeenCalled();
+      expect(panZoom.viewportPoint({ x: 100, y: 100 })).toEqual({ x: 24, y: 100 });
+    });
+
+    it('leaves the view alone when the area is already in it, even with the box to hold partly out of it', () => {
+      const { viewport, panZoom } = atOrigin();
+      viewport.scrollTo = vi.fn();
+      panZoom.reveal({ x: 100, y: 100, width: 300, height: 200 }, { x: 100, y: 100, width: 100, height: 100 });
+      panZoom.reveal({ x: 100, y: 100, width: 300, height: 200 }, { x: 10, y: 10, width: 100, height: 100 });
+      expect(viewport.scrollTo).not.toHaveBeenCalled();
+      expect(panZoom.viewportPoint({ x: 0, y: 0 })).toEqual({ x: 0, y: 0 });
+    });
+
+    it('moves no further when the box to hold is already out of view on the side the view moves away from', () => {
+      const { viewport, panZoom } = atOrigin();
+      viewport.scrollTo = vi.fn();
+      panZoom.reveal({ x: 700, y: 100, width: 200, height: 100 }, { x: -300, y: 100, width: 100, height: 100 });
+      expect(viewport.scrollTo).not.toHaveBeenCalled();
+    });
   });
 });

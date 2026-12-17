@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DateView, PedigreeSlotView } from '../core/models';
-import { addActionsFor, ancestorName, countsLine, descendantName, partnerName } from './tree-lines';
+import { addActionsFor, ancestorName, citedShare, countsLine, descendantName, evidenceOf, lifeLine, partnerName } from './tree-lines';
 
 function year(sortDate: string, qualifier = 'exact'): DateView {
   return { normalized: sortDate, sortDate, qualifier, calendar: 'gregorian' };
@@ -52,37 +52,53 @@ describe('tree lines', () => {
     expect(partnerName({ personId: 'u', sex: 'unknown', untrusted: { nameAsWritten: null } }, person, true)).toBe('Spouse of Eleuterio Alagon: Unnamed person');
   });
 
-  it('offers to add a parent in every empty parent slot, however deep', () => {
+  it('offers one "Add parents" for a person with neither parent, however deep, and names the one missing otherwise', () => {
     expect(summary(family)).toEqual([
-      'Add father of Agustin Alagon @ 8',
-      'Add mother of Agustin Alagon @ 9',
-      'Add father of Tomasa Mendez @ 10',
-      'Add mother of Tomasa Mendez @ 11',
-      'Add father of Fulgencio Ramasola @ 12',
-      'Add mother of Fulgencio Ramasola @ 13',
-      'Add father of Fermina Faviosa @ 14',
-      'Add mother of Fermina Faviosa @ 15',
+      'Add parents of Agustin Alagon @ 8',
+      'Add parents of Tomasa Mendez @ 10',
+      'Add parents of Fulgencio Ramasola @ 12',
+      'Add parents of Fermina Faviosa @ 14',
     ]);
     expect(summary([...family, slot(8, 'Deep', 'male')])).toEqual(
-      expect.arrayContaining(['Add father of Deep @ 16', 'Add mother of Deep @ 17', 'Add mother of Agustin Alagon @ 9']),
+      expect.arrayContaining(['Add parents of Deep @ 16', 'Add mother of Agustin Alagon @ 9']),
     );
     expect(summary(family.filter((s) => ![3, 6, 7].includes(s.number))).slice(0, 3)).toEqual([
       'Add mother of Eleuterio Alagon @ 3',
-      'Add father of Agustin Alagon @ 8',
-      'Add mother of Agustin Alagon @ 9',
+      'Add parents of Agustin Alagon @ 8',
+      'Add parents of Tomasa Mendez @ 10',
     ]);
     const [mother] = addActionsFor(family[0], new Map([[1, family[0]], [2, family[1]]]));
     expect(mother.label).toBe('Add mother');
-    expect(summary([family[0]])).toEqual(['Add father of Eleuterio Alagon @ 2', 'Add mother of Eleuterio Alagon @ 3']);
+    const [father] = addActionsFor(family[0], new Map([[1, family[0]], [3, family[2]]]));
+    expect(father.label).toBe('Add father');
+    expect(summary([family[0]])).toEqual(['Add parents of Eleuterio Alagon @ 2']);
   });
 
   it('offers nothing where parents are recorded but not drawn yet', () => {
     expect(summary([slot(1, 'Root', 'male', undefined, true)])).toEqual([]);
   });
 
-  it('sums up birthplace and citations on the last line', () => {
+  it('puts the years and the birthplace on one line', () => {
+    expect(lifeLine({ ...family[1], birthPlace: { name: 'Maribojoc' } })).toBe('b. about 1891 · Maribojoc');
+    expect(lifeLine(family[1])).toBe('b. about 1891');
+    expect(lifeLine({ ...family[2], birthPlace: { name: 'Maribojoc' } })).toBe('b. Maribojoc');
+    expect(lifeLine(family[2])).toBe('Dates not recorded');
+  });
+
+  it('counts the cited conclusions on the last line', () => {
     expect(countsLine({ ...family[0], conclusions: 0 })).toBe('No conclusions yet');
     expect(countsLine({ ...family[0], conclusions: 3, cited: 1 })).toBe('1 of 3 cited');
-    expect(countsLine({ ...family[0], conclusions: 3, cited: 3, birthPlace: { name: 'Maribojoc' } })).toBe('b. Maribojoc · 3 of 3 cited');
+    expect(countsLine({ ...family[0], conclusions: 3, cited: 3, birthPlace: { name: 'Maribojoc' } })).toBe('3 of 3 cited');
+    expect(countsLine({ ...family[0], conclusions: 3, cited: 1 }, true)).toBe('1 of 3 conclusions cited');
+    expect(countsLine({ ...family[0], conclusions: 0 }, true)).toBe('No conclusions yet');
+  });
+
+  it('calls the evidence weak when under two thirds of the conclusions are cited', () => {
+    expect(evidenceOf({ ...family[0], conclusions: 0 })).toBe('none');
+    expect(evidenceOf({ ...family[0], conclusions: 3, cited: 2 })).toBe('cited');
+    expect(evidenceOf({ ...family[0], conclusions: 3, cited: 1 })).toBe('weak');
+    expect(evidenceOf({ ...family[0], conclusions: 2, cited: 1 })).toBe('weak');
+    expect(citedShare({ ...family[0], conclusions: 4, cited: 1 })).toBe(0.25);
+    expect(citedShare({ ...family[0], conclusions: 0 })).toBeNull();
   });
 });

@@ -1,16 +1,20 @@
 import { HierarchyPointNode, hierarchy, tree } from 'd3-hierarchy';
 import { DescendantView, DescentFamilyView, PedigreeSlotView, TreePersonView } from '../core/models';
+import type { Area } from './pan-zoom';
 import { canExpandUp } from './tree-data';
 import { AddAction, addActionsFor, ancestorName, descendantName, partnerName } from './tree-lines';
 
 /** The sizes the layout places in, in CSS pixels before zoom. */
 export const boxWidth = 256;
-export const boxHeight = 88;
+export const boxHeight = 80;
+/** The button in a missing parent's place, a short one at the start of the column. */
+export const addWidth = 144;
+export const addHeight = 32;
 /** A partner's box, and the dashed box of an other parent not recorded, stacked under a descendant or the root. */
 export const partnerHeight = 64;
 /** The space between the boxes of one person's stack. */
 const stackGap = 8;
-/** The space between siblings, doubled between cousins. */
+/** The space between siblings, doubled between cousins, on both sides of the root. */
 const rowGap = 16;
 const columnGap = 48;
 const padding = 32;
@@ -52,7 +56,7 @@ export interface PersonNode extends Placed {
   marriage?: boolean;
 }
 
-/** A missing parent's place, as big as a person's box. */
+/** A missing parent's place, or both parents' when neither is recorded: a button to add one. */
 export interface AddNode extends Placed {
   kind: 'add';
   action: AddAction;
@@ -86,6 +90,11 @@ export interface TreeLink {
 }
 
 type UpDatum = { kind: 'person'; slot: PedigreeSlotView } | { kind: 'add'; action: AddAction };
+
+/** The height an ancestor's node takes in its column. */
+function upHeight(datum: UpDatum): number {
+  return datum.kind === 'person' ? boxHeight : addHeight;
+}
 /** A descendant and the stack of partners under them; `family` is the index of their parent's family they belong to. */
 type DownDatum = { node: DescendantView; parent: TreePersonView | null; path: string; family: number };
 
@@ -115,8 +124,9 @@ function stackHeight(node: DescendantView): number {
  * one generation per column on both sides. Under the root and each descendant stand their partners, one box per
  * family's other parent (a dashed one where it is not recorded), and each family's children hang from that box. Both
  * sides are laid out as tidy trees, so a branch opened deep on one side does not spread the rest of the tree apart.
+ * With `canAdd`, each end of line on the ancestors' side has a button to add a parent there.
  */
-export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descendants: DescendantView): TreeLayout {
+export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descendants: DescendantView, canAdd: boolean): TreeLayout {
   const rootSlot = slots.get(1);
   if (!rootSlot) {
     throw new Error('The ancestors must hold the root in slot 1.');
@@ -129,7 +139,7 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
     }
     const n = datum.slot.number;
     const result: UpDatum[] = [];
-    const adds = addActionsFor(datum.slot, slots);
+    const adds = canAdd ? addActionsFor(datum.slot, slots) : [];
     for (const parent of [n * 2, n * 2 + 1]) {
       const slot = slots.get(parent);
       const add = adds.find((a) => a.slot === parent);
@@ -141,9 +151,12 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
     }
     return result;
   };
+  // Separation is in pixels, as on the descendants' side, so an add button takes no more room than it needs.
   const up = tree<UpDatum>()
-    .nodeSize([boxHeight + rowGap, ancestorPitch])
-    .separation((a, b) => (a.parent === b.parent ? 1 : 1.25))(hierarchy<UpDatum>({ kind: 'person', slot: rootSlot }, upChildren));
+    .nodeSize([1, ancestorPitch])
+    .separation((a, b) => (upHeight(a.data) + upHeight(b.data)) / 2 + (a.parent === b.parent ? rowGap : 2 * rowGap))(
+      hierarchy<UpDatum>({ kind: 'person', slot: rootSlot }, upChildren),
+    );
 
   // Descendants: one hierarchy node per person's whole stack, its children every family's children in family order.
   // Separation is in pixels, so neighbouring stacks of any height stay apart.
@@ -210,9 +223,9 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
         key: `add:${datum.action.slot}`,
         action: datum.action,
         x: left,
-        y: centreY(node) - boxHeight / 2,
-        width: boxWidth,
-        height: boxHeight,
+        y: centreY(node) - addHeight / 2,
+        width: addWidth,
+        height: addHeight,
       });
       links.push({ key: `add:${datum.action.slot}`, path: elbow(childRight, centreY(childNode), left, centreY(node)), missing: true });
     }
@@ -281,10 +294,9 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
   });
 
   // Move everything so the chart starts at the padding.
-  const minX = Math.min(...nodes.map((n) => n.x)) - padding;
-  const minY = Math.min(...nodes.map((n) => n.y)) - padding;
-  const maxX = Math.max(...nodes.map((n) => n.x + n.width)) + padding;
-  const maxY = Math.max(...nodes.map((n) => n.y + n.height)) + padding;
+  const bounds = boundsOf(nodes)!;
+  const minX = bounds.x - padding;
+  const minY = bounds.y - padding;
   for (const node of nodes) {
     node.x -= minX;
     node.y -= minY;
@@ -292,8 +304,8 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
   return {
     nodes,
     links: links.map((l) => ({ ...l, path: shift(l.path, -minX, -minY) })),
-    width: maxX - minX,
-    height: maxY - minY,
+    width: bounds.width + 2 * padding,
+    height: bounds.height + 2 * padding,
     root,
   };
 }
@@ -319,4 +331,16 @@ function shift(path: string, dx: number, dy: number): string {
     }
     return command === 'H' ? `H${Number(a) + dx}` : `V${Number(a) + dy}`;
   });
+}
+
+/** The smallest area holding every one of `areas`, or null when there are none. */
+export function boundsOf(areas: readonly Area[]): Area | null {
+  if (areas.length === 0) {
+    return null;
+  }
+  const left = Math.min(...areas.map((a) => a.x));
+  const top = Math.min(...areas.map((a) => a.y));
+  const right = Math.max(...areas.map((a) => a.x + a.width));
+  const bottom = Math.max(...areas.map((a) => a.y + a.height));
+  return { x: left, y: top, width: right - left, height: bottom - top };
 }

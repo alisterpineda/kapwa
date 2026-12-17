@@ -96,22 +96,23 @@ public class MaskingReadProjection : IReadProjection
             ? person with { Untrusted = new UntrustedName(name.Display), Life = rules.FactsProtected(person.PersonId) ? null : person.Life }
             : person;
 
-    // A tree box or pedigree slot of a masked person: their masked name, and with Facts off nothing drawn from their facts.
+    // A tree box or pedigree slot of a masked person: their masked name, with Facts off nothing drawn from their facts,
+    // and with Photo off no photo.
     private static TreePersonView MaskTree(AudienceRules rules, TreePersonView person) =>
-        MaskBox(rules, person.PersonId) switch
+        (MaskBox(rules, person.PersonId) switch
         {
             null => person,
             (UntrustedName name, false) => person with { Untrusted = name },
             (UntrustedName name, true) => person with { Untrusted = name, Life = null, BirthPlace = null, Conclusions = 0, Cited = 0 },
-        };
+        }) with { PhotoKey = rules.PhotoProtected(person.PersonId) ? null : person.PhotoKey };
 
     private static PedigreeSlotView MaskSlot(AudienceRules rules, PedigreeSlotView slot) =>
-        MaskBox(rules, slot.PersonId) switch
+        (MaskBox(rules, slot.PersonId) switch
         {
             null => slot,
             (UntrustedName name, false) => slot with { Untrusted = name },
             (UntrustedName name, true) => slot with { Untrusted = name, Life = null, BirthPlace = null, Conclusions = 0, Cited = 0 },
-        };
+        }) with { PhotoKey = rules.PhotoProtected(slot.PersonId) ? null : slot.PhotoKey };
 
     // The name a chart box shows for a masked person and whether their facts are protected; null for anyone shown as they are.
     private static (UntrustedName Name, bool FactsProtected)? MaskBox(AudienceRules rules, Guid personId) =>

@@ -426,6 +426,8 @@ export interface PedigreeSlotView {
   cited?: number;
   /** Set on a slot of the last generation read when the person has a parent the chart would draw. */
   parentsBeyond?: boolean;
+  /** The person's photo, read with `photoUrl`; null when they have none or it is withheld. */
+  photoKey?: string | null;
 }
 
 export interface PedigreeView {
@@ -442,6 +444,8 @@ export interface TreePersonView {
   birthPlace?: { name: string } | null;
   conclusions?: number;
   cited?: number;
+  /** The person's photo, read with `photoUrl`; null when they have none or it is withheld. */
+  photoKey?: string | null;
 }
 
 /**

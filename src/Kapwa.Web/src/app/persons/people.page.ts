@@ -14,7 +14,7 @@ import { catchError, distinctUntilChanged, map, of, switchMap } from 'rxjs';
 import { ApiService, photoUrl } from '../core/api.service';
 import { FacetFilter, FacetOption } from '../core/facet-filter';
 import { FilterChip, FilterChipConfig } from '../core/filter-chip';
-import { lifeBasisLabel, sexWord, unnamedPersonName } from '../core/labels';
+import { lifeBasisLabel, nameInitials, sexWord } from '../core/labels';
 import { ColumnsMenu, ListEmpty, ListPager, ListSearch, SortHeader } from '../core/list-chrome';
 import { ListControllerColumn, createListController } from '../core/list-controller';
 import { ListQuerySpec } from '../core/list-query';
@@ -336,12 +336,7 @@ export class PeoplePage {
   protected readonly photoUrl = photoUrl;
 
   protected initials(person: PersonListItem): string {
-    const words = (person.untrusted.nameAsWritten ?? unnamedPersonName).split(/\s+/).filter((w) => /\p{L}/u.test(w));
-    if (person.untrusted.nameAsWritten === null || words.length === 0) {
-      return '?';
-    }
-    const letter = (word: string) => word.match(/\p{L}/u)![0].toUpperCase();
-    return words.length === 1 ? letter(words[0]) : letter(words[0]) + letter(words[words.length - 1]);
+    return nameInitials(person.untrusted.nameAsWritten);
   }
 
   protected yearText(year: LifeYearView | null): string {

@@ -2,15 +2,15 @@ import { PedigreeSlotView, TreePersonView } from '../core/models';
 import { unnamedPersonName } from '../core/labels';
 import { lifeYears, relatedName } from '../persons/person-lines';
 
-/** A missing parent's place on the tree, where one can be added for the person in the box beside it. */
+/** Where a parent can be added for the person in the box beside it: one missing parent's place, or both. */
 export interface AddAction {
   personId: string;
   personName: string;
-  /** "Add father" or "Add mother", by the slot. */
+  /** "Add father" or "Add mother" by the slot, or "Add parents" for both. */
   label: string;
   /** The accessible name, saying whose parent: "Add father of Eleuterio Alagon". */
   name: string;
-  /** The slot number the parent would fill. */
+  /** The slot number the parent would fill: the father's when both are missing. */
   slot: number;
 }
 
@@ -49,19 +49,43 @@ export function partnerName(partner: TreePersonView, person: TreePersonView, mar
   return `${marriage ? 'Spouse of' : 'Co-parent with'} ${relatedName(person)}: ${nameWithYears(partner)}`;
 }
 
-/** The box's last line: the birthplace and how many of the person's conclusions are cited. */
-export function countsLine(person: TreePersonView): string {
-  const conclusions = person.conclusions ?? 0;
-  if (conclusions === 0) {
-    return 'No conclusions yet';
+/** The box's life line: the life years and the birthplace, "b. about 1891 · Maribojoc". */
+export function lifeLine(person: TreePersonView): string {
+  const years = lifeYears(person.life);
+  const place = person.birthPlace?.name;
+  if (!place) {
+    return years ?? 'Dates not recorded';
   }
-  const cited = `${person.cited ?? 0} of ${conclusions} cited`;
-  return person.birthPlace ? `b. ${person.birthPlace.name} · ${cited}` : cited;
+  return years ? `${years} · ${place}` : `b. ${place}`;
 }
 
 /**
- * Where the tree offers to add a parent of the person in `slot`, at any depth: one action in each parent's slot that
- * is empty. A person with no parent drawn whose parents are recorded gets none: the toggle shows them.
+ * How many of the person's conclusions are cited: "3 of 9 cited" on the box's last line, "3 of 9 conclusions cited"
+ * in full.
+ */
+export function countsLine(person: TreePersonView, inFull = false): string {
+  const conclusions = person.conclusions ?? 0;
+  return conclusions === 0 ? 'No conclusions yet' : `${person.cited ?? 0} of ${conclusions}${inFull ? ' conclusions' : ''} cited`;
+}
+
+/** The share of the person's conclusions that are cited, from 0 to 1, or null when nothing is concluded. */
+export function citedShare(person: TreePersonView): number | null {
+  const conclusions = person.conclusions ?? 0;
+  return conclusions === 0 ? null : (person.cited ?? 0) / conclusions;
+}
+
+/** How much of what is concluded about a person is cited: none concluded, all or most of it, or under two thirds. */
+export type Evidence = 'none' | 'cited' | 'weak';
+
+export function evidenceOf(person: TreePersonView): Evidence {
+  const share = citedShare(person);
+  return share === null ? 'none' : share < 2 / 3 ? 'weak' : 'cited';
+}
+
+/**
+ * Where the tree offers to add a parent of the person in `slot`, at any depth: one action for both parents when
+ * neither is drawn, else one in the empty parent's slot. A person with no parent drawn whose parents are recorded gets
+ * none: the toggle shows them.
  */
 export function addActionsFor(slot: PedigreeSlotView, slots: ReadonlyMap<number, PedigreeSlotView>): AddAction[] {
   const father = slot.number * 2;
@@ -79,5 +103,8 @@ export function addActionsFor(slot: PedigreeSlotView, slots: ReadonlyMap<number,
     name: `${label} of ${personName}`,
     slot: number,
   });
+  if (!hasFather && !hasMother) {
+    return [action('Add parents', father)];
+  }
   return [...(hasFather ? [] : [action('Add father', father)]), ...(hasMother ? [] : [action('Add mother', mother)])];
 }

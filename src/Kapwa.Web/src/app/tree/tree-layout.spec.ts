@@ -1,6 +1,6 @@
 import { PedigreeSlotView } from '../core/models';
 import { descendant } from '../testing/tree';
-import { PersonNode, TreeNode, boxHeight, layoutTree } from './tree-layout';
+import { PersonNode, TreeNode, addHeight, addWidth, layoutTree } from './tree-layout';
 
 function slot(number: number, sex = number % 2 === 0 ? 'male' : 'female', parentsBeyond = false): PedigreeSlotView {
   return { number, personId: `p${number}`, sex, moreParents: 0, untrusted: { nameAsWritten: `P${number}` }, parentsBeyond };
@@ -21,7 +21,7 @@ function overlaps(a: TreeNode, b: TreeNode): boolean {
 
 describe('layoutTree', () => {
   it('puts parents right of their child, the father above the mother', () => {
-    const { nodes } = layoutTree(slots(1, 2, 3, 4, 5), lone);
+    const { nodes } = layoutTree(slots(1, 2, 3, 4, 5), lone, true);
     const root = box(nodes, 'root');
     const father = box(nodes, 'up:2');
     const mother = box(nodes, 'up:3');
@@ -33,18 +33,25 @@ describe('layoutTree', () => {
     expect(father.name).toBe('Father of P1: P2');
   });
 
-  it("puts a box as big as a person's in each missing parent's place, and none where parents are recorded but not drawn", () => {
+  it('puts one small button level with a person who has no parents, and none where parents are recorded but not drawn', () => {
     const chart = slots(1, 2, 3);
     chart.set(3, slot(3, 'female', true));
-    const { nodes, links } = layoutTree(chart, lone);
+    const { nodes, links } = layoutTree(chart, lone, true);
     const adds = nodes.filter((n) => n.kind === 'add');
-    expect(adds.map((n) => (n.kind === 'add' ? n.action.slot : 0))).toEqual([4, 5]);
-    expect(adds.every((n) => n.height === boxHeight && n.width === box(nodes, 'up:2').width)).toBe(true);
-    // Placed where the parents would be: the father above, the mother below, and joined to the child by dashed links.
-    expect(middle(adds[0])).toBeLessThan(middle(box(nodes, 'up:2')));
-    expect(middle(adds[1])).toBeGreaterThan(middle(box(nodes, 'up:2')));
-    expect(links.filter((l) => l.missing).map((l) => l.key)).toEqual(['add:4', 'add:5']);
+    expect(adds.map((n) => (n.kind === 'add' ? n.action.label : ''))).toEqual(['Add parents']);
+    const [add] = adds;
+    const father = box(nodes, 'up:2');
+    expect([add.width, add.height]).toEqual([addWidth, addHeight]);
+    expect(add.x).toBeGreaterThan(father.x + father.width);
+    expect(middle(add)).toBe(middle(father));
+    expect(links.filter((l) => l.missing).map((l) => l.key)).toEqual(['add:4']);
     expect(box(nodes, 'up:3').toggles).toEqual([{ direction: 'up', open: false }]);
+  });
+
+  it('offers no add buttons to someone who cannot edit', () => {
+    const { nodes, links } = layoutTree(slots(1, 2), lone, false);
+    expect(nodes.some((n) => n.kind === 'add')).toBe(false);
+    expect(links.some((l) => l.missing)).toBe(false);
   });
 
   it("stacks each family's other parent under the person and hangs the children from it", () => {
@@ -54,7 +61,7 @@ describe('layoutTree', () => {
       { kind: 'coParents', coParents: [person('x'), person('y')], children: [descendant('c')] },
       { kind: 'unrecorded', coParents: [], children: [descendant('d')] },
     ]);
-    const { nodes, links } = layoutTree(slots(1, 2, 3), root);
+    const { nodes, links } = layoutTree(slots(1, 2, 3), root, true);
     const rootBox = box(nodes, 'root');
     const stack = ['partner:0.0.0', 'partner:0.1.0', 'partner:0.1.1', 'unrecorded:0.2'].map((key) => nodes.find((n) => n.key === key)!);
     let above: TreeNode = rootBox;
@@ -96,7 +103,7 @@ describe('layoutTree', () => {
         children: [descendant(`${id}c${i}`)],
       })));
     deepChildren.families.push({ kind: 'unrecorded', coParents: [], children: [many('m3', 3), many('m2', 2)] });
-    const { nodes, width, height } = layoutTree(slots(...numbers), deepChildren);
+    const { nodes, width, height } = layoutTree(slots(...numbers), deepChildren, true);
     for (let i = 0; i < nodes.length; i++) {
       for (let j = i + 1; j < nodes.length; j++) {
         expect(overlaps(nodes[i], nodes[j]), `${nodes[i].key} and ${nodes[j].key}`).toBe(false);
@@ -107,7 +114,7 @@ describe('layoutTree', () => {
 
   it('lists nodes as the page reads them: root, ancestors by slot, then descendants depth first', () => {
     const root = descendant('p1', [{ kind: 'unrecorded', coParents: [], children: [descendant('a')] }]);
-    const { nodes } = layoutTree(slots(1, 3, 2), root);
-    expect(nodes.map((n) => n.key)).toEqual(['root', 'up:2', 'up:3', 'add:4', 'add:5', 'add:6', 'add:7', 'unrecorded:0.0', 'down:0.0.0']);
+    const { nodes } = layoutTree(slots(1, 3, 2), root, true);
+    expect(nodes.map((n) => n.key)).toEqual(['root', 'up:2', 'up:3', 'add:4', 'add:6', 'unrecorded:0.0', 'down:0.0.0']);
   });
 });

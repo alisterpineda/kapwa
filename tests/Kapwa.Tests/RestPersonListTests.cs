@@ -253,6 +253,82 @@ public class RestPersonListTests(PostgresFixture postgres)
         Assert.Equal(cyKey, PhotoKey(shown, tree.Cy));
     }
 
+    [Fact]
+    public async Task Tree_boxes_name_each_photo_an_audience_may_see()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
+        Tree tree = await SeedAsync(factory, editor, ct);
+
+        // Cy, who counts as living, is Al's child too; Al and Cy each have a photo.
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ConclusionService>().CreateAsync(
+                new Actor(editor.Id, editor.UserName!, "test"),
+                new NewConclusion("relationship", Relationship: new NewRelationship(tree.Al, tree.Cy)),
+                ct);
+        }
+
+        string alKey = new('a', 64), cyKey = new('c', 64);
+        foreach ((Guid person, string key) in new[] { (tree.Al, alKey), (tree.Cy, cyKey) })
+        {
+            await new TestDb(connectionString).ExecuteAsync(
+                """
+                UPDATE "Persons" SET "PhotoKey" = @key, "PhotoFrameLeft" = 0, "PhotoFrameTop" = 0, "PhotoFrameWidth" = 1, "PhotoFrameHeight" = 1
+                WHERE "Id" = @person
+                """,
+                ct,
+                ("key", key),
+                ("person", person));
+        }
+
+        // Cy's pedigree holds Cy and Al; Al's descendants hold Al, Bo and Cy. Each box's photo key, by person.
+        async Task<Dictionary<Guid, string?>> KeysAsync(HttpClient web)
+        {
+            Dictionary<Guid, string?> keys = [];
+            JsonElement pedigree = await WebTestClient.GetOkAsync(web, $"/api/persons/{tree.Cy}/pedigree", ct);
+            foreach (JsonElement slot in pedigree.GetProperty("slots").EnumerateArray())
+            {
+                keys[slot.GetProperty("personId").GetGuid()] = slot.GetProperty("photoKey").GetString();
+            }
+
+            JsonElement descendants = await WebTestClient.GetOkAsync(web, $"/api/persons/{tree.Al}/descendants", ct);
+            JsonElement root = descendants.GetProperty("root");
+            Assert.Equal(keys[tree.Al], root.GetProperty("person").GetProperty("photoKey").GetString());
+            foreach (JsonElement child in root.GetProperty("families").EnumerateArray().SelectMany(f => f.GetProperty("children").EnumerateArray()))
+            {
+                JsonElement person = child.GetProperty("person");
+                Guid id = person.GetProperty("personId").GetGuid();
+                string? key = person.GetProperty("photoKey").GetString();
+                Assert.True(!keys.TryGetValue(id, out string? seen) || seen == key, "Both reads give a person the same photo.");
+                keys[id] = key;
+            }
+
+            return keys;
+        }
+
+        Dictionary<Guid, string?> edited = await KeysAsync(editorWeb);
+        Assert.Equal(alKey, edited[tree.Al]);
+        Assert.Equal(cyKey, edited[tree.Cy]);
+        Assert.Null(edited[tree.Bo]);
+
+        // A masked audience sees a living person's photo only with Photo on; the dead are shown in full.
+        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
+        await SetVisitorsAsync(adminWeb, Audience("masked"), ct);
+        Dictionary<Guid, string?> withheld = await KeysAsync(anonymous);
+        Assert.Equal(alKey, withheld[tree.Al]);
+        Assert.Null(withheld[tree.Cy]);
+
+        await SetVisitorsAsync(adminWeb, Audience("masked", photo: true), ct);
+        Assert.Equal(cyKey, (await KeysAsync(anonymous))[tree.Cy]);
+    }
+
     private sealed record Tree(Guid Al, Guid Bo, Guid Cy, Guid Di);
 
     // Al Reyes (born 1880, died 1950, his birth cited by a citation naming him "Alfonso Reyes"); his daughter Bo Reyes

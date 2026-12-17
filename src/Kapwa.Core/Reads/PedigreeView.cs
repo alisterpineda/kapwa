@@ -3,15 +3,17 @@ namespace Kapwa.Core.Reads;
 public sealed record PedigreeView(Guid RootPersonId, IReadOnlyList<PedigreeSlotView> Slots);
 
 // ParentsBeyond is set on a slot of the last generation read when the person has a parent the chart would draw.
+// PhotoKey names the person's photo, read at /api/persons/{id}/photo/{key}; null when they have none or it is withheld.
 public sealed record PedigreeSlotView(
     long Number, Guid PersonId, string Sex, int MoreParents, UntrustedName Untrusted,
     LifeDatesView? Life = null, UntrustedPlaceName? BirthPlace = null, int Conclusions = 0, int Cited = 0,
-    bool ParentsBeyond = false);
+    bool ParentsBeyond = false, string? PhotoKey = null);
 
-// A person as a box in the tree shows them.
+// A person as a box in the tree shows them. PhotoKey is as on a pedigree slot.
 public sealed record TreePersonView(
     Guid PersonId, string Sex, UntrustedName Untrusted,
-    LifeDatesView? Life = null, UntrustedPlaceName? BirthPlace = null, int Conclusions = 0, int Cited = 0);
+    LifeDatesView? Life = null, UntrustedPlaceName? BirthPlace = null, int Conclusions = 0, int Cited = 0,
+    string? PhotoKey = null);
 
 public sealed record DescendantsView(Guid RootPersonId, DescendantView Root);
 

@@ -98,6 +98,16 @@ export function kinWord(role: 'parent' | 'child' | 'spouse' | 'sibling', sex: st
 /** What a person with no name is called wherever a person's name is shown. */
 export const unnamedPersonName = 'Unnamed person';
 
+/** A person's initials for their avatar: the first letters of the first and last words of the name, or "?" with none. */
+export function nameInitials(nameAsWritten: string | null | undefined): string {
+  const words = (nameAsWritten ?? '').split(/\s+/).filter((w) => /\p{L}/u.test(w));
+  if (words.length === 0) {
+    return '?';
+  }
+  const letter = (word: string) => word.match(/\p{L}/u)![0].toUpperCase();
+  return words.length === 1 ? letter(words[0]) : letter(words[0]) + letter(words[words.length - 1]);
+}
+
 const relationshipTypeWords: Record<string, string> = {
   birth: 'By birth',
   adopted: 'Adopted',

@@ -16,25 +16,35 @@ namespace Kapwa.Tests;
 public class ConcurrentEditTests(PostgresFixture postgres)
 {
     // Sends two writes that are certain to overlap: the test holds the lock both need, waits until both wait for it
-    // with their transactions open, then lets them go.
+    // with their transactions open, then lets them go. The client first asks /api/auth/me once, as the page does when it
+    // loads, so both writes carry one antiforgery cookie: two first asks at once would each set their own, and the write
+    // whose cookie the other replaced would be refused before it reached the lock.
     private static async Task<HttpResponseMessage[]> SendTogetherAsync(
         KapwaApiFactory factory,
         TestDb db,
+        HttpClient web,
         Func<KapwaDbContext, Task> takeLock,
         Func<Task<HttpResponseMessage>> first,
         Func<Task<HttpResponseMessage>> second,
         CancellationToken ct)
     {
+        (await web.GetAsync("/api/auth/me", ct)).EnsureSuccessStatusCode();
         using IServiceScope scope = factory.Services.CreateScope();
         KapwaDbContext holder = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
-        Task<HttpResponseMessage[]> both;
+        Task<HttpResponseMessage>[] sent;
         await using (IDbContextTransaction transaction = await holder.Database.BeginTransactionAsync(ct))
         {
             await takeLock(holder);
-            both = Task.WhenAll(first(), second());
+            sent = [first(), second()];
             DateTime giveUp = DateTime.UtcNow.AddSeconds(15);
             while (await db.CountAsync("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())", ct) < 2)
             {
+                if (sent.FirstOrDefault(t => t.IsCompleted) is { } answered)
+                {
+                    HttpResponseMessage early = await answered;
+                    Assert.Fail($"A write was answered before both waited for the lock: {(int)early.StatusCode} {await early.Content.ReadAsStringAsync(ct)}");
+                }
+
                 Assert.True(DateTime.UtcNow < giveUp, "The two writes did not both wait for the lock.");
                 await Task.Delay(50, ct);
             }
@@ -42,7 +52,7 @@ public class ConcurrentEditTests(PostgresFixture postgres)
             await transaction.CommitAsync(ct);
         }
 
-        return await both;
+        return await Task.WhenAll(sent);
     }
 
     private static async Task<string?> CodeAsync(HttpResponseMessage response, CancellationToken ct) =>
@@ -66,6 +76,7 @@ public class ConcurrentEditTests(PostgresFixture postgres)
         HttpResponseMessage[] answers = await SendTogetherAsync(
             factory,
             new TestDb(connectionString),
+            web,
             db => RecordLocks.LockTreeWritesAsync(db, ct),
             () => SendAsync(HttpMethod.Delete, $"/api/person-names/{first}"),
             () => SendAsync(HttpMethod.Delete, $"/api/person-names/{second}"),
@@ -101,6 +112,7 @@ public class ConcurrentEditTests(PostgresFixture postgres)
         HttpResponseMessage[] answers = await SendTogetherAsync(
             factory,
             new TestDb(connectionString),
+            web,
             db => RecordLocks.LockTreeWritesAsync(db, ct),
             () => WebTestClient.SendJsonAsync(web, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct),
             () => WebTestClient.SendJsonAsync(web, HttpMethod.Put, "/api/admin/access/living", new { visitors = Audience("hidden"), viewers = Audience("visible") }, ct),
@@ -130,6 +142,7 @@ public class ConcurrentEditTests(PostgresFixture postgres)
         HttpResponseMessage[] answers = await SendTogetherAsync(
             factory,
             new TestDb(connectionString),
+            web,
             db => RecordLocks.LockTreeWritesAsync(db, ct),
             () => SendAsync(HttpMethod.Put, $"/api/places/{loon}", new { name = "Loon", parentPlaceId = maribojoc }),
             () => SendAsync(HttpMethod.Put, $"/api/places/{maribojoc}", new { name = "Maribojoc", parentPlaceId = loon }),

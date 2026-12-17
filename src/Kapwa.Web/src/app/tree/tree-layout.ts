@@ -1,4 +1,4 @@
-import { HierarchyPointNode, hierarchy, tree } from 'd3-hierarchy';
+import { HierarchyNode, HierarchyPointNode, hierarchy, tree } from 'd3-hierarchy';
 import { DescendantView, DescentFamilyView, PedigreeSlotView, TreePersonView } from '../core/models';
 import type { Area } from './pan-zoom';
 import { canExpandUp } from './tree-data';
@@ -75,7 +75,7 @@ export interface TreeLayout {
    * first, each person followed by their partners.
    */
   nodes: TreeNode[];
-  /** The connectors, as SVG path data; `missing` for one to a missing parent's place. */
+  /** The connectors, as SVG path data: one from each person to their parents, one per family to its children, and a dashed one, `missing`, to each missing parent's place. */
   links: TreeLink[];
   width: number;
   height: number;
@@ -98,10 +98,27 @@ function upHeight(datum: UpDatum): number {
 /** A descendant and the stack of partners under them; `family` is the index of their parent's family they belong to. */
 type DownDatum = { node: DescendantView; parent: TreePersonView | null; path: string; family: number };
 
-/** A link from the right middle of one node to the left middle of another, bending halfway across the gap. */
-function elbow(fromX: number, fromY: number, toX: number, toY: number): string {
-  const middle = (fromX + toX) / 2;
-  return `M${fromX},${fromY}H${middle}V${toY}H${toX}`;
+interface Point {
+  x: number;
+  y: number;
+}
+
+/**
+ * One line joining every point to an upright line at `spineX`: the top and bottom points' runs and the upright
+ * between them as one stroke, so its corners join, and a run in from each other point. Drawn as a single path, each
+ * stretch is painted once, however many people it serves.
+ */
+function fork(spineX: number, ends: readonly Point[]): string {
+  const sorted = [...ends].sort((a, b) => a.y - b.y);
+  const top = sorted[0];
+  const bottom = sorted[sorted.length - 1];
+  const runs = sorted.slice(1, -1).map((p) => `M${p.x},${p.y}H${spineX}`);
+  return `M${top.x},${top.y}H${spineX}V${bottom.y}H${bottom.x}${runs.join('')}`;
+}
+
+/** The middle of a node's left or right edge, where a line meets it. */
+function edgeMiddle(node: Placed, side: 'left' | 'right'): Point {
+  return { x: side === 'left' ? node.x : node.x + node.width, y: node.y + node.height / 2 };
 }
 
 /** The boxes in a family's slot under the person: one per co-parent, or one dashed box (`null`) when none is recorded. */
@@ -109,14 +126,58 @@ function partnerSlot(family: DescentFamilyView): (TreePersonView | null)[] {
   return family.coParents.length > 0 ? family.coParents : [null];
 }
 
-/** How many boxes stand under a person, across all their families' slots. */
-function partnerCount(node: DescendantView): number {
-  return node.families.reduce((count, family) => count + partnerSlot(family).length, 0);
+/** Where a box stands in a person's stack, from the stack's top. */
+interface StackBox {
+  top: number;
+  height: number;
+}
+
+/** The boxes of a person's stack, from its top: their own, then every family's partner boxes in family order. */
+function stackBoxes(node: DescendantView): StackBox[] {
+  const boxes: StackBox[] = [{ top: 0, height: boxHeight }];
+  for (const family of node.families) {
+    for (const _ of partnerSlot(family)) {
+      const above = boxes[boxes.length - 1];
+      boxes.push({ top: above.top + above.height + stackGap, height: partnerHeight });
+    }
+  }
+  return boxes;
 }
 
 /** The height of a person's stack: their box with their partners' boxes under it. */
 function stackHeight(node: DescendantView): number {
-  return boxHeight + partnerCount(node) * (partnerHeight + stackGap);
+  const bottom = stackBoxes(node).at(-1)!;
+  return bottom.top + bottom.height;
+}
+
+/**
+ * The boxes each family's children are joined to, by family, as indexes into `stackBoxes`: the family's partner
+ * boxes, with the person's own box first when they have only the one family (with more, a line to the person would
+ * merge every family's children into one). Null for a family with no children.
+ */
+function joinedBoxes(node: DescendantView): (number[] | null)[] {
+  let next = 1;
+  return node.families.map((family) => {
+    const partners = partnerSlot(family).map(() => next++);
+    if (family.children.length === 0) {
+      return null;
+    }
+    return node.families.length === 1 ? [0, ...partners] : partners;
+  });
+}
+
+/**
+ * The point a person's children are centred on, from the top of their stack: the middle of the boxes a family's
+ * children join. With several families, it is halfway between the first and the last family that has children, as
+ * the children are centred from the first to the last.
+ */
+function joinMiddle(node: DescendantView): number {
+  const boxes = stackBoxes(node);
+  const middle = (i: number) => boxes[i].top + boxes[i].height / 2;
+  const middles = joinedBoxes(node)
+    .filter((joined) => joined !== null)
+    .map((joined) => (middle(joined[0]) + middle(joined[joined.length - 1])) / 2);
+  return middles.length === 0 ? middle(0) : (middles[0] + middles[middles.length - 1]) / 2;
 }
 
 /**
@@ -160,16 +221,31 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
     );
 
   // Descendants: one hierarchy node per person's whole stack, its children every family's children in family order.
-  // Separation is in pixels, so neighbouring stacks of any height stay apart.
+  // d3 centres a parent's point between its first and last child's, so each stack's point is chosen to make that line
+  // the children's own boxes up with the boxes their lines join: a child's point sits as far from the middle of their
+  // own box as their parent's sits from the middle of the boxes the children join. The root's point is the middle of
+  // its box. Separation is in pixels, from the point of the stack above down to its bottom and from the top of the
+  // stack below down to its point, so neighbouring stacks of any height stay apart.
   const downChildren = (datum: DownDatum): DownDatum[] =>
     datum.node.families.flatMap((family, f) =>
       family.children.map((node, i) => ({ node, parent: datum.node.person, path: `${datum.path}.${f}.${i}`, family: f })),
     );
+  const downTree = hierarchy<DownDatum>({ node: descendants, parent: null, path: '0', family: 0 }, downChildren);
+  const point = new Map<HierarchyNode<DownDatum>, number>();
+  const order = new Map<HierarchyNode<DownDatum>, number>();
+  downTree.eachBefore((node) => {
+    const parent = node.parent;
+    point.set(node, parent ? point.get(parent)! - joinMiddle(parent.data.node) + boxHeight / 2 : boxHeight / 2);
+    order.set(node, order.size);
+  });
   const down = tree<DownDatum>()
     .nodeSize([1, ancestorPitch])
-    .separation((a, b) => (stackHeight(a.data.node) + stackHeight(b.data.node)) / 2 + (a.parent === b.parent ? rowGap : 2 * rowGap))(
-      hierarchy<DownDatum>({ node: descendants, parent: null, path: '0', family: 0 }, downChildren),
-    );
+    .separation((a, b) => {
+      // d3 passes neighbours in either order; depth-first order puts the upper of two in one generation first.
+      const [upper, lower] = order.get(a)! < order.get(b)! ? [a, b] : [b, a];
+      const below = stackHeight(upper.data.node) - point.get(upper)!;
+      return below + point.get(lower)! + (a.parent === b.parent ? rowGap : 2 * rowGap);
+    })(downTree);
 
   const nodes: TreeNode[] = [];
   const links: TreeLink[] = [];
@@ -193,6 +269,7 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
   nodes.push(root);
 
   const ancestors: TreeNode[] = [];
+  const placedUp = new Map<HierarchyPointNode<UpDatum>, TreeNode>([[up, root]]);
   for (const node of up.descendants()) {
     if (node.depth === 0) {
       continue;
@@ -200,7 +277,6 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
     const datum = node.data;
     const left = node.depth * ancestorPitch - boxWidth / 2;
     const childNode = node.parent!;
-    const childRight = (childNode.depth === 0 ? 0 : childNode.depth * ancestorPitch) + boxWidth / 2;
     if (datum.kind === 'person') {
       const child = childNode.data.kind === 'person' ? childNode.data.slot : undefined;
       ancestors.push({
@@ -217,7 +293,6 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
         width: boxWidth,
         height: boxHeight,
       });
-      links.push({ key: `up:${datum.slot.number}`, path: elbow(childRight, centreY(childNode), left, centreY(node)) });
     } else {
       ancestors.push({
         kind: 'add',
@@ -228,23 +303,45 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
         width: addWidth,
         height: addHeight,
       });
-      links.push({ key: `add:${datum.action.slot}`, path: elbow(childRight, centreY(childNode), left, centreY(node)), missing: true });
+    }
+    placedUp.set(node, ancestors[ancestors.length - 1]);
+  }
+  // One line from each person to their parents, forking halfway across the gap. A missing parent's button gets its
+  // own dashed line from the fork, or from the person when no parent is drawn, so no stretch is drawn twice.
+  for (const node of up.descendants()) {
+    if (!node.children || node.data.kind !== 'person') {
+      continue;
+    }
+    const from = edgeMiddle(placedUp.get(node)!, 'right');
+    const spineX = from.x + columnGap / 2;
+    const parents = node.children.filter((c) => c.data.kind === 'person').map((c) => edgeMiddle(placedUp.get(c)!, 'left'));
+    if (parents.length > 0) {
+      links.push({ key: `up:${node.data.slot.number}`, path: fork(spineX, [from, ...parents]) });
+    }
+    for (const add of node.children) {
+      if (add.data.kind !== 'add') {
+        continue;
+      }
+      const to = edgeMiddle(placedUp.get(add)!, 'left');
+      const path = parents.length > 0 ? `M${spineX},${from.y}V${to.y}H${to.x}` : fork(spineX, [from, to]);
+      links.push({ key: `add:${add.data.action.slot}`, path, missing: true });
     }
   }
   const slotOf = (node: TreeNode) => (node.kind === 'person' ? node.slot!.number : node.kind === 'add' ? node.action.slot : 0);
   nodes.push(...ancestors.sort((a, b) => slotOf(a) - slotOf(b)));
 
-  // Descendants, depth first. d3 places each stack's centre at `x`; everything moves so the root's box, the top of its
+  // Descendants, depth first. d3 places each stack's point at `x`; everything moves so the root's box, the top of its
   // own stack, keeps its centre at 0. A person k generations down sits k pitches left of the root, their partners
   // under them.
-  const shiftDown = -boxHeight / 2 - (down.x - stackHeight(descendants) / 2);
-  const stackTop = (node: HierarchyPointNode<DownDatum>) => node.x - stackHeight(node.data.node) / 2 + shiftDown;
+  const stackTop = (node: HierarchyPointNode<DownDatum>) => node.x - point.get(node)! - down.x;
   /**
-   * The boxes each family's children are joined to, by family: the family's boxes under the person, with the person's
-   * own box first when they have only the one family. With more, a line to the person would merge every family's
-   * children into one.
+   * One line per family that has children, by family: its upright, and the points it joins, the boxes `joinedBoxes`
+   * gives and then each child's box. Several families' uprights stand apart across the gap, the first nearest the
+   * children, so each reads as its own.
    */
-  const joinedOf = new Map<HierarchyPointNode<DownDatum>, Placed[][]>();
+  type Family = { key: string; spineX: number; ends: Point[] };
+  const families: Family[] = [];
+  const familiesOf = new Map<HierarchyPointNode<DownDatum>, (Family | null)[]>();
   down.eachBefore((node) => {
     const datum = node.data;
     const left = -node.depth * ancestorPitch - boxWidth / 2;
@@ -267,20 +364,15 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
         height: boxHeight,
       };
       nodes.push(self);
-      const joined = joinedOf.get(node.parent!)![datum.family];
-      joined.forEach((box, i) =>
-        links.push({
-          key: joined.length === 1 ? `down:${datum.path}` : `down:${datum.path}:${i}`,
-          path: elbow(left + boxWidth, top + boxHeight / 2, box.x, box.y + box.height / 2),
-        }),
-      );
+      familiesOf.get(node.parent!)![datum.family]!.ends.push(edgeMiddle(self, 'right'));
     }
-    let y = top + boxHeight + stackGap;
-    const slots: Placed[][] = datum.node.families.map((family, f) => {
+    const offsets = stackBoxes(datum.node);
+    const stack: Placed[] = [self];
+    datum.node.families.forEach((family, f) => {
       const marriage = family.kind === 'marriage';
       const relation = partnerRelation(person, marriage);
-      return partnerSlot(family).map((partner, i) => {
-        const place = { x: left, y, width: boxWidth, height: partnerHeight };
+      partnerSlot(family).forEach((partner, i) => {
+        const place = { x: left, y: top + offsets[stack.length].top, width: boxWidth, height: partnerHeight };
         const box: PersonNode | UnrecordedNode = partner
           ? {
               kind: 'person',
@@ -294,13 +386,27 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
               ...place,
             }
           : { kind: 'unrecorded', key: `unrecorded:${datum.path}.${f}`, ...place };
-        y += partnerHeight + stackGap;
         nodes.push(box);
-        return box;
+        stack.push(box);
       });
     });
-    joinedOf.set(node, slots.length === 1 ? [[self, ...slots[0]]] : slots);
+    const joined = joinedBoxes(datum.node);
+    const bearing = joined.filter((boxes) => boxes !== null).length;
+    let order = 0;
+    familiesOf.set(
+      node,
+      joined.map((boxes, f) => {
+        if (boxes === null) {
+          return null;
+        }
+        const spineX = left - columnGap + (columnGap * ++order) / (bearing + 1);
+        const family: Family = { key: `family:${datum.path}.${f}`, spineX, ends: boxes.map((i) => edgeMiddle(stack[i], 'left')) };
+        families.push(family);
+        return family;
+      }),
+    );
   });
+  links.push(...families.map((family) => ({ key: family.key, path: fork(family.spineX, family.ends) })));
 
   // Move everything so the chart starts at the padding.
   const bounds = boundsOf(nodes)!;
@@ -332,7 +438,7 @@ function downToggles(node: DescendantView): Toggle[] {
   return node.childrenBeyond ? [{ direction: 'down', open: node.families.length > 0 }] : [];
 }
 
-/** Moves every absolute coordinate in path data made by `elbow`. */
+/** Moves every absolute coordinate in path data made of M, H and V commands, as `fork` makes. */
 function shift(path: string, dx: number, dy: number): string {
   return path.replace(/([MHV])(-?[\d.]+)(?:,(-?[\d.]+))?/g, (_, command: string, a: string, b?: string) => {
     if (command === 'M') {

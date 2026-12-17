@@ -4,10 +4,12 @@ namespace Kapwa.Core.Reads;
 public sealed record PersonListResult(IReadOnlyList<PersonListItem> Results, int Total, int Page, int PageSize, PersonListFacets Facets);
 
 // A person as the list shows them. Each value is what the audience may see: null where it is withheld, as LifeStatus is
-// for anyone but editors and admins, and the dates and counts are for a living person the audience may not read in full.
+// for anyone but editors and admins, and the dates, counts and photo are for a living person the audience may not read in
+// full. PhotoKey names the person's photo, read at /api/persons/{id}/photo/{key}; null when they have none.
 public sealed record PersonListItem(
     Guid Id,
     string Sex,
+    string? PhotoKey,
     LifeStatusView? LifeStatus,
     LifeYearView? Born,
     LifeYearView? Died,

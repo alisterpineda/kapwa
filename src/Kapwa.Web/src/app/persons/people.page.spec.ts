@@ -8,6 +8,7 @@ import { peopleColumnsKey } from './people.page';
 const person = (id: string, name: string | null, more: Partial<PersonListItem> = {}): PersonListItem => ({
   id,
   sex: 'male',
+  photoKey: null,
   lifeStatus: { status: 'deceased', reason: 'death', year: null },
   born: { year: 1880, fact: 'birth' },
   died: { year: 1950, fact: 'death' },
@@ -64,6 +65,14 @@ describe('PeoplePage', () => {
     expect(root.querySelector('.range')?.textContent?.trim()).toBe('1–2 of 2 people');
     const add = Array.from(root.querySelectorAll('a')).find((a) => a.textContent?.trim() === 'New person');
     expect(add?.getAttribute('href')).toBe('/persons/new');
+  });
+
+  it("shows a person's photo in place of their initials when they have one", async () => {
+    const { root, answer } = await openPeoplePage('/persons');
+    await answer(page([person('p1', 'Juan Alagon', { photoKey: 'abc123' }), person('p2', 'Maria Alagon')]));
+    const avatars = Array.from(root.querySelectorAll('.people tbody [data-slot="avatar"]'));
+    expect(avatars.map((a) => a.querySelector('img')?.getAttribute('src') ?? null)).toEqual(['/api/persons/p1/photo/abc123', null]);
+    expect(avatars[1].textContent?.trim()).toBe('MA');
   });
 
   it('says when the tree has no people', async () => {

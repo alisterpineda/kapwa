@@ -11,7 +11,7 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmTableImports } from '@spartan-ng/helm/table';
 import { catchError, distinctUntilChanged, map, of, switchMap } from 'rxjs';
-import { ApiService } from '../core/api.service';
+import { ApiService, photoUrl } from '../core/api.service';
 import { FacetFilter, FacetOption } from '../core/facet-filter';
 import { FilterChip, FilterChipConfig } from '../core/filter-chip';
 import { lifeBasisLabel, sexWord, unnamedPersonName } from '../core/labels';
@@ -215,6 +215,9 @@ type Loaded = { result: PersonListResult; failed: false } | { result: null; fail
                   <td hlmTd>
                     <div class="flex items-center gap-3">
                       <span hlmAvatar aria-hidden="true">
+                        @if (person.photoKey; as key) {
+                          <img hlmAvatarImage [src]="photoUrl(person.id, key)" alt="" />
+                        }
                         <span hlmAvatarFallback class="text-xs font-medium">{{ initials(person) }}</span>
                       </span>
                       <app-person-name-cell [person]="person" />
@@ -329,6 +332,8 @@ export class PeoplePage {
   protected readonly statusOptions = computed<FacetOption[]>(() =>
     statusValues.map((value) => ({ value, label: statusOptionLabels[value], count: this.facets()?.status?.[value] ?? null })),
   );
+
+  protected readonly photoUrl = photoUrl;
 
   protected initials(person: PersonListItem): string {
     const words = (person.untrusted.nameAsWritten ?? unnamedPersonName).split(/\s+/).filter((w) => /\p{L}/u.test(w));

@@ -42,6 +42,7 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
                 {
                     Id = r.Id,
                     Sex = r.Sex,
+                    PhotoKey = r.PhotoKey,
                     CreatedAt = r.CreatedAt,
                     Masked = r.Masked,
                     Name = r.Name,
@@ -67,6 +68,7 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
             return new PersonListItem(
                 r.Id,
                 r.Sex,
+                r.PhotoKey,
                 statuses.GetValueOrDefault(r.Id),
                 r.Born is { } born ? new LifeYearView(born.Year, r.BornByBaptism ? Vocabulary.Baptism : Vocabulary.Birth) : null,
                 r.Died is { } died ? new LifeYearView(died.Year, r.DiedByBurial ? Vocabulary.Burial : Vocabulary.Death) : null,
@@ -203,6 +205,7 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
         Guid[] factsProtected = [.. rules.FactsProtectedIds];
         Guid[] citationsProtected = [.. rules.CitationsProtectedIds];
         Guid[] unlinked = [.. rules.UnlinkedIds];
+        Guid[] photoProtected = [.. rules.PhotoProtectedIds];
 
         IQueryable<Person> persons = db.Persons.AsNoTracking().Where(p => !hidden.Contains(p.Id));
         IQueryable<PersonName> names = db.PersonNames.AsNoTracking();
@@ -295,6 +298,7 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
             {
                 Id = p.Id,
                 Sex = p.Sex,
+                PhotoKey = photoProtected.Contains(p.Id) ? null : p.PhotoKey,
                 CreatedAt = p.CreatedAt,
                 Masked = isMasked,
                 Name = isMasked ? null : n.Name,
@@ -441,6 +445,9 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
 
         public string Sex { get; init; } = "";
 
+        // The key of the photo the audience may see, or null.
+        public string? PhotoKey { get; init; }
+
         public DateTimeOffset CreatedAt { get; init; }
 
         // Whether the audience sees this person by a masked name, which the database does not hold.
@@ -478,6 +485,9 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
         public Guid Id { get; init; }
 
         public string Sex { get; init; } = "";
+
+        // The key of the photo the audience may see, or null.
+        public string? PhotoKey { get; init; }
 
         public DateTimeOffset CreatedAt { get; init; }
 

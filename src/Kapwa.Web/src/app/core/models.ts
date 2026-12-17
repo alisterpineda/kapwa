@@ -322,11 +322,13 @@ export interface PersonListResult {
 
 /**
  * A person as the list shows them. A null value is withheld from the reader: `lifeStatus` for anyone but editors and
- * admins, and the dates and counts for a living person the reader may not see in full.
+ * admins, and the dates, counts and photo for a living person the reader may not see in full. `photoKey` names the
+ * person's photo for `photoUrl`; null when they have none.
  */
 export interface PersonListItem {
   id: string;
   sex: string;
+  photoKey: string | null;
   lifeStatus: LifeStatusView | null;
   born: LifeYearView | null;
   died: LifeYearView | null;

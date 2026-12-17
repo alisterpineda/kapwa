@@ -207,6 +207,52 @@ public class RestPersonListTests(PostgresFixture postgres)
         Assert.Equal(["Reyes:2", "Cruz:1"], await SurnamesAsync(anonymous, "", ct));
     }
 
+    [Fact]
+    public async Task The_list_names_each_photo_an_audience_may_see()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
+        Tree tree = await SeedAsync(factory, editor, ct);
+
+        // Al died in 1950 and Cy, with no dates, counts as living; each has a photo, and Bo has none.
+        string alKey = new('a', 64), cyKey = new('c', 64);
+        foreach ((Guid person, string key) in new[] { (tree.Al, alKey), (tree.Cy, cyKey) })
+        {
+            await new TestDb(connectionString).ExecuteAsync(
+                """
+                UPDATE "Persons" SET "PhotoKey" = @key, "PhotoFrameLeft" = 0, "PhotoFrameTop" = 0, "PhotoFrameWidth" = 1, "PhotoFrameHeight" = 1
+                WHERE "Id" = @person
+                """,
+                ct,
+                ("key", key),
+                ("person", person));
+        }
+
+        string? PhotoKey(JsonElement list, Guid id) => Row(list, id).GetProperty("photoKey").GetString();
+
+        JsonElement edited = await WebTestClient.GetOkAsync(editorWeb, "/api/persons/list", ct);
+        Assert.Equal(alKey, PhotoKey(edited, tree.Al));
+        Assert.Equal(cyKey, PhotoKey(edited, tree.Cy));
+        Assert.Null(PhotoKey(edited, tree.Bo));
+
+        // A masked audience sees a living person's photo only with Photo on; the dead are shown in full.
+        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
+        await SetVisitorsAsync(adminWeb, Audience("masked"), ct);
+        JsonElement withheld = await WebTestClient.GetOkAsync(anonymous, "/api/persons/list", ct);
+        Assert.Equal(alKey, PhotoKey(withheld, tree.Al));
+        Assert.Null(PhotoKey(withheld, tree.Cy));
+
+        await SetVisitorsAsync(adminWeb, Audience("masked", photo: true), ct);
+        JsonElement shown = await WebTestClient.GetOkAsync(anonymous, "/api/persons/list", ct);
+        Assert.Equal(cyKey, PhotoKey(shown, tree.Cy));
+    }
+
     private sealed record Tree(Guid Al, Guid Bo, Guid Cy, Guid Di);
 
     // Al Reyes (born 1880, died 1950, his birth cited by a citation naming him "Alfonso Reyes"); his daughter Bo Reyes

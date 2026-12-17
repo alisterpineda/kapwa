@@ -53,6 +53,9 @@ public sealed class AudienceRules
     // Hidden, or masked with Relationships off: they are left out of other people's relationships and charts.
     public bool Unlinked(Guid personId) => IsHidden(personId) || (IsMasked(personId) && !Settings!.Relationships);
 
+    // Hidden, or masked with Photo off: their photo is withheld.
+    public bool PhotoProtected(Guid personId) => IsHidden(personId) || (IsMasked(personId) && !Settings!.Photo);
+
     // The masked name of a masked person; null for anyone else.
     public MaskedPersonName? MaskedName(Guid personId) => IsMasked(personId) && names.TryGetValue(personId, out MaskedPersonName? name) ? name : null;
 
@@ -76,6 +79,8 @@ public sealed class AudienceRules
     public IEnumerable<Guid> CitationsProtectedIds => living.Where(CitationsProtected);
 
     public IEnumerable<Guid> UnlinkedIds => living.Where(Unlinked);
+
+    public IEnumerable<Guid> PhotoProtectedIds => living.Where(PhotoProtected);
 
     internal AudienceRules With(Actor actor) => new(actor, Settings, living, names, maskedCitations);
 }

@@ -9,7 +9,6 @@ import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
 import { AudienceSettingsView } from '../core/models';
-import { segmentedToggleItemClass } from '../core/segmented-toggle';
 import { AlsoShowsKey, NameForm, alsoShows, presetOf, presets } from './audience-terms';
 
 type Level = AudienceSettingsView['level'];
@@ -30,8 +29,6 @@ const nameFields: { field: 'givenName' | 'surname'; idPart: string; label: strin
   { field: 'givenName', idPart: 'given-name-label', label: 'Given name' },
   { field: 'surname', idPart: 'surname-label', label: 'Surname' },
 ];
-
-const toggleItemClass = `${segmentedToggleItemClass} flex-1`;
 
 /** How living people show to one audience: a level and, when masked, presets with optional custom details. */
 @Component({
@@ -55,8 +52,9 @@ const toggleItemClass = `${segmentedToggleItemClass} flex-1`;
       <hlm-field [attr.aria-labelledby]="id('level-label')">
         <span hlmFieldTitle [id]="id('level-label')">Visibility</span>
         <hlm-toggle-group
-          class="bg-muted w-full max-w-xs rounded-lg p-[3px]"
+          class="w-full max-w-xs"
           type="single"
+          variant="outline"
           size="sm"
           [nullable]="false"
           [value]="value().level"
@@ -65,7 +63,7 @@ const toggleItemClass = `${segmentedToggleItemClass} flex-1`;
           @for (level of levels; track level.value) {
             <button
               hlmToggleGroupItem
-              [class]="toggleItemClass"
+              class="flex-1"
               type="button"
               [id]="id('level-' + level.value)"
               [value]="level.value"
@@ -126,15 +124,16 @@ const toggleItemClass = `${segmentedToggleItemClass} flex-1`;
                 <hlm-field [attr.aria-labelledby]="id(part.idPart)">
                   <span hlmFieldTitle [id]="id(part.idPart)">{{ part.label }}</span>
                   <hlm-toggle-group
-                    class="bg-muted w-full rounded-lg p-[3px]"
+                    class="w-full"
                     type="single"
+                    variant="outline"
                     size="sm"
                     [nullable]="false"
                     [value]="value()[part.field]"
                     (valueChange)="changeName(part.field, $any($event))"
                   >
                     @for (form of nameForms; track form.value) {
-                      <button hlmToggleGroupItem [class]="toggleItemClass" type="button" [value]="form.value">
+                      <button hlmToggleGroupItem class="flex-1" type="button" [value]="form.value">
                         {{ form.label }}
                       </button>
                     }
@@ -183,7 +182,6 @@ export class AudienceFields implements OnInit {
   protected readonly presets = presets;
   protected readonly nameForms = nameForms;
   protected readonly nameFields = nameFields;
-  protected readonly toggleItemClass = toggleItemClass;
   protected readonly checkboxes = alsoShows;
   protected readonly preset = computed(() => presetOf(this.value()));
   protected readonly levelHint = computed(() => levels.find((l) => l.value === this.value().level)?.hint ?? '');

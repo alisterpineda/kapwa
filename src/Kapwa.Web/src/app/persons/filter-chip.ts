@@ -9,7 +9,6 @@ import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmPopoverImports } from '@spartan-ng/helm/popover';
 import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
 import { normalizeText, sameText } from '../core/dates';
-import { segmentedToggleItemClass } from '../core/segmented-toggle';
 import { FilterKind, PeopleFilter, isFilled, parseFilterYear } from './people-query';
 
 /** What each kind of filter is called on its chip and in Add filter. */
@@ -53,8 +52,6 @@ const ops: Record<'surname' | 'year' | 'presence', { value: string; label: strin
   ],
 };
 
-const toggleItemClass = `${segmentedToggleItemClass} flex-1 px-1.5 text-xs`;
-
 let nextChipId = 0;
 
 /**
@@ -95,8 +92,9 @@ let nextChipId = 0;
       </button>
       <hlm-popover-content class="w-64 gap-2.5 p-3" *hlmPopoverPortal="let ctx">
         <hlm-toggle-group
-          class="bg-muted w-full rounded-lg p-[3px]"
+          class="w-full"
           type="single"
+          variant="outline"
           size="sm"
           [nullable]="false"
           [value]="f.op"
@@ -104,7 +102,7 @@ let nextChipId = 0;
           [attr.aria-label]="title() + ' matches'"
         >
           @for (op of opList(); track op.value) {
-            <button hlmToggleGroupItem [class]="toggleItemClass" type="button" [value]="op.value">{{ op.label }}</button>
+            <button hlmToggleGroupItem class="flex-1" type="button" [value]="op.value">{{ op.label }}</button>
           }
         </hlm-toggle-group>
         @if (f.kind === 'surname') {
@@ -171,7 +169,6 @@ export class FilterChip {
   readonly find = model('');
 
   protected readonly id = `chip-${nextChipId++}`;
-  protected readonly toggleItemClass = toggleItemClass;
   protected readonly isFilled = isFilled;
 
   protected readonly title = computed(() => filterTitles[this.filter().kind]);

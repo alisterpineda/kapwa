@@ -14,7 +14,6 @@ import { label } from '../core/labels';
 import { SessionService } from '../core/session.service';
 import { LoadFailed } from '../core/load-failed';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
-import { segmentedToggleItemClass } from '../core/segmented-toggle';
 import { openEditDialog } from '../edit/open-dialog';
 import { CitationChip } from '../persons/citation-chip';
 import { relatedName } from '../persons/person-lines';
@@ -30,8 +29,6 @@ import {
   visibleFacts,
   whoOf,
 } from './place-lines';
-
-const filterItemClass = `${segmentedToggleItemClass} h-7 gap-1 px-2.5 text-xs font-normal data-[state=on]:font-medium`;
 
 /** One place: where it sits, the facts recorded there, and the places under it. */
 @Component({
@@ -120,19 +117,21 @@ const filterItemClass = `${segmentedToggleItemClass} h-7 gap-1 px-2.5 text-xs fo
               } @else {
                 @if (types().length > 1) {
                   <hlm-toggle-group
-                    class="fact-filters bg-muted flex-wrap rounded-lg p-[3px]"
+                    class="fact-filters flex-wrap"
                     type="single"
+                    variant="outline"
                     size="sm"
+                    spacing="1"
                     [nullable]="false"
                     [value]="activeType() ?? ''"
                     (valueChange)="setType($any($event))"
                     aria-label="Filter facts by type"
                   >
-                    <button hlmToggleGroupItem [class]="filterItemClass" type="button" value="">
+                    <button hlmToggleGroupItem type="button" value="">
                       <span>All</span>{{ ' ' }}<span class="text-muted-foreground tabular-nums">{{ facts().length }}</span>
                     </button>
                     @for (t of types(); track t.type) {
-                      <button hlmToggleGroupItem [class]="filterItemClass" type="button" [value]="t.type">
+                      <button hlmToggleGroupItem type="button" [value]="t.type">
                         <span>{{ label(t.type) }}</span>{{ ' ' }}<span class="text-muted-foreground tabular-nums">{{ t.count }}</span>
                       </button>
                     }
@@ -284,7 +283,6 @@ export class PlacePage {
     return place ? placeCountsText(place.factCount, place.personCount ?? 0, place.citationCount ?? 0, place.children.length) : '';
   });
 
-  protected readonly filterItemClass = filterItemClass;
   protected readonly label = label;
   protected readonly dateCellText = dateCellText;
   protected readonly whoOf = whoOf;

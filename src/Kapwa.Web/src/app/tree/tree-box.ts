@@ -3,7 +3,6 @@ import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideLocateFixed, lucideUserRound } from '@ng-icons/lucide';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
-import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmPopoverImports } from '@spartan-ng/helm/popover';
 import { photoUrl } from '../core/api.service';
@@ -18,13 +17,13 @@ const sexEdges: Record<string, string> = {
 
 /**
  * A person's box in the tree: their photo, name, life years and birthplace, and how much is cited. A partner's box
- * leaves out what is cited and marks a spouse. Clicking the box opens a card with the way to their page and to centre
- * the tree on them; a double-click centres it at once. With `evidence`, a ring round the photo fills with the share of
+ * leaves out what is cited. Clicking the box opens a card with a partner's tie to the person above them, and the way to
+ * their page and to centre the tree on them; a double-click centres it at once. With `evidence`, a ring round the photo fills with the share of
  * their conclusions that are cited, amber when it is under two thirds.
  */
 @Component({
   selector: 'app-tree-box',
-  imports: [RouterLink, HlmAvatarImports, HlmBadge, HlmButton, HlmPopoverImports, NgIcon],
+  imports: [RouterLink, HlmAvatarImports, HlmButton, HlmPopoverImports, NgIcon],
   providers: [provideIcons({ lucideLocateFixed, lucideUserRound })],
   host: { class: 'block h-full' },
   template: `
@@ -57,12 +56,7 @@ const sexEdges: Record<string, string> = {
             </span>
           </span>
           <span class="flex min-w-0 flex-1 flex-col items-start">
-            <span class="flex max-w-full items-center gap-1.5">
-              <span class="line-clamp-2 text-sm font-semibold leading-5 wrap-anywhere" [attr.title]="name()">{{ name() }}</span>
-              @if (node().marriage) {
-                <span hlmBadge variant="secondary" class="shrink-0">Spouse</span>
-              }
-            </span>
+            <span class="line-clamp-2 max-w-full text-sm font-semibold leading-5 wrap-anywhere" [attr.title]="name()">{{ name() }}</span>
             <span class="line-clamp-1 text-xs leading-4 text-muted-foreground">{{ life() }}</span>
             @if (node().side !== 'partner') {
               <span class="tree-counts line-clamp-1 text-xs leading-4" [class.text-warning-foreground]="weak()" [class.text-muted-foreground]="!weak()">
@@ -85,6 +79,9 @@ const sexEdges: Record<string, string> = {
           </span>
           <div hlmPopoverHeader class="min-w-0">
             <h2 hlmPopoverTitle class="wrap-anywhere">{{ name() }}</h2>
+            @if (node().relation; as relation) {
+              <p hlmPopoverDescription class="tree-relation text-xs">{{ relation }}</p>
+            }
             <p hlmPopoverDescription class="text-xs">{{ life() }}</p>
           </div>
         </div>

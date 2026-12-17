@@ -71,7 +71,7 @@ describe('layoutTree', () => {
       expect(n.height, n.key).toBeLessThan(rootBox.height);
       above = n;
     }
-    expect(stack.slice(0, 3).map((n) => (n as PersonNode).marriage)).toEqual([true, false, false]);
+    expect(stack.slice(0, 3).map((n) => (n as PersonNode).relation)).toEqual(['Spouse of p1', 'Co-parent with p1', 'Co-parent with p1']);
     expect(stack[3].kind).toBe('unrecorded');
 
     const a = box(nodes, 'down:0.0.0');
@@ -86,6 +86,22 @@ describe('layoutTree', () => {
     expect(a.name).toBe('Child of p1: a');
     expect(box(nodes, 'partner:0.0.0').name).toBe('Spouse of p1: W1');
     expect(box(nodes, 'down:0.0.1').toggles).toEqual([{ direction: 'down', open: false }]);
+  });
+
+  it("joins a lone family's children to the person as well as to the other parent", () => {
+    const wife = { personId: 'w1', sex: 'female', untrusted: { nameAsWritten: 'W1' } };
+    const root = descendant('p1', [
+      { kind: 'marriage', coParents: [wife], children: [descendant('a', [{ kind: 'unrecorded', coParents: [], children: [descendant('a1')] }]), descendant('b')] },
+    ]);
+    const { nodes, links } = layoutTree(slots(1), root, true);
+    const ends = (key: string) => links.filter((l) => l.key.startsWith(`${key}:`)).map((l) => l.path.match(/H(-?[\d.]+)$/)![1] + ',' + l.path.match(/V(-?[\d.]+)H/)![1]);
+    const leftMiddle = (n: TreeNode) => `${n.x},${middle(n)}`;
+    const rootBox = box(nodes, 'root');
+    const a = box(nodes, 'down:0.0.0');
+    expect(ends('down:0.0.0')).toEqual([leftMiddle(rootBox), leftMiddle(box(nodes, 'partner:0.0.0'))]);
+    expect(ends('down:0.0.1')).toEqual([leftMiddle(rootBox), leftMiddle(box(nodes, 'partner:0.0.0'))]);
+    expect(ends('down:0.0.0.0.0')).toEqual([leftMiddle(a), leftMiddle(nodes.find((n) => n.key === 'unrecorded:0.0.0.0')!)]);
+    expect(links.some((l) => l.key === 'down:0.0.0')).toBe(false);
   });
 
   it('keeps every box apart when one branch is opened far deeper than the rest', () => {

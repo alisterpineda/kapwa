@@ -168,7 +168,7 @@ describe('TreePage', () => {
     expect(el.querySelector('a[aria-label^="Open"]')).toBeNull();
   });
 
-  it("shows a partner's name and years only, marking a marriage", async () => {
+  it("shows a partner's name and years only, and their tie to the person in the card", async () => {
     const harness = await RouterTestingHarness.create('/persons/p1/tree');
     await answerRoot('p1', 'Root Name', {
       pedigree: pedigree('p1', 'Root Name'),
@@ -200,15 +200,23 @@ describe('TreePage', () => {
     const wifeBox = wife.querySelector<HTMLElement>('.tree-box')!;
     expect(wifeBox.textContent).toContain('First Wife');
     expect(wifeBox.textContent).toContain('b. 1895');
-    expect(wifeBox.querySelector('[hlmBadge]')?.textContent?.trim()).toBe('Spouse');
     expect(wifeBox.classList.contains('border-l-rose-700')).toBe(true);
     expect(wifeBox.textContent).not.toContain('cited');
     expect(wifeBox.textContent).not.toContain('No conclusions yet');
     const coParent = node(el, 'partner:0.1.0')!.querySelector<HTMLElement>('.tree-box')!;
     expect(coParent.textContent).toContain('Other Mother');
-    expect(coParent.textContent).not.toContain('Spouse');
+    expect(coParent.textContent).not.toContain('Co-parent');
     expect(coParent.textContent).not.toContain('No conclusions yet');
     expect(parseFloat(wife.style.height)).toBeLessThan(parseFloat(node(el, 'root')!.style.height));
+
+    await openCard(harness, wife);
+    expect(card()!.querySelector('.tree-relation')?.textContent?.trim()).toBe('Spouse of Root Name');
+    closeCards();
+    await openCard(harness, node(el, 'partner:0.1.0')!);
+    expect(card()!.querySelector('.tree-relation')?.textContent?.trim()).toBe('Co-parent with Root Name');
+    closeCards();
+    await openCard(harness, node(el, 'root')!);
+    expect(card()!.querySelector('.tree-relation')).toBeNull();
   });
 
   it("draws each family's other parent as a box under the person", async () => {

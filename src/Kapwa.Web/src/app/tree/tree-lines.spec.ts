@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DateView, PedigreeSlotView } from '../core/models';
-import { addActionsFor, ancestorName, citedShare, countsLine, descendantName, evidenceOf, lifeLine, partnerName } from './tree-lines';
+import { addActionsFor, ancestorName, citedShare, countsLine, descendantName, evidenceOf, lifeLine, partnerName, partnerRelation } from './tree-lines';
 
 function year(sortDate: string, qualifier = 'exact'): DateView {
   return { normalized: sortDate, sortDate, qualifier, calendar: 'gregorian' };
@@ -50,6 +50,7 @@ describe('tree lines', () => {
     expect(partnerName(wife, person, true)).toBe('Spouse of Eleuterio Alagon: Test Wife One, b. about 1890');
     expect(partnerName(wife, person, false)).toBe('Co-parent with Eleuterio Alagon: Test Wife One, b. about 1890');
     expect(partnerName({ personId: 'u', sex: 'unknown', untrusted: { nameAsWritten: null } }, person, true)).toBe('Spouse of Eleuterio Alagon: Unnamed person');
+    expect(partnerRelation(person, false)).toBe('Co-parent with Eleuterio Alagon');
   });
 
   it('offers one "Add parents" for a person with neither parent, however deep, and names the one missing otherwise', () => {

@@ -163,7 +163,7 @@ describe('FilesPage', () => {
     const source = (id: string, title: string, files: MediaView[]): SourcePageView => ({
       id,
       version: 1,
-      untrusted: { title, notes: null, dateAsWritten: null },
+      untrusted: { title, notes: null },
       holdings: [familySearch, parishOffice],
       files,
       citations: [],

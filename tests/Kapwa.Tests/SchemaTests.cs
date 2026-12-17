@@ -149,12 +149,12 @@ public class SchemaTests(PostgresFixture postgres)
         TestDb testDb = new(database.ConnectionString);
 
         Assert.Equal(
-            9,
+            8,
             await testDb.CountAsync(
                 """
                 SELECT count(*) FROM information_schema.columns
                 WHERE table_schema = 'public' AND table_name IN ('Citations', 'Sources')
-                  AND column_name IN ('DateAsWritten', 'Date', 'SortDate', 'SortDateEnd', 'DateQualifier')
+                  AND column_name IN ('Date', 'SortDate', 'SortDateEnd', 'DateQualifier')
                   AND is_nullable = 'YES'
                 """,
                 ct));
@@ -2562,4 +2562,53 @@ public class SchemaTests(PostgresFixture postgres)
             Locator = $"no. {locator}",
             CreatedAt = DateTimeOffset.UtcNow,
         };
+
+    [Fact]
+    public async Task Dropping_a_source_s_date_as_written_moves_it_to_the_end_of_its_notes()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        Guid withNotes = Guid.CreateVersion7();
+        Guid onlyDate = Guid.CreateVersion7();
+        Guid blank = Guid.CreateVersion7();
+        Guid neither = Guid.CreateVersion7();
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("DropPersonLivingStatus", ct);
+        }
+
+        await testDb.ExecuteAsync(
+            """
+            INSERT INTO "Sources" ("Id", "Title", "Notes", "DateAsWritten", "SearchText", "CreatedAt") VALUES
+                (@withNotes, 'Entierros', 'Libro de Entierros.', '1920–1935', 'entierros', now()),
+                (@onlyDate, 'Censo', NULL, 'Censo de 1903', 'censo', now()),
+                (@blank, 'Blank', 'kept', '  ', 'blank', now()),
+                (@neither, 'Neither', NULL, NULL, 'neither', now());
+            """,
+            ct,
+            ("withNotes", withNotes),
+            ("onlyDate", onlyDate),
+            ("blank", blank),
+            ("neither", neither));
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+        }
+
+        Task<List<string>> Row(Guid id) => testDb.QueryStringsAsync($"""SELECT coalesce("Notes", '-') || '|' || "Version"::text FROM "Sources" WHERE "Id" = '{id}'""", ct);
+        Assert.Equal(["Libro de Entierros.\n\nDate as written: 1920–1935|2"], await Row(withNotes));
+        Assert.Equal(["Date as written: Censo de 1903|2"], await Row(onlyDate));
+        Assert.Equal(["kept|1"], await Row(blank));
+        Assert.Equal(["-|1"], await Row(neither));
+        Assert.Equal(0, await testDb.CountAsync("""SELECT count(*) FROM information_schema.columns WHERE table_name = 'Sources' AND column_name = 'DateAsWritten'""", ct));
+
+        // Each changed source is audited in one batch with client ID 'migration'.
+        Assert.Equal(
+            new[] { $"{onlyDate}/2/migration", $"{withNotes}/2/migration" }.Order(StringComparer.Ordinal).ToList(),
+            (await testDb.QueryStringsAsync("""SELECT "RecordId"::text || '/' || "VersionAfter"::text || '/' || "ClientId" FROM "AuditEntries" WHERE "RecordType" = 'source' AND "OperationType" = 'Update'""", ct)).Order(StringComparer.Ordinal).ToList());
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(DISTINCT "BatchId") FROM "AuditEntries" WHERE "RecordType" = 'source'""", ct));
+    }
 }

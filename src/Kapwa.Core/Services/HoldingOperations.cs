@@ -81,19 +81,29 @@ internal static class HoldingOperations
             HashSet<Guid> named = decisions.Select(d => d.RepositoryId).OfType<Guid>().ToHashSet();
             foreach (StoredHolding holding in stored.Where(h => !named.Contains(h.RepositoryId)))
             {
-                // The files stay; only their lists lose the holding.
-                List<Guid> links = await db.SourceFileHoldings.AsNoTracking().Where(l => l.HoldingId == holding.Id).OrderBy(l => l.CreatedAt).ThenBy(l => l.Id).Select(l => l.Id).ToListAsync(ct);
-                foreach (Guid linkId in links)
-                {
-                    await writes.DeleteAsync(RecordTypes.SourceFileHolding, linkId, ct);
-                }
-
-                await writes.DeleteAsync(RecordTypes.Holding, holding.Id, ct);
+                await RemoveAsync(db, holding.Id, writes, ct);
                 wrote = true;
             }
         }
 
         return wrote;
+    }
+
+    // Removes a holding. The files stay; only their lists lose the holding. A holding a citation's copy still names is refused.
+    internal static async Task RemoveAsync(KapwaDbContext db, Guid holdingId, TreeWrites writes, CancellationToken ct)
+    {
+        if (await db.CitationHoldings.AsNoTracking().AnyAsync(c => c.HoldingId == holdingId, ct))
+        {
+            throw new WriteRejectedException("holding_in_use", "Citations name this repository's copy. Remove it from those citations first.");
+        }
+
+        List<Guid> links = await db.SourceFileHoldings.AsNoTracking().Where(l => l.HoldingId == holdingId).OrderBy(l => l.CreatedAt).ThenBy(l => l.Id).Select(l => l.Id).ToListAsync(ct);
+        foreach (Guid linkId in links)
+        {
+            await writes.DeleteAsync(RecordTypes.SourceFileHolding, linkId, ct);
+        }
+
+        await writes.DeleteAsync(RecordTypes.Holding, holdingId, ct);
     }
 
     // The source's stored holdings, and for each holding given the repository of its name, if one exists, and the stored

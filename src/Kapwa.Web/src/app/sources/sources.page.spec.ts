@@ -5,7 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
 import { dialogDrawn, findButton, typeInto } from '../testing/dialog';
-import { answerRepositorySearch, pendingRequest } from '../testing/http';
+import { pendingRequest } from '../testing/http';
 
 describe('SourcesPage', () => {
   let http: HttpTestingController;
@@ -112,36 +112,20 @@ describe('SourcesPage', () => {
     expect(root.textContent).toContain('More matches than shown. Narrow the search.');
   });
 
-  it('creates a source with a holding and opens its page', async () => {
+  it('creates a source with a title, date and notes and opens its page', async () => {
     findButton(root, 'New source')!.click();
     await dialogDrawn('app-source-dialog');
     const dialog = document.body.querySelector('app-source-dialog')!;
     expect(dialog.querySelector('h2')!.textContent!.trim()).toBe('New source');
     expect(document.body.querySelector<HTMLInputElement>('#source-title')!.value).toBe('');
     expect(dialog.querySelectorAll('input[role="combobox"]').length).toBe(0);
+    expect(findButton(dialog, 'Add repository')).toBeUndefined();
     typeInto('#source-title', 'Maribojoc baptisms');
     typeInto('#source-notes', 'Bound volume');
-    findButton(dialog, 'Add repository')!.click();
-    TestBed.tick();
-    const box = dialog.querySelector<HTMLInputElement>('input[role="combobox"]')!;
-    box.value = 'Parish archive';
-    box.dispatchEvent(new Event('input'));
-    TestBed.tick();
-    await answerRepositorySearch(http, 'Parish archive', []);
-    TestBed.tick();
-    const options = dialog.querySelectorAll<HTMLElement>('[role="option"]');
-    options[options.length - 1].click();
-    TestBed.tick();
     dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
     const post = http.expectOne('/api/sources');
     expect(post.request.method).toBe('POST');
-    expect(post.request.body).toEqual({
-      title: 'Maribojoc baptisms',
-      notes: 'Bound volume',
-      dateAsWritten: null,
-      date: null,
-      holdings: [{ repositoryName: 'Parish archive', note: null, url: null }],
-    });
+    expect(post.request.body).toEqual({ title: 'Maribojoc baptisms', notes: 'Bound volume', date: null });
     post.flush({ id: 's9' });
     await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/sources/s9'));

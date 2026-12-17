@@ -288,7 +288,7 @@ export interface SourceSummaryView {
   id: string;
   holdings: HoldingView[];
   date?: DateView | null;
-  untrusted: { title: string; notes: string | null; dateAsWritten: string | null };
+  untrusted: { title: string; notes: string | null };
 }
 
 export interface SearchResult {
@@ -361,7 +361,7 @@ export interface CitationListItem {
 export interface SourcePageView {
   id: string;
   version: number;
-  untrusted: { title: string; notes: string | null; dateAsWritten: string | null };
+  untrusted: { title: string; notes: string | null };
   date?: DateView | null;
   holdings: HoldingView[];
   files: MediaView[];
@@ -493,13 +493,11 @@ export interface CitationNameDetails {
   notes: string | null;
 }
 
-/** A source as the browser saves it whole: its title, its notes and every holding it keeps. */
+/** A source as the browser saves it: its title, notes and date. Its holdings are saved one at a time and left as they are. */
 export interface SourceSave {
   title: string;
   notes: string | null;
-  dateAsWritten?: string | null;
   date?: string | null;
-  holdings: NewHolding[];
 }
 
 /** A person a citation name is linked to: one already in the tree, or a new one. */

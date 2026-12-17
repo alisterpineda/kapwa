@@ -27,7 +27,7 @@ function source(overrides: Partial<SourcePageView> = {}): SourcePageView {
   return {
     id: 's1',
     version: 1,
-    untrusted: { title: 'Maribojoc baptisms', notes: 'Bound volume', dateAsWritten: null },
+    untrusted: { title: 'Maribojoc baptisms', notes: 'Bound volume' },
     holdings: [{ id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Diocese of Tagbilaran', note: 'Shelf 4', url: null } }],
     files: [],
     citations: [
@@ -89,7 +89,8 @@ describe('SourcePage', () => {
   });
 
   it('leaves out the notes a source does not have, and says when it has no citations', async () => {
-    const el = await open(source({ untrusted: { title: 'Maribojoc baptisms', notes: null, dateAsWritten: null }, holdings: [], citations: [] }));
+    signInAs('viewer');
+    const el = await open(source({ untrusted: { title: 'Maribojoc baptisms', notes: null }, holdings: [], citations: [] }));
     expect(el.querySelector('.holdings')).toBeNull();
     expect(el.querySelector('.notes')).toBeNull();
     expect(el.textContent).toContain('No citations.');
@@ -114,10 +115,19 @@ describe('SourcePage', () => {
     expect(items[1].querySelector('.note')).toBeNull();
   });
 
-  it('shows no Held at heading for a source with no holdings', async () => {
+  it('shows a viewer no Held at heading for a source with no holdings', async () => {
+    signInAs('viewer');
     const el = await open(source({ holdings: [] }));
     expect(el.querySelector('.holdings')).toBeNull();
     expect(el.textContent).not.toContain('Held at');
+  });
+
+  it('shows an editor Held at with Add for a source with no holdings', async () => {
+    const el = await open(source({ holdings: [] }));
+    const section = el.querySelector('.holdings')!;
+    expect(section.querySelector('h2')!.textContent!.trim()).toBe('Held at');
+    expect(section.textContent).toContain('No repositories yet.');
+    expect(findButton(section, 'Add')).toBeDefined();
   });
 
   it('says when the source does not exist', async () => {
@@ -140,29 +150,20 @@ describe('SourcePage', () => {
     document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
     const put = http.expectOne(url);
     expect(put.request.method).toBe('PUT');
-    expect(put.request.body).toEqual({
-      title: 'Maribojoc burials',
-      notes: 'Bound volume',
-      dateAsWritten: null,
-      date: null,
-      holdings: [{ repositoryName: 'Diocese of Tagbilaran', note: 'Shelf 4', url: null }],
-    });
+    expect(put.request.body).toEqual({ title: 'Maribojoc burials', notes: 'Bound volume', date: null });
+    expect(document.body.querySelector('app-source-dialog input[role="combobox"]')).toBeNull();
+    expect(document.body.querySelector('#source-date-as-written')).toBeNull();
     put.flush(null, noContent);
-    (await pendingRequest(http, url)).flush(source({ untrusted: { title: 'Maribojoc burials', notes: 'Bound volume', dateAsWritten: null } }));
+    (await pendingRequest(http, url)).flush(source({ untrusted: { title: 'Maribojoc burials', notes: 'Bound volume' } }));
     await vi.waitFor(() => {
       TestBed.tick();
       expect(el.querySelector('h1')!.textContent).toContain('Maribojoc burials');
     });
   });
 
-  it("shows a source's date as written when no normalized date is stored", async () => {
-    const el = await open(source({ date: null, untrusted: { title: 'Maribojoc burials', notes: null, dateAsWritten: '1920–1935' } }));
-    expect(el.querySelector('p.source-date')!.textContent!.trim()).toBe('1920–1935');
-  });
-
   it("shows a source's date and edits it", async () => {
     const span = { normalized: 'bet 1915-12-01 and 1918-10-31', sortDate: '1915-12-01', sortDateEnd: '1918-10-31', qualifier: 'between', calendar: 'gregorian' };
-    const el = await open(source({ date: span, untrusted: { title: 'Maribojoc baptisms', notes: 'Bound volume', dateAsWritten: 'Dec 1915 to Oct 1918' } }));
+    const el = await open(source({ date: span, untrusted: { title: 'Maribojoc baptisms', notes: 'Bound volume' } }));
     expect(el.querySelector('p.source-date')!.textContent!.trim()).toBe('Dated between 1 December 1915 and 31 October 1918');
 
     findButton(el, 'Edit')!.click();
@@ -170,7 +171,6 @@ describe('SourcePage', () => {
     expect(document.body.querySelector('app-source-dialog [data-date-qualifier]')!.textContent!.trim()).toBe('Between');
     expect(document.body.querySelector<HTMLInputElement>('#source-date')!.value).toBe('1915-12-01');
     expect(document.body.querySelector<HTMLInputElement>('app-source-dialog [data-date-end]')!.value).toBe('1918-10-31');
-    expect(document.body.querySelector<HTMLInputElement>('#source-date-as-written')!.value).toBe('Dec 1915 to Oct 1918');
     document.body.querySelector<HTMLButtonElement>('app-source-dialog [data-date-qualifier]')!.click();
     TestBed.tick();
     Array.from(document.body.querySelectorAll<HTMLButtonElement>('[hlmDropdownMenuItem]'))
@@ -182,7 +182,6 @@ describe('SourcePage', () => {
     const first = http.expectOne(url);
     expect(first.request.method).toBe('PUT');
     expect(first.request.body.date).toBe('1903');
-    expect(first.request.body.dateAsWritten).toBe('Dec 1915 to Oct 1918');
     first.flush(null, noContent);
     (await pendingRequest(http, url)).flush(source());
     await vi.waitFor(() => {
@@ -200,86 +199,87 @@ describe('SourcePage', () => {
     expect(document.body.querySelector('app-source-dialog')!.textContent).toContain('Use a date like');
 
     typeInto('#source-date', '');
-    typeInto('#source-date-as-written', '');
     document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
     const second = http.expectOne(url);
     expect(second.request.body.date).toBeNull();
-    expect(second.request.body.dateAsWritten).toBeNull();
     second.flush(null, noContent);
     await pendingRequest(http, url);
   });
 
-  function dialogBoxes(): HTMLInputElement[] {
-    return Array.from(document.body.querySelectorAll<HTMLInputElement>('app-source-dialog input[role="combobox"]'));
+  function holdingRow(el: HTMLElement, name: string): HTMLElement {
+    return Array.from(el.querySelectorAll<HTMLElement>('.holdings li')).find((li) => li.querySelector('a')?.textContent?.trim() === name)!;
   }
 
-  function typeIntoBox(box: HTMLInputElement, text: string): void {
-    box.value = text;
+  it('adds a holding at a stored repository, and one at a new repository', async () => {
+    const el = await open(source());
+    findButton(el.querySelector('.holdings')!, 'Add')!.click();
+    await dialogDrawn('app-holding-dialog');
+    const box = document.body.querySelector<HTMLInputElement>('app-holding-dialog input[role="combobox"]')!;
+    box.value = 'Family';
     box.dispatchEvent(new Event('input'));
     TestBed.tick();
-  }
-
-  function option(index: number): HTMLElement {
-    return document.body.querySelectorAll<HTMLElement>('app-source-dialog [role="option"]')[index];
-  }
-
-  it('edits the holdings: changes a note, removes one, adds a stored repository and a new one', async () => {
-    const el = await open(
-      source({
-        holdings: [
-          { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: 'original', url: null } },
-          { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'Old film', note: null, url: null } },
-        ],
-      }),
-    );
-    findButton(el, 'Edit')!.click();
-    await dialogDrawn('app-source-dialog');
-    const dialog = document.body.querySelector('app-source-dialog')!;
-    expect(dialogBoxes().map((b) => b.value)).toEqual(['Parish', 'Old film']);
-
-    typeInto('app-holding-rows input[id^="holding-note-"]', 'original, seen 2026');
-    TestBed.tick();
-    Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).filter((b) => b.textContent?.trim() === 'Remove')[1].click();
-    TestBed.tick();
-    expect(dialogBoxes().map((b) => b.value)).toEqual(['Parish']);
-    expect(document.body.querySelector<HTMLInputElement>('app-holding-rows input[id^="holding-note-"]')!.value).toBe('original, seen 2026');
-
-    findButton(dialog, 'Add repository')!.click();
-    TestBed.tick();
-    typeIntoBox(dialogBoxes()[1], 'Family');
     await answerRepositorySearch(http, 'Family', ['FamilySearch']);
     TestBed.tick();
-    option(0).click();
+    document.body.querySelectorAll<HTMLElement>('app-holding-dialog [role="option"]')[0].click();
     TestBed.tick();
+    typeInto('#holding-note', 'Microfilm 007768845, item 2');
+    typeInto('#holding-url', 'https://www.familysearch.org/search/catalog/1');
+    document.body.querySelector<HTMLButtonElement>('app-holding-dialog button[type="submit"]')!.click();
+    const post = http.expectOne('/api/sources/s1/holdings');
+    expect(post.request.method).toBe('POST');
+    expect(post.request.body).toEqual({ repositoryName: 'FamilySearch', note: 'Microfilm 007768845, item 2', url: 'https://www.familysearch.org/search/catalog/1' });
+    post.flush({ id: 'h9' });
+    (await pendingRequest(http, url)).flush(source());
+    await vi.waitFor(() => expect(document.body.querySelectorAll('app-holding-dialog').length).toBe(0));
 
-    findButton(dialog, 'Add repository')!.click();
+    findButton(el.querySelector('.holdings')!, 'Add')!.click();
+    await dialogDrawn('app-holding-dialog');
+    const again = document.body.querySelector<HTMLInputElement>('app-holding-dialog input[role="combobox"]')!;
+    again.value = 'Maribojoc parish';
+    again.dispatchEvent(new Event('input'));
     TestBed.tick();
-    typeIntoBox(dialogBoxes()[2], 'Diocese');
-    await answerRepositorySearch(http, 'Diocese', []);
+    await answerRepositorySearch(http, 'Maribojoc parish', []);
     TestBed.tick();
-    const options = document.body.querySelectorAll<HTMLElement>('app-source-dialog [role="option"]');
+    const options = document.body.querySelectorAll<HTMLElement>('app-holding-dialog [role="option"]');
     options[options.length - 1].click();
     TestBed.tick();
-
-    document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
-    const put = http.expectOne(url);
-    expect(put.request.method).toBe('PUT');
-    expect(put.request.body).toEqual({
-      title: 'Maribojoc baptisms',
-      notes: 'Bound volume',
-      dateAsWritten: null,
-      date: null,
-      holdings: [
-        { repositoryName: 'Parish', note: 'original, seen 2026', url: null },
-        { repositoryName: 'FamilySearch', note: null, url: null },
-        { repositoryName: 'Diocese', note: null, url: null },
-      ],
-    });
-    put.flush(null, noContent);
-    (await pendingRequest(http, url)).flush(source());
+    document.body.querySelector<HTMLButtonElement>('app-holding-dialog button[type="submit"]')!.click();
+    const second = http.expectOne('/api/sources/s1/holdings');
+    expect(second.request.body).toEqual({ repositoryName: 'Maribojoc parish', note: null, url: null });
+    second.flush({ id: 'h10' });
+    await pendingRequest(http, url);
   });
 
-  it('saves a source without a holding whose files stay, without asking', async () => {
+  it('refuses to add a holding until a repository is chosen', async () => {
+    const el = await open(source());
+    findButton(el.querySelector('.holdings')!, 'Add')!.click();
+    await dialogDrawn('app-holding-dialog');
+    document.body.querySelector<HTMLButtonElement>('app-holding-dialog button[type="submit"]')!.click();
+    TestBed.tick();
+    http.expectNone('/api/sources/s1/holdings');
+    expect(document.body.querySelector('app-holding-dialog [role="alert"]')!.textContent).toContain('Choose a repository or add a new one.');
+  });
+
+  it("edits a holding's note and link from its menu, keeping its repository", async () => {
+    const parish = { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: 'original', url: 'https://example.org/parish' } };
+    const el = await open(source({ holdings: [parish] }));
+    menuItem(holdingRow(el, 'Parish'), 'Edit')!.click();
+    await dialogDrawn('app-holding-dialog');
+    const dialog = document.body.querySelector('app-holding-dialog')!;
+    expect(dialog.querySelector('.holding-repository')!.textContent!.trim()).toBe('Parish');
+    expect(dialog.querySelector('input[role="combobox"]')).toBeNull();
+    expect(document.body.querySelector<HTMLInputElement>('#holding-note')!.value).toBe('original');
+    typeInto('#holding-note', 'original, seen 2026');
+    typeInto('#holding-url', '');
+    dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    const put = http.expectOne('/api/holdings/h1');
+    expect(put.request.method).toBe('PUT');
+    expect(put.request.body).toEqual({ note: 'original, seen 2026', url: null });
+    put.flush(null, noContent);
+    await pendingRequest(http, url);
+  });
+
+  it('removes a holding from its menu without asking, and says why one is refused', async () => {
     const el = await open(
       source({
         holdings: [
@@ -289,60 +289,28 @@ describe('SourcePage', () => {
         files: [fileView('m1', 'a.pdf', 'application/pdf', 10, null, ['h1'])],
       }),
     );
-    findButton(el, 'Edit')!.click();
-    await dialogDrawn('app-source-dialog');
-    Array.from(document.body.querySelectorAll<HTMLButtonElement>('app-source-dialog app-holding-rows button'))
-      .filter((b) => b.textContent?.trim() === 'Remove')[0]
-      .click();
+    menuItem(holdingRow(el, 'FamilySearch'), 'Remove')!.click();
     TestBed.tick();
-    document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
-    TestBed.tick();
-    const put = http.expectOne(url);
-    expect(put.request.method).toBe('PUT');
-    expect(put.request.body.holdings).toEqual([{ repositoryName: 'FamilySearch', note: null, url: null }]);
     expect(document.body.querySelector('app-confirm-dialog')).toBeNull();
-    put.flush(null, noContent);
-    (await pendingRequest(http, url)).flush(source());
-  });
+    const refused = http.expectOne('/api/holdings/h2');
+    expect(refused.request.method).toBe('DELETE');
+    refused.flush({ code: 'holding_in_use', message: "Citations name this repository's copy. Remove it from those citations first." }, { status: 400, statusText: 'Bad Request' });
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(el.querySelector('.holding-message')!.textContent).toContain("Citations name this repository's copy.");
+    });
 
-  it("edits a holding's link and sends back the links it did not touch", async () => {
-    const parish = { id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Parish', note: null, url: 'https://example.org/parish' } };
-    const el = await open(
-      source({ holdings: [parish, { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null, url: null } }] }),
-    );
-    findButton(el, 'Edit')!.click();
-    await dialogDrawn('app-source-dialog');
-    const links = () => Array.from(document.body.querySelectorAll<HTMLInputElement>('app-holding-rows input[id^="holding-url-"]'));
-    expect(links().map((box) => box.value)).toEqual(['https://example.org/parish', '']);
-    typeInto(`#${links()[1].id}`, 'https://example.org/fs');
+    menuItem(holdingRow(el, 'Parish office'), 'Remove')!.click();
     TestBed.tick();
-    document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
-    const first = http.expectOne(url);
-    expect(first.request.body.holdings).toEqual([
-      { repositoryName: 'Parish', note: null, url: 'https://example.org/parish' },
-      { repositoryName: 'FamilySearch', note: null, url: 'https://example.org/fs' },
-    ]);
-    first.flush(null, noContent);
-    (await pendingRequest(http, url)).flush(
-      source({
-        holdings: [parish, { id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null, url: 'https://example.org/fs' } }],
-      }),
-    );
-    await vi.waitFor(() => expect(document.body.querySelectorAll('app-source-dialog').length).toBe(0));
-    TestBed.tick();
-
-    findButton(el, 'Edit')!.click();
-    await dialogDrawn('app-source-dialog');
-    typeInto(`#${links()[0].id}`, '');
-    TestBed.tick();
-    document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
-    const second = http.expectOne(url);
-    expect(second.request.body.holdings).toEqual([
-      { repositoryName: 'Parish', note: null, url: null },
-      { repositoryName: 'FamilySearch', note: null, url: 'https://example.org/fs' },
-    ]);
-    second.flush(null, noContent);
-    await pendingRequest(http, url);
+    const removed = http.expectOne('/api/holdings/h1');
+    expect(removed.request.method).toBe('DELETE');
+    removed.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(source({ holdings: [{ id: 'h2', repositoryId: 'r2', untrusted: { repositoryName: 'FamilySearch', note: null, url: null } }] }));
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(el.querySelector('.holding-message')).toBeNull();
+      expect(el.querySelectorAll('.holdings li').length).toBe(1);
+    });
   });
 
   it("shows a holding's link, and plain text for one that is not a web address", async () => {
@@ -368,16 +336,17 @@ describe('SourcePage', () => {
 
   it('a holding typed but not chosen is not saved', async () => {
     const el = await open(source());
-    findButton(el, 'Edit')!.click();
-    await dialogDrawn('app-source-dialog');
-    const dialog = document.body.querySelector('app-source-dialog')!;
-    findButton(dialog, 'Add repository')!.click();
+    findButton(el.querySelector('.holdings')!, 'Add')!.click();
+    await dialogDrawn('app-holding-dialog');
+    const dialog = document.body.querySelector('app-holding-dialog')!;
+    const box = dialog.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    box.value = 'Parish archive';
+    box.dispatchEvent(new Event('input'));
     TestBed.tick();
-    typeIntoBox(dialogBoxes()[1], 'Parish archive');
     http.match((r) => r.url === '/api/search');
-    document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
+    dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
     TestBed.tick();
-    http.expectNone(url);
+    http.expectNone('/api/sources/s1/holdings');
     expect(dialog.textContent).toContain('Choose a repository or add a new one.');
   });
 

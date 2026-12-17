@@ -13,10 +13,13 @@ public sealed record SourceBundle(
     IReadOnlyList<NewCitationFact>? Facts = null,
     IReadOnlyList<NewCitationRelationship>? Relationships = null);
 
-public sealed record NewSource(string Title, string? Notes = null, IReadOnlyList<NewHolding>? Holdings = null, string? DateAsWritten = null, string? Date = null);
+public sealed record NewSource(string Title, string? Notes = null, IReadOnlyList<NewHolding>? Holdings = null, string? Date = null);
 
 // A repository that holds a source, given by name, with a note on what it holds there.
 public sealed record NewHolding(string RepositoryName, string? Note = null, string? Url = null);
+
+// A stored holding's note and link, as the browser changes them.
+public sealed record HoldingDetails(string? Note = null, string? Url = null);
 
 public sealed record NewCitation(string? Locator = null, string? Notes = null, string? Date = null, IReadOnlyList<NewCitationRepository>? Repositories = null);
 

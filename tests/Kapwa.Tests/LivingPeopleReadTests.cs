@@ -72,7 +72,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
                 actor,
                 async (writes, token) =>
                 {
-                    Guid source = await writes.CreateSourceAsync("Baptism register", null, null, null, token);
+                    Guid source = await writes.CreateSourceAsync("Baptism register", null, null, token);
                     citation = await writes.CreateCitationAsync(source, "p. 4", null, null, token);
                     await writes.CreateCitationNameAsync(citation, 0, "Ana Reyes", "Written small", ana, token);
                     await writes.CreateCitationLinkAsync(citation, 0, birth, null, false, token);

@@ -71,7 +71,7 @@ describe('NewCitationDialog', () => {
     http.expectOne('/api/citations/c9').flush({
       id: 'c9',
       version: 1,
-      source: { id: 's9', holdings: [], untrusted: { title: 'Ellis Island manifests', notes: null, dateAsWritten: null } },
+      source: { id: 's9', holdings: [], untrusted: { title: 'Ellis Island manifests', notes: null } },
       recordDate: null,
       untrusted: { locator: 'line 12', notes: null },
       repositories: [],
@@ -121,7 +121,7 @@ describe('NewCitationDialog', () => {
     http.expectOne('/api/citations/c7').flush({
       id: 'c7',
       version: 1,
-      source: { id: 's5', holdings: [], untrusted: { title: 'Gävle marriages', notes: null, dateAsWritten: null } },
+      source: { id: 's5', holdings: [], untrusted: { title: 'Gävle marriages', notes: null } },
       recordDate: null,
       untrusted: { locator: null, notes: null },
       repositories: [],

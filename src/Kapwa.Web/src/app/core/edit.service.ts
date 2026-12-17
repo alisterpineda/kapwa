@@ -9,6 +9,7 @@ import {
   FactEdit,
   NewCitedFact,
   NewCitedRelationship,
+  NewHolding,
   NewPerson,
   NewPersonName,
   NewPersonFact,
@@ -201,6 +202,21 @@ export class EditService {
 
   updateSource(sourceId: string, source: SourceSave): Observable<void> {
     return this.http.put<void>(`/api/sources/${sourceId}`, source);
+  }
+
+  /** Adds a holding to the source; a repository name that is not stored yet makes the repository. */
+  addHolding(sourceId: string, holding: NewHolding): Observable<{ id: string }> {
+    return this.http.post<{ id: string }>(`/api/sources/${sourceId}/holdings`, holding);
+  }
+
+  /** Saves a stored holding's note and link. */
+  updateHolding(holdingId: string, holding: { note: string | null; url: string | null }): Observable<void> {
+    return this.http.put<void>(`/api/holdings/${holdingId}`, holding);
+  }
+
+  /** Removes a holding; the source's files stay and only lose it from their lists. */
+  removeHolding(holdingId: string): Observable<void> {
+    return this.http.delete<void>(`/api/holdings/${holdingId}`);
   }
 
   addCitationName(

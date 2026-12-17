@@ -21,6 +21,9 @@ public static class CitationEndpoints
         app.MapGet("/api/sources/{sourceId:guid}", GetSourceAsync).RequireTreeRead();
         app.MapPost("/api/sources", CreateSourceAsync).RequireTreeWrite();
         app.MapPut("/api/sources/{sourceId:guid}", UpdateSourceAsync).RequireTreeWrite();
+        app.MapPost("/api/sources/{sourceId:guid}/holdings", AddHoldingAsync).RequireTreeWrite();
+        app.MapPut("/api/holdings/{holdingId:guid}", UpdateHoldingAsync).RequireTreeWrite();
+        app.MapDelete("/api/holdings/{holdingId:guid}", RemoveHoldingAsync).RequireTreeWrite();
         app.MapPost("/api/citations/{citationId:guid}/names", AddNameAsync).RequireTreeWrite();
         app.MapPost("/api/citations/{citationId:guid}/facts", AddFactAsync).RequireTreeWrite();
         app.MapPost("/api/citations/{citationId:guid}/relationships", AddRelationshipAsync).RequireTreeWrite();
@@ -79,6 +82,23 @@ public static class CitationEndpoints
     private static async Task<IResult> UpdateSourceAsync(ClaimsPrincipal user, SourceService sources, Guid sourceId, NewSource source, CancellationToken ct)
     {
         await sources.UpdateAsync(ActorClaims.ToWebActor(user), sourceId, source, ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> AddHoldingAsync(ClaimsPrincipal user, SourceService sources, Guid sourceId, NewHolding holding, CancellationToken ct)
+    {
+        return Results.Ok(new { id = await sources.AddHoldingAsync(ActorClaims.ToWebActor(user), sourceId, holding, ct) });
+    }
+
+    private static async Task<IResult> UpdateHoldingAsync(ClaimsPrincipal user, SourceService sources, Guid holdingId, HoldingDetails holding, CancellationToken ct)
+    {
+        await sources.UpdateHoldingAsync(ActorClaims.ToWebActor(user), holdingId, holding, ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> RemoveHoldingAsync(ClaimsPrincipal user, SourceService sources, Guid holdingId, CancellationToken ct)
+    {
+        await sources.RemoveHoldingAsync(ActorClaims.ToWebActor(user), holdingId, ct);
         return Results.NoContent();
     }
 

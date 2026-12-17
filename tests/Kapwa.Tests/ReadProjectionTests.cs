@@ -59,7 +59,7 @@ public class ReadProjectionTests(PostgresFixture postgres)
             owner,
             async (writes, token) =>
             {
-                Guid source = await writes.CreateSourceAsync($"Libro-{id}", null, null, null, token);
+                Guid source = await writes.CreateSourceAsync($"Libro-{id}", null, null, token);
                 citationId = await writes.CreateCitationAsync(source, "no. 7", null, null, token);
             },
             ct);

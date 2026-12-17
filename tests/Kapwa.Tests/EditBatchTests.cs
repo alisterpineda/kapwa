@@ -150,7 +150,7 @@ public class EditBatchTests(PostgresFixture postgres)
             actor,
             async (writes, ct) =>
             {
-                Guid sourceId = await writes.CreateSourceAsync("Register", null, null, null, ct);
+                Guid sourceId = await writes.CreateSourceAsync("Register", null, null, ct);
                 Guid citationId = await writes.CreateCitationAsync(sourceId, "no. 1", null, null, ct);
                 personId = await writes.CreatePersonAsync("male", ct);
                 citationNameId = await writes.CreateCitationNameAsync(citationId, 0, "Ana Reyes", null, null, ct);

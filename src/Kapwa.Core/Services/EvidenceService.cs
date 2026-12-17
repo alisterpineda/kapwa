@@ -245,7 +245,7 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
             return (bundle.SourceId!.Value, holdingsByRepository);
         }
 
-        Guid created = await writes.CreateSourceAsync(source.Title, source.Notes, source.DateAsWritten, source.Date, ct);
+        Guid created = await writes.CreateSourceAsync(source.Title, source.Notes, source.Date, ct);
         await HoldingOperations.AddAsync(db, created, source.Holdings, removeMissing: false, writes, ct, holdingsByRepository);
         return (created, holdingsByRepository);
     }

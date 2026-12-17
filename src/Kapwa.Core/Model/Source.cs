@@ -1,10 +1,8 @@
 namespace Kapwa.Core.Model;
 
-public class Source : TreeRecord, IRecordDated
+public class Source : TreeRecord, IDated
 {
     public required string Title { get; set; }
-
-    public string? DateAsWritten { get; set; }
 
     public string? Date { get; set; }
 

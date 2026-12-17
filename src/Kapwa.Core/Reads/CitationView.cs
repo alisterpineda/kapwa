@@ -4,7 +4,7 @@ public sealed record CitationView(Guid Id, int Version, SourceSummaryView Source
 
 public sealed record SourceSummaryView(Guid Id, DateView? Date, UntrustedSourceText Untrusted, IReadOnlyList<HoldingView> Holdings);
 
-public sealed record UntrustedSourceText(string Title, string? Notes = null, string? DateAsWritten = null);
+public sealed record UntrustedSourceText(string Title, string? Notes = null);
 
 public sealed record UntrustedCitationText(string? Locator = null, string? Notes = null);
 

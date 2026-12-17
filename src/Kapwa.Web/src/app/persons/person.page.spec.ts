@@ -2445,7 +2445,7 @@ describe('PersonPage', () => {
     const sourcePage = (title: string, contentTypes: string[]) => ({
       id: 'x',
       version: 1,
-      untrusted: { title, notes: null, dateAsWritten: null },
+      untrusted: { title, notes: null },
       holdings: [],
       citations: [],
       files: contentTypes.map((contentType, i) => ({

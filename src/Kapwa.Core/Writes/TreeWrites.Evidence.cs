@@ -291,27 +291,27 @@ public partial class TreeWrites
         await db.SaveChangesAsync(ct);
     }
 
-    public async Task<Guid> CreateSourceAsync(string title, string? notes, string? dateAsWritten, string? date, CancellationToken ct)
+    public async Task<Guid> CreateSourceAsync(string title, string? notes, string? date, CancellationToken ct)
     {
         RequireRun();
         ValidateSource(title, notes);
-        CheckRecordDate(dateAsWritten, date);
+        CheckDate(date);
 
         Source source = new() { CreatedAt = clock.GetUtcNow(), Title = title };
-        SetSource(source, title, notes, dateAsWritten, date);
+        SetSource(source, title, notes, date);
         db.Sources.Add(source);
         await db.SaveChangesAsync(ct);
         return source.Id;
     }
 
-    public async Task UpdateSourceAsync(Guid sourceId, string title, string? notes, string? dateAsWritten, string? date, CancellationToken ct)
+    public async Task UpdateSourceAsync(Guid sourceId, string title, string? notes, string? date, CancellationToken ct)
     {
         RequireRun();
         ValidateSource(title, notes);
-        CheckRecordDate(dateAsWritten, date);
+        CheckDate(date);
 
         Source source = await LoadAsync<Source>(sourceId, ct);
-        SetSource(source, title, notes, dateAsWritten, date);
+        SetSource(source, title, notes, date);
         MarkUpdated(source);
         await db.SaveChangesAsync(ct);
     }
@@ -457,11 +457,10 @@ public partial class TreeWrites
         citationName.SearchText = TextNormalizer.Normalize(nameAsWritten ?? "");
     }
 
-    private static void SetSource(Source source, string title, string? notes, string? dateAsWritten, string? date)
+    private static void SetSource(Source source, string title, string? notes, string? date)
     {
         source.Title = title;
         source.Notes = notes;
-        source.DateAsWritten = dateAsWritten;
         SetDate(source, date);
         source.SearchText = TextNormalizer.Normalize(title);
     }

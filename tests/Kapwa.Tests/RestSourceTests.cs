@@ -278,11 +278,11 @@ public class RestSourceTests(PostgresFixture postgres)
         Guid id = await WebTestClient.CreateAsync(web, "/api/sources", new { title = "Loon. Census" }, ct);
 
         HttpResponseMessage saved = await WebTestClient.SendJsonAsync(
-            web, HttpMethod.Put, $"/api/sources/{id}", new { title = "Loon. Census", dateAsWritten = "Censo de 1903", date = "1903" }, ct);
+            web, HttpMethod.Put, $"/api/sources/{id}", new { title = "Loon. Census", date = "1903" }, ct);
         Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
         JsonElement page = await WebTestClient.GetOkAsync(web, $"/api/sources/{id}", ct);
         Assert.Equal("1903", page.GetProperty("date").GetProperty("normalized").GetString());
-        Assert.Equal("Censo de 1903", page.GetProperty("untrusted").GetProperty("dateAsWritten").GetString());
+        Assert.False(page.GetProperty("untrusted").TryGetProperty("dateAsWritten", out _));
 
         saved = await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/sources/{id}", new { title = "Loon. Census" }, ct);
         Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
@@ -445,7 +445,7 @@ public class RestSourceTests(PostgresFixture postgres)
 
         HttpResponseMessage refused = await SaveAsync("Archive A", "Archive B");
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-        Assert.Equal("record_in_use", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        Assert.Equal("holding_in_use", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
         await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
         {
             KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
@@ -500,6 +500,75 @@ public class RestSourceTests(PostgresFixture postgres)
             Guid manyBatch = (await db.AuditEntries.SingleAsync(e => e.RecordType == "holding" && e.RecordId == manyHoldings[0] && e.OperationType == AuditOperationType.Delete, ct)).BatchId;
             Assert.Equal(201, await db.AuditEntries.CountAsync(e => e.RecordType == "source_file_holding" && e.OperationType == AuditOperationType.Delete && e.BatchId == manyBatch, ct));
         }
+    }
+
+    [Fact]
+    public async Task A_holding_is_added_changed_and_removed_on_its_own()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        (Guid sourceId, Guid[] holdings) = await RestMediaTests.CreateSourceAsync(web, ["FamilySearch"], ct);
+
+        // Adding names a stored repository or makes a new one, and a repository the source lists already is refused.
+        Guid added = await WebTestClient.CreateAsync(
+            web, $"/api/sources/{sourceId}/holdings", new { repositoryName = "Maribojoc parish", note = "Original register", url = (string?)null }, ct);
+        HttpResponseMessage twice = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/sources/{sourceId}/holdings", new { repositoryName = "FamilySearch" }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, twice.StatusCode);
+        Assert.Equal("holding_exists", (await twice.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        HttpResponseMessage blank = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/sources/{sourceId}/holdings", new { repositoryName = " " }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, blank.StatusCode);
+
+        JsonElement page = await WebTestClient.GetOkAsync(web, $"/api/sources/{sourceId}", ct);
+        Assert.Equal(
+            ["FamilySearch", "Maribojoc parish"],
+            page.GetProperty("holdings").EnumerateArray().Select(h => h.GetProperty("untrusted").GetProperty("repositoryName").GetString()!).ToArray());
+        Assert.Equal(added, page.GetProperty("holdings")[1].GetProperty("id").GetGuid());
+
+        // Changing sets the note and link, and keeps the repository.
+        HttpResponseMessage changed = await WebTestClient.SendJsonAsync(
+            web, HttpMethod.Put, $"/api/holdings/{holdings[0]}", new { note = "Film 007768845", url = "https://www.familysearch.org/search/catalog/1" }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+        page = await WebTestClient.GetOkAsync(web, $"/api/sources/{sourceId}", ct);
+        JsonElement first = page.GetProperty("holdings")[0];
+        Assert.Equal(("FamilySearch", "Film 007768845", "https://www.familysearch.org/search/catalog/1"), (
+            first.GetProperty("untrusted").GetProperty("repositoryName").GetString(),
+            first.GetProperty("untrusted").GetProperty("note").GetString(),
+            first.GetProperty("untrusted").GetProperty("url").GetString()));
+
+        // Removing leaves the files, which lose the holding from their lists; a holding a citation's copy names is refused.
+        HttpResponseMessage uploaded = await WebTestClient.SendBytesAsync(
+            web, $"/api/sources/{sourceId}/files?holdingId={added}", System.Text.Encoding.ASCII.GetBytes("scan"), "application/octet-stream", true, ct);
+        Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, user.UserName!, ct);
+            await TestWrites.RunAsync(
+                scope.ServiceProvider,
+                actor,
+                async (writes, token) =>
+                {
+                    Guid citation = await writes.CreateCitationAsync(sourceId, "no. 1", null, null, token);
+                    await writes.CreateCitationHoldingAsync(citation, holdings[0], null, null, token);
+                },
+                ct);
+        }
+
+        HttpResponseMessage refused = await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/holdings/{holdings[0]}", null, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("holding_in_use", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+
+        HttpResponseMessage removed = await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/holdings/{added}", null, ct);
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        page = await WebTestClient.GetOkAsync(web, $"/api/sources/{sourceId}", ct);
+        Assert.Equal([holdings[0]], page.GetProperty("holdings").EnumerateArray().Select(h => h.GetProperty("id").GetGuid()).ToArray());
+        Assert.Single(page.GetProperty("files").EnumerateArray());
+        Assert.Empty(page.GetProperty("files")[0].GetProperty("holdingIds").EnumerateArray());
+
+        HttpResponseMessage gone = await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/holdings/{added}", new { note = "x" }, ct);
+        Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
     }
 
     [Fact]

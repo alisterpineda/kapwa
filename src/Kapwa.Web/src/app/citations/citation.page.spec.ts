@@ -1170,7 +1170,7 @@ describe('CitationPage on an existing citation', () => {
     return {
       id: 'c1',
       version: 1,
-      source: { id: 's1', holdings: [], untrusted: { title: 'Libro de bautismos', notes: null, dateAsWritten: null } },
+      source: { id: 's1', holdings: [], untrusted: { title: 'Libro de bautismos', notes: null } },
       untrusted: { locator: 'f. 84, no. 461', notes: null },
       repositories: [],
       media: [{ mediaId: 'm1', citationId: 'c1', citationHoldingId: 'h1', sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { name: null, originalFileName: null, notes: null } }],
@@ -2392,7 +2392,7 @@ describe('CitationPage draft', () => {
     return {
       id,
       version: 1,
-      source: { id: 's1', holdings: [], untrusted: { title: 'Libro de bautismos', notes: null, dateAsWritten: null } },
+      source: { id: 's1', holdings: [], untrusted: { title: 'Libro de bautismos', notes: null } },
       untrusted: { locator: 'f. 84, no. 461', notes: null },
       repositories: [],
       media: [],

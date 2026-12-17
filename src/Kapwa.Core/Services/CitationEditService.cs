@@ -29,7 +29,7 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, Conclusio
         Dictionary<RepositoryKey, Guid> holdingsByRepository = [];
         if (newSource is not null)
         {
-            source = await writes.CreateSourceAsync(newSource.Title, newSource.Notes, newSource.DateAsWritten, newSource.Date, ct);
+            source = await writes.CreateSourceAsync(newSource.Title, newSource.Notes, newSource.Date, ct);
             await HoldingOperations.AddAsync(db, source, newSource.Holdings, false, writes, ct, holdingsByRepository);
         }
         else

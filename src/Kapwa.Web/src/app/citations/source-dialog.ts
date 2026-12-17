@@ -1,4 +1,4 @@
-import { Component, afterNextRender, inject, viewChild } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
@@ -13,11 +13,9 @@ import { EditService } from '../core/edit.service';
 import { DateView } from '../core/models';
 import { DateInput } from '../edit/date-input';
 import { SaveState, textOrNull } from '../edit/save-state';
-import { HoldingInput, HoldingRows } from '../sources/holding-rows';
 
-/** A source's date as the dialog's boxes hold it. */
+/** A source's date as the dialog's box holds it. */
 export interface SourceDate {
-  dateAsWritten: string | null;
   date: string | null;
 }
 
@@ -26,18 +24,20 @@ export interface SourceContext extends SourceDate {
   sourceId?: string;
   title: string;
   notes: string | null;
-  holdings: HoldingInput[];
 }
 
 /** The date of a source as read, for the dialog's context. */
-export function sourceDateOf(source: { date?: DateView | null; untrusted: { dateAsWritten: string | null } }): SourceDate {
-  return { dateAsWritten: source.untrusted.dateAsWritten, date: source.date?.normalized ?? null };
+export function sourceDateOf(source: { date?: DateView | null }): SourceDate {
+  return { date: source.date?.normalized ?? null };
 }
 
-/** Edits a source's title, notes and holdings, or makes a new one. Closes with the source's ID once the server has saved it. */
+/**
+ * Edits a source's title, date and notes, or makes a new one, and closes with the source's ID once the server has saved
+ * it. Its holdings are added and changed on the source page.
+ */
 @Component({
   selector: 'app-source-dialog',
-  imports: [DateInput, ReactiveFormsModule, HoldingRows, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmTextarea, HlmDialogImports],
+  imports: [DateInput, ReactiveFormsModule, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmTextarea, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
@@ -49,16 +49,8 @@ export function sourceDateOf(source: { date?: DateView | null; untrusted: { date
         <input hlmInput id="source-title" type="text" formControlName="title" />
       </hlm-field>
       <hlm-field>
-        <label hlmFieldLabel for="source-date-as-written">Date, in the source's words</label>
-        <input hlmInput id="source-date-as-written" type="text" formControlName="dateAsWritten" />
-      </hlm-field>
-      <hlm-field>
         <label hlmFieldLabel for="source-date">Date</label>
         <app-date-input inputId="source-date" formControlName="date" />
-      </hlm-field>
-      <hlm-field>
-        <span hlmFieldTitle>Held at</span>
-        <app-holding-rows />
       </hlm-field>
       <hlm-field>
         <label hlmFieldLabel for="source-notes">Notes</label>
@@ -78,12 +70,10 @@ export class SourceDialog {
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<string>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<SourceContext>();
-  private readonly rows = viewChild.required(HoldingRows);
 
   protected readonly form = new FormGroup({
     title: new FormControl(this.context.title, { nonNullable: true }),
     notes: new FormControl(this.context.notes ?? '', { nonNullable: true }),
-    dateAsWritten: new FormControl(this.context.dateAsWritten ?? '', { nonNullable: true }),
     date: new FormControl(this.context.date ?? '', { nonNullable: true }),
   });
 
@@ -91,13 +81,9 @@ export class SourceDialog {
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
 
-  constructor() {
-    afterNextRender(() => this.rows().set(this.context.holdings));
-  }
-
   protected save(event: Event): void {
     event.preventDefault();
-    const { title, notes, dateAsWritten, date } = this.form.getRawValue();
+    const { title, notes, date } = this.form.getRawValue();
     const text = textOrNull(title);
     if (text === null) {
       this.message.set('Enter a title.');
@@ -108,12 +94,7 @@ export class SourceDialog {
       this.message.set(dateFormsMessage);
       return;
     }
-    const problem = this.rows().problem();
-    if (problem !== null) {
-      this.message.set(problem);
-      return;
-    }
-    const source = { title: text, notes: textOrNull(notes), dateAsWritten: textOrNull(dateAsWritten), date: dateText, holdings: this.rows().value() };
+    const source = { title: text, notes: textOrNull(notes), date: dateText };
     const id = this.context.sourceId;
     if (id === undefined) {
       this.write.run(this.edits.createSource(source), ({ id: created }) => this.ref.close(created));

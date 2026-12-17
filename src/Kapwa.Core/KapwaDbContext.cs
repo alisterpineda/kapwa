@@ -78,7 +78,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         ConfigureTreeRecord<Source>(modelBuilder, source =>
         {
             source.Property(s => s.Title).HasMaxLength(TextLimits.Short);
-            ConfigureRecordDated(source);
+            ConfigureDated(source);
         });
 
         ConfigureTreeRecord<Citation>(modelBuilder, citation =>
@@ -280,14 +280,6 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         entity.Property(e => e.Date).HasMaxLength(TextLimits.Short);
         entity.Property(e => e.DateQualifier).HasMaxLength(TextLimits.Short);
         entity.Property(e => e.Calendar).HasMaxLength(TextLimits.Short).HasDefaultValue(Vocabulary.Gregorian);
-    }
-
-    // The columns of a date that also keeps the record's own words for it.
-    private static void ConfigureRecordDated<T>(EntityTypeBuilder<T> entity)
-        where T : class, IRecordDated
-    {
-        entity.Property(e => e.DateAsWritten).HasMaxLength(TextLimits.Short);
-        ConfigureDated(entity);
     }
 
     private void ConfigureTreeRecord<T>(ModelBuilder modelBuilder, Action<EntityTypeBuilder<T>>? configure = null)

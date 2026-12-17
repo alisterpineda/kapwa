@@ -110,7 +110,7 @@ public class CitationService(KapwaDbContext db, IReadProjection projection, Read
         return projection.Project(rules, new CitationView(
             citation.Id,
             citation.Version,
-            new SourceSummaryView(source.Id, ReadQueries.ViewDate(source), new UntrustedSourceText(source.Title, source.Notes, source.DateAsWritten), await ReadQueries.HoldingsOfAsync(db, source.Id, ct)),
+            new SourceSummaryView(source.Id, ReadQueries.ViewDate(source), new UntrustedSourceText(source.Title, source.Notes), await ReadQueries.HoldingsOfAsync(db, source.Id, ct)),
             ReadQueries.ViewDate(citation),
             ReadQueries.RecordDate(citation, source),
             new UntrustedCitationText(citation.Locator, citation.Notes),

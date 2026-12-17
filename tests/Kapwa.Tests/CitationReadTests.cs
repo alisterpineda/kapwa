@@ -240,7 +240,7 @@ public class CitationReadTests(PostgresFixture postgres)
             actor,
             async (writes, token) =>
             {
-                Guid other = await writes.CreateSourceAsync($"Otro-{id}", null, null, null, token);
+                Guid other = await writes.CreateSourceAsync($"Otro-{id}", null, null, token);
                 Guid third = await writes.CreateRepositoryAsync($"Third-{id}", null, null, token);
                 await writes.CreateHoldingAsync(other, third, null, null, token);
             },

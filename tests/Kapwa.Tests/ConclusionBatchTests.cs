@@ -91,7 +91,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
             actor,
             async (writes, ct) =>
             {
-                Guid sourceId = await writes.CreateSourceAsync($"Register {id}", null, null, null, ct);
+                Guid sourceId = await writes.CreateSourceAsync($"Register {id}", null, null, ct);
                 citationId = await writes.CreateCitationAsync(sourceId, "no. 1", null, null, ct);
                 Guid p1 = await writes.CreatePersonAsync("male", ct);
                 Guid p2 = await writes.CreatePersonAsync("female", ct);

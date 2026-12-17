@@ -155,7 +155,7 @@ export class CitationPage {
   protected readonly loaded = signal<CitationForm>(this.blank);
   protected readonly media = signal<MediaView[]>([]);
   /** The stored citation's source date, kept outside the form so the draft's shape does not change. */
-  protected readonly sourceDate = signal<SourceDate>({ dateAsWritten: null, date: null });
+  protected readonly sourceDate = signal<SourceDate>({ date: null });
   protected readonly uploading = signal(false);
   protected readonly uploadMessage = signal<string | null>(null);
   /** The stored citation's copies, each shown under the source's title with its link, or its holding's when it has none. */

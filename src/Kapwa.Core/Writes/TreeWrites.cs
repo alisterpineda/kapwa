@@ -43,12 +43,6 @@ public partial class TreeWrites(KapwaDbContext db, WriteRun run, TimeProvider cl
         return parsed;
     }
 
-    private static void CheckRecordDate(string? dateAsWritten, string? date)
-    {
-        CheckText(dateAsWritten, TextLimits.Short);
-        CheckDate(date);
-    }
-
     private static void SetDate(IDated row, string? date)
     {
         ParsedDate? parsed = CheckDate(date);

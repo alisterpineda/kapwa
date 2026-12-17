@@ -65,7 +65,7 @@ public class LivingPeopleCitationTests(PostgresFixture postgres)
                 actor,
                 async (writes, token) =>
                 {
-                    source = await writes.CreateSourceAsync("Baptism register", null, null, null, token);
+                    source = await writes.CreateSourceAsync("Baptism register", null, null, token);
                     citation = await writes.CreateCitationAsync(source, "Book 3, no. 12", "Citation notes", "1975", token);
                     await writes.CreateCitationNameAsync(citation, 0, "Maria Santos", "Maria note", maria, token);
                     await writes.CreateCitationNameAsync(citation, 1, "Jose Santos", "Jose note", jose, token);
@@ -187,7 +187,7 @@ public class LivingPeopleCitationTests(PostgresFixture postgres)
                 actor,
                 async (writes, token) =>
                 {
-                    source = await writes.CreateSourceAsync("Parish register", null, null, null, token);
+                    source = await writes.CreateSourceAsync("Parish register", null, null, token);
                     early = await writes.CreateCitationAsync(source, "no. 1", null, "1950", token);
                     await writes.CreateCitationNameAsync(early, 0, "Pedro Cruz", null, pedro, token);
                     marriageEntry = await writes.CreateCitationAsync(source, "no. 2", null, "1980", token);

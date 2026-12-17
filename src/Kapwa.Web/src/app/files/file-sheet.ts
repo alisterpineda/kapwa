@@ -11,7 +11,7 @@ import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { Subscription } from 'rxjs';
 import { mediaUrl } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
-import { fileTypeLabel, formatBytes, shownFileName } from '../core/files';
+import { fileTypeLabel, formatBytes, sameIds, shownFileName } from '../core/files';
 import { HoldingView, MediaView } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { FilePreview } from '../sources/file-preview';
@@ -390,9 +390,4 @@ function stateOf(file: MediaView): FileState {
 
 function sameState(a: FileState, b: FileState): boolean {
   return a.name === b.name && a.notes === b.notes && sameIds(a.holdingIds, b.holdingIds);
-}
-
-/** Whether two lists name the same holdings, whatever their order. */
-function sameIds(a: string[], b: string[]): boolean {
-  return a.length === b.length && [...a].sort().join('\n') === [...b].sort().join('\n');
 }

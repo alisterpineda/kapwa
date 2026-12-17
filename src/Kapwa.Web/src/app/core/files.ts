@@ -91,3 +91,8 @@ export function fileIconName(contentType: string): string {
   }
   return 'lucideFile';
 }
+
+/** Whether two lists name the same IDs, whatever their order. */
+export function sameIds(a: string[], b: string[]): boolean {
+  return a.length === b.length && [...a].sort().join('\n') === [...b].sort().join('\n');
+}

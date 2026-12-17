@@ -1,4 +1,4 @@
-import { HttpEvent, HttpEventType } from '@angular/common/http';
+import { HttpErrorResponse, HttpEvent, HttpEventType } from '@angular/common/http';
 import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideRotateCw, lucideUpload, lucideX } from '@ng-icons/lucide';
@@ -8,8 +8,9 @@ import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { Subscription } from 'rxjs';
 import { mediaUrl, thumbnailUrl } from '../core/api.service';
+import { countText } from '../core/counts';
 import { EditService, writeMessage } from '../core/edit.service';
-import { fileIconName, fileIcons, fileTypeLabel, formatBytes, imageTypes, shownFileName } from '../core/files';
+import { fileIconName, fileIcons, fileTypeLabel, formatBytes, imageTypes, sameIds, shownFileName } from '../core/files';
 import { HoldingView, MediaView } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { confirmRemoveFile } from '../files/remove-file';
@@ -19,23 +20,63 @@ import { FileSheet } from '../files/file-sheet';
 /** A file chosen, dropped or pasted onto the section, from when it is taken until it is saved or set aside. */
 interface Upload {
   key: number;
+  /** The upload batch this file belongs to. */
+  batchId: number;
   file: File;
   /** Waiting for the uploads before it, being sent, refused by the server, or found already saved on the source. */
   state: 'waiting' | 'sending' | 'failed' | 'duplicate';
   /** How much of it has been sent, while that is known. */
   percent: number | null;
-  /** The holding of the source it is said to come from, as chosen when it was taken, or none. */
+  /** The holding sent (or to be sent) with the upload POST, or none. */
   holdingId: string | null;
+  /** The holding chosen for this upload's batch, updated even while the POST is in flight. */
+  targetHoldingId: string | null;
   /** Why it failed, or which file already holds its bytes. */
   message: string | null;
 }
 
+/** A file from the current batch that finished uploading and can be tagged from the batch bar. */
+interface BatchFile {
+  mediaId: string;
+  /** The file's original name, used if the page has not reloaded the file yet. */
+  fallbackName: string;
+  /** Holdings the file has outside what this batch added (empty for a new file, existing holdings for a duplicate or FileSheet edits). */
+  baseHoldingIds: string[];
+  /** The holdings last known on the server for this file. */
+  appliedHoldingIds: string[];
+  /** The holding added by this batch on top of `baseHoldingIds`, or null when none was added by this batch. */
+  batchAppliedHoldingId: string | null;
+  /** Whether the file was newly created by this batch. */
+  created: boolean;
+  /** Whether this file has appeared in `files()` since being added, so later disappearance means it was removed. */
+  seenInFiles: boolean;
+}
+
+/** A queued holding update for a saved file, independent of whether a newer upload batch has started. */
+interface TagJob {
+  batchId: number;
+  mediaId: string;
+  fallbackName: string;
+  target: string[];
+  requestedHoldingId: string | null;
+}
+
+/** The active batch of files being added or just added, shown in the contextual Came from bar when the source has holdings. */
+interface UploadBatch {
+  id: number;
+  holdingId: string | null;
+  /** The last holding confirmed on the server for this batch, used to roll back failed saves. */
+  confirmedHoldingId: string | null;
+  saved: BatchFile[];
+  dismissed: boolean;
+}
+
 /**
  * The files of a source, each tagged with the holdings it came from. Files are added with the Add files button, by
- * dropping them on the section or by pasting them while it has focus, several at a time; a From choice names the
- * holding the whole batch came from. They are sent one after another, each with its own progress, and one can be
- * cancelled. A file opens in the file sheet, which shows it, edits its name, its notes and the holdings it came from,
- * and downloads or removes it.
+ * dropping them on the section or by pasting them while it has focus, several at a time; when the source has holdings,
+ * an inline bar appears during and after the upload to say which holding the batch came from. They are sent one after
+ * another, each with its own progress, and one can be cancelled. A file opens in the file sheet, which shows it, edits
+ * its name, its notes and the holdings it came from, and downloads or removes it.
  */
 @Component({
   selector: 'app-source-files',
@@ -73,17 +114,6 @@ interface Upload {
       </div>
       @if (session.canEdit()) {
         <div class="flex flex-wrap items-center gap-2">
-          @if (holdings().length > 0) {
-            <label class="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span>From</span>
-              <hlm-native-select size="sm" selectClass="from" [value]="fromId() ?? ''" (valueChange)="from.set($event ?? '')">
-                <option hlmNativeSelectOption value="" [selected]="fromId() === null">Not said</option>
-                @for (holding of holdings(); track holding.id) {
-                  <option hlmNativeSelectOption [value]="holding.id" [selected]="holding.id === fromId()">{{ holding.untrusted.repositoryName }}</option>
-                }
-              </hlm-native-select>
-            </label>
-          }
           <button hlmBtn type="button" variant="outline" size="sm" class="add-files gap-1.5" (click)="picker.click()">
             <ng-icon name="lucideUpload" class="text-xs" aria-hidden="true" />
             <span>Add files</span>
@@ -92,6 +122,29 @@ interface Upload {
         </div>
       }
     </header>
+    @if (showBatchBar()) {
+      <div class="upload-batch flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs">
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          <span class="batch-summary font-medium text-foreground">{{ batchSummary() }}</span>
+          <span class="text-muted-foreground" aria-hidden="true">·</span>
+          <label class="flex items-center gap-1.5 text-muted-foreground">
+            <span>Came from</span>
+            <hlm-native-select size="sm" selectClass="from" [value]="batchHoldingId() ?? ''" (valueChange)="chooseBatchHolding($event ?? '')">
+              <option hlmNativeSelectOption value="" [selected]="batchHoldingId() === null">Unspecified</option>
+              @for (holding of holdings(); track holding.id) {
+                <option hlmNativeSelectOption [value]="holding.id" [selected]="holding.id === batchHoldingId()">{{ holding.untrusted.repositoryName }}</option>
+              }
+            </hlm-native-select>
+          </label>
+          @if (batchSaveState(); as state) {
+            <span class="batch-save-state text-muted-foreground" role="status">{{ state }}</span>
+          }
+        </div>
+        <button hlmBtn type="button" variant="ghost" size="sm" class="batch-done h-7 px-2 text-xs text-muted-foreground hover:text-foreground" (click)="dismissBatch()">
+          Done
+        </button>
+      </div>
+    }
     @if (files().length > 0 || uploads().length > 0) {
       <ul class="divide-y divide-border/70 border-t border-border/70">
         @for (file of files(); track file.mediaId) {
@@ -208,11 +261,59 @@ export class SourceFiles {
   protected readonly failedThumbnails = signal<string[]>([]);
   private dragDepth = 0;
   private nextKey = 0;
+  private nextBatchId = 0;
   private sending: Subscription | null = null;
+  private taggingSub: Subscription | null = null;
+  private activeTagJob: TagJob | null = null;
+  private readonly tagQueue = new Map<string, TagJob>();
+  private readonly activeTagBatchId = signal<number | null>(null);
 
-  /** The holding chosen in From, which goes with every file taken while it is chosen. */
-  protected readonly from = signal('');
-  protected readonly fromId = computed(() => (this.holdings().some((holding) => holding.id === this.from()) ? this.from() : null));
+  /** The active upload batch shown in the contextual Came from bar. */
+  protected readonly batch = signal<UploadBatch | null>(null);
+  private readonly batchSaved = signal(false);
+
+  protected readonly batchHoldingId = computed(() => {
+    const id = this.batch()?.holdingId ?? null;
+    return id && this.holdings().some((holding) => holding.id === id) ? id : null;
+  });
+
+  private readonly batchPendingCount = computed(() => {
+    const current = this.batch();
+    if (!current) {
+      return 0;
+    }
+    return this.uploads().filter((item) => item.batchId === current.id && (item.state === 'waiting' || item.state === 'sending')).length;
+  });
+
+  protected readonly showBatchBar = computed(() => {
+    const current = this.batch();
+    return this.session.canEdit() && this.holdings().length > 0 && current !== null && !current.dismissed && (this.batchPendingCount() > 0 || current.saved.length > 0);
+  });
+
+  protected readonly batchSummary = computed(() => {
+    const current = this.batch();
+    if (!current) {
+      return '';
+    }
+    const pending = this.batchPendingCount();
+    const total = pending + current.saved.length;
+    if (pending > 0) {
+      return `Uploading ${countText(total, 'file')}`;
+    }
+    const created = current.saved.filter((item) => item.created).length;
+    if (created > 0) {
+      return `Added ${countText(created, 'file')}`;
+    }
+    return countText(current.saved.length, 'existing file');
+  });
+
+  protected readonly batchSaveState = computed(() => {
+    const current = this.batch();
+    if (current && this.activeTagBatchId() === current.id) {
+      return 'Saving…';
+    }
+    return this.batchSaved() ? 'Saved' : null;
+  });
 
   private readonly sheet = viewChild.required(FileSheet);
   /** The file the sheet shows, while it is open. */
@@ -220,12 +321,59 @@ export class SourceFiles {
   protected readonly shown = computed(() => this.files().find((file) => file.mediaId === this.shownId()) ?? null);
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.sending?.unsubscribe());
+    inject(DestroyRef).onDestroy(() => {
+      this.sending?.unsubscribe();
+      this.taggingSub?.unsubscribe();
+    });
     // A file removed while the sheet shows it, here or elsewhere, closes the sheet once the page has loaded again.
     effect(() => {
       if (this.shownId() !== null && this.shown() === null) {
         untracked(() => this.sheet().close());
       }
+    });
+    // Track when batch files appear in `files()`, prune removed ones, and reconcile holdings edited in FileSheet.
+    effect(() => {
+      const byId = new Map(this.files().map((file) => [file.mediaId, file]));
+      untracked(() => {
+        const current = this.batch();
+        if (!current || current.saved.length === 0) {
+          return;
+        }
+        let changed = false;
+        const nextSaved: BatchFile[] = [];
+        for (const item of current.saved) {
+          const loaded = byId.get(item.mediaId);
+          if (loaded) {
+            const busy = this.activeTagJob?.mediaId === item.mediaId || this.tagQueue.has(item.mediaId);
+            if (!busy && !sameIds(loaded.holdingIds, item.appliedHoldingIds)) {
+              changed = true;
+              const keepsBatchHolding = item.batchAppliedHoldingId !== null && loaded.holdingIds.includes(item.batchAppliedHoldingId);
+              nextSaved.push({
+                ...item,
+                seenInFiles: true,
+                appliedHoldingIds: loaded.holdingIds,
+                batchAppliedHoldingId: keepsBatchHolding ? item.batchAppliedHoldingId : null,
+                baseHoldingIds: keepsBatchHolding
+                  ? loaded.holdingIds.filter((id) => id !== item.batchAppliedHoldingId)
+                  : loaded.holdingIds,
+              });
+            } else if (!item.seenInFiles) {
+              changed = true;
+              nextSaved.push({ ...item, seenInFiles: true });
+            } else {
+              nextSaved.push(item);
+            }
+          } else if (item.seenInFiles) {
+            changed = true;
+            this.tagQueue.delete(item.mediaId);
+          } else {
+            nextSaved.push(item);
+          }
+        }
+        if (changed) {
+          this.batch.set({ ...current, saved: nextSaved });
+        }
+      });
     });
   }
 
@@ -321,9 +469,222 @@ export class SourceFiles {
       return;
     }
     this.message.set(null);
-    const holdingId = this.fromId();
-    this.uploads.update((list) => [...list, ...files.map((file): Upload => ({ key: this.nextKey++, file, state: 'waiting', percent: null, holdingId, message: null }))]);
+    const current = this.batch();
+    const keepCurrent = current !== null && !current.dismissed && this.batchPendingCount() > 0;
+    const activeBatch: UploadBatch = keepCurrent
+      ? current
+      : { id: ++this.nextBatchId, holdingId: null, confirmedHoldingId: null, saved: [], dismissed: false };
+    if (!keepCurrent) {
+      this.batchSaved.set(false);
+      this.batch.set(activeBatch);
+    }
+    const holdingId = keepCurrent ? this.batchHoldingId() : null;
+    this.uploads.update((list) => [
+      ...list,
+      ...files.map((file): Upload => ({ key: this.nextKey++, batchId: activeBatch.id, file, state: 'waiting', percent: null, holdingId, targetHoldingId: holdingId, message: null })),
+    ]);
     this.sendNext();
+  }
+
+  protected chooseBatchHolding(raw: string): void {
+    const current = this.batch();
+    if (!current) {
+      return;
+    }
+    const previousHoldingId = this.batchHoldingId();
+    const nextId = raw && this.holdings().some((holding) => holding.id === raw) ? raw : null;
+    if (previousHoldingId === nextId) {
+      return;
+    }
+    this.message.set(null);
+    this.batchSaved.set(false);
+    this.batch.set({ ...current, holdingId: nextId });
+    this.uploads.update((list) =>
+      list.map((item) => {
+        if (item.batchId !== current.id) {
+          return item;
+        }
+        if (item.state === 'waiting' || item.state === 'failed') {
+          return { ...item, holdingId: nextId, targetHoldingId: nextId };
+        }
+        if (item.state === 'sending') {
+          return { ...item, targetHoldingId: nextId };
+        }
+        return item;
+      }),
+    );
+    for (const saved of current.saved) {
+      this.enqueueBatchTag(current.id, saved, nextId);
+    }
+    this.flushBatchTags();
+    this.syncConfirmedHolding();
+  }
+
+  private syncConfirmedHolding(): void {
+    const current = this.batch();
+    if (!current) {
+      return;
+    }
+    const desired = this.batchHoldingId();
+    const hasActiveTags = this.activeTagJob?.batchId === current.id || Array.from(this.tagQueue.values()).some((job) => job.batchId === current.id);
+    const hasMismatchedSending = this.uploads().some((item) => item.batchId === current.id && item.state === 'sending' && item.holdingId !== desired);
+    if (!hasActiveTags && !hasMismatchedSending && current.confirmedHoldingId !== desired) {
+      this.batch.set({ ...current, confirmedHoldingId: desired });
+    }
+  }
+
+  protected dismissBatch(): void {
+    const current = this.batch();
+    if (!current) {
+      return;
+    }
+    this.batch.set({ ...current, dismissed: true });
+    this.batchSaved.set(false);
+  }
+
+  private enqueueBatchTag(batchId: number, saved: BatchFile, holdingId: string | null): void {
+    const target = this.targetHoldingIds(saved.baseHoldingIds, holdingId);
+    const effectiveApplied = this.activeTagJob?.mediaId === saved.mediaId ? this.activeTagJob.target : saved.appliedHoldingIds;
+    if (sameIds(effectiveApplied, target)) {
+      const queued = this.tagQueue.get(saved.mediaId);
+      if (queued && queued.batchId === batchId) {
+        this.tagQueue.delete(saved.mediaId);
+      }
+      return;
+    }
+    this.tagQueue.set(saved.mediaId, {
+      batchId,
+      mediaId: saved.mediaId,
+      fallbackName: saved.fallbackName,
+      target,
+      requestedHoldingId: holdingId,
+    });
+  }
+
+  private flushBatchTags(): void {
+    if (this.taggingSub !== null) {
+      return;
+    }
+    while (this.tagQueue.size > 0) {
+      const next = this.tagQueue.values().next().value!;
+      this.tagQueue.delete(next.mediaId);
+      const current = this.batch();
+      if (current && current.id === next.batchId) {
+        const saved = current.saved.find((item) => item.mediaId === next.mediaId);
+        if (!saved || sameIds(saved.appliedHoldingIds, next.target)) {
+          continue;
+        }
+      }
+      const existing = this.files().find((file) => file.mediaId === next.mediaId);
+      const name = existing ? (existing.untrusted.name ?? '') : next.fallbackName;
+      const notes = existing?.untrusted.notes ?? '';
+      this.activeTagJob = next;
+      this.activeTagBatchId.set(next.batchId);
+      if (current?.id === next.batchId) {
+        this.batchSaved.set(false);
+      }
+      this.taggingSub = this.edits.updateFile(next.mediaId, name, notes, next.target).subscribe({
+        next: () => {
+          this.taggingSub = null;
+          this.activeTagJob = null;
+          const hasMoreForBatch = Array.from(this.tagQueue.values()).some((job) => job.batchId === next.batchId);
+          const hasMismatchedSending = this.uploads().some(
+            (item) => item.batchId === next.batchId && item.state === 'sending' && item.holdingId !== next.requestedHoldingId,
+          );
+          const batchSynced = !hasMoreForBatch && !hasMismatchedSending;
+          this.batch.update((latest) =>
+            latest && latest.id === next.batchId
+              ? {
+                  ...latest,
+                  confirmedHoldingId: batchSynced && latest.holdingId === next.requestedHoldingId ? next.requestedHoldingId : latest.confirmedHoldingId,
+                  saved: latest.saved.map((item) =>
+                    item.mediaId === next.mediaId
+                      ? {
+                          ...item,
+                          appliedHoldingIds: next.target,
+                          batchAppliedHoldingId: next.requestedHoldingId && !item.baseHoldingIds.includes(next.requestedHoldingId) ? next.requestedHoldingId : null,
+                        }
+                      : item,
+                  ),
+                }
+              : latest,
+          );
+          this.changed.emit();
+          if (batchSynced && this.batch()?.id === next.batchId) {
+            this.batchSaved.set(true);
+          }
+          if (this.tagQueue.size > 0) {
+            this.flushBatchTags();
+          } else {
+            this.activeTagBatchId.set(null);
+          }
+        },
+        error: (error: unknown) => {
+          this.taggingSub = null;
+          this.activeTagJob = null;
+          if (error instanceof HttpErrorResponse && error.status === 404) {
+            this.pruneBatchFile(next.mediaId);
+          } else {
+            for (const [mediaId, job] of this.tagQueue) {
+              if (job.batchId === next.batchId && job.requestedHoldingId === next.requestedHoldingId) {
+                this.tagQueue.delete(mediaId);
+              }
+            }
+            const latestBatch = this.batch();
+            const rollbackId =
+              latestBatch && latestBatch.id === next.batchId && latestBatch.confirmedHoldingId && this.holdings().some((h) => h.id === latestBatch.confirmedHoldingId)
+                ? latestBatch.confirmedHoldingId
+                : null;
+            this.uploads.update((list) =>
+              list.map((item) => {
+                if (item.batchId !== next.batchId) {
+                  return item;
+                }
+                if ((item.state === 'waiting' || item.state === 'failed') && item.holdingId === next.requestedHoldingId) {
+                  return { ...item, holdingId: rollbackId, targetHoldingId: rollbackId };
+                }
+                if (item.state === 'sending' && item.targetHoldingId === next.requestedHoldingId) {
+                  return { ...item, targetHoldingId: rollbackId };
+                }
+                return item;
+              }),
+            );
+            this.batch.update((latest) =>
+              latest && latest.id === next.batchId && latest.holdingId === next.requestedHoldingId
+                ? { ...latest, holdingId: rollbackId }
+                : latest,
+            );
+          }
+          this.message.set(writeMessage(error));
+          if (this.tagQueue.size > 0) {
+            this.flushBatchTags();
+          } else {
+            this.activeTagBatchId.set(null);
+          }
+        },
+      });
+      return;
+    }
+    this.activeTagBatchId.set(null);
+  }
+
+  private pruneBatchFile(mediaId: string): void {
+    this.tagQueue.delete(mediaId);
+    this.batch.update((latest) =>
+      latest && latest.saved.some((item) => item.mediaId === mediaId)
+        ? { ...latest, saved: latest.saved.filter((item) => item.mediaId !== mediaId) }
+        : latest,
+    );
+  }
+
+  private targetHoldingIds(baseHoldingIds: string[], holdingId: string | null): string[] {
+    const ids = new Set(baseHoldingIds);
+    if (holdingId) {
+      ids.add(holdingId);
+    }
+    return this.holdings()
+      .filter((holding) => ids.has(holding.id))
+      .map((holding) => holding.id);
   }
 
   /** Starts the first waiting upload, unless one is being sent. */
@@ -335,12 +696,14 @@ export class SourceFiles {
     if (!upload) {
       return;
     }
-    this.patch(upload.key, { state: 'sending', percent: null, message: null });
-    this.sending = this.edits.uploadSourceFile(this.sourceId(), upload.file, upload.holdingId).subscribe({
+    const holdingId = upload.holdingId && this.holdings().some((holding) => holding.id === upload.holdingId) ? upload.holdingId : null;
+    this.patch(upload.key, { state: 'sending', percent: null, holdingId, message: null });
+    this.sending = this.edits.uploadSourceFile(this.sourceId(), upload.file, holdingId).subscribe({
       next: (event) => this.sent(upload.key, event),
       error: (error: unknown) => {
         this.sending = null;
         this.patch(upload.key, { state: 'failed', message: writeMessage(error) });
+        this.syncConfirmedHolding();
         this.sendNext();
       },
     });
@@ -351,22 +714,84 @@ export class SourceFiles {
       this.patch(key, { percent: event.total ? Math.floor((event.loaded / event.total) * 100) : null });
     } else if (event.type === HttpEventType.Response) {
       this.sending = null;
+      const upload = this.uploads().find((item) => item.key === key);
       const body = event.body;
+      const existing = body ? this.files().find((file) => file.mediaId === body.id) : undefined;
+      const sentHolding = upload?.holdingId ?? null;
+      if (body && upload) {
+        const currentBatch = this.batch();
+        if (currentBatch && currentBatch.id === upload.batchId) {
+          const alreadyInBatch = currentBatch.saved.find((item) => item.mediaId === body.id);
+          if (alreadyInBatch) {
+            const updatedItem = sentHolding
+              ? {
+                  ...alreadyInBatch,
+                  appliedHoldingIds: this.targetHoldingIds(alreadyInBatch.appliedHoldingIds, sentHolding),
+                  batchAppliedHoldingId: alreadyInBatch.baseHoldingIds.includes(sentHolding) ? alreadyInBatch.batchAppliedHoldingId : sentHolding,
+                }
+              : alreadyInBatch;
+            if (updatedItem !== alreadyInBatch) {
+              this.batch.set({
+                ...currentBatch,
+                saved: currentBatch.saved.map((item) => (item.mediaId === body.id ? updatedItem : item)),
+              });
+            }
+            if (this.batchHoldingId() !== sentHolding) {
+              this.enqueueBatchTag(currentBatch.id, updatedItem, this.batchHoldingId());
+              this.flushBatchTags();
+            }
+          } else if (body.created || existing) {
+            const baseHoldingIds = body.created ? [] : existing!.holdingIds;
+            const newItem: BatchFile = {
+              mediaId: body.id,
+              fallbackName: upload.file.name,
+              baseHoldingIds,
+              appliedHoldingIds: this.targetHoldingIds(baseHoldingIds, sentHolding),
+              batchAppliedHoldingId: sentHolding && !baseHoldingIds.includes(sentHolding) ? sentHolding : null,
+              created: body.created,
+              seenInFiles: existing !== undefined,
+            };
+            this.batch.set({
+              ...currentBatch,
+              saved: [...currentBatch.saved, newItem],
+            });
+            if (this.batchHoldingId() !== sentHolding) {
+              this.enqueueBatchTag(currentBatch.id, newItem, this.batchHoldingId());
+              this.flushBatchTags();
+            }
+          }
+        } else if (body.created || existing) {
+          const desired = upload.targetHoldingId && this.holdings().some((holding) => holding.id === upload.targetHoldingId) ? upload.targetHoldingId : null;
+          if (desired !== sentHolding) {
+            const baseHoldingIds = body.created ? [] : existing!.holdingIds;
+            const snapshot: BatchFile = {
+              mediaId: body.id,
+              fallbackName: upload.file.name,
+              baseHoldingIds,
+              appliedHoldingIds: this.targetHoldingIds(baseHoldingIds, sentHolding),
+              batchAppliedHoldingId: sentHolding && !baseHoldingIds.includes(sentHolding) ? sentHolding : null,
+              created: body.created,
+              seenInFiles: existing !== undefined,
+            };
+            this.enqueueBatchTag(upload.batchId, snapshot, desired);
+            this.flushBatchTags();
+          }
+        }
+      }
       if (body && !body.created) {
-        const existing = this.files().find((file) => file.mediaId === body.id);
-        const fromHolding = this.uploads().find((item) => item.key === key)?.holdingId ?? null;
         this.patch(key, {
           state: 'duplicate',
           message: existing ? `Already saved on this source as ${this.titleOf(existing)}.` : 'Already saved on this source.',
         });
-        // Bytes already saved that arrive from a holding add that holding to the file's list, so the page loads again to show it.
-        if (fromHolding !== null) {
+        // Reload when the duplicate received a new holding or was absent from the currently loaded file list.
+        if (sentHolding !== null || !existing) {
           this.changed.emit();
         }
       } else {
         this.uploads.update((list) => list.filter((item) => item.key !== key));
         this.changed.emit();
       }
+      this.syncConfirmedHolding();
       this.sendNext();
     }
   }
@@ -388,6 +813,7 @@ export class SourceFiles {
       this.changed.emit();
     }
     this.uploads.update((list) => list.filter((item) => item.key !== upload.key));
+    this.syncConfirmedHolding();
     this.sendNext();
   }
 
@@ -424,7 +850,10 @@ export class SourceFiles {
       this.edits,
       file,
       'this source',
-      () => this.changed.emit(),
+      () => {
+        this.pruneBatchFile(file.mediaId);
+        this.changed.emit();
+      },
       (text) => this.message.set(text),
     );
   }

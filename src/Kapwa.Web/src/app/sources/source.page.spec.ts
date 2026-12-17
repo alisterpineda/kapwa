@@ -513,43 +513,57 @@ describe('SourcePage', () => {
     });
   });
 
-  it('uploads a batch from the holding chosen in From and the next batch from none', async () => {
+  it('shows the Came from bar during and after an upload and tags the whole batch', async () => {
     const el = await open(heldAtTwo([]));
-    const select = el.querySelector<HTMLSelectElement>('.source-files select.from')!;
-    expect(Array.from(select.options).map((option) => option.textContent!.trim())).toEqual(['Not said', 'FamilySearch', 'Parish office']);
-    expect(select.value).toBe('');
+    // No From dropdown is shown before files are added.
+    expect(el.querySelector('.source-files .upload-batch')).toBeNull();
+    expect(el.querySelector('.source-files select.from')).toBeNull();
 
-    chooseFrom(el, 'Parish office');
     const a = new File(['abc'], 'a.pdf');
     const b = new File(['def'], 'b.pdf');
     choose(picker(el), a, b);
     TestBed.tick();
+
+    const select = el.querySelector<HTMLSelectElement>('.source-files .upload-batch select.from')!;
+    expect(Array.from(select.options).map((option) => option.textContent!.trim())).toEqual(['Unspecified', 'FamilySearch', 'Parish office']);
+    expect(select.value).toBe('');
+    expect(el.querySelector('.source-files .batch-summary')!.textContent!.trim()).toBe('Uploading 2 files');
+
     const [first] = uploadPosts();
-    expect(first.request.params.get('holdingId')).toBe('h2');
+    expect(first.request.params.has('holdingId')).toBe(false);
     expect(first.request.params.get('fileName')).toBe('a.pdf');
-    // Changing the choice while the batch is sent does not change the batch.
-    chooseFrom(el, 'FamilySearch');
+
+    // Picking a holding while the first file is in flight tags the waiting file directly and updates the first once it lands.
+    chooseFrom(el, 'Parish office');
     first.flush({ id: 'm1', created: true });
-    (await pendingRequest(http, url)).flush(heldAtTwo([]));
+    TestBed.tick();
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 3)]));
+
+    const putFirst = http.expectOne('/api/media/m1');
+    expect(putFirst.request.method).toBe('PUT');
+    expect(putFirst.request.body).toEqual({ name: 'a.pdf', notes: '', holdingIds: ['h2'] });
+    putFirst.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 3, null, ['h2'])]));
+
     const [second] = uploadPosts();
     expect(second.request.params.get('holdingId')).toBe('h2');
     expect(second.request.params.get('fileName')).toBe('b.pdf');
     second.flush({ id: 'm2', created: true });
-    (await pendingRequest(http, url)).flush(heldAtTwo([]));
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 3, null, ['h2']), fileView('m2', 'b.pdf', 'application/pdf', 3, null, ['h2'])]));
 
-    chooseFrom(el, 'Not said');
-    choose(picker(el), new File(['ghi'], 'c.pdf'));
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(el.querySelector('.source-files .batch-summary')!.textContent!.trim()).toBe('Added 2 files');
+      expect(el.querySelector('.source-files .batch-save-state')!.textContent!.trim()).toBe('Saved');
+    });
+
+    el.querySelector<HTMLButtonElement>('.source-files button.batch-done')!.click();
     TestBed.tick();
-    const [third] = uploadPosts();
-    expect(third.request.params.has('holdingId')).toBe(false);
-    expect(third.request.urlWithParams).toBe('/api/sources/s1/files?fileName=c.pdf');
-    third.flush({ id: 'm3', created: true });
-    (await pendingRequest(http, url)).flush(heldAtTwo([]));
+    expect(el.querySelector('.source-files .upload-batch')).toBeNull();
   });
 
-  it('uploads files dropped on the Files section from the holding chosen', async () => {
+  it('uploads files dropped on the Files section and tags them from the Came from bar afterwards', async () => {
     const el = await open(heldAtTwo([]));
-    chooseFrom(el, 'FamilySearch');
     const file = new File(['abc'], 'scan.tif', { type: 'image/tiff' });
     // The test browser has no DataTransfer, so the drop carries a stand-in with the files.
     const drop = Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer: { files: [file], types: ['Files'] } });
@@ -557,9 +571,24 @@ describe('SourcePage', () => {
     TestBed.tick();
     const [post] = uploadPosts();
     expect(post.request.body).toBe(file);
-    expect(post.request.params.get('holdingId')).toBe('h1');
+    expect(post.request.params.has('holdingId')).toBe(false);
     post.flush({ id: 'm1', created: true });
-    (await pendingRequest(http, url)).flush(heldAtTwo([]));
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'scan.tif', 'image/tiff', 3)]));
+    TestBed.tick();
+
+    expect(el.querySelector('.source-files .batch-summary')!.textContent!.trim()).toBe('Added 1 file');
+    chooseFrom(el, 'FamilySearch');
+    const put = http.expectOne('/api/media/m1');
+    expect(put.request.method).toBe('PUT');
+    expect(put.request.body).toEqual({ name: 'scan.tif', notes: '', holdingIds: ['h1'] });
+    put.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'scan.tif', 'image/tiff', 3, null, ['h1'])]));
+
+    chooseFrom(el, 'Unspecified');
+    const clear = http.expectOne('/api/media/m1');
+    expect(clear.request.body).toEqual({ name: 'scan.tif', notes: '', holdingIds: [] });
+    clear.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'scan.tif', 'image/tiff', 3)]));
   });
 
   it('uploads files pasted on the Files section', async () => {
@@ -621,21 +650,335 @@ describe('SourcePage', () => {
     http.expectNone(url);
   });
 
-  it('loads the source again when bytes already saved arrive from a holding, which the file now lists', async () => {
+  it('preserves existing holdings when tagging a duplicate file from the Came from bar', async () => {
     const el = await open(heldAtTwo([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Cover', ['h1'])]));
-    chooseFrom(el, 'Parish office');
     choose(picker(el), new File(['abc'], 'Page2 copy.pdf'));
     TestBed.tick();
     const [post] = uploadPosts();
-    expect(post.request.params.get('holdingId')).toBe('h2');
     post.flush({ id: 'm1', created: false });
     TestBed.tick();
     expect(el.querySelector('.source-files .upload .upload-message')!.textContent).toContain('Already saved on this source as Cover.');
+
+    chooseFrom(el, 'Parish office');
+    const put = http.expectOne('/api/media/m1');
+    expect(put.request.method).toBe('PUT');
+    expect(put.request.body).toEqual({ name: 'Cover', notes: '', holdingIds: ['h1', 'h2'] });
+    put.flush(null, noContent);
     (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'Page2.pdf', 'application/pdf', 2048, 'Cover', ['h1', 'h2'])]));
     await vi.waitFor(() => {
       TestBed.tick();
       expect(el.querySelector('.source-files .file-from')!.textContent!.trim()).toBe('From FamilySearch, Parish office');
     });
+  });
+
+  it('finishes queued Came from updates for an earlier batch when a new batch starts', async () => {
+    const el = await open(heldAtTwo([]));
+    choose(picker(el), new File(['a'], 'a.pdf'), new File(['b'], 'b.pdf'));
+    TestBed.tick();
+    uploadPosts()[0].flush({ id: 'm1', created: true });
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1)]));
+    uploadPosts()[0].flush({ id: 'm2', created: true });
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1), fileView('m2', 'b.pdf', 'application/pdf', 1)]));
+    TestBed.tick();
+
+    chooseFrom(el, 'FamilySearch');
+    const putFirst = http.expectOne('/api/media/m1');
+
+    // Start a second batch while the first batch's tagging PUT is still in flight.
+    choose(picker(el), new File(['c'], 'c.pdf'));
+    TestBed.tick();
+    expect(putFirst.cancelled).toBe(false);
+    const [thirdPost] = uploadPosts();
+    expect(thirdPost.request.params.has('holdingId')).toBe(false);
+
+    putFirst.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1, null, ['h1']), fileView('m2', 'b.pdf', 'application/pdf', 1)]));
+    const putSecond = http.expectOne('/api/media/m2');
+    expect(putSecond.request.body).toEqual({ name: 'b.pdf', notes: '', holdingIds: ['h1'] });
+    putSecond.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1, null, ['h1']), fileView('m2', 'b.pdf', 'application/pdf', 1, null, ['h1'])]));
+
+    thirdPost.flush({ id: 'm3', created: true });
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1, null, ['h1']), fileView('m2', 'b.pdf', 'application/pdf', 1, null, ['h1']), fileView('m3', 'c.pdf', 'application/pdf', 1)]));
+  });
+
+  it('prunes a removed file from the active batch so remaining files can still be tagged', async () => {
+    const el = await open(heldAtTwo([]));
+    choose(picker(el), new File(['a'], 'a.pdf'), new File(['b'], 'b.pdf'));
+    TestBed.tick();
+    uploadPosts()[0].flush({ id: 'm1', created: true });
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1)]));
+    uploadPosts()[0].flush({ id: 'm2', created: true });
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1), fileView('m2', 'b.pdf', 'application/pdf', 1)]));
+    TestBed.tick();
+
+    // Remove a.pdf via the sheet; the reloaded source no longer lists m1.
+    await openSheet(el, 'a.pdf');
+    sheet().querySelector<HTMLButtonElement>('button.sheet-remove')!.click();
+    await dialogDrawn('app-confirm-dialog');
+    findButton(document.body.querySelector('app-confirm-dialog')!, 'Remove')!.click();
+    (await pendingRequest(http, '/api/media/m1')).flush(null, noContent);
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m2', 'b.pdf', 'application/pdf', 1)]));
+    TestBed.tick();
+
+    chooseFrom(el, 'Parish office');
+    http.expectNone('/api/media/m1');
+    const putSecond = http.expectOne('/api/media/m2');
+    expect(putSecond.request.body).toEqual({ name: 'b.pdf', notes: '', holdingIds: ['h2'] });
+    putSecond.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m2', 'b.pdf', 'application/pdf', 1, null, ['h2'])]));
+  });
+
+  it('reloads instead of overwriting when a duplicate file was not yet loaded in the list', async () => {
+    const el = await open(heldAtTwo([]));
+    choose(picker(el), new File(['abc'], 'copy.pdf'));
+    TestBed.tick();
+    uploadPosts()[0].flush({ id: 'm9', created: false });
+    TestBed.tick();
+    expect(el.querySelector('.source-files .upload .upload-message')!.textContent).toContain('Already saved on this source.');
+    // Reloads so the missing file's real metadata is fetched, and does not show the batch bar for an unknown duplicate.
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m9', 'orig.pdf', 'application/pdf', 3, 'Cover', ['h1'], 'Folio 12')]));
+    TestBed.tick();
+    expect(el.querySelector('.source-files .upload-batch')).toBeNull();
+  });
+
+  it('reverts the Came from choice when saving fails so the user can retry it, without tagging remaining files in the batch', async () => {
+    const el = await open(heldAtTwo([]));
+    choose(picker(el), new File(['a'], 'a.pdf'), new File(['b'], 'b.pdf'));
+    TestBed.tick();
+    uploadPosts()[0].flush({ id: 'm1', created: true });
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1)]));
+    uploadPosts()[0].flush({ id: 'm2', created: true });
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1), fileView('m2', 'b.pdf', 'application/pdf', 1)]));
+    TestBed.tick();
+
+    chooseFrom(el, 'FamilySearch');
+    http.expectOne('/api/media/m1').flush({ message: 'Try again.' }, { status: 500, statusText: 'Server Error' });
+    TestBed.tick();
+    http.expectNone('/api/media/m2');
+    expect(el.querySelector('.source-files [role="alert"]')!.textContent).toContain('Try again.');
+    expect(el.querySelector<HTMLSelectElement>('.source-files .upload-batch select.from')!.value).toBe('');
+    expect(el.querySelector('.source-files .batch-save-state')).toBeNull();
+
+    // Re-selecting FamilySearch retries the save for both files.
+    chooseFrom(el, 'FamilySearch');
+    const retryFirst = http.expectOne('/api/media/m1');
+    expect(retryFirst.request.body).toEqual({ name: 'a.pdf', notes: '', holdingIds: ['h1'] });
+    retryFirst.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1, null, ['h1']), fileView('m2', 'b.pdf', 'application/pdf', 1)]));
+    const retrySecond = http.expectOne('/api/media/m2');
+    expect(retrySecond.request.body).toEqual({ name: 'b.pdf', notes: '', holdingIds: ['h1'] });
+    retrySecond.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1, null, ['h1']), fileView('m2', 'b.pdf', 'application/pdf', 1, null, ['h1'])]));
+  });
+
+  it('sends the reverted holding when Came from is switched back while a tag save is in flight', async () => {
+    const el = await open(heldAtTwo([]));
+    choose(picker(el), new File(['a'], 'a.pdf'));
+    TestBed.tick();
+    uploadPosts()[0].flush({ id: 'm1', created: true });
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1)]));
+    TestBed.tick();
+
+    chooseFrom(el, 'FamilySearch');
+    const putAdd = http.expectOne('/api/media/m1');
+    expect(putAdd.request.body).toEqual({ name: 'a.pdf', notes: '', holdingIds: ['h1'] });
+
+    // Switch back to Unspecified before putAdd resolves.
+    chooseFrom(el, 'Unspecified');
+    putAdd.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1, null, ['h1'])]));
+    TestBed.tick();
+
+    // The revert PUT must be sent so server and UI stay in sync.
+    const putClear = http.expectOne('/api/media/m1');
+    expect(putClear.request.body).toEqual({ name: 'a.pdf', notes: '', holdingIds: [] });
+    putClear.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1)]));
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(el.querySelector('.source-files .batch-save-state')!.textContent!.trim()).toBe('Saved');
+    });
+  });
+
+  it('rolls back to the last confirmed holding when consecutive Came from saves fail', async () => {
+    const el = await open(heldAtTwo([]));
+    choose(picker(el), new File(['a'], 'a.pdf'));
+    TestBed.tick();
+    uploadPosts()[0].flush({ id: 'm1', created: true });
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1)]));
+    TestBed.tick();
+
+    chooseFrom(el, 'FamilySearch');
+    const firstPut = http.expectOne('/api/media/m1');
+    // Switch to Parish office while the first save is still in flight.
+    chooseFrom(el, 'Parish office');
+    firstPut.flush({ message: 'Try again.' }, { status: 500, statusText: 'Server Error' });
+    TestBed.tick();
+    const secondPut = http.expectOne('/api/media/m1');
+    secondPut.flush({ message: 'Try again.' }, { status: 500, statusText: 'Server Error' });
+    TestBed.tick();
+
+    // Must roll back to Unspecified (the last confirmed holding), not unsaved FamilySearch.
+    expect(el.querySelector<HTMLSelectElement>('.source-files .upload-batch select.from')!.value).toBe('');
+  });
+
+  it('rolls back to Unspecified when a holding chosen during the first upload fails to save after upload', async () => {
+    const el = await open(heldAtTwo([]));
+    choose(picker(el), new File(['a'], 'a.pdf'));
+    TestBed.tick();
+
+    // Pick FamilySearch while the first upload is still in flight with no holding.
+    chooseFrom(el, 'FamilySearch');
+    uploadPosts()[0].flush({ id: 'm1', created: true });
+    TestBed.tick();
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1)]));
+
+    http.expectOne('/api/media/m1').flush({ message: 'Try again.' }, { status: 500, statusText: 'Server Error' });
+    TestBed.tick();
+    expect(el.querySelector<HTMLSelectElement>('.source-files .upload-batch select.from')!.value).toBe('');
+  });
+
+  it('does not confirm the batch holding while another file is still uploading with a different holding', async () => {
+    const el = await open(heldAtTwo([]));
+    choose(picker(el), new File(['a'], 'a.pdf'), new File(['b'], 'b.pdf'));
+    TestBed.tick();
+
+    // First file lands untagged; second file starts uploading untagged.
+    uploadPosts()[0].flush({ id: 'm1', created: true });
+    TestBed.tick();
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1)]));
+    const [secondPost] = uploadPosts();
+
+    // Pick FamilySearch while b.pdf is still uploading untagged; m1's tag PUT succeeds first.
+    chooseFrom(el, 'FamilySearch');
+    http.expectOne('/api/media/m1').flush(null, noContent);
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1, null, ['h1'])]));
+    TestBed.tick();
+    expect(el.querySelector('.source-files .batch-save-state')).toBeNull();
+
+    // When b.pdf finishes and its follow-up tag PUT fails, the dropdown must roll back to Unspecified so it can be retried.
+    secondPost.flush({ id: 'm2', created: true });
+    TestBed.tick();
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1, null, ['h1']), fileView('m2', 'b.pdf', 'application/pdf', 1)]));
+    http.expectOne('/api/media/m2').flush({ message: 'Try again.' }, { status: 500, statusText: 'Server Error' });
+    TestBed.tick();
+    expect(el.querySelector<HTMLSelectElement>('.source-files .upload-batch select.from')!.value).toBe('');
+  });
+
+  it('confirms the batch holding once mismatched uploads clear so a later failed switch rolls back to it', async () => {
+    const el = await open(heldAtTwo([]));
+    choose(picker(el), new File(['a'], 'a.pdf'), new File(['b'], 'b.pdf'));
+    TestBed.tick();
+
+    // Pick FamilySearch while a.pdf is in flight untagged; b.pdf gets holdingId=h1.
+    chooseFrom(el, 'FamilySearch');
+    // a.pdf fails to upload; b.pdf uploads directly with h1.
+    uploadPosts()[0].flush({ message: 'Too large.' }, { status: 400, statusText: 'Bad Request' });
+    TestBed.tick();
+    const [secondPost] = uploadPosts();
+    expect(secondPost.request.params.get('holdingId')).toBe('h1');
+    secondPost.flush({ id: 'm2', created: true });
+    TestBed.tick();
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m2', 'b.pdf', 'application/pdf', 1, null, ['h1'])]));
+
+    // Switching to Parish office and failing must roll back to FamilySearch (h1), not Unspecified.
+    chooseFrom(el, 'Parish office');
+    http.expectOne('/api/media/m2').flush({ message: 'Try again.' }, { status: 500, statusText: 'Server Error' });
+    TestBed.tick();
+    expect(el.querySelector<HTMLSelectElement>('.source-files .upload-batch select.from')!.value).toBe('h1');
+  });
+
+  it('still tags an in-flight upload from a dismissed batch after a new batch starts', async () => {
+    const el = await open(heldAtTwo([]));
+    choose(picker(el), new File(['a'], 'a.pdf'));
+    TestBed.tick();
+    const [firstPost] = uploadPosts();
+
+    // Choose FamilySearch while a.pdf is in flight untagged, dismiss the bar, then start a new batch.
+    chooseFrom(el, 'FamilySearch');
+    el.querySelector<HTMLButtonElement>('.source-files button.batch-done')!.click();
+    TestBed.tick();
+    choose(picker(el), new File(['c'], 'c.pdf'));
+    TestBed.tick();
+
+    // When a.pdf finishes, it must still receive its PUT for FamilySearch even though batch 2 is now active.
+    firstPost.flush({ id: 'm1', created: true });
+    TestBed.tick();
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1)]));
+
+    const putFirst = http.expectOne('/api/media/m1');
+    expect(putFirst.request.body).toEqual({ name: 'a.pdf', notes: '', holdingIds: ['h1'] });
+    putFirst.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1, null, ['h1'])]));
+
+    const [secondPost] = uploadPosts();
+    expect(secondPost.request.params.has('holdingId')).toBe(false);
+    secondPost.flush({ id: 'm2', created: true });
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1, null, ['h1']), fileView('m2', 'c.pdf', 'application/pdf', 1)]));
+  });
+
+  it('preserves holdings added in the file sheet when Came from is later changed in the batch bar', async () => {
+    const el = await open(heldAtTwo([]));
+    choose(picker(el), new File(['a'], 'a.pdf'));
+    TestBed.tick();
+    uploadPosts()[0].flush({ id: 'm1', created: true });
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1)]));
+    TestBed.tick();
+
+    // Open the file sheet and check FamilySearch.
+    await openSheet(el, 'a.pdf');
+    const checkbox = sheet().querySelectorAll<HTMLButtonElement>('.file-holdings [role="checkbox"]')[0];
+    checkbox.click();
+    TestBed.tick();
+    const sheetPut = http.expectOne('/api/media/m1');
+    expect(sheetPut.request.body).toEqual({ name: 'a.pdf', notes: '', holdingIds: ['h1'] });
+    sheetPut.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1, null, ['h1'])]));
+    TestBed.tick();
+
+    // Now pick Parish office in the batch bar; FamilySearch from the sheet must be kept.
+    chooseFrom(el, 'Parish office');
+    const batchPut = http.expectOne('/api/media/m1');
+    expect(batchPut.request.body).toEqual({ name: 'a.pdf', notes: '', holdingIds: ['h1', 'h2'] });
+    batchPut.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1, null, ['h1', 'h2'])]));
+  });
+
+  it('re-tags a file when a later duplicate in the same batch re-adds a holding after switching back to Unspecified', async () => {
+    const el = await open(heldAtTwo([]));
+    choose(picker(el), new File(['a'], 'a.pdf'), new File(['a'], 'a-copy.pdf'));
+    TestBed.tick();
+
+    // Pick FamilySearch while a.pdf is in flight so a-copy.pdf starts with holdingId=h1.
+    chooseFrom(el, 'FamilySearch');
+    uploadPosts()[0].flush({ id: 'm1', created: true });
+    TestBed.tick();
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1)]));
+
+    const putAdd = http.expectOne('/api/media/m1');
+    expect(putAdd.request.body).toEqual({ name: 'a.pdf', notes: '', holdingIds: ['h1'] });
+    putAdd.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1, null, ['h1'])]));
+
+    const [secondPost] = uploadPosts();
+    expect(secondPost.request.params.get('holdingId')).toBe('h1');
+
+    // Switch back to Unspecified while a-copy.pdf (carrying h1) is still in flight.
+    chooseFrom(el, 'Unspecified');
+    const putClear = http.expectOne('/api/media/m1');
+    expect(putClear.request.body).toEqual({ name: 'a.pdf', notes: '', holdingIds: [] });
+    putClear.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1)]));
+
+    // When a-copy.pdf finishes as a duplicate with sentHolding=h1, it must clear h1 again.
+    secondPost.flush({ id: 'm1', created: false });
+    TestBed.tick();
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1, null, ['h1'])]));
+    const putClearAgain = http.expectOne('/api/media/m1');
+    expect(putClearAgain.request.body).toEqual({ name: 'a.pdf', notes: '', holdingIds: [] });
+    putClearAgain.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(heldAtTwo([fileView('m1', 'a.pdf', 'application/pdf', 1)]));
   });
 
   it('opens a file in the sheet and saves its name with Enter', async () => {

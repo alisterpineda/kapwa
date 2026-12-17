@@ -115,11 +115,12 @@
         <nav hlmBreadcrumb class="min-w-0 flex-1 max-md:hidden" aria-label="Breadcrumb">
           <ol hlmBreadcrumbList class="flex-nowrap">
             @for (crumb of crumbs(); track $index) {
-              <li hlmBreadcrumbItem class="min-w-0">
+              <!-- Only the second crumb, the record or the page's name, gives way and truncates; the sidebar item and the view keep their width. -->
+              <li hlmBreadcrumbItem [class]="$index === 1 ? 'min-w-0' : 'shrink-0'">
                 @if (crumb.label === null) {
                   <span hlmSkeleton class="h-4 w-32"></span>
                 } @else if (crumb.link) {
-                  <a hlmBreadcrumbLink [link]="crumb.link">{{ crumb.label }}</a>
+                  <a hlmBreadcrumbLink [link]="crumb.link" class="truncate">{{ crumb.label }}</a>
                 } @else {
                   <span hlmBreadcrumbPage class="truncate">{{ crumb.label }}</span>
                 }

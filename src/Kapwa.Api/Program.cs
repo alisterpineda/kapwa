@@ -1,3 +1,4 @@
+using Kapwa.Api;
 using Kapwa.Api.Auth;
 using Kapwa.Api.Health;
 using Kapwa.Api.Mcp;
@@ -173,11 +174,14 @@ builder.Services
 
 WebApplication app = builder.Build();
 
+app.Logger.LogInformation("Kapwa {Version} is starting.", BuildVersion.Current);
+
 storageFolders.Prepare(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Kapwa.Storage"));
 
 await using (AsyncServiceScope scope = app.Services.CreateAsyncScope())
 {
     KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+    await NewerDatabase.RefuseAsync(db);
     bool migrating = (await db.Database.GetPendingMigrationsAsync()).Any();
     await db.Database.MigrateAsync();
     if (migrating)

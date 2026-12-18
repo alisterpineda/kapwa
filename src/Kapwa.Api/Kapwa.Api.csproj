@@ -1,5 +1,27 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
+  <!-- The number a build reports until a release names its own. A release build is given its number through
+       the KapwaReleaseVersion property, which the Dockerfile passes from the tag CI builds. The SDK's own
+       IncludeSourceRevisionInInformationalVersion stays off, since it appends all 40 characters of the commit. -->
+  <PropertyGroup>
+    <Version>0.1.0-dev</Version>
+    <Version Condition="'$(KapwaReleaseVersion)' != ''">$(KapwaReleaseVersion)</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <!-- The version the API reports is the informational version with the commit it was built from shortened to
+       7 characters, as SemVer build metadata: 0.1.0+d9d09f6. SourceRevisionId itself is left whole. The SDK
+       reads the commit from the git repository; the Dockerfile, which builds without one, passes it as the
+       SourceRevisionId property. A build with no commit reports the bare version. -->
+  <Target Name="AddShortCommitToInformationalVersion"
+          BeforeTargets="GetAssemblyAttributes"
+          DependsOnTargets="GetAssemblyVersion;InitializeSourceControlInformation"
+          Condition="'$(SourceControlInformationFeatureSupported)' == 'true'">
+    <PropertyGroup Condition="'$(SourceRevisionId)' != '' and $(SourceRevisionId.Length) &gt;= 7 and !$(InformationalVersion.Contains('+'))">
+      <InformationalVersion>$(InformationalVersion)+$(SourceRevisionId.Substring(0, 7))</InformationalVersion>
+    </PropertyGroup>
+  </Target>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />

@@ -159,7 +159,13 @@
 
 <ng-template #userMenu>
   <hlm-dropdown-menu class="min-w-56">
-    <div hlmDropdownMenuLabel class="text-muted-foreground truncate text-xs font-normal">{{ session.user()?.userName }}</div>
+    <!-- The menu opens upwards, so its top is the far end from the button: what is only read goes there. -->
+    <div hlmDropdownMenuLabel class="text-muted-foreground grid gap-0.5 text-xs font-normal">
+      <span class="truncate">{{ session.user()?.userName }}</span>
+      @if (session.user()?.version; as version) {
+        <span class="truncate" data-app-version>Kapwa {{ version }}</span>
+      }
+    </div>
     <div hlmDropdownMenuSeparator></div>
     <button hlmDropdownMenuItem type="button" (triggered)="openTheme()">
       <ng-icon name="lucideSunMoon" />

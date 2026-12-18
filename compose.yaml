@@ -18,7 +18,9 @@ services:
       retries: 10
 
   app:
-    build: .
+    # The newest release, until KAPWA_IMAGE in .env names another image, such as one version or a local build.
+    # docs/upgrading.md says what the tags are.
+    image: ${KAPWA_IMAGE:-ghcr.io/alisterpineda/kapwa:latest}
     restart: unless-stopped
     # This opens Kapwa to the host's loopback only, for a reverse proxy on the host. A proxy in a container
     # reaches Kapwa over a network they share instead, as docs/reverse-proxy.md says.

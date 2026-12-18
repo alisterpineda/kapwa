@@ -11,7 +11,8 @@ using Microsoft.Extensions.Options;
 
 namespace Kapwa.Api.Auth;
 
-public sealed record MeResponse(Guid UserId, string UserName, string Role);
+// Who is signed in, and the version of Kapwa they are signed in to, which only a signed-in user is told.
+public sealed record MeResponse(Guid UserId, string UserName, string Role, string Version);
 
 public sealed class WebWriteMetadata;
 
@@ -126,7 +127,7 @@ public static class AuthEndpoints
             new CookieOptions { HttpOnly = false, SameSite = SameSiteMode.Lax, IsEssential = true });
 
         Actor actor = ActorClaims.ToWebActor(user);
-        return Results.Ok(new MeResponse(actor.UserId, actor.UserName, UserRoles.Wire(ActorClaims.RoleOf(user))));
+        return Results.Ok(new MeResponse(actor.UserId, actor.UserName, UserRoles.Wire(ActorClaims.RoleOf(user)), BuildVersion.Current));
     }
 
     private static async Task<IResult> LogoutAsync(HttpContext context, IAntiforgery antiforgery, SignInManager<User> signIn)

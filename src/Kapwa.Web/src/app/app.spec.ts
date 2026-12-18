@@ -77,6 +77,23 @@ describe('App', () => {
     );
   }
 
+  it("names the version the API reports in the user's menu, and leaves the line out when it reports none", async () => {
+    const fixture = TestBed.createComponent(App);
+    const harness = await RouterTestingHarness.create();
+    const navigation = harness.navigateByUrl('/');
+    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'editor', version: '0.1.0+abc1234' });
+    await navigation;
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await menuItem(fixture.nativeElement as HTMLElement, fixture, 'Theme');
+    expect(document.body.querySelector('[data-app-version]')?.textContent?.trim()).toBe('Kapwa 0.1.0+abc1234');
+
+    TestBed.inject(SessionService).user.set({ userId: 'u1', userName: 'owner', role: 'editor' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(document.body.querySelector('[data-app-version]')).toBeNull();
+  });
+
   it('shows no list of trees and never asks for one', async () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/', fixture);

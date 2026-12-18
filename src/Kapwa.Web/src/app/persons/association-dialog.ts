@@ -66,14 +66,14 @@ export interface AssociationContext {
       </hlm-field>
       @if (context.association; as association) {
         <p class="association-people text-sm">{{ phrase(role(), $any(association.side)) }} {{ otherName() }}</p>
-      } @else if (!bothWays()) {
+      } @else if (asksSide()) {
         <fieldset hlmFieldSet>
           <legend hlmFieldLegend variant="label">{{ context.personName }} was</legend>
           <hlm-radio-group name="association-side" [value]="side()" (valueChange)="side.set($any($event))">
             @for (option of sides; track option) {
               <hlm-field orientation="horizontal">
                 <hlm-radio [value]="option" [inputId]="'association-side-' + option"><hlm-radio-indicator indicator /></hlm-radio>
-                <label hlmFieldLabel class="font-normal" [for]="'association-side-' + option">{{ phrase(role(), option) }} {{ otherName() }}</label>
+                <label hlmFieldLabel class="font-normal" [for]="'association-side-' + option">{{ sideLabel(option) }}</label>
               </hlm-field>
             }
           </hlm-radio-group>
@@ -111,8 +111,12 @@ export class AssociationDialog {
     notes: new FormControl(this.context.association?.untrusted.notes ?? '', { nonNullable: true }),
   });
   protected readonly role = toSignal(this.form.controls.role.valueChanges, { initialValue: this.form.controls.role.value });
-  /** A role that reads the same from both people asks no side: the person whose page this is holds it. */
-  protected readonly bothWays = computed(() => readsBothWays(this.role()));
+  /**
+   * Whether the dialog asks which of the two held the role: it does for a role whose words differ by side, and for other,
+   * whose notes can give the tie a direction its words do not. Friend, neighbour and relative mean the same from either
+   * person, so the person whose page this is holds them.
+   */
+  protected readonly asksSide = computed(() => this.role() === 'other' || !readsBothWays(this.role()));
 
   /** Which of the two held the role: held when the person whose page this is did, about when the other person did. */
   protected readonly sides = ['held', 'about'] as const;
@@ -127,6 +131,12 @@ export class AssociationDialog {
     return this.picker()?.chosenPerson() ?? null;
   });
   protected readonly otherName = computed(() => this.other()?.name ?? '…');
+
+  /** A side's words; where the role's words read the same both ways, they add who held it. */
+  protected sideLabel(side: 'held' | 'about'): string {
+    const words = `${associationPhrase(this.role(), side)} ${this.otherName()}`;
+    return readsBothWays(this.role()) ? `${words} (${side === 'held' ? 'held by this person' : 'held by them'})` : words;
+  }
 
   /** The people a citation of the association should name: the person whose page this is, and the other person once known. */
   protected readonly people = computed(() => citationPeople({ id: this.context.personId, name: this.context.personName }, this.other()));
@@ -152,7 +162,7 @@ export class AssociationDialog {
       this.message.set('Choose a person in the tree.');
       return;
     }
-    const held = this.bothWays() || this.side() === 'held';
+    const held = !this.asksSide() || this.side() === 'held';
     const [from, to] = held ? [this.context.personId, other.id] : [other.id, this.context.personId];
     const note = textOrNull(notes);
     const citations = this.chooser()?.value() ?? [];

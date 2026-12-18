@@ -177,7 +177,7 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_viewer_sees_no_marks_on_a_couple_of_two_masked_people_yet_keeps_the_family()
+    public async Task A_viewer_sees_no_marks_on_a_couple_of_two_masked_people_and_no_such_couple_without_children()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -187,9 +187,12 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
         using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
 
-        // Pedro died in 2010; his daughter Ana, born 1960, and Bob, born 1958, are living. They married in 1985 and divorced in 2001.
+        // Pedro died in 2010; his daughter Ana, born 1960, Bob, born 1958, and Dan, born 1965, are living. Ana married Bob
+        // in 1985 and divorced him in 2001, with no children; she married Dan in 2003, and their daughter Carla was born in 2005.
         Guid pedro;
         Guid ana;
+        Guid dan;
+        Guid carla;
         await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
         {
             IServiceProvider services = scope.ServiceProvider;
@@ -204,30 +207,53 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
                 actor,
                 new NewPerson("Bob Cruz", "male", [new NewNamePart("given", "Bob"), new NewNamePart("paternal_surname", "Cruz")]),
                 ct)).PersonId;
+            dan = (await creates.PersonAsync(
+                actor,
+                new NewPerson("Dan Santos", "male", [new NewNamePart("given", "Dan"), new NewNamePart("paternal_surname", "Santos")]),
+                ct)).PersonId;
+            carla = (await creates.PersonAsync(
+                actor,
+                new NewPerson("Carla Santos", "female", [new NewNamePart("given", "Carla"), new NewNamePart("paternal_surname", "Santos")]),
+                ct)).PersonId;
             await FactAsync(creates, actor, "death", "2010", pedro, ct);
             await FactAsync(creates, actor, "birth", "1960", ana, ct, "child");
             await FactAsync(creates, actor, "birth", "1958", bob, ct, "child");
+            await FactAsync(creates, actor, "birth", "1965", dan, ct, "child");
+            await FactAsync(creates, actor, "birth", "2005", carla, ct, "child");
             await creates.FactAsync(actor, new NewFact("marriage", [new NewFactParticipant(ana, "spouse"), new NewFactParticipant(bob, "spouse")], Date: "1985"), ct);
             await creates.FactAsync(actor, new NewFact("divorce", [new NewFactParticipant(ana, "spouse"), new NewFactParticipant(bob, "spouse")], Date: "2001"), ct);
+            await creates.FactAsync(actor, new NewFact("marriage", [new NewFactParticipant(ana, "spouse"), new NewFactParticipant(dan, "spouse")], Date: "2003"), ct);
             await TestWrites.RunAsync(
                 services,
                 actor,
-                async (writes, token) => await writes.CreateRelationshipAsync(pedro, ana, Vocabulary.Birth, null, 0, null, token),
+                async (writes, token) =>
+                {
+                    await writes.CreateRelationshipAsync(pedro, ana, Vocabulary.Birth, null, 0, null, token);
+                    await writes.CreateRelationshipAsync(ana, carla, Vocabulary.Birth, null, 0, null, token);
+                    await writes.CreateRelationshipAsync(dan, carla, Vocabulary.Birth, null, 0, null, token);
+                },
                 ct);
         }
 
-        // Masked to viewers with Facts off: Ana's couple keeps its family and relation, and shows no mark at all.
+        // Masked to viewers with Facts off: Ana's couple with Dan keeps its family, its relation and Carla, and shows no mark
+        // at all; her couple with Bob, which has no children, is left out, as her page leaves it out.
         Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked"), ct)).StatusCode);
         string url = $"/api/persons/{pedro}/descendants?generations=2";
         JsonElement masked = Assert.Single(ChildOf((await WebTestClient.GetOkAsync(viewerWeb, url, ct)).GetProperty("root")).GetProperty("families").EnumerateArray());
         Assert.Equal("couple", masked.GetProperty("kind").GetString());
+        Assert.Equal(dan, Assert.Single(masked.GetProperty("coParents").EnumerateArray()).GetProperty("personId").GetGuid());
         Assert.Equal("spouse", masked.GetProperty("couple").GetProperty("relation").GetString());
         Assert.Empty(masked.GetProperty("couple").GetProperty("marks").EnumerateArray());
+        Assert.Equal(carla, Assert.Single(masked.GetProperty("children").EnumerateArray()).GetProperty("person").GetProperty("personId").GetGuid());
 
-        // The admin sees the marriage and the divorce.
-        JsonElement full = Assert.Single(ChildOf((await WebTestClient.GetOkAsync(adminWeb, url, ct)).GetProperty("root")).GetProperty("families").EnumerateArray());
-        Assert.Equal(["marriage", "divorce"], full.GetProperty("couple").GetProperty("marks").EnumerateArray().Select(m => m.GetProperty("type").GetString()).ToArray());
-        Assert.Equal(ana, ChildOf((await WebTestClient.GetOkAsync(adminWeb, url, ct)).GetProperty("root")).GetProperty("person").GetProperty("personId").GetGuid());
+        // The admin sees both couples, with their marks.
+        JsonElement fullAna = ChildOf((await WebTestClient.GetOkAsync(adminWeb, url, ct)).GetProperty("root"));
+        Assert.Equal(ana, fullAna.GetProperty("person").GetProperty("personId").GetGuid());
+        Assert.Equal(
+            ["marriage,divorce", "marriage"],
+            fullAna.GetProperty("families").EnumerateArray()
+                .Select(f => string.Join(',', f.GetProperty("couple").GetProperty("marks").EnumerateArray().Select(m => m.GetProperty("type").GetString())))
+                .ToArray());
     }
 
     // The only child in the only family of a chart box.

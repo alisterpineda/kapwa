@@ -173,19 +173,27 @@ public class MaskingReadProjection : IReadProjection
         rules.MaskedName(personId) is { } name ? (new UntrustedName(name.Display), rules.FactsProtected(personId)) : null;
 
     // A couple's marks follow the shared-fact rule on its two people: with one of them protected each mark keeps its type
-    // and loses its date and kind, and with both protected the marks are dropped. The family and its relation stay, since
-    // its children hang under it.
+    // and loses its date and kind, and with both protected the marks are dropped. A couple of two protected people stays
+    // while children hang under it, and is left out when it has none, as the person page leaves it out.
     private static DescendantView MaskDescendant(AudienceRules rules, DescendantView descendant) =>
         descendant with
         {
             Person = MaskTree(rules, descendant.Person),
-            Families = [.. descendant.Families.Select(f => f with
-            {
-                CoParents = [.. f.CoParents.Select(c => MaskTree(rules, c))],
-                Children = [.. f.Children.Select(c => MaskDescendant(rules, c))],
-                Couple = f.Couple is { } couple ? MaskDescentCouple(rules, couple, [descendant.Person.PersonId, .. f.CoParents.Select(c => c.PersonId)]) : null,
-            })],
+            Families = [.. descendant.Families
+                .Where(f => f.Couple is null || f.Children.Count > 0 || !CoupleProtected(rules, descendant, f))
+                .Select(f => f with
+                {
+                    CoParents = [.. f.CoParents.Select(c => MaskTree(rules, c))],
+                    Children = [.. f.Children.Select(c => MaskDescendant(rules, c))],
+                    Couple = f.Couple is { } couple ? MaskDescentCouple(rules, couple, CouplePeople(descendant, f)) : null,
+                })],
         };
+
+    private static IReadOnlyList<Guid> CouplePeople(DescendantView descendant, DescentFamilyView family) =>
+        [descendant.Person.PersonId, .. family.CoParents.Select(c => c.PersonId)];
+
+    private static bool CoupleProtected(AudienceRules rules, DescendantView descendant, DescentFamilyView family) =>
+        CouplePeople(descendant, family).All(rules.FactsProtected);
 
     private static DescentCoupleView MaskDescentCouple(AudienceRules rules, DescentCoupleView couple, IReadOnlyList<Guid> people)
     {

@@ -51,7 +51,7 @@ public class FactService(TreeWriter writer, TreeWrites writes, KapwaDbContext db
             async ct =>
             {
                 await writes.UpdateFactAsync(factId, edit.Value, edit.Date, edit.PlaceId, edit.Notes, ct);
-                await CitingLinks.ChangeLinksAsync(db, writes, edit.AddCitations, edit.RemoveCitationLinkIds, factId, fact: true, ct);
+                await CitingLinks.ChangeLinksAsync(db, writes, edit.AddCitations, edit.RemoveCitationLinkIds, factId, LinkTarget.Fact, ct);
             },
             ct);
     }

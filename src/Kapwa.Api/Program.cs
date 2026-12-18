@@ -235,6 +235,7 @@ app.MapUsers();
 app.MapPersons();
 app.MapFacts();
 app.MapRelationships();
+app.MapAssociations();
 app.MapCitations();
 app.MapPlaces();
 app.MapRepositories();

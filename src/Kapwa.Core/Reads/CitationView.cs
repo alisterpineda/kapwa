@@ -12,8 +12,12 @@ public sealed record CitationNameView(Guid Id, int Position, UntrustedCitationNa
 
 public sealed record UntrustedCitationNameText(string? NameAsWritten, string? Notes);
 
-public sealed record CitedView(Guid CitationLinkId, int Position, string TargetType, Guid TargetId, string? FactOrRelationshipType, bool TargetDeleted, IReadOnlyList<RelatedPersonView> Persons, CitedFactView? Fact = null, CitedRelationshipView? Relationship = null, int CitedByCount = 0);
+public sealed record CitedView(Guid CitationLinkId, int Position, string TargetType, Guid TargetId, string? FactOrRelationshipType, bool TargetDeleted, IReadOnlyList<RelatedPersonView> Persons, CitedFactView? Fact = null, CitedRelationshipView? Relationship = null, int CitedByCount = 0, CitedAssociationView? Association = null);
 
 public sealed record CitedFactView(UntrustedFactText Untrusted, IReadOnlyList<FactParticipantView> Participants, DateView? Date, PlaceView? Place);
 
 public sealed record CitedRelationshipView(string RelationshipType, string? Status, UntrustedRelationshipText Untrusted);
+
+public sealed record CitedAssociationView(string Role, UntrustedAssociationNotes Untrusted);
+
+public sealed record UntrustedAssociationNotes(string? Notes);

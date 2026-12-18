@@ -316,6 +316,12 @@ export interface CitedView {
   fact?: CitedFactView | null;
   relationship?: CitedRelationshipView | null;
   citedByCount?: number;
+  association?: CitedAssociationView | null;
+}
+
+export interface CitedAssociationView {
+  role: string;
+  untrusted: { notes: string | null };
 }
 
 export interface CitedFactView {

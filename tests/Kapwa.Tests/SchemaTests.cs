@@ -2236,6 +2236,7 @@ public class SchemaTests(PostgresFixture postgres)
                 "AspNetUserClaims",
                 "AspNetUserLogins",
                 "AspNetUserTokens",
+                "Associations",
                 "AuditEntries",
                 "CitationHoldings",
                 "CitationImages",

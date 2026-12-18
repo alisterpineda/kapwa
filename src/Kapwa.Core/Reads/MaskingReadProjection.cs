@@ -252,6 +252,12 @@ public class MaskingReadProjection : IReadProjection
             return null;
         }
 
+        // A cited association with an unlinked person on either end is dropped, as a relationship is.
+        if (cited.Association is not null && cited.Persons.Any(p => rules.Unlinked(p.PersonId)))
+        {
+            return null;
+        }
+
         CitedFactView? fact = cited.Fact;
         if (fact is not null)
         {
@@ -277,11 +283,18 @@ public class MaskingReadProjection : IReadProjection
             relationship = relationship with { Untrusted = new UntrustedRelationshipText(null) };
         }
 
+        CitedAssociationView? association = cited.Association;
+        if (association is not null && citationMasked)
+        {
+            association = association with { Untrusted = new UntrustedAssociationNotes(null) };
+        }
+
         return cited with
         {
             Persons = [.. cited.Persons.Where(p => !rules.IsHidden(p.PersonId)).Select(p => MaskRelated(rules, p))],
             Fact = fact,
             Relationship = relationship,
+            Association = association,
         };
     }
 

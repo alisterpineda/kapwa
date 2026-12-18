@@ -22,6 +22,49 @@ namespace Kapwa.Core.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Kapwa.Core.Model.Association", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("FromPersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<Guid>("ToPersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FromPersonId");
+
+                    b.HasIndex("ToPersonId");
+
+                    b.ToTable("Associations");
+                });
+
             modelBuilder.Entity("Kapwa.Core.Model.AuditEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -236,6 +279,9 @@ namespace Kapwa.Core.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("AssociationId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("CitationId")
                         .HasColumnType("uuid");
 
@@ -265,11 +311,17 @@ namespace Kapwa.Core.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AssociationId");
+
                     b.HasIndex("CitationId");
 
                     b.HasIndex("FactId");
 
                     b.HasIndex("RelationshipId");
+
+                    b.HasIndex("CitationId", "AssociationId")
+                        .IsUnique()
+                        .HasFilter("\"DeletedAt\" IS NULL AND \"AssociationId\" IS NOT NULL");
 
                     b.HasIndex("CitationId", "FactId")
                         .IsUnique()
@@ -281,7 +333,7 @@ namespace Kapwa.Core.Migrations
 
                     b.ToTable("CitationLinks", t =>
                         {
-                            t.HasCheckConstraint("CK_CitationLinks_OneTarget", "(\"FactId\" IS NULL) <> (\"RelationshipId\" IS NULL)");
+                            t.HasCheckConstraint("CK_CitationLinks_OneTarget", "(CASE WHEN \"FactId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"RelationshipId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"AssociationId\" IS NULL THEN 0 ELSE 1 END) = 1");
                         });
                 });
 
@@ -1192,6 +1244,21 @@ namespace Kapwa.Core.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("Kapwa.Core.Model.Association", b =>
+                {
+                    b.HasOne("Kapwa.Core.Model.Person", null)
+                        .WithMany()
+                        .HasForeignKey("FromPersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Kapwa.Core.Model.Person", null)
+                        .WithMany()
+                        .HasForeignKey("ToPersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Kapwa.Core.Model.Citation", b =>
                 {
                     b.HasOne("Kapwa.Core.Model.Source", null)
@@ -1232,6 +1299,11 @@ namespace Kapwa.Core.Migrations
 
             modelBuilder.Entity("Kapwa.Core.Model.CitationLink", b =>
                 {
+                    b.HasOne("Kapwa.Core.Model.Association", null)
+                        .WithMany()
+                        .HasForeignKey("AssociationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Kapwa.Core.Model.Citation", null)
                         .WithMany()
                         .HasForeignKey("CitationId")

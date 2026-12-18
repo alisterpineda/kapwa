@@ -507,11 +507,10 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
     internal static async Task<int> NextNamePositionAsync(KapwaDbContext db, Guid citationId, CancellationToken ct) =>
         (await db.CitationNames.IgnoreQueryFilters().Where(e => e.CitationId == citationId).Select(e => (int?)e.Position).MaxAsync(ct)) + 1 ?? 0;
 
-    // One above the highest position any link of the group has on the citation, deleted links included; fact links and relationship links are numbered apart.
-    internal static async Task<int> NextLinkPositionAsync(KapwaDbContext db, Guid citationId, bool fact, CancellationToken ct)
+    // One above the highest position any link of the group has on the citation, deleted links included; fact, relationship and association links are numbered apart.
+    internal static async Task<int> NextLinkPositionAsync(KapwaDbContext db, Guid citationId, LinkTarget target, CancellationToken ct)
     {
-        IQueryable<CitationLink> links = db.CitationLinks.IgnoreQueryFilters().Where(l => l.CitationId == citationId);
-        links = fact ? links.Where(l => l.FactId != null) : links.Where(l => l.RelationshipId != null);
+        IQueryable<CitationLink> links = db.CitationLinks.IgnoreQueryFilters().Where(l => l.CitationId == citationId).Where(CitingLinks.OfKind(target));
         return (await links.Select(l => (int?)l.Position).MaxAsync(ct)) + 1 ?? 0;
     }
 

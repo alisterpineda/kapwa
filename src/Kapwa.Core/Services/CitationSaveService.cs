@@ -80,8 +80,8 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
                     await writes.DeleteAsync(RecordTypes.CitationLink, linkId, ct);
                 }
 
-                int nextFact = await EvidenceService.NextLinkPositionAsync(db, citationId, fact: true, ct);
-                int nextRelationship = await EvidenceService.NextLinkPositionAsync(db, citationId, fact: false, ct);
+                int nextFact = await EvidenceService.NextLinkPositionAsync(db, citationId, LinkTarget.Fact, ct);
+                int nextRelationship = await EvidenceService.NextLinkPositionAsync(db, citationId, LinkTarget.Relationship, ct);
                 await AddFactsAsync(facts, citationId, people, nextFact, ct);
                 await AddRelationshipsAsync(relationships, citationId, people, nextRelationship, removals.Relationships, ct);
 
@@ -104,7 +104,7 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
     }
 
     // Deletes a citation with its names, citation links, copies and images in one batch; its source and the people it names stay.
-    // The facts and relationships it cited stay uncited, or go too when only this citation cited them and removeFactsAndRelationships is set.
+    // The facts, relationships and associations it cited stay uncited, or go too when only this citation cited them and removeFactsAndRelationships is set.
     public async Task DeleteAsync(Actor actor, Guid citationId, bool removeFactsAndRelationships, CancellationToken ct)
     {
         await writer.RunAsync(
@@ -120,28 +120,22 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
                 HashSet<Guid> covered = [];
                 if (removeFactsAndRelationships)
                 {
-                    foreach (Guid factId in links.Where(l => l.FactId is not null).Select(l => l.FactId!.Value).Distinct())
+                    foreach (LinkTarget target in Enum.GetValues<LinkTarget>())
                     {
-                        if (!await CitedElsewhereAsync(db.CitationLinks.Where(l => l.FactId == factId), citationId, ct))
+                        foreach (Guid targetId in links.Select(l => CitingLinks.TargetOf(l, target)).OfType<Guid>().Distinct())
                         {
-                            await FactService.DeleteFactRecordsAsync(writes, db, factId, ct);
-                            covered.UnionWith(links.Where(l => l.FactId == factId).Select(l => l.Id));
-                        }
-                    }
-
-                    foreach (Guid relationshipId in links.Where(l => l.RelationshipId is not null).Select(l => l.RelationshipId!.Value).Distinct())
-                    {
-                        if (!await CitedElsewhereAsync(db.CitationLinks.Where(l => l.RelationshipId == relationshipId), citationId, ct))
-                        {
-                            await RelationshipService.DeleteRelationshipRecordsAsync(writes, db, relationshipId, ct);
-                            covered.UnionWith(links.Where(l => l.RelationshipId == relationshipId).Select(l => l.Id));
+                            if (!await CitedElsewhereAsync(db.CitationLinks.Where(CitingLinks.Citing(target, targetId)), citationId, ct))
+                            {
+                                await CitingLinks.DeleteTargetAsync(writes, db, target, targetId, ct);
+                                covered.UnionWith(links.Where(l => CitingLinks.TargetOf(l, target) == targetId).Select(l => l.Id));
+                            }
                         }
                     }
                 }
 
                 foreach ((string recordType, Func<KapwaDbContext, Guid, IQueryable<Guid>> ids) in TreeWrites.CitationDependents)
                 {
-                    // The links of a fact or relationship removed above went with it.
+                    // The links of a fact, relationship or association removed above went with it.
                     foreach (Guid id in (await ids(db, citationId).ToListAsync(ct)).Where(id => !covered.Contains(id)))
                     {
                         await writes.DeleteAsync(recordType, id, ct);
@@ -217,6 +211,12 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
             || facts.Any(f => f.CitationLinkId is { } id && allLinkIds.Contains(id)))
         {
             throw new WriteRejectedException("invalid_value", "A row cannot be both kept in the request and listed for removal.");
+        }
+
+        // An association is removed through its own edit, so a link to one goes only on its own.
+        if (withFactOrRelationshipLinkIds.Any(id => stored.Links[id].AssociationId is not null))
+        {
+            throw new WriteRejectedException("invalid_value", "A link to an association is removed on its own; the association is changed or deleted through its own edit.");
         }
 
         HashSet<Guid> factTargets = [.. withFactOrRelationshipLinkIds.Select(id => stored.Links[id].FactId).OfType<Guid>()];

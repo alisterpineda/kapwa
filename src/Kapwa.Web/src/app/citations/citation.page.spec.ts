@@ -2377,6 +2377,28 @@ describe('CitationPage on an existing citation', () => {
       await startPageOpened();
     });
 
+    it('counts an association only this citation supports among what deleting it can remove', async () => {
+      const body = related();
+      const association = {
+        citationLinkId: 'l7',
+        position: 0,
+        targetType: 'association',
+        targetId: 'a1',
+        factOrRelationshipType: 'employer',
+        targetDeleted: false,
+        persons: [person('p2', 'Antonio Alagon'), person('p4', 'Agustin Alagon')],
+        association: { role: 'employer', untrusted: { notes: null } },
+        citedByCount: 1,
+      };
+      await open('', { ...body, cites: [...body.cites, association] });
+      citationMenuItem('Delete citation').click();
+      await dialogDrawn('app-delete-citation-dialog');
+      const text = (dialog().textContent ?? '').replace(/\s+/g, ' ');
+      expect(text).toContain('Its 2 names and 5 citation links go with it.');
+      expect(text).toContain('4 facts, relationships and associations are cited by this citation only.');
+      findButton(dialog(), 'Cancel')!.click();
+    });
+
     it('shows no choice when other citations cite everything, and keeps it', async () => {
       const shared = related(['birth', 'birth', 'adopted'], [2, 2, 2]);
       await open('', { ...shared, cites: shared.cites.map((cite) => ({ ...cite, citedByCount: 2 })) });

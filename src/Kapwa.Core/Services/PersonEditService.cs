@@ -163,6 +163,11 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
                     await RelationshipService.DeleteRelationshipRecordsAsync(writes, db, relationshipId, ct);
                 }
 
+                foreach (Guid associationId in await db.Associations.Where(a => a.FromPersonId == personId || a.ToPersonId == personId).Select(a => a.Id).ToListAsync(ct))
+                {
+                    await AssociationService.DeleteAssociationRecordsAsync(writes, db, associationId, ct);
+                }
+
                 foreach (Guid externalIdId in await db.ExternalIds.Where(e => e.PersonId == personId).Select(e => e.Id).ToListAsync(ct))
                 {
                     await writes.DeleteAsync(RecordTypes.ExternalId, externalIdId, ct);
@@ -227,7 +232,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
                 int order = await EvidenceService.NextOrderAsync(db, personId, fact.Type, [], ct);
                 Guid factId = await FactService.AddFactAsync(
                     writes, new NewFact(fact.Type, participants, fact.Value, fact.Date, fact.PlaceId, null, fact.Notes), order, ct);
-                List<Guid> linkIds = await CiteAsync(fact.Citations, factId, fact: true, ct);
+                List<Guid> linkIds = await CiteAsync(fact.Citations, factId, LinkTarget.Fact, ct);
                 return new AddedPersonFact(factId, linkIds);
             },
             ct);
@@ -353,7 +358,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
                     relative.Notes,
                     ct);
 
-                await CiteAsync(relative.Citations, relationshipId, fact: false, ct);
+                await CiteAsync(relative.Citations, relationshipId, LinkTarget.Relationship, ct);
                 return new AddedRelative(relationshipId, null, otherId);
             },
             ct);
@@ -447,10 +452,10 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
 
     // Cites the fact or relationship the write has just created by each existing citation given, once each, after that
     // citation's last link of its kind; answers the IDs of the links, in the order the citations were given.
-    private async Task<List<Guid>> CiteAsync(IReadOnlyList<ExistingCitation>? citations, Guid targetId, bool fact, CancellationToken ct) =>
+    private async Task<List<Guid>> CiteAsync(IReadOnlyList<ExistingCitation>? citations, Guid targetId, LinkTarget target, CancellationToken ct) =>
         citations is null
             ? []
-            : await CitingLinks.AddLinksAsync(db, writes, CitingLinks.CitationIds(citations), targetId, fact, createdTarget: true, ct);
+            : await CitingLinks.AddLinksAsync(db, writes, CitingLinks.CitationIds(citations), targetId, target, createdTarget: true, ct);
 
     // Deletes a name and its parts, the parts first.
     private async Task DeleteNameRecordsAsync(Guid nameId, CancellationToken ct)

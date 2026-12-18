@@ -19,6 +19,7 @@ public partial class TreeWrites
         [RecordTypes.Fact] = (w, id, ct) => w.DeleteRowAsync<Fact>(id, w.FactInUseAsync, ct),
         [RecordTypes.FactParticipant] = (w, id, ct) => w.DeleteRowAsync<FactParticipant>(id, null, ct),
         [RecordTypes.Relationship] = (w, id, ct) => w.DeleteRowAsync<Relationship>(id, w.RelationshipInUseAsync, ct),
+        [RecordTypes.Association] = (w, id, ct) => w.DeleteRowAsync<Association>(id, w.AssociationInUseAsync, ct),
         [RecordTypes.CitationName] = (w, id, ct) => w.DeleteRowAsync<CitationName>(id, null, ct),
         [RecordTypes.CitationLink] = (w, id, ct) => w.DeleteRowAsync<CitationLink>(id, null, ct),
         [RecordTypes.ExternalId] = (w, id, ct) => w.DeleteRowAsync<ExternalId>(id, null, ct),
@@ -39,21 +40,27 @@ public partial class TreeWrites
 
     private static readonly string[] DeletableRecordTypes = [.. Deleters.Keys];
 
-    public async Task<Guid> CreateCitationLinkAsync(Guid citation, int position, Guid? fact, Guid? relationship, bool createdTarget, CancellationToken ct)
+    public Task<Guid> CreateCitationLinkAsync(Guid citation, int position, Guid? fact, Guid? relationship, bool createdTarget, CancellationToken ct) =>
+        CreateCitationLinkAsync(citation, position, fact, relationship, null, createdTarget, ct);
+
+    public async Task<Guid> CreateCitationLinkAsync(
+        Guid citation, int position, Guid? fact, Guid? relationship, Guid? association, bool createdTarget, CancellationToken ct)
     {
         RequireRun();
         CheckNotNegative(position, "The position");
-        if ((fact is null) == (relationship is null))
+        if (new[] { fact, relationship, association }.Count(target => target is not null) != 1)
         {
-            throw new WriteRejectedException("invalid_value", "A citation link names exactly one of a fact and a relationship.");
+            throw new WriteRejectedException("invalid_value", "A citation link names exactly one of a fact, a relationship and an association.");
         }
 
         Guid citationId = await ResolveAsync<Citation>(citation, ct);
         Guid? factId = fact is { } cited ? await ResolveAsync<Fact>(cited, ct) : null;
         Guid? relationshipId = relationship is { } citedRelationship ? await ResolveAsync<Relationship>(citedRelationship, ct) : null;
-        if (await db.CitationLinks.AnyAsync(l => l.CitationId == citationId && l.FactId == factId && l.RelationshipId == relationshipId, ct))
+        Guid? associationId = association is { } citedAssociation ? await ResolveAsync<Association>(citedAssociation, ct) : null;
+        if (await db.CitationLinks.AnyAsync(
+            l => l.CitationId == citationId && l.FactId == factId && l.RelationshipId == relationshipId && l.AssociationId == associationId, ct))
         {
-            throw factId is not null ? FactAlreadyCited() : RelationshipAlreadyCited();
+            throw factId is not null ? FactAlreadyCited() : relationshipId is not null ? RelationshipAlreadyCited() : AssociationAlreadyCited();
         }
 
         CitationLink link = new()
@@ -63,6 +70,7 @@ public partial class TreeWrites
             Position = position,
             FactId = factId,
             RelationshipId = relationshipId,
+            AssociationId = associationId,
             CreatedTarget = createdTarget,
         };
         db.CitationLinks.Add(link);
@@ -176,6 +184,7 @@ public partial class TreeWrites
         await db.PersonNames.AnyAsync(n => n.PersonId == person.Id)
         || await db.FactParticipants.AnyAsync(p => p.PersonId == person.Id)
         || await db.Relationships.AnyAsync(r => r.FromPersonId == person.Id || r.ToPersonId == person.Id)
+        || await db.Associations.AnyAsync(a => a.FromPersonId == person.Id || a.ToPersonId == person.Id)
         || await db.ExternalIds.AnyAsync(e => e.PersonId == person.Id)
         || await db.CitationNames.AnyAsync(e => e.PersonId == person.Id);
 
@@ -184,6 +193,9 @@ public partial class TreeWrites
 
     private Task<bool> RelationshipInUseAsync(Relationship relationship) =>
         db.CitationLinks.AnyAsync(l => l.RelationshipId == relationship.Id);
+
+    private Task<bool> AssociationInUseAsync(Association association) =>
+        db.CitationLinks.AnyAsync(l => l.AssociationId == association.Id);
 
     // The live rows that hang off a citation, by record type. A citation is in use while any is left, so deleting a citation deletes each of them first.
     internal static readonly IReadOnlyList<(string RecordType, Func<KapwaDbContext, Guid, IQueryable<Guid>> Ids)> CitationDependents =
@@ -226,6 +238,8 @@ public partial class TreeWrites
     private static WriteRejectedException FactAlreadyCited() => new("already_cited", "The citation already cites this fact.");
 
     private static WriteRejectedException RelationshipAlreadyCited() => new("already_cited", "The citation already cites this relationship.");
+
+    private static WriteRejectedException AssociationAlreadyCited() => new("already_cited", "The citation already cites this association.");
 
     // An external ID's system and value, checked as the write that creates it checks them: a FamilySearch value must be a
     // tree person ID as FamilySearch writes it, so a pasted link or a lower-case ID is refused.

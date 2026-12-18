@@ -83,7 +83,7 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, KapwaDbCo
                     factId = cited.FactId!.Value;
                 }
 
-                int position = await EvidenceService.NextLinkPositionAsync(db, citationId, fact: true, ct);
+                int position = await EvidenceService.NextLinkPositionAsync(db, citationId, LinkTarget.Fact, ct);
                 Guid linkId = await writes.CreateCitationLinkAsync(citationId, position, factId, null, created, ct);
                 return new AddedCitationLink(factId, linkId, created);
             },
@@ -120,7 +120,7 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, KapwaDbCo
                     null,
                     ct);
                 bool createdRelationship = existing is null;
-                int position = await EvidenceService.NextLinkPositionAsync(db, citationId, fact: false, ct);
+                int position = await EvidenceService.NextLinkPositionAsync(db, citationId, LinkTarget.Relationship, ct);
                 Guid linkId = await writes.CreateCitationLinkAsync(citationId, position, null, relationshipId, createdRelationship, ct);
                 return new AddedCitationLink(relationshipId, linkId, createdRelationship);
             },

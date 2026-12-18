@@ -29,6 +29,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<FactService>();
         services.AddScoped<PersonEditService>();
         services.AddScoped<RelationshipService>();
+        services.AddScoped<AssociationService>();
         services.AddScoped<CitationEditService>();
         services.AddScoped<CitationSaveService>();
         services.AddScoped<CitationPatchService>();

@@ -42,12 +42,16 @@ public class CitationService(KapwaDbContext db, IReadProjection projection, Read
             .ToListAsync(ct);
         Guid[] citedFactIds = citationLinks.Where(l => l.FactId != null).Select(l => l.FactId!.Value).ToArray();
         Guid[] citedRelationshipIds = citationLinks.Where(l => l.RelationshipId != null).Select(l => l.RelationshipId!.Value).ToArray();
+        Guid[] citedAssociationIds = citationLinks.Where(l => l.AssociationId != null).Select(l => l.AssociationId!.Value).ToArray();
         Dictionary<Guid, Fact> citedFacts = await db.Facts.AsNoTracking()
             .Where(f => citedFactIds.Contains(f.Id))
             .ToDictionaryAsync(f => f.Id, ct);
         Dictionary<Guid, Relationship> citedRelationships = await db.Relationships.AsNoTracking()
             .Where(r => citedRelationshipIds.Contains(r.Id))
             .ToDictionaryAsync(r => r.Id, ct);
+        Dictionary<Guid, Association> citedAssociations = await db.Associations.AsNoTracking()
+            .Where(a => citedAssociationIds.Contains(a.Id))
+            .ToDictionaryAsync(a => a.Id, ct);
         List<FactParticipant> citedParticipants = await db.FactParticipants.AsNoTracking()
             .Where(p => citedFactIds.Contains(p.FactId))
             .OrderBy(p => p.Id)
@@ -60,9 +64,12 @@ public class CitationService(KapwaDbContext db, IReadProjection projection, Read
             db.CitationLinks.Where(l => l.FactId != null && citedFactIds.Contains(l.FactId.Value)), l => l.FactId!.Value, ct);
         Dictionary<Guid, int> relationshipCitedBy = await CitingCitationsAsync(
             db.CitationLinks.Where(l => l.RelationshipId != null && citedRelationshipIds.Contains(l.RelationshipId.Value)), l => l.RelationshipId!.Value, ct);
+        Dictionary<Guid, int> associationCitedBy = await CitingCitationsAsync(
+            db.CitationLinks.Where(l => l.AssociationId != null && citedAssociationIds.Contains(l.AssociationId.Value)), l => l.AssociationId!.Value, ct);
         Guid[] namedPersonIds = citationNames.Where(n => n.PersonId != null).Select(n => n.PersonId!.Value)
             .Concat(citedParticipants.Select(p => p.PersonId))
             .Concat(citedRelationships.Values.SelectMany(r => new[] { r.FromPersonId, r.ToPersonId }))
+            .Concat(citedAssociations.Values.SelectMany(a => new[] { a.FromPersonId, a.ToPersonId }))
             .Distinct()
             .ToArray();
         Dictionary<Guid, string?> namedPersonNames = await ReadQueries.FirstNamesAsync(db, namedPersonIds, ct);
@@ -97,11 +104,54 @@ public class CitationService(KapwaDbContext db, IReadProjection projection, Read
                     : new CitedView(link.Id, link.Position, Vocabulary.Fact, factId, null, true, []);
             }
 
+            if (link.AssociationId is { } associationId)
+            {
+                Association? association = citedAssociations.GetValueOrDefault(associationId);
+                return PairCited(
+                    link,
+                    Vocabulary.Association,
+                    associationId,
+                    association is null ? null : (association.Role, association.FromPersonId, association.ToPersonId),
+                    associationCitedBy,
+                    association: association is null ? null : new CitedAssociationView(association.Role, new UntrustedAssociationNotes(association.Notes)));
+            }
+
             Guid relationshipId = link.RelationshipId!.Value;
-            return citedRelationships.TryGetValue(relationshipId, out Relationship? relationship)
-                ? new CitedView(link.Id, link.Position, Vocabulary.Relationship, relationshipId, Vocabulary.ParentChild, false, [NamedPerson(relationship.FromPersonId), NamedPerson(relationship.ToPersonId)], null, new CitedRelationshipView(relationship.RelationshipType, relationship.Status, new UntrustedRelationshipText(relationship.Notes)), relationshipCitedBy.GetValueOrDefault(relationshipId))
-                : new CitedView(link.Id, link.Position, Vocabulary.Relationship, relationshipId, null, true, []);
+            Relationship? relationship = citedRelationships.GetValueOrDefault(relationshipId);
+            return PairCited(
+                link,
+                Vocabulary.Relationship,
+                relationshipId,
+                relationship is null ? null : (Vocabulary.ParentChild, relationship.FromPersonId, relationship.ToPersonId),
+                relationshipCitedBy,
+                relationship: relationship is null
+                    ? null
+                    : new CitedRelationshipView(relationship.RelationshipType, relationship.Status, new UntrustedRelationshipText(relationship.Notes)));
         }
+
+        // A link to a relationship or an association, each of which joins two people; one no longer live reads as its kind and ID alone.
+        CitedView PairCited(
+            CitationLink link,
+            string targetType,
+            Guid targetId,
+            (string Type, Guid From, Guid To)? pair,
+            Dictionary<Guid, int> citedBy,
+            CitedRelationshipView? relationship = null,
+            CitedAssociationView? association = null) =>
+            pair is { } live
+                ? new CitedView(
+                    link.Id,
+                    link.Position,
+                    targetType,
+                    targetId,
+                    live.Type,
+                    false,
+                    [NamedPerson(live.From), NamedPerson(live.To)],
+                    null,
+                    relationship,
+                    citedBy.GetValueOrDefault(targetId),
+                    association)
+                : new CitedView(link.Id, link.Position, targetType, targetId, null, true, []);
 
         List<CitedView> cites = citationLinks.Where(l => l.FactId != null).Select(CitedView)
             .Concat(citationLinks.Where(l => l.FactId == null).Select(CitedView))

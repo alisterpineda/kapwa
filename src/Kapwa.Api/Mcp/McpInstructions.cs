@@ -33,6 +33,8 @@ public static class McpInstructions
         "A partnership is a state cited by each record that shows an unmarried couple together, its kind free text; use it only when the record does not call the couple married. " +
         "Banns, a licence, a bond or a notice is a " + Vocabulary.MarriageIntention + " fact with that as its kind, and stays in the citation's notes when a marriage record only mentions it.\n" +
         "\n" +
+        "Associations: a tie outside the family that a record shows or that is worked out across records, such as an employer, an enslaver, a friend or a neighbour, is an association, written with create_association (fromPersonId held the role towards toPersonId: from was to's employer) and cited by the citations it rests on. Roles are " + Vocabulary.AssociationRoleTerms + "; relative is a lead for kin the tree cannot build yet, so use it for a kinship the records state without enough to make a parent-child relationship or a couple. A name's role on a citation says who someone was in that one record; an association says what the records together show.\n" +
+        "\n" +
         "Notes and links: put the register's details in the source's notes and the record's details in the citation's notes. Give each copy's link as the record's own page where the repository has one, and otherwise the image page or the catalogue page.\n" +
         "\n" +
         LivingPeople + "\n" +

@@ -15,12 +15,8 @@ public partial class TreeWrites
         CheckNotNegative(order, "The order");
         CheckText(notes, TextLimits.Notes);
 
-        Guid fromPersonId = await ResolveAsync<Person>(fromPerson, ct);
-        Guid toPersonId = await ResolveAsync<Person>(toPerson, ct);
-        if (fromPersonId == toPersonId)
-        {
-            throw new WriteRejectedException("invalid_relationship", "A relationship needs two different persons.");
-        }
+        (Guid fromPersonId, Guid toPersonId) = await ResolveTwoPersonsAsync(
+            fromPerson, toPerson, "invalid_relationship", "A relationship needs two different persons.", ct);
 
         Relationship relationship = new()
         {
@@ -49,6 +45,19 @@ public partial class TreeWrites
         relationship.Notes = notes;
         MarkUpdated(relationship);
         await db.SaveChangesAsync(ct);
+    }
+
+    // The two ends of a record that joins two people, each an existing person, refusing the same person at both ends with the code given.
+    private async Task<(Guid From, Guid To)> ResolveTwoPersonsAsync(Guid fromPerson, Guid toPerson, string code, string message, CancellationToken ct)
+    {
+        Guid fromPersonId = await ResolveAsync<Person>(fromPerson, ct);
+        Guid toPersonId = await ResolveAsync<Person>(toPerson, ct);
+        if (fromPersonId == toPersonId)
+        {
+            throw new WriteRejectedException(code, message);
+        }
+
+        return (fromPersonId, toPersonId);
     }
 
     // A relationship's type and its status, which may be left out.

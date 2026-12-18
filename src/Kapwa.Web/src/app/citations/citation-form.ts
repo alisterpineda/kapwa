@@ -320,6 +320,14 @@ export interface StoredPerson {
   name: string;
 }
 
+/** An association the stored citation supports, one per citation link. */
+export interface StoredAssociation {
+  citationLinkId: string;
+  associationId: string;
+  /** How many citations cite the association, this one included. */
+  citedByCount: number;
+}
+
 /** A relationship the stored citation states, one per citation link. */
 export interface StoredRelationship {
   citationLinkId: string;
@@ -385,6 +393,8 @@ export interface CitationForm {
   families: FamilyLine[];
   /** The relationships the stored citation states. */
   storedRelationships: StoredRelationship[];
+  /** The associations the stored citation supports, which the page does not edit but which deleting the citation can remove. */
+  storedAssociations: StoredAssociation[];
 }
 
 export function emptyForm(): CitationForm {
@@ -395,6 +405,7 @@ export function emptyForm(): CitationForm {
     facts: [],
     families: [],
     storedRelationships: [],
+    storedAssociations: [],
   };
 }
 
@@ -963,6 +974,9 @@ export function formFromCitation(view: CitationView): CitationForm {
     .sort((a, b) => a.position - b.position)
     .filter((cite) => cite.targetType === 'relationship' && !cite.targetDeleted && cite.relationship)
     .map(storedRelationship);
+  const storedAssociations = view.cites
+    .filter((cite) => cite.targetType === 'association' && !cite.targetDeleted)
+    .map((cite): StoredAssociation => ({ citationLinkId: cite.citationLinkId, associationId: cite.targetId, citedByCount: cite.citedByCount ?? 0 }));
   const text = view.untrusted;
   const repositories = (view.repositories ?? []).map(
     (copy, key): RepositoryRow => ({
@@ -983,6 +997,7 @@ export function formFromCitation(view: CitationView): CitationForm {
     names: withTrailingEmptyName(names),
     facts,
     storedRelationships,
+    storedAssociations,
   };
 }
 
@@ -992,6 +1007,8 @@ export interface DeletionCounts {
   citationLinks: number;
   /** The facts and relationships no other citation states, each counted once however many times this citation states it. */
   onlyHere: number;
+  /** The associations no other citation supports. */
+  associationsOnlyHere: number;
 }
 
 export function deletionCounts(stored: CitationForm): DeletionCounts {
@@ -999,7 +1016,8 @@ export function deletionCounts(stored: CitationForm): DeletionCounts {
   const only = new Set(storedCites(stored).filter((cite) => cite.count === 1).map((cite) => `${cite.kind}:${cite.targetId}`));
   return {
     names: stored.names.filter((row) => row.id !== null).length,
-    citationLinks: stored.facts.filter(isStored).length + stored.storedRelationships.length,
+    citationLinks: stored.facts.filter(isStored).length + stored.storedRelationships.length + stored.storedAssociations.length,
     onlyHere: only.size,
+    associationsOnlyHere: new Set(stored.storedAssociations.filter((a) => a.citedByCount === 1).map((a) => a.associationId)).size,
   };
 }

@@ -10,6 +10,8 @@ public class CitationLink : TreeRecord
 
     public Guid? RelationshipId { get; set; }
 
-    // Whether the load that wrote this link also created the fact or relationship it cites.
+    public Guid? AssociationId { get; set; }
+
+    // Whether the load that wrote this link also created the fact, relationship or association it cites.
     public bool CreatedTarget { get; set; }
 }

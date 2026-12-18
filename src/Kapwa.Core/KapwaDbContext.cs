@@ -32,6 +32,8 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
     public DbSet<Relationship> Relationships => Set<Relationship>();
 
+    public DbSet<Association> Associations => Set<Association>();
+
     public DbSet<Repository> Repositories => Set<Repository>();
 
     public DbSet<Holding> Holdings => Set<Holding>();
@@ -114,13 +116,18 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             link.HasOne<Citation>().WithMany().HasForeignKey(l => l.CitationId).OnDelete(DeleteBehavior.Restrict);
             link.HasOne<Fact>().WithMany().HasForeignKey(l => l.FactId).OnDelete(DeleteBehavior.Restrict);
             link.HasOne<Relationship>().WithMany().HasForeignKey(l => l.RelationshipId).OnDelete(DeleteBehavior.Restrict);
+            link.HasOne<Association>().WithMany().HasForeignKey(l => l.AssociationId).OnDelete(DeleteBehavior.Restrict);
             link.HasIndex(l => l.CitationId);
             link.HasIndex(l => l.FactId);
             link.HasIndex(l => l.RelationshipId);
-            // A citation cites a fact or a relationship once.
+            link.HasIndex(l => l.AssociationId);
+            // A citation cites a fact, a relationship or an association once.
             link.HasIndex(l => new { l.CitationId, l.FactId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"FactId\" IS NOT NULL");
             link.HasIndex(l => new { l.CitationId, l.RelationshipId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"RelationshipId\" IS NOT NULL");
-            link.ToTable(t => t.HasCheckConstraint("CK_CitationLinks_OneTarget", "(\"FactId\" IS NULL) <> (\"RelationshipId\" IS NULL)"));
+            link.HasIndex(l => new { l.CitationId, l.AssociationId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"AssociationId\" IS NOT NULL");
+            link.ToTable(t => t.HasCheckConstraint(
+                "CK_CitationLinks_OneTarget",
+                "(CASE WHEN \"FactId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"RelationshipId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"AssociationId\" IS NULL THEN 0 ELSE 1 END) = 1"));
         });
 
         ConfigureTreeRecord<Person>(modelBuilder, person =>
@@ -169,6 +176,15 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             relationship.Property(r => r.Status).HasMaxLength(TextLimits.Short);
             relationship.HasOne<Person>().WithMany().HasForeignKey(r => r.FromPersonId).OnDelete(DeleteBehavior.Restrict);
             relationship.HasOne<Person>().WithMany().HasForeignKey(r => r.ToPersonId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        ConfigureTreeRecord<Association>(modelBuilder, association =>
+        {
+            association.Property(a => a.Role).HasMaxLength(TextLimits.Short);
+            association.HasOne<Person>().WithMany().HasForeignKey(a => a.FromPersonId).OnDelete(DeleteBehavior.Restrict);
+            association.HasOne<Person>().WithMany().HasForeignKey(a => a.ToPersonId).OnDelete(DeleteBehavior.Restrict);
+            association.HasIndex(a => a.FromPersonId);
+            association.HasIndex(a => a.ToPersonId);
         });
 
         ConfigureTreeRecord<Repository>(modelBuilder, repository =>

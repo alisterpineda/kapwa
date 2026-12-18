@@ -27,11 +27,9 @@ export interface DeleteCitationContext extends DeletionCounts {
         {{ context.citationLinks === 1 ? 'citation link goes' : 'citation links go' }} with it. The people it names stay in the tree.
       </p>
     </hlm-dialog-header>
-    @if (context.onlyHere > 0) {
+    @if (onlyHere() > 0) {
       <fieldset hlmFieldSet>
-        <legend hlmFieldLegend variant="label">
-          {{ context.onlyHere }} {{ context.onlyHere === 1 ? 'fact or relationship is' : 'facts and relationships are' }} cited by this citation only.
-        </legend>
+        <legend hlmFieldLegend variant="label">{{ onlyHereText() }} cited by this citation only.</legend>
         <hlm-radio-group name="delete-cited" [value]="cited()" (valueChange)="cited.set($any($event))">
           <hlm-field orientation="horizontal">
             <hlm-radio value="keep" inputId="delete-cited-keep"><hlm-radio-indicator indicator /></hlm-radio>
@@ -57,6 +55,17 @@ export class DeleteCitationDialog {
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<DeleteCitationContext>();
+
+  /** The facts, relationships and associations that go with the citation when the user removes them too. */
+  protected readonly onlyHere = () => this.context.onlyHere + this.context.associationsOnlyHere;
+
+  protected readonly onlyHereText = (): string => {
+    const count = this.onlyHere();
+    if (this.context.associationsOnlyHere === 0) {
+      return `${count} ${count === 1 ? 'fact or relationship is' : 'facts and relationships are'}`;
+    }
+    return `${count} ${count === 1 ? 'fact, relationship or association is' : 'facts, relationships and associations are'}`;
+  };
 
   protected readonly cited = signal<UnsupportedChoice>('keep');
   private readonly write = new SaveState();

@@ -101,6 +101,8 @@ public static class Vocabulary
 
     public const string Relationship = "relationship";
 
+    public const string Association = "association";
+
     // The boxes a fact type uses, named as the web app names them.
     public const string ValueBox = "value";
 
@@ -195,6 +197,10 @@ public static class Vocabulary
     public const string CitationNameRoleTerms = "godparent, witness, officiant, other";
 
     public static IReadOnlyList<string> CitationNameRoles { get; } = SplitTerms(CitationNameRoleTerms);
+
+    public const string AssociationRoleTerms = "friend, neighbour, employer, enslaver, relative, other";
+
+    public static IReadOnlyList<string> AssociationRoles { get; } = SplitTerms(AssociationRoleTerms);
 
     // The kind of an association line drawn from the role on a citation name.
     public const string CitationRoleAssociation = "citation_role";

@@ -59,7 +59,7 @@ public class RelationshipService(TreeWriter writer, TreeWrites writes, KapwaDbCo
             async ct =>
             {
                 await writes.UpdateRelationshipAsync(relationshipId, edit.RelationshipType, edit.Status, edit.Notes, ct);
-                await CitingLinks.ChangeLinksAsync(db, writes, edit.AddCitations, edit.RemoveCitationLinkIds, relationshipId, fact: false, ct);
+                await CitingLinks.ChangeLinksAsync(db, writes, edit.AddCitations, edit.RemoveCitationLinkIds, relationshipId, LinkTarget.Relationship, ct);
             },
             ct);
     }
@@ -75,32 +75,12 @@ public class RelationshipService(TreeWriter writer, TreeWrites writes, KapwaDbCo
     private async Task<Guid?> DeleteAsync(Actor actor, Guid relationshipId, bool refuseCited, CancellationToken ct) =>
         await writer.RunAsync(
             actor,
-            async ct =>
-            {
-                if (!await db.Relationships.AnyAsync(r => r.Id == relationshipId, ct))
-                {
-                    throw new WriteRejectedException("record_not_found", "The relationship does not exist.");
-                }
-
-                if (refuseCited && await db.CitationLinks.AnyAsync(l => l.RelationshipId == relationshipId, ct))
-                {
-                    throw new WriteRejectedException("record_in_use", "A citation cites the relationship, so it cannot be deleted.");
-                }
-
-                await DeleteRelationshipRecordsAsync(writes, db, relationshipId, ct);
-            },
+            ct => CitingLinks.DeleteCitedRecordAsync(writes, db, LinkTarget.Relationship, relationshipId, refuseCited, "relationship", ct),
             ct);
 
     /// <summary>Deletes a relationship: its citation links, then the relationship.</summary>
-    internal static async Task DeleteRelationshipRecordsAsync(TreeWrites writes, KapwaDbContext db, Guid relationshipId, CancellationToken ct)
-    {
-        foreach (Guid id in await db.CitationLinks.Where(l => l.RelationshipId == relationshipId).Select(l => l.Id).ToListAsync(ct))
-        {
-            await writes.DeleteAsync(RecordTypes.CitationLink, id, ct);
-        }
-
-        await writes.DeleteAsync(RecordTypes.Relationship, relationshipId, ct);
-    }
+    internal static Task DeleteRelationshipRecordsAsync(TreeWrites writes, KapwaDbContext db, Guid relationshipId, CancellationToken ct) =>
+        CitingLinks.DeleteTargetAsync(writes, db, LinkTarget.Relationship, relationshipId, ct);
 }
 
 public sealed record NewRelationship(Guid ParentPersonId, Guid ChildPersonId, string? RelationshipType = null, string? Status = null, int? Order = null, string? Notes = null);

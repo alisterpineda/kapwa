@@ -78,7 +78,7 @@ Give the proxy's own compose file the same network as `external: true`, named `k
 
 ## What the proxy must do
 
-- Pass the browser's `Host` header unchanged. Kapwa ignores `X-Forwarded-Host` and builds the callback URL it sends the identity provider from the Host it receives, so a proxy that replaces Host breaks web sign-in.
+- Pass the browser's `Host` header unchanged. Kapwa ignores `X-Forwarded-Host` and builds the callback URL it sends the identity provider from the Host it receives, so a proxy that replaces Host breaks web sign-in. The address `create_media_upload` gives an agent for sending an image is built from the same Host, so it too points at the wrong place when the proxy replaces it.
 - Set `X-Forwarded-For` to the client's address, and `X-Forwarded-Proto` to `https`.
 - Allow a request body larger than `Media:MaxHoldingFileBytes` (environment variable `Media__MaxHoldingFileBytes`), 4294967296 bytes (4 GiB) by default. An upload onto a source sends the file as the request's body, so a proxy with a smaller limit refuses larger files before they reach Kapwa. Raise the proxy's limit together with the setting.
 

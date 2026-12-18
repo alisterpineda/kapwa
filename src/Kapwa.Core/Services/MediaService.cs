@@ -27,8 +27,7 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
     public async Task<MediaResult> AttachBytesAsync(
         Actor actor, Guid citationId, byte[] bytes, string? name, string? fileName, string? repositoryName, Guid? citationHoldingId, CancellationToken ct)
     {
-        string? originalFileName = CleanFileName(fileName);
-        string? givenName = CleanName(name);
+        (string? givenName, string? originalFileName) = CleanDetails(name, fileName);
 
         if (bytes.Length == 0)
         {
@@ -43,12 +42,7 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
         string contentType = MediaSniffer.Detect(bytes)
             ?? throw new WriteRejectedException("unsupported_media_type", "The data must be a JPEG, PNG or WebP image.");
 
-        if (!await db.Citations.AnyAsync(c => c.Id == citationId, ct))
-        {
-            throw new WriteRejectedException("record_not_found", "The citation does not exist.");
-        }
-
-        Guid? copyId = await FindCopyAsync(citationId, repositoryName, citationHoldingId, ct);
+        Guid? copyId = await FindCitationCopyAsync(citationId, repositoryName, citationHoldingId, ct);
         string sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
         CitationImage? existing = await db.CitationImages.AsNoTracking().FirstOrDefaultAsync(i => i.CitationId == citationId && i.Sha256 == sha256, ct);
         if (existing is not null)
@@ -63,6 +57,32 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
             ct => writes.CreateCitationImageAsync(citationId, copyId, contentType, bytes.Length, sha256, givenName, originalFileName, ct),
             ct);
         return new MediaResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), mediaId, citationId, contentType, bytes.Length, sha256, true);
+    }
+
+    // Refuses now what an image sent later with these details would be refused for whatever its bytes are: details that are too
+    // long, an unknown citation, or a repository the citation has no copy at.
+    public async Task CheckAttachAsync(Guid citationId, string? name, string? fileName, string? repositoryName, CancellationToken ct)
+    {
+        CleanDetails(name, fileName);
+        await FindCitationCopyAsync(citationId, repositoryName, null, ct);
+    }
+
+    // An image's name and original file name as they are kept, each refused when it is too long.
+    private static (string? Name, string? OriginalFileName) CleanDetails(string? name, string? fileName)
+    {
+        string? originalFileName = CleanFileName(fileName);
+        return (CleanName(name), originalFileName);
+    }
+
+    // The copy an image on this citation names, refusing a citation that does not exist.
+    private async Task<Guid?> FindCitationCopyAsync(Guid citationId, string? repositoryName, Guid? citationHoldingId, CancellationToken ct)
+    {
+        if (!await db.Citations.AnyAsync(c => c.Id == citationId, ct))
+        {
+            throw new WriteRejectedException("record_not_found", "The citation does not exist.");
+        }
+
+        return await FindCopyAsync(citationId, repositoryName, citationHoldingId, ct);
     }
 
     // A file name is kept as given, trimmed; a blank one is none.

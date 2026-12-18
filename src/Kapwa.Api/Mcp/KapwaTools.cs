@@ -7,6 +7,7 @@ using Kapwa.Core;
 using Kapwa.Core.Dates;
 using Kapwa.Core.Evidence;
 using Kapwa.Core.ExternalIds;
+using Kapwa.Core.Media;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
 using Kapwa.Core.Writes;
@@ -402,7 +403,7 @@ public class KapwaTools
 
     [Authorize(Roles = KapwaPolicies.WriterRoles)]
     [McpServerTool(Name = "attach_media", Destructive = false, UseStructuredContent = true, OutputSchemaType = typeof(MediaResult))]
-    [Description("Stores an image sent inline on a citation, whether or not the citation has repositories. To record which copy the image was taken from, name its repository with repositoryName (record_not_found when the citation has no copy there); left out, the image names the citation's only copy when it has exactly one, and no copy otherwise. The type is decided by the bytes, not by any name: only JPEG, PNG and WebP are accepted (unsupported_media_type otherwise), data that is not base64 or is empty is invalid_media, and an image over 10 MB (10,485,760 bytes) is media_too_large. A citation that already holds the same image, from any copy, is left as it is: created is false, nothing is written and batchId is null. Returns the ID of the media, its type, size and SHA-256.")]
+    [Description("Stores an image sent inline on a citation, whether or not the citation has repositories. To record which copy the image was taken from, name its repository with repositoryName (record_not_found when the citation has no copy there); left out, the image names the citation's only copy when it has exactly one, and no copy otherwise. The type is decided by the bytes, not by any name: only JPEG, PNG and WebP are accepted (unsupported_media_type otherwise), data that is not base64 or is empty is invalid_media, and an image over 10 MB (10,485,760 bytes) is media_too_large. A citation that already holds the same image, from any copy, is left as it is: created is false, nothing is written and batchId is null. Returns the ID of the media, its type, size and SHA-256. Use this only for an image of a few kilobytes: for a scan or a screenshot, call create_media_upload, which takes the file without its bytes passing through a call.")]
     public Task<CallToolResult> AttachMedia(
         ClaimsPrincipal? user,
         MediaService media,
@@ -413,6 +414,31 @@ public class KapwaTools
         [Description("The image's original file name, kept as it came and never changed.")] string? fileName = null,
         CancellationToken ct = default) =>
         RunAsync(() => media.AttachAsync(ActorClaims.ToActor(user), citationId, data, name, fileName, repositoryName, ct));
+
+    [Authorize(Roles = KapwaPolicies.WriterRoles)]
+    [McpServerTool(Name = "create_media_upload", Destructive = false, UseStructuredContent = true, OutputSchemaType = typeof(MediaUploadResult))]
+    [Description("Gives an address to send one image file to, so it is stored on a citation without its bytes passing through a call. It writes nothing itself. Send the file as the body of a POST to uploadUrl, as it is and not as a form, with no sign-in: from a shell, curl --data-binary @page.jpg followed by the address; from a page's script, fetch(uploadUrl, {method: \"POST\", body: blob}). The address is a secret: it works until expiresAt, ten minutes on, and stores one image, after which it answers upload_not_found. The upload is recorded as made by you, follows the rules of attach_media (JPEG, PNG or WebP decided by the bytes, at most maxBytes, the copy named by repositoryName or the citation's only copy, an image the citation already holds left as it is) and answers with attach_media's result as JSON. A refused upload answers with a code and a message as JSON, stores nothing and leaves the address working. An unknown citation is record_not_found now, and so is a repositoryName the citation has no copy at.")]
+    public Task<CallToolResult> CreateMediaUpload(
+        ClaimsPrincipal? user,
+        MediaService media,
+        MediaUploadTickets tickets,
+        IHttpContextAccessor http,
+        [Description("The citation the image belongs to.")] Guid citationId,
+        [Description("What the image is called in Kapwa, such as \"Register page, burials 1920 f. 41\". May be left out: the image is then called by its fileName.")] string? name = null,
+        [Description("The name of the repository whose copy of the record the image was taken from. May be left out: the image then names the citation's only copy when it has exactly one, and none otherwise.")] string? repositoryName = null,
+        [Description("The image's original file name, kept as it came and never changed.")] string? fileName = null,
+        CancellationToken ct = default) =>
+        RunAsync(async () =>
+        {
+            Actor actor = ActorClaims.ToActor(user);
+            await media.CheckAttachAsync(citationId, name, fileName, repositoryName, ct);
+            (string token, MediaUpload upload) = tickets.Issue(actor, citationId, name, fileName, repositoryName);
+
+            // The address is on the host this call came to, which is the host the client can reach.
+            HttpRequest request = http.HttpContext?.Request ?? throw new InvalidOperationException("The call has no HTTP request.");
+            string uploadUrl = $"{request.Scheme}://{request.Host}{request.PathBase}/api/media-uploads/{token}";
+            return new MediaUploadResult(uploadUrl, upload.ExpiresAt, MediaSniffer.MaxBytes);
+        });
 
     [Authorize(Roles = KapwaPolicies.ReaderRoles)]
     [McpServerTool(Name = "get_media", ReadOnly = true, UseStructuredContent = true, OutputSchemaType = typeof(MediaView))]
@@ -471,3 +497,6 @@ public class KapwaTools
         }
     }
 }
+
+// Where to send one image, until when, and the largest image the address takes.
+public sealed record MediaUploadResult(string UploadUrl, DateTimeOffset ExpiresAt, long MaxBytes);

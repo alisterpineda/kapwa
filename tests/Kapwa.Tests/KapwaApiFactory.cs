@@ -28,6 +28,9 @@ public sealed class KapwaApiFactory(string connectionString, bool enableMcpAuth 
     // A logger provider the host adds beside its own, for a test that reads what was logged.
     public ILoggerProvider? LoggerProvider { get; init; }
 
+    // The clock the host reads in place of the system's, for a test that moves time.
+    public TimeProvider? Clock { get; init; }
+
     public TestJwtIssuer JwtIssuer { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
@@ -37,6 +40,10 @@ public sealed class KapwaApiFactory(string connectionString, bool enableMcpAuth 
             if (LoggerProvider is not null)
             {
                 services.AddSingleton(LoggerProvider);
+            }
+            if (Clock is not null)
+            {
+                services.AddSingleton(Clock);
             }
             if (enableMcpAuth)
             {

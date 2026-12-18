@@ -63,7 +63,8 @@ public partial class RestReadOnlyTests(PostgresFixture postgres)
             Assert.Contains("GET", methods!);
         }
 
-        string[] ungated = ["api/auth/logout"];
+        // An upload address reads no session: the token in it is its whole credential, so there is no request to forge.
+        string[] ungated = ["api/auth/logout", "api/media-uploads/{token}"];
         foreach (RouteEndpoint endpoint in endpoints)
         {
             string route = endpoint.RoutePattern.RawText!.TrimStart('/');

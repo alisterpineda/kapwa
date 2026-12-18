@@ -163,6 +163,12 @@ builder.Services.AddAuthorization(o =>
         .RequireAuthenticatedUser()
         .Build();
 });
+
+// Only the upload addresses that create_media_upload hands out answer another site's script: the token in the address is the
+// whole credential, and no cookie is ever read there.
+builder.Services.AddCors(o => o.AddPolicy(MediaEndpoints.UploadCorsPolicy, p => p.AllowAnyOrigin().WithMethods(HttpMethods.Post).AllowAnyHeader()));
+builder.Services.AddSingleton<MediaUploadTickets>();
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddAntiforgery(o => o.HeaderName = "X-XSRF-TOKEN");
 builder.Services.AddKapwaRateLimits(builder.Configuration);
 builder.Services.AddTrustedProxies(builder.Configuration);
@@ -210,6 +216,7 @@ app.UseAuthentication();
 // The limits run before authorization, so a request that authorization refuses still counts against its
 // user or address. A request carrying an MCP token is checked here first, so it counts against its user.
 app.UseKapwaRateLimits(mcpAuthEnabled);
+app.UseCors();
 app.UseAuthorization();
 app.UseAntiforgery();
 app.Use(async (context, next) =>

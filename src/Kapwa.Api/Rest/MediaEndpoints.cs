@@ -1,21 +1,34 @@
 using System.Security.Claims;
 
 using Kapwa.Api.Auth;
+using Kapwa.Core;
 using Kapwa.Core.Media;
+using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Api.Rest;
 
 public static class MediaEndpoints
 {
+    public const string UploadCorsPolicy = "MediaUpload";
+
     public static IEndpointRouteBuilder MapMedia(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/media/{mediaId:guid}", GetAsync).RequireTreeRead();
         app.MapGet("/api/media/{mediaId:guid}/thumbnail/small", GetSmallThumbnailAsync).RequireTreeRead();
         app.MapPost("/api/citations/{citationId:guid}/media", AttachAsync).RequireTreeWrite();
+
+        // The address create_media_upload hands an agent. The token in it is the only credential: there is no session and no
+        // antiforgery token, and a script on any site may send to it, since nothing but the token lets it in.
+        app.MapPost("/api/media-uploads/{token}", UploadAsync)
+            .AllowAnonymous()
+            .RequireCors(UploadCorsPolicy)
+            .AddEndpointFilter<RestRefusalFilter>();
         app.MapPost("/api/sources/{sourceId:guid}/files", AttachToSourceAsync)
             .RequireTreeWrite()
             .WithMetadata(new DisableRequestSizeLimitAttribute());
@@ -35,12 +48,58 @@ public static class MediaEndpoints
     private static async Task<IResult> AttachAsync(
         ClaimsPrincipal user, HttpRequest request, MediaService media, Guid citationId, string? name, Guid? citationHoldingId, string? fileName, CancellationToken ct)
     {
-        // One byte past the limit is enough to show the image is too large.
+        MediaResult result = await media.AttachBytesAsync(
+            ActorClaims.ToWebActor(user), citationId, await ReadImageAsync(request, ct), name, fileName, null, citationHoldingId, ct);
+        return Results.Ok(new { id = result.MediaId, created = result.Created });
+    }
+
+    // Stores the image sent to an upload address, as the user who asked for the address. The token is checked before any of the
+    // body is read. An upload that stores nothing keeps its address, so a refused request can be sent again.
+    private static async Task<IResult> UploadAsync(
+        HttpRequest request, MediaUploadTickets tickets, MediaService media, KapwaDbContext db, string token, CancellationToken ct)
+    {
+        MediaUpload? upload = tickets.Take(token);
+        if (upload is null)
+        {
+            return RestResults.NotFound(
+                "upload_not_found", "No such upload: the address is wrong, has expired or has already stored its image. Ask for a new one with create_media_upload.");
+        }
+
+        try
+        {
+            // The role is read again, so an address outlives neither its user nor their right to write.
+            UserRole role = await db.Users.Where(u => u.Id == upload.Actor.UserId).Select(u => u.Role).SingleOrDefaultAsync(ct);
+            if (!KapwaPolicies.CanWrite(role))
+            {
+                return Results.Json(
+                    new { code = "forbidden", message = "The user who asked for this upload may no longer write to the tree." },
+                    statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            // Only a multipart form wraps the file in something else. curl --data-binary calls its body a URL-encoded form and
+            // still sends the file as it is, so what the request calls its body is otherwise ignored.
+            if (request.ContentType?.TrimStart().StartsWith("multipart/", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                throw new WriteRejectedException("invalid_media", "Send the image as the request body itself, not as a form: with curl, --data-binary @file and not -F.");
+            }
+
+            MediaResult result = await media.AttachBytesAsync(
+                upload.Actor, upload.CitationId, await ReadImageAsync(request, ct), upload.Name, upload.FileName, upload.RepositoryName, null, ct);
+            return Results.Ok(result);
+        }
+        catch
+        {
+            tickets.Return(token, upload);
+            throw;
+        }
+    }
+
+    // The request's body as a citation image's bytes: one byte past the limit is enough to show the image is too large.
+    private static async Task<byte[]> ReadImageAsync(HttpRequest request, CancellationToken ct)
+    {
         byte[] buffer = new byte[MediaSniffer.MaxBytes + 1];
         int length = await request.Body.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, ct);
-        MediaResult result = await media.AttachBytesAsync(
-            ActorClaims.ToWebActor(user), citationId, buffer.AsSpan(0, length).ToArray(), name, fileName, null, citationHoldingId, ct);
-        return Results.Ok(new { id = result.MediaId, created = result.Created });
+        return buffer.AsSpan(0, length).ToArray();
     }
 
     private static async Task<IResult> AttachToSourceAsync(

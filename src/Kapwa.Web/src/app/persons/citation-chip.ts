@@ -16,8 +16,10 @@ import { Backing, chipName, chipText, longLocator } from './person-lines';
   selector: 'app-citation-chip',
   imports: [RouterLink, NgIcon, HlmBadge, HlmHoverCardImports],
   providers: [provideIcons({ lucideFileText })],
+  // The chip is never wider than the row it sits in: a long locator is cut off with an ellipsis, and the citation shows it whole.
+  host: { class: 'flex max-w-full min-w-0' },
   template: `
-    <hlm-hover-card>
+    <hlm-hover-card class="flex max-w-full min-w-0">
       <a
         hlmBadge
         variant="secondary"
@@ -25,16 +27,16 @@ import { Backing, chipName, chipText, longLocator } from './person-lines';
         [showDelay]="300"
         [hideDelay]="100"
         [animationDelay]="0"
-        class="citation-chip bg-secondary/80 text-muted-foreground font-normal no-underline [a]:hover:bg-accent [a]:hover:text-foreground"
+        class="citation-chip max-w-full min-w-0 shrink bg-secondary/80 text-muted-foreground font-normal no-underline [a]:hover:bg-accent [a]:hover:text-foreground"
         [routerLink]="['/citations', citationId()]"
         [fragment]="linkId() ? 'link-' + linkId() : undefined"
         [attr.aria-label]="name()"
         ><ng-icon
           name="lucideFileText"
           data-icon="inline-start"
-          class="text-muted-foreground transition-colors group-hover/badge:text-foreground"
+          class="shrink-0 text-muted-foreground transition-colors group-hover/badge:text-foreground"
           aria-hidden="true"
-        />{{ text() }}</a
+        /><span class="truncate">{{ text() }}</span></a
       >
       <ng-template hlmHoverCardPortal>
         <div hlmHoverCardContent class="citation-card space-y-1">

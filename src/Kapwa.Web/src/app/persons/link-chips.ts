@@ -11,7 +11,7 @@ import { CitationChip } from './citation-chip';
   template: `
     <ul class="citations flex flex-wrap gap-1.5">
       @for (c of links(); track c.citationLinkId) {
-        <li class="flex leading-none" [attr.data-link]="c.citationLinkId">
+        <li class="flex max-w-full min-w-0 leading-none" [attr.data-link]="c.citationLinkId">
           <app-citation-chip
             [citationId]="c.citationId"
             [linkId]="c.citationLinkId"

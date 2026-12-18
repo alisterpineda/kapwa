@@ -70,6 +70,15 @@ public partial class TreeWrites(KapwaDbContext db, WriteRun run, TimeProvider cl
         }
     }
 
+    // Checks a value that may be left out: null passes, anything else must be one of the terms.
+    internal static void CheckOptionalMember(string? value, IReadOnlyList<string> terms, string code, string what)
+    {
+        if (value is not null)
+        {
+            CheckMember(value, terms, code, what);
+        }
+    }
+
     private static void CheckNotNegative(int value, string what)
     {
         if (value < 0)

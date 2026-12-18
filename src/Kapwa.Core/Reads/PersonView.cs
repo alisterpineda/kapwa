@@ -57,7 +57,7 @@ public sealed record CitationLinkView(Guid CitationLinkId, Guid CitationId, Guid
 
 public sealed record UntrustedCitationLinkText(string SourceTitle, IReadOnlyList<string>? Names = null);
 
-public sealed record NamedInCitationView(Guid CitationNameId, Guid CitationId, Guid SourceId, UntrustedCitationName Untrusted, DateView? RecordDate = null, CitationLocatorView? Locator = null, string? RecordEvent = null);
+public sealed record NamedInCitationView(Guid CitationNameId, Guid CitationId, Guid SourceId, UntrustedCitationName Untrusted, DateView? RecordDate = null, CitationLocatorView? Locator = null, string? RecordEvent = null, string? Role = null);
 
 public sealed record CitationLocatorView(UntrustedLocatorText Untrusted, IReadOnlyList<CitationHoldingView> Repositories);
 

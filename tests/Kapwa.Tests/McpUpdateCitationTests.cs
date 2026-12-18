@@ -338,4 +338,39 @@ public class McpUpdateCitationTests(PostgresFixture postgres)
         name.TryGetProperty("person", out JsonElement person) && person.ValueKind == JsonValueKind.Object
             ? person.GetProperty("personId").GetGuid()
             : null;
+
+    [Fact]
+    public async Task Update_citation_sets_and_clears_a_names_role()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        JsonElement loaded = await McpTestClient.CallOkAsync(client, "add_citation", CitationJson, ct);
+        Guid citationId = loaded.GetProperty("citationId").GetGuid();
+        Guid witness = NameId(loaded, "witness");
+
+        static string? RoleOf(JsonElement citation, Guid id) => Names(citation)[id].TryGetProperty("role", out JsonElement role) ? role.GetString() : null;
+        Task<JsonElement> UpdateAsync(object change, string property) =>
+            McpTestClient.CallOkAsync(client, "update_citation", JsonSerializer.Serialize(new Dictionary<string, object> { ["citationId"] = citationId, [property] = new[] { change } }), ct);
+
+        Assert.Null(RoleOf(await GetCitationAsync(client, citationId, ct), witness));
+
+        JsonElement set = await UpdateAsync(new { id = witness, role = "witness" }, "changeNames");
+        Assert.Equal("witness", RoleOf(set, witness));
+        Assert.Equal("witness", Names(set)[witness].GetProperty("untrusted").GetProperty("notes").GetString());
+
+        JsonElement added = await UpdateAsync(new { @ref = "priest", nameAsWritten = "Fr. Lopez", role = "officiant" }, "addNames");
+        Assert.Contains("officiant", Names(added).Values.Select(n => n.TryGetProperty("role", out JsonElement r) ? r.GetString() : null));
+
+        JsonElement renamed = await UpdateAsync(new { id = witness, nameAsWritten = "Pedro" }, "changeNames");
+        Assert.Equal("witness", RoleOf(renamed, witness));
+
+        JsonElement cleared = await UpdateAsync(new { id = witness, clear = new[] { "role" } }, "changeNames");
+        Assert.Null(RoleOf(cleared, witness));
+        Assert.Equal("witness", Names(cleared)[witness].GetProperty("untrusted").GetProperty("notes").GetString());
+
+        await McpTestClient.AssertRefusedAsync(client, "update_citation", JsonSerializer.Serialize(new { citationId, changeNames = new[] { new { id = witness, role = "sponsor" } } }), "invalid_value", ct);
+    }
 }

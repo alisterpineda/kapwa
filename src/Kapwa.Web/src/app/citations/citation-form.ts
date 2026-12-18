@@ -91,6 +91,8 @@ export interface NameRow {
   id: string | null;
   nameAsWritten: string;
   notes: string;
+  /** Who the name was in the citation, a term of `citationNameRoles`, or empty for none. */
+  role: string;
   /** Whether the row is a name only, linked to a person in the tree, or makes a new person when saved. */
   link: 'none' | 'person' | 'new';
   personId: string | null;
@@ -107,7 +109,7 @@ export interface NameRow {
 }
 
 export function emptyName(key: number): NameRow {
-  return { key, id: null, nameAsWritten: '', notes: '', link: 'none', personId: null, personName: '', sex: 'unknown', match: null, declined: null, removed: false };
+  return { key, id: null, nameAsWritten: '', notes: '', role: '', link: 'none', personId: null, personName: '', sex: 'unknown', match: null, declined: null, removed: false };
 }
 
 /** The key for the next row or line of a list: one above the highest in use. */
@@ -571,6 +573,9 @@ function saveNames(rows: NameRow[], refs: Map<number, string>): CitationSaveName
       if (notes !== null) {
         name.notes = notes;
       }
+      if (row.role !== '') {
+        name.role = row.role;
+      }
       if (row.link === 'person' && row.personId) {
         name.personId = row.personId;
       } else if (row.link === 'new') {
@@ -945,6 +950,7 @@ export function formFromCitation(view: CitationView): CitationForm {
       id: name.id,
       nameAsWritten: name.untrusted.nameAsWritten ?? '',
       notes: name.untrusted.notes ?? '',
+      role: name.role ?? '',
       ...(name.person
         ? { link: 'person' as const, personId: name.person.personId, personName: name.person.untrusted.nameAsWritten ?? name.person.personId }
         : {}),

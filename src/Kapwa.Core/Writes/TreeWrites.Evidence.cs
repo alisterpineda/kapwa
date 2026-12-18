@@ -342,11 +342,12 @@ public partial class TreeWrites
         await db.SaveChangesAsync(ct);
     }
 
-    public async Task<Guid> CreateCitationNameAsync(Guid citation, int position, string? nameAsWritten, string? notes, Guid? person, CancellationToken ct)
+    public async Task<Guid> CreateCitationNameAsync(Guid citation, int position, string? nameAsWritten, string? notes, string? role, Guid? person, CancellationToken ct)
     {
         RequireRun();
         CheckText(nameAsWritten, TextLimits.Short);
         CheckText(notes, TextLimits.Notes);
+        CheckOptionalMember(role, Vocabulary.CitationNameRoles, "invalid_value", "The citation name role");
         CheckNotNegative(position, "The position");
 
         Guid citationId = await ResolveAsync<Citation>(citation, ct);
@@ -357,6 +358,7 @@ public partial class TreeWrites
             CitationId = citationId,
             Position = position,
             Notes = notes,
+            Role = role,
             PersonId = personId,
         };
         SetCitationNameSpelling(citationName, nameAsWritten);
@@ -365,15 +367,17 @@ public partial class TreeWrites
         return citationName.Id;
     }
 
-    public async Task UpdateCitationNameAsync(Guid citationNameId, string? nameAsWritten, string? notes, CancellationToken ct)
+    public async Task UpdateCitationNameAsync(Guid citationNameId, string? nameAsWritten, string? notes, string? role, CancellationToken ct)
     {
         RequireRun();
         CheckText(nameAsWritten, TextLimits.Short);
         CheckText(notes, TextLimits.Notes);
+        CheckOptionalMember(role, Vocabulary.CitationNameRoles, "invalid_value", "The citation name role");
 
         CitationName citationName = await LoadAsync<CitationName>(citationNameId, ct);
         SetCitationNameSpelling(citationName, nameAsWritten);
         citationName.Notes = notes;
+        citationName.Role = role;
         MarkUpdated(citationName);
         await db.SaveChangesAsync(ct);
     }

@@ -108,6 +108,7 @@ public partial class VocabularyTests
         {
             ["namePartTypes"] = Vocabulary.NamePartTypes,
             ["sexes"] = Vocabulary.Sexes,
+            ["citationNameRoles"] = Vocabulary.CitationNameRoles,
             ["externalIdSystems"] = Vocabulary.ExternalIdSystems,
             ["factTypes"] = Vocabulary.FactTypes,
             ["eventFactTypes"] = Vocabulary.EventFactTypes,

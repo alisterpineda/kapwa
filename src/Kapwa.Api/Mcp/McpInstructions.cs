@@ -20,7 +20,9 @@ public static class McpInstructions
         "Names: put every name the record writes in names, in the order written, each with notes: first who the person is in the record, in your own words (the groom's father, the godmother, the priest who signed), then what else the record says about them, its own words in quotes. " +
         "Link the people the facts and relationships are about, and create them if they are missing. Link anyone else only when a clear match is already in the tree. " +
         "When you cannot tell whether a name is someone already in the tree, leave the name unlinked, write no facts or relationships for that person, and say so in the citation's notes. " +
-        "Sponsors, the people who attended, the priest or official who performed the rite and the person who wrote the record are names only: they take part in no fact.\n" +
+        "Sponsors, the people who attended, the priest or official who performed the rite and the person who wrote the record are names only: they take part in no fact. " +
+        "Each such name takes a role. Sponsors and godparents take the role godparent, witnesses witness, the priest or official who performed the rite officiant, and anyone else who is neither a principal nor a principal's parent other; the principals and their parents take none. " +
+        "The role only indexes the name: keep the notes whole, saying who the person is in the record as above.\n" +
         "\n" +
         "Facts: when the tree already holds an event fact (" + Vocabulary.EventFactTypeTerms + ") about the same person whose date and place do not disagree with the record, point at it with factId instead of creating a second one: that adds a citation link and fills only what the fact leaves blank. The server never matches facts itself. " +
         "A stated age is never a fact or a value: subtract it from the year of the record, put the stated age in the citation's notes, and cite the person's birth fact, pointing at the birth fact they have when its date does not disagree and leaving that date alone, otherwise creating one dated abt that year. " +

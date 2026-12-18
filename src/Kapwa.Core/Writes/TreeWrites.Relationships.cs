@@ -55,9 +55,6 @@ public partial class TreeWrites
     private static void CheckRelationshipValues(string relationshipType, string? status)
     {
         CheckMember(relationshipType, Vocabulary.RelationshipTypes, "invalid_value", "The relationship type");
-        if (status is not null)
-        {
-            CheckMember(status, Vocabulary.RelationshipStatuses, "invalid_value", "The relationship status");
-        }
+        CheckOptionalMember(status, Vocabulary.RelationshipStatuses, "invalid_value", "The relationship status");
     }
 }

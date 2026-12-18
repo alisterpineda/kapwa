@@ -1,4 +1,5 @@
 import { kinWord, label, lifeStatusLabel, relationshipTypeLabel, sexLabel, valueText } from './labels';
+import { citationNameRoles } from './vocabulary';
 
 describe('labels', () => {
   it('words the couple types and the marriage kinds, and a value only when its type lists terms', () => {
@@ -22,6 +23,7 @@ describe('labels', () => {
     expect(label('familysearch')).toBe('FamilySearch');
     expect(label('relation_to_head')).toBe('Relation to head');
     expect(label('adopted')).toBe('adopted');
+    expect(citationNameRoles.map(label)).toEqual(['Godparent', 'Witness', 'Officiant', 'Other']);
     expect(label(null)).toBe('');
     expect(sexLabel('male')).toBe('Male');
     expect(sexLabel(null)).toBe('Sex unknown');

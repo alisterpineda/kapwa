@@ -66,8 +66,8 @@ public class LivingPeopleCitationTests(PostgresFixture postgres)
                 {
                     source = await writes.CreateSourceAsync("Baptism register", null, null, token);
                     citation = await writes.CreateCitationAsync(source, "Book 3, no. 12", "Citation notes", "1975", token);
-                    await writes.CreateCitationNameAsync(citation, 0, "Maria Santos", "Maria note", maria, token);
-                    await writes.CreateCitationNameAsync(citation, 1, "Jose Santos", "Jose note", jose, token);
+                    await writes.CreateCitationNameAsync(citation, 0, "Maria Santos", "Maria note", null, maria, token);
+                    await writes.CreateCitationNameAsync(citation, 1, "Jose Santos", "Jose note", null, jose, token);
                     await writes.CreateCitationLinkAsync(citation, 0, baptism, null, false, token);
                     await writes.CreateCitationLinkAsync(citation, 1, death, null, false, token);
                     await writes.CreateCitationLinkAsync(citation, 2, null, relationship, false, token);
@@ -188,13 +188,13 @@ public class LivingPeopleCitationTests(PostgresFixture postgres)
                 {
                     source = await writes.CreateSourceAsync("Parish register", null, null, token);
                     early = await writes.CreateCitationAsync(source, "no. 1", null, "1950", token);
-                    await writes.CreateCitationNameAsync(early, 0, "Pedro Cruz", null, pedro, token);
+                    await writes.CreateCitationNameAsync(early, 0, "Pedro Cruz", null, null, pedro, token);
                     marriageEntry = await writes.CreateCitationAsync(source, "no. 2", null, "1980", token);
-                    await writes.CreateCitationNameAsync(marriageEntry, 0, "Pedro Cruz", null, pedro, token);
-                    await writes.CreateCitationNameAsync(marriageEntry, 1, "Ana Reyes", null, ana, token);
+                    await writes.CreateCitationNameAsync(marriageEntry, 0, "Pedro Cruz", null, null, pedro, token);
+                    await writes.CreateCitationNameAsync(marriageEntry, 1, "Ana Reyes", null, null, ana, token);
                     await writes.CreateCitationLinkAsync(marriageEntry, 0, marriage, null, false, token);
                     late = await writes.CreateCitationAsync(source, "no. 3", null, "1990", token);
-                    await writes.CreateCitationNameAsync(late, 0, "Pedro Cruz", null, pedro, token);
+                    await writes.CreateCitationNameAsync(late, 0, "Pedro Cruz", null, null, pedro, token);
                     await writes.CreateCitationLinkAsync(late, 0, death, null, false, token);
                 },
                 ct);

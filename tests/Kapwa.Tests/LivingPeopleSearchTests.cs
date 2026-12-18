@@ -52,7 +52,7 @@ public class LivingPeopleSearchTests(PostgresFixture postgres)
                 {
                     Guid source = await writes.CreateSourceAsync("Baptism register", null, null, token);
                     Guid citation = await writes.CreateCitationAsync(source, "p. 4", null, null, token);
-                    await writes.CreateCitationNameAsync(citation, 0, "Anita Reyes", null, ana, token);
+                    await writes.CreateCitationNameAsync(citation, 0, "Anita Reyes", null, null, ana, token);
                 },
                 ct);
         }

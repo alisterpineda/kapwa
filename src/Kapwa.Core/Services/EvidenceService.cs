@@ -289,7 +289,7 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
                 }
             }
 
-            await writes.CreateCitationNameAsync(citationId, index, name.NameAsWritten, name.Notes, person, ct);
+            await writes.CreateCitationNameAsync(citationId, index, name.NameAsWritten, name.Notes, name.Role, person, ct);
             namePeople[name.Ref] = person;
         }
 

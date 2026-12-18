@@ -1441,6 +1441,46 @@ describe('CitationPage on an existing citation', () => {
     expect(bar.contains(saves[0])).toBe(true);
   });
 
+  it("sets a name's role and sends it with the citation", async () => {
+    const witnessed = (role: string | null): CitationView => {
+      const base = stored();
+      return { ...base, names: base.names.map((name, index) => (index === 0 ? { ...name, role } : name)) };
+    };
+    const roleSelect = (index: number) => root.querySelectorAll<HTMLElement>('[data-name-row]')[index].querySelector<HTMLSelectElement>('[data-role] select')!;
+    const choose = (select: HTMLSelectElement, value: string) => {
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+      harness.detectChanges();
+    };
+    await open('', witnessed('witness'));
+    expect(Array.from(roleSelect(0).options).map((o) => [o.value, o.textContent?.trim()])).toEqual([
+      ['', ''],
+      ['godparent', 'Godparent'],
+      ['witness', 'Witness'],
+      ['officiant', 'Officiant'],
+      ['other', 'Other'],
+    ]);
+    expect(roleSelect(0).value).toBe('witness');
+    expect(roleSelect(1).value).toBe('');
+
+    choose(roleSelect(0), 'godparent');
+    press('Save changes');
+    const first = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
+    expect(first.request.body.names[0].role).toBe('godparent');
+    expect('role' in first.request.body.names[1]).toBe(false);
+    first.flush(null, noContent);
+    (await pendingRequest(http, '/api/citations/c1')).flush(witnessed('godparent'));
+    await settle();
+    expect(roleSelect(0).value).toBe('godparent');
+
+    choose(roleSelect(0), '');
+    press('Save changes');
+    const second = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
+    expect('role' in second.request.body.names[0]).toBe(false);
+    second.flush(null, noContent);
+    await pendingRequest(http, '/api/citations/c1');
+  });
+
   it('shows each name as a table row with its link and moves linking and removing into menus', async () => {
     const linked = { personId: 'p2', sex: 'male', untrusted: { nameAsWritten: 'Antonio Alagon' } };
     await open('', {
@@ -1451,7 +1491,7 @@ describe('CitationPage on an existing citation', () => {
       ],
     });
     const table = root.querySelector('table')!;
-    expect(Array.from(table.querySelectorAll('th')).map((h) => h.textContent?.trim())).toEqual(['Name as written & notes', 'Person']);
+    expect(Array.from(table.querySelectorAll('th')).map((h) => h.textContent?.trim())).toEqual(['Name as written & notes', 'Role', 'Person']);
     const heading = root.querySelector('[data-section="names"] h3')!;
     expect(heading.querySelector('[data-summary]')!.textContent).toBe('2 names');
     expect(heading.textContent).toContain('1 not linked');

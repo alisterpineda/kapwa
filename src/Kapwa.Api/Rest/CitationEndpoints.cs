@@ -35,10 +35,10 @@ public static class CitationEndpoints
     }
 
     // A new citation name, with the person it stands for when the body gives one.
-    public sealed record NewName(string NameAsWritten, string? Notes = null, Guid? PersonId = null, NewPerson? Person = null)
+    public sealed record NewName(string NameAsWritten, string? Notes = null, Guid? PersonId = null, NewPerson? Person = null, string? Role = null)
         : PersonChoice(PersonId, Person);
 
-    public sealed record NameDetails(string NameAsWritten, string? Notes = null);
+    public sealed record NameDetails(string NameAsWritten, string? Notes = null, string? Role = null);
 
     private static async Task<IResult> GetAsync(ClaimsPrincipal user, CitationService citations, Guid citationId, CancellationToken ct)
     {
@@ -105,7 +105,7 @@ public static class CitationEndpoints
     private static async Task<IResult> AddNameAsync(ClaimsPrincipal user, CitationEditService edits, Guid citationId, NewName name, CancellationToken ct)
     {
         PersonChoice? person = name.PersonId is null && name.Person is null ? null : name;
-        AddedCitationName added = await edits.AddNameAsync(ActorClaims.ToWebActor(user), citationId, name.NameAsWritten, name.Notes, person, ct);
+        AddedCitationName added = await edits.AddNameAsync(ActorClaims.ToWebActor(user), citationId, name.NameAsWritten, name.Notes, name.Role, person, ct);
         return Results.Ok(new { id = added.Id, personId = added.PersonId });
     }
 
@@ -129,7 +129,7 @@ public static class CitationEndpoints
 
     private static async Task<IResult> UpdateNameAsync(ClaimsPrincipal user, CitationEditService edits, Guid citationNameId, NameDetails name, CancellationToken ct)
     {
-        await edits.UpdateNameAsync(ActorClaims.ToWebActor(user), citationNameId, name.NameAsWritten, name.Notes, ct);
+        await edits.UpdateNameAsync(ActorClaims.ToWebActor(user), citationNameId, name.NameAsWritten, name.Notes, name.Role, ct);
         return Results.NoContent();
     }
 

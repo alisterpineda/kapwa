@@ -433,14 +433,14 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
             Guid? personId = people.TryGetValue(name.Ref, out Guid found) ? found : null;
             if (name.Id is not { } id)
             {
-                await writes.CreateCitationNameAsync(citationId, position++, name.NameAsWritten, name.Notes, personId, ct);
+                await writes.CreateCitationNameAsync(citationId, position++, name.NameAsWritten, name.Notes, name.Role, personId, ct);
                 continue;
             }
 
             CitationName row = stored!.Names[id];
-            if (row.NameAsWritten != name.NameAsWritten || row.Notes != name.Notes)
+            if (row.NameAsWritten != name.NameAsWritten || row.Notes != name.Notes || row.Role != name.Role)
             {
-                await writes.UpdateCitationNameAsync(id, name.NameAsWritten, name.Notes, ct);
+                await writes.UpdateCitationNameAsync(id, name.NameAsWritten, name.Notes, name.Role, ct);
             }
 
             if (name.Person is null && name.PersonId == row.PersonId)

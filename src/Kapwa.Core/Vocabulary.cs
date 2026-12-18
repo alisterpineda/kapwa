@@ -192,6 +192,10 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> RelationshipStatuses { get; } = SplitTerms(RelationshipStatusTerms);
 
+    public const string CitationNameRoleTerms = "godparent, witness, officiant, other";
+
+    public static IReadOnlyList<string> CitationNameRoles { get; } = SplitTerms(CitationNameRoleTerms);
+
     public const string NamePartTypeTerms =
         $"title, {Given}, {Middle}, {SurnamePrefix}, {PaternalSurname}, {MaternalSurname}, {MarriedSurname}, suffix, nickname";
 

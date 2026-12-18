@@ -41,7 +41,7 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, KapwaDbCo
         return (citationId, source);
     }
 
-    public async Task<AddedCitationName> AddNameAsync(Actor actor, Guid citationId, string nameAsWritten, string? notes, PersonChoice? person, CancellationToken ct)
+    public async Task<AddedCitationName> AddNameAsync(Actor actor, Guid citationId, string nameAsWritten, string? notes, string? role, PersonChoice? person, CancellationToken ct)
     {
         (_, AddedCitationName added) = await writer.RunAsync(
             actor,
@@ -50,7 +50,7 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, KapwaDbCo
                 await RequireCitationAsync(citationId, ct);
                 Guid? personId = await AddPersonChoiceAsync(person, ct);
                 int position = await EvidenceService.NextNamePositionAsync(db, citationId, ct);
-                Guid nameId = await writes.CreateCitationNameAsync(citationId, position, nameAsWritten, notes, personId, ct);
+                Guid nameId = await writes.CreateCitationNameAsync(citationId, position, nameAsWritten, notes, role, personId, ct);
                 return new AddedCitationName(nameId, personId);
             },
             ct);
@@ -128,8 +128,8 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, KapwaDbCo
         return added;
     }
 
-    public async Task UpdateNameAsync(Actor actor, Guid citationNameId, string nameAsWritten, string? notes, CancellationToken ct) =>
-        await writer.RunAsync(actor, ct => writes.UpdateCitationNameAsync(citationNameId, nameAsWritten, notes, ct), ct);
+    public async Task UpdateNameAsync(Actor actor, Guid citationNameId, string nameAsWritten, string? notes, string? role, CancellationToken ct) =>
+        await writer.RunAsync(actor, ct => writes.UpdateCitationNameAsync(citationNameId, nameAsWritten, notes, role, ct), ct);
 
     public async Task DeleteNameAsync(Actor actor, Guid citationNameId, CancellationToken ct) =>
         await writer.RunAsync(actor, ct => writes.DeleteAsync(RecordTypes.CitationName, citationNameId, ct), ct);

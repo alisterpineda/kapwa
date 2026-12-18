@@ -15,7 +15,7 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
 
     private static readonly string[] CitationClears = ["locator", "notes", "date"];
     private static readonly string[] CopyClears = ["locator", "url"];
-    private static readonly string[] NameClears = ["notes"];
+    private static readonly string[] NameClears = ["notes", "role"];
 
     // Answers the run's batch ID, or null when the patch changed nothing.
     public async Task<Guid?> UpdateAsync(Actor actor, Guid citationId, CitationPatch patch, CancellationToken ct)
@@ -139,7 +139,7 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
                 throw new WriteRejectedException("invalid_value", $"A name ref must not start with {StoredRefPrefix}.");
             }
 
-            rows.Add(new CitationSaveName(add.Ref!, null, add.NameAsWritten, add.Notes, add.PersonId, add.Person));
+            rows.Add(new CitationSaveName(add.Ref!, null, add.NameAsWritten, add.Notes, add.PersonId, add.Person, add.Role));
         }
 
         return rows;
@@ -173,7 +173,8 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
             change.NameAsWritten ?? name.NameAsWritten,
             PatchValues.Overlay("notes", change.Notes, name.Notes, cleared),
             personId,
-            change.LinkPerson);
+            change.LinkPerson,
+            PatchValues.Overlay("role", change.Role, name.Role, cleared));
     }
 
     // One save row for each fact the patch adds. It never names a stored fact line, so the save never rewrites a fact this citation
@@ -255,7 +256,7 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
                 throw new WriteRejectedException("record_not_found", $"{what} names a name that is not a name of this citation.");
             }
 
-            nameRows.Add(new CitationSaveName(storedRef, nameId, name.NameAsWritten, name.Notes, name.PersonId, null));
+            nameRows.Add(new CitationSaveName(storedRef, nameId, name.NameAsWritten, name.Notes, name.PersonId, null, name.Role));
         }
 
         return storedRef;

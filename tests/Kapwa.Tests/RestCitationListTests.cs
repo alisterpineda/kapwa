@@ -137,8 +137,8 @@ public class RestCitationListTests(PostgresFixture postgres)
                 async (writes, token) =>
                 {
                     livingCitation = await writes.CreateCitationAsync(seed.CivilSource, "p. 99", null, "1995-03-04", token);
-                    await writes.CreateCitationNameAsync(livingCitation, 0, "Anita Reyes", null, ana, token);
-                    await writes.CreateCitationNameAsync(livingCitation, 1, "Witness Maria", null, null, token);
+                    await writes.CreateCitationNameAsync(livingCitation, 0, "Anita Reyes", null, null, ana, token);
+                    await writes.CreateCitationNameAsync(livingCitation, 1, "Witness Maria", null, null, null, token);
                     await writes.CreateCitationImageAsync(livingCitation, null, "image/png", 123, new string('a', 64), "scan.png", "scan.png", token);
                 },
                 ct);
@@ -214,12 +214,12 @@ public class RestCitationListTests(PostgresFixture postgres)
 
                 Guid first = await writes.CreateCitationAsync(baptismSource, "f. 12v", null, "1880-05-01", token);
                 await writes.CreateCitationHoldingAsync(first, holding, "film 1", null, token);
-                await writes.CreateCitationNameAsync(first, 0, "Al Reyes", null, al, token);
-                await writes.CreateCitationNameAsync(first, 1, "Padre Jose", null, null, token);
+                await writes.CreateCitationNameAsync(first, 0, "Al Reyes", null, null, al, token);
+                await writes.CreateCitationNameAsync(first, 1, "Padre Jose", null, null, null, token);
                 await writes.CreateCitationImageAsync(first, null, "image/jpeg", 456, new string('b', 64), "page1.jpg", "page1.jpg", token);
 
                 Guid second = await writes.CreateCitationAsync(burialSource, "entry 3", null, null, token);
-                await writes.CreateCitationNameAsync(second, 0, "Al Reyes", null, al, token);
+                await writes.CreateCitationNameAsync(second, 0, "Al Reyes", null, null, al, token);
 
                 Guid third = await writes.CreateCitationAsync(civilSource, null, null, null, token);
 

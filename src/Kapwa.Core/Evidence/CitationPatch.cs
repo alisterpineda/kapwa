@@ -27,10 +27,10 @@ public sealed record CitationCopyAdd(string RepositoryName, string? Locator = nu
 public sealed record CitationCopyChange(Guid Id, string? Locator = null, string? Url = null, IReadOnlyList<string>? Clear = null);
 
 // A name the record writes that the citation does not list yet, with the person it is, if any: an existing one or a new one.
-public sealed record CitationNameAdd(string Ref, string NameAsWritten, string? Notes = null, Guid? PersonId = null, NewPerson? Person = null);
+public sealed record CitationNameAdd(string Ref, string NameAsWritten, string? Notes = null, Guid? PersonId = null, NewPerson? Person = null, string? Role = null);
 
 // A stored name, by its ID, with the changes to make: new text or notes, a link to a person (an existing one or a new one), or an
-// unlink. Clear takes notes.
+// unlink. Clear takes notes and role.
 public sealed record CitationNameChange(
     Guid Id,
     string? NameAsWritten = null,
@@ -38,7 +38,8 @@ public sealed record CitationNameChange(
     Guid? LinkPersonId = null,
     NewPerson? LinkPerson = null,
     bool Unlink = false,
-    IReadOnlyList<string>? Clear = null);
+    IReadOnlyList<string>? Clear = null,
+    string? Role = null);
 
 // A fact the citation is to cite: a new one with its type and participants, or one the tree holds, by FactId alone.
 public sealed record CitationFactAdd(

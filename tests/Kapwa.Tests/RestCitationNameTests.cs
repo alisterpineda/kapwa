@@ -99,4 +99,51 @@ public class RestCitationNameTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Post, $"/api/citations/{Guid.NewGuid()}/names", new { nameAsWritten = "Nobody" })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Delete, $"/api/citation-names/{Guid.NewGuid()}", null)).StatusCode);
     }
+
+    [Fact]
+    public async Task A_citation_name_takes_a_role_from_the_list_keeps_it_on_save_and_clears_it()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, object? body) => WebTestClient.SendJsonAsync(web, method, url, body, ct);
+        async Task<JsonElement> BodyAsync(HttpResponseMessage response) => await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+
+        HttpResponseMessage created = await SendAsync(HttpMethod.Post, "/api/citations", new
+        {
+            source = new { title = "Loon. Baptisms 1900–1905" },
+            citation = new { locator = "no. 3" },
+        });
+        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+        Guid citationId = (await BodyAsync(created)).GetProperty("citationId").GetGuid();
+
+        async Task<JsonElement> NameAsync(Guid id) =>
+            (await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct)).GetProperty("names").EnumerateArray().Single(n => n.GetProperty("id").GetGuid() == id);
+        static string? RoleOf(JsonElement name) => name.TryGetProperty("role", out JsonElement role) ? role.GetString() : null;
+
+        HttpResponseMessage added = await SendAsync(HttpMethod.Post, $"/api/citations/{citationId}/names", new { nameAsWritten = "Vicente", notes = "padrino", role = "godparent" });
+        Assert.Equal(HttpStatusCode.OK, added.StatusCode);
+        Guid name = (await BodyAsync(added)).GetProperty("id").GetGuid();
+        Assert.Equal("godparent", RoleOf(await NameAsync(name)));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, $"/api/citation-names/{name}", new { nameAsWritten = "Vicente", notes = "padrino", role = "witness" })).StatusCode);
+        Assert.Equal("witness", RoleOf(await NameAsync(name)));
+
+        HttpResponseMessage refused = await SendAsync(HttpMethod.Put, $"/api/citation-names/{name}", new { nameAsWritten = "Vicente", role = "sponsor" });
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("invalid_value", (await BodyAsync(refused)).GetProperty("code").GetString());
+        Assert.Equal("witness", RoleOf(await NameAsync(name)));
+
+        HttpResponseMessage refusedAdd = await SendAsync(HttpMethod.Post, $"/api/citations/{citationId}/names", new { nameAsWritten = "Josefa", role = "sponsor" });
+        Assert.Equal(HttpStatusCode.BadRequest, refusedAdd.StatusCode);
+        Assert.Equal("invalid_value", (await BodyAsync(refusedAdd)).GetProperty("code").GetString());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, $"/api/citation-names/{name}", new { nameAsWritten = "Vicente", notes = "padrino" })).StatusCode);
+        JsonElement cleared = await NameAsync(name);
+        Assert.Null(RoleOf(cleared));
+        Assert.Equal("padrino", cleared.GetProperty("untrusted").GetProperty("notes").GetString());
+    }
 }

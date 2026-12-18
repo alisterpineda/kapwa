@@ -912,4 +912,30 @@ public class McpSourceBundleTests(PostgresFixture postgres)
             return 0;
         });
     }
+
+    [Fact]
+    public async Task Add_citation_keeps_a_role_given_on_a_name()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        string bundle = new JsonObject
+        {
+            ["source"] = new JsonObject { ["title"] = "Register R" },
+            ["citation"] = new JsonObject { ["locator"] = "no. 1" },
+            ["names"] = new JsonArray(
+                new JsonObject { ["ref"] = "a", ["nameAsWritten"] = "Ana" },
+                new JsonObject { ["ref"] = "p", ["nameAsWritten"] = "Fr. Lopez", ["notes"] = "priest", ["role"] = "officiant" }),
+        }.ToJsonString();
+
+        JsonElement loaded = await McpTestClient.CallOkAsync(client, "add_citation", bundle, ct);
+        JsonElement read = await McpTestClient.CallOkAsync(client, "get_citation", $$$"""{"citationId": "{{{loaded.GetProperty("citationId").GetGuid()}}}"}""", ct);
+        JsonElement[] names = read.GetProperty("names").EnumerateArray().OrderBy(n => n.GetProperty("position").GetInt32()).ToArray();
+        Assert.False(names[0].TryGetProperty("role", out JsonElement none) && none.ValueKind == JsonValueKind.String);
+        Assert.Equal("officiant", names[1].GetProperty("role").GetString());
+        Assert.Equal("priest", names[1].GetProperty("untrusted").GetProperty("notes").GetString());
+    }
 }

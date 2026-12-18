@@ -312,6 +312,10 @@ namespace Kapwa.Core.Migrations
                     b.Property<int>("Position")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Role")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
                     b.Property<string>("SearchText")
                         .IsRequired()
                         .HasColumnType("text");

@@ -1103,4 +1103,39 @@ public class RestCitationSaveTests(PostgresFixture postgres)
         using IServiceScope scope = factory.Services.CreateScope();
         return await table(scope.ServiceProvider.GetRequiredService<KapwaDbContext>()).CountAsync(ct);
     }
+
+    [Fact]
+    public async Task Saving_a_citation_whole_changes_only_a_names_role()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        Guid first = await McpTestClient.CreatePersonAsync(client, "Vicente Alagon", ct);
+        Guid second = await McpTestClient.CreatePersonAsync(client, "Josefa Cruz", ct);
+        StoredCitation citation = await PostBaseCitationAsync(web, first, second, "f. 84, no. 1", ct);
+
+        async Task<JsonElement> NameBAsync() =>
+            (await WebTestClient.GetOkAsync(web, $"/api/citations/{citation.CitationId}", ct)).GetProperty("names").EnumerateArray().Single(n => n.GetProperty("id").GetGuid() == citation.NameIds[1]);
+
+        Assert.False((await NameBAsync()).TryGetProperty("role", out JsonElement none) && none.ValueKind == JsonValueKind.String);
+
+        HttpResponseMessage put = await PutAsync(web, citation.CitationId, new
+        {
+            citation = Locators("f. 84, no. 1"),
+            names = new object[]
+            {
+                new { @ref = "a", id = citation.NameIds[0], nameAsWritten = "Vicente", personId = first },
+                new { @ref = "b", id = citation.NameIds[1], nameAsWritten = "Pedro", role = "witness" },
+                new { @ref = "c", id = citation.NameIds[2], nameAsWritten = "Josefa", personId = second },
+            },
+        }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
+
+        JsonElement changed = await NameBAsync();
+        Assert.Equal("witness", changed.GetProperty("role").GetString());
+        Assert.Equal("Pedro", changed.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+    }
 }

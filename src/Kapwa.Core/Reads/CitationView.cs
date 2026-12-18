@@ -8,7 +8,7 @@ public sealed record UntrustedSourceText(string Title, string? Notes = null);
 
 public sealed record UntrustedCitationText(string? Locator = null, string? Notes = null);
 
-public sealed record CitationNameView(Guid Id, int Position, UntrustedCitationNameText Untrusted, RelatedPersonView? Person);
+public sealed record CitationNameView(Guid Id, int Position, UntrustedCitationNameText Untrusted, RelatedPersonView? Person, string? Role = null);
 
 public sealed record UntrustedCitationNameText(string? NameAsWritten, string? Notes);
 

@@ -36,6 +36,10 @@ const words: Record<string, string> = {
   challenged: 'Challenged',
   disproven: 'Disproven',
   familysearch: 'FamilySearch',
+  godparent: 'Godparent',
+  witness: 'Witness',
+  officiant: 'Officiant',
+  other: 'Other',
 };
 
 // A stored term in plain words; a term with no item here shows its underscores as spaces and a capital.

@@ -5,10 +5,10 @@ import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { ApiService } from '../core/api.service';
 import { sameText } from '../core/dates';
-import { sexLabel } from '../core/labels';
+import { label, sexLabel } from '../core/labels';
 import { SearchHit } from '../core/models';
 import { SessionService } from '../core/session.service';
-import { sexes } from '../core/vocabulary';
+import { citationNameRoles, sexes } from '../core/vocabulary';
 import { PickerSearch } from '../edit/picker-search';
 import { RowMenu } from '../edit/row-menu';
 import { NameMatch, NameRow, Problems, nameKey, withTrailingEmptyName } from './citation-form';
@@ -17,6 +17,7 @@ import { PersonPicker } from './person-picker';
 import { RemovedMarker } from './removed-marker';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmItemImports } from '@spartan-ng/helm/item';
+import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 
 /** Unknown first, so a new person's sex is not guessed. */
 const sexChoices = ['unknown', ...sexes.filter((sex) => sex !== 'unknown')];
@@ -35,19 +36,21 @@ interface RowSearch {
  */
 @Component({
   selector: 'app-name-rows',
-  imports: [HlmItemImports, HlmFieldImports, RouterLink, PersonCellButton, PersonCellLabel, PersonPicker, RemovedMarker, RowMenu, HlmButton, HlmDropdownMenuImports, HlmInput],
+  imports: [HlmItemImports, HlmFieldImports, RouterLink, PersonCellButton, PersonCellLabel, PersonPicker, RemovedMarker, RowMenu, HlmButton, HlmDropdownMenuImports, HlmInput, HlmNativeSelectImports],
   host: { class: 'block min-w-0' },
   template: `
     <div class="max-sm:overflow-x-auto">
-      <table class="w-full table-fixed text-sm max-sm:min-w-[30rem]">
+      <table class="w-full table-fixed text-sm max-sm:min-w-[38rem]">
         <colgroup>
-          <col class="w-[56%]" />
+          <col class="w-[46%]" />
+          <col class="w-36" />
           <col />
           <col class="w-10" />
         </colgroup>
         <thead>
           <tr class="text-muted-foreground border-b border-border text-left text-xs">
             <th class="px-1.5 py-2 font-medium">Name as written &amp; notes</th>
+            <th class="px-1.5 py-2 font-medium">Role</th>
             <th class="px-1.5 py-2 font-medium">Person</th>
             <td class="w-10"></td>
           </tr>
@@ -91,6 +94,21 @@ interface RowSearch {
                   />
                 </div>
               </td>
+              <td class="px-1.5 py-1.5">
+                @if (!last && !row.removed) {
+                  @if (!session.canEdit()) {
+                    <span class="inline-block py-1 text-sm" data-role-text>{{ label(row.role) }}</span>
+                  } @else {
+                    <label class="sr-only" [for]="'name-role-' + row.key">Role, row {{ index + 1 }}</label>
+                    <hlm-native-select data-role size="sm" [selectId]="'name-role-' + row.key" [value]="row.role" (valueChange)="setRole(row, $event ?? '')">
+                      <option hlmNativeSelectOption value=""></option>
+                      @for (role of roles; track role) {
+                        <option hlmNativeSelectOption [value]="role">{{ label(role) }}</option>
+                      }
+                    </hlm-native-select>
+                  }
+                }
+              </td>
               <td class="px-1.5 py-2">
                 @if (!last && !row.removed) {
                   @if (!session.canEdit()) {
@@ -130,7 +148,7 @@ interface RowSearch {
             </tr>
             @if (hasExtra(row, last)) {
               <tr data-name-extra class="border-t-0!">
-                <td colspan="3" class="px-2 pb-2.5 pt-0">
+                <td colspan="4" class="px-2 pb-2.5 pt-0">
                   <div class="grid gap-1.5">
                     @if (!last && row.removed) {
                       <app-removed-marker (undo)="undoRemove(row)" />
@@ -208,6 +226,8 @@ export class NameRows implements OnDestroy {
   readonly changed = output<NameRow[]>();
 
   protected readonly sexLabel = sexLabel;
+  protected readonly label = label;
+  protected readonly roles = citationNameRoles;
   protected readonly sexes = sexChoices;
   protected readonly nameKey = nameKey;
 
@@ -268,6 +288,10 @@ export class NameRows implements OnDestroy {
   protected addToTree(row: NameRow): void {
     this.dropSearch(row.key);
     this.update(row, { link: 'new', personId: null, sex: 'unknown', match: null });
+  }
+
+  protected setRole(row: NameRow, role: string): void {
+    this.update(row, { role });
   }
 
   protected setSex(row: NameRow, sex: string): void {

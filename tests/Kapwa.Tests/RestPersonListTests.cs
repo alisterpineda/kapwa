@@ -144,7 +144,7 @@ public class RestPersonListTests(PostgresFixture postgres)
                 {
                     Guid source = await writes.CreateSourceAsync("Baptism register", null, null, token);
                     Guid citation = await writes.CreateCitationAsync(source, "p. 4", null, null, token);
-                    await writes.CreateCitationNameAsync(citation, 0, "Anita Reyes", null, ana, token);
+                    await writes.CreateCitationNameAsync(citation, 0, "Anita Reyes", null, null, ana, token);
                 },
                 ct);
         }
@@ -356,7 +356,7 @@ public class RestPersonListTests(PostgresFixture postgres)
             {
                 Guid source = await writes.CreateSourceAsync("Burial register", null, null, token);
                 Guid citation = await writes.CreateCitationAsync(source, "p. 1", null, null, token);
-                await writes.CreateCitationNameAsync(citation, 0, "Alfonso Reyes", null, al, token);
+                await writes.CreateCitationNameAsync(citation, 0, "Alfonso Reyes", null, null, al, token);
                 await writes.CreateCitationLinkAsync(citation, 0, alBirth, null, false, token);
             },
             ct);

@@ -14,6 +14,9 @@ export const namePartTypes: readonly string[] = [
 
 export const sexes: readonly string[] = ['male', 'female', 'unknown', 'other'];
 
+/** Who a person was in a citation, when they are neither a principal nor a principal's parent. */
+export const citationNameRoles: readonly string[] = ['godparent', 'witness', 'officiant', 'other'];
+
 export const externalIdSystems: readonly string[] = ['familysearch'];
 
 export const factTypes: readonly string[] = [

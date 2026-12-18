@@ -202,6 +202,7 @@ export interface NamedInCitationView {
   /** The fact type of the citation's first cited event (an event fact type, such as a baptism or a marriage), if any. */
   recordEvent?: string | null;
   untrusted: { nameAsWritten: string | null; notes: string | null; sourceTitle: string | null };
+  role?: string | null;
 }
 
 /** Where the citation is in its source. */
@@ -266,6 +267,8 @@ export interface CitationNameView {
   position: number;
   untrusted: { nameAsWritten: string | null; notes: string | null };
   person: RelatedPersonView | null;
+  /** Who the person was in the citation: a term of `citationNameRoles`, or none for a principal or a principal's parent. */
+  role?: string | null;
 }
 
 export interface CitedView {
@@ -585,6 +588,7 @@ export interface NewCitationFields {
 export interface CitationNameDetails {
   nameAsWritten: string;
   notes: string | null;
+  role?: string | null;
 }
 
 /** A source as the browser saves it: its title, notes and date. Its holdings are saved one at a time and left as they are. */
@@ -616,6 +620,7 @@ export interface CitationSaveName {
   id?: string;
   nameAsWritten?: string | null;
   notes?: string;
+  role?: string;
   personId?: string;
   person?: NewPerson;
 }

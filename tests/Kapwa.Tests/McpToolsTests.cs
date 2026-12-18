@@ -188,6 +188,36 @@ public class McpToolsTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task The_citation_tools_name_the_citation_name_roles()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
+        JsonElement addCitation = Assert.Single(tools, t => t.Name == "add_citation").ProtocolTool.InputSchema.GetProperty("properties");
+        JsonElement updateCitation = Assert.Single(tools, t => t.Name == "update_citation").ProtocolTool.InputSchema.GetProperty("properties");
+        foreach (string names in new[]
+        {
+            addCitation.GetProperty("names").GetProperty("description").GetString()!,
+            updateCitation.GetProperty("addNames").GetProperty("description").GetString()!,
+            updateCitation.GetProperty("changeNames").GetProperty("description").GetString()!,
+        })
+        {
+            Assert.Contains(Vocabulary.CitationNameRoleTerms, names, StringComparison.Ordinal);
+            Assert.Contains("who the person was in the record", names, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("the name's role, if any", Assert.Single(tools, t => t.Name == "get_person").Description, StringComparison.Ordinal);
+
+        string instructions = client.ServerInstructions ?? string.Empty;
+        Assert.Contains("Sponsors and godparents take the role godparent", instructions, StringComparison.Ordinal);
+        Assert.Contains("keep the notes whole", instructions, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task No_tool_description_or_schema_says_entry_but_for_the_entry_number()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

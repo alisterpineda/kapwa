@@ -134,6 +134,8 @@ jobs:
 
       # The amd64 half comes from the builder's cache of the smoke build. The Dockerfile compiles for arm64
       # on the runner's own architecture and runs no command in its last stage, so nothing here is emulated.
+      # No provenance record is attached: it is unsigned, nothing reads it, it copies the push's commit
+      # author and message into the image, and a registry lists it as an image for an unknown platform.
       - name: Publish the amd64 and arm64 image
         env:
           RELEASE: ${{ steps.version.outputs.release }}
@@ -145,7 +147,7 @@ jobs:
           for tag in "${tags[@]}"; do
             tag_args+=(--tag "$IMAGE:$tag")
           done
-          docker buildx build --platform linux/amd64,linux/arm64 --push "${tag_args[@]}" \
+          docker buildx build --platform linux/amd64,linux/arm64 --push --provenance=false "${tag_args[@]}" \
             --build-arg "KAPWA_RELEASE_VERSION=$RELEASE" \
             --build-arg "KAPWA_COMMIT=$COMMIT" \
             .

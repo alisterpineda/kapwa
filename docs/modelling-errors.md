@@ -1,5 +1,7 @@
 # Modelling errors
 
+The phase and revision names in the entries below are from the plan's earlier versions, which git keeps.
+
 This is the log of places where the data model cannot say what a record says, or says it wrongly. Add an item when you meet one while browsing the tree in the web app, or while loading citations. Do not log typing mistakes in a transcription: fix those in the tree.
 
 Name the record in the item, such as the citation by its source and "where in the source" and the person or name it is about, so the record can be found again.

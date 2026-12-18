@@ -113,17 +113,3 @@ The citation states four relationships, each citing it:
 The four parent-to-child relationships are the ones the baptism citation states too, so each is one row citing both citations. The loader finds them by the people alone and the server reuses them. Eleuterio's baptism citation also gives each of the two parents a residence from "barrio de Jandig", and this citation gives Antonio and Aleja one from "natural y vecino de este pueblo", Antonio and Aleja each have two residence facts because the places differ, Jandig from the baptism citation and Maribojoc from this one, each read as of its own citation's date.
 
 Some readings are uncertain at the zoom used and are stored as read: the groom's mother "Tomasa Molinsa" (Molina in the family tree), the bride's mother "Fermina Favioso" (Faviosa in the tree), the witnesses "José Cabanura" and "Josefa Molmisa", the fee label "M. Esp." and the folio number 153.
-
-## Setting roles on names already loaded
-
-Names loaded before citation names had a role have none, though rule 4 put who each person is at the start of their notes. This procedure sets those roles over MCP. It sets roles only and changes nothing else, so it can be run again: each run skips the names that already have a role.
-
-1. Find the citations to go over. Search kind `source` for each register to cover, and read each source with `get_source`, which lists its citations in register order. To go over a single person's records, read them with `get_person`, whose namedIn lists the citations naming them.
-2. Read each citation with `get_citation`. Skip every name that already has a role.
-3. For each other name, read the start of its notes, where rule 4 says who the person is in the record, and set a role only when that part is clear:
-   - a godmother, a godfather, a sponsor, a *padrino* or a *madrina*: `godparent`;
-   - a witness or a *testigo*: `witness`;
-   - the priest or official who baptised, married or buried the principals, or otherwise performed the rite: `officiant`.
-4. Set the roles of one citation in one `update_citation` call, with a `changeNames` item for each name, giving only its `id` and `role`. Never give `notes`, `nameAsWritten`, a link or an unlink, and never trim or reword the notes: the role sits beside them.
-5. Leave alone every other name: a principal or a principal's parent, a name whose notes do not open with who the person is, a part that is unclear or that names two parts at once, and anyone who would take `other`, such as a priest who signed the record without performing the rite. Setting `other` is left to whoever reads the record again.
-6. End with a list of the names left alone, each with its citation, the name as written and why: no role fits, the part is unclear, or the notes do not say who the person is.

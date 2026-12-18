@@ -188,9 +188,6 @@
       <hlm-accordion-trigger triggerClass="items-center py-3.5 hover:no-underline">
         <ng-container [ngTemplateOutlet]="sectionHeading" [ngTemplateOutletContext]="{ $implicit: 'Where it is', summary: whereSummary(), section: 'where' }" />
       </hlm-accordion-trigger>
-      @if (!opened().where && form().locator.notes.trim(); as notes) {
-        <p class="text-muted-foreground pb-3.5 text-xs leading-relaxed">{{ notes }}</p>
-      }
       <hlm-accordion-content class="text-sm data-[state=open]:h-auto! data-[state=open]:overflow-visible!">
         <fieldset class="grid min-w-0 gap-4 pb-2.5 [&_p:not(:last-child)]:mb-0!" [disabled]="!session.canEdit()">
         @if (!existing()) {

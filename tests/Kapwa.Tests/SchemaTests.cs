@@ -396,7 +396,7 @@ public class SchemaTests(PostgresFixture postgres)
             Value = "Eleuterio",
             CreatedAt = now,
         };
-        ExternalId externalId = NewExternalId("L1", now);
+        ExternalId externalId = NewExternalId(person.Id, "L1", now);
         CitationImage media = new()
         {
             CitationId = citation.Id,
@@ -476,7 +476,7 @@ public class SchemaTests(PostgresFixture postgres)
 
         await using (KapwaDbContext db = database.CreateDbContext())
         {
-            db.ExternalIds.Add(NewExternalId("L1", now));
+            db.ExternalIds.Add(NewExternalId(person.Id, "L1", now));
             await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
         }
 
@@ -489,7 +489,7 @@ public class SchemaTests(PostgresFixture postgres)
 
         await using (KapwaDbContext db = database.CreateDbContext())
         {
-            db.ExternalIds.Add(NewExternalId("L1", now));
+            db.ExternalIds.Add(NewExternalId(person.Id, "L1", now));
             db.Repositories.Add(new Repository { Name = "Archive", CreatedAt = now });
             await db.SaveChangesAsync(ct);
         }
@@ -1078,19 +1078,6 @@ public class SchemaTests(PostgresFixture postgres)
             $"external_id/{extId}",
         ];
         Assert.Equal(expectedAudits.Order(StringComparer.Ordinal).ToList(), audits);
-
-        // After migrating, an external ID on a citation record is refused with invalid_value.
-        await using (ServiceProvider provider = TestServices.Build(firstConnection))
-        await using (AsyncServiceScope scope = provider.CreateAsyncScope())
-        {
-            Actor actor = new(Guid.CreateVersion7(), "test-user", "test");
-            await WriteAssert.RejectedAsync(
-                scope.ServiceProvider,
-                actor,
-                (writes, ct) => writes.CreateExternalIdAsync("citation", full, "familysearch", "1:1:NEW", ct),
-                "invalid_value",
-                ct);
-        }
 
         // Second database: already has a live FamilySearch repository held by the source.
         string secondConnection = await postgres.CreateEmptyDatabaseAsync();
@@ -2396,11 +2383,10 @@ public class SchemaTests(PostgresFixture postgres)
             CreatedAt = DateTimeOffset.UtcNow,
         };
 
-    private static ExternalId NewExternalId(string value, DateTimeOffset now) =>
+    private static ExternalId NewExternalId(Guid personId, string value, DateTimeOffset now) =>
         new()
         {
-            RecordType = "person",
-            RecordId = Guid.CreateVersion7(),
+            PersonId = personId,
             System = Vocabulary.ExternalIdSystems[0],
             Value = value,
             CreatedAt = now,
@@ -2613,5 +2599,59 @@ public class SchemaTests(PostgresFixture postgres)
                 FROM "AuditEntries" WHERE "RecordType" = 'relationship' AND "OperationType" = 'Update'
                 """,
                 ct));
+    }
+
+    [Fact]
+    public async Task An_external_id_points_at_its_person_by_a_foreign_key_once_the_database_is_migrated()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        Guid person = Guid.CreateVersion7();
+        Guid source = Guid.CreateVersion7();
+        Guid citation = Guid.CreateVersion7();
+        Guid personId = Guid.CreateVersion7();
+        Guid citationId = Guid.CreateVersion7();
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("AddPlaceNotes", ct);
+        }
+
+        await testDb.ExecuteAsync(
+            """
+            INSERT INTO "Persons" ("Id", "Sex", "CreatedAt") VALUES (@person, 'unknown', now());
+            INSERT INTO "Sources" ("Id", "Title", "SearchText", "CreatedAt") VALUES (@source, 'Baptisms', 'baptisms', now());
+            INSERT INTO "Citations" ("Id", "SourceId", "CreatedAt") VALUES (@citation, @source, now());
+            INSERT INTO "ExternalIds" ("Id", "RecordType", "RecordId", "System", "Value", "CreatedAt", "DeletedAt") VALUES
+                (@personId, 'person', @person, 'familysearch', 'LZ6M-QX4', now(), NULL),
+                (@citationId, 'citation', @citation, 'familysearch', '1:1:REC', now(), now());
+            """,
+            ct,
+            ("person", person),
+            ("source", source),
+            ("citation", citation),
+            ("personId", personId),
+            ("citationId", citationId));
+
+        await using (KapwaDbContext db = new TestDatabase(connectionString).CreateDbContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+        }
+
+        // The person's external ID keeps its person; the deleted one taken off a citation is gone.
+        Assert.Equal(
+            [$"{personId}/{person}/LZ6M-QX4"],
+            await testDb.QueryStringsAsync("""SELECT "Id"::text || '/' || "PersonId"::text || '/' || "Value" FROM "ExternalIds" """, ct));
+
+        // The database refuses an external ID whose person does not exist.
+        await Assert.ThrowsAnyAsync<Exception>(() => testDb.ExecuteAsync(
+            """
+            INSERT INTO "ExternalIds" ("Id", "PersonId", "System", "Value", "CreatedAt")
+            VALUES (@id, @missing, 'familysearch', 'G4K2-8PN', now());
+            """,
+            ct,
+            ("id", Guid.CreateVersion7()),
+            ("missing", Guid.CreateVersion7())));
     }
 }

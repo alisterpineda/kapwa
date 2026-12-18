@@ -1,6 +1,7 @@
 using System.Security.Claims;
 
 using Kapwa.Api.Auth;
+using Kapwa.Core.ExternalIds;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
 
@@ -110,8 +111,14 @@ public static class SearchEndpoints
             ActorClaims.ToReadActor(user), FileListQuery.Parse(parameters), ListQuery.ParseFind(parameters), ct));
     }
 
-    private static async Task<IResult> SearchAsync(ClaimsPrincipal user, SearchService search, string? q, string? kind, int? limit, CancellationToken ct) =>
-        Results.Ok(await search.SearchAsync(ActorClaims.ToReadActor(user), kind ?? "person", q ?? "", limit ?? DefaultLimit, ct));
+    // With externalIdSystem and externalId in place of q, the person who carries that external ID.
+    private static async Task<IResult> SearchAsync(
+        ClaimsPrincipal user, SearchService search, string? q, string? kind, int? limit, string? externalIdSystem, string? externalId, CancellationToken ct)
+    {
+        NewExternalId? carried = externalIdSystem is null && externalId is null ? null : new NewExternalId(externalIdSystem ?? "", externalId ?? "");
+        return Results.Ok(await search.SearchAsync(
+            ActorClaims.ToReadActor(user), kind ?? "person", carried is null ? q ?? "" : q, limit ?? DefaultLimit, ct, externalId: carried));
+    }
 
     // What a text finds in every kind, each kind's group as its own search or list answers it.
     private static async Task<IResult> SearchAllAsync(ClaimsPrincipal user, SearchService search, string? q, int? limit, CancellationToken ct) =>

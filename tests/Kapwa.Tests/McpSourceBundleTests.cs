@@ -496,7 +496,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
               "citation": {"locator": "no. 1", "repositories": [{"repositoryName": "FamilySearch", "url": "https://records.example/n"}]},
               "names": [
                 {"ref": "ana", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}},
-                {"ref": "luis", "nameAsWritten": "Luis", "notes": "padrino", "person": {"nameAsWritten": "Luis", "externalId": {"system": "familysearch", "value": "T-2"}}},
+                {"ref": "luis", "nameAsWritten": "Luis", "notes": "padrino", "person": {"nameAsWritten": "Luis", "externalId": {"system": "familysearch", "value": "TEST-002"}}},
                 {"ref": "pedro", "nameAsWritten": "Pedro"}
               ],
               "facts": [
@@ -603,8 +603,8 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         string names = $$$$"""
             [
               {"ref": "ana", "nameAsWritten": "Ana", "personId": "{{{{ana}}}}"},
-              {"ref": "luis", "nameAsWritten": "Luis", "person": {"nameAsWritten": "Luis", "externalId": {"system": "familysearch", "value": "T-1"}}},
-              {"ref": "luys", "nameAsWritten": "Luys", "person": {"nameAsWritten": "Luys", "externalId": {"system": "familysearch", "value": "T-1"}}},
+              {"ref": "luis", "nameAsWritten": "Luis", "person": {"nameAsWritten": "Luis", "externalId": {"system": "familysearch", "value": "TEST-001"}}},
+              {"ref": "luys", "nameAsWritten": "Luys", "person": {"nameAsWritten": "Luys", "externalId": {"system": "familysearch", "value": "TEST-001"}}},
               {"ref": "pedro", "nameAsWritten": "Pedro"}
             ]
             """;
@@ -619,7 +619,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Assert.Equal(luis, loaded[2].GetProperty("personId").GetGuid());
         Assert.False(loaded[3].TryGetProperty("personId", out JsonElement pedro) && pedro.ValueKind != JsonValueKind.Null);
 
-        Assert.Equal(luis, await McpTestClient.FindPersonByExternalIdAsync(client, "T-1", ct));
+        Assert.Equal(luis, await McpTestClient.FindPersonByExternalIdAsync(client, "TEST-001", ct));
 
         Assert.Equal(batchesBefore + 1, await testDb.CountAsync("""SELECT count(DISTINCT "BatchId") FROM "AuditEntries" """, ct));
         Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "Persons" """, ct));

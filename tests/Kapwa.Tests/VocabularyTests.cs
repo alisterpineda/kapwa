@@ -45,6 +45,7 @@ public partial class VocabularyTests
         {
             ["namePartTypes"] = Vocabulary.NamePartTypes,
             ["sexes"] = Vocabulary.Sexes,
+            ["externalIdSystems"] = Vocabulary.ExternalIdSystems,
             ["factTypes"] = Vocabulary.FactTypes,
             ["eventFactTypes"] = Vocabulary.EventFactTypes,
             ["parentChildTypes"] = Vocabulary.RelationshipTypes,
@@ -82,6 +83,19 @@ public partial class VocabularyTests
             Assert.True(want == have, $"factTypeDefinitions line {i + 1} is '{have}', Vocabulary has '{want}'.");
         }
     }
+
+    [Fact]
+    public void The_web_app_checks_a_FamilySearch_ID_as_the_server_does()
+    {
+        string source = File.ReadAllText(
+            Path.Combine(RepositoryRoot.Find(), "src", "Kapwa.Web", "src", "app", "persons", "external-ids.ts"));
+
+        Assert.Equal(Vocabulary.FamilySearchIdPattern, WebFamilySearchIdPattern().Match(source).Groups[1].Value);
+        Assert.Contains(Vocabulary.FamilySearchIdShape, source);
+    }
+
+    [GeneratedRegex(@"const familySearchIdAlone = /(.*)/;")]
+    private static partial Regex WebFamilySearchIdPattern();
 
     [GeneratedRegex(@"export const (\w+)\s*:\s*readonly string\[\]\s*=\s*\[([^\]]*)\]")]
     private static partial Regex WebList();

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 
 using Kapwa.Api.Auth;
+using Kapwa.Core.ExternalIds;
 using Kapwa.Core.Media;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
@@ -26,6 +27,9 @@ public static class PersonEndpoints
         app.MapPut("/api/person-names/{nameId:guid}", UpdateNameAsync).RequireTreeWrite();
         app.MapDelete("/api/person-names/{nameId:guid}", DeleteNameAsync).RequireTreeWrite();
         app.MapPut("/api/persons/{personId:guid}/name-order", OrderNamesAsync).RequireTreeWrite();
+        app.MapPost("/api/persons/{personId:guid}/external-ids", AddExternalIdAsync).RequireTreeWrite();
+        app.MapPut("/api/external-ids/{externalIdId:guid}", UpdateExternalIdAsync).RequireTreeWrite();
+        app.MapDelete("/api/external-ids/{externalIdId:guid}", DeleteExternalIdAsync).RequireTreeWrite();
         app.MapPut("/api/persons/{personId:guid}/fact-order", OrderFactsAsync).RequireTreeWrite();
         app.MapPost("/api/persons/{personId:guid}/relatives", AddRelativeAsync).RequireTreeWrite();
         app.MapPost("/api/persons/{personId:guid}/facts", AddFactAsync).RequireTreeWrite();
@@ -89,6 +93,24 @@ public static class PersonEndpoints
     private static async Task<IResult> DeleteNameAsync(ClaimsPrincipal user, PersonEditService edits, Guid nameId, CancellationToken ct)
     {
         await edits.DeleteNameAsync(ActorClaims.ToWebActor(user), nameId, ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> AddExternalIdAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, NewExternalId externalId, CancellationToken ct)
+    {
+        CreateExternalIdResult created = await edits.AddExternalIdAsync(ActorClaims.ToWebActor(user), personId, externalId, ct);
+        return Results.Ok(new { id = created.ExternalIdId });
+    }
+
+    private static async Task<IResult> UpdateExternalIdAsync(ClaimsPrincipal user, PersonEditService edits, Guid externalIdId, NewExternalId externalId, CancellationToken ct)
+    {
+        await edits.UpdateExternalIdAsync(ActorClaims.ToWebActor(user), externalIdId, externalId, ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> DeleteExternalIdAsync(ClaimsPrincipal user, PersonEditService edits, Guid externalIdId, CancellationToken ct)
+    {
+        await edits.DeleteExternalIdAsync(ActorClaims.ToWebActor(user), externalIdId, ct);
         return Results.NoContent();
     }
 

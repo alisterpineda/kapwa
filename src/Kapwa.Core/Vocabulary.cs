@@ -151,7 +151,18 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> Calendars { get; } = [Gregorian];
 
-    public const string ExternalIdSystemTerms = "familysearch";
+    public const string FamilySearch = "familysearch";
+
+    public const string ExternalIdSystemTerms = FamilySearch;
+
+    // The only form a FamilySearch value takes: a tree person ID as FamilySearch writes it. The web app checks the same pattern
+    // and describes the same shape before it sends a value, and a test holds the two to these.
+    public const string FamilySearchIdPattern = "^[A-Z0-9]{4}-[A-Z0-9]{3}$";
+
+    public const string FamilySearchIdShape = "four capital letters or digits, a hyphen and three more";
+
+    public const string ExternalIdValueMeaning =
+        "a familysearch value is the person's FamilySearch tree ID as FamilySearch writes it, " + FamilySearchIdShape + ", such as LZ6M-QX4, never a link";
 
     public static IReadOnlyList<string> ExternalIdSystems { get; } = SplitTerms(ExternalIdSystemTerms);
 

@@ -25,7 +25,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
                 (Guid personId, Guid nameId) made = await AddPersonAsync(writes, person, ct);
                 if (externalId is not null)
                 {
-                    await writes.CreateExternalIdAsync(RecordTypes.Person, made.personId, externalId.System, externalId.Value, ct);
+                    await writes.CreateExternalIdAsync(made.personId, externalId.System, externalId.Value, ct);
                 }
 
                 return made;
@@ -34,19 +34,30 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
         return new CreatePersonResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), personId, nameId);
     }
 
-    // The person that carries the external ID, or null when nothing carries it. Refused when another kind of record carries it.
-    internal static async Task<Guid?> FindByExternalIdAsync(KapwaDbContext db, NewExternalId externalId, CancellationToken ct)
-    {
-        ExternalId? existing = await ReadQueries.ExternalIdAsync(db, externalId, ct);
-        if (existing is null)
-        {
-            return null;
-        }
+    // The person that carries the external ID, or null when nothing carries it.
+    internal static async Task<Guid?> FindByExternalIdAsync(KapwaDbContext db, NewExternalId externalId, CancellationToken ct) =>
+        (await ReadQueries.ExternalIdAsync(db, externalId, ct))?.PersonId;
 
-        return existing.RecordType == RecordTypes.Person
-            ? existing.RecordId
-            : throw new WriteRejectedException("external_id_exists", "The external ID belongs to a record that is not a person.");
+    // Gives the person one more external ID, refused with external_id_exists when the tree already holds it.
+    public async Task<CreateExternalIdResult> AddExternalIdAsync(Actor actor, Guid personId, NewExternalId externalId, CancellationToken ct)
+    {
+        NewExternalId given = externalId ?? throw new WriteRejectedException("invalid_value", "An external ID is required.");
+        (Guid? batchId, Guid externalIdId) = await writer.RunAsync(
+            actor, ct => writes.CreateExternalIdAsync(personId, given.System, given.Value, ct), ct);
+        return new CreateExternalIdResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), externalIdId);
     }
+
+    // Gives an external ID a new system and value, refused with external_id_exists when another holds them.
+    public async Task<UpdateResult> UpdateExternalIdAsync(Actor actor, Guid externalIdId, NewExternalId externalId, CancellationToken ct)
+    {
+        NewExternalId given = externalId ?? throw new WriteRejectedException("invalid_value", "An external ID is required.");
+        Guid? batchId = await writer.RunAsync(
+            actor, ct => writes.UpdateExternalIdAsync(externalIdId, given.System, given.Value, ct), ct);
+        return new UpdateResult(batchId, externalIdId);
+    }
+
+    public async Task<DeleteResult> DeleteExternalIdAsync(Actor actor, Guid externalIdId, CancellationToken ct) =>
+        new(await writer.RunAsync(actor, ct => writes.DeleteAsync(RecordTypes.ExternalId, externalIdId, ct), ct));
 
     // Changes the person's notes when the patch gives them, empties them when Clear lists them and keeps the sex.
     public async Task<UpdateResult> PatchAsync(Actor actor, Guid personId, NotesPatch patch, CancellationToken ct)
@@ -152,7 +163,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
                     await RelationshipService.DeleteRelationshipRecordsAsync(writes, db, relationshipId, ct);
                 }
 
-                foreach (Guid externalIdId in await db.ExternalIds.Where(e => e.RecordType == RecordTypes.Person && e.RecordId == personId).Select(e => e.Id).ToListAsync(ct))
+                foreach (Guid externalIdId in await db.ExternalIds.Where(e => e.PersonId == personId).Select(e => e.Id).ToListAsync(ct))
                 {
                     await writes.DeleteAsync(RecordTypes.ExternalId, externalIdId, ct);
                 }

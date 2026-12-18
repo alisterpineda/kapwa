@@ -94,6 +94,11 @@ export class ApiService {
     return this.http.get<SearchResult>(`/api/search`, { params });
   }
 
+  /** The person who carries the external ID, as one hit or none; a person the reader may not see is not found. */
+  personByExternalId(system: string, value: string): Observable<SearchResult> {
+    return this.http.get<SearchResult>(`/api/search`, { params: { kind: 'person', externalIdSystem: system, externalId: value } });
+  }
+
   /**
    * The newest citations, or with `q` the newest citations whose source title or one of whose names contains it; with
    * `personId`, only those with a name linked to that person.

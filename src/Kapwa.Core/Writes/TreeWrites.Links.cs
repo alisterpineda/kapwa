@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 using Kapwa.Core.Model;
 
 using Microsoft.EntityFrameworkCore;
@@ -68,29 +70,47 @@ public partial class TreeWrites
         return link.Id;
     }
 
-    public async Task<Guid> CreateExternalIdAsync(string recordType, Guid record, string system, string value, CancellationToken ct)
+    public async Task<Guid> CreateExternalIdAsync(Guid person, string system, string value, CancellationToken ct)
     {
         RequireRun();
-        CheckMember(recordType, [RecordTypes.Person], "invalid_value", "The external ID's record type");
         CheckExternalId(system, value);
 
-        Guid recordId = await ResolveAsync<Person>(record, ct);
-        if (await db.ExternalIds.AnyAsync(e => e.System == system && e.Value == value, ct))
-        {
-            throw ExternalIdExists();
-        }
+        Guid personId = await ResolveAsync<Person>(person, ct);
+        await CheckExternalIdFreeAsync(system, value, null, ct);
 
         ExternalId externalId = new()
         {
             CreatedAt = clock.GetUtcNow(),
-            RecordType = recordType,
-            RecordId = recordId,
+            PersonId = personId,
             System = system,
             Value = value,
         };
         db.ExternalIds.Add(externalId);
         await db.SaveChangesAsync(ct);
         return externalId.Id;
+    }
+
+    // Gives an external ID a new system and value; its person stays.
+    public async Task UpdateExternalIdAsync(Guid externalIdId, string system, string value, CancellationToken ct)
+    {
+        RequireRun();
+        CheckExternalId(system, value);
+
+        ExternalId externalId = await LoadAsync<ExternalId>(externalIdId, ct);
+        await CheckExternalIdFreeAsync(system, value, externalIdId, ct);
+        externalId.System = system;
+        externalId.Value = value;
+        MarkUpdated(externalId);
+        await db.SaveChangesAsync(ct);
+    }
+
+    // Refused with external_id_exists when a live external ID other than the one named carries this system and value.
+    private async Task CheckExternalIdFreeAsync(string system, string value, Guid? except, CancellationToken ct)
+    {
+        if (await db.ExternalIds.AnyAsync(e => e.System == system && e.Value == value && e.Id != except, ct))
+        {
+            throw ExternalIdExists();
+        }
     }
 
     public async Task UnlinkCitationNameAsync(Guid citationNameId, CancellationToken ct)
@@ -156,7 +176,7 @@ public partial class TreeWrites
         await db.PersonNames.AnyAsync(n => n.PersonId == person.Id)
         || await db.FactParticipants.AnyAsync(p => p.PersonId == person.Id)
         || await db.Relationships.AnyAsync(r => r.FromPersonId == person.Id || r.ToPersonId == person.Id)
-        || await db.ExternalIds.AnyAsync(e => e.RecordType == RecordTypes.Person && e.RecordId == person.Id)
+        || await db.ExternalIds.AnyAsync(e => e.PersonId == person.Id)
         || await db.CitationNames.AnyAsync(e => e.PersonId == person.Id);
 
     private Task<bool> PersonNameInUseAsync(PersonName name) =>
@@ -207,12 +227,21 @@ public partial class TreeWrites
 
     private static WriteRejectedException RelationshipAlreadyCited() => new("already_cited", "The citation already cites this relationship.");
 
-    // An external ID's system and value, checked as the write that creates it checks them.
+    // An external ID's system and value, checked as the write that creates it checks them: a FamilySearch value must be a
+    // tree person ID as FamilySearch writes it, so a pasted link or a lower-case ID is refused.
     internal static void CheckExternalId(string system, string? value)
     {
         CheckMember(system, Vocabulary.ExternalIdSystems, "invalid_value", "The external ID system");
         CheckRequiredText(value, TextLimits.Short, "An external ID needs a value.");
+        if (system == Vocabulary.FamilySearch && !FamilySearchPersonId().IsMatch(value!))
+        {
+            throw new WriteRejectedException(
+                "invalid_value", "A FamilySearch ID is " + Vocabulary.FamilySearchIdShape + ", such as LZ6M-QX4, not a link.");
+        }
     }
+
+    [GeneratedRegex(Vocabulary.FamilySearchIdPattern)]
+    private static partial Regex FamilySearchPersonId();
 
     private static WriteRejectedException ExternalIdExists() =>
         new("external_id_exists", "The tree already has an external ID with this system and value.");

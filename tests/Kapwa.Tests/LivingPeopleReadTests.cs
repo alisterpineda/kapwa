@@ -75,7 +75,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
                     citation = await writes.CreateCitationAsync(source, "p. 4", null, null, token);
                     await writes.CreateCitationNameAsync(citation, 0, "Ana Reyes", "Written small", ana, token);
                     await writes.CreateCitationLinkAsync(citation, 0, birth, null, false, token);
-                    await writes.CreateExternalIdAsync("person", ana, "familysearch", "ANA1-234", token);
+                    await writes.CreateExternalIdAsync(ana, "familysearch", "ANA1-234", token);
                 },
                 ct);
         }

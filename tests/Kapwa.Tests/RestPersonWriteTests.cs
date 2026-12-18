@@ -245,4 +245,51 @@ public class RestPersonWriteTests(PostgresFixture postgres)
 
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Put, $"/api/persons/{Guid.NewGuid()}", new { sex = "male" })).StatusCode);
     }
+
+    [Fact]
+    public async Task A_persons_external_IDs_are_added_changed_and_removed_and_search_finds_who_carries_one()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        async Task<JsonElement> BodyAsync(HttpResponseMessage response) => await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        async Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, object? body) => await WebTestClient.SendJsonAsync(web, method, url, body, ct);
+        async Task<Guid> CreateAsync(string name) =>
+            (await BodyAsync(await SendAsync(HttpMethod.Post, "/api/persons", new { nameAsWritten = name }))).GetProperty("id").GetGuid();
+        async Task<string[]> HoldersAsync(string value) =>
+            [.. (await WebTestClient.GetOkAsync(web, $"/api/search?kind=person&externalIdSystem=familysearch&externalId={value}", ct))
+                .GetProperty("results").EnumerateArray().Select(h => h.GetProperty("untrusted").GetProperty("nameAsWritten").GetString()!)];
+
+        Guid ana = await CreateAsync("Ana Reyes");
+        Guid juan = await CreateAsync("Juan Cruz");
+
+        HttpResponseMessage added = await SendAsync(HttpMethod.Post, $"/api/persons/{ana}/external-ids", new { system = "familysearch", value = "LZ6M-QX4" });
+        Assert.Equal(HttpStatusCode.OK, added.StatusCode);
+        Guid externalIdId = (await BodyAsync(added)).GetProperty("id").GetGuid();
+        JsonElement listed = Assert.Single((await WebTestClient.GetOkAsync(web, $"/api/persons/{ana}", ct)).GetProperty("externalIds").EnumerateArray());
+        Assert.Equal(externalIdId, listed.GetProperty("id").GetGuid());
+        Assert.Equal("LZ6M-QX4", listed.GetProperty("untrusted").GetProperty("value").GetString());
+        Assert.Equal(["Ana Reyes"], await HoldersAsync("LZ6M-QX4"));
+        Assert.Empty(await HoldersAsync("NONE-000"));
+
+        HttpResponseMessage link = await SendAsync(HttpMethod.Post, $"/api/persons/{juan}/external-ids", new { system = "familysearch", value = "https://www.familysearch.org/tree/person/details/G4K2-8PN" });
+        Assert.Equal(HttpStatusCode.BadRequest, link.StatusCode);
+        Assert.Equal("invalid_value", (await BodyAsync(link)).GetProperty("code").GetString());
+
+        HttpResponseMessage taken = await SendAsync(HttpMethod.Post, $"/api/persons/{juan}/external-ids", new { system = "familysearch", value = "LZ6M-QX4" });
+        Assert.Equal(HttpStatusCode.BadRequest, taken.StatusCode);
+        Assert.Equal("external_id_exists", (await BodyAsync(taken)).GetProperty("code").GetString());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, $"/api/external-ids/{externalIdId}", new { system = "familysearch", value = "G4K2-8PN" })).StatusCode);
+        Assert.Equal(["Ana Reyes"], await HoldersAsync("G4K2-8PN"));
+        Assert.Empty(await HoldersAsync("LZ6M-QX4"));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/external-ids/{externalIdId}", null)).StatusCode);
+        Assert.Empty((await WebTestClient.GetOkAsync(web, $"/api/persons/{ana}", ct)).GetProperty("externalIds").EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Delete, $"/api/external-ids/{externalIdId}", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Post, $"/api/persons/{Guid.NewGuid()}/external-ids", new { system = "familysearch", value = "NEW1-234" })).StatusCode);
+    }
 }

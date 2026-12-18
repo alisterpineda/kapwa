@@ -226,12 +226,12 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
         ConfigureTreeRecord<ExternalId>(modelBuilder, externalId =>
         {
-            externalId.Property(e => e.RecordType).HasMaxLength(TextLimits.Short);
             externalId.Property(e => e.System).HasMaxLength(TextLimits.Short);
             externalId.Property(e => e.Value).HasMaxLength(TextLimits.Short);
             externalId.HasIndex(e => new { e.System, e.Value })
                 .IsUnique()
                 .HasFilter("\"DeletedAt\" IS NULL");
+            externalId.HasOne<Person>().WithMany().HasForeignKey(e => e.PersonId).OnDelete(DeleteBehavior.Restrict);
         });
 
         ConfigureTreeRecord<MediaItem>(modelBuilder, media =>

@@ -81,7 +81,7 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
         citations: [link('l3', 'cit2')],
       },
     ],
-    externalIds: [{ system: 'familysearch', untrusted: { value: 'ABCD-123' } }],
+    externalIds: [{ id: 'x1', system: 'familysearch', untrusted: { value: 'ABCD-123' } }],
     namedIn: [
       {
         citationNameId: 'en1',
@@ -256,7 +256,7 @@ describe('PersonPage', () => {
     expect(textOf(el.querySelector('h1')!)).toBe('Juan Cruz');
     expect(el.querySelector('app-life-list')!.textContent).toContain('Baptism');
     const labels = Array.from(el.querySelectorAll('button')).map((b) => `${textOf(b)} ${b.getAttribute('aria-label') ?? ''}`.trim());
-    for (const banned of ['Edit', 'Add fact', 'Add name', 'Delete', 'Add photo', 'Change photo']) {
+    for (const banned of ['Edit', 'Add fact', 'Add name', 'Add ID', 'Delete', 'Add photo', 'Change photo']) {
       expect(labels.filter((l) => l.includes(banned)), banned).toEqual([]);
     }
     expect(el.querySelector('.row-menu')).toBeNull();
@@ -347,14 +347,22 @@ describe('PersonPage', () => {
     expect(el.querySelector('app-person-header .identity')).toBeNull();
   });
 
-  it('links a FamilySearch ID to its FamilySearch page', async () => {
+  it('lists a FamilySearch ID in the rail, linked to its FamilySearch page, and leaves it out of the header', async () => {
     const el = await open(person());
-    const anchor = el.querySelector<HTMLAnchorElement>('app-person-header .meta a')!;
+    const row = sectionTitled(el, 'External IDs')!.querySelector('li')!;
+    const anchor = row.querySelector<HTMLAnchorElement>('a.external-id-value')!;
     expect(anchor.getAttribute('href')).toBe('https://www.familysearch.org/ark:/61903/4:1:ABCD-123');
     expect(anchor.getAttribute('target')).toBe('_blank');
     expect(anchor.getAttribute('rel')).toBe('noopener noreferrer');
-    expect(textOf(anchor)).toBe('FamilySearch ABCD-123');
-    expect(textOf(el.querySelector('app-person-header .meta')!)).toBe('Male · Deceased · death recorded · FamilySearch ABCD-123');
+    expect(textOf(anchor)).toBe('ABCD-123');
+    expect(textOf(row.querySelector('.external-id-system')!)).toBe('FamilySearch');
+    expect(textOf(el.querySelector('app-person-header .meta')!)).toBe('Male · Deceased · death recorded');
+  });
+
+  it('shows a viewer no External IDs section for a person with none', async () => {
+    signInAs('viewer');
+    const el = await open(person({ externalIds: [] }));
+    expect(sectionTitled(el, 'External IDs')).toBeUndefined();
   });
 
   it('names each citation chip by its record event and the place in the source', async () => {
@@ -729,15 +737,15 @@ describe('PersonPage', () => {
       'Edit relationship with Luis Cruz',
     ]);
     const menus = Array.from(el.querySelectorAll('button.row-menu')).filter(
-      (b) => !b.closest('header') && !sectionTitled(el, 'Names')?.contains(b),
+      (b) => !b.closest('header') && !sectionTitled(el, 'Names')?.contains(b) && !sectionTitled(el, 'External IDs')?.contains(b),
     );
     expect(menus).toEqual([]);
   });
 
-  it('lays the person out as Life, then a flat rail of Family and Names', async () => {
+  it('lays the person out as Life, then a flat rail of Family, Names and External IDs', async () => {
     const el = await open(person());
     const titles = Array.from(el.querySelectorAll('h2')).map((h) => h.textContent?.trim());
-    expect(titles).toEqual(['Family', 'Names']);
+    expect(titles).toEqual(['Family', 'Names', 'External IDs']);
     expect(el.querySelectorAll('[hlmCard]').length).toBe(0);
     const grid = el.querySelector('.rail')!.parentElement!;
     expect(grid.className).toContain('lg:grid-cols-[minmax(0,1fr)_19rem]');
@@ -767,7 +775,7 @@ describe('PersonPage', () => {
           fact('f9', 'baptism', 'event'),
         ],
         relationships: [relationship('r9', 'child', { id: 'p2', name: 'Luis Cruz', sex: 'male' })],
-        externalIds: [{ system: 'familysearch', untrusted: { value: 'ABCD-123' } }],
+        externalIds: [{ id: 'x1', system: 'familysearch', untrusted: { value: 'ABCD-123' } }],
       }),
     );
     const text = el.textContent ?? '';
@@ -779,7 +787,8 @@ describe('PersonPage', () => {
     expect(text).toContain('Juan');
     expect(text).toContain('Paternal surname');
     expect(text).toContain('Cruz');
-    expect(text).toContain('FamilySearch ABCD-123');
+    expect(text).toContain('ABCD-123');
+    expect(text).toContain('FamilySearch');
     expect(text).not.toContain('Preferred');
   });
 
@@ -1419,7 +1428,7 @@ describe('PersonPage', () => {
 
     const buttonIn = (root: ParentNode, text: string): HTMLButtonElement => findButton(root, text)!;
 
-    const dialogs = `app-person-details-dialog, app-person-name-dialog, ${confirmDialog}, app-relative-dialog, app-add-fact-dialog, app-fact-dialog, app-relationship-dialog, app-citation-link-dialog`;
+    const dialogs = `app-person-details-dialog, app-person-name-dialog, app-external-id-dialog, ${confirmDialog}, app-relative-dialog, app-add-fact-dialog, app-fact-dialog, app-relationship-dialog, app-citation-link-dialog`;
     const dialog = () => document.body.querySelector(dialogs);
 
     const saveIn = (dialogTag: string) =>
@@ -1545,6 +1554,104 @@ describe('PersonPage', () => {
       const put = http.expectOne('/api/person-names/n1');
       expect(put.request.method).toBe('PUT');
       expect(put.request.body).toEqual({ nameAsWritten: 'Juan de la Cruz', nameParts: [{ type: 'given', value: 'Juan' }] });
+    });
+
+    it('adds an external ID, offering the ID inside a pasted link and putting it in the field when taken', async () => {
+      const el = await open(person({ externalIds: [] }));
+      buttonIn(sectionTitled(el, 'External IDs')!, 'Add ID').click();
+      await settle(el);
+      const box = document.body.querySelector<HTMLInputElement>('app-external-id-dialog #external-id-value')!;
+      expect(box.value).toBe('');
+      type('app-external-id-dialog #external-id-value', 'https://www.familysearch.org/tree/person/details/lz6m-qx4');
+      TestBed.tick();
+      const suggestion = document.body.querySelector('app-external-id-dialog .suggestion')!;
+      expect(textOf(suggestion)).toBe('Did you mean LZ6M-QX4?');
+      buttonIn(suggestion, 'LZ6M-QX4').click();
+      TestBed.tick();
+      expect(box.value).toBe('LZ6M-QX4');
+      expect(document.body.querySelector('app-external-id-dialog .suggestion')).toBeNull();
+      saveIn('app-external-id-dialog').click();
+      const post = http.expectOne('/api/persons/p1/external-ids');
+      expect(post.request.body).toEqual({ system: 'familysearch', value: 'LZ6M-QX4' });
+    });
+
+    it('says under the box what is wrong with a blank ID, a word or a link, sends none of them, and keeps the suggestion', async () => {
+      const el = await open(person({ externalIds: [] }));
+      buttonIn(sectionTitled(el, 'External IDs')!, 'Add ID').click();
+      await settle(el);
+      const problem = () => document.body.querySelector('app-external-id-dialog .problem')?.textContent?.trim();
+      expect(problem()).toBeUndefined();
+
+      saveIn('app-external-id-dialog').click();
+      TestBed.tick();
+      expect(problem()).toBe('Enter the ID.');
+
+      type('app-external-id-dialog #external-id-value', 'gffg');
+      TestBed.tick();
+      expect(problem()).toBe('A FamilySearch ID looks like LZ6M-QX4: four capital letters or digits, a hyphen and three more.');
+      expect(document.body.querySelector('app-external-id-dialog .suggestion')).toBeNull();
+
+      type('app-external-id-dialog #external-id-value', 'familysearch.org/ark:/61903/4:1:LZ6M-QX4');
+      saveIn('app-external-id-dialog').click();
+      TestBed.tick();
+      expect(problem()).toBe('A FamilySearch ID looks like LZ6M-QX4: four capital letters or digits, a hyphen and three more.');
+      expect(textOf(document.body.querySelector('app-external-id-dialog .suggestion')!)).toBe('Did you mean LZ6M-QX4?');
+      http.expectNone('/api/persons/p1/external-ids');
+
+      buttonIn(document.body.querySelector('app-external-id-dialog .suggestion')!, 'LZ6M-QX4').click();
+      TestBed.tick();
+      expect(problem()).toBeUndefined();
+      saveIn('app-external-id-dialog').click();
+      expect(http.expectOne('/api/persons/p1/external-ids').request.body).toEqual({ system: 'familysearch', value: 'LZ6M-QX4' });
+    });
+
+    it('names the person who already has the ID and links to them', async () => {
+      const el = await open(person({ externalIds: [] }));
+      buttonIn(sectionTitled(el, 'External IDs')!, 'Add ID').click();
+      await settle(el);
+      type('app-external-id-dialog #external-id-value', 'LZ6M-QX4');
+      saveIn('app-external-id-dialog').click();
+      http
+        .expectOne('/api/persons/p1/external-ids')
+        .flush({ code: 'external_id_exists', message: 'The tree already has an external ID with this system and value.' }, { status: 400, statusText: 'Bad Request' });
+      http.expectOne('/api/search?kind=person&externalIdSystem=familysearch&externalId=LZ6M-QX4').flush({
+        kind: 'person',
+        truncated: false,
+        results: [{ id: 'p9', sex: 'female', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Maria Santos', writtenAs: null, writtenInSourceTitle: null } }],
+      });
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(textOf(document.body.querySelector('app-external-id-dialog .holder')!)).toBe('Maria Santos already has this ID. Open Maria Santos');
+      });
+      expect(document.body.querySelector<HTMLAnchorElement>('app-external-id-dialog .holder a')!.getAttribute('href')).toBe('/persons/p9');
+      expect(document.body.querySelector<HTMLButtonElement>('app-external-id-dialog button[type="submit"]')!.disabled).toBe(false);
+    });
+
+    it('edits an external ID with its value filled in, and removes one after a confirmation', async () => {
+      const el = await open(person());
+      const row = () => sectionTitled(el, 'External IDs')!.querySelector('li')!;
+      menuItem(row(), 'Edit ID')!.click();
+      await settle(el);
+      const box = document.body.querySelector<HTMLInputElement>('app-external-id-dialog #external-id-value')!;
+      expect(box.value).toBe('ABCD-123');
+      type('app-external-id-dialog #external-id-value', 'ABCD-124');
+      saveIn('app-external-id-dialog').click();
+      const put = http.expectOne('/api/external-ids/x1');
+      expect(put.request.method).toBe('PUT');
+      expect(put.request.body).toEqual({ system: 'familysearch', value: 'ABCD-124' });
+      put.flush(null, { status: 204, statusText: 'No Content' });
+      (await pendingRequest(http, url)).flush(person());
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(document.body.querySelector('app-external-id-dialog')).toBeNull();
+      });
+
+      menuItem(row(), 'Remove ID')!.click();
+      await settle(el);
+      http.expectNone('/api/external-ids/x1');
+      buttonIn(document.body.querySelector(confirmDialog)!, 'Remove').click();
+      const del = await pendingRequest(http, '/api/external-ids/x1');
+      expect(del.request.method).toBe('DELETE');
     });
 
     it("offers no remove on a person's only name", async () => {

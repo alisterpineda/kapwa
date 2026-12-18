@@ -143,6 +143,44 @@
             }
           </section>
 
+          @if (person.externalIds.length > 0 || session.canEdit()) {
+            <hlm-separator class="my-5" />
+
+            <section class="external-ids space-y-3">
+              <header class="flex items-center justify-between gap-2">
+                <h2 class="text-sm font-semibold">External IDs</h2>
+                @if (session.canEdit()) {
+                  <button hlmBtn type="button" variant="ghost" size="xs" class="text-muted-foreground hover:text-foreground" (click)="addExternalId(person)">
+                    <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
+                    <span>Add ID</span>
+                  </button>
+                }
+              </header>
+              @if (person.externalIds.length > 0) {
+                <ul class="divide-y divide-border/70">
+                  @for (externalId of person.externalIds; track externalId.id) {
+                    <li class="external-id-row flex items-start gap-2 py-2 first:pt-0">
+                      <div class="min-w-0 flex-1">
+                        @if (externalIdUrl(externalId.system, externalId.untrusted.value); as url) {
+                          <a class="external-id-value inline-flex items-center gap-1 text-sm font-medium leading-snug hover:underline" target="_blank" rel="noopener noreferrer" [href]="url">
+                            <span class="break-all">{{ externalId.untrusted.value }}</span>
+                            <ng-icon name="lucideExternalLink" class="shrink-0 text-xs text-muted-foreground" aria-hidden="true" />
+                          </a>
+                        } @else {
+                          <p class="external-id-value text-sm font-medium leading-snug break-all">{{ externalId.untrusted.value }}</p>
+                        }
+                        <p class="external-id-system text-xs text-muted-foreground">{{ label(externalId.system) }}</p>
+                      </div>
+                      @if (session.canEdit()) {
+                        <app-row-menu class="row-action" [label]="'Actions for the ' + label(externalId.system) + ' ID ' + externalId.untrusted.value" [menu]="externalIdMenu" [data]="{ $implicit: externalId, person: person }" />
+                      }
+                    </li>
+                  }
+                </ul>
+              }
+            </section>
+          }
+
           @if (person.untrusted.notes; as notes) {
             <hlm-separator class="my-5" />
 
@@ -169,6 +207,13 @@
     @if (person.names.length > 1) {
       <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="removeName(name)">Remove name</button>
     }
+  </hlm-dropdown-menu>
+</ng-template>
+
+<ng-template #externalIdMenu let-externalId let-person="person">
+  <hlm-dropdown-menu class="min-w-40">
+    <button hlmDropdownMenuItem type="button" (triggered)="editExternalId(person, externalId)">Edit ID</button>
+    <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="removeExternalId(externalId)">Remove ID</button>
   </hlm-dropdown-menu>
 </ng-template>
 

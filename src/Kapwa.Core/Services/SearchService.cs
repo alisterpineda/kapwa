@@ -86,7 +86,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
     private async Task<List<SearchHit>> FindPersonByExternalIdAsync(AudienceRules rules, NewExternalId externalId, CancellationToken ct)
     {
         ExternalId? stored = await ReadQueries.ExternalIdAsync(db, externalId, ct);
-        if (stored is not { RecordType: RecordTypes.Person, RecordId: Guid id } || rules.IsHidden(id) || (rules.IsMasked(id) && !rules.Settings!.ExternalIds))
+        if (stored is not { PersonId: Guid id } || rules.IsHidden(id) || (rules.IsMasked(id) && !rules.Settings!.ExternalIds))
         {
             return [];
         }

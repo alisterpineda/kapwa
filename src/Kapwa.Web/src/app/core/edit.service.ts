@@ -10,6 +10,7 @@ import {
   NewCitedFact,
   NewCitedRelationship,
   NewHolding,
+  NewExternalId,
   NewPerson,
   NewPersonName,
   NewPersonFact,
@@ -256,6 +257,18 @@ export class EditService {
 
   deletePersonName(nameId: string): Observable<void> {
     return this.http.delete<void>(`/api/person-names/${nameId}`);
+  }
+
+  addExternalId(personId: string, externalId: NewExternalId): Observable<{ id: string }> {
+    return this.http.post<{ id: string }>(`/api/persons/${personId}/external-ids`, externalId);
+  }
+
+  updateExternalId(externalIdId: string, externalId: NewExternalId): Observable<void> {
+    return this.http.put<void>(`/api/external-ids/${externalIdId}`, externalId);
+  }
+
+  deleteExternalId(externalIdId: string): Observable<void> {
+    return this.http.delete<void>(`/api/external-ids/${externalIdId}`);
   }
 
   orderPersonNames(personId: string, nameIds: string[]): Observable<void> {

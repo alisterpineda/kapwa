@@ -342,13 +342,8 @@ namespace Kapwa.Core.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("RecordId")
+                    b.Property<Guid>("PersonId")
                         .HasColumnType("uuid");
-
-                    b.Property<string>("RecordType")
-                        .IsRequired()
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
 
                     b.Property<string>("System")
                         .IsRequired()
@@ -367,6 +362,8 @@ namespace Kapwa.Core.Migrations
                         .HasDefaultValue(1);
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PersonId");
 
                     b.HasIndex("System", "Value")
                         .IsUnique()
@@ -1260,6 +1257,15 @@ namespace Kapwa.Core.Migrations
                         .WithMany()
                         .HasForeignKey("PersonId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Kapwa.Core.Model.ExternalId", b =>
+                {
+                    b.HasOne("Kapwa.Core.Model.Person", null)
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.Fact", b =>

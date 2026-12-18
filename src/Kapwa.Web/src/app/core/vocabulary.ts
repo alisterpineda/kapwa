@@ -14,6 +14,8 @@ export const namePartTypes: readonly string[] = [
 
 export const sexes: readonly string[] = ['male', 'female', 'unknown', 'other'];
 
+export const externalIdSystems: readonly string[] = ['familysearch'];
+
 export const factTypes: readonly string[] = [
   'baptism',
   'birth',

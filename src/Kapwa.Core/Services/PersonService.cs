@@ -166,9 +166,9 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
             .ToList();
 
         List<ExternalIdView> externalIds = await db.ExternalIds.AsNoTracking()
-            .Where(e => e.RecordType == RecordTypes.Person && e.RecordId == personId)
+            .Where(e => e.PersonId == personId)
             .OrderBy(e => e.Id)
-            .Select(e => new ExternalIdView(e.System, new UntrustedExternalId(e.Value)))
+            .Select(e => new ExternalIdView(e.Id, e.System, new UntrustedExternalId(e.Value)))
             .ToListAsync(ct);
 
         List<NamedInCitationView> namedIn = citationNames

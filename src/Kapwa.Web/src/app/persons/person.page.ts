@@ -3,7 +3,7 @@ import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCamera, lucideEllipsis, lucidePencil, lucidePlus, lucideTreeDeciduous, lucideUserRound } from '@ng-icons/lucide';
+import { lucideCamera, lucideEllipsis, lucideExternalLink, lucidePencil, lucidePlus, lucideTreeDeciduous, lucideUserRound } from '@ng-icons/lucide';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Observable, Subject } from 'rxjs';
 import type { ComponentType } from '@angular/cdk/portal';
@@ -16,7 +16,7 @@ import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 import { RowMenu } from '../edit/row-menu';
 import { ApiService, photoUrl } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
-import { NameView, NewRelative, PersonView } from '../core/models';
+import { ExternalIdView, NameView, NewRelative, PersonView } from '../core/models';
 import { label, unnamedPersonName } from '../core/labels';
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
@@ -35,13 +35,15 @@ import { CitationsView } from './citations-view';
 import { citationCount, factTitle, isOwnFact, writtenAs } from './person-lines';
 import { PhotoDialog } from './photo-dialog';
 import { PersonNameDialog } from './person-name-dialog';
+import { ExternalIdDialog } from './external-id-dialog';
+import { externalIdUrl } from './external-ids';
 import { AddFactDialog } from './add-fact-dialog';
 import { RelativeDialog } from './relative-dialog';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 
 @Component({
   imports: [HlmAvatarImports, NgTemplateOutlet, LoadFailed, RouterLink, NgIcon, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, RailNotes],
-  providers: [provideIcons({ lucideCamera, lucideEllipsis, lucidePencil, lucidePlus, lucideTreeDeciduous, lucideUserRound })],
+  providers: [provideIcons({ lucideCamera, lucideEllipsis, lucideExternalLink, lucidePencil, lucidePlus, lucideTreeDeciduous, lucideUserRound })],
   templateUrl: './person.page.html',
 })
 export class PersonPage {
@@ -69,6 +71,7 @@ export class PersonPage {
   protected readonly label = label;
   protected readonly writtenAs = writtenAs;
   protected readonly citationCount = citationCount;
+  protected readonly externalIdUrl = externalIdUrl;
 
   constructor() {
     scrollToFragmentWhenReady(this.state);
@@ -107,6 +110,23 @@ export class PersonPage {
       () => this.edits.deletePersonName(name.id),
       () => this.saved.next(),
       'Could not remove the name',
+    );
+  }
+
+  protected addExternalId(person: PersonView): void {
+    this.open(ExternalIdDialog, { personId: person.id });
+  }
+
+  protected editExternalId(person: PersonView, externalId: ExternalIdView): void {
+    this.open(ExternalIdDialog, { personId: person.id, externalId });
+  }
+
+  protected removeExternalId(externalId: ExternalIdView): void {
+    this.confirm(
+      { title: 'Remove external ID', text: `Remove the ${label(externalId.system)} ID ${externalId.untrusted.value} from this person?`, confirmLabel: 'Remove' },
+      () => this.edits.deleteExternalId(externalId.id),
+      () => this.saved.next(),
+      'Could not remove the external ID',
     );
   }
 

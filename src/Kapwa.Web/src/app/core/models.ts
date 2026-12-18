@@ -88,8 +88,15 @@ export interface FamilyEventView {
 }
 
 export interface ExternalIdView {
+  id: string;
   system: string;
   untrusted: { value: string };
+}
+
+/** An external ID as a write sends it: its system and the ID alone. */
+export interface NewExternalId {
+  system: string;
+  value: string;
 }
 
 export interface NameView {

@@ -279,7 +279,7 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
                     person = madeId;
                     if (externalId is not null)
                     {
-                        await writes.CreateExternalIdAsync(RecordTypes.Person, madeId, externalId.System, externalId.Value, ct);
+                        await writes.CreateExternalIdAsync(madeId, externalId.System, externalId.Value, ct);
                     }
                 }
 

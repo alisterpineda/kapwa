@@ -10,7 +10,7 @@ public sealed record SiblingView(RelatedPersonView Person, IReadOnlyList<Sibling
 
 public sealed record SiblingTieView(RelatedPersonView Parent, string RelationshipType, string? Status);
 
-public sealed record ExternalIdView(string System, UntrustedExternalId Untrusted);
+public sealed record ExternalIdView(Guid Id, string System, UntrustedExternalId Untrusted);
 
 public sealed record UntrustedExternalId(string Value);
 

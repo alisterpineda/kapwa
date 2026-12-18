@@ -8,8 +8,8 @@ import { PickerSearch } from './picker-search';
 
 /**
  * The find-or-describe part every picker of a record shares: a search box with its hits to choose from, and a switch
- * to describing a new record instead. The picker around it gives the form for a new record as an `ng-template`, and
- * reads `creating` and `chosen` to work out its value.
+ * to describing a new record instead, unless the picker around it allows only a found one. The picker around it gives
+ * the form for a new record as an `ng-template`, and reads `creating` and `chosen` to work out its value.
  */
 @Component({
   selector: 'app-record-picker',
@@ -64,9 +64,11 @@ import { PickerSearch } from './picker-search';
         @if (chosen(); as hit) {
           <p class="text-sm">Chosen: {{ hit.untrusted.nameAsWritten ?? unnamed() }}</p>
         }
-        <div>
-          <button hlmBtn type="button" variant="outline" size="sm" (click)="creating.set(true)">New {{ noun() }}</button>
-        </div>
+        @if (describes()) {
+          <div>
+            <button hlmBtn type="button" variant="outline" size="sm" (click)="creating.set(true)">New {{ noun() }}</button>
+          </div>
+        }
       } @else {
         <ng-container [ngTemplateOutlet]="describe()" />
         <div>
@@ -84,6 +86,8 @@ export class RecordPicker {
   readonly placeholder = input.required<string>();
   /** What a hit with no name shows as. */
   readonly unnamed = input('');
+  /** Whether the user may describe a new record; without it only a found one can be chosen. */
+  readonly describes = input(true);
 
   /** The form that describes a new record. */
   protected readonly describe = contentChild.required(TemplateRef);

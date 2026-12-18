@@ -49,6 +49,29 @@ const rolePlurals: Record<string, string> = {
   other: 'Others named',
 };
 
+/** How an association reads from the side of the person who held the role, and from the side of the person it was held towards. */
+const associationPhrases: Record<string, { held: string; about: string }> = {
+  friend: { held: 'Friend of', about: 'Friend of' },
+  neighbour: { held: 'Neighbour of', about: 'Neighbour of' },
+  employer: { held: 'Employer of', about: 'Employed by' },
+  enslaver: { held: 'Enslaver of', about: 'Enslaved by' },
+  relative: { held: 'Relative of', about: 'Relative of' },
+  other: { held: 'Associated with', about: 'Associated with' },
+};
+
+/**
+ * What an association says before the other person's name, from one person's side: "Employer of" for the person who held
+ * the role, "Employed by" for the person it was held towards.
+ */
+export function associationPhrase(role: string, side: 'held' | 'about'): string {
+  return associationPhrases[role]?.[side] ?? `${label(role)} of`;
+}
+
+/** Whether an association role reads the same from both sides, so which person held it makes no difference to the words. */
+export function readsBothWays(role: string): boolean {
+  return associationPhrase(role, 'held') === associationPhrase(role, 'about');
+}
+
 /** Items as a sentence lists them: "a", "a and b", "a, b and c". */
 export function joinedList(items: string[]): string {
   return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;

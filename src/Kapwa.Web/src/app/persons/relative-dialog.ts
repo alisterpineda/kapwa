@@ -13,6 +13,7 @@ import { label, relationshipTypeLabel } from '../core/labels';
 import { NewRelative } from '../core/models';
 import { parentChildTypes } from '../core/vocabulary';
 import { CitationChooser } from '../edit/citation-chooser';
+import { citationPeople } from '../edit/new-citation-dialog';
 import { SavesWhileOpen } from '../edit/open-dialog';
 import { PersonPicker } from '../edit/person-picker';
 import { RelationshipStatusField } from '../edit/relationship-status-field';
@@ -98,9 +99,7 @@ export class RelativeDialog {
   private readonly chooser = viewChild(CitationChooser);
   /** The people a citation of the tie should name: the person whose page this is, and the relative once one in the tree is chosen. */
   protected readonly people = computed(() => {
-    const relative = this.picker().chosenPerson();
-    const page = { id: this.context.personId, name: this.context.personName };
-    return relative && relative.id !== page.id ? [page, relative] : [page];
+    return citationPeople({ id: this.context.personId, name: this.context.personName }, this.picker().chosenPerson());
   });
   protected readonly title =
     this.context.relation === 'spouse' ? 'Add spouse or partner' : `Add ${this.context.relation} of ${this.context.personName}`;

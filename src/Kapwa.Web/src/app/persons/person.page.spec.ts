@@ -5,7 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PersonPage } from './person.page';
-import { CitationLinkView, CoupleMarkView, LifeDatesView, PersonView, RelatedPersonView } from '../core/models';
+import { AssociationView, CitationLinkView, CoupleMarkView, LifeDatesView, PersonView, RelatedPersonView } from '../core/models';
 import { confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 import { PhotoImaging } from './photo-imaging';
@@ -1497,6 +1497,8 @@ describe('PersonPage', () => {
             eventType: 'baptism',
             about: [juan],
             names: [],
+            otherPerson: null,
+            citations: [],
             date: dated('1914', '1914-01-01')!,
             untrusted: { sourceTitle: 'Libro 1', notes: null },
           },
@@ -1513,6 +1515,8 @@ describe('PersonPage', () => {
               { citationNameId: 'n2', person: maria, untrusted: { nameAsWritten: 'Maria Cruz' } },
               { citationNameId: 'n3', person: null, untrusted: { nameAsWritten: 'Pedro Santos' } },
             ],
+            otherPerson: null,
+            citations: [],
             date: dated('1890', '1890-01-01')!,
             untrusted: { sourceTitle: 'Libro 2', notes: null },
           },
@@ -1553,7 +1557,7 @@ describe('PersonPage', () => {
 
     const buttonIn = (root: ParentNode, text: string): HTMLButtonElement => findButton(root, text)!;
 
-    const dialogs = `app-person-details-dialog, app-person-name-dialog, app-external-id-dialog, ${confirmDialog}, app-relative-dialog, app-couple-fact-dialog, app-add-fact-dialog, app-fact-dialog, app-relationship-dialog, app-citation-link-dialog`;
+    const dialogs = `app-person-details-dialog, app-person-name-dialog, app-external-id-dialog, ${confirmDialog}, app-relative-dialog, app-couple-fact-dialog, app-add-fact-dialog, app-fact-dialog, app-relationship-dialog, app-citation-link-dialog, app-association-dialog`;
     const dialog = () => document.body.querySelector(dialogs);
 
     const saveIn = (dialogTag: string) =>
@@ -1980,6 +1984,136 @@ describe('PersonPage', () => {
         relation: 'spouse',
         person: { nameAsWritten: 'Pedro Santos', sex: 'unknown' },
         factType: 'partnership',
+      });
+    });
+
+    describe('associations', () => {
+      const juan: RelatedPersonView = { personId: 'p9', sex: 'male', untrusted: { nameAsWritten: 'Juan Cruz' }, life: null };
+      const pedro: RelatedPersonView = { personId: 'p5', sex: 'male', untrusted: { nameAsWritten: 'Pedro Santos' }, life: null };
+
+      const record = (id: string, role: string, side: 'held' | 'about', other: RelatedPersonView, notes: string | null = null): AssociationView => ({
+        kind: 'association',
+        role,
+        side,
+        citationId: null,
+        citationNameId: null,
+        associationId: id,
+        eventType: null,
+        about: [],
+        names: [],
+        otherPerson: other,
+        citations: [],
+        date: null,
+        untrusted: { sourceTitle: null, notes },
+      });
+
+      const associationDialog = () => document.body.querySelector('app-association-dialog')!;
+
+      async function findPerson(text: string, hit: { id: string; name: string }): Promise<void> {
+        type('#person-picker-search', text);
+        associationDialog().querySelector<HTMLButtonElement>('#person-picker-search + button')!.click();
+        http.expectOne(`/api/search?q=${text}&kind=person`).flush({
+          kind: 'person',
+          truncated: false,
+          results: [{ id: hit.id, sex: 'male', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: hit.name, writtenAs: null, writtenInSourceTitle: null } }],
+        });
+        await vi.waitFor(() => {
+          TestBed.tick();
+          expect(associationDialog().querySelectorAll('button.hit').length).toBe(1);
+        });
+        associationDialog().querySelector<HTMLButtonElement>('button.hit')!.click();
+        TestBed.tick();
+      }
+
+      function chooseSide(text: string): void {
+        const option = Array.from(associationDialog().querySelectorAll('hlm-field')).find((f) => textOf(f) === text)!;
+        option.querySelector<HTMLInputElement>('input[type="radio"]')!.click();
+        TestBed.tick();
+      }
+
+      it('adds an association and words it from each side', async () => {
+        const el = await open(person({ associations: [record('a1', 'enslaver', 'about', pedro), record('a2', 'employer', 'held', juan)] }));
+        const lines = Array.from(el.querySelectorAll('app-associations-rail .association-record .association-text')).map(textOf);
+        expect(lines).toEqual(['Enslaved by Pedro Santos', 'Employer of Juan Cruz']);
+        expect(hrefs(el.querySelector('app-associations-rail .association-record')!)).toContain('/persons/p5');
+
+        findButton(el.querySelector('app-associations-rail')!, 'Add association')!.click();
+        await settle(el);
+        expect(associationDialog().querySelector('h2')!.textContent!.trim()).toBe('Add association');
+        expect(Array.from(associationDialog().querySelectorAll<HTMLOptionElement>('#association-role option')).map(textOf)).toEqual([
+          'Friend',
+          'Neighbour',
+          'Employer',
+          'Enslaver',
+          'Relative',
+          'Other',
+        ]);
+        choose('#association-role', 'employer');
+        TestBed.tick();
+        await findPerson('juan', { id: 'p9', name: 'Juan Cruz' });
+        chooseSide('Employer of Juan Cruz');
+        type('#association-notes', 'Hired him as a farmhand.');
+        saveIn('app-association-dialog').click();
+        const post = http.expectOne('/api/persons/p1/associations');
+        expect(post.request.method).toBe('POST');
+        expect(post.request.body).toEqual({ toPersonId: 'p9', role: 'employer', notes: 'Hired him as a farmhand.' });
+        post.flush({ id: 'a3' });
+        (await pendingRequest(http, url)).flush(person());
+      });
+
+      it('adds an association the other person held, from their side', async () => {
+        const el = await open(person());
+        findButton(el.querySelector('app-associations-rail')!, 'Add association')!.click();
+        await settle(el);
+        choose('#association-role', 'enslaver');
+        TestBed.tick();
+        await findPerson('pedro', { id: 'p5', name: 'Pedro Santos' });
+        chooseSide('Enslaved by Pedro Santos');
+        saveIn('app-association-dialog').click();
+        const post = http.expectOne('/api/persons/p5/associations');
+        expect(post.request.body).toEqual({ toPersonId: 'p1', role: 'enslaver' });
+      });
+
+      it('asks no side for a role that reads the same both ways', async () => {
+        const el = await open(person());
+        findButton(el.querySelector('app-associations-rail')!, 'Add association')!.click();
+        await settle(el);
+        expect((associationDialog().querySelector<HTMLSelectElement>('#association-role'))!.value).toBe('friend');
+        expect(associationDialog().querySelectorAll('input[type="radio"]').length).toBe(0);
+        expect(findButton(associationDialog(), 'New person')).toBeUndefined();
+        choose('#association-role', 'employer');
+        TestBed.tick();
+        expect(associationDialog().querySelectorAll('input[type="radio"]').length).toBe(2);
+      });
+
+      it('edits and deletes an association from its row menu', async () => {
+        const el = await open(person({ associations: [record('a1', 'employer', 'about', pedro, 'On the hacienda.')] }));
+        const row = () => el.querySelector('app-associations-rail .association-record')!;
+        const items = openRowMenu(row());
+        expect(items.map(textOf)).toEqual(['Edit association', 'Delete association']);
+        items[0].click();
+        await settle(el);
+        expect(associationDialog().querySelector('h2')!.textContent!.trim()).toBe('Edit association');
+        expect(textOf(associationDialog().querySelector('.association-people')!)).toBe('Employed by Pedro Santos');
+        expect(associationDialog().querySelector('#person-picker-search')).toBeNull();
+        choose('#association-role', 'other');
+        saveIn('app-association-dialog').click();
+        const put = http.expectOne('/api/associations/a1');
+        expect(put.request.method).toBe('PUT');
+        expect(put.request.body).toEqual({ role: 'other', notes: 'On the hacienda.', addCitations: [], removeCitationLinkIds: [] });
+        put.flush(null, noContent);
+        (await pendingRequest(http, url)).flush(person({ associations: [record('a1', 'employer', 'about', pedro, 'On the hacienda.')] }));
+        await vi.waitFor(() => {
+          TestBed.tick();
+          expect(associationDialog()).toBeNull();
+        });
+
+        menuItem(row(), 'Delete association')!.click();
+        await settle(el);
+        http.expectNone('/api/associations/a1');
+        buttonIn(document.body.querySelector(confirmDialog)!, 'Delete').click();
+        const del = await pendingRequest(http, '/api/associations/a1');
+        expect(del.request.method).toBe('DELETE');
       });
     });
 

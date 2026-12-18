@@ -213,4 +213,84 @@ public class RestAssociationTests(PostgresFixture postgres)
             Assert.Equal(code, (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
         }
     }
+
+    [Fact]
+    public async Task An_association_reads_from_both_people_and_is_left_out_where_the_other_person_is_hidden()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User owner) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+        Actor actor = new(owner.Id, owner.UserName!, "test");
+
+        // Ana is living; Berto died long ago.
+        Guid ana = Guid.Empty;
+        Guid berto = Guid.Empty;
+        Guid citation = Guid.Empty;
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            IServiceProvider services = scope.ServiceProvider;
+            TestCreates creates = new(services);
+            ana = (await creates.PersonAsync(actor, new NewPerson("Ana Santos", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Santos")]), ct)).PersonId;
+            await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1975"), ct);
+            berto = (await creates.PersonAsync(actor, new NewPerson("Berto Cruz", "male", [new NewNamePart("given", "Berto"), new NewNamePart("paternal_surname", "Cruz")]), ct)).PersonId;
+            await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(berto, "child")], Date: "1880"), ct);
+            await creates.FactAsync(actor, new NewFact("death", [new NewFactParticipant(berto, "subject")], Date: "1950"), ct);
+            await TestWrites.RunAsync(
+                services,
+                actor,
+                async (writes, token) =>
+                {
+                    Guid source = await writes.CreateSourceAsync("Payroll", null, null, token);
+                    citation = await writes.CreateCitationAsync(source, "p. 4", null, "1995", token);
+                },
+                ct);
+        }
+
+        Guid associationId = await WebTestClient.CreateAsync(
+            web, $"/api/persons/{ana}/associations", new { toPersonId = berto, role = "employer", notes = "Hired him", citations = new[] { new { citationId = citation } } }, ct);
+
+        // From Ana's side she held the role towards Berto; from Berto's, the role was held towards him by Ana; both carry the citation.
+        JsonElement held = AssociationRecord(await WebTestClient.GetOkAsync(web, $"/api/persons/{ana}", ct));
+        Assert.Equal("employer", held.GetProperty("role").GetString());
+        Assert.Equal("held", held.GetProperty("side").GetString());
+        Assert.Equal(associationId, held.GetProperty("associationId").GetGuid());
+        Assert.Equal(berto, held.GetProperty("otherPerson").GetProperty("personId").GetGuid());
+        Assert.Equal("Hired him", held.GetProperty("untrusted").GetProperty("notes").GetString());
+        Assert.Equal(citation, Assert.Single(held.GetProperty("citations").EnumerateArray()).GetProperty("citationId").GetGuid());
+        JsonElement about = AssociationRecord(await WebTestClient.GetOkAsync(web, $"/api/persons/{berto}", ct));
+        Assert.Equal("about", about.GetProperty("side").GetString());
+        Assert.Equal(ana, about.GetProperty("otherPerson").GetProperty("personId").GetGuid());
+        Assert.Equal("Ana Santos", about.GetProperty("otherPerson").GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal(citation, Assert.Single(about.GetProperty("citations").EnumerateArray()).GetProperty("citationId").GetGuid());
+
+        // Living people hidden from viewers: Berto's page has no line to Ana for a viewer, while the owner still reads it.
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(web, Audience("visible"), Audience("hidden"), ct)).StatusCode);
+        Assert.Empty(AssociationRecords(await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{berto}", ct)));
+        AssociationRecord(await WebTestClient.GetOkAsync(web, $"/api/persons/{berto}", ct));
+
+        // Living people masked: Ana by her masked name, and no notes.
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(web, Audience("visible"), Audience("masked"), ct)).StatusCode);
+        JsonElement masked = AssociationRecord(await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{berto}", ct));
+        Assert.Equal(ana, masked.GetProperty("otherPerson").GetProperty("personId").GetGuid());
+        Assert.Equal("Living Santos", masked.GetProperty("otherPerson").GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal(JsonValueKind.Null, masked.GetProperty("untrusted").GetProperty("notes").ValueKind);
+
+        // Ana's own page, masked with Notes off: the record to Berto stays, without its notes.
+        JsonElement own = AssociationRecord(await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{ana}", ct));
+        Assert.Equal(berto, own.GetProperty("otherPerson").GetProperty("personId").GetGuid());
+        Assert.Equal(JsonValueKind.Null, own.GetProperty("untrusted").GetProperty("notes").ValueKind);
+
+        // Ana's own page, masked with Relationships off: no association records.
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(web, Audience("visible"), Audience("masked", relationships: false), ct)).StatusCode);
+        Assert.Empty(AssociationRecords(await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{ana}", ct)));
+
+        static JsonElement[] AssociationRecords(JsonElement person) =>
+            [.. person.GetProperty("associations").EnumerateArray().Where(a => a.GetProperty("kind").GetString() == "association")];
+
+        static JsonElement AssociationRecord(JsonElement person) => Assert.Single(AssociationRecords(person));
+    }
 }

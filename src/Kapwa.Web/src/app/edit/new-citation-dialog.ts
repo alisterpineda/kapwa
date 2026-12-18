@@ -23,6 +23,11 @@ export interface PersonToName {
   name: string;
 }
 
+/** The people a citation of a tie between two people should name: the person whose page it is, and the other once known. */
+export function citationPeople(page: PersonToName, other: PersonToName | null): PersonToName[] {
+  return other && other.id !== page.id ? [page, other] : [page];
+}
+
 export interface NewCitationContext {
   /** What was typed in the search, offered as the source's title when no source is given. */
   sourceText: string;

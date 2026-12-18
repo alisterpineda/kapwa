@@ -16,7 +16,9 @@ public sealed record UntrustedMarkText(string? Kind);
 // names: side held is a line for the person a role name is linked to (Role is theirs, About the people the citation's event is about,
 // CitationNameId that name), and side about is a line for each person the event is about (Names the citation's names with that Role).
 // EventType is the citation's record event, null when it has none or the audience may not see it.
-public sealed record AssociationView(string Kind, string Role, string Side, Guid? CitationId, Guid? CitationNameId, Guid? AssociationId, string? EventType, IReadOnlyList<RelatedPersonView> About, IReadOnlyList<AssociationNameView> Names, DateView? Date, UntrustedAssociationText Untrusted);
+// Kind association is an association record: side held when the person is its from person, about when its to person, with
+// AssociationId, OtherPerson the person at the other end, Citations the citations it cites and Untrusted.Notes its notes.
+public sealed record AssociationView(string Kind, string Role, string Side, Guid? CitationId, Guid? CitationNameId, Guid? AssociationId, string? EventType, IReadOnlyList<RelatedPersonView> About, IReadOnlyList<AssociationNameView> Names, RelatedPersonView? OtherPerson, IReadOnlyList<CitationLinkView> Citations, DateView? Date, UntrustedAssociationText Untrusted);
 
 // A citation name in an about line: the person it is linked to, if any, and the name as written.
 public sealed record AssociationNameView(Guid CitationNameId, RelatedPersonView? Person, UntrustedName Untrusted);

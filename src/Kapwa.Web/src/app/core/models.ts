@@ -39,9 +39,11 @@ export interface PersonView {
  * role name is linked to (`citationNameId` is that name, `about` the people the citation's event is about), and side `about` is
  * one line per role for each person the event is about (`names` are the citation's names with that role). `eventType` is the
  * citation's record event, null when it has none or the read withholds it; a citation with no event gives the source title.
+ * Kind `association` is an association record: side `held` when the person is its from person, `about` when its to person, with
+ * `associationId`, `otherPerson` the person at the other end, `citations` the citations it cites and `untrusted.notes` its notes.
  */
 export interface AssociationView {
-  kind: 'citation_role';
+  kind: 'citation_role' | 'association';
   role: string;
   side: 'held' | 'about';
   citationId: string | null;
@@ -50,6 +52,8 @@ export interface AssociationView {
   eventType: string | null;
   about: RelatedPersonView[];
   names: AssociationNameView[];
+  otherPerson: RelatedPersonView | null;
+  citations: CitationLinkView[];
   date: DateView | null;
   untrusted: UntrustedAssociationText;
 }
@@ -576,6 +580,17 @@ export interface NewRelative {
   /** For a spouse or partner: the fact that records the couple; the server writes a marriage when it is left out. */
   factType?: 'marriage' | 'partnership';
 }
+
+/** An association from the person in the address, who held the role, to another person, with the citations it is to cite. */
+export interface NewAssociation {
+  toPersonId: string;
+  role: string;
+  notes?: string;
+  citations?: { citationId: string }[];
+}
+
+/** An association's role and notes, saved whole, with the changes to its citation links. */
+export type AssociationEdit = { role: string; notes: string | null } & CitationChanges;
 
 /** A fact about a person, saved from their page: the person is its only participant, and it may cite several citations. */
 export interface NewPersonFact {

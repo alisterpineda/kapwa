@@ -68,10 +68,18 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
             .Where(c => !rules.Unlinked(c.OtherPersonId))
             .ToList();
         Guid[] spouseIds = coupleGroups.Select(c => c.OtherPersonId).Distinct().ToArray();
+        // The person's association records, either way round, less those with someone the audience cannot follow.
+        List<Association> associationRecords = await db.Associations.AsNoTracking()
+            .Where(a => a.FromPersonId == personId || a.ToPersonId == personId)
+            .OrderBy(a => a.Order)
+            .ThenBy(a => a.Id)
+            .ToListAsync(ct);
+        associationRecords = associationRecords.Where(a => !rules.Unlinked(a.FromPersonId == personId ? a.ToPersonId : a.FromPersonId)).ToList();
         Guid[] otherIds = relationships.Select(r => r.FromPersonId == personId ? r.ToPersonId : r.FromPersonId)
             .Concat(siblingParents.Select(r => r.FromPersonId))
             .Concat(siblingTies.Select(r => r.ToPersonId))
             .Concat(spouseIds)
+            .Concat(associationRecords.Select(a => a.FromPersonId == personId ? a.ToPersonId : a.FromPersonId))
             .Distinct()
             .ToArray();
         Dictionary<Guid, string?> otherNames = await ReadQueries.FirstNamesAsync(db, otherIds, ct);
@@ -79,8 +87,10 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
         Dictionary<Guid, (Fact? Birth, Fact? Death)> lives = await ReadQueries.PreferredLifeFactsAsync(db, otherIds, ct);
 
         Guid[] relationshipIds = relationships.Select(r => r.Id).ToArray();
+        Guid[] associationIds = associationRecords.Select(a => a.Id).ToArray();
         List<CitationLink> citationLinks = await db.CitationLinks.AsNoTracking()
-            .Where(l => l.RelationshipId != null && relationshipIds.Contains(l.RelationshipId.Value))
+            .Where(l => (l.RelationshipId != null && relationshipIds.Contains(l.RelationshipId.Value))
+                || (l.AssociationId != null && associationIds.Contains(l.AssociationId.Value)))
             .ToListAsync(ct);
         Dictionary<Guid, (Citation Citation, Source Source)> cited = await ReadQueries.CitationsWithSourcesAsync(
             db, citationLinks.Select(l => l.CitationId).Distinct().ToArray(), ct);
@@ -185,7 +195,26 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
             .Select(x => new NamedInCitationView(x.Name.Id, x.Citation.Id, x.Source.Id, new UntrustedCitationName(x.Name.NameAsWritten, x.Name.Notes, x.Source.Title), ReadQueries.RecordDate(x.Citation, x.Source), ReadQueries.ViewLocator(x.Citation, copies), recordEvents.GetValueOrDefault(x.Citation.Id), x.Name.Role))
             .ToList();
 
-        IReadOnlyList<AssociationView> associations = await CitationRoleAssociations.ReadAsync(db, rules, personId, ct);
+        // The lines drawn from citation roles, then the association records in their order.
+        List<AssociationView> associations = [.. await CitationRoleAssociations.ReadAsync(db, rules, personId, ct)];
+        associations.AddRange(associationRecords.Select(a =>
+        {
+            bool held = a.FromPersonId == personId;
+            return new AssociationView(
+                Vocabulary.Association,
+                a.Role,
+                held ? Vocabulary.HeldSide : Vocabulary.AboutSide,
+                null,
+                null,
+                a.Id,
+                null,
+                [],
+                [],
+                RelatedPerson(held ? a.ToPersonId : a.FromPersonId),
+                ReadQueries.ViewCitationLinks(citationLinks.Where(l => l.AssociationId == a.Id), cited, recordEvents, copies, named),
+                null,
+                new UntrustedAssociationText(null, a.Notes));
+        }));
 
         PersonPhotoView? photo = null;
         if (person.PhotoKey is not null)

@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -12,8 +12,8 @@ import { CitationLinkView, CoupleView, NewRelative, PersonView, RelationshipView
 import { SessionService } from '../core/session.service';
 import { RowMenu } from '../edit/row-menu';
 import { coupleFactTypes } from './couple-fact-dialog';
-import { LinkChips } from './link-chips';
-import { backingOf, distinctCitations, families, firstLinkPerCitation, Family, hasParent, lifeYears, relatedName, SiblingRow, siblingRows } from './person-lines';
+import { EvidencePanel, EvidenceToggle, OpenRows, evidenceLabel } from './evidence';
+import { backingOf, families, firstLinkPerCitation, Family, hasParent, lifeYears, relatedName, SiblingRow, siblingRows } from './person-lines';
 
 /**
  * The person's family: parents, siblings, then each couple with the children they share. Every row gives the name and
@@ -22,7 +22,7 @@ import { backingOf, distinctCitations, families, firstLinkPerCitation, Family, h
  */
 @Component({
   selector: 'app-family-rail',
-  imports: [NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmDropdownMenuImports, LinkChips, RowMenu],
+  imports: [NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmDropdownMenuImports, EvidencePanel, EvidenceToggle, RowMenu],
   providers: [provideIcons({ lucidePlus })],
   host: { class: 'block' },
   template: `
@@ -191,18 +191,11 @@ import { backingOf, distinctCitations, families, firstLinkPerCitation, Family, h
     </ng-template>
 
     <ng-template #toggle let-key="key" let-text="text">
-      <button type="button" class="evidence-toggle text-xs text-muted-foreground hover:text-foreground hover:underline" [attr.aria-expanded]="isOpen(key)" (click)="flip(key)">{{ text }}</button>
+      <app-evidence-toggle [text]="text" [open]="isOpen(key)" (flip)="flip(key)" />
     </ng-template>
 
     <ng-template #panel let-links="links" let-notes="notes">
-      <div class="evidence mt-1.5 text-xs">
-        @if (links.length > 0) {
-          <app-link-chips [links]="links" [backing]="backing()" />
-        }
-        @if (notes) {
-          <p class="notes mt-1 whitespace-pre-line text-muted-foreground">{{ notes }}</p>
-        }
-      </div>
+      <app-evidence-panel [links]="links" [notes]="notes" [backing]="backing()" />
     </ng-template>
 
     <ng-template #coupleMenu let-couple>
@@ -235,7 +228,7 @@ export class FamilyRail {
   protected readonly coupleFactTypes = coupleFactTypes;
 
   /** The ties whose evidence is open, by relationship, or by couple. */
-  private readonly open = signal<ReadonlySet<string>>(new Set());
+  private readonly open = new OpenRows();
 
   protected readonly parents = computed(() => this.person().relationships.filter((r) => r.role === 'child'));
   protected readonly showSiblings = computed(() => hasParent(this.person()));
@@ -289,27 +282,14 @@ export class FamilyRail {
   }
 
 
-  /** What the evidence toggle says, or null when there are no citations and no notes to open. */
-  protected evidenceOf(links: CitationLinkView[], notes: string | null): string | null {
-    const count = distinctCitations(links);
-    if (count > 0) {
-      return `${count} ${count === 1 ? 'citation' : 'citations'}`;
-    }
-    return notes ? 'Notes' : null;
-  }
+  protected readonly evidenceOf = evidenceLabel;
 
   protected isOpen(key: string): boolean {
-    return this.open().has(key);
+    return this.open.isOpen(key);
   }
 
   protected flip(key: string): void {
-    this.open.update((keys) => {
-      const next = new Set(keys);
-      if (!next.delete(key)) {
-        next.add(key);
-      }
-      return next;
-    });
+    this.open.flip(key);
   }
 }
 

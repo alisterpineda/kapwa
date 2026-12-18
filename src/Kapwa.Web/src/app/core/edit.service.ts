@@ -2,11 +2,13 @@ import { HttpClient, HttpErrorResponse, HttpEvent } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  AssociationEdit,
   AudienceSettingsView,
   CitationChanges,
   CitationNameDetails,
   CitationSaveRequest,
   FactEdit,
+  NewAssociation,
   NewCitedFact,
   NewCitedRelationship,
   NewHolding,
@@ -323,6 +325,19 @@ export class EditService {
 
   deleteRelationship(relationshipId: string): Observable<void> {
     return this.http.delete<void>(`/api/relationships/${relationshipId}`);
+  }
+
+  /** Records an association that the person given held towards `association.toPersonId`. */
+  addAssociation(fromPersonId: string, association: NewAssociation): Observable<{ id: string }> {
+    return this.http.post<{ id: string }>(`/api/persons/${fromPersonId}/associations`, association);
+  }
+
+  updateAssociation(associationId: string, association: AssociationEdit): Observable<void> {
+    return this.http.put<void>(`/api/associations/${associationId}`, association);
+  }
+
+  deleteAssociation(associationId: string): Observable<void> {
+    return this.http.delete<void>(`/api/associations/${associationId}`);
   }
 
   addCitedFact(citationId: string, fact: NewCitedFact): Observable<{ factId: string; citationLinkId: string; created: boolean }> {

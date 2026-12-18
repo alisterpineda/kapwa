@@ -69,7 +69,7 @@ internal static class CitationRoleAssociations
             lines.Add((
                 new AssociationView(
                     Vocabulary.CitationRoleAssociation, name.Role!, Vocabulary.HeldSide, name.CitationId, name.Id, null,
-                    eventShown ? @event!.Type : null, about, [], date, new UntrustedAssociationText(found.Source.Title, null)),
+                    eventShown ? @event!.Type : null, about, [], null, [], date, new UntrustedAssociationText(found.Source.Title, null)),
                 new Sort(date, found.Source.Title, name.CitationId, 0, RoleIndex(name.Role!), name.Position)));
         }
 
@@ -97,7 +97,7 @@ internal static class CitationRoleAssociations
                 lines.Add((
                     new AssociationView(
                         Vocabulary.CitationRoleAssociation, group.Key, Vocabulary.AboutSide, citationId, null, null,
-                        eventShown ? @event.Type : null, about, names, date, new UntrustedAssociationText(found.Source.Title, null)),
+                        eventShown ? @event.Type : null, about, names, null, [], date, new UntrustedAssociationText(found.Source.Title, null)),
                     new Sort(date, found.Source.Title, citationId, 1, RoleIndex(group.Key), group.First().Position)));
             }
         }

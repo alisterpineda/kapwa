@@ -79,14 +79,26 @@ public class MaskingReadProjection : IReadProjection
             Siblings = [.. person.Siblings.Select(s => s with { Person = MaskRelated(rules, s.Person), Through = [.. s.Through.Select(t => t with { Parent = MaskRelated(rules, t.Parent) })] })],
             FamilyEvents = [.. person.FamilyEvents.Where(e => !rules.FactsProtected(e.Person.PersonId)).Select(e => e with { Person = MaskRelated(rules, e.Person) })],
             Couples = MaskCouples(rules, person),
-            Associations = [.. person.Associations.Select(a => MaskAssociation(rules, a))],
+            Associations = [.. person.Associations.Select(a => MaskAssociation(rules, a, notes))],
         };
     }
 
     // A line by its people's masked names; on a masked citation the name it writes for a linked person is their masked one.
-    // The read leaves out a masked citation's date itself, before ordering the lines.
-    private static AssociationView MaskAssociation(AudienceRules rules, AssociationView association)
+    // The read leaves out a masked citation's date itself, before ordering the lines. An association record is masked as a
+    // relationship is: its other person by their masked name, its citations each as the audience may read them, and its notes
+    // left out with Notes off when the other person is masked.
+    private static AssociationView MaskAssociation(AudienceRules rules, AssociationView association, bool notes)
     {
+        if (association.OtherPerson is { } other)
+        {
+            return association with
+            {
+                OtherPerson = MaskRelated(rules, other),
+                Citations = [.. association.Citations.Select(c => MaskLink(rules, c))],
+                Untrusted = !notes && rules.IsMasked(other.PersonId) ? association.Untrusted with { Notes = null } : association.Untrusted,
+            };
+        }
+
         bool citationMasked = association.CitationId is { } citationId && rules.CitationMasked(citationId);
         return association with
         {
@@ -353,7 +365,10 @@ public class MaskingReadProjection : IReadProjection
             FamilyEvents = settings.Relationships ? person.FamilyEvents : [],
             ExternalIds = settings.ExternalIds ? person.ExternalIds : [],
             NamedIn = settings.CitationsInFull ? person.NamedIn : [],
-            Associations = [.. person.Associations.Where(a => a.Kind == Vocabulary.CitationRoleAssociation ? settings.CitationsInFull : settings.Relationships)],
+            // Association records follow relationships: kept with Relationships, their notes only with Notes.
+            Associations = [.. person.Associations
+                .Where(a => a.Kind == Vocabulary.CitationRoleAssociation ? settings.CitationsInFull : settings.Relationships)
+                .Select(a => settings.Notes || a.Kind == Vocabulary.CitationRoleAssociation ? a : a with { Untrusted = a.Untrusted with { Notes = null } })],
             Photo = settings.Photo ? person.Photo : null,
             Untrusted = settings.Notes ? person.Untrusted : new UntrustedPersonText(null),
         };

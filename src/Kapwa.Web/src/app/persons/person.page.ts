@@ -16,7 +16,7 @@ import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 import { RowMenu } from '../edit/row-menu';
 import { ApiService, photoUrl } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
-import { CoupleView, ExternalIdView, NameView, NewRelative, PersonView } from '../core/models';
+import { AssociationView, CoupleView, ExternalIdView, NameView, NewRelative, PersonView } from '../core/models';
 import { label, unnamedPersonName } from '../core/labels';
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
@@ -29,6 +29,7 @@ import { RelationshipDialog, relationshipContext } from '../edit/relationship-di
 import { PersonDetailsDialog } from './person-details-dialog';
 import { PersonHeader } from './person-header';
 import { RailNotes } from '../core/rail-notes';
+import { AssociationDialog } from './association-dialog';
 import { AssociationsRail } from './associations-rail';
 import { FamilyRail } from './family-rail';
 import { LifeList } from './life-list';
@@ -167,6 +168,27 @@ export class PersonPage {
       names: `${personName(person)} and ${relatedName(couple.person)}`,
       type,
     });
+  }
+
+  protected addAssociation(person: PersonView): void {
+    this.open(AssociationDialog, { personId: person.id, personName: personName(person) });
+  }
+
+  protected editAssociation(person: PersonView, association: AssociationView): void {
+    this.open(AssociationDialog, { personId: person.id, personName: personName(person), association });
+  }
+
+  protected deleteAssociation(association: AssociationView): void {
+    const associationId = association.associationId;
+    if (associationId === null) {
+      return;
+    }
+    this.confirm(
+      { title: 'Delete association', text: 'Delete this association? Its citation links are deleted with it.', confirmLabel: 'Delete' },
+      () => this.edits.deleteAssociation(associationId),
+      () => this.saved.next(),
+      'Could not delete the association',
+    );
   }
 
   protected editFact(person: PersonView, fact: Fact): void {

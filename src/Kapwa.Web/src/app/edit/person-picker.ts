@@ -1,4 +1,4 @@
-import { Component, inject, viewChild } from '@angular/core';
+import { Component, inject, input, viewChild } from '@angular/core';
 import { ApiService } from '../core/api.service';
 import { unnamedPersonName } from '../core/labels';
 import type { PersonToName } from './new-citation-dialog';
@@ -8,8 +8,8 @@ import { PickerSearch } from './picker-search';
 import { RecordPicker } from './record-picker';
 
 /**
- * Picks a person: one a search finds, or a new one the user describes. It sends no write; the dialog around it asks for
- * `value()` when the user saves.
+ * Picks a person: one a search finds, or a new one the user describes when `describes` allows it. It sends no write;
+ * the dialog around it asks for `value()` when the user saves.
  */
 @Component({
   selector: 'app-person-picker',
@@ -21,12 +21,15 @@ import { RecordPicker } from './record-picker';
       plural="persons"
       placeholder="Search persons by name"
       [unnamed]="unnamedPersonName"
+      [describes]="describes()"
     >
       <ng-template><app-person-form /></ng-template>
     </app-record-picker>
   `,
 })
 export class PersonPicker {
+  /** Whether the user may describe a new person; without it only a person in the tree can be chosen. */
+  readonly describes = input(true);
   protected readonly found = new PickerSearch(inject(ApiService), 'person');
   private readonly picker = viewChild.required(RecordPicker);
   private readonly form = viewChild(PersonForm);

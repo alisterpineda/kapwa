@@ -1,5 +1,5 @@
 import { formatDate, hasDay, sameText } from '../core/dates';
-import { CitationLinkView, CitationLocatorView, DateView, FactView, FamilyEventView, LifeDatesView, NamedInCitationView, PersonView, RelatedPersonView, RelationshipView } from '../core/models';
+import { CitationLinkView, CitationLocatorView, CoupleView, DateView, FactView, FamilyEventView, LifeDatesView, NamedInCitationView, PersonView, RelatedPersonView, RelationshipView } from '../core/models';
 import { kinWord, label, unnamedPersonName, valueText } from '../core/labels';
 import { factOnce, factPeople } from '../core/vocabulary';
 
@@ -9,11 +9,6 @@ import { factOnce, factPeople } from '../core/vocabulary';
  */
 export function isOwnFact(person: PersonView, fact: FactView): boolean {
   return !fact.participants.some((p) => p.personId === person.id && p.role === 'parent');
-}
-
-/** Whether a fact is one of the person's own marriages. */
-export function isOwnMarriage(person: PersonView, fact: FactView): boolean {
-  return fact.type === 'marriage' && isOwnFact(person, fact);
 }
 
 /**
@@ -328,9 +323,9 @@ export function stateHead(fact: FactView, title: string): LinePiece[] {
   return typedLine(title, [value ? { text: value } : null, placePiece(fact)]);
 }
 
-/** The other people of a marriage fact: none for any other type. */
+/** The other people of a pair fact (a marriage, partnership, divorce and the like): none for any other type. */
 export function otherParticipants(fact: FactView, personId: string): FactView['participants'] {
-  return fact.type === 'marriage' ? fact.participants.filter((p) => p.personId !== personId) : [];
+  return factPeople(fact.type) === 'pair' ? fact.participants.filter((p) => p.personId !== personId) : [];
 }
 
 /** The role the record writes for the person on a fact, or null. */
@@ -527,40 +522,20 @@ export function distinctCitations(links: CitationLinkView[]): number {
   return new Set(links.map((l) => l.citationId)).size;
 }
 
-/** One of the person's marriages that is not an alternative, with the other participant it is drawn for. */
-export interface SpouseRow {
-  marriage: FactView;
-  spouse: FactView['participants'][number];
-}
-
 /**
- * The person's spouses: one row per other person across the own marriages, by the marriage's date with the undated
- * last, each drawn for the earliest marriage with them, so a later marriage of the same pair gives no second row.
- */
-export function spouses(person: PersonView): SpouseRow[] {
-  const seen = new Set<string>();
-  return withAlternatives(person)
-    .map((e) => e.fact)
-    .filter((fact) => isOwnMarriage(person, fact))
-    .sort((a, b) => compareSortText(a.date?.sortDate, b.date?.sortDate))
-    .flatMap((marriage) => otherParticipants(marriage, person.id).map((spouse) => ({ marriage, spouse })))
-    .filter(({ spouse }) => !seen.has(spouse.personId) && !!seen.add(spouse.personId));
-}
-
-/**
- * One of the person's families as the rail lists them: a spouse with the children they share, other parents the
- * person has no marriage with and their children, or the children whose other parent is not recorded.
+ * One of the person's families as the rail lists them: a couple with the children they share, other parents the
+ * person has no couple with and their children, or the children whose other parent is not recorded.
  */
 export type Family =
-  | { kind: 'marriage'; marriage: FactView; spouse: FactView['participants'][number]; children: RelationshipView[] }
+  | { kind: 'couple'; couple: CoupleView; children: RelationshipView[] }
   | { kind: 'coParents'; coParents: RelatedPersonView[]; noMarriage: boolean; children: RelationshipView[] }
   | { kind: 'unrecorded'; children: RelationshipView[] };
 
 /**
- * The person's families: each spouse by the marriage's date, with the children whose one other parent is that spouse;
- * then the children of each other set of co-parents, in the order each set's first child comes; then the children
- * with no other parent recorded. A set of co-parents is marked as having no marriage when the person married none of
- * them.
+ * The person's families: each couple in the server's order, with the children whose one other parent is that person,
+ * under the latest of the couples the two form; then the children of each other set of co-parents, in the order each
+ * set's first child comes; then the children with no other parent recorded. A set of co-parents is marked as having no
+ * marriage when the person forms no couple with any of them.
  */
 export function families(person: PersonView, children: RelationshipView[]): Family[] {
   const byCoParents = new Map<string, { coParents: RelatedPersonView[]; rows: RelationshipView[] }>();
@@ -571,18 +546,21 @@ export function families(person: PersonView, children: RelationshipView[]): Fami
     group.rows.push(row);
     byCoParents.set(key, group);
   }
-  const marriages = spouses(person).map(({ marriage, spouse }): Family => {
-    const shared = byCoParents.get(spouse.personId);
-    byCoParents.delete(spouse.personId);
-    return { kind: 'marriage', marriage, spouse, children: shared?.rows ?? [] };
+  const couples = person.couples;
+  const latest = new Map(couples.map((couple, index) => [couple.person.personId, index]));
+  const coupleFamilies = couples.map((couple, index): Family => {
+    const shared = latest.get(couple.person.personId) === index ? byCoParents.get(couple.person.personId) : undefined;
+    if (shared) {
+      byCoParents.delete(couple.person.personId);
+    }
+    return { kind: 'couple', couple, children: shared?.rows ?? [] };
   });
-  const married = new Set(marriages.map((f) => (f.kind === 'marriage' ? f.spouse.personId : '')));
   const groups = [...byCoParents.values()];
   return [
-    ...marriages,
+    ...coupleFamilies,
     ...groups
       .filter((g) => g.coParents.length > 0)
-      .map((g): Family => ({ kind: 'coParents', coParents: g.coParents, noMarriage: !g.coParents.some((p) => married.has(p.personId)), children: g.rows })),
+      .map((g): Family => ({ kind: 'coParents', coParents: g.coParents, noMarriage: !g.coParents.some((p) => latest.has(p.personId)), children: g.rows })),
     ...groups.filter((g) => g.coParents.length === 0).map((g): Family => ({ kind: 'unrecorded', children: g.rows })),
   ];
 }

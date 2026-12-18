@@ -2,12 +2,15 @@ import { Component, input, viewChild } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
-import { Observable, of } from 'rxjs';
+import { map, Observable, of } from 'rxjs';
+import { readableDate } from '../core/dates';
+import { NewPersonFact } from '../core/models';
 import { FactBox, valueLabel } from '../core/vocabulary';
 import { DateInput } from './date-input';
 import { FactValueBox } from './fact-value-box';
 import { PlaceChoice } from './place-choice';
 import { PlacePicker } from './place-picker';
+import { textOrNull } from './save-state';
 
 /** The boxes that hold a fact's value, date and place. */
 export function factFieldsForm(): FormGroup<{
@@ -79,5 +82,21 @@ export class FactFields {
   /** Reveals any suppressed inline date error when submission is blocked. */
   revealDateError(): void {
     this.dateInput()?.revealError();
+  }
+
+  /**
+   * A new fact of this type as the boxes hold it, once its place is resolved: its value only when the type shows a value box.
+   * Null, with the date's error shown, when the date cannot be read.
+   */
+  newFact(type: string): Observable<NewPersonFact> | null {
+    const form = this.form().controls;
+    const date = textOrNull(form.date.value);
+    if (date !== null && readableDate(date) === null) {
+      this.revealDateError();
+      return null;
+    }
+    const value = this.boxes().includes('value') ? textOrNull(form.value.value) : null;
+    const notes = textOrNull(form.notes.value);
+    return this.resolvePlace().pipe(map((placeId) => ({ type, value, date, placeId, notes })));
   }
 }

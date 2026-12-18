@@ -16,7 +16,7 @@ import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 import { RowMenu } from '../edit/row-menu';
 import { ApiService, photoUrl } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
-import { ExternalIdView, NameView, NewRelative, PersonView } from '../core/models';
+import { CoupleView, ExternalIdView, NameView, NewRelative, PersonView } from '../core/models';
 import { label, unnamedPersonName } from '../core/labels';
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
@@ -32,12 +32,13 @@ import { RailNotes } from '../core/rail-notes';
 import { FamilyRail } from './family-rail';
 import { LifeList } from './life-list';
 import { CitationsView } from './citations-view';
-import { citationCount, factTitle, isOwnFact, writtenAs } from './person-lines';
+import { citationCount, factTitle, isOwnFact, relatedName, writtenAs } from './person-lines';
 import { PhotoDialog } from './photo-dialog';
 import { PersonNameDialog } from './person-name-dialog';
 import { ExternalIdDialog } from './external-id-dialog';
 import { externalIdUrl } from './external-ids';
 import { AddFactDialog } from './add-fact-dialog';
+import { CoupleFactDialog } from './couple-fact-dialog';
 import { RelativeDialog } from './relative-dialog';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 
@@ -156,6 +157,15 @@ export class PersonPage {
 
   protected addRelative(person: PersonView, relation: NewRelative['relation']): void {
     this.open(RelativeDialog, { personId: person.id, relation, personName: personName(person) });
+  }
+
+  protected addCoupleFact(person: PersonView, couple: CoupleView, type: string): void {
+    this.open(CoupleFactDialog, {
+      personId: person.id,
+      otherPersonId: couple.person.personId,
+      names: `${personName(person)} and ${relatedName(couple.person)}`,
+      type,
+    });
   }
 
   protected editFact(person: PersonView, fact: Fact): void {

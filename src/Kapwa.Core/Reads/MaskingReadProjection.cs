@@ -78,8 +78,30 @@ public class MaskingReadProjection : IReadProjection
             Relationships = [.. person.Relationships.Select(r => MaskRelationship(rules, r, notes))],
             Siblings = [.. person.Siblings.Select(s => s with { Person = MaskRelated(rules, s.Person), Through = [.. s.Through.Select(t => t with { Parent = MaskRelated(rules, t.Parent) })] })],
             FamilyEvents = [.. person.FamilyEvents.Where(e => !rules.FactsProtected(e.Person.PersonId)).Select(e => e with { Person = MaskRelated(rules, e.Person) })],
+            Couples = MaskCouples(rules, person),
         };
     }
+
+    // A couple's other person by their masked name, and each mark as the shared-fact rule leaves its fact: a stripped fact's mark keeps
+    // its type and loses its date and kind, a fact not on the page drops its mark, and a couple left with no mark is dropped.
+    private static IReadOnlyList<CoupleView> MaskCouples(AudienceRules rules, PersonView person)
+    {
+        Dictionary<Guid, FactView> facts = person.Facts.ToDictionary(f => f.Id);
+        return [.. person.Couples
+            .Select(c => c with { Person = MaskRelated(rules, c.Person), Marks = [.. c.Marks.Select(m => MaskMark(rules, m, facts)).OfType<CoupleMarkView>()] })
+            .Where(c => c.Marks.Count > 0)
+            .Select(c => c with { FactIds = [.. c.Marks.Select(m => m.FactId)] })];
+    }
+
+    private static CoupleMarkView? MaskMark(AudienceRules rules, CoupleMarkView mark, Dictionary<Guid, FactView> facts) =>
+        !facts.TryGetValue(mark.FactId, out FactView? fact)
+            ? null
+            : Classify(rules, fact.Participants) switch
+            {
+                FactShare.Dropped => null,
+                FactShare.Stripped => mark with { Date = null, Untrusted = new UntrustedMarkText(null) },
+                _ => mark,
+            };
 
     private static RelationshipView MaskRelationship(AudienceRules rules, RelationshipView relationship, bool notes) =>
         relationship with

@@ -108,7 +108,69 @@ public class RestPersonFactTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Adding_a_fact_on_a_persons_page_refuses_a_marriage_an_unknown_type_a_stray_value_an_unknown_person_and_an_unknown_citation()
+    public async Task A_couple_fact_is_added_to_a_person_with_the_other_person_in_the_types_role()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        Guid person = await McpTestClient.CreatePersonAsync(client, "Juan Cruz", ct);
+        Guid other = await McpTestClient.CreatePersonAsync(client, "Aleja Ramasola", ct);
+
+        async Task<HttpResponseMessage> PostAsync(object body) =>
+            await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/persons/{person}/facts", body, ct);
+
+        async Task AssertRefusedAsync(object body, string code)
+        {
+            HttpResponseMessage response = await PostAsync(body);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal(code, (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        }
+
+        HttpResponseMessage added = await PostAsync(new { type = "divorce", date = "1930", notes = "decree", otherPersonId = other });
+        Assert.Equal(HttpStatusCode.OK, added.StatusCode);
+        Guid divorce = (await added.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("factId").GetGuid();
+        HttpResponseMessage engaged = await PostAsync(new { type = "engagement", otherPersonId = other });
+        Assert.Equal(HttpStatusCode.OK, engaged.StatusCode);
+        Guid engagement = (await engaged.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("factId").GetGuid();
+
+        JsonElement read = await WebTestClient.GetOkAsync(web, $"/api/persons/{person}", ct);
+        JsonElement[] facts = [.. read.GetProperty("facts").EnumerateArray()];
+        foreach ((Guid id, string role) in new[] { (divorce, "spouse"), (engagement, "partner") })
+        {
+            JsonElement fact = facts.Single(f => f.GetProperty("id").GetGuid() == id);
+            Assert.True(fact.GetProperty("unsourced").GetBoolean());
+            Assert.Equal(
+                new HashSet<Guid> { person, other },
+                fact.GetProperty("participants").EnumerateArray().Select(p => p.GetProperty("personId").GetGuid()).ToHashSet());
+            Assert.All(fact.GetProperty("participants").EnumerateArray(), p => Assert.Equal(role, p.GetProperty("role").GetString()));
+        }
+
+        Assert.Equal("spouse", read.GetProperty("couples").EnumerateArray().Single().GetProperty("relation").GetString());
+
+        using IServiceScope scope = factory.Services.CreateScope();
+        KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+        int before = await db.Facts.CountAsync(ct);
+        await AssertRefusedAsync(new { type = "divorce", date = "1930" }, "invalid_value");
+        await AssertRefusedAsync(new { type = "birth", otherPersonId = other }, "invalid_value");
+        await AssertRefusedAsync(new { type = "divorce", otherPersonId = person }, "invalid_participants");
+        HttpResponseMessage annulment = await PostAsync(new { type = "annulment" });
+        Assert.Equal(
+            "An annulment fact is about a couple: give the other person.",
+            (await annulment.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("message").GetString());
+        HttpResponseMessage occupation = await PostAsync(new { type = "occupation", value = "Farmer", otherPersonId = other });
+        Assert.Equal(
+            "An occupation fact is about one person, so it takes no other person.",
+            (await occupation.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("message").GetString());
+        HttpResponseMessage unknown = await PostAsync(new { type = "divorce", otherPersonId = Guid.NewGuid() });
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Equal(before, await db.Facts.CountAsync(ct));
+    }
+
+    [Fact]
+    public async Task Adding_a_fact_on_a_persons_page_refuses_a_pair_type_without_the_other_person_an_unknown_type_a_stray_value_an_unknown_person_and_an_unknown_citation()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();

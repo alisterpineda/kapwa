@@ -3,7 +3,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+using Kapwa.Core;
 using Kapwa.Core.Model;
+using Kapwa.Core.Services;
+
+using Microsoft.Extensions.DependencyInjection;
 
 using ModelContextProtocol.Client;
 
@@ -251,6 +255,97 @@ public class RestPersonTests(PostgresFixture postgres)
         JsonElement spouse = events[2].GetProperty("person");
         Assert.Equal("Aleja Ramasola", spouse.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Equal("female", spouse.GetProperty("sex").GetString());
+    }
+
+    [Fact]
+    public async Task A_person_read_folds_a_couples_ceremonies_into_one_couple_and_starts_a_new_one_after_a_divorce()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User owner) = await TestTokens.MintAsync(factory);
+        Guid wife;
+        Guid husband;
+        Guid partner;
+        Guid civil;
+        Guid religious;
+        Guid divorce;
+        Guid remarriage;
+        Guid partnership;
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            IServiceProvider services = scope.ServiceProvider;
+            Actor actor = new(owner.Id, owner.UserName!, "test");
+            TestCreates creates = new(services);
+            wife = await TestTrees.AddPersonAsync(services, actor, "Aleja Ramasola", "female", ct);
+            husband = await TestTrees.AddPersonAsync(services, actor, "Antonio Alagon", "male", ct);
+            partner = await TestTrees.AddPersonAsync(services, actor, "Pedro Santos", "male", ct);
+
+            async Task<Guid> Pair(string type, Guid other, string role, string date, string? value = null) =>
+                (await creates.FactAsync(actor, new NewFact(type, [new NewFactParticipant(wife, role), new NewFactParticipant(other, role)], value, date), ct)).FactId;
+
+            await Pair("engagement", husband, "partner", "1913");
+            remarriage = await Pair("marriage", husband, "spouse", "1935");
+            divorce = await Pair("divorce", husband, "spouse", "1930");
+            religious = await Pair("marriage", husband, "spouse", "1915", "religious");
+            civil = await Pair("marriage", husband, "spouse", "1914", "civil");
+            partnership = await Pair("partnership", partner, "partner", "1940", "common law");
+        }
+
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+        JsonElement[] couples = (await ReadPersonAsync(web, wife, ct)).GetProperty("couples").EnumerateArray().ToArray();
+
+        Assert.Equal([husband, husband, partner], couples.Select(c => c.GetProperty("person").GetProperty("personId").GetGuid()));
+        Assert.Equal(["spouse", "spouse", "partner"], couples.Select(c => c.GetProperty("relation").GetString()));
+        Assert.Equal(
+            [("marriage", "1914", "civil"), ("marriage", "1915", "religious"), ("divorce", "1930", null)],
+            Marks(couples[0]));
+        Assert.Equal([civil, religious, divorce], couples[0].GetProperty("factIds").EnumerateArray().Select(f => f.GetGuid()));
+        Assert.Equal([("marriage", "1935", null)], Marks(couples[1]));
+        Assert.Equal([remarriage], couples[1].GetProperty("factIds").EnumerateArray().Select(f => f.GetGuid()));
+        Assert.Equal([("partnership", "1940", "common law")], Marks(couples[2]));
+        Assert.Equal([partnership], couples[2].GetProperty("factIds").EnumerateArray().Select(f => f.GetGuid()));
+        Assert.Equal("Antonio Alagon", couples[0].GetProperty("person").GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal("male", couples[0].GetProperty("person").GetProperty("sex").GetString());
+
+        static (string?, string?, string?)[] Marks(JsonElement couple) =>
+            [.. couple.GetProperty("marks").EnumerateArray().Select(m => (
+                m.GetProperty("type").GetString(),
+                m.GetProperty("date").GetProperty("normalized").GetString(),
+                m.GetProperty("untrusted").GetProperty("kind").GetString()))];
+    }
+
+    [Fact]
+    public async Task A_partners_death_is_a_family_event_of_the_person_with_the_relation_partner()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User owner) = await TestTokens.MintAsync(factory);
+        Guid person;
+        Guid partner;
+        Guid death;
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            IServiceProvider services = scope.ServiceProvider;
+            Actor actor = new(owner.Id, owner.UserName!, "test");
+            TestCreates creates = new(services);
+            person = await TestTrees.AddPersonAsync(services, actor, "Aleja Ramasola", "female", ct);
+            partner = await TestTrees.AddPersonAsync(services, actor, "Pedro Santos", "male", ct);
+            await creates.FactAsync(
+                actor,
+                new NewFact("partnership", [new NewFactParticipant(person, "partner"), new NewFactParticipant(partner, "partner")], "common law", "1920"),
+                ct);
+            death = (await creates.FactAsync(actor, new NewFact("death", [new NewFactParticipant(partner, "subject")], Date: "1945"), ct)).FactId;
+        }
+
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+        JsonElement familyEvent = Assert.Single((await ReadPersonAsync(web, person, ct)).GetProperty("familyEvents").EnumerateArray());
+
+        Assert.Equal("partner", familyEvent.GetProperty("relation").GetString());
+        Assert.Equal(death, familyEvent.GetProperty("factId").GetGuid());
+        Assert.Equal(partner, familyEvent.GetProperty("person").GetProperty("personId").GetGuid());
+        Assert.Equal("1945", familyEvent.GetProperty("date").GetProperty("normalized").GetString());
     }
 
     private static string WithoutNulls(JsonElement element) => Strip(JsonNode.Parse(element.GetRawText())).ToJsonString();

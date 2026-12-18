@@ -59,11 +59,21 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
             .Where(r => r.ToPersonId != personId)
             .ToListAsync(ct);
         siblingTies = siblingTies.Where(r => !rules.Unlinked(r.ToPersonId) && !rules.Unlinked(r.FromPersonId)).ToList();
-        Guid[] spouseIds = factViews
-            .Where(f => f.Type == Vocabulary.Marriage)
-            .SelectMany(f => f.Participants.Where(p => p.PersonId != personId && !rules.Unlinked(p.PersonId)).Select(p => p.PersonId))
-            .Distinct()
-            .ToArray();
+        // The person's couples, from their own facts, less those with someone the audience cannot follow.
+        List<CoupleGroup> coupleGroups = Couples.Of(
+                personId,
+                factViews
+                    .Where(f => f.Participants.Any(p => p.PersonId == personId && p.Role != Vocabulary.Parent))
+                    .Select(f => new CoupleFact(
+                        f.Id,
+                        f.Type,
+                        f.Untrusted.Value,
+                        f.Date,
+                        f.Order,
+                        [.. f.Participants.Where(p => p.PersonId != personId && p.Role != Vocabulary.Parent).Select(p => p.PersonId)])))
+            .Where(c => !rules.Unlinked(c.OtherPersonId))
+            .ToList();
+        Guid[] spouseIds = coupleGroups.Select(c => c.OtherPersonId).Distinct().ToArray();
         Guid[] otherIds = relationships.Select(r => r.FromPersonId == personId ? r.ToPersonId : r.FromPersonId)
             .Concat(siblingParents.Select(r => r.FromPersonId))
             .Concat(siblingTies.Select(r => r.ToPersonId))
@@ -127,7 +137,7 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
             .ToList();
         siblings = [.. ReadQueries.OrderByBirth(siblings, s => s.Person.Life, s => s.Person.Untrusted.NameAsWritten, s => s.Person.PersonId)];
 
-        // Each relative once, by the first relation that fits: child, then parent, then spouse.
+        // Each relative once, by the first relation that fits: child, then parent, then spouse or partner by their first couple.
         List<(Guid Id, string Relation)> relatives = [];
         foreach (Guid id in relationships.Where(r => r.FromPersonId == personId && r.Status != Vocabulary.Disproven).Select(r => r.ToPersonId))
         {
@@ -139,9 +149,9 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
             relatives.Add((id, Vocabulary.Parent));
         }
 
-        foreach (Guid id in spouseIds)
+        foreach (CoupleGroup couple in coupleGroups)
         {
-            relatives.Add((id, Vocabulary.Spouse));
+            relatives.Add((couple.OtherPersonId, couple.Relation));
         }
 
         List<FamilyEventView> familyEvents = relatives
@@ -171,6 +181,8 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
             .Select(e => new ExternalIdView(e.Id, e.System, new UntrustedExternalId(e.Value)))
             .ToListAsync(ct);
 
+        List<CoupleView> couples = coupleGroups.Select(c => new CoupleView(RelatedPerson(c.OtherPersonId), c.Relation, c.Marks, c.FactIds)).ToList();
+
         List<NamedInCitationView> namedIn = citationNames
             .Where(n => naming.ContainsKey(n.CitationId))
             .Select(n => (Name: n, naming[n.CitationId].Citation, naming[n.CitationId].Source))
@@ -199,6 +211,6 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
 
         DateOnly today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         LifeStatusView? lifeStatus = (await ReadQueries.LifeStatusesAsync(db, [personId], today, ct)).GetValueOrDefault(personId);
-        return projection.Project(rules, new PersonView(person.Id, person.Sex, person.Version, names, factViews, relationshipViews, externalIds, namedIn, siblings, familyEvents, photo, new UntrustedPersonText(person.Notes), lifeStatus));
+        return projection.Project(rules, new PersonView(person.Id, person.Sex, person.Version, names, factViews, relationshipViews, externalIds, namedIn, siblings, familyEvents, couples, photo, new UntrustedPersonText(person.Notes), lifeStatus));
     }
 }

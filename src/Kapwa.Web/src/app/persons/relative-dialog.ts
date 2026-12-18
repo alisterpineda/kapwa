@@ -6,9 +6,10 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
+import { HlmRadioGroupImports } from '@spartan-ng/helm/radio-group';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { EditService } from '../core/edit.service';
-import { relationshipTypeLabel } from '../core/labels';
+import { label, relationshipTypeLabel } from '../core/labels';
 import { NewRelative } from '../core/models';
 import { parentChildTypes } from '../core/vocabulary';
 import { CitationChooser } from '../edit/citation-chooser';
@@ -24,7 +25,7 @@ export interface RelativeContext {
   personName: string;
 }
 
-/** Adds a parent, spouse or child to a person, a parent or child cited by the citations chosen. Closes with `true` once the server has saved it. */
+/** Adds a parent, a spouse or partner (as a marriage or a partnership) or a child to a person, a parent or child cited by the citations chosen. Closes with `true` once the server has saved it. */
 @Component({
   selector: 'app-relative-dialog',
   imports: [
@@ -36,6 +37,7 @@ export interface RelativeContext {
     HlmButton,
     HlmFieldImports,
     HlmNativeSelectImports,
+    HlmRadioGroupImports,
     HlmTextarea,
     HlmDialogImports,
   ],
@@ -46,7 +48,19 @@ export interface RelativeContext {
     </hlm-dialog-header>
     <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
       <app-person-picker />
-      @if (context.relation !== 'spouse') {
+      @if (context.relation === 'spouse') {
+        <fieldset hlmFieldSet>
+          <legend hlmFieldLegend variant="label">Recorded as</legend>
+          <hlm-radio-group name="relative-couple" [value]="coupleType()" (valueChange)="coupleType.set($any($event))">
+            @for (type of coupleTypes; track type) {
+              <hlm-field orientation="horizontal">
+                <hlm-radio [value]="type" [inputId]="'relative-couple-' + type"><hlm-radio-indicator indicator /></hlm-radio>
+                <label hlmFieldLabel class="font-normal" [for]="'relative-couple-' + type">{{ coupleLabel(type) }}</label>
+              </hlm-field>
+            }
+          </hlm-radio-group>
+        </fieldset>
+      } @else {
         <div class="grid items-start gap-4 sm:grid-cols-2">
           <hlm-field>
             <label hlmFieldLabel for="relative-type">Type</label>
@@ -89,7 +103,12 @@ export class RelativeDialog {
     return relative && relative.id !== page.id ? [page, relative] : [page];
   });
   protected readonly title =
-    this.context.relation === 'spouse' ? 'Add spouse' : `Add ${this.context.relation} of ${this.context.personName}`;
+    this.context.relation === 'spouse' ? 'Add spouse or partner' : `Add ${this.context.relation} of ${this.context.personName}`;
+
+  /** For a spouse or partner: the fact that records the couple. */
+  protected readonly coupleTypes = ['marriage', 'partnership'] as const;
+  protected readonly coupleType = signal<'marriage' | 'partnership'>('marriage');
+  protected readonly coupleLabel = label;
 
   protected readonly typeLabel = relationshipTypeLabel;
   protected readonly types = parentChildTypes;
@@ -114,7 +133,12 @@ export class RelativeDialog {
     const { relationshipType, notes } = this.form.getRawValue();
     const note = textOrNull(notes);
     let relative: NewRelative = { relation: this.context.relation, ...who, ...(note !== null ? { notes: note } : {}) };
-    if (this.context.relation !== 'spouse') {
+    if (this.context.relation === 'spouse') {
+      // A marriage is the server's default, so only a partnership is named.
+      if (this.coupleType() === 'partnership') {
+        relative = { ...relative, factType: 'partnership' };
+      }
+    } else {
       const status = this.status();
       const citations = this.chooser()?.value() ?? [];
       relative = { ...relative, relationshipType, ...(status !== null ? { status } : {}), ...(citations.length > 0 ? { citations } : {}) };

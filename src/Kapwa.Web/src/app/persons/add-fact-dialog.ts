@@ -7,15 +7,13 @@ import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { switchMap } from 'rxjs';
-import { readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
 import { label } from '../core/labels';
-import { NewPersonFact } from '../core/models';
 import { factBoxes, factTypeDefinitions } from '../core/vocabulary';
 import { CitationChooser } from '../edit/citation-chooser';
 import { SavesWhileOpen } from '../edit/open-dialog';
 import { FactFields, factFieldsForm } from '../edit/fact-fields';
-import { SaveState, textOrNull } from '../edit/save-state';
+import { SaveState } from '../edit/save-state';
 
 export interface AddFactContext {
   personId: string;
@@ -86,25 +84,15 @@ export class AddFactDialog {
 
   protected save(event: Event): void {
     event.preventDefault();
-    const date = textOrNull(this.form.controls.date.value);
-    if (date !== null && readableDate(date) === null) {
-      this.fields().revealDateError();
+    const fact = this.fields().newFact(this.type());
+    if (!fact) {
       return;
     }
-    const type = this.type();
     const citations = this.chooser().value();
-    const fact = (placeId: string | null): NewPersonFact => ({
-      type,
-      value: this.boxes().includes('value') ? textOrNull(this.form.controls.value.value) : null,
-      date,
-      placeId,
-      notes: textOrNull(this.form.controls.notes.value),
-      ...(citations.length > 0 ? { citations } : {}),
-    });
     this.write.run(
-      this.fields()
-        .resolvePlace()
-        .pipe(switchMap((placeId) => this.edits.addPersonFact(this.context.personId, fact(placeId)))),
+      fact.pipe(
+        switchMap((f) => this.edits.addPersonFact(this.context.personId, { ...f, ...(citations.length > 0 ? { citations } : {}) })),
+      ),
       () => this.ref.close(true),
     );
   }

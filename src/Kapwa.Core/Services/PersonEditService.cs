@@ -197,14 +197,36 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
 
                 TreeWrites.CheckMember(fact.Type, Vocabulary.FactTypes, "unknown_type", "The fact type");
                 FactTypeDefinition definition = Vocabulary.FactTypeDefinitionOf(fact.Type)!;
+                string withArticle = Vocabulary.FactTypeWithArticle(fact.Type);
+                string named = $"{char.ToUpperInvariant(withArticle[0])}{withArticle[1..]} fact";
+                List<NewFactParticipant> participants = [new NewFactParticipant(personId, definition.Role)];
                 if (definition.People == Vocabulary.Pair)
                 {
-                    throw new WriteRejectedException("invalid_value", "A marriage is added with Add spouse.");
+                    if (fact.OtherPersonId is not { } otherId)
+                    {
+                        throw new WriteRejectedException("invalid_value", $"{named} is about a couple: give the other person.");
+                    }
+
+                    if (otherId == personId)
+                    {
+                        throw new WriteRejectedException("invalid_participants", $"{named} needs two different people.");
+                    }
+
+                    if (!await db.Persons.AnyAsync(p => p.Id == otherId, ct))
+                    {
+                        throw new WriteRejectedException("record_not_found", "The other person does not exist.");
+                    }
+
+                    participants.Add(new NewFactParticipant(otherId, definition.Role));
+                }
+                else if (fact.OtherPersonId is not null)
+                {
+                    throw new WriteRejectedException("invalid_value", $"{named} is about one person, so it takes no other person.");
                 }
 
                 int order = await EvidenceService.NextOrderAsync(db, personId, fact.Type, [], ct);
                 Guid factId = await FactService.AddFactAsync(
-                    writes, new NewFact(fact.Type, [new NewFactParticipant(personId, definition.Role)], fact.Value, fact.Date, fact.PlaceId, null, fact.Notes), order, ct);
+                    writes, new NewFact(fact.Type, participants, fact.Value, fact.Date, fact.PlaceId, null, fact.Notes), order, ct);
                 List<Guid> linkIds = await CiteAsync(fact.Citations, factId, fact: true, ct);
                 return new AddedPersonFact(factId, linkIds);
             },
@@ -238,6 +260,11 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
                     throw new WriteRejectedException("record_not_found", "The relative does not exist.");
                 }
 
+                if (relative.FactType is not null && relative.Relation != Vocabulary.Spouse)
+                {
+                    throw new WriteRejectedException("invalid_value", "Only a spouse or partner is added with a fact type.");
+                }
+
                 return relative.Relation == Vocabulary.Spouse
                     ? await AddSpouseAsync(actor, personId, relative, ct)
                     : await AddParentOrChildAsync(actor, personId, relative, ct);
@@ -246,27 +273,37 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
         return added;
     }
 
-    // A spouse is added as an undated marriage fact that cites nothing, with the two people as its spouses and the notes given.
+    // A spouse or partner is added as an undated marriage or partnership fact that cites nothing, with the two people in its type's
+    // role and the notes given. A pair already holding a fact that begins a couple is already related.
     private async Task<AddedRelative> AddSpouseAsync(Actor actor, Guid personId, NewRelative relative, CancellationToken ct)
     {
+        string type = relative.FactType ?? Vocabulary.Marriage;
+        if (type is not (Vocabulary.Marriage or Vocabulary.Partnership))
+        {
+            throw new WriteRejectedException("invalid_value", "A spouse or partner is added with a marriage or a partnership.");
+        }
+
+        FactTypeDefinition definition = Vocabulary.FactTypeDefinitionOf(type)!;
+        string label = type == Vocabulary.Marriage ? "A marriage" : "A partnership";
         if (relative.RelationshipType is not null || relative.Status is not null)
         {
-            throw new WriteRejectedException("invalid_value", "A marriage has no relationship type or status.");
+            throw new WriteRejectedException("invalid_value", $"{label} has no relationship type or status.");
         }
 
         if (relative.Citations is { Count: > 0 })
         {
-            throw new WriteRejectedException("invalid_value", "A marriage added here cites nothing; cite it from the citation's page.");
+            throw new WriteRejectedException("invalid_value", $"{label} added here cites nothing; cite it from the citation's page.");
         }
 
         if (relative.PersonId is { } existingId)
         {
             if (existingId == personId)
             {
-                throw new WriteRejectedException("invalid_participants", "A marriage needs two different people.");
+                throw new WriteRejectedException("invalid_participants", $"{label} needs two different people.");
             }
 
-            if (await db.Facts.AnyAsync(f => f.Type == Vocabulary.Marriage
+            string[] beginning = [.. Vocabulary.FactTypeDefinitions.Where(d => d.Couple == Vocabulary.CoupleBegins).Select(d => d.Type)];
+            if (await db.Facts.AnyAsync(f => beginning.Contains(f.Type)
                 && db.FactParticipants.Any(p => p.FactId == f.Id && p.PersonId == personId)
                 && db.FactParticipants.Any(p => p.FactId == f.Id && p.PersonId == existingId), ct))
             {
@@ -278,11 +315,11 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
             actor,
             async ct =>
             {
-                int order = await EvidenceService.NextOrderAsync(db, personId, Vocabulary.Marriage, [], ct);
+                int order = await EvidenceService.NextOrderAsync(db, personId, type, [], ct);
                 Guid otherId = await WriteRelativeAsync(relative, ct);
                 Guid factId = await FactService.AddFactAsync(
-                    writes, Vocabulary.Marriage, null, null, null, order, relative.Notes,
-                    [(personId, Vocabulary.Spouse, null), (otherId, Vocabulary.Spouse, null)], ct);
+                    writes, type, null, null, null, order, relative.Notes,
+                    [(personId, definition.Role, null), (otherId, definition.Role, null)], ct);
                 return new AddedRelative(null, factId, otherId);
             },
             ct);
@@ -481,9 +518,11 @@ public sealed record NewNamePart(string Type, string Value);
 
 public sealed record NewPersonName(string NameAsWritten, IReadOnlyList<NewNamePart>? NameParts = null);
 
-public sealed record NewRelative(string Relation, Guid? PersonId = null, NewPerson? Person = null, string? RelationshipType = null, string? Status = null, IReadOnlyList<ExistingCitation>? Citations = null, string? Notes = null);
+// FactType is for a spouse only: the fact that records the couple, marriage (the default) or partnership.
+public sealed record NewRelative(string Relation, Guid? PersonId = null, NewPerson? Person = null, string? RelationshipType = null, string? Status = null, IReadOnlyList<ExistingCitation>? Citations = null, string? Notes = null, string? FactType = null);
 
-public sealed record NewPersonFact(string Type, string? Value = null, string? Date = null, Guid? PlaceId = null, string? Notes = null, IReadOnlyList<ExistingCitation>? Citations = null);
+// OtherPersonId is for a pair type only: the couple's other person, who takes the type's role beside the person.
+public sealed record NewPersonFact(string Type, string? Value = null, string? Date = null, Guid? PlaceId = null, string? Notes = null, IReadOnlyList<ExistingCitation>? Citations = null, Guid? OtherPersonId = null);
 
 public sealed record AddedRelative(Guid? RelationshipId, Guid? FactId, Guid PersonId);
 

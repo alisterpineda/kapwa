@@ -100,13 +100,15 @@ export function lifeBasisLabel(status: LifeStatusView): string {
 }
 
 // The word for the other person on a line, where role is the role that person has.
-export function kinWord(role: 'parent' | 'child' | 'spouse' | 'sibling', sex: string | null | undefined): string {
+export function kinWord(role: 'parent' | 'child' | 'spouse' | 'partner' | 'sibling', sex: string | null | undefined): string {
   const gendered = sex === 'male' || sex === 'female';
   switch (role) {
     case 'parent':
       return gendered ? (sex === 'male' ? 'Father' : 'Mother') : 'Parent';
     case 'spouse':
       return gendered ? (sex === 'male' ? 'Husband' : 'Wife') : 'Spouse';
+    case 'partner':
+      return 'Partner';
     case 'child':
       return gendered ? (sex === 'male' ? 'Son' : 'Daughter') : 'Child';
     case 'sibling':

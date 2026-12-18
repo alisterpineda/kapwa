@@ -26,8 +26,31 @@ export interface PersonView {
   photo: PersonPhotoView | null;
   /** Each other child of a parent the person has a tie to, ordered by birth date with the undated last. */
   siblings?: SiblingView[];
-  /** Children's births and parents' and spouses' deaths that have a date, in date order. */
+  /** Children's births and parents', spouses' and partners' deaths that have a date, in date order. */
   familyEvents?: FamilyEventView[];
+  /** The couples the person forms, worked out from their own facts, ordered by their first dated fact with the undated last. */
+  couples: CoupleView[];
+}
+
+/** A couple the person forms with another person: spouse or partner, how it began and ended, and the facts behind it. */
+export interface CoupleView {
+  person: RelatedPersonView;
+  relation: 'spouse' | 'partner';
+  /** One per fact, in date order with the undated last. */
+  marks: CoupleMarkView[];
+  factIds: string[];
+}
+
+/** One fact of a couple: its type and date, and its kind, the fact's value. */
+export interface CoupleMarkView {
+  factId: string;
+  type: string;
+  date: DateView | null;
+  untrusted: UntrustedMarkText;
+}
+
+export interface UntrustedMarkText {
+  kind: string | null;
 }
 
 /** A square frame as fractions of the image: left and width of its width, top and height of its height. */
@@ -82,7 +105,7 @@ export interface SiblingTieView {
 export interface FamilyEventView {
   factId: string;
   type: string;
-  relation: 'child' | 'parent' | 'spouse';
+  relation: 'child' | 'parent' | 'spouse' | 'partner';
   person: RelatedPersonView;
   date: DateView;
 }
@@ -500,8 +523,10 @@ export interface NewRelative {
   relationshipType?: string;
   status?: string;
   citations?: { citationId: string }[];
-  /** The reasoning behind the tie; for a spouse, kept on the marriage fact. */
+  /** The reasoning behind the tie; for a spouse or partner, kept on the marriage or partnership fact. */
   notes?: string;
+  /** For a spouse or partner: the fact that records the couple; the server writes a marriage when it is left out. */
+  factType?: 'marriage' | 'partnership';
 }
 
 /** A fact about a person, saved from their page: the person is its only participant, and it may cite several citations. */
@@ -512,6 +537,8 @@ export interface NewPersonFact {
   placeId: string | null;
   notes: string | null;
   citations?: { citationId: string }[];
+  /** For a fact about a couple: the couple's other person, who takes the type's role beside the person. */
+  otherPersonId?: string;
 }
 
 /** A repository a source is held at, given by name: the live repository of that name is used, or one is made. */

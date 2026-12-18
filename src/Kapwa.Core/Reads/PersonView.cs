@@ -1,8 +1,16 @@
 namespace Kapwa.Core.Reads;
 
-public sealed record PersonView(Guid Id, string Sex, int Version, IReadOnlyList<NameView> Names, IReadOnlyList<FactView> Facts, IReadOnlyList<RelationshipView> Relationships, IReadOnlyList<ExternalIdView> ExternalIds, IReadOnlyList<NamedInCitationView> NamedIn, IReadOnlyList<SiblingView> Siblings, IReadOnlyList<FamilyEventView> FamilyEvents, PersonPhotoView? Photo, UntrustedPersonText Untrusted, LifeStatusView? LifeStatus = null);
+public sealed record PersonView(Guid Id, string Sex, int Version, IReadOnlyList<NameView> Names, IReadOnlyList<FactView> Facts, IReadOnlyList<RelationshipView> Relationships, IReadOnlyList<ExternalIdView> ExternalIds, IReadOnlyList<NamedInCitationView> NamedIn, IReadOnlyList<SiblingView> Siblings, IReadOnlyList<FamilyEventView> FamilyEvents, IReadOnlyList<CoupleView> Couples, PersonPhotoView? Photo, UntrustedPersonText Untrusted, LifeStatusView? LifeStatus = null);
 
 public sealed record UntrustedPersonText(string? Notes);
+
+// One couple the person forms with another person, as Couples.Of works it out: spouse or partner, how it began and ended, and its facts.
+public sealed record CoupleView(RelatedPersonView Person, string Relation, IReadOnlyList<CoupleMarkView> Marks, IReadOnlyList<Guid> FactIds);
+
+// One fact of a couple: its type and date, and under untrusted its kind, the fact's value.
+public sealed record CoupleMarkView(Guid FactId, string Type, DateView? Date, UntrustedMarkText Untrusted);
+
+public sealed record UntrustedMarkText(string? Kind);
 
 public sealed record FamilyEventView(Guid FactId, string Type, string Relation, RelatedPersonView Person, DateView Date);
 

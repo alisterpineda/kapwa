@@ -5,7 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PersonPage } from './person.page';
-import { CitationLinkView, LifeDatesView, PersonView, RelatedPersonView } from '../core/models';
+import { CitationLinkView, CoupleMarkView, LifeDatesView, PersonView, RelatedPersonView } from '../core/models';
 import { confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 import { PhotoImaging } from './photo-imaging';
@@ -96,6 +96,7 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
         untrusted: { nameAsWritten: 'Juan Cruz Sr', notes: null, sourceTitle: 'Libro cit3' },
       },
     ],
+    couples: [],
     ...overrides,
   };
 }
@@ -128,6 +129,10 @@ function fact(
 
 function dated(normalized: string, sortDate: string): PersonView['facts'][number]['date'] {
   return { normalized, sortDate, qualifier: 'exact', calendar: 'gregorian' };
+}
+
+function mark(factId: string, type: string, normalized: string | null, kind: string | null = null): CoupleMarkView {
+  return { factId, type, date: normalized ? dated(normalized, normalized.length === 4 ? `${normalized}-01-01` : normalized)! : null, untrusted: { kind } };
 }
 
 function participant(
@@ -1074,6 +1079,7 @@ describe('PersonPage', () => {
             participants: [participant('p1', 'spouse', 'Juan Cruz', 'male'), { ...participant('p4', 'spouse', 'Aleja Ramasola', 'female'), life: life('1892') }],
           }),
         ],
+        couples: [{ person: aleja, relation: 'spouse', marks: [mark('m1', 'marriage', '1914-11-17')], factIds: ['m1'] }],
         relationships: [
           tie('r1', 'child', agustin, {
             citations: [link('l1', 'cit1'), link('l2', 'cit1'), link('l3', 'cit2')],
@@ -1137,6 +1143,7 @@ describe('PersonPage', () => {
     const el = await open(
       person({
         facts: [fact('f8', 'marriage', 'event', { participants: [participant('p1', 'spouse', 'Juan Cruz', 'male'), participant('p4', 'spouse', 'Aleja Ramasola', 'female')] })],
+        couples: [{ person: { personId: 'p4', sex: 'female', untrusted: { nameAsWritten: 'Aleja Ramasola' } }, relation: 'spouse', marks: [], factIds: ['f8'] }],
         relationships: [
           relationship('r1', 'child', { id: 'p2', name: 'Agustin Alagon', sex: 'male' }),
           relationship('r2', 'child', { id: 'p3', name: 'Tomasa Molina', sex: 'female' }, { relationshipType: 'adopted', status: 'challenged' }),
@@ -1163,15 +1170,74 @@ describe('PersonPage', () => {
     expect(page).not.toContain('parent_child');
   });
 
-  it('lists each spouse once from the marriage facts and by their sex', async () => {
-    const marriage = (id: string, others: PersonView['facts'][number]['participants']) =>
-      fact(id, 'marriage', 'event', { participants: [participant('p1', 'spouse', 'Juan Cruz', 'male'), ...others] });
+  it('lists each couple once with how it began and ended under Spouses and partners', async () => {
+    const aleja: RelatedPersonView = { personId: 'p4', sex: 'female', untrusted: { nameAsWritten: 'Aleja Ramasola' }, life: null };
+    const lia: RelatedPersonView = { personId: 'p9', sex: 'female', untrusted: { nameAsWritten: 'Lia Soriano' }, life: null };
+    const on = (id: string, type: string, normalized: string, citationId: string, notes: string | null = null) =>
+      fact(id, type, 'event', {
+        date: dated(normalized, normalized.length === 4 ? `${normalized}-01-01` : normalized),
+        notes,
+        unsourced: false,
+        participants: [participant('p1', 'spouse', 'Juan Cruz', 'male'), participant('p4', 'spouse', 'Aleja Ramasola', 'female')],
+        citations: [link(`k-${id}`, citationId)],
+      });
     const el = await open(
       person({
         facts: [
-          marriage('m1', [participant('p7', 'spouse', 'Aleja Ramasola', 'female')]),
-          marriage('m2', [participant('p8', 'spouse', 'Pat Cruz', null)]),
-          marriage('m3', [participant('p7', 'spouse', 'Aleja Ramasola', 'female')]),
+          on('m1', 'marriage', '1914-11-17', 'cit1', 'Civil ceremony'),
+          on('m2', 'marriage', '1915', 'cit2'),
+          on('d1', 'divorce', '1930', 'cit1'),
+          fact('pt1', 'partnership', 'state', { value: 'common law', date: dated('1920', '1920-01-01'), participants: [participant('p1', 'partner', 'Juan Cruz'), participant('p9', 'partner', 'Lia Soriano')] }),
+        ],
+        couples: [
+          {
+            person: aleja,
+            relation: 'spouse',
+            marks: [mark('m1', 'marriage', '1914-11-17', 'civil'), mark('m2', 'marriage', '1915', 'religious'), mark('d1', 'divorce', '1930')],
+            factIds: ['m1', 'm2', 'd1'],
+          },
+          { person: lia, relation: 'partner', marks: [mark('pt1', 'partnership', '1920', 'common law')], factIds: ['pt1'] },
+        ],
+        relationships: [relationship('r4', 'parent', { id: 'c1', name: 'Ana Cruz', sex: 'female' }, { coParents: [aleja] })],
+      }),
+    );
+    const rail = el.querySelector('app-family-rail')!;
+    const group = Array.from(rail.querySelectorAll('section')).find((g) => g.querySelector('h3')?.textContent?.trim() === 'Spouses and partners and children')!;
+    const units = Array.from(group.querySelectorAll('.family-unit'));
+    expect(units).toHaveLength(2);
+    expect(textOf(units[0].querySelector('article.spouse-row')!)).toContain('Aleja Ramasola Wife · m. 17 November 1914 (civil) · m. 1915 (religious) · div. 1930');
+    expect(Array.from(units[0].querySelectorAll('.children article')).map((a) => a.id)).toEqual(['relationship-r4']);
+    expect(textOf(units[1].querySelector('article.spouse-row')!)).toContain('Lia Soriano Partner · partner 1920 (common law)');
+    expect(units[0].querySelector('.co-parents')).toBeNull();
+
+    const toggle = units[0].querySelector<HTMLButtonElement>('button.evidence-toggle')!;
+    expect(textOf(toggle)).toBe('2 citations');
+    toggle.click();
+    TestBed.tick();
+    expect(units[0].querySelectorAll('app-citation-chip').length).toBe(2);
+    expect(textOf(units[0].querySelector('.evidence .notes')!)).toBe('Civil ceremony');
+  });
+
+  it('heads the family Spouses or Partners when only one kind is present', async () => {
+    const other = (id: string, name: string): RelatedPersonView => ({ personId: id, sex: 'female', untrusted: { nameAsWritten: name }, life: null });
+    const couples = (relation: 'spouse' | 'partner') => [{ person: other('p4', 'Aleja Ramasola'), relation, marks: [], factIds: [] }];
+    const el = await open(person({ relationships: [], couples: couples('spouse') }));
+    const headings = () => Array.from(el.querySelectorAll('section.family h3')).map(textOf);
+    expect(headings()).toEqual(['Spouses']);
+
+    await harness.navigateByUrl('/persons/p2');
+    (await pendingRequest(http, '/api/persons/p2')).flush(person({ id: 'p2', relationships: [], couples: couples('partner') }));
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(headings()).toEqual(['Partners']);
+  });
+
+  it('lists each spouse once from the couples and by their sex', async () => {
+    const el = await open(
+      person({
+        couples: [
+          { person: { personId: 'p7', sex: 'female', untrusted: { nameAsWritten: 'Aleja Ramasola' } }, relation: 'spouse', marks: [], factIds: ['m1', 'm3'] },
+          { person: { personId: 'p8', sex: null, untrusted: { nameAsWritten: 'Pat Cruz' } }, relation: 'spouse', marks: [], factIds: ['m2'] },
         ],
         relationships: [],
       }),
@@ -1427,7 +1493,7 @@ describe('PersonPage', () => {
 
     const buttonIn = (root: ParentNode, text: string): HTMLButtonElement => findButton(root, text)!;
 
-    const dialogs = `app-person-details-dialog, app-person-name-dialog, app-external-id-dialog, ${confirmDialog}, app-relative-dialog, app-add-fact-dialog, app-fact-dialog, app-relationship-dialog, app-citation-link-dialog`;
+    const dialogs = `app-person-details-dialog, app-person-name-dialog, app-external-id-dialog, ${confirmDialog}, app-relative-dialog, app-couple-fact-dialog, app-add-fact-dialog, app-fact-dialog, app-relationship-dialog, app-citation-link-dialog`;
     const dialog = () => document.body.querySelector(dialogs);
 
     const saveIn = (dialogTag: string) =>
@@ -1806,10 +1872,10 @@ describe('PersonPage', () => {
 
     it('offers a spouse notes but neither a status nor citations', async () => {
       const el = await open(person());
-      addRelative(el, 'Add spouse');
+      addRelative(el, 'Add spouse or partner');
       await settle(el);
       const dialog = document.body.querySelector('app-relative-dialog')!;
-      expect(dialog.querySelector('h2')!.textContent!.trim()).toBe('Add spouse');
+      expect(dialog.querySelector('h2')!.textContent!.trim()).toBe('Add spouse or partner');
       expect(dialog.textContent).not.toContain('Status');
       expect(dialog.querySelector('app-citation-chooser')).toBeNull();
       expect(dialog.querySelector('#relative-notes')).not.toBeNull();
@@ -1817,7 +1883,7 @@ describe('PersonPage', () => {
 
     it('leaves the type and status out when a spouse is added', async () => {
       const el = await open(person());
-      addRelative(el, 'Add spouse');
+      addRelative(el, 'Add spouse or partner');
       await settle(el);
       Array.from(document.body.querySelectorAll<HTMLButtonElement>('app-relative-dialog button'))
         .find((b) => b.textContent?.trim() === 'New person')!
@@ -1834,7 +1900,64 @@ describe('PersonPage', () => {
       });
     });
 
-    it('offers Add parent, Add spouse and Add child in the Add relative menu and nowhere in the groups', async () => {
+    it('adds a partner from Add spouse or partner', async () => {
+      const el = await open(person());
+      addRelative(el, 'Add spouse or partner');
+      await settle(el);
+      const dialog = document.body.querySelector('app-relative-dialog')!;
+      const [marriage, partnership] = Array.from(dialog.querySelectorAll<HTMLInputElement>('input[type="radio"]'));
+      expect(marriage.checked).toBe(true);
+      partnership.click();
+      TestBed.tick();
+      Array.from(dialog.querySelectorAll<HTMLButtonElement>('button'))
+        .find((b) => b.textContent?.trim() === 'New person')!
+        .click();
+      TestBed.tick();
+      type('#person-name-as-written', 'Pedro Santos');
+      saveIn('app-relative-dialog').click();
+      const post = http.expectOne('/api/persons/p1/relatives');
+      expect(post.request.body).toEqual({
+        relation: 'spouse',
+        person: { nameAsWritten: 'Pedro Santos', sex: 'unknown' },
+        factType: 'partnership',
+      });
+    });
+
+    it('adds a divorce to a couple from its line', async () => {
+      const aleja: RelatedPersonView = { personId: 'p4', sex: 'female', untrusted: { nameAsWritten: 'Aleja Ramasola' }, life: null };
+      const el = await open(
+        person({
+          facts: [fact('m1', 'marriage', 'event', { participants: [participant('p1', 'spouse', 'Juan Cruz', 'male'), participant('p4', 'spouse', 'Aleja Ramasola', 'female')] })],
+          couples: [{ person: aleja, relation: 'spouse', marks: [mark('m1', 'marriage', '1914')], factIds: ['m1'] }],
+        }),
+      );
+      document.body.querySelectorAll('.cdk-overlay-container [data-slot="dropdown-menu"]').forEach((menu) => menu.remove());
+      el.querySelector<HTMLButtonElement>('.spouse-row button.row-menu')!.click();
+      expect(Array.from(document.body.querySelectorAll('button[hlmDropdownMenuItem]')).map(textOf)).toEqual([
+        'Marriage',
+        'Engagement',
+        'Intention to marry',
+        'Separation',
+        'Divorce',
+        'Annulment',
+      ]);
+      Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[hlmDropdownMenuItem]'))
+        .find((item) => textOf(item) === 'Divorce')!
+        .click();
+      await settle(el);
+      const dialog = document.body.querySelector('app-couple-fact-dialog')!;
+      expect(textOf(dialog.querySelector('h2')!)).toBe('Add divorce for Juan Cruz and Aleja Ramasola');
+      expect(dialog.querySelector('#fact-value')).toBeNull();
+      type('#fact-date', '1930');
+      type('#fact-notes', 'decree');
+      saveIn('app-couple-fact-dialog').click();
+      const post = http.expectOne('/api/persons/p1/facts');
+      expect(post.request.body).toEqual({ type: 'divorce', value: null, date: '1930', placeId: null, notes: 'decree', otherPersonId: 'p4' });
+      post.flush({ factId: 'f9', citationLinkIds: [] });
+      (await pendingRequest(http, url)).flush(person());
+    });
+
+    it('offers Add parent, Add spouse or partner and Add child in the Add relative menu and nowhere in the groups', async () => {
       const el = await open(person());
       const family = el.querySelector('.family')!;
       expect(family.querySelector('header')!.textContent).toContain('Add relative');
@@ -1842,7 +1965,7 @@ describe('PersonPage', () => {
       family.querySelector<HTMLButtonElement>('button.add-relative')!.click();
       expect(Array.from(document.body.querySelectorAll('button[hlmDropdownMenuItem]')).map(textOf)).toEqual([
         'Add parent',
-        'Add spouse',
+        'Add spouse or partner',
         'Add child',
       ]);
       expect(family.querySelector('section')!.textContent).not.toContain('Add');

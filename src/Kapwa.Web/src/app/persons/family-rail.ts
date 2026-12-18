@@ -6,21 +6,23 @@ import { lucidePlus } from '@ng-icons/lucide';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
-import { formatDate } from '../core/dates';
+import { coupleMarks } from '../core/couples';
 import { kinWord, label } from '../core/labels';
-import { CitationLinkView, FactView, NewRelative, PersonView, RelationshipView } from '../core/models';
+import { CitationLinkView, CoupleView, NewRelative, PersonView, RelationshipView } from '../core/models';
 import { SessionService } from '../core/session.service';
+import { RowMenu } from '../edit/row-menu';
+import { coupleFactTypes } from './couple-fact-dialog';
 import { LinkChips } from './link-chips';
-import { backingOf, distinctCitations, families, Family, hasParent, lifeYears, relatedName, SiblingRow, siblingRows } from './person-lines';
+import { backingOf, distinctCitations, families, firstLinkPerCitation, Family, hasParent, lifeYears, relatedName, SiblingRow, siblingRows } from './person-lines';
 
 /**
- * The person's family: parents, siblings, then each spouse with the children they share. Every row gives the name and
+ * The person's family: parents, siblings, then each couple with the children they share. Every row gives the name and
  * life years, and under them the kin word and what else is known. A tie row has its Edit button and opens to the chips
- * of its citations and its notes; a spouse row opens to the marriage's.
+ * of its citations and its notes; a couple row opens to the citations and notes of its facts.
  */
 @Component({
   selector: 'app-family-rail',
-  imports: [NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmDropdownMenuImports, LinkChips],
+  imports: [NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmDropdownMenuImports, LinkChips, RowMenu],
   providers: [provideIcons({ lucidePlus })],
   host: { class: 'block' },
   template: `
@@ -80,7 +82,7 @@ import { backingOf, distinctCitations, families, Family, hasParent, lifeYears, r
                 @for (family of familyList(); track $index) {
                   <div class="family-unit py-1">
                     @switch (family.kind) {
-                      @case ('marriage') {
+                      @case ('couple') {
                         <ng-container *ngTemplateOutlet="spouseRow; context: { $implicit: family }" />
                       }
                       @case ('coParents') {
@@ -142,18 +144,27 @@ import { backingOf, distinctCitations, families, Family, hasParent, lifeYears, r
 
     <ng-template #spouseRow let-family>
       <article class="spouse-row py-1">
-        <div class="text-sm leading-snug">
-          <a class="font-medium no-underline hover:underline" [routerLink]="['/persons', family.spouse.personId]">{{ name(family.spouse) }}</a>
-          <ng-container *ngTemplateOutlet="years; context: { $implicit: family.spouse.life }" />
-        </div>
-        <div class="meta text-xs text-muted-foreground">
-          {{ spouseMeta(family.marriage, family.spouse.sex) }}
-          @if (evidenceOf(family.marriage.citations, family.marriage.untrusted.notes); as evidence) {
-            {{ ' · ' }}<ng-container *ngTemplateOutlet="toggle; context: { key: 'fact-' + family.marriage.id + '-' + family.spouse.personId, text: evidence }" />
+        <div class="flex items-start gap-2">
+          <div class="min-w-0 flex-1">
+            <div class="text-sm leading-snug">
+              <a class="font-medium no-underline hover:underline" [routerLink]="['/persons', family.couple.person.personId]">{{ name(family.couple.person) }}</a>
+              <ng-container *ngTemplateOutlet="years; context: { $implicit: family.couple.person.life }" />
+            </div>
+            <div class="meta text-xs text-muted-foreground">
+              {{ spouseMeta(family.couple) }}
+              @if (coupleEvidence(family.couple); as evidence) {
+                @if (evidenceOf(evidence.links, evidence.notes); as text) {
+                  {{ ' · ' }}<ng-container *ngTemplateOutlet="toggle; context: { key: coupleKey(family.couple), text: text }" />
+                }
+              }
+            </div>
+          </div>
+          @if (session.canEdit()) {
+            <app-row-menu [label]="'Actions for ' + name(family.couple.person)" [menu]="coupleMenu" [data]="{ $implicit: family.couple }" />
           }
         </div>
-        @if (isOpen('fact-' + family.marriage.id + '-' + family.spouse.personId)) {
-          <ng-container *ngTemplateOutlet="panel; context: { links: family.marriage.citations, notes: family.marriage.untrusted.notes }" />
+        @if (isOpen(coupleKey(family.couple))) {
+          <ng-container *ngTemplateOutlet="panel; context: { links: coupleEvidence(family.couple).links, notes: coupleEvidence(family.couple).notes }" />
         }
       </article>
     </ng-template>
@@ -194,10 +205,18 @@ import { backingOf, distinctCitations, families, Family, hasParent, lifeYears, r
       </div>
     </ng-template>
 
+    <ng-template #coupleMenu let-couple>
+      <hlm-dropdown-menu class="min-w-40">
+        @for (type of coupleFactTypes; track type) {
+          <button hlmDropdownMenuItem type="button" (triggered)="addCoupleFact.emit({ couple, type })">{{ label(type) }}</button>
+        }
+      </hlm-dropdown-menu>
+    </ng-template>
+
     <ng-template #addMenu>
       <hlm-dropdown-menu class="min-w-40">
         <button hlmDropdownMenuItem type="button" (triggered)="add.emit('parent')">Add parent</button>
-        <button hlmDropdownMenuItem type="button" (triggered)="add.emit('spouse')">Add spouse</button>
+        <button hlmDropdownMenuItem type="button" (triggered)="add.emit('spouse')">Add spouse or partner</button>
         <button hlmDropdownMenuItem type="button" (triggered)="add.emit('child')">Add child</button>
       </hlm-dropdown-menu>
     </ng-template>
@@ -211,8 +230,11 @@ export class FamilyRail {
   readonly edit = output<RelationshipView>();
   /** A kind of relative was chosen from Add relative. */
   readonly add = output<NewRelative['relation']>();
+  /** A fact type was chosen from a couple line's menu. */
+  readonly addCoupleFact = output<{ couple: CoupleView; type: string }>();
+  protected readonly coupleFactTypes = coupleFactTypes;
 
-  /** The ties whose evidence is open, by relationship, or by marriage and spouse. */
+  /** The ties whose evidence is open, by relationship, or by couple. */
   private readonly open = signal<ReadonlySet<string>>(new Set());
 
   protected readonly parents = computed(() => this.person().relationships.filter((r) => r.role === 'child'));
@@ -228,9 +250,11 @@ export class FamilyRail {
   protected readonly plainChildren = computed(() => this.familyList().length === 1 && this.familyList()[0].kind === 'unrecorded');
   protected readonly familiesHeading = computed(() => {
     const list = this.familyList();
-    const married = list.some((f) => f.kind === 'marriage');
+    const spouses = list.some((f) => f.kind === 'couple' && f.couple.relation === 'spouse');
+    const partners = list.some((f) => f.kind === 'couple' && f.couple.relation === 'partner');
     const children = list.some((f) => f.children.length > 0);
-    return married && children ? 'Spouses and children' : married ? 'Spouses' : 'Children';
+    const couples = spouses && partners ? 'Spouses and partners' : spouses ? 'Spouses' : partners ? 'Partners' : null;
+    return couples ? (children ? `${couples} and children` : couples) : 'Children';
   });
 
   protected readonly kinWord = kinWord;
@@ -243,9 +267,20 @@ export class FamilyRail {
     return joinMeta([kin, rel.relationshipType !== 'birth' ? label(rel.relationshipType) : null, rel.status === 'disproven' ? 'disproven' : null]);
   }
 
-  /** A spouse's second line before its evidence: the kin word and the marriage's date. */
-  protected spouseMeta(marriage: FactView, sex: string | null): string {
-    return joinMeta([kinWord('spouse', sex), marriage.date ? `m. ${formatDate(marriage.date.normalized)}` : null]);
+  /** A couple's second line before its evidence: the kin word, then how the couple began and ended. */
+  protected spouseMeta(couple: CoupleView): string {
+    return joinMeta([kinWord(couple.relation, couple.person.sex), ...coupleMarks(couple.marks, 'full')]);
+  }
+
+  /** What opens a couple's evidence: its facts' citations once each, and their notes apart by a blank line. */
+  protected coupleEvidence(couple: CoupleView): { links: CitationLinkView[]; notes: string | null } {
+    const facts = this.person().facts.filter((f) => couple.factIds.includes(f.id));
+    const notes = facts.map((f) => f.untrusted.notes).filter((n): n is string => !!n);
+    return { links: firstLinkPerCitation(facts.flatMap((f) => f.citations)), notes: notes.length > 0 ? notes.join('\n\n') : null };
+  }
+
+  protected coupleKey(couple: CoupleView): string {
+    return `couple-${couple.factIds.join('-')}-${couple.person.personId}`;
   }
 
   /** A sibling's second line: the kin word, the parents shared when not all, and the ties' types. */

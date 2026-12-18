@@ -17,7 +17,7 @@ namespace Kapwa.Tests;
 public class DescendantsTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task Children_are_grouped_by_marriage_then_other_parents_then_unrecorded_and_ordered_by_birth()
+    public async Task Children_are_grouped_by_couple_then_other_parents_then_unrecorded_and_ordered_by_birth()
     {
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -63,8 +63,8 @@ public class DescendantsTests(PostgresFixture postgres)
         Assert.False(view.Root.ChildrenBeyond);
         Assert.Equal(
             [
-                ("marriage", "First Wife", "A"),
-                ("marriage", "Second Wife", ""),
+                ("couple", "First Wife", "A"),
+                ("couple", "Second Wife", ""),
                 ("coParents", "Other Mother", "B"),
                 ("unrecorded", "", "D,C"),
             ],
@@ -135,10 +135,76 @@ public class DescendantsTests(PostgresFixture postgres)
 
         DescendantView married = view!.Root.Families.Single().Children.Single();
         DescentFamilyView marriage = Assert.Single(married.Families);
-        Assert.Equal(DescendantsService.MarriageFamily, marriage.Kind);
+        Assert.Equal(DescendantsService.CoupleFamily, marriage.Kind);
         Assert.Equal("Wife", Assert.Single(marriage.CoParents).Untrusted.NameAsWritten);
         Assert.Empty(marriage.Children);
         Assert.False(married.ChildrenBeyond);
+    }
+
+    [Fact]
+    public async Task A_partnership_and_a_divorced_marriage_are_couple_families_with_their_marks_and_an_engagement_is_none()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        IServiceProvider services = scope.ServiceProvider;
+        Actor actor = await TestActors.CreateAsync(services, $"owner-{Guid.NewGuid():N}", ct);
+        Guid root = await TestTrees.AddPersonAsync(services, actor, "Root", "male", ct);
+        Guid wife = await TestTrees.AddPersonAsync(services, actor, "Wife", "female", ct);
+        Guid partner = await TestTrees.AddPersonAsync(services, actor, "Partner", "female", ct);
+        Guid fiancee = await TestTrees.AddPersonAsync(services, actor, "Fiancee", "female", ct);
+        Guid child = await TestTrees.AddPersonAsync(services, actor, "Child", "male", ct);
+
+        await FactAsync(services, actor, ct, Vocabulary.Engagement, "1912", (root, Vocabulary.Partner), (fiancee, Vocabulary.Partner));
+        await FactAsync(services, actor, ct, Vocabulary.Divorce, "1930", (root, Vocabulary.Spouse), (wife, Vocabulary.Spouse));
+        await FactAsync(services, actor, ct, Vocabulary.Marriage, "1914", (root, Vocabulary.Spouse), (wife, Vocabulary.Spouse));
+        await FactAsync(services, actor, ct, Vocabulary.Partnership, "1935", (root, Vocabulary.Partner), (partner, Vocabulary.Partner));
+        await LinkAsync(services, actor, ct, (root, child, null, Vocabulary.Birth), (wife, child, null, Vocabulary.Birth));
+
+        DescendantsView? view = await services.GetRequiredService<DescendantsService>().GetAsync(actor, root, 1, ct);
+
+        Assert.NotNull(view);
+        Assert.Equal(
+            [
+                ("couple", "Wife", "spouse", "marriage,divorce", "Child"),
+                ("couple", "Partner", "partner", "partnership", ""),
+            ],
+            view.Root.Families.Select(f => (
+                f.Kind,
+                string.Join(',', f.CoParents.Select(p => p.Untrusted.NameAsWritten)),
+                f.Couple?.Relation,
+                string.Join(',', f.Couple?.Marks.Select(m => m.Type) ?? []),
+                string.Join(',', f.Children.Select(ch => ch.Person.Untrusted.NameAsWritten)))).ToArray());
+        Assert.Equal(["1914", "1930"], view.Root.Families[0].Couple!.Marks.Select(m => m.Date?.Normalized).ToArray());
+    }
+
+    [Fact]
+    public async Task Children_shared_with_a_spouse_married_twice_hang_under_the_latest_couple()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        IServiceProvider services = scope.ServiceProvider;
+        Actor actor = await TestActors.CreateAsync(services, $"owner-{Guid.NewGuid():N}", ct);
+        Guid root = await TestTrees.AddPersonAsync(services, actor, "Root", "male", ct);
+        Guid wife = await TestTrees.AddPersonAsync(services, actor, "Wife", "female", ct);
+        Guid child = await TestTrees.AddPersonAsync(services, actor, "Child", "male", ct);
+
+        await FactAsync(services, actor, ct, Vocabulary.Marriage, "1914", (root, Vocabulary.Spouse), (wife, Vocabulary.Spouse));
+        await FactAsync(services, actor, ct, Vocabulary.Divorce, "1920", (root, Vocabulary.Spouse), (wife, Vocabulary.Spouse));
+        await FactAsync(services, actor, ct, Vocabulary.Marriage, "1925", (root, Vocabulary.Spouse), (wife, Vocabulary.Spouse));
+        await LinkAsync(services, actor, ct, (root, child, null, Vocabulary.Birth), (wife, child, null, Vocabulary.Birth));
+
+        DescendantsView? view = await services.GetRequiredService<DescendantsService>().GetAsync(actor, root, 1, ct);
+
+        Assert.NotNull(view);
+        Assert.Equal(
+            [("marriage,divorce", ""), ("marriage", "Child")],
+            view.Root.Families.Select(f => (
+                string.Join(',', f.Couple?.Marks.Select(m => m.Type) ?? []),
+                string.Join(',', f.Children.Select(ch => ch.Person.Untrusted.NameAsWritten)))).ToArray());
     }
 
     [Fact]

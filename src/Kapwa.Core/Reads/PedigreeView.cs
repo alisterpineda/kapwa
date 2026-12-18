@@ -21,6 +21,10 @@ public sealed record DescendantsView(Guid RootPersonId, DescendantView Root);
 // person of the last generation read who has a child the walk would follow.
 public sealed record DescendantView(TreePersonView Person, IReadOnlyList<DescentFamilyView> Families, bool ChildrenBeyond);
 
-// One of a person's families: Kind is marriage (CoParents holds the spouse), coParents (other parents the person has
-// no marriage with) or unrecorded (children whose other parent is not recorded, CoParents empty).
-public sealed record DescentFamilyView(string Kind, IReadOnlyList<TreePersonView> CoParents, IReadOnlyList<DescendantView> Children);
+// One of a person's families: Kind is couple (CoParents holds the other person of the couple, and Couple says how it
+// began and ended), coParents (other parents the person forms no couple with) or unrecorded (children whose other
+// parent is not recorded, CoParents empty).
+public sealed record DescentFamilyView(string Kind, IReadOnlyList<TreePersonView> CoParents, IReadOnlyList<DescendantView> Children, DescentCoupleView? Couple = null);
+
+// A couple family's tie, as Couples.Of works it out: spouse or partner, and its marks in date order.
+public sealed record DescentCoupleView(string Relation, IReadOnlyList<CoupleMarkView> Marks);

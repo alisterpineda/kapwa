@@ -11,6 +11,11 @@ public sealed record CoupleGroup(Guid OtherPersonId, string Relation, IReadOnlyL
 // A separation ends nothing here. An undated fact sits in the earliest couple of its pair.
 public static class Couples
 {
+    // A fact of the person's as Of reads it: the other people are its participants in any role but parent, less the person.
+    public static CoupleFact FactOf(
+        Guid personId, Guid factId, string type, string? value, DateView? date, int order, IEnumerable<(Guid PersonId, string Role)> participants) =>
+        new(factId, type, value, date, order, [.. participants.Where(p => p.PersonId != personId && p.Role != Vocabulary.Parent).Select(p => p.PersonId).Distinct()]);
+
     public static IReadOnlyList<CoupleGroup> Of(Guid personId, IEnumerable<CoupleFact> facts)
     {
         List<(CoupleGroup Group, DateOnly? First)> couples = [];

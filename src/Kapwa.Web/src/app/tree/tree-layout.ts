@@ -411,8 +411,7 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
     const offsets = stackBoxes(datum.node);
     const stack: Placed[] = [self];
     datum.node.families.forEach((family, f) => {
-      const marriage = family.kind === 'marriage';
-      const relation = partnerRelation(person, marriage);
+      const relation = partnerRelation(person, family);
       partnerSlot(family).forEach((partner, i) => {
         const place = { x: left, y: top + offsets[stack.length].top, width: boxWidth, height: partnerHeight };
         const box: PersonNode | UnrecordedNode = partner
@@ -421,7 +420,7 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
               side: 'partner',
               key: `partner:${datum.path}.${f}.${i}`,
               person: partner,
-              name: partnerName(partner, person, marriage),
+              name: partnerName(partner, person, family),
               moreParents: 0,
               toggles: [],
               relation,

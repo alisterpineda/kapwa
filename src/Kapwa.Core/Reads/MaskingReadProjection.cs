@@ -99,9 +99,12 @@ public class MaskingReadProjection : IReadProjection
             : Classify(rules, fact.Participants) switch
             {
                 FactShare.Dropped => null,
-                FactShare.Stripped => mark with { Date = null, Untrusted = new UntrustedMarkText(null) },
+                FactShare.Stripped => StripMark(mark),
                 _ => mark,
             };
+
+    // A mark whose fact the shared-fact rule strips: its type stays, its date and kind go.
+    private static CoupleMarkView StripMark(CoupleMarkView mark) => mark with { Date = null, Untrusted = new UntrustedMarkText(null) };
 
     private static RelationshipView MaskRelationship(AudienceRules rules, RelationshipView relationship, bool notes) =>
         relationship with
@@ -140,6 +143,9 @@ public class MaskingReadProjection : IReadProjection
     private static (UntrustedName Name, bool FactsProtected)? MaskBox(AudienceRules rules, Guid personId) =>
         rules.MaskedName(personId) is { } name ? (new UntrustedName(name.Display), rules.FactsProtected(personId)) : null;
 
+    // A couple's marks follow the shared-fact rule on its two people: with one of them protected each mark keeps its type
+    // and loses its date and kind, and with both protected the marks are dropped. The family and its relation stay, since
+    // its children hang under it.
     private static DescendantView MaskDescendant(AudienceRules rules, DescendantView descendant) =>
         descendant with
         {
@@ -148,8 +154,17 @@ public class MaskingReadProjection : IReadProjection
             {
                 CoParents = [.. f.CoParents.Select(c => MaskTree(rules, c))],
                 Children = [.. f.Children.Select(c => MaskDescendant(rules, c))],
+                Couple = f.Couple is { } couple ? MaskDescentCouple(rules, couple, [descendant.Person.PersonId, .. f.CoParents.Select(c => c.PersonId)]) : null,
             })],
         };
+
+    private static DescentCoupleView MaskDescentCouple(AudienceRules rules, DescentCoupleView couple, IReadOnlyList<Guid> people)
+    {
+        int protectedCount = people.Count(rules.FactsProtected);
+        return protectedCount == 0 ? couple
+            : protectedCount == people.Count ? couple with { Marks = [] }
+            : couple with { Marks = [.. couple.Marks.Select(StripMark)] };
+    }
 
     // A place page lists no fact with a protected own participant, since the fact's place would give theirs away.
     private static PlacePageView MaskPlacePage(AudienceRules rules, PlacePageView place) =>

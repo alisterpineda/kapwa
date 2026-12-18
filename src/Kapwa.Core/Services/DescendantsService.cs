@@ -12,7 +12,7 @@ public class DescendantsService(KapwaDbContext db, IReadProjection projection, R
     public const int DefaultGenerations = 1;
     public const int MaxGenerations = 4;
 
-    public const string MarriageFamily = "marriage";
+    public const string CoupleFamily = "couple";
     public const string CoParentsFamily = "coParents";
     public const string UnrecordedFamily = "unrecorded";
 
@@ -70,12 +70,12 @@ public class DescendantsService(KapwaDbContext db, IReadProjection projection, R
             .Where(r => db.Persons.Any(p => p.Id == r.FromPersonId))
             .ToListAsync(ct);
         childParents = childParents.Where(r => Lineage.Follows(r.RelationshipType) && !rules.Unlinked(r.FromPersonId)).ToList();
-        Dictionary<Guid, List<Guid>> spousesOf = await SpousesAsync(parentIds, rules, ct);
+        Dictionary<Guid, IReadOnlyList<CoupleGroup>> couplesOf = await CouplesAsync(parentIds, rules, ct);
 
         Guid[] everyone = parentIds
             .Concat(childIds)
             .Concat(childParents.Select(r => r.FromPersonId))
-            .Concat(spousesOf.Values.SelectMany(s => s))
+            .Concat(couplesOf.Values.SelectMany(c => c).Select(c => c.OtherPersonId))
             .Distinct()
             .ToArray();
         Dictionary<Guid, TreePersonView> summaries = await people.ReadAsync(everyone, ct);
@@ -110,14 +110,20 @@ public class DescendantsService(KapwaDbContext db, IReadProjection projection, R
                 group.Children.Add(child);
             }
 
-            DescentFamilyView Family(string kind, List<Guid> coParents, List<Guid> ofFamily) =>
-                new(kind, coParents.Select(p => summaries[p]).ToList(), ofFamily.Select(c => Build(c, depth + 1)).ToList());
+            DescentFamilyView Family(string kind, List<Guid> coParents, List<Guid> ofFamily, DescentCoupleView? couple = null) =>
+                new(kind, coParents.Select(p => summaries[p]).ToList(), ofFamily.Select(c => Build(c, depth + 1)).ToList(), couple);
 
-            foreach (Guid spouse in spousesOf.GetValueOrDefault(id) ?? [])
+            // Every couple is a family, with children or without; the children shared with the other person go to the
+            // latest couple the two form, so after a divorce and a remarriage the earlier couple has none.
+            IReadOnlyList<CoupleGroup> couples = couplesOf.GetValueOrDefault(id) ?? [];
+            Dictionary<Guid, CoupleGroup> latest = couples.GroupBy(c => c.OtherPersonId).ToDictionary(g => g.Key, g => g.Last());
+            foreach (CoupleGroup couple in couples)
             {
-                string key = spouse.ToString();
-                List<Guid> shared = byCoParents.Remove(key, out (List<Guid> CoParents, List<Guid> Children) group) ? group.Children : [];
-                families.Add(Family(MarriageFamily, [spouse], shared));
+                List<Guid> shared = ReferenceEquals(latest[couple.OtherPersonId], couple)
+                    && byCoParents.Remove(couple.OtherPersonId.ToString(), out (List<Guid> CoParents, List<Guid> Children) group)
+                        ? group.Children
+                        : [];
+                families.Add(Family(CoupleFamily, [couple.OtherPersonId], shared, new DescentCoupleView(couple.Relation, couple.Marks)));
             }
 
             families.AddRange(byCoParents.Values
@@ -136,34 +142,31 @@ public class DescendantsService(KapwaDbContext db, IReadProjection projection, R
     private static List<Guid> OrderChildren(List<Guid> children, Dictionary<Guid, TreePersonView> summaries) =>
         [.. ReadQueries.OrderByBirth(children.Select(id => summaries[id]), p => p.Life, p => p.Untrusted.NameAsWritten, p => p.PersonId).Select(p => p.PersonId)];
 
-    // Each person's spouses: the other participants of the person's own marriage facts, by the marriage's date with
-    // the undated last, then the facts' order, each spouse once.
-    private async Task<Dictionary<Guid, List<Guid>>> SpousesAsync(Guid[] personIds, AudienceRules rules, CancellationToken ct)
+    // Each person's couples, worked out by Couples.Of from their own facts of a type that begins or ends a couple, less
+    // the people the audience cannot follow.
+    private async Task<Dictionary<Guid, IReadOnlyList<CoupleGroup>>> CouplesAsync(Guid[] personIds, AudienceRules rules, CancellationToken ct)
     {
+        string[] coupleTypes = [.. Vocabulary.FactTypeDefinitions.Where(d => d.Couple != Vocabulary.CoupleNone).Select(d => d.Type)];
         var own = await ReadQueries.OwnFactParticipants(db, personIds)
-            .Join(db.Facts.AsNoTracking().Where(f => f.Type == Vocabulary.Marriage), p => p.FactId, f => f.Id, (p, f) => new { p.PersonId, Fact = f })
+            .Join(db.Facts.AsNoTracking().Where(f => coupleTypes.Contains(f.Type)), p => p.FactId, f => f.Id, (p, f) => new { p.PersonId, Fact = f })
             .ToListAsync(ct);
         Guid[] factIds = own.Select(o => o.Fact.Id).Distinct().ToArray();
         var participants = await db.FactParticipants.AsNoTracking()
             .Where(p => factIds.Contains(p.FactId) && db.Persons.Any(q => q.Id == p.PersonId))
-            .Select(p => new { p.FactId, p.PersonId })
+            .Select(p => new { p.FactId, p.PersonId, p.Role })
             .ToListAsync(ct);
-        participants = participants.Where(p => !rules.Unlinked(p.PersonId)).ToList();
+        ILookup<Guid, (Guid PersonId, string Role)> participantsOf = participants
+            .Where(p => !rules.Unlinked(p.PersonId))
+            .ToLookup(p => p.FactId, p => (p.PersonId, p.Role));
 
         return own
             .Where(o => !rules.Unlinked(o.PersonId))
             .GroupBy(o => o.PersonId)
             .ToDictionary(
                 g => g.Key,
-                g => g
-                    .Select(o => o.Fact)
-                    .DistinctBy(f => f.Id)
-                    .OrderBy(f => f.SortDate is null ? 1 : 0)
-                    .ThenBy(f => f.SortDate)
-                    .ThenBy(f => f.Order)
-                    .ThenBy(f => f.Id)
-                    .SelectMany(f => participants.Where(p => p.FactId == f.Id && p.PersonId != g.Key).Select(p => p.PersonId))
-                    .Distinct()
-                    .ToList());
+                g => Couples.Of(
+                    g.Key,
+                    g.Select(o => o.Fact).DistinctBy(f => f.Id).Select(f =>
+                        Couples.FactOf(g.Key, f.Id, f.Type, f.Value, ReadQueries.ViewDate(f), f.Order, participantsOf[f.Id]))));
     }
 }

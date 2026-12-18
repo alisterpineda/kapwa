@@ -481,13 +481,18 @@ export interface TreePersonView {
 }
 
 /**
- * One of a person's families on the descendants side: a marriage (the spouse in `coParents`), other parents the person
- * has no marriage with, or the children whose other parent is not recorded (`coParents` empty).
+ * One of a person's families on the descendants side: a couple (the other person in `coParents`, and in `couple` how
+ * it began and ended), other parents the person forms no couple with, or the children whose other parent is not
+ * recorded (`coParents` empty).
  */
-export interface DescentFamilyView {
-  kind: 'marriage' | 'coParents' | 'unrecorded';
-  coParents: TreePersonView[];
-  children: DescendantView[];
+export type DescentFamilyView =
+  | { kind: 'couple'; coParents: TreePersonView[]; children: DescendantView[]; couple: DescentCoupleView }
+  | { kind: 'coParents' | 'unrecorded'; coParents: TreePersonView[]; children: DescendantView[]; couple?: null };
+
+/** A couple family's tie: spouse or partner, and its marks in date order. */
+export interface DescentCoupleView {
+  relation: 'spouse' | 'partner';
+  marks: CoupleMarkView[];
 }
 
 /** A person on the descendants side; `childrenBeyond` is set on the last generation read when there are children. */

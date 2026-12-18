@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DateView, PedigreeSlotView } from '../core/models';
+import { CoupleMarkView, DateView, DescentFamilyView, PedigreeSlotView } from '../core/models';
 import { addActionsFor, ancestorName, citedShare, countsLine, descendantName, evidenceOf, lifeLine, partnerName, partnerRelation } from './tree-lines';
 
 function year(sortDate: string, qualifier = 'exact'): DateView {
@@ -44,13 +44,28 @@ describe('tree lines', () => {
     expect(descendantName(root, father)).toBe('Child of Antonio Alagon: Eleuterio Alagon, b. 1917');
   });
 
-  it('names a partner as spouse when married and as co-parent otherwise', () => {
+  it('names a partner by the couple and its marks', () => {
     const person = family[0];
     const wife = { personId: 'w1', sex: 'female', untrusted: { nameAsWritten: 'Test Wife One' }, life: { birth: year('1890-01-01', 'about'), death: null } };
-    expect(partnerName(wife, person, true)).toBe('Spouse of Eleuterio Alagon: Test Wife One, b. about 1890');
-    expect(partnerName(wife, person, false)).toBe('Co-parent with Eleuterio Alagon: Test Wife One, b. about 1890');
-    expect(partnerName({ personId: 'u', sex: 'unknown', untrusted: { nameAsWritten: null } }, person, true)).toBe('Spouse of Eleuterio Alagon: Unnamed person');
-    expect(partnerRelation(person, false)).toBe('Co-parent with Eleuterio Alagon');
+    const mark = (type: string, date: string, kind: string | null = null): CoupleMarkView => ({ factId: `${type}${date}`, type, date: year(`${date}-01-01`), untrusted: { kind } });
+    const married: DescentFamilyView = {
+      kind: 'couple',
+      coParents: [wife],
+      children: [],
+      couple: { relation: 'spouse', marks: [mark('marriage', '1914'), mark('divorce', '1930')] },
+    };
+    const partners: DescentFamilyView = {
+      kind: 'couple',
+      coParents: [wife],
+      children: [],
+      couple: { relation: 'partner', marks: [mark('partnership', '1920')] },
+    };
+    const coParents: DescentFamilyView = { kind: 'coParents', coParents: [wife], children: [] };
+    expect(partnerRelation(person, married)).toBe('Spouse of Eleuterio Alagon · m. 1914 · div. 1930');
+    expect(partnerRelation(person, partners)).toBe('Partner of Eleuterio Alagon · partner 1920');
+    expect(partnerRelation(person, coParents)).toBe('Co-parent with Eleuterio Alagon');
+    expect(partnerName(wife, person, married)).toBe('Spouse of Eleuterio Alagon · m. 1914 · div. 1930: Test Wife One, b. about 1890');
+    expect(partnerName({ personId: 'u', sex: 'unknown', untrusted: { nameAsWritten: null } }, person, coParents)).toBe('Co-parent with Eleuterio Alagon: Unnamed person');
   });
 
   it('offers one "Add parents" for a person with neither parent, however deep, and names the one missing otherwise', () => {

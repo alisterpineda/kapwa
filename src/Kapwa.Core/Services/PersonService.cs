@@ -64,13 +64,7 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
                 personId,
                 factViews
                     .Where(f => f.Participants.Any(p => p.PersonId == personId && p.Role != Vocabulary.Parent))
-                    .Select(f => new CoupleFact(
-                        f.Id,
-                        f.Type,
-                        f.Untrusted.Value,
-                        f.Date,
-                        f.Order,
-                        [.. f.Participants.Where(p => p.PersonId != personId && p.Role != Vocabulary.Parent).Select(p => p.PersonId)])))
+                    .Select(f => Couples.FactOf(personId, f.Id, f.Type, f.Untrusted.Value, f.Date, f.Order, f.Participants.Select(p => (p.PersonId, p.Role)))))
             .Where(c => !rules.Unlinked(c.OtherPersonId))
             .ToList();
         Guid[] spouseIds = coupleGroups.Select(c => c.OtherPersonId).Distinct().ToArray();

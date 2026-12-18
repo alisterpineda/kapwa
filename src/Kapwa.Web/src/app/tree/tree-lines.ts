@@ -1,4 +1,5 @@
-import { PedigreeSlotView, TreePersonView } from '../core/models';
+import { coupleMarks } from '../core/couples';
+import { DescentFamilyView, PedigreeSlotView, TreePersonView } from '../core/models';
 import { unnamedPersonName } from '../core/labels';
 import { lifeYears, relatedName } from '../persons/person-lines';
 
@@ -41,14 +42,25 @@ export function descendantName(person: TreePersonView, parent: TreePersonView): 
   return `Child of ${relatedName(parent)}: ${nameWithYears(person)}`;
 }
 
-/** A partner's tie to the person: "Spouse of Eleuterio Alagon" for a marriage, "Co-parent with Eleuterio Alagon" otherwise. */
-export function partnerRelation(person: TreePersonView, marriage: boolean): string {
-  return `${marriage ? 'Spouse of' : 'Co-parent with'} ${relatedName(person)}`;
+/**
+ * A partner's tie to the person in the family: "Spouse of Eleuterio Alagon" or "Partner of Eleuterio Alagon" for a
+ * couple, followed by its marks by year ("Spouse of Eleuterio Alagon · m. 1914 · div. 1930"), and "Co-parent with
+ * Eleuterio Alagon" for other parents.
+ */
+export function partnerRelation(person: TreePersonView, family: DescentFamilyView): string {
+  if (family.kind !== 'couple') {
+    return `Co-parent with ${relatedName(person)}`;
+  }
+  const tie = `${family.couple.relation === 'partner' ? 'Partner of' : 'Spouse of'} ${relatedName(person)}`;
+  return [tie, ...coupleMarks(family.couple.marks, 'year')].join(' · ');
 }
 
-/** A partner's accessible name, saying whose partner they are: "Spouse of Eleuterio Alagon: Test Wife One, b. about 1890". */
-export function partnerName(partner: TreePersonView, person: TreePersonView, marriage: boolean): string {
-  return `${partnerRelation(person, marriage)}: ${nameWithYears(partner)}`;
+/**
+ * A partner's accessible name, saying whose partner they are: "Spouse of Eleuterio Alagon · m. 1914: Test Wife One,
+ * b. about 1890".
+ */
+export function partnerName(partner: TreePersonView, person: TreePersonView, family: DescentFamilyView): string {
+  return `${partnerRelation(person, family)}: ${nameWithYears(partner)}`;
 }
 
 /**

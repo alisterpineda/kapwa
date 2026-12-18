@@ -1,5 +1,5 @@
 import { PedigreeSlotView, TreePersonView } from '../core/models';
-import { descendant } from '../testing/tree';
+import { descendant, spouseCouple } from '../testing/tree';
 import { PersonNode, TreeLink, TreeNode, addHeight, addWidth, layoutTree } from './tree-layout';
 
 function slot(number: number, sex = number % 2 === 0 ? 'male' : 'female', parentsBeyond = false): PedigreeSlotView {
@@ -126,7 +126,7 @@ describe('layoutTree', () => {
   it("stacks each family's other parent under the person and hangs the children from it", () => {
     const person = (personId: string) => partner(personId, personId.toUpperCase());
     const root = descendant('p1', [
-      { kind: 'marriage', coParents: [person('w1')], children: [descendant('a'), descendant('b', [], true)] },
+      { ...spouseCouple, coParents: [person('w1')], children: [descendant('a'), descendant('b', [], true)] },
       { kind: 'coParents', coParents: [person('x'), person('y')], children: [descendant('c')] },
       { kind: 'unrecorded', coParents: [], children: [descendant('d')] },
     ]);
@@ -165,7 +165,7 @@ describe('layoutTree', () => {
   it("joins a lone family's children to the person as well as to the other parent", () => {
     const wife = partner('w1', 'W1');
     const root = descendant('p1', [
-      { kind: 'marriage', coParents: [wife], children: [descendant('a', [{ kind: 'unrecorded', coParents: [], children: [descendant('a1')] }]), descendant('b')] },
+      { ...spouseCouple, coParents: [wife], children: [descendant('a', [{ kind: 'unrecorded', coParents: [], children: [descendant('a1')] }]), descendant('b')] },
     ]);
     const { nodes, links } = layoutTree(slots(1), root, true);
     const family = (key: string) => linkOf(links, key);
@@ -194,9 +194,9 @@ describe('layoutTree', () => {
 
   it("centres each family's children on the boxes their lines join, not on the stacks under them", () => {
     const married = (id: string, children: ReturnType<typeof descendant>[]) =>
-      descendant(id, [{ kind: 'marriage', coParents: [partner(`${id}w`)], children }]);
+      descendant(id, [{ ...spouseCouple, coParents: [partner(`${id}w`)], children }]);
     const root = descendant('p1', [
-      { kind: 'marriage', coParents: [partner('w1')], children: [descendant('a'), married('b', [descendant('b1')]), married('c', [])] },
+      { ...spouseCouple, coParents: [partner('w1')], children: [descendant('a'), married('b', [descendant('b1')]), married('c', [])] },
     ]);
     const { nodes } = layoutTree(slots(1), root, true);
     const halfway = (...keys: string[]) => (middle(box(nodes, keys[0])) + middle(box(nodes, keys[keys.length - 1]))) / 2;
@@ -205,9 +205,9 @@ describe('layoutTree', () => {
 
     // With several families, the children are centred between the first and the last family's boxes.
     const twice = descendant('p1', [
-      { kind: 'marriage', coParents: [partner('w1')], children: [descendant('a')] },
-      { kind: 'marriage', coParents: [partner('w2')], children: [] },
-      { kind: 'marriage', coParents: [partner('w3')], children: [descendant('c')] },
+      { ...spouseCouple, coParents: [partner('w1')], children: [descendant('a')] },
+      { ...spouseCouple, coParents: [partner('w2')], children: [] },
+      { ...spouseCouple, coParents: [partner('w3')], children: [descendant('c')] },
     ]);
     const spread = layoutTree(slots(1), twice, true).nodes;
     const middleOf = (key: string) => middle(box(spread, key));
@@ -224,7 +224,7 @@ describe('layoutTree', () => {
     ]);
     const many = (id: string, marriages: number) =>
       descendant(id, Array.from({ length: marriages }, (_, i) => ({
-        kind: 'marriage' as const,
+        ...spouseCouple,
         coParents: [partner(`${id}w${i}`)],
         children: [descendant(`${id}c${i}`)],
       })));
@@ -268,7 +268,7 @@ describe('layoutTree', () => {
     for (const counts of shapes) {
       const root = descendant(
         'p1',
-        counts.map((count, f) => ({ kind: 'marriage' as const, coParents: [partner(`w${f}`)], children: children(`c${f}_`, count) })),
+        counts.map((count, f) => ({ ...spouseCouple, coParents: [partner(`w${f}`)], children: children(`c${f}_`, count) })),
       );
       const { links } = layoutTree(slots(1), root, true);
       expect(crossings(links), counts.join(',')).toEqual([]);

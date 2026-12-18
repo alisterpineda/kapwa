@@ -9,7 +9,7 @@ import { DescendantsView, PedigreeSlotView, PedigreeView } from '../core/models'
 import { dialogDrawn, typeInto } from '../testing/dialog';
 import { signInAs } from '../testing/session';
 import { pendingRequest } from '../testing/http';
-import { descendant } from '../testing/tree';
+import { descendant, spouseCouple } from '../testing/tree';
 
 function slot(number: number, personId: string, name: string | null, extra: Partial<PedigreeSlotView> = {}): PedigreeSlotView {
   return { number, personId, sex: number % 2 === 0 ? 'male' : 'female', moreParents: 0, untrusted: { nameAsWritten: name }, ...extra };
@@ -36,7 +36,7 @@ function descendants(rootPersonId: string, rootName: string): DescendantsView {
     rootPersonId,
     root: descendant(rootPersonId, [
       {
-        kind: 'marriage',
+        ...spouseCouple,
         coParents: [{ personId: 'w1', sex: 'female', untrusted: { nameAsWritten: 'First Wife' } }],
         children: [descendant('c1', [], true, 'Child One')],
       },
@@ -175,7 +175,14 @@ describe('TreePage', () => {
         rootPersonId: 'p1',
         root: descendant('p1', [
           {
-            kind: 'marriage',
+            kind: 'couple',
+            couple: {
+              relation: 'spouse',
+              marks: [
+                { factId: 'm1', type: 'marriage', date: { normalized: '1914-11-17', sortDate: '1914-11-17', qualifier: 'exact', calendar: 'gregorian' }, untrusted: { kind: 'civil' } },
+                { factId: 'd1', type: 'divorce', date: { normalized: '1930', sortDate: '1930-01-01', qualifier: 'exact', calendar: 'gregorian' }, untrusted: { kind: null } },
+              ],
+            },
             coParents: [
               {
                 personId: 'w1',
@@ -209,7 +216,7 @@ describe('TreePage', () => {
     expect(parseFloat(wife.style.height)).toBeLessThan(parseFloat(node(el, 'root')!.style.height));
 
     await openCard(harness, wife);
-    expect(card()!.querySelector('.tree-relation')?.textContent?.trim()).toBe('Spouse of Root Name');
+    expect(card()!.querySelector('.tree-relation')?.textContent?.trim()).toBe('Spouse of Root Name · m. 1914 (civil) · div. 1930');
     closeCards();
     await openCard(harness, node(el, 'partner:0.1.0')!);
     expect(card()!.querySelector('.tree-relation')?.textContent?.trim()).toBe('Co-parent with Root Name');

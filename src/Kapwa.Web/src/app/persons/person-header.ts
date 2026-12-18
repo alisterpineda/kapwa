@@ -1,5 +1,5 @@
 import { Component, computed, input } from '@angular/core';
-import { lifeStatusLabel, sexLabel } from '../core/labels';
+import { lifeStatusLabel, lifeStatusLooks, sexLabel } from '../core/labels';
 import { PersonView } from '../core/models';
 import { identityLine, lifeLine } from './person-lines';
 
@@ -16,7 +16,7 @@ import { identityLine, lifeLine } from './person-lines';
     <p class="meta text-xs text-muted-foreground">
       {{ sexLabel(person().sex) }}@if (person().lifeStatus; as status) {{{ ' · ' }}<span
         class="mr-1 inline-block size-1.5 rounded-full align-middle"
-        [class]="status.status === 'living' ? 'bg-emerald-500' : 'bg-muted-foreground/50'"
+        [class]="lifeStatusLooks[status.status].headerDot"
         aria-hidden="true"
       ></span>{{ lifeStatusLabel(status) }}}
     </p>
@@ -26,6 +26,7 @@ export class PersonHeader {
   readonly person = input.required<PersonView>();
   protected readonly sexLabel = sexLabel;
   protected readonly lifeStatusLabel = lifeStatusLabel;
+  protected readonly lifeStatusLooks = lifeStatusLooks;
 
   protected readonly life = computed(() => lifeLine(this.person()));
   protected readonly identity = computed(() => identityLine(this.person()));

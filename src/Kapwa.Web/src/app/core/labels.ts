@@ -121,10 +121,30 @@ export function sexWord(sex: string | null | undefined): string {
   }
 }
 
-/** The derived status and why: "Living · born 1952", "Deceased · burial recorded". */
+/**
+ * How each derived life status reads and looks: the word a column or filter that already says it is a status shows,
+ * the label that stands alone, the badge the people list gives it, and its dot there and beside a person's name.
+ */
+export const lifeStatusLooks: Record<
+  LifeStatusView['status'],
+  { word: string; label: string; badge: 'outline' | 'secondary'; badgeClass: string; dot: string; headerDot: string }
+> = {
+  living: { word: 'Living', label: 'Living', badge: 'outline', badgeClass: '', dot: 'bg-emerald-500', headerDot: 'bg-emerald-500' },
+  deceased: { word: 'Deceased', label: 'Deceased', badge: 'secondary', badgeClass: '', dot: 'bg-muted-foreground', headerDot: 'bg-muted-foreground/50' },
+  unknown: {
+    word: 'Unknown',
+    label: 'Life status unknown',
+    badge: 'outline',
+    badgeClass: 'text-muted-foreground',
+    dot: 'border border-muted-foreground/60',
+    headerDot: 'border border-muted-foreground/60',
+  },
+};
+
+/** The derived status and why: "Living · born 1952", "Deceased · burial recorded", "Life status unknown · no death or birth recorded". */
 export function lifeStatusLabel(status: LifeStatusView): string {
   const basis = lifeBasisLabel(status);
-  return `${status.status === 'deceased' ? 'Deceased' : 'Living'} · ${basis.charAt(0).toLowerCase()}${basis.slice(1)}`;
+  return `${lifeStatusLooks[status.status].label} · ${basis.charAt(0).toLowerCase()}${basis.slice(1)}`;
 }
 
 /** What a derived life status rests on, without the status: "Baptised 1985", "Death recorded". */

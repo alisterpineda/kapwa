@@ -25,7 +25,7 @@ const page = (results: PersonListItem[], more: Partial<PersonListResult> = {}): 
   total: results.length,
   page: 1,
   pageSize: 50,
-  facets: { sex: { male: results.length, female: 0, other: 0, unknown: 0 }, status: { living: 0, deceased: results.length } },
+  facets: { sex: { male: results.length, female: 0, other: 0, unknown: 0 }, status: { living: 0, deceased: results.length, unknown: 0 } },
   ...more,
 });
 
@@ -54,13 +54,15 @@ describe('PeoplePage', () => {
     const params = await answer(
       page([
         person('p1', 'Juan Alagon'),
-        person('p2', null, { sex: 'unknown', lifeStatus: { status: 'living', reason: 'no_dates', year: null } }),
+        person('p2', null, { sex: 'unknown', lifeStatus: { status: 'unknown', reason: 'no_dates', year: null } }),
       ]),
     );
     expect(params).toEqual({ pageSize: '50' });
     expect(names(root)).toEqual(['Juan Alagon', 'Unnamed person']);
     expect(headers(root)).toEqual(['Name', 'Sex', 'Status', 'Based on']);
     expect(firstRow(root)).toEqual(['JAJuan Alagon', 'Male', 'Deceased', 'Death recorded']);
+    const second = Array.from(root.querySelectorAll('.people tbody tr:nth-child(2) td')).map((td) => td.textContent!.trim());
+    expect(second.slice(1)).toEqual(['Unknown', 'Unknown', 'No death or birth recorded']);
     expect(root.querySelector('.people tbody a')?.getAttribute('href')).toBe('/persons/p1');
     expect(root.querySelector('.range')?.textContent?.trim()).toBe('1–2 of 2 people');
     const add = Array.from(root.querySelectorAll('a')).find((a) => a.textContent?.trim() === 'New person');

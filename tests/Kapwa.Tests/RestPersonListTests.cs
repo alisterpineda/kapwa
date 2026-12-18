@@ -77,6 +77,18 @@ public class RestPersonListTests(PostgresFixture postgres)
         JsonElement statusCounts = men.GetProperty("facets").GetProperty("status");
         Assert.Equal(2, statusCounts.GetProperty("deceased").GetInt32());
         Assert.Equal(0, statusCounts.GetProperty("living").GetInt32());
+        Assert.Equal(0, statusCounts.GetProperty("unknown").GetInt32());
+
+        // Cy, with no dates, is neither living nor deceased: filtered and counted apart, and last in either direction.
+        JsonElement unknown = await WebTestClient.GetOkAsync(web, "/api/persons/list?status=unknown", ct);
+        Assert.Equal([tree.Cy], Ids(unknown));
+        Assert.Equal("unknown", Row(unknown, tree.Cy).GetProperty("lifeStatus").GetProperty("status").GetString());
+        Assert.Equal(1, unknown.GetProperty("facets").GetProperty("status").GetProperty("unknown").GetInt32());
+        Assert.Equal(3, unknown.GetProperty("facets").GetProperty("status").GetProperty("deceased").GetInt32());
+        Assert.Equal([], await IdsAsync(web, "status=living", ct));
+        Assert.Equal([tree.Di, tree.Cy, tree.Al], await IdsAsync(web, "status=unknown,deceased&sex=male,unknown", ct));
+        Assert.Equal([tree.Di, tree.Bo, tree.Al, tree.Cy], await IdsAsync(web, "sort=status", ct));
+        Assert.Equal([tree.Di, tree.Bo, tree.Al, tree.Cy], await IdsAsync(web, "sort=status&dir=desc", ct));
         Assert.Equal([tree.Di, tree.Cy], await IdsAsync(web, "sex=male,unknown&citations=none", ct));
 
         // The name search finds people by their names and by the citation names linked to them, and says how.

@@ -3,7 +3,7 @@
 import type { Role } from './session.service';
 
 export interface LifeStatusView {
-  status: 'living' | 'deceased';
+  status: 'living' | 'deceased' | 'unknown';
   reason: 'death' | 'burial' | 'birth' | 'baptism' | 'no_dates';
   /** The counted year for a birth or baptism reason, else null. */
   year: number | null;

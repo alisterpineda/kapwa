@@ -14,7 +14,7 @@ import { catchError, distinctUntilChanged, map, of, switchMap } from 'rxjs';
 import { ApiService, photoUrl } from '../core/api.service';
 import { FacetFilter, FacetOption } from '../core/facet-filter';
 import { FilterChip, FilterChipConfig } from '../core/filter-chip';
-import { lifeBasisLabel, nameInitials, sexWord } from '../core/labels';
+import { lifeBasisLabel, lifeStatusLooks, nameInitials, sexWord } from '../core/labels';
 import { ColumnsMenu, ListEmpty, ListPager, ListSearch, SortHeader } from '../core/list-chrome';
 import { ListControllerColumn, createListController } from '../core/list-controller';
 import { ListQuerySpec } from '../core/list-query';
@@ -53,7 +53,6 @@ const readerSpec: ListQuerySpec<SortKey, FilterKind> = {
 };
 
 const defaultColumns: readonly ColumnKey[] = ['sex', 'status', 'basis'];
-const statusOptionLabels: Record<string, string> = { living: 'Living', deceased: 'Deceased' };
 const filterKinds: FilterKind[] = ['surname', 'born', 'died', 'unsourced', 'parents', 'citations'];
 
 const filterConfigs: Record<FilterKind, FilterChipConfig> = {
@@ -231,11 +230,8 @@ type Loaded = { result: PersonListResult; failed: false } | { result: null; fail
                         }
                         @case ('status') {
                           @if (person.lifeStatus; as status) {
-                            @if (status.status === 'living') {
-                              <span hlmBadge variant="outline"><span class="size-1.5 rounded-full bg-emerald-500" aria-hidden="true"></span>Living</span>
-                            } @else {
-                              <span hlmBadge variant="secondary"><span class="bg-muted-foreground size-1.5 rounded-full" aria-hidden="true"></span>Deceased</span>
-                            }
+                            @let look = lifeStatusLooks[status.status];
+                            <span hlmBadge [variant]="look.badge" [class]="look.badgeClass"><span class="size-1.5 rounded-full" [class]="look.dot" aria-hidden="true"></span>{{ look.word }}</span>
                           }
                         }
                         @case ('basis') {
@@ -287,6 +283,7 @@ export class PeoplePage {
 
   protected readonly sexWord = sexWord;
   protected readonly lifeBasisLabel = lifeBasisLabel;
+  protected readonly lifeStatusLooks = lifeStatusLooks;
   protected readonly filterConfigs = filterConfigs;
 
   private readonly columns: ListControllerColumn<ColumnKey, SortKey>[] = [
@@ -330,7 +327,7 @@ export class PeoplePage {
     sexValues.map((value) => ({ value, label: sexWord(value), count: this.facets()?.sex[value] ?? null })),
   );
   protected readonly statusOptions = computed<FacetOption[]>(() =>
-    statusValues.map((value) => ({ value, label: statusOptionLabels[value], count: this.facets()?.status?.[value] ?? null })),
+    statusValues.map((value) => ({ value, label: lifeStatusLooks[value].word, count: this.facets()?.status?.[value] ?? null })),
   );
 
   protected readonly photoUrl = photoUrl;

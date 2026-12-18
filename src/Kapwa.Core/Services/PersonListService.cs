@@ -155,8 +155,8 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
 
         if (query.Statuses is { Count: > 0 } statuses)
         {
-            bool living = statuses.Contains(LifeStatus.Living), deceased = statuses.Contains(LifeStatus.Deceased);
-            listing.Filters.Add((StatusFacet, r => (living && r.Living) || (deceased && !r.Living)));
+            string[] wanted = [.. statuses];
+            listing.Filters.Add((StatusFacet, r => wanted.Contains(r.Status)));
         }
 
         if (query.Surnames is { Count: > 0 } surnames)
@@ -223,7 +223,7 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
             parentLinks = parentLinks.Where(r => only.Contains(r.ToPersonId));
         }
 
-        IQueryable<Guid> living = ReadQueries.LivingPersonIds(db, LifeStatus.Cutoff(today));
+        IQueryable<ReadQueries.PersonLifeStatus> lifeStatuses = ReadQueries.LifeStatuses(db, LifeStatus.Cutoff(today));
         IQueryable<CitationLink> shownLinks = ReadQueries.ShownCitationLinks(db);
 
         // The first name by order, then ID.
@@ -292,6 +292,7 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
             from u in unsourcedFound.DefaultIfEmpty()
             join r in parents on p.Id equals r.PersonId into parentsFound
             from r in parentsFound.DefaultIfEmpty()
+            join s in lifeStatuses on p.Id equals s.PersonId
             let isMasked = masked.Contains(p.Id)
             let factsShown = !factsProtected.Contains(p.Id)
             select new Row
@@ -303,7 +304,7 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
                 Masked = isMasked,
                 Name = isMasked ? null : n.Name,
                 SortKey = isMasked ? maskedKeys[Array.IndexOf(masked, p.Id)] : n.SortKey,
-                Living = living.Contains(p.Id),
+                Status = s.Status,
                 Born = factsShown ? l.Birth ?? l.Baptism : null,
                 BornByBaptism = l.Birth == null,
                 BornYear = factsShown && (l.Birth ?? l.Baptism) != null ? (l.Birth ?? l.Baptism)!.Value.Year : null,
@@ -362,7 +363,7 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
             PersonListQuery.BySex => By(
                 r => r.Sex == Vocabulary.Female ? 0 : r.Sex == Vocabulary.Male ? 1 : 2,
                 r => r.Sex == Vocabulary.Unknown),
-            PersonListQuery.ByStatus => By(r => r.Living ? 0 : 1),
+            PersonListQuery.ByStatus => By(r => r.Status == LifeStatus.Living ? 0 : 1, r => r.Status == LifeStatus.Unknown),
             PersonListQuery.ByBorn => By(r => r.Born, r => r.Born == null),
             PersonListQuery.ByDied => By(r => r.Died, r => r.Died == null),
             PersonListQuery.ByCitations => By(r => r.Citations, r => r.Citations == null),
@@ -373,30 +374,27 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
 
     // How many people the query keeps, and how many each option of the sex and status filters would keep, each counted
     // without its own filter. Sex and status have few values, so one count of the people every other filter keeps, by
-    // sex and by whether they are living, gives all three; only editors and admins' counts are split by status.
+    // sex and by status, gives all three; only editors and admins' counts are split by status.
     private static async Task<Tally> TallyAsync(Listing listing, PersonListQuery query, CancellationToken ct)
     {
         IQueryable<Row> others = listing.Matching(SexFacet, StatusFacet);
         List<Cell> cells = listing.ReadsStatus
-            ? await others.GroupBy(r => new { r.Sex, r.Living }).Select(g => new Cell(g.Key.Sex, g.Key.Living, g.Count())).ToListAsync(ct)
-            : await others.GroupBy(r => r.Sex).Select(g => new Cell(g.Key, false, g.Count())).ToListAsync(ct);
+            ? await others.GroupBy(r => new { r.Sex, r.Status }).Select(g => new Cell(g.Key.Sex, g.Key.Status, g.Count())).ToListAsync(ct)
+            : await others.GroupBy(r => r.Sex).Select(g => new Cell(g.Key, null, g.Count())).ToListAsync(ct);
 
         IReadOnlyList<string> sexes = query.Sexes ?? [], statuses = query.Statuses ?? [];
         bool SexKept(Cell c) => sexes.Count == 0 || sexes.Contains(c.Sex);
-        bool StatusKept(Cell c) => statuses.Count == 0 || statuses.Contains(c.Living ? LifeStatus.Living : LifeStatus.Deceased);
+        bool StatusKept(Cell c) => statuses.Count == 0 || (c.Status is not null && statuses.Contains(c.Status));
 
         Dictionary<string, int> sex = Vocabulary.Sexes.ToDictionary(s => s, s => cells.Where(c => c.Sex == s && StatusKept(c)).Sum(c => c.Count));
         Dictionary<string, int>? status = listing.ReadsStatus
-            ? new()
-            {
-                [LifeStatus.Living] = cells.Where(c => c.Living && SexKept(c)).Sum(c => c.Count),
-                [LifeStatus.Deceased] = cells.Where(c => !c.Living && SexKept(c)).Sum(c => c.Count),
-            }
+            ? LifeStatus.Statuses.ToDictionary(s => s, s => cells.Where(c => c.Status == s && SexKept(c)).Sum(c => c.Count))
             : null;
         return new Tally(cells.Where(c => SexKept(c) && StatusKept(c)).Sum(c => c.Count), new PersonListFacets(sex, status));
     }
 
-    private sealed record Cell(string Sex, bool Living, int Count);
+    // Status is null where the counts are not split by it.
+    private sealed record Cell(string Sex, string? Status, int Count);
 
     private sealed record Tally(int Total, PersonListFacets Facets);
 
@@ -459,7 +457,7 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
         public string? SortKey { get; init; }
 
         // Read only when the audience is editors and admins.
-        public bool Living { get; init; }
+        public string Status { get; init; } = LifeStatus.Unknown;
 
         public DateOnly? Born { get; init; }
 

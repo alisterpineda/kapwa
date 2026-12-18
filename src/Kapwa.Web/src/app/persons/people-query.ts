@@ -28,7 +28,7 @@ export interface PeopleQuery {
 
 export const sortKeys: readonly SortKey[] = ['name', 'sex', 'status', 'born', 'died', 'citations', 'unsourced', 'parents', 'added'];
 export const sexValues = ['male', 'female', 'other', 'unknown'] as const;
-export const statusValues = ['living', 'deceased'] as const;
+export const statusValues = ['living', 'deceased', 'unknown'] as const;
 
 const fullSpec: ListQuerySpec<SortKey, FilterKind> = {
   sorts: sortKeys,

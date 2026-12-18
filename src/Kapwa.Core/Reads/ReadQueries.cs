@@ -251,12 +251,29 @@ internal static class ReadQueries
             };
     }
 
-    // The living people: no own death or burial, and no counted birth or baptism date more than 110 years before today (cutoff is the day 110 years back).
+    public sealed class PersonLifeStatus
+    {
+        public Guid PersonId { get; init; }
+
+        public string Status { get; init; } = LifeStatus.Unknown;
+    }
+
+    // Every person's status, as LifeStatus.Of gives it: deceased by an own death or burial, unknown with no counted birth
+    // or baptism date, and otherwise living unless the latest of those dates is more than 110 years before today (cutoff
+    // is the day 110 years back).
+    public static IQueryable<PersonLifeStatus> LifeStatuses(KapwaDbContext db, DateOnly cutoff) =>
+        EvidenceShape(db, null).Select(r => new PersonLifeStatus
+        {
+            PersonId = r.PersonId,
+            Status = r.Death || r.Burial ? LifeStatus.Deceased
+                : r.LatestBirth == null && r.LatestBaptism == null ? LifeStatus.Unknown
+                : r.LatestBirth >= cutoff || r.LatestBaptism >= cutoff ? LifeStatus.Living
+                : LifeStatus.Deceased,
+        });
+
+    // The people shown as the living are: everyone not deceased, so those whose status is unknown are among them.
     public static IQueryable<Guid> LivingPersonIds(KapwaDbContext db, DateOnly cutoff) =>
-        EvidenceShape(db, null)
-            .Where(r => !r.Death && !r.Burial
-                && ((r.LatestBirth == null && r.LatestBaptism == null) || r.LatestBirth >= cutoff || r.LatestBaptism >= cutoff))
-            .Select(r => r.PersonId);
+        LifeStatuses(db, cutoff).Where(s => s.Status != LifeStatus.Deceased).Select(s => s.PersonId);
 
     // The derived life status of each of these people, read from the same evidence as the living set.
     public static async Task<Dictionary<Guid, LifeStatusView>> LifeStatusesAsync(KapwaDbContext db, Guid[] personIds, DateOnly today, CancellationToken ct)

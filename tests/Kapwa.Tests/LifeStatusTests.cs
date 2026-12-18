@@ -55,10 +55,10 @@ public class LifeStatusTests(PostgresFixture postgres)
         PersonService persons = services.GetRequiredService<PersonService>();
         Dictionary<Guid, LifeStatusView?> expected = new()
         {
-            [parentOnly] = new("living", "no_dates", null),
+            [parentOnly] = new("unknown", "no_dates", null),
             [buried] = new("deceased", "burial", null),
             [between] = new("living", "birth", 1920),
-            [after] = new("living", "no_dates", null),
+            [after] = new("unknown", "no_dates", null),
             [both] = new("living", "baptism", 1950),
             [before] = new("deceased", "birth", 1910),
             [died] = new("deceased", "death", null),

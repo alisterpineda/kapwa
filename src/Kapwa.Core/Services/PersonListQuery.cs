@@ -38,7 +38,7 @@ public sealed record PersonListQuery(
 
     // Reads the query from an address's parameters, each key with its values:
     //   q             the name search
-    //   sex, status   one or more values, by comma or repeated: male, female, other, unknown; living, deceased
+    //   sex, status   one or more values, by comma or repeated: male, female, other, unknown; living, deceased, unknown
     //   surname       a surname to keep, repeated for more; surname.not, one to leave out
     //   born, died    before:YEAR, after:YEAR, between:YEAR-YEAR (both inclusive) or unknown
     //   unsourced, parents, citations   has or none
@@ -54,9 +54,9 @@ public sealed record PersonListQuery(
         }
 
         IReadOnlyList<string> statuses = ListQuery.Terms(parameters, "status");
-        if (statuses.FirstOrDefault(s => s is not (Reads.LifeStatus.Living or Reads.LifeStatus.Deceased)) is { } badStatus)
+        if (statuses.FirstOrDefault(s => !Reads.LifeStatus.Statuses.Contains(s)) is { } badStatus)
         {
-            throw ListQuery.Refused($"The status '{badStatus}' is not one of: living, deceased.");
+            throw ListQuery.Refused($"The status '{badStatus}' is not one of: {Reads.LifeStatus.StatusTerms}.");
         }
 
         string sort = ListQuery.Sort(parameters, Sorts, ByAdded, defaultDescending: true, out bool descending);

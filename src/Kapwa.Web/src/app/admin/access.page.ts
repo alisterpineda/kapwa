@@ -136,7 +136,7 @@ function levelLabel(level: AudienceSettingsView['level']): string {
             <hlm-tabs [tab]="activeTab()" (tabActivated)="activeTab.set($any($event))" class="gap-0">
               <div hlmCardHeader class="border-b">
                 <h2 hlmCardTitle id="living-people-heading">Living people</h2>
-                <p hlmCardDescription>Editors and admins always see everyone.</p>
+                <p hlmCardDescription>Editors and admins always see everyone. People whose life status is unknown count as living.</p>
                 <div hlmCardAction class="flex flex-wrap items-center justify-end gap-2">
                   @if (!atDefaults()) {
                     <button

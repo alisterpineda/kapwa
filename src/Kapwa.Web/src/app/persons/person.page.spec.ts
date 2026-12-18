@@ -322,7 +322,7 @@ describe('PersonPage', () => {
     expect(textOf(el.querySelector('app-person-header .life-line')!)).toMatch(line);
   });
 
-  it.each([null, { status: 'living', reason: 'no_dates', year: null }, { status: 'deceased', reason: 'death', year: null }] as const)(
+  it.each([null, { status: 'unknown', reason: 'no_dates', year: null }, { status: 'deceased', reason: 'death', year: null }] as const)(
     'leaves out the life line when no life date is known, whatever the life status (%j)',
     async (lifeStatus) => {
       const el = await open(person({ lifeStatus, facts: [], relationships: [] }));
@@ -765,7 +765,7 @@ describe('PersonPage', () => {
     const el = await open(
       person({
         sex: 'male',
-        lifeStatus: { status: 'living', reason: 'no_dates', year: null },
+        lifeStatus: { status: 'unknown', reason: 'no_dates', year: null },
         names: [
           {
             ...base.names[0],
@@ -787,7 +787,7 @@ describe('PersonPage', () => {
     expect(text).not.toMatch(/[a-z]_[a-z]/);
     expect(text).not.toContain('male,');
     expect(text).not.toContain('familysearch');
-    expect(text).toContain('Male · Living · no death or birth recorded');
+    expect(text).toContain('Male · Life status unknown · no death or birth recorded');
     expect(text).toContain('Given name');
     expect(text).toContain('Juan');
     expect(text).toContain('Paternal surname');

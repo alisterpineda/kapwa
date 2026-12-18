@@ -51,7 +51,10 @@ interface Frame {
  * A scrolling viewport that zooms its content with the CSS `zoom` property, so scrollbars, wheel and trackpad
  * scrolling, keyboard scrolling and bringing a focused element into view all stay the browser's own. A mouse drag on
  * empty space pans; Ctrl or ⌘ with the wheel, which is also a trackpad pinch, zooms about the pointer; and with the
- * viewport focused, + and − zoom and 0 fits. Touch scrolls natively.
+ * viewport focused, + and − zoom and 0 fits. One finger scrolls natively; two fingers pinch to zoom about the point
+ * between them, which the content follows as they move. The viewport takes the pinch from the browser, so the page
+ * itself doesn't zoom under it; where a scroll is already under way and the browser keeps the fingers, it goes on
+ * scrolling and the pinch only zooms. Fingers that went down outside the viewport don't count.
  *
  * `insetTop` is the height of anything laid over the top of the viewport: the content can scroll out from under it,
  * and fitting, centring and zooming without a pointer go by the part below it.
@@ -67,11 +70,16 @@ interface Frame {
   template: `<div #spacer style="display: inline-block; vertical-align: top"><ng-content /></div>`,
   host: {
     '[style.overflow]': '"auto"',
+    '[style.touch-action]': '"pan-x pan-y"',
     '[class.cursor-grabbing]': 'dragging()',
     '(pointerdown)': 'press($event)',
     '(pointermove)': 'move($event)',
     '(pointerup)': 'release($event)',
     '(pointercancel)': 'release($event)',
+    '(touchstart)': 'resetPinch($event)',
+    '(touchmove)': 'pinchMove($event)',
+    '(touchend)': 'resetPinch($event)',
+    '(touchcancel)': 'resetPinch($event)',
     '(wheel)': 'wheel($event)',
     '(keydown)': 'key($event)',
   },
@@ -88,6 +96,8 @@ export class PanZoom {
   /** The scroll position last set, before the browser rounded it. */
   private scrollSet: Point = { x: 0, y: 0 };
   private drag: { pointerId: number; x: number; y: number; left: number; top: number; moved: boolean } | null = null;
+  /** The pinch under way: the fingers' distance and the zoom when it began, and the content point between them then. */
+  private pinch: { distance: number; zoom: number; content: Point } | null = null;
 
   /** The zoom now applied to the content. */
   readonly zoom = this.current.asReadonly();
@@ -124,7 +134,11 @@ export class PanZoom {
   zoomTo(zoom: number, anchor?: Point): void {
     this.applyFrame();
     const at = anchor ?? this.frame().centre;
-    const content = this.contentPoint(at);
+    this.zoomWith(zoom, this.contentPoint(at), at);
+  }
+
+  /** Zooms to `zoom`, within the bounds, and puts the content point `content` at `at` in the viewport. */
+  private zoomWith(zoom: number, content: Point, at: Point): void {
     const after = clamp(zoom);
     this.current.set(after);
     // Applied now as well as by the effect, so the scroll below lands on the new size.
@@ -292,15 +306,64 @@ export class PanZoom {
     this.dragging.set(false);
   }
 
+  /** Ends the pinch under way when a finger lands or lifts, and starts one when exactly two fingers are then down. */
+  protected resetPinch(event: TouchEvent): void {
+    this.pinch = null;
+    const fingers = this.fingers(event);
+    if (!fingers || fingers.distance === 0) {
+      return;
+    }
+    this.applyFrame();
+    this.pinch = { distance: fingers.distance, zoom: this.current(), content: this.contentPoint(fingers.between) };
+  }
+
+  protected pinchMove(event: TouchEvent): void {
+    const fingers = this.fingers(event);
+    if (!this.pinch || !fingers) {
+      return;
+    }
+    const zoom = (this.pinch.zoom * fingers.distance) / this.pinch.distance;
+    if (!event.cancelable) {
+      // A scroll is under way and the browser keeps moving the content with the fingers: placing it here as well
+      // would move it twice, so this only zooms about the point between them.
+      this.zoomTo(zoom, fingers.between);
+      return;
+    }
+    // Keeps the browser from scrolling or zooming the page with the same fingers.
+    event.preventDefault();
+    this.zoomWith(zoom, this.pinch.content, fingers.between);
+  }
+
+  /**
+   * How far apart the two fingers down in the viewport are and the point between them there, when exactly two are:
+   * a finger that went down elsewhere on the page isn't one of them.
+   */
+  private fingers(event: TouchEvent): { distance: number; between: Point } | null {
+    const down = Array.from(event.touches).filter((touch) => this.host.contains(touch.target as Node | null));
+    if (down.length !== 2) {
+      return null;
+    }
+    const [a, b] = down;
+    return {
+      distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+      between: this.viewportPointOf((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2),
+    };
+  }
+
+  /** Where a point of the window is in the viewport, from its top left. */
+  private viewportPointOf(clientX: number, clientY: number): Point {
+    const box = this.host.getBoundingClientRect();
+    return { x: clientX - box.left, y: clientY - box.top };
+  }
+
   protected wheel(event: WheelEvent): void {
     if (!event.ctrlKey && !event.metaKey) {
       return;
     }
     event.preventDefault();
-    const box = this.host.getBoundingClientRect();
     // A mouse wheel's notch is about 100 and a pinch's events a few each, so each event moves at most one step.
     const delta = Math.max(-50, Math.min(50, event.deltaY));
-    this.zoomTo(this.current() * Math.exp(-delta * 0.004), { x: event.clientX - box.left, y: event.clientY - box.top });
+    this.zoomTo(this.current() * Math.exp(-delta * 0.004), this.viewportPointOf(event.clientX, event.clientY));
   }
 
   protected key(event: KeyboardEvent): void {

@@ -157,6 +157,68 @@ describe('PanZoom', () => {
     expect(panZoom.zoom()).toBeCloseTo(0.38);
   });
 
+  it('pinches with two fingers about the point between them, and leaves one finger to scroll', () => {
+    const { viewport, panZoom } = create();
+    const fire = (type: string, touches: { clientX: number; clientY: number; target: Element }[], cancelable = true) => {
+      const event = new Event(type, { bubbles: true, cancelable });
+      Object.defineProperty(event, 'touches', { value: touches });
+      viewport.dispatchEvent(event);
+      return event;
+    };
+    const touch = (type: string, ...at: [number, number][]) =>
+      fire(type, at.map(([clientX, clientY]) => ({ clientX, clientY, target: viewport })));
+    expect(viewport.style.touchAction).toBe('pan-x pan-y');
+    panZoom.placeAt({ x: 500, y: 300 }, { x: 400, y: 200 });
+
+    touch('touchstart', [100, 100]);
+    expect(touch('touchmove', [100, 300]).defaultPrevented).toBe(false);
+    expect(panZoom.zoom()).toBe(1);
+
+    // Fingers 200 apart about (400, 200) spread to 240 apart about (450, 200): the content under them follows.
+    touch('touchstart', [300, 200], [500, 200]);
+    expect(touch('touchmove', [330, 200], [570, 200]).defaultPrevented).toBe(true);
+    expect(panZoom.zoom()).toBeCloseTo(1.2);
+    const at = panZoom.viewportPoint({ x: 500, y: 300 });
+    expect(at.x).toBeCloseTo(450, 0);
+    expect(at.y).toBeCloseTo(200, 0);
+
+    touch('touchmove', [0, 200], [2000, 200]);
+    expect(panZoom.zoom()).toBe(maxZoom);
+
+    // Lifting a finger ends the pinch.
+    touch('touchend', [0, 200]);
+    touch('touchmove', [0, 300]);
+    expect(panZoom.zoom()).toBe(maxZoom);
+  });
+
+  it('only zooms when the browser keeps scrolling with the fingers, and ignores a finger outside the viewport', () => {
+    const { viewport, panZoom } = create();
+    const fire = (type: string, touches: { clientX: number; clientY: number; target: Element }[], cancelable = true) => {
+      const event = new Event(type, { bubbles: true, cancelable });
+      Object.defineProperty(event, 'touches', { value: touches });
+      viewport.dispatchEvent(event);
+      return event;
+    };
+    const inside = (clientX: number, clientY: number) => ({ clientX, clientY, target: viewport });
+    panZoom.placeAt({ x: 500, y: 300 }, { x: 400, y: 200 });
+
+    // The fingers spread and move 50 right, but the move can't be cancelled: the scroll is the browser's to make.
+    fire('touchstart', [inside(300, 200), inside(500, 200)]);
+    fire('touchmove', [inside(330, 200), inside(570, 200)], false);
+    expect(panZoom.zoom()).toBeCloseTo(1.2);
+    // The content that was under the fingers' new midpoint is still there, so nothing was dragged along with them.
+    const at = panZoom.viewportPoint({ x: 550, y: 300 });
+    expect(at.x).toBeCloseTo(450, 0);
+    expect(at.y).toBeCloseTo(200, 0);
+    fire('touchend', []);
+
+    const zoomed = panZoom.zoom();
+    const outside = { clientX: 100, clientY: 10, target: document.body };
+    fire('touchstart', [outside, inside(300, 200)]);
+    expect(fire('touchmove', [outside, inside(300, 350)]).defaultPrevented).toBe(false);
+    expect(panZoom.zoom()).toBe(zoomed);
+  });
+
   describe('reveal', () => {
     afterEach(() => vi.unstubAllGlobals());
 

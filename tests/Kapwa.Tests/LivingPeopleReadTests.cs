@@ -48,7 +48,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
             ConclusionService conclusions = services.GetRequiredService<ConclusionService>();
             ana = (await conclusions.CreateAsync(
                 actor,
-                new NewConclusion("person", new NewPerson("Ana Reyes", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Reyes")])),
+                new NewConclusion("person", new NewPerson("Ana Reyes", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Reyes")], "Ask her cousins in Cebu")),
                 ct)).Id;
             await services.GetRequiredService<PersonEditService>().AddNameAsync(actor, ana, new NewPersonName("Ana Cruz"), ct);
             father = await TestTrees.AddPersonAsync(services, actor, "Pedro Reyes", "male", ct);
@@ -105,6 +105,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
             Assert.Empty(page.GetProperty("externalIds").EnumerateArray());
             Assert.Equal(JsonValueKind.Null, page.GetProperty("photo").ValueKind);
             Assert.Equal(JsonValueKind.Null, page.GetProperty("lifeStatus").ValueKind);
+            Assert.Equal(JsonValueKind.Null, page.GetProperty("untrusted").GetProperty("notes").ValueKind);
         }
 
         Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync(photoUrl, ct)).StatusCode);
@@ -135,6 +136,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
             facts.SelectMany(f => f.GetProperty("participants").EnumerateArray()),
             p => p.GetProperty("untrusted").GetProperty("nameAsWritten").GetString() == "Ana Reyes");
         Assert.Equal("Father's notes", Assert.Single(withFacts.GetProperty("relationships").EnumerateArray()).GetProperty("untrusted").GetProperty("notes").GetString());
+        Assert.Equal("Ask her cousins in Cebu", withFacts.GetProperty("untrusted").GetProperty("notes").GetString());
         Assert.Single(withFacts.GetProperty("namedIn").EnumerateArray());
         Assert.Empty(withFacts.GetProperty("externalIds").EnumerateArray());
         Assert.Equal(JsonValueKind.Null, withFacts.GetProperty("photo").ValueKind);

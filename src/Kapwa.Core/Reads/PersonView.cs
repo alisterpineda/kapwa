@@ -1,6 +1,8 @@
 namespace Kapwa.Core.Reads;
 
-public sealed record PersonView(Guid Id, string Sex, int Version, IReadOnlyList<NameView> Names, IReadOnlyList<FactView> Facts, IReadOnlyList<RelationshipView> Relationships, IReadOnlyList<ExternalIdView> ExternalIds, IReadOnlyList<NamedInCitationView> NamedIn, IReadOnlyList<SiblingView> Siblings, IReadOnlyList<FamilyEventView> FamilyEvents, PersonPhotoView? Photo, LifeStatusView? LifeStatus = null);
+public sealed record PersonView(Guid Id, string Sex, int Version, IReadOnlyList<NameView> Names, IReadOnlyList<FactView> Facts, IReadOnlyList<RelationshipView> Relationships, IReadOnlyList<ExternalIdView> ExternalIds, IReadOnlyList<NamedInCitationView> NamedIn, IReadOnlyList<SiblingView> Siblings, IReadOnlyList<FamilyEventView> FamilyEvents, PersonPhotoView? Photo, UntrustedPersonText Untrusted, LifeStatusView? LifeStatus = null);
+
+public sealed record UntrustedPersonText(string? Notes);
 
 public sealed record FamilyEventView(Guid FactId, string Type, string Relation, RelatedPersonView Person, DateView Date);
 

@@ -30,7 +30,7 @@ public class EditBatchTests(PostgresFixture postgres)
             actor,
             async (writes, ct) =>
             {
-                personId = await writes.CreatePersonAsync("male", ct);
+                personId = await writes.CreatePersonAsync("male", null, ct);
                 nameId = await writes.CreatePersonNameAsync(personId, "Ana Reyes", 0, null, ct);
             },
             ct);
@@ -40,7 +40,7 @@ public class EditBatchTests(PostgresFixture postgres)
             actor,
             async (writes, ct) =>
             {
-                await writes.UpdatePersonAsync(personId, "female", ct);
+                await writes.UpdatePersonAsync(personId, "female", null, ct);
                 await writes.UpdatePersonNameAsync(nameId, "Ána Réyes Cruz", 1, null, ct);
             },
             ct);
@@ -66,7 +66,7 @@ public class EditBatchTests(PostgresFixture postgres)
         await WriteAssert.RejectedAsync(
             scope.ServiceProvider,
             actor,
-            (writes, ct) => writes.UpdatePersonAsync(personId, "robot", ct),
+            (writes, ct) => writes.UpdatePersonAsync(personId, "robot", null, ct),
             "invalid_value",
             ct);
     }
@@ -87,7 +87,7 @@ public class EditBatchTests(PostgresFixture postgres)
             actor,
             async (writes, ct) =>
             {
-                personId = await writes.CreatePersonAsync("male", ct);
+                personId = await writes.CreatePersonAsync("male", null, ct);
                 nameId = await writes.CreatePersonNameAsync(personId, "Ana Reyes", 0, null, ct);
             },
             ct);
@@ -152,7 +152,7 @@ public class EditBatchTests(PostgresFixture postgres)
             {
                 Guid sourceId = await writes.CreateSourceAsync("Register", null, null, ct);
                 Guid citationId = await writes.CreateCitationAsync(sourceId, "no. 1", null, null, ct);
-                personId = await writes.CreatePersonAsync("male", ct);
+                personId = await writes.CreatePersonAsync("male", null, ct);
                 citationNameId = await writes.CreateCitationNameAsync(citationId, 0, "Ana Reyes", null, null, ct);
                 await writes.LinkCitationNameAsync(citationNameId, personId, ct);
             },

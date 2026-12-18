@@ -22,14 +22,35 @@ public class ConclusionEditService(TreeWriter writer, TreeWrites writes, KapwaDb
             ct);
     }
 
-    // Changes a fact or a relationship, by kind, as PatchFactAsync or PatchRelationshipAsync does.
-    public Task<UpdateConclusionResult> PatchAsync(Actor actor, string kind, Guid id, ConclusionPatch patch, CancellationToken ct) =>
-        IsFact(kind) ? PatchFactAsync(actor, id, patch, ct) : PatchRelationshipAsync(actor, id, patch, ct);
+    // Changes a person, a fact or a relationship, by kind, as PatchPersonAsync, PatchFactAsync or PatchRelationshipAsync does.
+    public Task<UpdateConclusionResult> PatchAsync(Actor actor, string kind, Guid id, ConclusionPatch patch, CancellationToken ct) => kind switch
+    {
+        PersonKind => PatchPersonAsync(actor, id, patch, ct),
+        FactKind => PatchFactAsync(actor, id, patch, ct),
+        RelationshipKind => PatchRelationshipAsync(actor, id, patch, ct),
+        _ => throw new WriteRejectedException("invalid_value", "The kind must be person, fact or relationship."),
+    };
+
+    // Changes the person's notes when the patch gives them, empties them when Clear lists them and keeps the sex.
+    public async Task<UpdateConclusionResult> PatchPersonAsync(Actor actor, Guid personId, ConclusionPatch patch, CancellationToken ct)
+    {
+        HashSet<string> clear = CheckPatch(patch, PersonKind);
+        Guid? batchId = await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                Person stored = await db.Persons.AsNoTracking().SingleOrDefaultAsync(p => p.Id == personId, ct)
+                    ?? throw new WriteRejectedException("record_not_found", "The person does not exist.");
+                await writes.UpdatePersonAsync(personId, stored.Sex, PatchValues.Overlay("notes", patch.Notes, stored.Notes, clear), ct);
+            },
+            ct);
+        return new UpdateConclusionResult(batchId, personId);
+    }
 
     // Changes the fact's value, date, place or notes the patch gives, empties those it lists in Clear and keeps the rest.
     public async Task<UpdateConclusionResult> PatchFactAsync(Actor actor, Guid factId, ConclusionPatch patch, CancellationToken ct)
     {
-        HashSet<string> clear = CheckPatch(patch, fact: true);
+        HashSet<string> clear = CheckPatch(patch, FactKind);
         Guid? batchId = await writer.RunAsync(
             actor,
             async ct =>
@@ -51,7 +72,7 @@ public class ConclusionEditService(TreeWriter writer, TreeWrites writes, KapwaDb
     // Changes the relationship's type, status or notes the patch gives, empties its status or notes when Clear lists them and keeps the rest.
     public async Task<UpdateConclusionResult> PatchRelationshipAsync(Actor actor, Guid relationshipId, ConclusionPatch patch, CancellationToken ct)
     {
-        HashSet<string> clear = CheckPatch(patch, fact: false);
+        HashSet<string> clear = CheckPatch(patch, RelationshipKind);
         Guid? batchId = await writer.RunAsync(
             actor,
             async ct =>
@@ -100,28 +121,38 @@ public class ConclusionEditService(TreeWriter writer, TreeWrites writes, KapwaDb
         return new DeleteConclusionResult(batchId);
     }
 
-    // Whether a conclusion kind names a fact rather than a relationship; any other kind is refused.
+    private const string PersonKind = "person";
+    private const string FactKind = "fact";
+    private const string RelationshipKind = "relationship";
+
+    // Whether a conclusion kind that can be deleted names a fact rather than a relationship; any other kind is refused.
     private static bool IsFact(string kind) => kind switch
     {
-        "fact" => true,
-        "relationship" => false,
+        FactKind => true,
+        RelationshipKind => false,
         _ => throw new WriteRejectedException("invalid_value", "The kind must be fact or relationship."),
     };
 
-    // Refuses a patch that gives a value of the other kind or lists a name it cannot empty; a value both given and emptied is
+    // Refuses a patch that gives a value of another kind or lists a name it cannot empty; a value both given and emptied is
     // refused as it is read.
-    private static HashSet<string> CheckPatch(ConclusionPatch patch, bool fact)
+    private static HashSet<string> CheckPatch(ConclusionPatch patch, string kind)
     {
-        HashSet<string> clear = PatchValues.Cleared(patch.Clear, fact ? ["value", "date", "placeId", "notes"] : ["status", "notes"]);
+        bool factValues = patch.Value is not null || patch.Date is not null || patch.PlaceId is not null;
+        bool relationshipValues = patch.RelationshipType is not null || patch.Status is not null;
+        (string[] clearable, bool otherKind, string refusal) = kind switch
+        {
+            PersonKind => (new[] { "notes" }, factValues || relationshipValues,
+                "value, date, placeId, relationshipType and status belong to a fact or a relationship, not a person."),
+            FactKind => (new[] { "value", "date", "placeId", "notes" }, relationshipValues,
+                "relationshipType and status belong to a relationship, not a fact."),
+            _ => (new[] { "status", "notes" }, factValues,
+                "value, date and placeId belong to a fact, not a relationship."),
+        };
 
-        bool otherKind = fact
-            ? patch.RelationshipType is not null || patch.Status is not null
-            : patch.Value is not null || patch.Date is not null || patch.PlaceId is not null;
+        HashSet<string> clear = PatchValues.Cleared(patch.Clear, clearable);
         if (otherKind)
         {
-            throw new WriteRejectedException("invalid_value", fact
-                ? "relationshipType and status belong to a relationship, not a fact."
-                : "value, date and placeId belong to a fact, not a relationship.");
+            throw new WriteRejectedException("invalid_value", refusal);
         }
 
         return clear;

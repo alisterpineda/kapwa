@@ -136,6 +136,47 @@ public class McpConclusionEditTests(PostgresFixture postgres)
     private static Task<JsonElement> GetPersonAsync(McpClient client, Guid personId, CancellationToken ct) =>
         McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{personId}}}"}""", ct);
 
+    [Fact]
+    public async Task A_persons_notes_are_given_on_create_changed_and_cleared_and_their_sex_is_kept()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        Guid person = (await McpTestClient.CallOkAsync(
+            client,
+            "create_conclusion",
+            """{"kind": "person", "person": {"nameAsWritten": "Ana Reyes", "sex": "female", "notes": "Look for her in the 1903 census"}}""",
+            ct)).GetProperty("id").GetGuid();
+        JsonElement read = await GetPersonAsync(client, person, ct);
+        Assert.Equal("Look for her in the 1903 census", read.GetProperty("untrusted").GetProperty("notes").GetString());
+
+        JsonElement updated = await McpTestClient.CallOkAsync(
+            client, "update_conclusion", $$$"""{"kind": "person", "id": "{{{person}}}", "notes": "Not in the 1903 census"}""", ct);
+        Assert.Equal(person, updated.GetProperty("id").GetGuid());
+        read = await GetPersonAsync(client, person, ct);
+        Assert.Equal("Not in the 1903 census", read.GetProperty("untrusted").GetProperty("notes").GetString());
+        Assert.Equal("female", read.GetProperty("sex").GetString());
+
+        await McpTestClient.AssertRefusedAsync(
+            client, "update_conclusion", $$$"""{"kind": "person", "id": "{{{person}}}", "date": "1890"}""", "invalid_value", ct);
+        await McpTestClient.AssertRefusedAsync(
+            client, "update_conclusion", $$$"""{"kind": "person", "id": "{{{person}}}", "status": "challenged"}""", "invalid_value", ct);
+        await McpTestClient.AssertRefusedAsync(
+            client, "update_conclusion", $$$"""{"kind": "person", "id": "{{{person}}}", "clear": ["status"]}""", "invalid_value", ct);
+        await McpTestClient.AssertRefusedAsync(
+            client, "update_conclusion", $$$"""{"kind": "person", "id": "{{{Guid.NewGuid()}}}", "notes": "x"}""", "record_not_found", ct);
+        await McpTestClient.AssertRefusedAsync(
+            client, "delete_conclusion", $$$"""{"kind": "person", "id": "{{{person}}}"}""", "invalid_value", ct);
+
+        await McpTestClient.CallOkAsync(client, "update_conclusion", $$$"""{"kind": "person", "id": "{{{person}}}", "clear": ["notes"]}""", ct);
+        read = await GetPersonAsync(client, person, ct);
+        Assert.True(!read.GetProperty("untrusted").TryGetProperty("notes", out JsonElement cleared) || cleared.ValueKind == JsonValueKind.Null);
+        Assert.Equal("female", read.GetProperty("sex").GetString());
+    }
+
     private static async Task<JsonElement> FactAsync(McpClient client, Guid personId, Guid factId, CancellationToken ct) =>
         (await GetPersonAsync(client, personId, ct)).GetProperty("facts").EnumerateArray().Single(f => f.GetProperty("id").GetGuid() == factId);
 }

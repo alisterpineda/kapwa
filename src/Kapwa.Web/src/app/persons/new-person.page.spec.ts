@@ -62,6 +62,17 @@ describe('NewPersonPage', () => {
     await vi.waitFor(() => http.expectOne('/api/persons/p9'));
   });
 
+  it('sends the notes typed, trimmed, with the new person', async () => {
+    type('#person-notes', '  Seen in the 1903 census  ');
+    await fillAndSave();
+    expect(http.expectOne('/api/persons').request.body).toEqual({
+      nameAsWritten: 'Ana Reyes',
+      sex: 'female',
+      nameParts: [{ type: 'given', value: 'Ana' }],
+      notes: 'Seen in the 1903 census',
+    });
+  });
+
   it("shows the server's message when the person is refused", async () => {
     await fillAndSave();
     http

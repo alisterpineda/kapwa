@@ -242,7 +242,7 @@ export class EditService {
     return this.http.delete<void>(`/api/citation-names/${citationNameId}/person`);
   }
 
-  updatePerson(personId: string, details: { sex: string }): Observable<void> {
+  updatePerson(personId: string, details: { sex: string; notes: string | null }): Observable<void> {
     return this.http.put<void>(`/api/persons/${personId}`, details);
   }
 

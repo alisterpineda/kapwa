@@ -4,6 +4,9 @@ public class Person : TreeRecord
 {
     public required string Sex { get; set; }
 
+    // Free text about the person as a whole, the research behind them or what is still to find.
+    public string? Notes { get; set; }
+
     // The framed photo: the key its bytes are stored under, what it was taken from (at most one of the two) and the frame as fractions of that original.
     public string? PhotoKey { get; set; }
 

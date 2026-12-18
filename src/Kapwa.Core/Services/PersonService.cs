@@ -199,6 +199,6 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
 
         DateOnly today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         LifeStatusView? lifeStatus = (await ReadQueries.LifeStatusesAsync(db, [personId], today, ct)).GetValueOrDefault(personId);
-        return projection.Project(rules, new PersonView(person.Id, person.Sex, person.Version, names, factViews, relationshipViews, externalIds, namedIn, siblings, familyEvents, photo, lifeStatus));
+        return projection.Project(rules, new PersonView(person.Id, person.Sex, person.Version, names, factViews, relationshipViews, externalIds, namedIn, siblings, familyEvents, photo, new UntrustedPersonText(person.Notes), lifeStatus));
     }
 }

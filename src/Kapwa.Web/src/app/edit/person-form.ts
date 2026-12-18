@@ -4,9 +4,11 @@ import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
+import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { label, sexLabel } from '../core/labels';
 import { NewPerson, NewPersonName } from '../core/models';
 import { namePartTypes, sexes } from '../core/vocabulary';
+import { textOrNull } from './save-state';
 
 /**
  * The fields of a person's name: the name as written and its typed parts. It holds no Save button and sends nothing;
@@ -130,6 +132,33 @@ export class PersonDetailsFields {
 
   value(): { sex: string } {
     return this.form.getRawValue();
+  }
+}
+
+/**
+ * The box for a person's own notes, starting empty. It sends nothing; ask it for `value()`, which is the trimmed notes or
+ * null when the box is blank. It is not part of `PersonForm`, since a person added inline from a picker takes no notes.
+ */
+@Component({
+  selector: 'app-person-notes-field',
+  imports: [ReactiveFormsModule, HlmFieldImports, HlmTextarea],
+  template: `
+    <hlm-field>
+      <label hlmFieldLabel for="person-notes">Notes</label>
+      <textarea hlmTextarea id="person-notes" rows="4" class="min-h-20 resize-y" [formControl]="notes"></textarea>
+    </hlm-field>
+  `,
+})
+export class PersonNotesField {
+  protected readonly notes = new FormControl('', { nonNullable: true });
+
+  /** Fills the box with the notes a person already has. */
+  set(notes: string | null): void {
+    this.notes.setValue(notes ?? '');
+  }
+
+  value(): string | null {
+    return textOrNull(this.notes.value);
   }
 }
 

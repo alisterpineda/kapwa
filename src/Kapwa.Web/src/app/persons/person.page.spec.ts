@@ -27,6 +27,7 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
   return {
     id: 'p1',
     sex: 'male',
+    untrusted: { notes: null },
     lifeStatus: { status: 'deceased', reason: 'death', year: null },
     version: 1,
     photo: null,
@@ -1450,7 +1451,7 @@ describe('PersonPage', () => {
 
       const put = http.expectOne(url);
       expect(put.request.method).toBe('PUT');
-      expect(put.request.body).toEqual({ sex: 'female' });
+      expect(put.request.body).toEqual({ sex: 'female', notes: null });
       put.flush(null, { status: 204, statusText: 'No Content' });
       const reload = await pendingRequest(http, url);
       expect(el.textContent).not.toContain('No such person.');
@@ -1461,6 +1462,32 @@ describe('PersonPage', () => {
         expect(el.querySelector('app-person-header .meta')!.textContent).toContain('Female · Deceased · death recorded');
       });
       expect(el.textContent).not.toContain('No such person.');
+    });
+
+    it("edits the person's notes, sending them trimmed and none when the box is emptied", async () => {
+      const el = await open(person({ untrusted: { notes: 'Two Juan Cruz in the parish' } }));
+      expect(textOf(sectionTitled(el, 'Notes')!.querySelector('p')!)).toBe('Two Juan Cruz in the parish');
+      buttonIn(el, 'Edit').click();
+      await settle(el);
+      const box = document.body.querySelector<HTMLTextAreaElement>('app-person-details-dialog #person-notes')!;
+      expect(box.value).toBe('Two Juan Cruz in the parish');
+      type('app-person-details-dialog #person-notes', '  Only one Juan Cruz  ');
+      document.body.querySelector<HTMLButtonElement>('app-person-details-dialog button[type="submit"]')!.click();
+      const put = http.expectOne(url);
+      expect(put.request.body).toEqual({ sex: 'male', notes: 'Only one Juan Cruz' });
+      put.flush(null, { status: 204, statusText: 'No Content' });
+      (await pendingRequest(http, url)).flush(person());
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(sectionTitled(el, 'Notes')).toBeUndefined();
+      });
+
+      buttonIn(el, 'Edit').click();
+      await settle(el);
+      expect(document.body.querySelector<HTMLTextAreaElement>('app-person-details-dialog #person-notes')!.value).toBe('');
+      type('app-person-details-dialog #person-notes', '   ');
+      document.body.querySelector<HTMLButtonElement>('app-person-details-dialog button[type="submit"]')!.click();
+      expect(http.expectOne(url).request.body).toEqual({ sex: 'male', notes: null });
     });
 
     it('shows the derived life status and its reason in the header only when the read carries one', async () => {
@@ -1491,7 +1518,7 @@ describe('PersonPage', () => {
 
       const put = http.expectOne(url);
       expect(put.request.method).toBe('PUT');
-      expect(put.request.body).toEqual({ sex: 'female' });
+      expect(put.request.body).toEqual({ sex: 'female', notes: null });
     });
 
     it('makes a name the preferred one', async () => {

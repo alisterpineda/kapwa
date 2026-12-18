@@ -184,7 +184,17 @@ public class RestPersonWriteTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, $"/api/persons/{id}", new { sex = "female" })).StatusCode);
         JsonElement person = await WebTestClient.GetOkAsync(web, $"/api/persons/{id}", ct);
         Assert.Equal("female", person.GetProperty("sex").GetString());
+        Assert.Equal(JsonValueKind.Null, person.GetProperty("untrusted").GetProperty("notes").ValueKind);
         Guid first = person.GetProperty("names")[0].GetProperty("id").GetGuid();
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, $"/api/persons/{id}", new { sex = "female", notes = "Two Ana Reyes in the parish" })).StatusCode);
+        person = await WebTestClient.GetOkAsync(web, $"/api/persons/{id}", ct);
+        Assert.Equal("Two Ana Reyes in the parish", person.GetProperty("untrusted").GetProperty("notes").GetString());
+        HttpResponseMessage tooLong = await SendAsync(HttpMethod.Put, $"/api/persons/{id}", new { sex = "female", notes = new string('x', 65537) });
+        Assert.Equal("invalid_text", (await BodyAsync(tooLong)).GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, $"/api/persons/{id}", new { sex = "female" })).StatusCode);
+        person = await WebTestClient.GetOkAsync(web, $"/api/persons/{id}", ct);
+        Assert.Equal(JsonValueKind.Null, person.GetProperty("untrusted").GetProperty("notes").ValueKind);
 
         HttpResponseMessage added = await SendAsync(HttpMethod.Post, $"/api/persons/{id}/names",
             new { nameAsWritten = "Anita Cruz", nameParts = new[] { new { type = "nickname", value = "Anita" } } });

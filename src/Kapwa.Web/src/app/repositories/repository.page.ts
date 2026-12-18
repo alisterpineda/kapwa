@@ -10,6 +10,7 @@ import { Subject } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { countText } from '../core/counts';
 import { LoadFailed } from '../core/load-failed';
+import { RailNotes } from '../core/rail-notes';
 import { RepositoryPageView } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { WebLink, webHostLabel } from '../core/web-link';
@@ -20,7 +21,7 @@ import { RepositoryDialog } from './repository-dialog';
 
 /** One repository, its notes, and every source held there, in the order the server gives them. */
 @Component({
-  imports: [LoadFailed, RouterLink, NgIcon, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, WebLink],
+  imports: [LoadFailed, RouterLink, NgIcon, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, RailNotes, WebLink],
   providers: [provideIcons({ lucideEllipsis, lucidePencil })],
   template: `
     @switch (state().status) {
@@ -95,12 +96,9 @@ import { RepositoryDialog } from './repository-dialog';
               }
             </section>
 
-            @if (hasRail(repository)) {
+            @if (hasRail(repository) && repository.untrusted.notes; as notes) {
               <aside class="rail min-w-0 border-t border-border pt-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
-                <section class="space-y-2" aria-labelledby="repository-notes-heading">
-                  <h2 id="repository-notes-heading" class="text-sm font-semibold">Notes</h2>
-                  <p class="notes whitespace-pre-line text-xs leading-relaxed text-muted-foreground">{{ repository.untrusted.notes }}</p>
-                </section>
+                <section appRailNotes headingId="repository-notes-heading" [notes]="notes"></section>
               </aside>
             }
           </div>

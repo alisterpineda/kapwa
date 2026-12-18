@@ -14,6 +14,7 @@ import { EditService } from '../core/edit.service';
 import { formatDate } from '../core/dates';
 import { citationLocator } from '../core/locator';
 import { LoadFailed } from '../core/load-failed';
+import { RailNotes } from '../core/rail-notes';
 import { HoldingView, SourcePageView } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
@@ -27,7 +28,7 @@ import { Confirmations } from '../edit/confirm-dialog';
 
 /** One source and every citation under it, in the order the server gives them. */
 @Component({
-  imports: [LoadFailed, RouterLink, NgIcon, WebLink, RowMenu, HlmButton, HlmDropdownMenuImports, HlmSeparator, SourceFiles],
+  imports: [LoadFailed, RouterLink, NgIcon, WebLink, RowMenu, HlmButton, HlmDropdownMenuImports, HlmSeparator, RailNotes, SourceFiles],
   providers: [provideIcons({ lucidePencil, lucidePlus })],
   template: `
     @switch (state().status) {
@@ -138,10 +139,7 @@ import { Confirmations } from '../edit/confirm-dialog';
                   <hlm-separator class="my-5" />
                 }
                 @if (source.untrusted.notes; as notes) {
-                  <section class="space-y-2" aria-labelledby="source-notes-heading">
-                    <h2 id="source-notes-heading" class="text-sm font-semibold">Notes</h2>
-                    <p class="notes whitespace-pre-line text-xs leading-relaxed text-muted-foreground">{{ notes }}</p>
-                  </section>
+                  <section appRailNotes headingId="source-notes-heading" [notes]="notes"></section>
                 }
               </aside>
             }

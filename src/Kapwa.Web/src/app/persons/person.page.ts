@@ -28,6 +28,7 @@ import { FactDialog, factContext } from '../edit/fact-dialog';
 import { RelationshipDialog, relationshipContext } from '../edit/relationship-dialog';
 import { PersonDetailsDialog } from './person-details-dialog';
 import { PersonHeader } from './person-header';
+import { RailNotes } from '../core/rail-notes';
 import { FamilyRail } from './family-rail';
 import { LifeList } from './life-list';
 import { CitationsView } from './citations-view';
@@ -39,7 +40,7 @@ import { RelativeDialog } from './relative-dialog';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 
 @Component({
-  imports: [HlmAvatarImports, NgTemplateOutlet, LoadFailed, RouterLink, NgIcon, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail],
+  imports: [HlmAvatarImports, NgTemplateOutlet, LoadFailed, RouterLink, NgIcon, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, RailNotes],
   providers: [provideIcons({ lucideCamera, lucideEllipsis, lucidePencil, lucidePlus, lucideTreeDeciduous, lucideUserRound })],
   templateUrl: './person.page.html',
 })
@@ -85,7 +86,7 @@ export class PersonPage {
   }
 
   protected editDetails(person: PersonView): void {
-    this.open(PersonDetailsDialog, { personId: person.id, sex: person.sex });
+    this.open(PersonDetailsDialog, { personId: person.id, sex: person.sex, notes: person.untrusted.notes });
   }
 
   protected addName(person: PersonView): void {

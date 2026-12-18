@@ -66,13 +66,13 @@ public class ConclusionService(TreeWriter writer, TreeWrites writes)
             nameId);
     }
 
-    // Writes a person with its first name and the parts of that name, and answers the IDs of the person and the name.
+    // Writes a person, with their notes, their first name and the parts of that name, and answers the IDs of the person and the name.
     internal async Task<(Guid PersonId, Guid NameId)> AddPersonAsync(NewPerson person, CancellationToken ct)
     {
         string sex = person.Sex ?? Vocabulary.Unknown;
         IReadOnlyList<NewNamePart> parts = CheckedParts(person.NameParts);
         string? sortKey = SortKey(parts);
-        Guid personId = await writes.CreatePersonAsync(sex, ct);
+        Guid personId = await writes.CreatePersonAsync(sex, person.Notes, ct);
         Guid nameId = await writes.CreatePersonNameAsync(personId, person.NameAsWritten, 0, sortKey, ct);
         await AddPartsAsync(writes, parts, nameId, ct);
         return (personId, nameId);

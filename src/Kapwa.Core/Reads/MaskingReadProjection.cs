@@ -262,7 +262,7 @@ public class MaskingReadProjection : IReadProjection
     private static IReadOnlyList<FactParticipantView> MaskParticipants(AudienceRules rules, IReadOnlyList<FactParticipantView> participants) =>
         [.. participants.Where(p => !rules.IsHidden(p.PersonId)).Select(p => MaskParticipant(rules, p))];
 
-    // A masked person's own page: the masked name and sex, and the rest as the audience's checkboxes allow.
+    // A masked person's own page: the masked name and sex, and the rest as the audience's checkboxes allow, their own notes only with Notes.
     private static PersonView MaskOwnPage(AudienceRules rules, PersonView person, MaskedPersonName masked)
     {
         AudienceSettings settings = rules.Settings!;
@@ -287,6 +287,7 @@ public class MaskingReadProjection : IReadProjection
             ExternalIds = settings.ExternalIds ? person.ExternalIds : [],
             NamedIn = settings.CitationsInFull ? person.NamedIn : [],
             Photo = settings.Photo ? person.Photo : null,
+            Untrusted = settings.Notes ? person.Untrusted : new UntrustedPersonText(null),
         };
     }
 

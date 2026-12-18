@@ -31,8 +31,8 @@ public class ConclusionBatchTests(PostgresFixture postgres)
             actor,
             async (writes, ct) =>
             {
-                p1 = await writes.CreatePersonAsync("male", ct);
-                p2 = await writes.CreatePersonAsync("female", ct);
+                p1 = await writes.CreatePersonAsync("male", null, ct);
+                p2 = await writes.CreatePersonAsync("female", null, ct);
                 await writes.CreatePersonNameAsync(p2, "Ana Cruz", 0, null, ct);
                 Guid fact = await writes.CreateFactAsync("birth", null, null, null, 0, null, ct);
                 await writes.CreateFactParticipantAsync(fact, p2, "child", null, ct);
@@ -62,7 +62,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
 
         await Refuse((writes, ct) => writes.CreateRelationshipAsync(p1, p1, "birth", null, 0, null, ct), "invalid_relationship");
         await Refuse((writes, ct) => writes.CreateFactAsync("parent_child", null, null, null, 0, null, ct), "unknown_type");
-        await Refuse((writes, ct) => writes.CreatePersonAsync("m", ct), "invalid_value");
+        await Refuse((writes, ct) => writes.CreatePersonAsync("m", null, ct), "invalid_value");
         await Refuse((writes, ct) => writes.CreatePersonNameAsync(p1, "   ", 0, null, ct), "invalid_text");
         await Refuse((writes, ct) => writes.CreateRelationshipAsync(p1, p2, "sibling", null, 0, null, ct), "invalid_value");
 
@@ -93,8 +93,8 @@ public class ConclusionBatchTests(PostgresFixture postgres)
             {
                 Guid sourceId = await writes.CreateSourceAsync($"Register {id}", null, null, ct);
                 citationId = await writes.CreateCitationAsync(sourceId, "no. 1", null, null, ct);
-                Guid p1 = await writes.CreatePersonAsync("male", ct);
-                Guid p2 = await writes.CreatePersonAsync("female", ct);
+                Guid p1 = await writes.CreatePersonAsync("male", null, ct);
+                Guid p2 = await writes.CreatePersonAsync("female", null, ct);
                 factId = await writes.CreateFactAsync("birth", null, null, null, 0, null, ct);
                 await writes.CreateFactParticipantAsync(factId, p2, "child", null, ct);
                 relationshipId = await writes.CreateRelationshipAsync(p1, p2, "birth", null, 0, null, ct);
@@ -173,8 +173,8 @@ public class ConclusionBatchTests(PostgresFixture postgres)
             actor,
             async (writes, ct) =>
             {
-                firstPersonId = await writes.CreatePersonAsync("male", ct);
-                secondPersonId = await writes.CreatePersonAsync("female", ct);
+                firstPersonId = await writes.CreatePersonAsync("male", null, ct);
+                secondPersonId = await writes.CreatePersonAsync("female", null, ct);
                 factId = await writes.CreateFactAsync("birth", null, null, null, 0, "fact reasoning", ct);
                 relationshipId = await writes.CreateRelationshipAsync(firstPersonId, secondPersonId, "birth", null, 0, "relationship reasoning", ct);
             },
@@ -259,7 +259,7 @@ public class ConclusionBatchTests(PostgresFixture postgres)
             second,
             async (writes, ct) =>
             {
-                child = await writes.CreatePersonAsync("male", ct);
+                child = await writes.CreatePersonAsync("male", null, ct);
                 await writes.CreateRelationshipAsync(theirs, child, "birth", null, 0, null, ct);
             },
             ct);

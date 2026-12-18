@@ -47,7 +47,7 @@ public static class PersonEndpoints
         return Results.Ok(new { id = created.Id });
     }
 
-    public sealed record PersonDetails(string Sex);
+    public sealed record PersonDetails(string Sex, string? Notes = null);
 
     public sealed record NameOrder(IReadOnlyList<Guid> NameIds);
 
@@ -55,7 +55,7 @@ public static class PersonEndpoints
 
     private static async Task<IResult> UpdateAsync(ClaimsPrincipal user, PersonEditService edits, Guid personId, PersonDetails details, CancellationToken ct)
     {
-        await edits.UpdateAsync(ActorClaims.ToWebActor(user), personId, details.Sex, ct);
+        await edits.UpdateAsync(ActorClaims.ToWebActor(user), personId, details.Sex, details.Notes, ct);
         return Results.NoContent();
     }
 

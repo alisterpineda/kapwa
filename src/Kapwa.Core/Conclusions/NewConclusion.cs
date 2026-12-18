@@ -2,7 +2,7 @@ namespace Kapwa.Core.Conclusions;
 
 public sealed record NewConclusion(string Kind, NewPerson? Person = null, NewFact? Fact = null, NewRelationship? Relationship = null, NewPlace? Place = null);
 
-public sealed record NewPerson(string NameAsWritten, string? Sex = null, IReadOnlyList<NewNamePart>? NameParts = null);
+public sealed record NewPerson(string NameAsWritten, string? Sex = null, IReadOnlyList<NewNamePart>? NameParts = null, string? Notes = null);
 
 public sealed record NewNamePart(string Type, string Value);
 

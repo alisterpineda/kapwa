@@ -12,6 +12,8 @@ export interface LifeStatusView {
 export interface PersonView {
   id: string;
   sex: string;
+  /** The person's own notes, about them as a whole; null when there are none or the read withholds them. */
+  untrusted: { notes: string | null };
   /** Whether the person is living, derived from their own facts; null when the read withholds it. */
   lifeStatus: LifeStatusView | null;
   version: number;
@@ -475,6 +477,7 @@ export interface NewPerson {
   nameAsWritten: string;
   sex?: string;
   nameParts?: { type: string; value: string }[];
+  notes?: string;
 }
 
 export interface NewPersonName {

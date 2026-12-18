@@ -1058,9 +1058,9 @@ public class RestCitationSaveTests(PostgresFixture postgres)
                 actor,
                 async (writes, token) =>
                 {
-                    a = await writes.CreatePersonAsync("male", token);
-                    b = await writes.CreatePersonAsync("female", token);
-                    c = await writes.CreatePersonAsync("male", token);
+                    a = await writes.CreatePersonAsync("male", null, token);
+                    b = await writes.CreatePersonAsync("female", null, token);
+                    c = await writes.CreatePersonAsync("male", null, token);
                     Guid orderThree = await writes.CreateFactAsync("marriage", null, null, null, 3, null, token);
                     await writes.CreateFactParticipantAsync(orderThree, a, "spouse", null, token);
                     Guid orderZero = await writes.CreateFactAsync("marriage", null, null, null, 0, null, token);

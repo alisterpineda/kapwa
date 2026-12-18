@@ -84,24 +84,25 @@ public partial class TreeWrites
         return participant.Id;
     }
 
-    // A type that takes no value refuses one; a type with fixed terms accepts only those.
+    // A type that takes no value refuses one; a type with fixed terms accepts only those, or none.
     private static void CheckFactValue(string type, string? value)
     {
         FactTypeDefinition? definition = Vocabulary.FactTypeDefinitionOf(type);
         string name = type.Replace('_', ' ');
+        string withArticle = Vocabulary.FactTypeWithArticle(type);
         if (definition is { TakesValue: false })
         {
             if (!string.IsNullOrEmpty(value))
             {
-                throw new WriteRejectedException("invalid_value", $"A {name} fact takes no value.");
+                throw new WriteRejectedException("invalid_value", $"{char.ToUpperInvariant(withArticle[0])}{withArticle[1..]} fact takes no value.");
             }
 
             return;
         }
 
-        if (definition?.ValueTerms is { } terms)
+        if (definition?.ValueTerms is { } terms && !string.IsNullOrEmpty(value))
         {
-            CheckMember(value ?? string.Empty, terms, "invalid_value", $"The {name}");
+            CheckMember(value!, terms, "invalid_value", $"The {name}");
         }
     }
 }

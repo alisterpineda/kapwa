@@ -26,7 +26,10 @@ public static class McpInstructions
         "A stated age is never a fact or a value: subtract it from the year of the record, put the stated age in the citation's notes, and cite the person's birth fact, pointing at the birth fact they have when its date does not disagree and leaving that date alone, otherwise creating one dated abt that year. " +
         "Put the date the record was made on the citation, as date. " +
         "A state fact (" + Vocabulary.StateFactTypeTerms + ") takes a date only when the record gives one of its own, and otherwise reads as of the citation's date, or its source's when the citation has none. When the tree already holds that state for the person with the same value and place, point at it with factId instead of creating another. " +
-        "A marriage is a marriage fact with two spouses, never a relationship.\n" +
+        "A couple is recorded with facts of two different people, never a relationship: a fact of type " + Vocabulary.SpouseFactTypeTerms + " takes two spouses, and one of type " + Vocabulary.PartnerFactTypeTerms + " takes two partners. " +
+        "\"Marriage\" means whatever the record or the community calls a marriage, customary, nikah and religious-only included; set its kind (" + Vocabulary.MarriageKindTerms + ") when the record says it, and a civil union is a marriage of kind " + Vocabulary.CivilUnion + ". A couple may have several marriages, one per ceremony or remarriage, each its own fact. " +
+        "A partnership is a state cited by each record that shows an unmarried couple together, its kind free text; use it only when the record does not call the couple married. " +
+        "Banns, a licence, a bond or a notice is a " + Vocabulary.MarriageIntention + " fact with that as its kind, and stays in the citation's notes when a marriage record only mentions it.\n" +
         "\n" +
         "Notes and links: put the register's details in the source's notes and the record's details in the citation's notes. Give each copy's link as the record's own page where the repository has one, and otherwise the image page or the catalogue page.\n" +
         "\n" +

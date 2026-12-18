@@ -7,15 +7,15 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCommandImports } from '@spartan-ng/helm/command';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
-import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmPopoverImports } from '@spartan-ng/helm/popover';
 import { readableDate } from '../core/dates';
 import { DateInput } from '../edit/date-input';
+import { FactValueBox } from '../edit/fact-value-box';
 import { RowMenu } from '../edit/row-menu';
 import { placeName } from '../edit/place-choice';
 import { PlacePicker } from '../edit/place-picker';
-import { label } from '../core/labels';
+import { label, valueText } from '../core/labels';
 import { FactView } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { FactBox, factBoxes, factPeople, factTypes, valueLabel } from '../core/vocabulary';
@@ -50,11 +50,11 @@ function holds(line: FactLine, box: FactBox): boolean {
 
 /**
  * The facts the citation states, one line each. A new line opens with the boxes its type uses and asks who it is about:
- * any of the names that are linked or new people, or for a marriage two different ones.
+ * any of the names that are linked or new people, or for a pair type two different ones.
  */
 @Component({
   selector: 'app-fact-lines',
-  imports: [HlmRadioGroupImports, HlmCheckboxImports, NgTemplateOutlet, DateInput, RemovalPrompt, RemovedMarker, RowMenu, PlacePicker, NgIcon, HlmButton, HlmCommandImports, HlmDropdownMenuImports, HlmFieldImports, HlmInput, HlmNativeSelectImports, HlmPopoverImports],
+  imports: [HlmRadioGroupImports, HlmCheckboxImports, NgTemplateOutlet, DateInput, FactValueBox, RemovalPrompt, RemovedMarker, RowMenu, PlacePicker, NgIcon, HlmButton, HlmCommandImports, HlmDropdownMenuImports, HlmFieldImports, HlmNativeSelectImports, HlmPopoverImports],
   providers: [provideIcons({ lucidePencil, lucidePlus })],
   template: `
     <div class="grid gap-4">
@@ -252,12 +252,11 @@ function holds(line: FactLine, box: FactBox): boolean {
             @if (uses(line, 'value')) {
               <hlm-field>
                 <label hlmFieldLabel [for]="id(line, 'value')">{{ valueLabel(line.type) }}</label>
-                <input
-                  hlmInput
-                  type="text"
-                  [id]="id(line, 'value')"
+                <app-fact-value-box
+                  [inputId]="id(line, 'value')"
+                  [type]="line.type"
                   [value]="line.value"
-                  (input)="typeInto(line, 'value', $event)"
+                  (valueChange)="set(line, { value: $event })"
                 />
               </hlm-field>
             }
@@ -419,7 +418,7 @@ export class FactLines {
    */
   protected summary(line: FactLine): string {
     const date = line.date.trim() !== '' ? (readableDate(line.date.trim()) ?? line.date) : '';
-    const parts = [line.value, date, line.place ? placeName(line.place) : ''];
+    const parts = [valueText(line.type, line.value) ?? '', date, line.place ? placeName(line.place) : ''];
     return parts.filter((part) => part.trim() !== '').join(' · ');
   }
 
@@ -441,10 +440,6 @@ export class FactLines {
 
   protected set(line: FactLine, patch: Partial<FactLine>): void {
     this.changed.emit(this.facts().map((l) => (l.key === line.key ? { ...l, ...patch } : l)));
-  }
-
-  protected typeInto(line: FactLine, box: 'value' | 'date', event: Event): void {
-    this.set(line, { [box]: (event.target as HTMLInputElement).value });
   }
 
   protected toggle(line: FactLine, key: number): void {

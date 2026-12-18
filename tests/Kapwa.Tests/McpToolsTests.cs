@@ -122,18 +122,69 @@ public class McpToolsTests(PostgresFixture postgres)
 
         IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
 
-        string[] types = [.. Vocabulary.FactTypeDefinitions.Where(d => d.TakesValue).Select(d => d.Type)];
-        string article = "aeiou".Contains(types[0][0], StringComparison.OrdinalIgnoreCase) ? "an" : "a";
-        string sentence = $"Only {article} {string.Join(", ", types[..^1])} or {types[^1]} fact takes a value";
+        string sentence = $"Only a fact of type {Vocabulary.ValueFactTypeTerms} takes a value";
         Assert.Contains(sentence, Assert.Single(tools, t => t.Name == "add_citation").Description, StringComparison.Ordinal);
         McpClientTool createFact = Assert.Single(tools, t => t.Name == "create_fact");
         string createFactText = createFact.Description + JsonSerializer.Serialize(createFact.ProtocolTool.InputSchema);
         Assert.Contains(sentence, createFactText, StringComparison.Ordinal);
 
         string[] each = [.. Vocabulary.FactTypeDefinitions.Where(d => d.Once && d.People == Vocabulary.Each).Select(d => d.Type)];
-        FactTypeDefinition pair = Assert.Single(Vocabulary.FactTypeDefinitions, d => d.Once && d.People == Vocabulary.Pair);
-        string versions = $"A person has one {string.Join(", ", each[..^1])} and {each[^1]}, and two {pair.Role}s one {pair.Type}";
+        Assert.DoesNotContain(Vocabulary.FactTypeDefinitions, d => d.Once && d.People == Vocabulary.Pair);
+        string versions = $"A person has one {string.Join(", ", each[..^1])} and {each[^1]}, so a second fact of such a type about the same person is another version of the first";
         Assert.Contains(versions, createFactText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_create_fact_tool_says_a_couple_may_have_several_marriages()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
+
+        McpClientTool createFact = Assert.Single(tools, t => t.Name == "create_fact");
+        Assert.Contains("A couple may have several marriages, one per ceremony, each its own fact", createFact.Description, StringComparison.Ordinal);
+        Assert.DoesNotContain("two spouses one marriage", createFact.Description, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task The_fact_tools_name_each_couple_type_its_role_and_the_marriage_kinds()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
+
+        string both = $"exactly two, both spouse, for {Vocabulary.SpouseFactTypeTerms}, and both partner, for {Vocabulary.PartnerFactTypeTerms}";
+        foreach (string name in new[] { "create_fact", "add_citation", "update_citation" })
+        {
+            McpClientTool tool = Assert.Single(tools, t => t.Name == name);
+            string text = tool.Description + JsonSerializer.Serialize(tool.ProtocolTool.InputSchema);
+            Assert.Contains(both, text, StringComparison.Ordinal);
+            foreach (string type in Vocabulary.SpouseFactTypeTerms.Split(", ").Concat(Vocabulary.PartnerFactTypeTerms.Split(", ")))
+            {
+                Assert.Contains(type, text, StringComparison.Ordinal);
+            }
+
+            foreach (string kind in Vocabulary.MarriageKinds)
+            {
+                Assert.Contains(kind, text, StringComparison.Ordinal);
+            }
+        }
+
+        string instructions = client.ServerInstructions ?? string.Empty;
+        Assert.Contains("a civil union is a marriage of kind civil_union", instructions, StringComparison.Ordinal);
+        Assert.Contains("whatever the record or the community calls a marriage", instructions, StringComparison.Ordinal);
+        Assert.Contains(
+            $"a fact of type {Vocabulary.SpouseFactTypeTerms} takes two spouses, and one of type {Vocabulary.PartnerFactTypeTerms} takes two partners",
+            instructions,
+            StringComparison.Ordinal);
     }
 
     [Fact]

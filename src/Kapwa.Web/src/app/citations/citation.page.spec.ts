@@ -579,7 +579,13 @@ describe('CitationPage', () => {
       'Baptism',
       'Birth',
       'Marriage',
+      'Engagement',
+      'Intention to marry',
+      'Separation',
+      'Divorce',
+      'Annulment',
       'Residence',
+      'Partnership',
       'Occupation',
       'Death',
       'Burial',
@@ -659,22 +665,96 @@ describe('CitationPage', () => {
     await opened('c9');
   });
 
-  it('a fact needs someone, and a marriage two different people', async () => {
+  it('adds a divorce between two named people in the spouse role and a marriage of a kind from a list', async () => {
+    await chooseFoundSource();
+    typeLocators();
+    await newPerson(0, 'Eleuterio Alagon');
+    await newPerson(1, 'Maria Lopez');
+
+    addFact('Divorce');
+    let selects = factLine(0).querySelectorAll<HTMLSelectElement>('[data-who] select');
+    expect(selects.length).toBe(2);
+    choose(selects[0], '0');
+    choose(selects[1], '1');
+    typeLabelled(factLine(0), 'Date', '1930');
+
+    addFact('Marriage');
+    selects = factLine(0).querySelectorAll<HTMLSelectElement>('[data-who] select');
+    choose(selects[0], '0');
+    choose(selects[1], '1');
+    const kind = factLine(0).querySelector<HTMLSelectElement>('select#fact-1-value')!;
+    expect(Array.from(kind.options).map((o) => o.textContent?.trim())).toEqual(['', 'Civil', 'Religious', 'Customary', 'Civil union']);
+    expect(factLine(0).querySelector('input#fact-1-value')).toBeNull();
+    choose(kind, 'civil_union');
+
+    press('Save citation');
+    const post = http.expectOne('/api/citations');
+    expect(post.request.body.facts).toEqual([
+      {
+        type: 'divorce',
+        participants: [
+          { name: 'n0', role: 'spouse' },
+          { name: 'n1', role: 'spouse' },
+        ],
+        date: '1930',
+      },
+      {
+        type: 'marriage',
+        participants: [
+          { name: 'n0', role: 'spouse' },
+          { name: 'n1', role: 'spouse' },
+        ],
+        value: 'civil_union',
+      },
+    ]);
+    post.flush({ citationId: 'c9', sourceId: 's1' });
+    await opened('c9');
+  });
+
+  it('gives a partnership and an intention to marry a free-text kind and two partners', async () => {
+    await chooseFoundSource();
+    typeLocators();
+    await newPerson(0, 'Eleuterio Alagon');
+    await newPerson(1, 'Maria Lopez');
+    addFact('Partnership');
+    const selects = factLine(0).querySelectorAll<HTMLSelectElement>('[data-who] select');
+    choose(selects[0], '0');
+    choose(selects[1], '1');
+    expect(boxLabels(factLine(0))).toContain('Kind');
+    expect(factLine(0).querySelector('select#fact-0-value')).toBeNull();
+    typeLabelled(factLine(0), 'Kind', 'common law');
+    press('Save citation');
+    const post = http.expectOne('/api/citations');
+    expect(post.request.body.facts).toEqual([
+      {
+        type: 'partnership',
+        participants: [
+          { name: 'n0', role: 'partner' },
+          { name: 'n1', role: 'partner' },
+        ],
+        value: 'common law',
+      },
+    ]);
+    post.flush({ citationId: 'c9', sourceId: 's1' });
+    await opened('c9');
+  });
+
+  it('a fact needs someone, and a pair fact two different people', async () => {
     await chooseFoundSource();
     typeLocators();
     await newPerson(0, 'Eleuterio Alagon');
     addFact('Birth');
-    addFact('Marriage');
+    addFact('Divorce');
     press('Save citation');
     http.expectNone('/api/citations');
     expect(factLine(1).textContent).toContain('Choose who this fact is about.');
-    expect(factLine(0).textContent).toContain('A marriage needs two different people.');
+    expect(factLine(0).textContent).toContain('A divorce needs two different people.');
     const selects = factLine(0).querySelectorAll<HTMLSelectElement>('[data-who] select');
     choose(selects[0], '0');
     choose(selects[1], '0');
     press('Save citation');
     http.expectNone('/api/citations');
-    expect(factLine(0).textContent).toContain('A marriage needs two different people.');
+    expect(factLine(0).textContent).toContain('A divorce needs two different people.');
   });
 
   it('an unreadable date blocks saving and a readable one is shown in words', async () => {

@@ -1,9 +1,20 @@
 import type { LifeStatusView } from './models';
+import { valueTerms } from './vocabulary';
 
 const words: Record<string, string> = {
   baptism: 'Baptism',
   birth: 'Birth',
   marriage: 'Marriage',
+  engagement: 'Engagement',
+  marriage_intention: 'Intention to marry',
+  separation: 'Separation',
+  divorce: 'Divorce',
+  annulment: 'Annulment',
+  partnership: 'Partnership',
+  civil: 'Civil',
+  religious: 'Religious',
+  customary: 'Customary',
+  civil_union: 'Civil union',
   residence: 'Residence',
   occupation: 'Occupation',
   death: 'Death',
@@ -38,6 +49,14 @@ export function label(term: string | null | undefined): string {
   }
   const spaced = term.replace(/_/g, ' ');
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+/** A fact's value in words: a term the type lists through its label ("Civil union"), any other value as written. */
+export function valueText(type: string, value: string | null | undefined): string | null {
+  if (value === null || value === undefined || value === '') {
+    return null;
+  }
+  return valueTerms(type)?.includes(value) ? label(value) : value;
 }
 
 export function sexLabel(sex: string | null | undefined): string {

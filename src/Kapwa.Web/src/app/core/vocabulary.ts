@@ -20,13 +20,30 @@ export const factTypes: readonly string[] = [
   'baptism',
   'birth',
   'marriage',
+  'engagement',
+  'marriage_intention',
+  'separation',
+  'divorce',
+  'annulment',
   'residence',
+  'partnership',
   'occupation',
   'death',
   'burial',
 ];
 
-export const eventFactTypes: readonly string[] = ['baptism', 'birth', 'marriage', 'death', 'burial'];
+export const eventFactTypes: readonly string[] = [
+  'baptism',
+  'birth',
+  'marriage',
+  'engagement',
+  'marriage_intention',
+  'separation',
+  'divorce',
+  'annulment',
+  'death',
+  'burial',
+];
 
 export const parentChildTypes: readonly string[] = ['birth', 'adopted', 'foster', 'step', 'guardian', 'unknown'];
 
@@ -37,7 +54,8 @@ export type FactBox = 'value' | 'date' | 'place';
 
 /**
  * One fact type: its kind, the boxes it uses, what its value is called, whether it is about each person or a pair,
- * whether that person or pair has it once, and the part a person plays.
+ * whether that person or pair has it once, the part a person plays, the terms its value takes (null for free text) and
+ * whether it begins a couple, ends one or neither.
  */
 export interface FactTypeDefinition {
   type: string;
@@ -47,17 +65,25 @@ export interface FactTypeDefinition {
   people: 'each' | 'pair';
   once: boolean;
   role: string;
+  valueTerms: readonly string[] | null;
+  couple: 'begins' | 'ends' | 'none';
 }
 
 /** One definition per fact type, in the server's order. A test fails when it differs from the server's. */
 export const factTypeDefinitions: readonly FactTypeDefinition[] = [
-  { type: 'baptism', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', once: true, role: 'child' },
-  { type: 'birth', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', once: true, role: 'child' },
-  { type: 'marriage', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'pair', once: true, role: 'spouse' },
-  { type: 'residence', kind: 'state', boxes: ['place', 'date'], valueLabel: null, people: 'each', once: false, role: 'subject' },
-  { type: 'occupation', kind: 'state', boxes: ['value', 'date'], valueLabel: 'Occupation', people: 'each', once: false, role: 'subject' },
-  { type: 'death', kind: 'event', boxes: ['value', 'date', 'place'], valueLabel: 'Cause', people: 'each', once: true, role: 'subject' },
-  { type: 'burial', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', once: true, role: 'subject' },
+  { type: 'baptism', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', once: true, role: 'child', valueTerms: null, couple: 'none' },
+  { type: 'birth', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', once: true, role: 'child', valueTerms: null, couple: 'none' },
+  { type: 'marriage', kind: 'event', boxes: ['value', 'date', 'place'], valueLabel: 'Kind', people: 'pair', once: false, role: 'spouse', valueTerms: ['civil', 'religious', 'customary', 'civil_union'], couple: 'begins' },
+  { type: 'engagement', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'pair', once: false, role: 'partner', valueTerms: null, couple: 'none' },
+  { type: 'marriage_intention', kind: 'event', boxes: ['value', 'date', 'place'], valueLabel: 'Kind', people: 'pair', once: false, role: 'partner', valueTerms: null, couple: 'none' },
+  { type: 'separation', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'pair', once: false, role: 'spouse', valueTerms: null, couple: 'ends' },
+  { type: 'divorce', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'pair', once: false, role: 'spouse', valueTerms: null, couple: 'ends' },
+  { type: 'annulment', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'pair', once: false, role: 'spouse', valueTerms: null, couple: 'ends' },
+  { type: 'residence', kind: 'state', boxes: ['place', 'date'], valueLabel: null, people: 'each', once: false, role: 'subject', valueTerms: null, couple: 'none' },
+  { type: 'partnership', kind: 'state', boxes: ['value', 'place', 'date'], valueLabel: 'Kind', people: 'pair', once: false, role: 'partner', valueTerms: null, couple: 'begins' },
+  { type: 'occupation', kind: 'state', boxes: ['value', 'date'], valueLabel: 'Occupation', people: 'each', once: false, role: 'subject', valueTerms: null, couple: 'none' },
+  { type: 'death', kind: 'event', boxes: ['value', 'date', 'place'], valueLabel: 'Cause', people: 'each', once: true, role: 'subject', valueTerms: null, couple: 'none' },
+  { type: 'burial', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', once: true, role: 'subject', valueTerms: null, couple: 'none' },
 ];
 
 function definitionOf(type: string): FactTypeDefinition | undefined {
@@ -85,6 +111,11 @@ export function factOnce(type: string): boolean {
 /** What the value box of a fact of this type is called. */
 export function valueLabel(type: string): string {
   return definitionOf(type)?.valueLabel ?? 'Value';
+}
+
+/** The terms the value of a fact of this type takes, or null when its value is free text. */
+export function valueTerms(type: string): readonly string[] | null {
+  return definitionOf(type)?.valueTerms ?? null;
 }
 
 /** The part a person plays in a fact of this type. */

@@ -550,7 +550,7 @@ internal static class ReadQueries
         return links.ToLookup(n => n.CitationId, n => n.PersonId);
     }
 
-    // The type of each citation's first fact link, by position, whose fact is a baptism, birth, marriage, death or burial;
+    // The type of each citation's first fact link, by position, whose fact is of an event type (Vocabulary.EventFactTypes);
     // a citation with no such link has no item.
     public static async Task<Dictionary<Guid, string>> RecordEventsAsync(KapwaDbContext db, Guid[] citationIds, CancellationToken ct)
     {

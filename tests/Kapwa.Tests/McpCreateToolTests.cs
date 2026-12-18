@@ -185,6 +185,56 @@ public class McpCreateToolTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Create_fact_takes_couple_types_in_their_own_role_and_refuses_the_other_role_and_a_wrong_marriage_kind()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid anaId = await McpTestClient.CreatePersonAsync(client, "Ana Cruz", ct);
+        Guid luisId = await McpTestClient.CreatePersonAsync(client, "Luis Cruz", ct);
+
+        string FactJson(string type, string role, string? value = null, string? date = null)
+        {
+            string valueJson = value is null ? "" : $$$""", "value": "{{{value}}}" """;
+            string dateJson = date is null ? "" : $$$""", "date": "{{{date}}}" """;
+            return $$$"""
+                {"type": "{{{type}}}"{{{valueJson}}}{{{dateJson}}},
+                  "participants": [{"personId": "{{{anaId}}}", "role": "{{{role}}}"}, {"personId": "{{{luisId}}}", "role": "{{{role}}}"}]}
+                """;
+        }
+
+        await McpTestClient.CallOkAsync(client, "create_fact", FactJson("divorce", "spouse"), ct);
+        await McpTestClient.CallOkAsync(client, "create_fact", FactJson("engagement", "partner"), ct);
+        await McpTestClient.AssertRefusedAsync(client, "create_fact", FactJson("divorce", "partner"), "invalid_participants", ct);
+        await McpTestClient.AssertRefusedAsync(client, "create_fact", FactJson("engagement", "spouse"), "invalid_participants", ct);
+        await McpTestClient.CallOkAsync(client, "create_fact", FactJson("marriage", "spouse", "civil_union"), ct);
+        await McpTestClient.CallOkAsync(client, "create_fact", FactJson("marriage", "spouse"), ct);
+        await McpTestClient.AssertRefusedAsync(client, "create_fact", FactJson("marriage", "spouse", "common law"), "invalid_value", ct);
+        JsonElement partnership = await McpTestClient.CallOkAsync(client, "create_fact", FactJson("partnership", "partner", "lived together"), ct);
+        Assert.NotEqual(Guid.Empty, partnership.GetProperty("factId").GetGuid());
+        await McpTestClient.AssertRefusedAsync(client, "create_fact", FactJson("divorce", "spouse", "x"), "invalid_value", ct);
+        await McpTestClient.AssertRefusedAsync(client, "create_fact", FactJson("engagement", "partner", "x"), "invalid_value", ct);
+
+        JsonElement person = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{anaId}}}"}""", ct);
+        JsonElement[] facts = person.GetProperty("facts").EnumerateArray().ToArray();
+        JsonElement[] kinds = facts.Where(f => f.GetProperty("type").GetString() == "partnership").ToArray();
+        Assert.Equal("state", Assert.Single(kinds).GetProperty("kind").GetString());
+
+        await McpTestClient.CallOkAsync(client, "create_fact", FactJson("marriage", "spouse", "civil", "1914"), ct);
+        await McpTestClient.CallOkAsync(client, "create_fact", FactJson("marriage", "spouse", "religious", "1915"), ct);
+        person = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{anaId}}}"}""", ct);
+        JsonElement[] marriages = person.GetProperty("facts").EnumerateArray()
+            .Where(f => f.GetProperty("type").GetString() == "marriage" && f.TryGetProperty("date", out JsonElement d) && d.ValueKind == JsonValueKind.Object).ToArray();
+        Assert.Equal(2, marriages.Length);
+        Assert.Contains(marriages, m => m.GetProperty("untrusted").GetProperty("value").GetString() == "civil"
+            && m.GetProperty("date").GetProperty("normalized").GetString() == "1914");
+        Assert.Contains(marriages, m => m.GetProperty("untrusted").GetProperty("value").GetString() == "religious"
+            && m.GetProperty("date").GetProperty("normalized").GetString() == "1915");
+    }
+
+    [Fact]
     public async Task A_death_fact_keeps_its_cause_as_its_value_and_a_burial_fact_is_read_back()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

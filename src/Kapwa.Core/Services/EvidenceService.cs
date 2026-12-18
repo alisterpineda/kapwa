@@ -354,9 +354,10 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
             if (created)
             {
                 List<Guid> people = item.Participants!.Select(p => PersonOf(p.Name)).ToList();
-                if (item.Type == Vocabulary.Marriage && people[0] == people[1])
+                if (Vocabulary.FactTypeDefinitionOf(item.Type!) is { People: Vocabulary.Pair, Role: var pairRole } && people[0] == people[1])
                 {
-                    throw new WriteRejectedException("invalid_participants", $"Fact {index} is a marriage, so its two spouses must be different people.");
+                    throw new WriteRejectedException(
+                        "invalid_participants", $"Fact {index} is {Vocabulary.FactTypeWithArticle(item.Type!)}, so its two {pairRole}s must be different people.");
                 }
 
                 int order = item.Order ?? await NextOrderAsync(db, people[0], item.Type!, highestOrder, ct);

@@ -1,6 +1,6 @@
 import { formatDate, hasDay, sameText } from '../core/dates';
 import { CitationLinkView, CitationLocatorView, DateView, FactView, FamilyEventView, LifeDatesView, NamedInCitationView, PersonView, RelatedPersonView, RelationshipView } from '../core/models';
-import { kinWord, label, unnamedPersonName } from '../core/labels';
+import { kinWord, label, unnamedPersonName, valueText } from '../core/labels';
 import { factOnce, factPeople } from '../core/vocabulary';
 
 /**
@@ -43,9 +43,9 @@ function pairKey(person: PersonView, fact: FactView): string {
 
 /**
  * The person's facts in the server's order, each that is not an alternative with its alternatives: every later own
- * fact of a type the person has once (birth, baptism, death, burial) under the first of its type, and a fact of a type
- * a pair has once (marriage) under the first earlier own one with the same other participants (one with no other
- * participant never nests). Every other fact, and any fact that is not the person's own, stands alone.
+ * fact of a type the person has once (birth, baptism, death, burial) under the first of its type, and a fact of a pair
+ * type had once (no pair type is today: a couple may have several marriages) under the first earlier own one with the
+ * same other participants (one with no other participant never nests). Every other fact, and any fact that is not the person's own, stands alone.
  */
 export function withAlternatives(person: PersonView): FactWithAlternatives[] {
   const result: FactWithAlternatives[] = [];
@@ -304,7 +304,7 @@ function typedLine(type: string, pieces: (LinePiece | null)[]): LinePiece[] {
 /** An event's line: its title, then its date, place and value. */
 export function eventLine(fact: FactView, title: string): LinePiece[] {
   const date = factDate(fact);
-  const value = fact.untrusted.value;
+  const value = valueText(fact.type, fact.untrusted.value);
   return typedLine(title, [date ? { text: date } : null, placePiece(fact), value ? { text: value } : null]);
 }
 
@@ -324,7 +324,7 @@ export function citationLine(recordDate: string | undefined, sourceTitle: string
 
 /** A state's line up to "as of": its title, then the value and the place. */
 export function stateHead(fact: FactView, title: string): LinePiece[] {
-  const value = fact.untrusted.value;
+  const value = valueText(fact.type, fact.untrusted.value);
   return typedLine(title, [value ? { text: value } : null, placePiece(fact)]);
 }
 
@@ -534,15 +534,17 @@ export interface SpouseRow {
 }
 
 /**
- * The person's spouses: one row per other participant of each own marriage that is not an alternative, by the
- * marriage's date with the undated last, so a second record of the same marriage gives no second row.
+ * The person's spouses: one row per other person across the own marriages, by the marriage's date with the undated
+ * last, each drawn for the earliest marriage with them, so a later marriage of the same pair gives no second row.
  */
 export function spouses(person: PersonView): SpouseRow[] {
+  const seen = new Set<string>();
   return withAlternatives(person)
     .map((e) => e.fact)
     .filter((fact) => isOwnMarriage(person, fact))
     .sort((a, b) => compareSortText(a.date?.sortDate, b.date?.sortDate))
-    .flatMap((marriage) => otherParticipants(marriage, person.id).map((spouse) => ({ marriage, spouse })));
+    .flatMap((marriage) => otherParticipants(marriage, person.id).map((spouse) => ({ marriage, spouse })))
+    .filter(({ spouse }) => !seen.has(spouse.personId) && !!seen.add(spouse.personId));
 }
 
 /**

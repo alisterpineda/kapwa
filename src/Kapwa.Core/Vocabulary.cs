@@ -10,6 +10,18 @@ public static class Vocabulary
 
     public const string Marriage = "marriage";
 
+    public const string Engagement = "engagement";
+
+    public const string MarriageIntention = "marriage_intention";
+
+    public const string Separation = "separation";
+
+    public const string Divorce = "divorce";
+
+    public const string Annulment = "annulment";
+
+    public const string Partnership = "partnership";
+
     public const string Residence = "residence";
 
     public const string Occupation = "occupation";
@@ -23,6 +35,28 @@ public static class Vocabulary
     public const string State = "state";
 
     public const string Spouse = "spouse";
+
+    public const string Partner = "partner";
+
+    // What a fact type does to a couple: begins one, ends one, or neither.
+    public const string CoupleBegins = "begins";
+
+    public const string CoupleEnds = "ends";
+
+    public const string CoupleNone = "none";
+
+    public const string Civil = "civil";
+
+    public const string Religious = "religious";
+
+    public const string Customary = "customary";
+
+    public const string CivilUnion = "civil_union";
+
+    // The kinds a marriage takes.
+    public const string MarriageKindTerms = $"{Civil}, {Religious}, {Customary}, {CivilUnion}";
+
+    public static IReadOnlyList<string> MarriageKinds { get; } = SplitTerms(MarriageKindTerms);
 
     public const string Subject = "subject";
 
@@ -79,18 +113,26 @@ public static class Vocabulary
 
     private static readonly string[] EventBoxes = ["date", "place"];
 
+    private static readonly string[] KindEventBoxes = [ValueBox, .. EventBoxes];
+
     private static readonly string[] ValueAndDateBoxes = [ValueBox, "date"];
 
     // One definition per fact type: the one place to add a fact type. The type lists below are read from it, in this order.
     public static IReadOnlyList<FactTypeDefinition> FactTypeDefinitions { get; } =
     [
-        new(Baptism, Event, EventBoxes, null, null, Each, true, Child),
-        new(Birth, Event, EventBoxes, null, null, Each, true, Child),
-        new(Marriage, Event, EventBoxes, null, null, Pair, true, Spouse),
-        new(Residence, State, ["place", "date"], null, null, Each, false, Subject),
-        new(Occupation, State, ValueAndDateBoxes, "Occupation", null, Each, false, Subject),
-        new(Death, Event, [ValueBox, .. EventBoxes], "Cause", null, Each, true, Subject),
-        new(Burial, Event, EventBoxes, null, null, Each, true, Subject),
+        new(Baptism, Event, EventBoxes, null, null, Each, true, Child, CoupleNone),
+        new(Birth, Event, EventBoxes, null, null, Each, true, Child, CoupleNone),
+        new(Marriage, Event, KindEventBoxes, "Kind", MarriageKinds, Pair, false, Spouse, CoupleBegins),
+        new(Engagement, Event, EventBoxes, null, null, Pair, false, Partner, CoupleNone),
+        new(MarriageIntention, Event, KindEventBoxes, "Kind", null, Pair, false, Partner, CoupleNone),
+        new(Separation, Event, EventBoxes, null, null, Pair, false, Spouse, CoupleEnds),
+        new(Divorce, Event, EventBoxes, null, null, Pair, false, Spouse, CoupleEnds),
+        new(Annulment, Event, EventBoxes, null, null, Pair, false, Spouse, CoupleEnds),
+        new(Residence, State, ["place", "date"], null, null, Each, false, Subject, CoupleNone),
+        new(Partnership, State, [ValueBox, "place", "date"], "Kind", null, Pair, false, Partner, CoupleBegins),
+        new(Occupation, State, ValueAndDateBoxes, "Occupation", null, Each, false, Subject, CoupleNone),
+        new(Death, Event, KindEventBoxes, "Cause", null, Each, true, Subject, CoupleNone),
+        new(Burial, Event, EventBoxes, null, null, Each, true, Subject, CoupleNone),
     ];
 
     public static IReadOnlyList<string> FactTypes { get; } = [.. FactTypeDefinitions.Select(d => d.Type)];
@@ -100,11 +142,17 @@ public static class Vocabulary
     public static IReadOnlyList<string> StateFactTypes { get; } = [.. FactTypeDefinitions.Where(d => d.Kind == State).Select(d => d.Type)];
 
     // The type lists above written out for the MCP tool descriptions, which take only constants. A test holds them to the definitions.
-    public const string FactTypeTerms = $"{Baptism}, {Birth}, {Marriage}, {Residence}, {Occupation}, {Death}, {Burial}";
+    public const string FactTypeTerms = $"{Baptism}, {Birth}, {Marriage}, {Engagement}, {MarriageIntention}, {Separation}, {Divorce}, {Annulment}, {Residence}, {Partnership}, {Occupation}, {Death}, {Burial}";
 
-    public const string EventFactTypeTerms = $"{Baptism}, {Birth}, {Marriage}, {Death}, {Burial}";
+    public const string EventFactTypeTerms = $"{Baptism}, {Birth}, {Marriage}, {Engagement}, {MarriageIntention}, {Separation}, {Divorce}, {Annulment}, {Death}, {Burial}";
 
-    public const string StateFactTypeTerms = $"{Residence}, {Occupation}";
+    public const string StateFactTypeTerms = $"{Residence}, {Partnership}, {Occupation}";
+
+    public const string SpouseFactTypeTerms = $"{Marriage}, {Separation}, {Divorce}, {Annulment}";
+
+    public const string PartnerFactTypeTerms = $"{Engagement}, {MarriageIntention}, {Partnership}";
+
+    public const string ValueFactTypeTerms = $"{Marriage}, {MarriageIntention}, {Partnership}, {Occupation}, {Death}";
 
     // The definition of a fact type, or null for a type the vocabulary does not hold.
     public static FactTypeDefinition? FactTypeDefinitionOf(string type) => FactTypeDefinitions.FirstOrDefault(d => d.Type == type);
@@ -115,8 +163,15 @@ public static class Vocabulary
     // Whether a fact type records something that happened (event) or something that held for a while (state).
     public static string FactKindOf(string type) => FactTypeDefinitionOf(type)?.Kind ?? State;
 
+    // A fact type in words with its article, for messages: "a marriage", "an engagement", "a marriage intention".
+    public static string FactTypeWithArticle(string type)
+    {
+        string words = type.Replace('_', ' ');
+        return ("aeiou".Contains(words.FirstOrDefault()) ? "an " : "a ") + words;
+    }
+
     // Each list below is read from its terms: one constant, so the MCP tool descriptions can list the same terms the server accepts.
-    public const string RoleTerms = $"{Child}, {Parent}, {Spouse}, {Subject}";
+    public const string RoleTerms = $"{Child}, {Parent}, {Spouse}, {Partner}, {Subject}";
 
     public static IReadOnlyList<string> Roles { get; } = SplitTerms(RoleTerms);
 
@@ -176,9 +231,9 @@ public static class Vocabulary
 // What a fact type is: its kind, the boxes it uses, what its value is called and the terms it takes (null for free text),
 // whether it is about each person or a pair, whether that person or pair has it once, and the role a person takes in it.
 // A type had once has versions: a later fact of the type about the same person or pair is another account of the first,
-// and the first by order is the preferred one.
+// and the first by order is the preferred one. Couple says whether a fact of the type begins a couple, ends one or neither.
 public sealed record FactTypeDefinition(
-    string Type, string Kind, IReadOnlyList<string> Boxes, string? ValueLabel, IReadOnlyList<string>? ValueTerms, string People, bool Once, string Role)
+    string Type, string Kind, IReadOnlyList<string> Boxes, string? ValueLabel, IReadOnlyList<string>? ValueTerms, string People, bool Once, string Role, string Couple)
 {
     public bool TakesValue => Boxes.Contains(Vocabulary.ValueBox);
 }

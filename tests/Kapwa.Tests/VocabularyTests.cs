@@ -21,6 +21,10 @@ public partial class VocabularyTests
         Assert.Equal(Vocabulary.FactTypes, Vocabulary.FactTypeTerms.Split(", "));
         Assert.Equal(Vocabulary.EventFactTypes, Vocabulary.EventFactTypeTerms.Split(", "));
         Assert.Equal(Vocabulary.StateFactTypes, Vocabulary.StateFactTypeTerms.Split(", "));
+        Assert.Equal(definitions.Where(d => d.People == Vocabulary.Pair && d.Role == Vocabulary.Spouse).Select(d => d.Type), Vocabulary.SpouseFactTypeTerms.Split(", "));
+        Assert.Equal(definitions.Where(d => d.People == Vocabulary.Pair && d.Role == Vocabulary.Partner).Select(d => d.Type), Vocabulary.PartnerFactTypeTerms.Split(", "));
+        Assert.Equal(definitions.Where(d => d.TakesValue).Select(d => d.Type), Vocabulary.ValueFactTypeTerms.Split(", "));
+        Assert.Equal(Vocabulary.MarriageKinds, Vocabulary.MarriageKindTerms.Split(", "));
 
         Assert.Null(Vocabulary.FactTypeDefinitionOf("legitimacy"));
         Assert.Null(Vocabulary.FactTypeDefinitionOf("marital_status"));
@@ -31,11 +35,70 @@ public partial class VocabularyTests
 
         Assert.False(Vocabulary.FactTypeDefinitionOf(Vocabulary.Birth)!.TakesValue);
         Assert.False(Vocabulary.FactTypeDefinitionOf(Vocabulary.Residence)!.TakesValue);
-        Assert.Equal([Vocabulary.Occupation, Vocabulary.Death], definitions.Where(d => d.TakesValue).Select(d => d.Type));
-        Assert.Equal([Vocabulary.Marriage], definitions.Where(d => d.People == Vocabulary.Pair).Select(d => d.Type));
-        Assert.Equal([Vocabulary.Residence, Vocabulary.Occupation], definitions.Where(d => !d.Once).Select(d => d.Type));
+        Assert.Equal(
+            [Vocabulary.Marriage, Vocabulary.MarriageIntention, Vocabulary.Partnership, Vocabulary.Occupation, Vocabulary.Death],
+            definitions.Where(d => d.TakesValue).Select(d => d.Type));
+        Assert.Equal(
+            [Vocabulary.Marriage, Vocabulary.Engagement, Vocabulary.MarriageIntention, Vocabulary.Separation, Vocabulary.Divorce, Vocabulary.Annulment, Vocabulary.Partnership],
+            definitions.Where(d => d.People == Vocabulary.Pair).Select(d => d.Type));
+        Assert.Equal(
+            [Vocabulary.Marriage, Vocabulary.Engagement, Vocabulary.MarriageIntention, Vocabulary.Separation, Vocabulary.Divorce, Vocabulary.Annulment, Vocabulary.Residence, Vocabulary.Partnership, Vocabulary.Occupation],
+            definitions.Where(d => !d.Once).Select(d => d.Type));
         Assert.Null(Vocabulary.FactTypeDefinitionOf("christening"));
         Assert.Equal(Vocabulary.State, Vocabulary.FactKindOf("christening"));
+    }
+
+    [Fact]
+    public void A_fact_type_is_written_in_words_with_its_article()
+    {
+        Assert.Equal("a marriage", Vocabulary.FactTypeWithArticle(Vocabulary.Marriage));
+        Assert.Equal("an engagement", Vocabulary.FactTypeWithArticle(Vocabulary.Engagement));
+        Assert.Equal("an annulment", Vocabulary.FactTypeWithArticle(Vocabulary.Annulment));
+        Assert.Equal("a marriage intention", Vocabulary.FactTypeWithArticle(Vocabulary.MarriageIntention));
+    }
+
+    [Fact]
+    public void Couple_types_say_whether_they_begin_or_end_a_couple_and_take_their_roles()
+    {
+        FactTypeDefinition Of(string type) => Vocabulary.FactTypeDefinitionOf(type)!;
+
+        foreach (string type in new[] { "marriage", "partnership" })
+        {
+            Assert.Equal(Vocabulary.CoupleBegins, Of(type).Couple);
+        }
+
+        foreach (string type in new[] { "separation", "divorce", "annulment" })
+        {
+            Assert.Equal(Vocabulary.CoupleEnds, Of(type).Couple);
+        }
+
+        foreach (string type in new[] { "engagement", "marriage_intention", "birth" })
+        {
+            Assert.Equal(Vocabulary.CoupleNone, Of(type).Couple);
+        }
+
+        foreach (string type in new[] { "marriage", "separation", "divorce", "annulment" })
+        {
+            Assert.Equal("spouse", Of(type).Role);
+            Assert.Equal(Vocabulary.Pair, Of(type).People);
+        }
+
+        foreach (string type in new[] { "engagement", "marriage_intention", "partnership" })
+        {
+            Assert.Equal("partner", Of(type).Role);
+            Assert.Equal(Vocabulary.Pair, Of(type).People);
+        }
+
+        foreach (string type in new[] { "marriage", "engagement", "marriage_intention", "separation", "divorce", "annulment", "partnership" })
+        {
+            Assert.False(Of(type).Once, type);
+        }
+
+        Assert.True(Of("birth").Once);
+        Assert.Equal(["civil", "religious", "customary", "civil_union"], Of("marriage").ValueTerms);
+        Assert.Equal(Vocabulary.State, Of("partnership").Kind);
+        Assert.Equal(["value", "place", "date"], Of("partnership").Boxes);
+        Assert.Equal(["date", "place"], Of("divorce").Boxes);
     }
 
     [Fact]
@@ -68,7 +131,8 @@ public partial class VocabularyTests
     {
         string[] expected = Vocabulary.FactTypeDefinitions
             .Select(d => $"  {{ type: '{d.Type}', kind: '{d.Kind}', boxes: [{string.Join(", ", d.Boxes.Select(b => $"'{b}'"))}], "
-                + $"valueLabel: {(d.ValueLabel is null ? "null" : $"'{d.ValueLabel}'")}, people: '{d.People}', once: {(d.Once ? "true" : "false")}, role: '{d.Role}' }},")
+                + $"valueLabel: {(d.ValueLabel is null ? "null" : $"'{d.ValueLabel}'")}, people: '{d.People}', once: {(d.Once ? "true" : "false")}, role: '{d.Role}', "
+                + $"valueTerms: {(d.ValueTerms is null ? "null" : $"[{string.Join(", ", d.ValueTerms.Select(t => $"'{t}'"))}]")}, couple: '{d.Couple}' }},")
             .ToArray();
         string[] lines = File.ReadAllLines(Path.Combine(RepositoryRoot.Find(), "src", "Kapwa.Web", "src", "app", "core", "vocabulary.ts"));
 

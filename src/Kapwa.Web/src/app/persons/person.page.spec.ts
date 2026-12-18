@@ -532,7 +532,7 @@ describe('PersonPage', () => {
     expect(age('m2')).toBe('age ~25');
   });
 
-  it('nests a disagreeing birth and a second record of one marriage under the preferred facts and makes one preferred', async () => {
+  it('nests a disagreeing birth under the preferred facts and makes one preferred', async () => {
     const marriage = (id: string, spouseId: string, spouse: string, normalized: string, sortDate: string) =>
       fact(id, 'marriage', 'event', {
         date: dated(normalized, sortDate),
@@ -556,7 +556,7 @@ describe('PersonPage', () => {
     const el = await open(person({ facts }));
 
     const rows = Array.from(el.querySelectorAll('section.life > div > article.life-row')).map((r) => r.id);
-    expect(rows).toEqual(['fact-b1', 'fact-m1', 'fact-m3', 'fact-s1', 'fact-s2']);
+    expect(rows).toEqual(['fact-b1', 'fact-m1', 'fact-m2', 'fact-m3', 'fact-s1', 'fact-s2']);
     const toggle = (id: string) => el.querySelector<HTMLButtonElement>(`#fact-${id} button.versions-toggle`);
     expect(textOf(toggle('b1')!)).toBe('2 versions of this birth');
     expect(toggle('b1')!.getAttribute('aria-expanded')).toBe('false');
@@ -564,7 +564,7 @@ describe('PersonPage', () => {
     expect(el.querySelector('#fact-b2')).toBeNull();
 
     toggle('b1')!.click();
-    toggle('m1')!.click();
+    expect(toggle('m1')).toBeNull();
     TestBed.tick();
     expect(toggle('b1')!.getAttribute('aria-expanded')).toBe('true');
     const versions = Array.from(el.querySelectorAll('#fact-b1 .versions tr.version'));
@@ -572,8 +572,7 @@ describe('PersonPage', () => {
     expect(textOf(versions[0])).toContain('Preferred');
     expect(textOf(versions[1])).not.toContain('Preferred');
     expect(textOf(versions[1])).toContain('not given');
-    expect(el.querySelector('#fact-m1 .versions #fact-m2')).not.toBeNull();
-    expect(el.querySelector('#fact-m2 .life-year')).toBeNull();
+    expect(el.querySelector('#fact-m2 .life-year')).not.toBeNull();
     expect(textOf(el.querySelector('app-person-header .life-line')!)).toBe('Born about 1891');
     expect(textOf(el.querySelector('#fact-m1 .life-year .age')!)).toBe('age ~23');
 
@@ -1967,6 +1966,30 @@ describe('PersonPage', () => {
         expect(document.body.querySelector('app-fact-dialog label[for="fact-value"]')!.textContent).toBe('Occupation');
         expect(document.body.querySelector('app-fact-dialog app-place-picker')).toBeNull();
       });
+
+    it('lists two marriages of one couple as two facts and edits a marriage kind from a list', async () => {
+      const marriage = (id: string, normalized: string, value: string | null) =>
+        fact(id, 'marriage', 'event', {
+          value,
+          date: dated(normalized, normalized),
+          participants: [participant('p1', 'spouse', 'Juan Cruz'), participant('a1', 'spouse', 'Aleja')],
+        });
+      const el = await open(person({ facts: [marriage('m1', '1914-11-17', null), marriage('m2', '1930-05-01', 'civil_union')] }));
+      expect(Array.from(el.querySelectorAll('section.life > div > article.life-row')).map((r) => r.id)).toEqual(['fact-m1', 'fact-m2']);
+      expect(el.querySelector('button.versions-toggle')).toBeNull();
+      expect(textOf(el.querySelector('#fact-m2')!)).toContain('Civil union');
+      expect(textOf(el.querySelector('#fact-m2')!)).not.toContain('civil_union');
+
+      rowAction(el.querySelector('#fact-m1')!).click();
+      await settle(el);
+      const kind = document.body.querySelector<HTMLSelectElement>('app-fact-dialog select#fact-value')!;
+      expect(Array.from(kind.options).map((o) => o.textContent!.trim())).toEqual(['', 'Civil', 'Religious', 'Customary', 'Civil union']);
+      expect(kind.value).toBe('');
+      kind.value = 'religious';
+      kind.dispatchEvent(new Event('change'));
+      saveIn('app-fact-dialog').click();
+      expect(http.expectOne('/api/facts/m1').request.body.value).toBe('religious');
+    });
 
       it('shows a box the fact holds something in, so it can be cleared', async () => {
         const el = await open(person({ facts: [fact('f1', 'birth', 'event', { value: 'x' })] }));

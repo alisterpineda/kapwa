@@ -13,7 +13,7 @@ import {
   NewSource,
   UnsupportedChoice,
 } from '../core/models';
-import { unnamedPersonName } from '../core/labels';
+import { label, unnamedPersonName } from '../core/labels';
 import { factBoxes, factPeople, roleFor } from '../core/vocabulary';
 import { Observable, map, of } from 'rxjs';
 import { CreatePlaces, PlaceChoice, existingPlace, resolvePlaces } from '../edit/place-choice';
@@ -145,7 +145,7 @@ export interface FactLine {
   /** Tells the line apart from the others while lines come and go. */
   key: number;
   type: string;
-  /** The keys of the name rows the fact is about: one or more, or for a marriage two, with -1 for a place not yet chosen. */
+  /** The keys of the name rows the fact is about: one or more, or for a pair type two, with -1 for a place not yet chosen. */
   people: number[];
   value: string;
   date: string;
@@ -435,7 +435,11 @@ export const noRepositoryMessage = 'Choose a repository or add a new one.';
 export const nameNeededMessage = 'Type the name, or clear this row.';
 export const nameUnansweredMessage = 'Answer whether this is the same person.';
 export const noWhoMessage = 'Choose who this fact is about.';
-export const marriagePeopleMessage = 'A marriage needs two different people.';
+/** What a pair fact asks for, naming its type: "A divorce needs two different people." */
+export function pairPeopleMessage(type: string): string {
+  const name = label(type).toLowerCase();
+  return `${/^[aeiou]/.test(name) ? 'An' : 'A'} ${name} needs two different people.`;
+}
 export const noFamilyMessage = 'Choose the child and at least one parent.';
 export const samePersonTwiceMessage = 'A person cannot be on one line twice.';
 export const alreadyCitedFactMessage = 'This citation already cites that fact on another line.';
@@ -483,7 +487,7 @@ export function problems(form: CitationForm): Problems {
       const people = peopleOf(line, form.names);
       if (factPeople(line.type) === 'pair') {
         if (people.length !== 2 || people[0] === people[1]) {
-          found[factKey(line)] = marriagePeopleMessage;
+          found[factKey(line)] = pairPeopleMessage(line.type);
         }
       } else if (people.length === 0) {
         found[factKey(line)] = noWhoMessage;

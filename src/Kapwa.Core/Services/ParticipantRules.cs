@@ -27,7 +27,7 @@ internal static class ParticipantRules
             {
                 throw new WriteRejectedException(
                     "invalid_participants",
-                    $"{subject} is a {type}, so it needs exactly two participants, both with the role {role} and not the same one twice.");
+                    $"{subject} is {Vocabulary.FactTypeWithArticle(type)}, so it needs exactly two participants, both with the role {role} and not the same one twice.");
             }
 
             return;

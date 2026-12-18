@@ -1,6 +1,22 @@
-import { kinWord, label, lifeStatusLabel, relationshipTypeLabel, sexLabel } from './labels';
+import { kinWord, label, lifeStatusLabel, relationshipTypeLabel, sexLabel, valueText } from './labels';
 
 describe('labels', () => {
+  it('words the couple types and the marriage kinds, and a value only when its type lists terms', () => {
+    expect(['engagement', 'marriage_intention', 'separation', 'divorce', 'annulment', 'partnership'].map(label)).toEqual([
+      'Engagement',
+      'Intention to marry',
+      'Separation',
+      'Divorce',
+      'Annulment',
+      'Partnership',
+    ]);
+    expect(['civil', 'religious', 'customary', 'civil_union'].map(label)).toEqual(['Civil', 'Religious', 'Customary', 'Civil union']);
+    expect(valueText('marriage', 'civil_union')).toBe('Civil union');
+    expect(valueText('partnership', 'common law')).toBe('common law');
+    expect(valueText('occupation', 'civil')).toBe('civil');
+    expect(valueText('marriage', null)).toBeNull();
+  });
+
   it('gives every stored term its plain words and never an underscore', () => {
     expect(label('paternal_surname')).toBe('Paternal surname');
     expect(label('familysearch')).toBe('FamilySearch');

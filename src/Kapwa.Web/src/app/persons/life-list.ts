@@ -8,6 +8,7 @@ import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { formatDate } from '../core/dates';
+import { valueText } from '../core/labels';
 import { SessionService } from '../core/session.service';
 import { RowMenu } from '../edit/row-menu';
 import { CitationLinkView, FactView, PersonView } from '../core/models';
@@ -228,7 +229,7 @@ export class LifeList {
   /** What the Edit button of a row is called: the type, then the year, else the value, else "undated". */
   protected editLabel(row: OwnLifeRow): string {
     const year = row.year ? [row.year.word, row.year.year].filter((p) => p).join(' ') : null;
-    return `Edit ${factTitle(this.person(), row.fact)}, ${year ?? row.fact.untrusted.value ?? 'undated'}`;
+    return `Edit ${factTitle(this.person(), row.fact)}, ${year ?? valueText(row.fact.type, row.fact.untrusted.value) ?? 'undated'}`;
   }
 
   /** Whether a row's versions table is open: as toggled by hand, else open only when the URL names one of its alternatives. */
@@ -260,7 +261,7 @@ export class LifeList {
   /** A version's value and the role the record writes for the person, apart by a comma. */
   protected details(fact: FactView): string {
     const role = ownRole(fact, this.person().id);
-    return [fact.untrusted.value, role ? `"${role}"` : null].filter((p) => p).join(', ');
+    return [valueText(fact.type, fact.untrusted.value), role ? `"${role}"` : null].filter((p) => p).join(', ');
   }
 
   /** Whether any version of a row has a value or a written role, so the table needs its Details column. */

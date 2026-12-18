@@ -12,18 +12,61 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Kapwa.Core.Migrations
 {
     [DbContext(typeof(KapwaDbContext))]
-    [Migration("20261210203834_AddPlaceMergedInto")]
-    partial class AddPlaceMergedInto
+    [Migration("20261218182333_Initial")]
+    partial class Initial
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+            modelBuilder.Entity("Kapwa.Core.Model.Association", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("FromPersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<Guid>("ToPersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FromPersonId");
+
+                    b.HasIndex("ToPersonId");
+
+                    b.ToTable("Associations");
+                });
 
             modelBuilder.Entity("Kapwa.Core.Model.AuditEntry", b =>
                 {
@@ -173,9 +216,73 @@ namespace Kapwa.Core.Migrations
                     b.ToTable("CitationHoldings");
                 });
 
+            modelBuilder.Entity("Kapwa.Core.Model.CitationImage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("ByteSize")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("CitationHoldingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CitationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<string>("OriginalFileName")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CitationHoldingId");
+
+                    b.HasIndex("CitationId");
+
+                    b.HasIndex("CitationId", "Sha256")
+                        .IsUnique()
+                        .HasFilter("\"DeletedAt\" IS NULL");
+
+                    b.ToTable("CitationImages");
+                });
+
             modelBuilder.Entity("Kapwa.Core.Model.CitationLink", b =>
                 {
                     b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AssociationId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("CitationId")
@@ -207,11 +314,17 @@ namespace Kapwa.Core.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AssociationId");
+
                     b.HasIndex("CitationId");
 
                     b.HasIndex("FactId");
 
                     b.HasIndex("RelationshipId");
+
+                    b.HasIndex("CitationId", "AssociationId")
+                        .IsUnique()
+                        .HasFilter("\"DeletedAt\" IS NULL AND \"AssociationId\" IS NOT NULL");
 
                     b.HasIndex("CitationId", "FactId")
                         .IsUnique()
@@ -223,7 +336,7 @@ namespace Kapwa.Core.Migrations
 
                     b.ToTable("CitationLinks", t =>
                         {
-                            t.HasCheckConstraint("CK_CitationLinks_OneTarget", "(\"FactId\" IS NULL) <> (\"RelationshipId\" IS NULL)");
+                            t.HasCheckConstraint("CK_CitationLinks_OneTarget", "(CASE WHEN \"FactId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"RelationshipId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"AssociationId\" IS NULL THEN 0 ELSE 1 END) = 1");
                         });
                 });
 
@@ -241,19 +354,22 @@ namespace Kapwa.Core.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Description")
-                        .HasMaxLength(4000)
-                        .HasColumnType("character varying(4000)");
-
                     b.Property<string>("NameAsWritten")
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
 
                     b.Property<Guid?>("PersonId")
                         .HasColumnType("uuid");
 
                     b.Property<int>("Position")
                         .HasColumnType("integer");
+
+                    b.Property<string>("Role")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
 
                     b.Property<string>("SearchText")
                         .IsRequired()
@@ -285,13 +401,8 @@ namespace Kapwa.Core.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("RecordId")
+                    b.Property<Guid>("PersonId")
                         .HasColumnType("uuid");
-
-                    b.Property<string>("RecordType")
-                        .IsRequired()
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
 
                     b.Property<string>("System")
                         .IsRequired()
@@ -310,6 +421,8 @@ namespace Kapwa.Core.Migrations
                         .HasDefaultValue(1);
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PersonId");
 
                     b.HasIndex("System", "Value")
                         .IsUnique()
@@ -463,41 +576,38 @@ namespace Kapwa.Core.Migrations
                     b.ToTable("Holdings");
                 });
 
-            modelBuilder.Entity("Kapwa.Core.Model.IdempotencyRecord", b =>
+            modelBuilder.Entity("Kapwa.Core.Model.InstanceSetting", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
-                    b.Property<string>("ClientId")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
-
                     b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Key")
                         .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("RequestHash")
-                        .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
-                    b.Property<string>("Response")
+                    b.Property<string>("Value")
                         .IsRequired()
                         .HasColumnType("jsonb");
 
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId", "ClientId", "Key")
+                    b.HasIndex("Key")
                         .IsUnique();
 
-                    b.ToTable("IdempotencyRecords");
+                    b.ToTable("InstanceSettings", (string)null);
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.MediaItem", b =>
@@ -507,13 +617,6 @@ namespace Kapwa.Core.Migrations
 
                     b.Property<long>("ByteSize")
                         .HasColumnType("bigint");
-
-                    b.Property<string>("Caption")
-                        .HasMaxLength(4000)
-                        .HasColumnType("character varying(4000)");
-
-                    b.Property<Guid>("CitationHoldingId")
-                        .HasColumnType("uuid");
 
                     b.Property<string>("ContentType")
                         .IsRequired()
@@ -526,10 +629,29 @@ namespace Kapwa.Core.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Name")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(65536)
+                        .HasColumnType("character varying(65536)");
+
+                    b.Property<string>("OriginalFileName")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Sha256")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
 
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
@@ -539,11 +661,12 @@ namespace Kapwa.Core.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CitationHoldingId");
+                    b.HasIndex("SourceId");
 
-                    b.HasIndex("CitationHoldingId", "Sha256")
+                    b.HasIndex("SourceId", "Sha256")
                         .IsUnique()
-                        .HasFilter("\"DeletedAt\" IS NULL");
+                        .HasDatabaseName("IX_Media_SourceId_Sha256")
+                        .HasFilter("\"DeletedAt\" IS NULL AND \"SourceId\" IS NOT NULL");
 
                     b.ToTable("Media");
                 });
@@ -565,6 +688,11 @@ namespace Kapwa.Core.Migrations
                     b.Property<int>("Position")
                         .HasColumnType("integer");
 
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(512)
@@ -585,6 +713,8 @@ namespace Kapwa.Core.Migrations
 
                     b.HasIndex("PersonNameId");
 
+                    b.HasIndex("SearchText");
+
                     b.ToTable("NameParts");
                 });
 
@@ -599,10 +729,30 @@ namespace Kapwa.Core.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("LivingStatus")
-                        .IsRequired()
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
+
+                    b.Property<double?>("PhotoFrameHeight")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("PhotoFrameLeft")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("PhotoFrameTop")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("PhotoFrameWidth")
+                        .HasColumnType("double precision");
+
+                    b.Property<Guid?>("PhotoFromCitationImageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("PhotoFromMediaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PhotoKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("Sex")
                         .IsRequired()
@@ -617,7 +767,16 @@ namespace Kapwa.Core.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Persons");
+                    b.HasIndex("PhotoFromCitationImageId");
+
+                    b.HasIndex("PhotoFromMediaId");
+
+                    b.ToTable("Persons", t =>
+                        {
+                            t.HasCheckConstraint("CK_Persons_PhotoFromOne", "\"PhotoFromMediaId\" IS NULL OR \"PhotoFromCitationImageId\" IS NULL");
+
+                            t.HasCheckConstraint("CK_Persons_PhotoWhole", "(\"PhotoKey\" IS NULL AND \"PhotoFrameLeft\" IS NULL AND \"PhotoFrameTop\" IS NULL AND \"PhotoFrameWidth\" IS NULL AND \"PhotoFrameHeight\" IS NULL) OR (\"PhotoKey\" IS NOT NULL AND \"PhotoFrameLeft\" IS NOT NULL AND \"PhotoFrameTop\" IS NOT NULL AND \"PhotoFrameWidth\" IS NOT NULL AND \"PhotoFrameHeight\" IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.PersonName", b =>
@@ -681,6 +840,9 @@ namespace Kapwa.Core.Migrations
                         .IsRequired()
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
 
                     b.Property<Guid?>("ParentPlaceId")
                         .HasColumnType("uuid");
@@ -855,10 +1017,6 @@ namespace Kapwa.Core.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
-                    b.Property<string>("DateAsWritten")
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
-
                     b.Property<string>("DateQualifier")
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
@@ -893,6 +1051,40 @@ namespace Kapwa.Core.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Sources");
+                });
+
+            modelBuilder.Entity("Kapwa.Core.Model.SourceFileHolding", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("HoldingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("MediaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HoldingId");
+
+                    b.HasIndex("MediaId", "HoldingId")
+                        .IsUnique()
+                        .HasFilter("\"DeletedAt\" IS NULL");
+
+                    b.ToTable("SourceFileHoldings");
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.User", b =>
@@ -939,6 +1131,13 @@ namespace Kapwa.Core.Migrations
 
                     b.Property<bool>("PhoneNumberConfirmed")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("None");
 
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("text");
@@ -1048,6 +1247,21 @@ namespace Kapwa.Core.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("Kapwa.Core.Model.Association", b =>
+                {
+                    b.HasOne("Kapwa.Core.Model.Person", null)
+                        .WithMany()
+                        .HasForeignKey("FromPersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Kapwa.Core.Model.Person", null)
+                        .WithMany()
+                        .HasForeignKey("ToPersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Kapwa.Core.Model.Citation", b =>
                 {
                     b.HasOne("Kapwa.Core.Model.Source", null)
@@ -1072,8 +1286,27 @@ namespace Kapwa.Core.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Kapwa.Core.Model.CitationImage", b =>
+                {
+                    b.HasOne("Kapwa.Core.Model.CitationHolding", null)
+                        .WithMany()
+                        .HasForeignKey("CitationHoldingId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Kapwa.Core.Model.Citation", null)
+                        .WithMany()
+                        .HasForeignKey("CitationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Kapwa.Core.Model.CitationLink", b =>
                 {
+                    b.HasOne("Kapwa.Core.Model.Association", null)
+                        .WithMany()
+                        .HasForeignKey("AssociationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Kapwa.Core.Model.Citation", null)
                         .WithMany()
                         .HasForeignKey("CitationId")
@@ -1103,6 +1336,15 @@ namespace Kapwa.Core.Migrations
                         .WithMany()
                         .HasForeignKey("PersonId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Kapwa.Core.Model.ExternalId", b =>
+                {
+                    b.HasOne("Kapwa.Core.Model.Person", null)
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.Fact", b =>
@@ -1145,9 +1387,9 @@ namespace Kapwa.Core.Migrations
 
             modelBuilder.Entity("Kapwa.Core.Model.MediaItem", b =>
                 {
-                    b.HasOne("Kapwa.Core.Model.CitationHolding", null)
+                    b.HasOne("Kapwa.Core.Model.Source", null)
                         .WithMany()
-                        .HasForeignKey("CitationHoldingId")
+                        .HasForeignKey("SourceId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -1159,6 +1401,19 @@ namespace Kapwa.Core.Migrations
                         .HasForeignKey("PersonNameId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Kapwa.Core.Model.Person", b =>
+                {
+                    b.HasOne("Kapwa.Core.Model.CitationImage", null)
+                        .WithMany()
+                        .HasForeignKey("PhotoFromCitationImageId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Kapwa.Core.Model.MediaItem", null)
+                        .WithMany()
+                        .HasForeignKey("PhotoFromMediaId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.PersonName", b =>
@@ -1203,6 +1458,21 @@ namespace Kapwa.Core.Migrations
                     b.HasOne("Kapwa.Core.Model.Person", null)
                         .WithMany()
                         .HasForeignKey("ToPersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Kapwa.Core.Model.SourceFileHolding", b =>
+                {
+                    b.HasOne("Kapwa.Core.Model.Holding", null)
+                        .WithMany()
+                        .HasForeignKey("HoldingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Kapwa.Core.Model.MediaItem", null)
+                        .WithMany()
+                        .HasForeignKey("MediaId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

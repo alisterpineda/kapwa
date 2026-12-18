@@ -4,7 +4,7 @@ Kapwa is a self-hosted genealogy web app built around evidence. Everything you b
 
 ## Status
 
-Kapwa is pre-release. There are no tagged releases until V1.0: until then every push to main publishes a container image, which reports the version `0.1.0-dev` and its commit ([docs/upgrading.md](docs/upgrading.md)). Schema changes ship as migrations that carry existing data forward. There are two exceptions so far: the change to one tree per instance replaced the first migration, so a database created before it must be dropped and recreated ("Running locally" says how to start over), and the change to framed person photos removed every person's photo, which is chosen again in the person page's photo dialog.
+Kapwa is pre-release. There are no tagged releases until V1.0: until then every push to main publishes a container image, which reports the version `0.1.0-dev` and its commit ([docs/upgrading.md](docs/upgrading.md)). Schema changes ship as migrations that carry existing data forward, starting from the baseline migration `Initial`. A database created by a build from before that baseline must be dropped and recreated ("Running locally" says how to start over).
 
 ## Running locally
 

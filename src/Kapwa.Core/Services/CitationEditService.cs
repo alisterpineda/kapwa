@@ -1,4 +1,3 @@
-using Kapwa.Core.Conclusions;
 using Kapwa.Core.Evidence;
 using Kapwa.Core.Links;
 using Kapwa.Core.Model;
@@ -8,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class CitationEditService(TreeWriter writer, TreeWrites writes, ConclusionService conclusions, KapwaDbContext db)
+public class CitationEditService(TreeWriter writer, TreeWrites writes, KapwaDbContext db)
 {
     // Writes the citation under the existing source, or under a new one, which lists the holdings it is given, with the
     // citation's copies. Answers the IDs of the citation and its source.
@@ -58,7 +57,7 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, Conclusio
         return added;
     }
 
-    public async Task<AddedCitedConclusion> AddFactAsync(Actor actor, Guid citationId, NewCitedFact cited, CancellationToken ct)
+    public async Task<AddedCitationLink> AddFactAsync(Actor actor, Guid citationId, NewCitedFact cited, CancellationToken ct)
     {
         if (cited is null || (cited.Fact is null) == (cited.FactId is null))
         {
@@ -66,7 +65,7 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, Conclusio
         }
 
         bool created = cited.Fact is not null;
-        (_, AddedCitedConclusion added) = await writer.RunAsync(
+        (_, AddedCitationLink added) = await writer.RunAsync(
             actor,
             async ct =>
             {
@@ -74,10 +73,10 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, Conclusio
                 Guid factId;
                 if (cited.Fact is { } newFact)
                 {
-                    ConclusionService.CheckParticipants(newFact);
+                    FactService.CheckParticipants(newFact);
                     int order = newFact.Order
                         ?? await EvidenceService.NextOrderAsync(db, newFact.Participants[0].PersonId, newFact.Type, [], ct);
-                    factId = await ConclusionService.AddFactAsync(writes, newFact, order, ct);
+                    factId = await FactService.AddFactAsync(writes, newFact, order, ct);
                 }
                 else
                 {
@@ -86,13 +85,13 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, Conclusio
 
                 int position = await EvidenceService.NextLinkPositionAsync(db, citationId, fact: true, ct);
                 Guid linkId = await writes.CreateCitationLinkAsync(citationId, position, factId, null, created, ct);
-                return new AddedCitedConclusion(factId, linkId, created);
+                return new AddedCitationLink(factId, linkId, created);
             },
             ct);
         return added;
     }
 
-    public async Task<AddedCitedConclusion> AddRelationshipAsync(Actor actor, Guid citationId, NewCitedRelationship cited, CancellationToken ct)
+    public async Task<AddedCitationLink> AddRelationshipAsync(Actor actor, Guid citationId, NewCitedRelationship cited, CancellationToken ct)
     {
         if (cited is null)
         {
@@ -106,7 +105,7 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, Conclusio
             throw new WriteRejectedException("invalid_participants", "A relationship joins two different people.");
         }
 
-        (_, AddedCitedConclusion added) = await writer.RunAsync(
+        (_, AddedCitationLink added) = await writer.RunAsync(
             actor,
             async ct =>
             {
@@ -123,7 +122,7 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, Conclusio
                 bool createdRelationship = existing is null;
                 int position = await EvidenceService.NextLinkPositionAsync(db, citationId, fact: false, ct);
                 Guid linkId = await writes.CreateCitationLinkAsync(citationId, position, null, relationshipId, createdRelationship, ct);
-                return new AddedCitedConclusion(relationshipId, linkId, createdRelationship);
+                return new AddedCitationLink(relationshipId, linkId, createdRelationship);
             },
             ct);
         return added;
@@ -176,7 +175,7 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, Conclusio
 
         if (choice.Person is { } newPerson)
         {
-            return (await conclusions.AddPersonAsync(newPerson, ct)).PersonId;
+            return (await PersonEditService.AddPersonAsync(writes, newPerson, ct)).PersonId;
         }
 
         Guid personId = choice.PersonId!.Value;
@@ -188,10 +187,13 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, Conclusio
         return personId;
     }
 
+    public async Task DeleteCitationLinkAsync(Actor actor, Guid linkId, CancellationToken ct) =>
+        await writer.RunAsync(actor, ct => writes.DeleteAsync(RecordTypes.CitationLink, linkId, ct), ct);
+
     private static WriteRejectedException PersonChoiceRefused() =>
         new("invalid_value", "Give either an existing person or a new person, not both and not neither.");
 }
 
 public sealed record AddedCitationName(Guid Id, Guid? PersonId);
 
-public sealed record AddedCitedConclusion(Guid TargetId, Guid CitationLinkId, bool Created);
+public sealed record AddedCitationLink(Guid TargetId, Guid CitationLinkId, bool Created);

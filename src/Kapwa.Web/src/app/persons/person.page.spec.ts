@@ -200,7 +200,7 @@ describe('PersonPage', () => {
       (c) => c.querySelector('h2')?.textContent?.trim() === title,
     );
 
-  /** The Edit button of a conclusion's row. */
+  /** The Edit button of a fact's or relationship's row. */
   const rowAction = (row: ParentNode) => row.querySelector<HTMLButtonElement>('button.row-action')!;
 
   /** Opens a relationship's evidence, which the row's toggle holds closed. */
@@ -409,7 +409,7 @@ describe('PersonPage', () => {
       expect(words).toContain('Libro m');
       expect(words).toContain('f. 153, no. 85');
       expect(words).toContain('17 November 1914');
-      expect(words).toContain('Backs 2 conclusions on this page');
+      expect(words).toContain('Backs 1 fact and 1 relationship on this page');
       const open = Array.from(shown.querySelectorAll('a')).find((a) => textOf(a) === 'Open citation')!;
       expect(open.getAttribute('href')).toBe('/citations/c1#link-l1');
 
@@ -716,7 +716,7 @@ describe('PersonPage', () => {
     });
   });
 
-  it('gives each conclusion one labelled Edit button and no row menu', async () => {
+  it('gives each fact and relationship one labelled Edit button and no row menu', async () => {
     const base = person();
     const birth = fact('f2', 'birth', 'event', {
       date: { normalized: 'abt 1891', sortDate: '1891-01-01', qualifier: 'about', calendar: 'gregorian' },
@@ -872,7 +872,7 @@ describe('PersonPage', () => {
     };
     const el = await open(person({ facts: [], relationships: [], namedIn: [named] }));
     await pressCitations(el);
-    expect(textOf(el.querySelector('button.naming-toggle')!)).toBe('1 citation names this person and supports no conclusion');
+    expect(textOf(el.querySelector('button.naming-toggle')!)).toBe('1 citation names this person and supports no fact or relationship');
   });
 
   it('says none yet when no citation names the person or is cited', async () => {
@@ -884,7 +884,7 @@ describe('PersonPage', () => {
     expect(citations.querySelector('.naming-toggle')).toBeNull();
   });
 
-  it('regroups the conclusions under each citation when Citations is chosen and keeps the choice in the address', async () => {
+  it('regroups the facts and relationships under each citation when Citations is chosen and keeps the choice in the address', async () => {
     const recordOf1914 = { recordDate: dated('1914-11-17', '1914-11-17') };
     const birth = fact('b1', 'birth', 'event', {
       date: { normalized: 'abt 1891', sortDate: '1891-01-01', qualifier: 'about', calendar: 'gregorian' },
@@ -935,7 +935,7 @@ describe('PersonPage', () => {
     }
     expect(card).not.toContain('Residence');
     expect(textOf(el.querySelector('#citation-cu')!)).toContain('Residence: Maribojoc');
-    expect(textOf(el.querySelector('app-citations-view')!)).toContain('1 more citation names this person and supports no conclusion');
+    expect(textOf(el.querySelector('app-citations-view')!)).toContain('1 more citation names this person and supports no fact or relationship');
 
     await press(el, 'Life');
     expect(TestBed.inject(Router).url).toBe('/persons/p1');
@@ -943,7 +943,7 @@ describe('PersonPage', () => {
     expect(el.querySelector('app-citations-view')).toBeNull();
   });
 
-  it("words a citation's conclusions as Life does, with whom an event was, the written role and a tie's type and status", async () => {
+  it("words a citation's facts and relationships as Life does, with whom an event was, the written role and a tie's type and status", async () => {
     const cited = (id: string) => ({ unsourced: false, citations: [link(id, 'c20')] });
     const baptism = fact('f1', 'baptism', 'event', {
       ...cited('l1'),

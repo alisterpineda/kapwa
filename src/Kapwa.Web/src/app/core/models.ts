@@ -228,7 +228,7 @@ export interface CitationView {
   repositories: CitationHoldingView[];
   media: MediaView[];
   names: CitationNameView[];
-  cites: CitedConclusionView[];
+  cites: CitedView[];
 }
 
 export interface CitationNameView {
@@ -238,12 +238,12 @@ export interface CitationNameView {
   person: RelatedPersonView | null;
 }
 
-export interface CitedConclusionView {
+export interface CitedView {
   citationLinkId: string;
   position: number;
   targetType: string;
   targetId: string;
-  conclusionType: string | null;
+  factOrRelationshipType: string | null;
   targetDeleted: boolean;
   persons: RelatedPersonView[];
   fact?: CitedFactView | null;
@@ -424,7 +424,7 @@ export interface PedigreeSlotView {
   untrusted: UntrustedName;
   life?: LifeDatesView | null;
   birthPlace?: { name: string } | null;
-  conclusions?: number;
+  factsAndRelationships?: number;
   cited?: number;
   /** Set on a slot of the last generation read when the person has a parent the chart would draw. */
   parentsBeyond?: boolean;
@@ -444,7 +444,7 @@ export interface TreePersonView {
   untrusted: UntrustedName;
   life?: LifeDatesView | null;
   birthPlace?: { name: string } | null;
-  conclusions?: number;
+  factsAndRelationships?: number;
   cited?: number;
   /** The person's photo, read with `photoUrl`; null when they have none or it is withheld. */
   photoKey?: string | null;
@@ -605,7 +605,7 @@ export interface CitationSaveRelationship {
 export interface CitationSaveRemovals {
   nameIds?: string[];
   citationLinkIds?: string[];
-  citationLinkIdsWithConclusion?: string[];
+  citationLinkIdsWithFactOrRelationship?: string[];
   citationHoldingIds?: string[];
 }
 

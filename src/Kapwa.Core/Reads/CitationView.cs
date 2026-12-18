@@ -1,6 +1,6 @@
 namespace Kapwa.Core.Reads;
 
-public sealed record CitationView(Guid Id, int Version, SourceSummaryView Source, DateView? Date, DateView? RecordDate, UntrustedCitationText Untrusted, IReadOnlyList<CitationHoldingView> Repositories, IReadOnlyList<MediaView> Media, IReadOnlyList<CitationNameView> Names, IReadOnlyList<CitedConclusionView> Cites);
+public sealed record CitationView(Guid Id, int Version, SourceSummaryView Source, DateView? Date, DateView? RecordDate, UntrustedCitationText Untrusted, IReadOnlyList<CitationHoldingView> Repositories, IReadOnlyList<MediaView> Media, IReadOnlyList<CitationNameView> Names, IReadOnlyList<CitedView> Cites);
 
 public sealed record SourceSummaryView(Guid Id, DateView? Date, UntrustedSourceText Untrusted, IReadOnlyList<HoldingView> Holdings);
 
@@ -12,7 +12,7 @@ public sealed record CitationNameView(Guid Id, int Position, UntrustedCitationNa
 
 public sealed record UntrustedCitationNameText(string? NameAsWritten, string? Notes);
 
-public sealed record CitedConclusionView(Guid CitationLinkId, int Position, string TargetType, Guid TargetId, string? ConclusionType, bool TargetDeleted, IReadOnlyList<RelatedPersonView> Persons, CitedFactView? Fact = null, CitedRelationshipView? Relationship = null, int CitedByCount = 0);
+public sealed record CitedView(Guid CitationLinkId, int Position, string TargetType, Guid TargetId, string? FactOrRelationshipType, bool TargetDeleted, IReadOnlyList<RelatedPersonView> Persons, CitedFactView? Fact = null, CitedRelationshipView? Relationship = null, int CitedByCount = 0);
 
 public sealed record CitedFactView(UntrustedFactText Untrusted, IReadOnlyList<FactParticipantView> Participants, DateView? Date, PlaceView? Place);
 

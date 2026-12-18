@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 
 using Kapwa.Core;
-using Kapwa.Core.Conclusions;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
 
@@ -35,28 +34,28 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
         {
             IServiceProvider services = scope.ServiceProvider;
             Actor actor = new(editor.Id, editor.UserName!, "test");
-            ConclusionService conclusions = services.GetRequiredService<ConclusionService>();
+            TestCreates creates = new(services);
             g = await TestTrees.AddPersonAsync(services, actor, "Gregorio", "male", ct);
-            l = (await conclusions.CreateAsync(
+            l = (await creates.PersonAsync(
                 actor,
-                new NewConclusion("person", new NewPerson("Lita", "female", [new NewNamePart("given", "Lita")])),
-                ct)).Id;
+                new NewPerson("Lita", "female", [new NewNamePart("given", "Lita")]),
+                ct)).PersonId;
             d = await TestTrees.AddPersonAsync(services, actor, "Diego", "male", ct);
             i = await TestTrees.AddPersonAsync(services, actor, "Ines", "female", ct);
             p = await TestTrees.AddPersonAsync(services, actor, "Pablo", "male", ct);
             c = await TestTrees.AddPersonAsync(services, actor, "Carlos", "male", ct);
-            l2 = (await conclusions.CreateAsync(
+            l2 = (await creates.PersonAsync(
                 actor,
-                new NewConclusion("person", new NewPerson("Lara", "female", [new NewNamePart("given", "Lara")])),
-                ct)).Id;
-            await FactAsync(conclusions, actor, "death", "1950", g, ct);
-            await FactAsync(conclusions, actor, "birth", "1960", l, ct, "child");
-            await FactAsync(conclusions, actor, "death", "1999", d, ct);
-            await FactAsync(conclusions, actor, "birth", "1985", i, ct, "child");
-            await FactAsync(conclusions, actor, "death", "1985", i, ct);
-            await FactAsync(conclusions, actor, "death", "1990", p, ct);
-            await FactAsync(conclusions, actor, "death", "2010", c, ct);
-            await FactAsync(conclusions, actor, "birth", "1990", l2, ct, "child");
+                new NewPerson("Lara", "female", [new NewNamePart("given", "Lara")]),
+                ct)).PersonId;
+            await FactAsync(creates, actor, "death", "1950", g, ct);
+            await FactAsync(creates, actor, "birth", "1960", l, ct, "child");
+            await FactAsync(creates, actor, "death", "1999", d, ct);
+            await FactAsync(creates, actor, "birth", "1985", i, ct, "child");
+            await FactAsync(creates, actor, "death", "1985", i, ct);
+            await FactAsync(creates, actor, "death", "1990", p, ct);
+            await FactAsync(creates, actor, "death", "2010", c, ct);
+            await FactAsync(creates, actor, "birth", "1990", l2, ct, "child");
             await TestWrites.RunAsync(
                 services,
                 actor,
@@ -130,6 +129,6 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
     private static JsonElement ChildOf(JsonElement box) =>
         Assert.Single(Assert.Single(box.GetProperty("families").EnumerateArray()).GetProperty("children").EnumerateArray());
 
-    private static async Task FactAsync(ConclusionService conclusions, Actor actor, string type, string date, Guid person, CancellationToken ct, string role = "subject") =>
-        await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact(type, [new NewFactParticipant(person, role)], Date: date)), ct);
+    private static async Task FactAsync(TestCreates creates, Actor actor, string type, string date, Guid person, CancellationToken ct, string role = "subject") =>
+        await creates.FactAsync(actor, new NewFact(type, [new NewFactParticipant(person, role)], Date: date), ct);
 }

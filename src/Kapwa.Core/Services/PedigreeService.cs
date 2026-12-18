@@ -86,7 +86,7 @@ public class PedigreeService(KapwaDbContext db, IReadProjection projection, Read
                 TreePersonView person = summaries[s.Person.Id];
                 return new PedigreeSlotView(
                     s.Number, person.PersonId, person.Sex, s.MoreParents, person.Untrusted,
-                    person.Life, person.BirthPlace, person.Conclusions, person.Cited, s.ParentsBeyond, person.PhotoKey);
+                    person.Life, person.BirthPlace, person.FactsAndRelationships, person.Cited, s.ParentsBeyond, person.PhotoKey);
             })
             .ToList();
         return projection.Project(rules, new PedigreeView(root.Id, views));

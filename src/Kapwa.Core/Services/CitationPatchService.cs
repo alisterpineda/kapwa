@@ -49,7 +49,7 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
                     nameRows,
                     facts,
                     relationships,
-                    new CitationSaveRemovals(patch.RemoveNameIds, patch.RemoveLinkIds, patch.RemoveLinkIdsWithConclusion, patch.RemoveCopyIds));
+                    new CitationSaveRemovals(patch.RemoveNameIds, patch.RemoveLinkIds, patch.RemoveLinkIdsWithFactOrRelationship, patch.RemoveCopyIds));
                 await saves.UpdateAsync(actor, citationId, save, ct);
             },
             ct);
@@ -192,7 +192,7 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
                     || fact.PlaceId is not null || fact.Notes is not null)
                 {
                     throw new WriteRejectedException(
-                        "invalid_value", $"Fact {index} cites a fact by factId, which takes nothing else; change the fact itself with update_conclusion.");
+                        "invalid_value", $"Fact {index} cites a fact by factId, which takes nothing else; change the fact itself with update_fact.");
                 }
 
                 rows.Add(new CitationSaveFact(null, null, null, factId, null, null, null));

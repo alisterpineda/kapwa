@@ -13,7 +13,7 @@ public static class MaskedNames
 {
     public const string Living = "Living";
 
-    // Display is the name as shown; SortKey is the shape ConclusionService.SortKey gives a name, over the parts shown.
+    // Display is the name as shown; SortKey is the shape PersonEditService.SortKey gives a name, over the parts shown.
     // Parts are in position order; the forms are AudienceSettings.Full, Initial or Hidden.
     public static MaskedPersonName Build(
         IReadOnlyList<(string Type, string Value)> parts,
@@ -23,7 +23,7 @@ public static class MaskedNames
     {
         if (givenName == AudienceSettings.Full && surname == AudienceSettings.Full)
         {
-            return new MaskedPersonName(nameAsWritten ?? Living, ConclusionService.SortKey(parts) ?? TextNormalizer.Normalize(nameAsWritten ?? Living));
+            return new MaskedPersonName(nameAsWritten ?? Living, PersonEditService.SortKey(parts) ?? TextNormalizer.Normalize(nameAsWritten ?? Living));
         }
 
         Shown? given = Given(parts, givenName);

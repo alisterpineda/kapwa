@@ -1,7 +1,7 @@
 using System.Text.Json;
 
-using Kapwa.Core.Conclusions;
 using Kapwa.Core.ExternalIds;
+using Kapwa.Core.Services;
 
 namespace Kapwa.Core.Evidence;
 

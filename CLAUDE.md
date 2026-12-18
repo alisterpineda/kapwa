@@ -1,6 +1,6 @@
 # Kapwa
 
-Self-hosted genealogy web app built around evidence: every conclusion (a fact or a parent-child relationship) cites the citations it rests on, and each citation lists the people it names. AI tools connect over MCP and write directly. Pre-release; one tree per instance. README.md covers running, setup, sign-in and the MCP tools.
+Self-hosted genealogy web app built around evidence: every fact and parent-child relationship cites the citations it rests on, and each citation lists the people it names. AI tools connect over MCP and write directly. Pre-release; one tree per instance. README.md covers running, setup, sign-in and the MCP tools.
 
 ## Layout
 

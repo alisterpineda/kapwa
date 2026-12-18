@@ -4,7 +4,6 @@ using System.Security.Cryptography;
 using System.Text.Json;
 
 using Kapwa.Core;
-using Kapwa.Core.Conclusions;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
 
@@ -45,27 +44,27 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
         {
             IServiceProvider services = scope.ServiceProvider;
             Actor actor = new(editor.Id, editor.UserName!, "test");
-            ConclusionService conclusions = services.GetRequiredService<ConclusionService>();
-            ana = (await conclusions.CreateAsync(
+            TestCreates creates = new(services);
+            ana = (await creates.PersonAsync(
                 actor,
-                new NewConclusion("person", new NewPerson("Ana Reyes", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Reyes")], "Ask her cousins in Cebu")),
-                ct)).Id;
+                new NewPerson("Ana Reyes", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Reyes")], "Ask her cousins in Cebu"),
+                ct)).PersonId;
             await services.GetRequiredService<PersonEditService>().AddNameAsync(actor, ana, new NewPersonName("Ana Cruz"), ct);
             father = await TestTrees.AddPersonAsync(services, actor, "Pedro Reyes", "male", ct);
             Guid husband = await TestTrees.AddPersonAsync(services, actor, "Juan Cruz", "male", ct);
-            await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("death", [new NewFactParticipant(father, "subject")], Date: "1999")), ct);
-            await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("death", [new NewFactParticipant(husband, "subject")], Date: "2010")), ct);
-            birth = (await conclusions.CreateAsync(
+            await creates.FactAsync(actor, new NewFact("death", [new NewFactParticipant(father, "subject")], Date: "1999"), ct);
+            await creates.FactAsync(actor, new NewFact("death", [new NewFactParticipant(husband, "subject")], Date: "2010"), ct);
+            birth = (await creates.FactAsync(
                 actor,
-                new NewConclusion("fact", Fact: new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1990", Notes: "Born at home")),
-                ct)).Id;
-            await conclusions.CreateAsync(
+                new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1990", Notes: "Born at home"),
+                ct)).FactId;
+            await creates.FactAsync(
                 actor,
-                new NewConclusion("fact", Fact: new NewFact("marriage", [new NewFactParticipant(ana, "spouse"), new NewFactParticipant(husband, "spouse")], Date: "2015")),
+                new NewFact("marriage", [new NewFactParticipant(ana, "spouse"), new NewFactParticipant(husband, "spouse")], Date: "2015"),
                 ct);
-            await conclusions.CreateAsync(
+            await creates.RelationshipAsync(
                 actor,
-                new NewConclusion("relationship", Relationship: new NewRelationship(father, ana, Notes: "Father's notes")),
+                new NewRelationship(father, ana, Notes: "Father's notes"),
                 ct);
             await TestWrites.RunAsync(
                 services,
@@ -214,25 +213,25 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
         {
             IServiceProvider services = scope.ServiceProvider;
             Actor actor = new(editor.Id, editor.UserName!, "test");
-            ConclusionService conclusions = services.GetRequiredService<ConclusionService>();
-            wife = (await conclusions.CreateAsync(
+            TestCreates creates = new(services);
+            wife = (await creates.PersonAsync(
                 actor,
-                new NewConclusion("person", new NewPerson("Ana Reyes", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Reyes")])),
-                ct)).Id;
+                new NewPerson("Ana Reyes", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Reyes")]),
+                ct)).PersonId;
             husband = await TestTrees.AddPersonAsync(services, actor, "Juan Cruz", "male", ct);
             mother = await TestTrees.AddPersonAsync(services, actor, "Rosa Reyes", "female", ct);
             child = await TestTrees.AddPersonAsync(services, actor, "Pedro Cruz", "male", ct);
-            await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("death", [new NewFactParticipant(husband, "subject")], Date: "1990")), ct);
-            await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("death", [new NewFactParticipant(mother, "subject")], Date: "1980")), ct);
-            await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("death", [new NewFactParticipant(child, "subject")], Date: "2000")), ct);
-            marriage = (await conclusions.CreateAsync(
+            await creates.FactAsync(actor, new NewFact("death", [new NewFactParticipant(husband, "subject")], Date: "1990"), ct);
+            await creates.FactAsync(actor, new NewFact("death", [new NewFactParticipant(mother, "subject")], Date: "1980"), ct);
+            await creates.FactAsync(actor, new NewFact("death", [new NewFactParticipant(child, "subject")], Date: "2000"), ct);
+            marriage = (await creates.FactAsync(
                 actor,
-                new NewConclusion("fact", Fact: new NewFact("marriage", [new NewFactParticipant(husband, "spouse"), new NewFactParticipant(wife, "spouse")], Date: "1960", PlaceId: town, Notes: "Married in church")),
-                ct)).Id;
-            wifeBirth = (await conclusions.CreateAsync(
+                new NewFact("marriage", [new NewFactParticipant(husband, "spouse"), new NewFactParticipant(wife, "spouse")], Date: "1960", PlaceId: town, Notes: "Married in church"),
+                ct)).FactId;
+            wifeBirth = (await creates.FactAsync(
                 actor,
-                new NewConclusion("fact", Fact: new NewFact("birth", [new NewFactParticipant(wife, "child")], Date: "1940", PlaceId: town)),
-                ct)).Id;
+                new NewFact("birth", [new NewFactParticipant(wife, "child")], Date: "1940", PlaceId: town),
+                ct)).FactId;
             // A parent joins a birth only through a citation, so the child's birth is written directly.
             Guid childBirthFact = Guid.Empty;
             await TestWrites.RunAsync(
@@ -247,9 +246,9 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
                 },
                 ct);
             childBirth = childBirthFact;
-            await conclusions.CreateAsync(actor, new NewConclusion("relationship", Relationship: new NewRelationship(mother, wife)), ct);
-            await conclusions.CreateAsync(actor, new NewConclusion("relationship", Relationship: new NewRelationship(wife, child)), ct);
-            await conclusions.CreateAsync(actor, new NewConclusion("relationship", Relationship: new NewRelationship(husband, child)), ct);
+            await creates.RelationshipAsync(actor, new NewRelationship(mother, wife), ct);
+            await creates.RelationshipAsync(actor, new NewRelationship(wife, child), ct);
+            await creates.RelationshipAsync(actor, new NewRelationship(husband, child), ct);
         }
 
         Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
@@ -331,12 +330,12 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
         {
             IServiceProvider services = scope.ServiceProvider;
             Actor actor = new(editor.Id, editor.UserName!, "test");
-            ConclusionService conclusions = services.GetRequiredService<ConclusionService>();
-            ana = (await conclusions.CreateAsync(
+            TestCreates creates = new(services);
+            ana = (await creates.PersonAsync(
                 actor,
-                new NewConclusion("person", new NewPerson("Ana Reyes", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Reyes")])),
-                ct)).Id;
-            await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1990")), ct);
+                new NewPerson("Ana Reyes", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Reyes")]),
+                ct)).PersonId;
+            await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1990"), ct);
         }
 
         // Viewers masked at Anonymous: no part of her name shows.

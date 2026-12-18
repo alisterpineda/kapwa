@@ -1,4 +1,4 @@
-using Kapwa.Core.Conclusions;
+using Kapwa.Core.ExternalIds;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Writes;
@@ -7,22 +7,77 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionService conclusions, KapwaDbContext db)
+public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbContext db)
 {
+    // Writes one person that cites no citation, with their notes, their first name and the parts of that name, and the
+    // external ID when one is given, refused with external_id_exists when the tree already holds it.
+    public async Task<CreatePersonResult> CreateAsync(Actor actor, NewPerson person, CancellationToken ct, NewExternalId? externalId = null)
+    {
+        if (person is null)
+        {
+            throw new WriteRejectedException("invalid_value", "A person is required.");
+        }
+
+        (Guid? batchId, (Guid personId, Guid nameId)) = await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                (Guid personId, Guid nameId) made = await AddPersonAsync(writes, person, ct);
+                if (externalId is not null)
+                {
+                    await writes.CreateExternalIdAsync(RecordTypes.Person, made.personId, externalId.System, externalId.Value, ct);
+                }
+
+                return made;
+            },
+            ct);
+        return new CreatePersonResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), personId, nameId);
+    }
+
+    // The person that carries the external ID, or null when nothing carries it. Refused when another kind of record carries it.
+    internal static async Task<Guid?> FindByExternalIdAsync(KapwaDbContext db, NewExternalId externalId, CancellationToken ct)
+    {
+        ExternalId? existing = await ReadQueries.ExternalIdAsync(db, externalId, ct);
+        if (existing is null)
+        {
+            return null;
+        }
+
+        return existing.RecordType == RecordTypes.Person
+            ? existing.RecordId
+            : throw new WriteRejectedException("external_id_exists", "The external ID belongs to a record that is not a person.");
+    }
+
+    // Changes the person's notes when the patch gives them, empties them when Clear lists them and keeps the sex.
+    public async Task<UpdateResult> PatchAsync(Actor actor, Guid personId, NotesPatch patch, CancellationToken ct)
+    {
+        HashSet<string> clear = PatchValues.Cleared(patch.Clear, ["notes"]);
+        Guid? batchId = await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                Person stored = await db.Persons.AsNoTracking().SingleOrDefaultAsync(p => p.Id == personId, ct)
+                    ?? throw new WriteRejectedException("record_not_found", "The person does not exist.");
+                await writes.UpdatePersonAsync(personId, stored.Sex, PatchValues.Overlay("notes", patch.Notes, stored.Notes, clear), ct);
+            },
+            ct);
+        return new UpdateResult(batchId, personId);
+    }
+
     public async Task UpdateAsync(Actor actor, Guid personId, string sex, string? notes, CancellationToken ct) =>
         await writer.RunAsync(actor, ct => writes.UpdatePersonAsync(personId, sex, notes, ct), ct);
 
     public async Task<Guid> AddNameAsync(Actor actor, Guid personId, NewPersonName name, CancellationToken ct)
     {
-        IReadOnlyList<NewNamePart> parts = ConclusionService.CheckedParts(name.NameParts);
+        IReadOnlyList<NewNamePart> parts = CheckedParts(name.NameParts);
         (_, Guid nameId) = await writer.RunAsync(
             actor,
             async ct =>
             {
                 int order = (await db.PersonNames.Where(n => n.PersonId == personId).Select(n => (int?)n.Order).MaxAsync(ct)) + 1 ?? 0;
-                string? sortKey = ConclusionService.SortKey(parts);
+                string? sortKey = SortKey(parts);
                 Guid nameId = await writes.CreatePersonNameAsync(personId, name.NameAsWritten, order, sortKey, ct);
-                await ConclusionService.AddPartsAsync(writes, parts, nameId, ct);
+                await AddPartsAsync(writes, parts, nameId, ct);
                 return nameId;
             },
             ct);
@@ -31,7 +86,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionS
 
     public async Task UpdateNameAsync(Actor actor, Guid nameId, NewPersonName name, CancellationToken ct)
     {
-        IReadOnlyList<NewNamePart> parts = ConclusionService.CheckedParts(name.NameParts);
+        IReadOnlyList<NewNamePart> parts = CheckedParts(name.NameParts);
         await writer.RunAsync(
             actor,
             async ct =>
@@ -40,7 +95,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionS
                     ?? throw new WriteRejectedException("record_not_found", "The name does not exist.");
                 List<NamePart> old = await db.NameParts.Where(p => p.PersonNameId == nameId).OrderBy(p => p.Position).ToListAsync(ct);
 
-                string? sortKey = ConclusionService.SortKey(parts);
+                string? sortKey = SortKey(parts);
                 await writes.UpdatePersonNameAsync(nameId, name.NameAsWritten, stored.Order, sortKey, ct);
                 bool same = old.Count == parts.Count
                     && old.Select((p, i) => p.Type == parts[i].Type && p.Value == parts[i].Value).All(x => x);
@@ -51,7 +106,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionS
                         await writes.DeleteAsync(RecordTypes.NamePart, part.Id, ct);
                     }
 
-                    await ConclusionService.AddPartsAsync(writes, parts, nameId, ct);
+                    await AddPartsAsync(writes, parts, nameId, ct);
                 }
             },
             ct);
@@ -89,12 +144,12 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionS
                 List<Guid> factIds = await db.FactParticipants.Where(p => p.PersonId == personId).Select(p => p.FactId).Distinct().ToListAsync(ct);
                 foreach (Guid factId in factIds)
                 {
-                    await ConclusionEditService.DeleteFactRecordsAsync(writes, db, factId, ct);
+                    await FactService.DeleteFactRecordsAsync(writes, db, factId, ct);
                 }
 
                 foreach (Guid relationshipId in await db.Relationships.Where(r => r.FromPersonId == personId || r.ToPersonId == personId).Select(r => r.Id).ToListAsync(ct))
                 {
-                    await ConclusionEditService.DeleteRelationshipRecordsAsync(writes, db, relationshipId, ct);
+                    await RelationshipService.DeleteRelationshipRecordsAsync(writes, db, relationshipId, ct);
                 }
 
                 foreach (Guid externalIdId in await db.ExternalIds.Where(e => e.RecordType == RecordTypes.Person && e.RecordId == personId).Select(e => e.Id).ToListAsync(ct))
@@ -137,7 +192,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionS
                 }
 
                 int order = await EvidenceService.NextOrderAsync(db, personId, fact.Type, [], ct);
-                Guid factId = await ConclusionService.AddFactAsync(
+                Guid factId = await FactService.AddFactAsync(
                     writes, new NewFact(fact.Type, [new NewFactParticipant(personId, definition.Role)], fact.Value, fact.Date, fact.PlaceId, null, fact.Notes), order, ct);
                 List<Guid> linkIds = await CiteAsync(fact.Citations, factId, fact: true, ct);
                 return new AddedPersonFact(factId, linkIds);
@@ -214,7 +269,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionS
             {
                 int order = await EvidenceService.NextOrderAsync(db, personId, Vocabulary.Marriage, [], ct);
                 Guid otherId = await WriteRelativeAsync(relative, ct);
-                Guid factId = await ConclusionService.AddFactAsync(
+                Guid factId = await FactService.AddFactAsync(
                     writes, Vocabulary.Marriage, null, null, null, order, relative.Notes,
                     [(personId, Vocabulary.Spouse, null), (otherId, Vocabulary.Spouse, null)], ct);
                 return new AddedRelative(null, factId, otherId);
@@ -260,7 +315,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionS
     // The relative's ID: a person already in the tree, or one this write creates.
     private async Task<Guid> WriteRelativeAsync(NewRelative relative, CancellationToken ct) =>
         relative.Person is { } person
-            ? (await conclusions.AddPersonAsync(person, ct)).PersonId
+            ? (await AddPersonAsync(writes, person, ct)).PersonId
             : relative.PersonId!.Value;
 
     private static WriteRejectedException AlreadyRelated() =>
@@ -359,7 +414,65 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, ConclusionS
 
         await writes.DeleteAsync(RecordTypes.PersonName, nameId, ct);
     }
+
+    // Writes a person, with their notes, their first name and the parts of that name, and answers the IDs of the person and the name.
+    internal static async Task<(Guid PersonId, Guid NameId)> AddPersonAsync(TreeWrites writes, NewPerson person, CancellationToken ct)
+    {
+        string sex = person.Sex ?? Vocabulary.Unknown;
+        IReadOnlyList<NewNamePart> parts = CheckedParts(person.NameParts);
+        string? sortKey = SortKey(parts);
+        Guid personId = await writes.CreatePersonAsync(sex, person.Notes, ct);
+        Guid nameId = await writes.CreatePersonNameAsync(personId, person.NameAsWritten, 0, sortKey, ct);
+        await AddPartsAsync(writes, parts, nameId, ct);
+        return (personId, nameId);
+    }
+
+    // The parts a name was given, none when it was given no list; a list holding a null is refused.
+    internal static IReadOnlyList<NewNamePart> CheckedParts(IReadOnlyList<NewNamePart>? parts)
+    {
+        if (parts?.Contains(null!) == true)
+        {
+            throw new WriteRejectedException("invalid_value", "A name part must not be null.");
+        }
+
+        return parts ?? [];
+    }
+
+    // Writes a name's parts, in the order given.
+    internal static async Task AddPartsAsync(TreeWrites writes, IReadOnlyList<NewNamePart> parts, Guid nameId, CancellationToken ct)
+    {
+        for (int position = 0; position < parts.Count; position++)
+        {
+            await writes.CreateNamePartAsync(nameId, position, parts[position].Type, parts[position].Value, ct);
+        }
+    }
+
+    // The surname parts in the order given, then a comma, then the given and middle parts. A name with only one of the
+    // two sides is that side alone, with no comma; null when no part contributes.
+    internal static string? SortKey(IReadOnlyList<NewNamePart> parts) => SortKey(parts.Select(p => (p.Type, p.Value)).ToList());
+
+    internal static string? SortKey(IReadOnlyList<(string Type, string Value)> parts)
+    {
+        string surnames = string.Join(' ', parts.Where(p => Vocabulary.SurnamePartTypes.Contains(p.Type)).Select(p => p.Value));
+        string givens = string.Join(' ', parts.Where(p => Vocabulary.GivenPartTypes.Contains(p.Type)).Select(p => p.Value));
+        if (surnames.Length == 0 && givens.Length == 0)
+        {
+            return null;
+        }
+
+        return TextNormalizer.Normalize(surnames.Length == 0 || givens.Length == 0 ? surnames + givens : $"{surnames}, {givens}");
+    }
 }
+
+public sealed record NewPerson(string NameAsWritten, string? Sex = null, IReadOnlyList<NewNamePart>? NameParts = null, string? Notes = null);
+
+public sealed record NewNamePart(string Type, string Value);
+
+public sealed record NewPersonName(string NameAsWritten, IReadOnlyList<NewNamePart>? NameParts = null);
+
+public sealed record NewRelative(string Relation, Guid? PersonId = null, NewPerson? Person = null, string? RelationshipType = null, string? Status = null, IReadOnlyList<ExistingCitation>? Citations = null, string? Notes = null);
+
+public sealed record NewPersonFact(string Type, string? Value = null, string? Date = null, Guid? PlaceId = null, string? Notes = null, IReadOnlyList<ExistingCitation>? Citations = null);
 
 public sealed record AddedRelative(Guid? RelationshipId, Guid? FactId, Guid PersonId);
 

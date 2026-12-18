@@ -104,8 +104,8 @@ export class EditService {
   }
 
   /** Deletes a stored citation whole; its facts and relationships it alone supports stay uncited or go too. */
-  deleteCitation(citationId: string, conclusions: UnsupportedChoice): Observable<void> {
-    return this.http.delete<void>(`/api/citations/${citationId}`, { params: { conclusions } });
+  deleteCitation(citationId: string, factsAndRelationships: UnsupportedChoice): Observable<void> {
+    return this.http.delete<void>(`/api/citations/${citationId}`, { params: { factsAndRelationships } });
   }
 
   /** Sends a whole file as the request body, reporting upload progress as events; a holding says which of the source's holdings it came from. */

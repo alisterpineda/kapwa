@@ -1,8 +1,9 @@
 import { Component, input } from '@angular/core';
 import { CitationLinkView } from '../core/models';
+import { Backing } from './person-lines';
 import { CitationChip } from './citation-chip';
 
-/** A conclusion's citation links, as a row of citation chips. */
+/** A fact's or relationship's citation links, as a row of citation chips. */
 @Component({
   selector: 'app-link-chips',
   imports: [CitationChip],
@@ -27,6 +28,6 @@ import { CitationChip } from './citation-chip';
 })
 export class LinkChips {
   readonly links = input.required<CitationLinkView[]>();
-  /** How many conclusions on the page cite each citation, by citation ID; the chips' cards leave the count out without it. */
-  readonly backing = input<ReadonlyMap<string, number> | null>(null);
+  /** How many facts and relationships on the page cite each citation, by citation ID; the chips' cards leave the count out without it. */
+  readonly backing = input<ReadonlyMap<string, Backing> | null>(null);
 }

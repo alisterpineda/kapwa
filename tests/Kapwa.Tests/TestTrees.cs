@@ -1,5 +1,4 @@
 using Kapwa.Core;
-using Kapwa.Core.Conclusions;
 using Kapwa.Core.Services;
 using Kapwa.Core.Writes;
 
@@ -10,6 +9,5 @@ namespace Kapwa.Tests;
 public static class TestTrees
 {
     public static async Task<Guid> AddPersonAsync(IServiceProvider services, Actor actor, string name, string sex, CancellationToken ct) =>
-        (await services.GetRequiredService<ConclusionService>().CreateAsync(
-            actor, new NewConclusion("person", new NewPerson(name, sex), null, null), ct)).Id;
+        (await new TestCreates(services).PersonAsync(actor, new NewPerson(name, sex), ct)).PersonId;
 }

@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 
 using Kapwa.Core;
-using Kapwa.Core.Conclusions;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
@@ -300,8 +299,8 @@ public class PedigreeTests(PostgresFixture postgres)
 
         await McpTestClient.CallOkAsync(
             client,
-            "create_conclusion",
-            $$$"""{"kind": "fact", "fact": {"type": "birth", "participants": [{"personId": "{{{bare}}}", "role": "child"}]}}""",
+            "create_fact",
+            $$$"""{"type": "birth", "participants": [{"personId": "{{{bare}}}", "role": "child"}]}""",
             ct);
 
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
@@ -310,18 +309,18 @@ public class PedigreeTests(PostgresFixture postgres)
         JsonElement groom = slots.Single(s => s.GetProperty("number").GetInt32() == 2);
         Assert.Equal("abt 1891", groom.GetProperty("life").GetProperty("birth").GetProperty("normalized").GetString());
         Assert.Equal("Maribojoc", groom.GetProperty("birthPlace").GetProperty("name").GetString());
-        int groomConclusions = groom.GetProperty("conclusions").GetInt32();
-        Assert.True(groomConclusions > 0);
-        Assert.Equal(groomConclusions, groom.GetProperty("cited").GetInt32());
+        int groomCount = groom.GetProperty("factsAndRelationships").GetInt32();
+        Assert.True(groomCount > 0);
+        Assert.Equal(groomCount, groom.GetProperty("cited").GetInt32());
 
         JsonElement grandfather = slots.Single(s => s.GetProperty("number").GetInt32() == 4);
         Assert.False(grandfather.TryGetProperty("life", out JsonElement life) && life.ValueKind != JsonValueKind.Null);
         Assert.False(grandfather.TryGetProperty("birthPlace", out JsonElement place) && place.ValueKind != JsonValueKind.Null);
-        Assert.True(grandfather.GetProperty("conclusions").GetInt32() > 0);
-        Assert.Equal(grandfather.GetProperty("conclusions").GetInt32(), grandfather.GetProperty("cited").GetInt32());
+        Assert.True(grandfather.GetProperty("factsAndRelationships").GetInt32() > 0);
+        Assert.Equal(grandfather.GetProperty("factsAndRelationships").GetInt32(), grandfather.GetProperty("cited").GetInt32());
 
         JsonElement alone = (await WebTestClient.GetOkAsync(web, $"/api/persons/{bare}/pedigree", ct)).GetProperty("slots").EnumerateArray().Single();
-        Assert.Equal(1, alone.GetProperty("conclusions").GetInt32());
+        Assert.Equal(1, alone.GetProperty("factsAndRelationships").GetInt32());
         Assert.Equal(0, alone.GetProperty("cited").GetInt32());
     }
 

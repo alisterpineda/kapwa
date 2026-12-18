@@ -55,7 +55,7 @@ public class CitationReadTests(PostgresFixture postgres)
         Assert.Equal("Ana", view.Names[0].Person!.Untrusted.NameAsWritten);
 
         Assert.Equal(["fact", "relationship"], view.Cites.Select(c => c.TargetType).ToArray());
-        Assert.Equal(["baptism", "parent_child"], view.Cites.Select(c => c.ConclusionType).ToArray());
+        Assert.Equal(["baptism", "parent_child"], view.Cites.Select(c => c.FactOrRelationshipType).ToArray());
         Assert.Equal(result.Facts[0].FactId, view.Cites[0].TargetId);
         Assert.Equal(["Ana"], view.Cites[0].Persons.Select(p => p.Untrusted.NameAsWritten).ToArray());
         Assert.Equal(["Rosa", "Ana"], view.Cites[1].Persons.Select(p => p.Untrusted.NameAsWritten).ToArray());
@@ -69,9 +69,9 @@ public class CitationReadTests(PostgresFixture postgres)
         }
 
         view = (await citations.GetAsync(actor, result.CitationId, ct))!;
-        CitedConclusionView deleted = view.Cites[0];
+        CitedView deleted = view.Cites[0];
         Assert.True(deleted.TargetDeleted);
-        Assert.Null(deleted.ConclusionType);
+        Assert.Null(deleted.FactOrRelationshipType);
         Assert.Empty(deleted.Persons);
     }
 
@@ -163,7 +163,7 @@ public class CitationReadTests(PostgresFixture postgres)
         JsonElement baptismRead = await WebTestClient.GetOkAsync(web, $"/api/citations/{baptism.CitationId}", ct);
         JsonElement[] cites = baptismRead.GetProperty("cites").EnumerateArray().ToArray();
 
-        JsonElement baptismFact = cites.Single(c => c.GetProperty("conclusionType").GetString() == "baptism");
+        JsonElement baptismFact = cites.Single(c => c.GetProperty("factOrRelationshipType").GetString() == "baptism");
         JsonElement fact = baptismFact.GetProperty("fact");
         Assert.Equal("1917-10-14", fact.GetProperty("date").GetProperty("normalized").GetString());
         Assert.Equal(JsonValueKind.Null, fact.GetProperty("place").ValueKind);
@@ -173,7 +173,7 @@ public class CitationReadTests(PostgresFixture postgres)
         Assert.Equal(1, baptismFact.GetProperty("citedByCount").GetInt32());
 
         JsonElement residence = cites.Single(c =>
-            c.GetProperty("conclusionType").GetString() == "residence"
+            c.GetProperty("factOrRelationshipType").GetString() == "residence"
             && c.GetProperty("fact").GetProperty("participants")[0].GetProperty("personId").GetGuid() == baptism.Persons["father"]);
         JsonElement place = residence.GetProperty("fact").GetProperty("place");
         Assert.Equal("Jandig", place.GetProperty("untrusted").GetProperty("name").GetString());
@@ -193,7 +193,7 @@ public class CitationReadTests(PostgresFixture postgres)
         JsonElement marriageRead = await WebTestClient.GetOkAsync(web, $"/api/citations/{marriage.CitationId}", ct);
         JsonElement birthCite = Assert.Single(
             marriageRead.GetProperty("cites").EnumerateArray(),
-            c => c.GetProperty("conclusionType").GetString() == "birth"
+            c => c.GetProperty("factOrRelationshipType").GetString() == "birth"
                 && c.GetProperty("fact").GetProperty("participants")[0].GetProperty("personId").GetGuid() == marriage.Persons["groom"]);
         Assert.Equal(1, birthCite.GetProperty("citedByCount").GetInt32());
     }

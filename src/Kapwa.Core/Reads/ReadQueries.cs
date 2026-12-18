@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 
+using Kapwa.Core.ExternalIds;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
 
@@ -10,6 +11,11 @@ namespace Kapwa.Core.Reads;
 // What more than one read service needs to build its views the same way.
 internal static class ReadQueries
 {
+    // The stored external ID with this system and value, or null when the tree holds none; search and add_citation
+    // both find a person by it, so they match an ID the same way.
+    public static Task<ExternalId?> ExternalIdAsync(KapwaDbContext db, NewExternalId externalId, CancellationToken ct) =>
+        db.ExternalIds.AsNoTracking().FirstOrDefaultAsync(e => e.System == externalId.System && e.Value == externalId.Value, ct);
+
     // Each person's first name as written, by the names' order; a person with no name has no item.
     public static async Task<Dictionary<Guid, string?>> FirstNamesAsync(KapwaDbContext db, Guid[] personIds, CancellationToken ct)
     {

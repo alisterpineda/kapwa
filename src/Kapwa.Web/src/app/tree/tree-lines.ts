@@ -66,18 +66,20 @@ export function lifeLine(person: TreePersonView): string {
 }
 
 /**
- * How many of the person's conclusions are cited: "3 of 9 cited" on the box's last line, "3 of 9 conclusions cited"
- * in full.
+ * How many of the person's facts and relationships are cited: "3 of 9 cited" on the box's last line, "3 of 9 facts and
+ * relationships cited" in full.
  */
 export function countsLine(person: TreePersonView, inFull = false): string {
-  const conclusions = person.conclusions ?? 0;
-  return conclusions === 0 ? 'No conclusions yet' : `${person.cited ?? 0} of ${conclusions}${inFull ? ' conclusions' : ''} cited`;
+  const total = person.factsAndRelationships ?? 0;
+  return total === 0
+    ? 'No facts or relationships yet'
+    : `${person.cited ?? 0} of ${total}${inFull ? ' facts and relationships' : ''} cited`;
 }
 
-/** The share of the person's conclusions that are cited, from 0 to 1, or null when nothing is concluded. */
+/** The share of the person's facts and relationships that are cited, from 0 to 1, or null when they have none. */
 export function citedShare(person: TreePersonView): number | null {
-  const conclusions = person.conclusions ?? 0;
-  return conclusions === 0 ? null : (person.cited ?? 0) / conclusions;
+  const total = person.factsAndRelationships ?? 0;
+  return total === 0 ? null : (person.cited ?? 0) / total;
 }
 
 /** How much of what is concluded about a person is cited: none concluded, all or most of it, or under two thirds. */

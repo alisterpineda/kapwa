@@ -228,7 +228,7 @@ public class RestBrowseCitationsTests(PostgresFixture postgres)
 
         JsonElement citation = await WebTestClient.GetOkAsync(web, $"/api/citations/{marriage.CitationId}", ct);
         JsonElement[] pair = citation.GetProperty("cites").EnumerateArray()
-            .Where(c => c.GetProperty("conclusionType").GetString() == "parent_child")
+            .Where(c => c.GetProperty("factOrRelationshipType").GetString() == "parent_child")
             .Select(c => c.GetProperty("persons").EnumerateArray().ToArray())
             .Single(p => p[0].GetProperty("personId").GetGuid() == father && p[1].GetProperty("personId").GetGuid() == groom);
         Assert.Equal(["male", "male"], pair.Select(p => p.GetProperty("sex").GetString()).ToArray());

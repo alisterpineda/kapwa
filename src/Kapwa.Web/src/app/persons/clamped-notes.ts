@@ -3,7 +3,7 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronDown } from '@ng-icons/lucide';
 
 /**
- * A conclusion's notes cut to three lines, with a button that shows the rest. The button shows only when the notes run
+ * A fact's or relationship's notes cut to three lines, with a button that shows the rest. The button shows only when the notes run
  * past three lines at the current width, and the cut notes fade out over their last line.
  */
 @Component({

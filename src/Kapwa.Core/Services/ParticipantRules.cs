@@ -2,7 +2,7 @@ using Kapwa.Core.Writes;
 
 namespace Kapwa.Core.Services;
 
-// The participant-list rules that the facts of a bundle and the facts of a conclusion share. The subject starts each message, as in "Fact 2" or "A fact".
+// The participant-list rules that the facts of a bundle and a fact created on its own share. The subject starts each message, as in "Fact 2" or "A fact".
 internal static class ParticipantRules
 {
     public static void RequireList<T>(IReadOnlyList<T>? participants, string subject)

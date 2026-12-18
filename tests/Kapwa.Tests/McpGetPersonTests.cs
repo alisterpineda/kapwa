@@ -138,8 +138,8 @@ public class McpGetPersonTests(PostgresFixture postgres)
         Guid rosa = persons["gp"];
         await McpTestClient.CallOkAsync(
             client,
-            "create_conclusion",
-            $$$"""{"kind": "fact", "fact": {"type": "birth", "participants": [{"personId": "{{{ana}}}", "role": "child"}]}}""",
+            "create_fact",
+            $$$"""{"type": "birth", "participants": [{"personId": "{{{ana}}}", "role": "child"}]}""",
             ct);
 
         JsonElement anaView = await GetPersonAsync(client, ana, ct);
@@ -202,7 +202,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
         async Task<Guid> PersonAsync(string name, string sex) =>
-            (await McpTestClient.CallOkAsync(client, "create_conclusion", $$$"""{"kind": "person", "person": {"nameAsWritten": "{{{name}}}", "sex": "{{{sex}}}"}}""", ct)).GetProperty("id").GetGuid();
+            (await McpTestClient.CallOkAsync(client, "create_person", $$$"""{"nameAsWritten": "{{{name}}}", "sex": "{{{sex}}}"}""", ct)).GetProperty("personId").GetGuid();
 
         async Task RelateAsync(Guid parent, Guid child, int order, string? status = null) =>
             await McpTestClient.RelateAsync(client, parent, child, ct, status: status, order: order);
@@ -221,8 +221,8 @@ public class McpGetPersonTests(PostgresFixture postgres)
         await RelateAsync(disproven, first, 0, "disproven");
         await McpTestClient.CallOkAsync(
             client,
-            "create_conclusion",
-            $$$"""{"kind": "fact", "fact": {"type": "marriage", "participants": [{"personId": "{{{father}}}", "role": "spouse"}, {"personId": "{{{mother}}}", "role": "spouse"}]}}""",
+            "create_fact",
+            $$$"""{"type": "marriage", "participants": [{"personId": "{{{father}}}", "role": "spouse"}, {"personId": "{{{mother}}}", "role": "spouse"}]}""",
             ct);
 
         JsonElement fatherView = await GetPersonAsync(client, father, ct);
@@ -252,7 +252,7 @@ public class McpGetPersonTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Get_person_marks_a_conclusion_that_no_citation_cites_as_unsourced()
+    public async Task Get_person_marks_a_fact_or_relationship_that_no_citation_cites_as_unsourced()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -281,13 +281,13 @@ public class McpGetPersonTests(PostgresFixture postgres)
         Guid pedro = await McpTestClient.CreatePersonAsync(client, "Pedro", ct);
         await McpTestClient.CallOkAsync(
             client,
-            "create_conclusion",
-            $$$"""{"kind": "fact", "fact": {"type": "birth", "participants": [{"personId": "{{{ana}}}", "role": "child"}]}}""",
+            "create_fact",
+            $$$"""{"type": "birth", "participants": [{"personId": "{{{ana}}}", "role": "child"}]}""",
             ct);
         await McpTestClient.CallOkAsync(
             client,
-            "create_conclusion",
-            $$$"""{"kind": "relationship", "relationship": {"parentPersonId": "{{{pedro}}}", "childPersonId": "{{{ana}}}", "order": 1}}""",
+            "create_relationship",
+            $$$"""{"parentPersonId": "{{{pedro}}}", "childPersonId": "{{{ana}}}", "order": 1}""",
             ct);
 
         JsonElement view = await GetPersonAsync(client, ana, ct);
@@ -341,8 +341,8 @@ public class McpGetPersonTests(PostgresFixture postgres)
             ct);
         await McpTestClient.CallOkAsync(
             client,
-            "create_conclusion",
-            $$$"""{"kind": "fact", "fact": {"type": "residence", "participants": [{"personId": "{{{ana}}}", "role": "subject"}]}}""",
+            "create_fact",
+            $$$"""{"type": "residence", "participants": [{"personId": "{{{ana}}}", "role": "subject"}]}""",
             ct);
 
         JsonElement view = await GetPersonAsync(client, ana, ct);

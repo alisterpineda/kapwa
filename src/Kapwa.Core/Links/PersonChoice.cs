@@ -1,4 +1,4 @@
-using Kapwa.Core.Conclusions;
+using Kapwa.Core.Services;
 
 namespace Kapwa.Core.Links;
 

@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 
 using Kapwa.Core;
-using Kapwa.Core.Conclusions;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
 
@@ -35,17 +34,17 @@ public class LivingPeopleSearchTests(PostgresFixture postgres)
         {
             IServiceProvider services = scope.ServiceProvider;
             Actor actor = new(editor.Id, editor.UserName!, "test");
-            ConclusionService conclusions = services.GetRequiredService<ConclusionService>();
-            al = (await conclusions.CreateAsync(
+            TestCreates creates = new(services);
+            al = (await creates.PersonAsync(
                 actor,
-                new NewConclusion("person", new NewPerson("Al Reyes", "male", [new NewNamePart("given", "Al"), new NewNamePart("paternal_surname", "Reyes")])),
-                ct)).Id;
-            await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("death", [new NewFactParticipant(al, "subject")], Date: "1990")), ct);
-            ana = (await conclusions.CreateAsync(
+                new NewPerson("Al Reyes", "male", [new NewNamePart("given", "Al"), new NewNamePart("paternal_surname", "Reyes")]),
+                ct)).PersonId;
+            await creates.FactAsync(actor, new NewFact("death", [new NewFactParticipant(al, "subject")], Date: "1990"), ct);
+            ana = (await creates.PersonAsync(
                 actor,
-                new NewConclusion("person", new NewPerson("Ana Reyes", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Reyes")])),
-                ct)).Id;
-            await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1990")), ct);
+                new NewPerson("Ana Reyes", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Reyes")]),
+                ct)).PersonId;
+            await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1990"), ct);
             await TestWrites.RunAsync(
                 services,
                 actor,
@@ -103,20 +102,20 @@ public class LivingPeopleSearchTests(PostgresFixture postgres)
         {
             IServiceProvider services = scope.ServiceProvider;
             Actor actor = new(editor.Id, editor.UserName!, "test");
-            ConclusionService conclusions = services.GetRequiredService<ConclusionService>();
+            TestCreates creates = new(services);
             foreach ((string given, string surname) in new[] { ("Al", "Reyes"), ("Bo", "Reyesa") })
             {
-                Guid id = (await conclusions.CreateAsync(
+                Guid id = (await creates.PersonAsync(
                     actor,
-                    new NewConclusion("person", new NewPerson($"{given} {surname}", "male", [new NewNamePart("given", given), new NewNamePart("paternal_surname", surname)])),
-                    ct)).Id;
-                await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("death", [new NewFactParticipant(id, "subject")], Date: "1990")), ct);
+                    new NewPerson($"{given} {surname}", "male", [new NewNamePart("given", given), new NewNamePart("paternal_surname", surname)]),
+                    ct)).PersonId;
+                await creates.FactAsync(actor, new NewFact("death", [new NewFactParticipant(id, "subject")], Date: "1990"), ct);
             }
 
-            ana = (await conclusions.CreateAsync(
+            ana = (await creates.PersonAsync(
                 actor,
-                new NewConclusion("person", new NewPerson("Ana Reyes", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Reyes")])),
-                ct)).Id;
+                new NewPerson("Ana Reyes", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Reyes")]),
+                ct)).PersonId;
         }
 
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);

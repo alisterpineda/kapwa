@@ -29,8 +29,8 @@ public class McpWriteToolTests(PostgresFixture postgres)
         (string Tool, Func<string> Call)[] calls =
         [
             ("add_citation", () => BundleJson("Register A")),
-            ("create_conclusion", () => """{"kind": "person", "person": {"nameAsWritten": "Ana"}}"""),
-            ("find_or_create_person", () => """{"externalId": {"system": "familysearch", "value": "PJJW-YBJ"}, "person": {"nameAsWritten": "Ana"}}"""),
+            ("create_person", () => """{"nameAsWritten": "Ana"}"""),
+            ("create_person", () => """{"nameAsWritten": "Ana", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}}"""),
             ("attach_media", () => $$$"""{"citationId": "{{{citationId}}}", "data": "{{{pngData}}}"}"""),
         ];
 

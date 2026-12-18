@@ -6,7 +6,6 @@ using System.Text.RegularExpressions;
 
 using Kapwa.Api.Auth;
 using Kapwa.Core;
-using Kapwa.Core.Conclusions;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
 using Kapwa.Core.Writes;
@@ -108,8 +107,8 @@ public partial class RestReadOnlyTests(PostgresFixture postgres)
         Actor web = ActorClaims.ToWebActor(ActorClaims.ToPrincipal(owner, "test"));
         Assert.Equal(owner.UserId, web.UserId);
 
-        await scope.ServiceProvider.GetRequiredService<ConclusionService>().CreateAsync(
-            web, new NewConclusion("person", new NewPerson("Ana", "female"), null, null), ct);
+        await new TestCreates(scope.ServiceProvider).PersonAsync(
+            web, new NewPerson("Ana", "female"), ct);
 
         KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
         Assert.Equal(1, await db.Persons.CountAsync(ct));

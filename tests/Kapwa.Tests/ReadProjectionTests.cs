@@ -1,5 +1,4 @@
 using Kapwa.Core;
-using Kapwa.Core.Conclusions;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
@@ -26,10 +25,10 @@ public class ReadProjectionTests(PostgresFixture postgres)
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         await new UserService(scope.ServiceProvider.GetRequiredService<KapwaDbContext>(), TimeProvider.System).CreateAsync($"owner-{id}", ct);
         Actor owner = await TestActors.ForUserAsync(scope.ServiceProvider, $"owner-{id}", ct);
-        ConclusionService conclusions = scope.ServiceProvider.GetRequiredService<ConclusionService>();
-        CreateConclusionResult created = await conclusions.CreateAsync(
-            owner, new NewConclusion("person", new NewPerson("Ana", "female"), null, null), ct);
-        Guid personId = created.Id;
+        TestCreates creates = new(scope.ServiceProvider);
+        CreatePersonResult created = await creates.PersonAsync(
+            owner, new NewPerson("Ana", "female"), ct);
+        Guid personId = created.PersonId;
 
         PersonView? view = await scope.ServiceProvider.GetRequiredService<PersonService>().GetAsync(owner, personId, ct);
 
@@ -110,15 +109,15 @@ public class ReadProjectionTests(PostgresFixture postgres)
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         await new UserService(scope.ServiceProvider.GetRequiredService<KapwaDbContext>(), TimeProvider.System).CreateAsync($"owner-{id}", ct);
         Actor owner = await TestActors.ForUserAsync(scope.ServiceProvider, $"owner-{id}", ct);
-        CreateConclusionResult created = await scope.ServiceProvider.GetRequiredService<ConclusionService>().CreateAsync(
-            owner, new NewConclusion("person", new NewPerson("Ana", "female"), null, null), ct);
+        CreatePersonResult created = await new TestCreates(scope.ServiceProvider).PersonAsync(
+            owner, new NewPerson("Ana", "female"), ct);
 
         SearchResult result = await scope.ServiceProvider.GetRequiredService<SearchService>()
             .SearchAsync(owner, "person", "ana", 20, ct);
 
         Assert.Equal(owner, recorder.Actor);
         SearchResult received = Assert.IsType<SearchResult>(recorder.Received);
-        Assert.Equal(created.Id, Assert.Single(received.Results).Id);
+        Assert.Equal(created.PersonId, Assert.Single(received.Results).Id);
         Assert.Equal(received, result);
     }
 

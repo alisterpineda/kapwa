@@ -61,7 +61,7 @@ export class PersonPage {
 
   private readonly viewParam = toSignal(this.route.queryParamMap, { requireSync: true });
   private readonly fragment = toSignal(this.route.fragment, { requireSync: true });
-  /** Whether the conclusions show by citation: asked for in the address, unless the address names an element of Life. */
+  /** Whether the facts and relationships show by citation: asked for in the address, unless the address names an element of Life. */
   protected readonly showCitations = computed(() => this.viewParam().get('view') === 'citations' && !this.fragment());
 
   protected readonly personName = personName;

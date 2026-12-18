@@ -1,4 +1,3 @@
-using Kapwa.Core.Conclusions;
 using Kapwa.Core.Evidence;
 using Kapwa.Core.Model;
 using Kapwa.Core.Writes;
@@ -8,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Kapwa.Core.Services;
 
 // Saves a whole citation from the browser as one batch: nothing is written unless every part of it is accepted.
-public class CitationSaveService(TreeWriter writer, TreeWrites writes, ConclusionService conclusions, KapwaDbContext db)
+public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbContext db)
 {
     public async Task<SavedCitation> CreateAsync(Actor actor, CitationSave save, CancellationToken ct)
     {
@@ -93,20 +92,20 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
 
                 foreach (Guid factId in removals.Facts)
                 {
-                    await ConclusionEditService.DeleteFactRecordsAsync(writes, db, factId, ct);
+                    await FactService.DeleteFactRecordsAsync(writes, db, factId, ct);
                 }
 
                 foreach (Guid relationshipId in removals.Relationships)
                 {
-                    await ConclusionEditService.DeleteRelationshipRecordsAsync(writes, db, relationshipId, ct);
+                    await RelationshipService.DeleteRelationshipRecordsAsync(writes, db, relationshipId, ct);
                 }
             },
             ct);
     }
 
     // Deletes a citation with its names, citation links, copies and images in one batch; its source and the people it names stay.
-    // The facts and relationships it cited stay uncited, or go too when only this citation cited them and removeConclusions is set.
-    public async Task DeleteAsync(Actor actor, Guid citationId, bool removeConclusions, CancellationToken ct)
+    // The facts and relationships it cited stay uncited, or go too when only this citation cited them and removeFactsAndRelationships is set.
+    public async Task DeleteAsync(Actor actor, Guid citationId, bool removeFactsAndRelationships, CancellationToken ct)
     {
         await writer.RunAsync(
             actor,
@@ -119,13 +118,13 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
 
                 List<CitationLink> links = await db.CitationLinks.AsNoTracking().Where(l => l.CitationId == citationId).ToListAsync(ct);
                 HashSet<Guid> covered = [];
-                if (removeConclusions)
+                if (removeFactsAndRelationships)
                 {
                     foreach (Guid factId in links.Where(l => l.FactId is not null).Select(l => l.FactId!.Value).Distinct())
                     {
                         if (!await CitedElsewhereAsync(db.CitationLinks.Where(l => l.FactId == factId), citationId, ct))
                         {
-                            await ConclusionEditService.DeleteFactRecordsAsync(writes, db, factId, ct);
+                            await FactService.DeleteFactRecordsAsync(writes, db, factId, ct);
                             covered.UnionWith(links.Where(l => l.FactId == factId).Select(l => l.Id));
                         }
                     }
@@ -134,7 +133,7 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
                     {
                         if (!await CitedElsewhereAsync(db.CitationLinks.Where(l => l.RelationshipId == relationshipId), citationId, ct))
                         {
-                            await ConclusionEditService.DeleteRelationshipRecordsAsync(writes, db, relationshipId, ct);
+                            await RelationshipService.DeleteRelationshipRecordsAsync(writes, db, relationshipId, ct);
                             covered.UnionWith(links.Where(l => l.RelationshipId == relationshipId).Select(l => l.Id));
                         }
                     }
@@ -191,7 +190,7 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
     {
         IReadOnlyList<Guid> nameIds = remove?.NameIds ?? [];
         IReadOnlyList<Guid> linkIds = remove?.CitationLinkIds ?? [];
-        IReadOnlyList<Guid> conclusionLinkIds = remove?.CitationLinkIdsWithConclusion ?? [];
+        IReadOnlyList<Guid> withFactOrRelationshipLinkIds = remove?.CitationLinkIdsWithFactOrRelationship ?? [];
         foreach (Guid nameId in nameIds)
         {
             if (!stored.Names.ContainsKey(nameId))
@@ -200,7 +199,7 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
             }
         }
 
-        foreach (Guid linkId in linkIds.Concat(conclusionLinkIds))
+        foreach (Guid linkId in linkIds.Concat(withFactOrRelationshipLinkIds))
         {
             if (!stored.Links.ContainsKey(linkId))
             {
@@ -208,7 +207,7 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
             }
         }
 
-        List<Guid> allLinkIds = [.. linkIds, .. conclusionLinkIds];
+        List<Guid> allLinkIds = [.. linkIds, .. withFactOrRelationshipLinkIds];
         if (nameIds.Distinct().Count() != nameIds.Count || allLinkIds.Distinct().Count() != allLinkIds.Count)
         {
             throw new WriteRejectedException("invalid_value", "A row is listed for removal more than once.");
@@ -220,8 +219,8 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
             throw new WriteRejectedException("invalid_value", "A row cannot be both kept in the request and listed for removal.");
         }
 
-        HashSet<Guid> factTargets = [.. conclusionLinkIds.Select(id => stored.Links[id].FactId).OfType<Guid>()];
-        HashSet<Guid> relationshipTargets = [.. conclusionLinkIds.Select(id => stored.Links[id].RelationshipId).OfType<Guid>()];
+        HashSet<Guid> factTargets = [.. withFactOrRelationshipLinkIds.Select(id => stored.Links[id].FactId).OfType<Guid>()];
+        HashSet<Guid> relationshipTargets = [.. withFactOrRelationshipLinkIds.Select(id => stored.Links[id].RelationshipId).OfType<Guid>()];
         foreach (Guid factId in factTargets)
         {
             await CheckTargetRemovableAsync(citationId, db.CitationLinks.Where(l => l.FactId == factId), allLinkIds, ct);
@@ -428,7 +427,7 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, Conclusio
         {
             if (name.Person is { } newPerson)
             {
-                people[name.Ref] = (await conclusions.AddPersonAsync(newPerson, ct)).PersonId;
+                people[name.Ref] = (await PersonEditService.AddPersonAsync(writes, newPerson, ct)).PersonId;
             }
 
             Guid? personId = people.TryGetValue(name.Ref, out Guid found) ? found : null;

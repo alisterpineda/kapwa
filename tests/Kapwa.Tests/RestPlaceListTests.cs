@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 
 using Kapwa.Core;
-using Kapwa.Core.Conclusions;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
 
@@ -116,23 +115,23 @@ public class RestPlaceListTests(PostgresFixture postgres)
         IServiceProvider services = scope.ServiceProvider;
         Actor actor = new(editor.Id, editor.UserName!, "test");
         PlaceService places = services.GetRequiredService<PlaceService>();
-        ConclusionService conclusions = services.GetRequiredService<ConclusionService>();
+        TestCreates creates = new(services);
 
-        Guid philippines = await places.CreateAsync(actor, "Philippines", null, null, null, ct);
-        Guid bohol = await places.CreateAsync(actor, "Bohol", philippines, null, null, ct);
-        Guid maribojoc = await places.CreateAsync(actor, "Maribojoc", bohol, ["Malabohoc"], null, ct);
+        Guid philippines = (await places.CreateAsync(actor, new NewPlace("Philippines"), ct)).PlaceId;
+        Guid bohol = (await places.CreateAsync(actor, new NewPlace("Bohol", philippines), ct)).PlaceId;
+        Guid maribojoc = (await places.CreateAsync(actor, new NewPlace("Maribojoc", bohol, ["Malabohoc"]), ct)).PlaceId;
 
-        Guid al = (await conclusions.CreateAsync(
+        Guid al = (await creates.PersonAsync(
             actor,
-            new NewConclusion("person", new NewPerson("Al Reyes", "male", [new NewNamePart("given", "Al"), new NewNamePart("paternal_surname", "Reyes")])),
-            ct)).Id;
-        await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("death", [new NewFactParticipant(al, "subject")], Date: "1950", PlaceId: maribojoc)), ct);
+            new NewPerson("Al Reyes", "male", [new NewNamePart("given", "Al"), new NewNamePart("paternal_surname", "Reyes")]),
+            ct)).PersonId;
+        await creates.FactAsync(actor, new NewFact("death", [new NewFactParticipant(al, "subject")], Date: "1950", PlaceId: maribojoc), ct);
 
-        Guid ana = (await conclusions.CreateAsync(
+        Guid ana = (await creates.PersonAsync(
             actor,
-            new NewConclusion("person", new NewPerson("Ana Reyes", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Reyes")])),
-            ct)).Id;
-        await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1995", PlaceId: maribojoc)), ct);
+            new NewPerson("Ana Reyes", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Reyes")]),
+            ct)).PersonId;
+        await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1995", PlaceId: maribojoc), ct);
 
         return new Seed(philippines, bohol, maribojoc);
     }

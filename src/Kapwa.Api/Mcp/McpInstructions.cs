@@ -11,11 +11,11 @@ public static class McpInstructions
         "\n" +
         "Loading a record, one citation of a source, takes these calls in this order:\n" +
         "1. Places: search kind place by name, or by a path of names separated by commas, most specific first. Create the places that are missing with create_place_path, parent first, inside the deepest place the search found: for a path, the names it lists in untrusted.newNames.\n" +
-        "2. People: for a person with an external ID, call find_or_create_person. For anyone else, search kind person before creating anyone.\n" +
+        "2. People: for a person with an external ID, search kind person by externalId and use the person found by personId; when none is found, name them in add_citation as a new person with that externalId. For anyone else, search kind person by name before creating anyone.\n" +
         "3. The source: search kind source for it and cite the one found by sourceId. Give a new source only when none is found: a new source is always created, and never matched to another by its title.\n" +
         "4. Call get_person for anyone the record restates something about, to see the facts and relationships the tree already holds for them.\n" +
         "5. Make one add_citation call for the record, then read the people it names with get_person.\n" +
-        "A record is loaded once: add_citation with a copy link already loaded is refused with citation_exists, which names the citation that holds it. Correct a citation that is already loaded with update_citation, and a fact or relationship with update_conclusion.\n" +
+        "A record is loaded once: add_citation with a copy link already loaded is refused with citation_exists, which names the citation that holds it. Correct a citation that is already loaded with update_citation, a fact with update_fact and a relationship with update_relationship.\n" +
         "\n" +
         "Names: put every name the record writes in names, in the order written, each with notes: first who the person is in the record, in your own words (the groom's father, the godmother, the priest who signed), then what else the record says about them, its own words in quotes. " +
         "Link the people the facts and relationships are about, and create them if they are missing. Link anyone else only when a clear match is already in the tree. " +

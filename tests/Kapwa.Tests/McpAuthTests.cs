@@ -72,7 +72,7 @@ public class McpAuthTests(PostgresFixture postgres)
 
         foreach (string? token in invalidTokens)
         {
-            HttpResponseMessage refused = await CallCreateConclusionAsync(client, token);
+            HttpResponseMessage refused = await CallCreatePersonAsync(client, token);
             Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
             AuthenticationHeaderValue challenge = Assert.Single(refused.Headers.WwwAuthenticate);
             Assert.Equal("Bearer", challenge.Scheme);
@@ -105,8 +105,8 @@ public class McpAuthTests(PostgresFixture postgres)
 
             JsonElement created = await McpTestClient.CallOkAsync(
                 mcp,
-                "create_conclusion",
-                """{"kind": "person", "person": {"nameAsWritten": "Ana"}}""",
+                "create_person",
+                """{"nameAsWritten": "Ana"}""",
                 ct);
             Guid batchId = created.GetProperty("batchId").GetGuid();
             List<string> auditClientIds = await testDb.QueryStringsAsync($"""SELECT "ClientId" FROM "AuditEntries" WHERE "BatchId" = '{batchId}'""", ct);
@@ -141,7 +141,7 @@ public class McpAuthTests(PostgresFixture postgres)
         await using (KapwaApiFactory unconfigured = new(unconfiguredCs, enableMcpAuth: false))
         {
             using HttpClient unconfiguredClient = unconfigured.CreateClient();
-            Assert.Equal(HttpStatusCode.NotFound, (await CallCreateConclusionAsync(unconfiguredClient, null)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await CallCreatePersonAsync(unconfiguredClient, null)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await unconfiguredClient.GetAsync("/mcp", ct)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await unconfiguredClient.GetAsync("/.well-known/oauth-protected-resource", ct)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await unconfiguredClient.GetAsync("/.well-known/oauth-protected-resource/mcp", ct)).StatusCode);
@@ -167,10 +167,10 @@ public class McpAuthTests(PostgresFixture postgres)
             Assert.Throws<InvalidOperationException>(() => badFactory.CreateClient());
         }
 
-        Task<HttpResponseMessage> CallCreateConclusionAsync(HttpClient target, string? token) =>
+        Task<HttpResponseMessage> CallCreatePersonAsync(HttpClient target, string? token) =>
             McpTestClient.PostAsync(
                 target,
-                """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_conclusion","arguments":{"kind":"person","person":{"nameAsWritten":"NAME"}}}}""",
+                """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_person","arguments":{"nameAsWritten":"NAME"}}}""",
                 token,
                 ct);
     }

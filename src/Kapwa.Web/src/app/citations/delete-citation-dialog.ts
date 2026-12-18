@@ -32,14 +32,14 @@ export interface DeleteCitationContext extends DeletionCounts {
         <legend hlmFieldLegend variant="label">
           {{ context.onlyHere }} {{ context.onlyHere === 1 ? 'fact or relationship is' : 'facts and relationships are' }} cited by this citation only.
         </legend>
-        <hlm-radio-group name="delete-conclusions" [value]="conclusions()" (valueChange)="conclusions.set($any($event))">
+        <hlm-radio-group name="delete-cited" [value]="cited()" (valueChange)="cited.set($any($event))">
           <hlm-field orientation="horizontal">
-            <hlm-radio value="keep" inputId="delete-conclusions-keep"><hlm-radio-indicator indicator /></hlm-radio>
-            <label hlmFieldLabel class="font-normal" for="delete-conclusions-keep">Keep them, uncited</label>
+            <hlm-radio value="keep" inputId="delete-cited-keep"><hlm-radio-indicator indicator /></hlm-radio>
+            <label hlmFieldLabel class="font-normal" for="delete-cited-keep">Keep them, uncited</label>
           </hlm-field>
           <hlm-field orientation="horizontal">
-            <hlm-radio value="remove" inputId="delete-conclusions-remove"><hlm-radio-indicator indicator /></hlm-radio>
-            <label hlmFieldLabel class="font-normal" for="delete-conclusions-remove">Remove them too</label>
+            <hlm-radio value="remove" inputId="delete-cited-remove"><hlm-radio-indicator indicator /></hlm-radio>
+            <label hlmFieldLabel class="font-normal" for="delete-cited-remove">Remove them too</label>
           </hlm-field>
         </hlm-radio-group>
       </fieldset>
@@ -58,12 +58,12 @@ export class DeleteCitationDialog {
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<DeleteCitationContext>();
 
-  protected readonly conclusions = signal<UnsupportedChoice>('keep');
+  protected readonly cited = signal<UnsupportedChoice>('keep');
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
 
   protected remove(): void {
-    this.write.run(this.edits.deleteCitation(this.context.citationId, this.conclusions()), () => this.ref.close(true));
+    this.write.run(this.edits.deleteCitation(this.context.citationId, this.cited()), () => this.ref.close(true));
   }
 }

@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 
 using Kapwa.Core;
-using Kapwa.Core.Conclusions;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
 
@@ -125,12 +124,12 @@ public class RestCitationListTests(PostgresFixture postgres)
         {
             IServiceProvider services = scope.ServiceProvider;
             Actor actor = new(editor.Id, editor.UserName!, "test");
-            ConclusionService conclusions = services.GetRequiredService<ConclusionService>();
-            Guid ana = (await conclusions.CreateAsync(
+            TestCreates creates = new(services);
+            Guid ana = (await creates.PersonAsync(
                 actor,
-                new NewConclusion("person", new NewPerson("Ana Reyes", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Reyes")])),
-                ct)).Id;
-            await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1995")), ct);
+                new NewPerson("Ana Reyes", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Reyes")]),
+                ct)).PersonId;
+            await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1995"), ct);
 
             await TestWrites.RunAsync(
                 services,
@@ -191,13 +190,13 @@ public class RestCitationListTests(PostgresFixture postgres)
         await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
         IServiceProvider services = scope.ServiceProvider;
         Actor actor = new(editor.Id, editor.UserName!, "test");
-        ConclusionService conclusions = services.GetRequiredService<ConclusionService>();
+        TestCreates creates = new(services);
 
-        Guid al = (await conclusions.CreateAsync(
+        Guid al = (await creates.PersonAsync(
             actor,
-            new NewConclusion("person", new NewPerson("Al Reyes", "male", [new NewNamePart("given", "Al"), new NewNamePart("paternal_surname", "Reyes")])),
-            ct)).Id;
-        await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("death", [new NewFactParticipant(al, "subject")], Date: "1950")), ct);
+            new NewPerson("Al Reyes", "male", [new NewNamePart("given", "Al"), new NewNamePart("paternal_surname", "Reyes")]),
+            ct)).PersonId;
+        await creates.FactAsync(actor, new NewFact("death", [new NewFactParticipant(al, "subject")], Date: "1950"), ct);
 
         Seed? seed = null;
         await TestWrites.RunAsync(

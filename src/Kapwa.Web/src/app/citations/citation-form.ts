@@ -3,7 +3,7 @@ export { dateFormsMessage };
 import {
   CitationRepositoryRow,
   CitationView,
-  CitedConclusionView,
+  CitedView,
   CitationSaveFact,
   CitationSaveName,
   CitationSaveRelationship,
@@ -787,7 +787,7 @@ export function withRemoval(form: CitationForm, change: RemovalChange): Citation
 function removalsOf(form: CitationForm, loaded: CitationForm | null): CitationSaveRemovals | null {
   const removed = storedCites(form).filter((c) => c.removal !== null);
   const citationLinkIds: string[] = [];
-  const citationLinkIdsWithConclusion: string[] = [];
+  const citationLinkIdsWithFactOrRelationship: string[] = [];
   const taken = new Set<string>();
   for (const cite of removed) {
     const target = `${cite.kind}:${cite.targetId}`;
@@ -795,7 +795,7 @@ function removalsOf(form: CitationForm, loaded: CitationForm | null): CitationSa
     const goes = cite.removal === 'remove' && storedCites(form).filter((c) => c.kind === cite.kind && c.targetId === cite.targetId).every((c) => c.removal !== null);
     if (goes && !taken.has(target)) {
       taken.add(target);
-      citationLinkIdsWithConclusion.push(cite.linkId);
+      citationLinkIdsWithFactOrRelationship.push(cite.linkId);
     } else {
       citationLinkIds.push(cite.linkId);
     }
@@ -808,7 +808,7 @@ function removalsOf(form: CitationForm, loaded: CitationForm | null): CitationSa
   const found: CitationSaveRemovals = {
     ...(nameIds.length > 0 ? { nameIds } : {}),
     ...(citationLinkIds.length > 0 ? { citationLinkIds } : {}),
-    ...(citationLinkIdsWithConclusion.length > 0 ? { citationLinkIdsWithConclusion } : {}),
+    ...(citationLinkIdsWithFactOrRelationship.length > 0 ? { citationLinkIdsWithFactOrRelationship } : {}),
     ...(citationHoldingIds.length > 0 ? { citationHoldingIds } : {}),
   };
   return Object.keys(found).length > 0 ? found : null;
@@ -837,9 +837,9 @@ export function toSaveRequest(form: CitationForm, loaded: CitationForm | null = 
   return request;
 }
 
-function storedFact(cite: CitedConclusionView, key: number): FactLine {
+function storedFact(cite: CitedView, key: number): FactLine {
   const base = {
-    ...emptyFact(key, cite.conclusionType ?? ''),
+    ...emptyFact(key, cite.factOrRelationshipType ?? ''),
     citationLinkId: cite.citationLinkId,
     targetId: cite.targetId,
     citedByCount: cite.citedByCount ?? 0,
@@ -857,7 +857,7 @@ function storedFact(cite: CitedConclusionView, key: number): FactLine {
   };
 }
 
-function storedRelationship(cite: CitedConclusionView): StoredRelationship {
+function storedRelationship(cite: CitedView): StoredRelationship {
   const person = (index: number): StoredPerson => {
     const found = cite.persons[index];
     return { personId: found?.personId ?? '', name: found?.untrusted.nameAsWritten || unnamedPersonName };

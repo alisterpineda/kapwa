@@ -52,7 +52,7 @@ public class RestCitationTests(PostgresFixture postgres)
         Assert.Equal(4, cites.Count(c => c.GetProperty("targetType").GetString() == "relationship"));
         Assert.Contains("amonestaciones", body.GetProperty("untrusted").GetProperty("notes").GetString());
 
-        JsonElement marriage = cites.First(c => c.GetProperty("conclusionType").GetString() == "marriage");
+        JsonElement marriage = cites.First(c => c.GetProperty("factOrRelationshipType").GetString() == "marriage");
         Guid[] spouses = marriage.GetProperty("persons").EnumerateArray().Select(p => p.GetProperty("personId").GetGuid()).ToArray();
         Assert.Equivalent(new[] { citation.Persons["groom"], citation.Persons["bride"] }, spouses);
 

@@ -59,14 +59,14 @@ public class RestCitationFactTests(PostgresFixture postgres)
         }
 
         // The father already holds an unsourced birth and an unsourced parent relationship to the child.
-        JsonElement birth = await McpTestClient.CallOkAsync(client, "create_conclusion", $$$"""
-            {"kind": "fact", "fact": {"type": "birth", "date": "abt 1891", "participants": [{"personId": "{{{father}}}", "role": "child"}]}}
+        JsonElement birth = await McpTestClient.CallOkAsync(client, "create_fact", $$$"""
+            {"type": "birth", "date": "abt 1891", "participants": [{"personId": "{{{father}}}", "role": "child"}]}
             """, ct);
-        Guid birthId = birth.GetProperty("id").GetGuid();
-        JsonElement fatherLink = await McpTestClient.CallOkAsync(client, "create_conclusion", $$$"""
-            {"kind": "relationship", "relationship": {"parentPersonId": "{{{father}}}", "childPersonId": "{{{child}}}"}}
+        Guid birthId = birth.GetProperty("factId").GetGuid();
+        JsonElement fatherLink = await McpTestClient.CallOkAsync(client, "create_relationship", $$$"""
+            {"parentPersonId": "{{{father}}}", "childPersonId": "{{{child}}}"}
             """, ct);
-        Guid fatherLinkId = fatherLink.GetProperty("id").GetGuid();
+        Guid fatherLinkId = fatherLink.GetProperty("relationshipId").GetGuid();
 
         // A new fact is written and cited.
         HttpResponseMessage baptism = await SendAsync(HttpMethod.Post, $"/api/citations/{citationId}/facts", new

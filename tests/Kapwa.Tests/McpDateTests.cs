@@ -46,13 +46,13 @@ public class McpDateTests(PostgresFixture postgres)
 
         await McpTestClient.CallOkAsync(
             client,
-            "create_conclusion",
-            $$$"""{"kind": "fact", "fact": {"type": "birth", "date": "bet 1880 and 1885", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}""",
+            "create_fact",
+            $$$"""{"type": "birth", "date": "bet 1880 and 1885", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}""",
             ct);
         await McpTestClient.CallOkAsync(
             client,
-            "create_conclusion",
-            $$$"""{"kind": "fact", "fact": {"type": "residence", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}""",
+            "create_fact",
+            $$$"""{"type": "residence", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}""",
             ct);
         view = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{person}}}"}""", ct);
         JsonElement[] facts = view.GetProperty("facts").EnumerateArray().ToArray();
@@ -66,8 +66,8 @@ public class McpDateTests(PostgresFixture postgres)
 
         CallToolResult refusedFact = await McpTestClient.CallJsonAsync(
             client,
-            "create_conclusion",
-            $$$"""{"kind": "fact", "fact": {"type": "birth", "date": "catorce de Octubre", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}""",
+            "create_fact",
+            $$$"""{"type": "birth", "date": "catorce de Octubre", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}""",
             ct);
         Assert.True(refusedFact.IsError);
         Assert.StartsWith("invalid_date", McpTestClient.Text(refusedFact));

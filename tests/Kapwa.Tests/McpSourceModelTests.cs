@@ -68,10 +68,10 @@ public class McpSourceModelTests(PostgresFixture postgres)
         {
             await McpTestClient.CallOkAsync(
                 client,
-                "create_conclusion",
+                "create_fact",
                 $$$"""
-                {"kind": "fact", "fact": {"type": "occupation", "value": "order {{{order}}}", "order": {{{order}}},
-                  "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}
+                {"type": "occupation", "value": "order {{{order}}}", "order": {{{order}}},
+                  "participants": [{"personId": "{{{person}}}", "role": "subject"}]}
                 """,
                 ct);
         }
@@ -80,13 +80,13 @@ public class McpSourceModelTests(PostgresFixture postgres)
         Guid early = await McpTestClient.CreatePersonAsync(client, "Early Parent", ct);
         await McpTestClient.CallOkAsync(
             client,
-            "create_conclusion",
-            $$$"""{"kind": "relationship", "relationship": {"parentPersonId": "{{{late}}}", "childPersonId": "{{{person}}}", "order": 1}}""",
+            "create_relationship",
+            $$$"""{"parentPersonId": "{{{late}}}", "childPersonId": "{{{person}}}", "order": 1}""",
             ct);
         await McpTestClient.CallOkAsync(
             client,
-            "create_conclusion",
-            $$$"""{"kind": "relationship", "relationship": {"parentPersonId": "{{{early}}}", "childPersonId": "{{{person}}}", "order": 0}}""",
+            "create_relationship",
+            $$$"""{"parentPersonId": "{{{early}}}", "childPersonId": "{{{person}}}", "order": 0}""",
             ct);
 
         JsonElement view = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{person}}}"}""", ct);
@@ -100,10 +100,10 @@ public class McpSourceModelTests(PostgresFixture postgres)
 
         CallToolResult negative = await McpTestClient.CallJsonAsync(
             client,
-            "create_conclusion",
+            "create_fact",
             $$$"""
-            {"kind": "fact", "fact": {"type": "occupation", "order": -1,
-              "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}
+            {"type": "occupation", "order": -1,
+              "participants": [{"personId": "{{{person}}}", "role": "subject"}]}
             """,
             ct);
         Assert.True(negative.IsError);

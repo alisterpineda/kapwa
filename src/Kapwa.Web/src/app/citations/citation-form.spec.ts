@@ -1,4 +1,4 @@
-import { CitationView, CitedConclusionView } from '../core/models';
+import { CitationView, CitedView } from '../core/models';
 import {
   FactLine,
   NameRow,
@@ -84,12 +84,12 @@ describe('citation form', () => {
   });
 
   it('heads a stored fact about a person with no name as written as an unnamed person', () => {
-    const cite: CitedConclusionView = {
+    const cite: CitedView = {
       citationLinkId: 'l1',
       position: 0,
       targetType: 'fact',
       targetId: 'f1',
-      conclusionType: 'birth',
+      factOrRelationshipType: 'birth',
       targetDeleted: false,
       persons: [{ personId: 'p1', sex: null, untrusted: { nameAsWritten: null } }],
       fact: { untrusted: { value: null }, participants: [], date: null, place: null },

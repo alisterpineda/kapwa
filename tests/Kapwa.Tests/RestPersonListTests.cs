@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 
 using Kapwa.Core;
-using Kapwa.Core.Conclusions;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
 
@@ -123,9 +122,9 @@ public class RestPersonListTests(PostgresFixture postgres)
         {
             IServiceProvider services = scope.ServiceProvider;
             Actor actor = new(editor.Id, editor.UserName!, "test");
-            ConclusionService conclusions = services.GetRequiredService<ConclusionService>();
-            ana = await PersonAsync(conclusions, actor, "Ana", "Reyes", "female", ct);
-            Guid anaBirth = (await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1990")), ct)).Id;
+            TestCreates creates = new(services);
+            ana = await PersonAsync(creates, actor, "Ana", "Reyes", "female", ct);
+            Guid anaBirth = (await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1990"), ct)).FactId;
             // Al takes part in her birth as its parent, as facts written before parents became relationships do.
             await new TestDb(connectionString).ExecuteAsync(
                 """
@@ -135,7 +134,7 @@ public class RestPersonListTests(PostgresFixture postgres)
                 ct,
                 ("fact", anaBirth),
                 ("person", tree.Al));
-            await conclusions.CreateAsync(actor, new NewConclusion("relationship", Relationship: new NewRelationship(tree.Al, ana)), ct);
+            await creates.RelationshipAsync(actor, new NewRelationship(tree.Al, ana), ct);
             await services.GetRequiredService<PersonEditService>().AddNameAsync(
                 actor, ana, new NewPersonName("Ana Santos", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Santos")]), ct);
             await TestWrites.RunAsync(
@@ -269,9 +268,9 @@ public class RestPersonListTests(PostgresFixture postgres)
         // Cy, who counts as living, is Al's child too; Al and Cy each have a photo.
         await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
         {
-            await scope.ServiceProvider.GetRequiredService<ConclusionService>().CreateAsync(
+            await new TestCreates(scope.ServiceProvider).RelationshipAsync(
                 new Actor(editor.Id, editor.UserName!, "test"),
-                new NewConclusion("relationship", Relationship: new NewRelationship(tree.Al, tree.Cy)),
+                new NewRelationship(tree.Al, tree.Cy),
                 ct);
         }
 
@@ -338,17 +337,17 @@ public class RestPersonListTests(PostgresFixture postgres)
         await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
         IServiceProvider services = scope.ServiceProvider;
         Actor actor = new(editor.Id, editor.UserName!, "test");
-        ConclusionService conclusions = services.GetRequiredService<ConclusionService>();
+        TestCreates creates = new(services);
 
-        Guid al = await PersonAsync(conclusions, actor, "Al", "Reyes", "male", ct);
-        Guid alBirth = (await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("birth", [new NewFactParticipant(al, "child")], Date: "1880")), ct)).Id;
-        await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("death", [new NewFactParticipant(al, "subject")], Date: "1950")), ct);
-        Guid bo = await PersonAsync(conclusions, actor, "Bo", "Reyes", "female", ct);
-        await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("baptism", [new NewFactParticipant(bo, "child")], Date: "1890")), ct);
-        await conclusions.CreateAsync(actor, new NewConclusion("relationship", Relationship: new NewRelationship(al, bo)), ct);
-        Guid cy = await PersonAsync(conclusions, actor, "Cy", "Cruz", "unknown", ct);
-        Guid di = await PersonAsync(conclusions, actor, "Di", "Cruz", "male", ct);
-        await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("burial", [new NewFactParticipant(di, "subject")], Date: "1900")), ct);
+        Guid al = await PersonAsync(creates, actor, "Al", "Reyes", "male", ct);
+        Guid alBirth = (await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(al, "child")], Date: "1880"), ct)).FactId;
+        await creates.FactAsync(actor, new NewFact("death", [new NewFactParticipant(al, "subject")], Date: "1950"), ct);
+        Guid bo = await PersonAsync(creates, actor, "Bo", "Reyes", "female", ct);
+        await creates.FactAsync(actor, new NewFact("baptism", [new NewFactParticipant(bo, "child")], Date: "1890"), ct);
+        await creates.RelationshipAsync(actor, new NewRelationship(al, bo), ct);
+        Guid cy = await PersonAsync(creates, actor, "Cy", "Cruz", "unknown", ct);
+        Guid di = await PersonAsync(creates, actor, "Di", "Cruz", "male", ct);
+        await creates.FactAsync(actor, new NewFact("burial", [new NewFactParticipant(di, "subject")], Date: "1900"), ct);
 
         await TestWrites.RunAsync(
             services,
@@ -364,11 +363,11 @@ public class RestPersonListTests(PostgresFixture postgres)
         return new Tree(al, bo, cy, di);
     }
 
-    private static async Task<Guid> PersonAsync(ConclusionService conclusions, Actor actor, string given, string surname, string sex, CancellationToken ct) =>
-        (await conclusions.CreateAsync(
+    private static async Task<Guid> PersonAsync(TestCreates creates, Actor actor, string given, string surname, string sex, CancellationToken ct) =>
+        (await creates.PersonAsync(
             actor,
-            new NewConclusion("person", new NewPerson($"{given} {surname}", sex, [new NewNamePart("given", given), new NewNamePart("paternal_surname", surname)])),
-            ct)).Id;
+            new NewPerson($"{given} {surname}", sex, [new NewNamePart("given", given), new NewNamePart("paternal_surname", surname)]),
+            ct)).PersonId;
 
     private static async Task<List<Guid>> IdsAsync(HttpClient web, string query, CancellationToken ct) =>
         Ids(await WebTestClient.GetOkAsync(web, $"/api/persons/list?{query}", ct));

@@ -75,16 +75,25 @@ public static class McpTestClient
     }
 
     public static async Task<Guid> CreatePersonAsync(McpClient client, string name, CancellationToken ct) =>
-        (await CallOkAsync(client, "create_conclusion", $$$"""{"kind": "person", "person": {"nameAsWritten": "{{{name}}}"}}""", ct))
-            .GetProperty("id").GetGuid();
+        (await CallOkAsync(client, "create_person", $$$"""{"nameAsWritten": "{{{name}}}"}""", ct))
+            .GetProperty("personId").GetGuid();
+
+    // The person a search by FamilySearch ID finds, or null when none carries it.
+    public static async Task<Guid?> FindPersonByExternalIdAsync(McpClient client, string familysearchId, CancellationToken ct)
+    {
+        JsonElement found = await CallOkAsync(
+            client, "search", $$$"""{"kind": "person", "externalId": {"system": "familysearch", "value": "{{{familysearchId}}}"}}""", ct);
+        JsonElement[] hits = [.. found.GetProperty("results").EnumerateArray()];
+        Assert.True(hits.Length <= 1);
+        return hits.Length == 0 ? null : hits[0].GetProperty("id").GetGuid();
+    }
 
     public static async Task<Guid> CreatePlaceAsync(McpClient client, string name, Guid? parentPlaceId, CancellationToken ct)
     {
         string parentJson = parentPlaceId is null ? "" : $$$""", "parentPlaceId": "{{{parentPlaceId}}}" """;
         JsonElement created = await CallOkAsync(
-            client, "create_conclusion", $$$"""{"kind": "place", "place": {"name": "{{{name}}}"{{{parentJson}}}}}""", ct);
-        Assert.Equal("place", created.GetProperty("kind").GetString());
-        return created.GetProperty("id").GetGuid();
+            client, "create_place", $$$"""{"name": "{{{name}}}"{{{parentJson}}}}""", ct);
+        return created.GetProperty("placeId").GetGuid();
     }
 
     public static async Task<Guid> AddFactAsync(McpClient client, string type, string role, Guid personId, string? date, CancellationToken ct, int? order = null)
@@ -93,10 +102,10 @@ public static class McpTestClient
         string orderJson = order is null ? "" : $", \"order\": {order}";
         JsonElement made = await CallOkAsync(
             client,
-            "create_conclusion",
-            $$$"""{"kind": "fact", "fact": {"type": "{{{type}}}"{{{dateJson}}}{{{orderJson}}}, "participants": [{"personId": "{{{personId}}}", "role": "{{{role}}}"}]}}""",
+            "create_fact",
+            $$$"""{"type": "{{{type}}}"{{{dateJson}}}{{{orderJson}}}, "participants": [{"personId": "{{{personId}}}", "role": "{{{role}}}"}]}""",
             ct);
-        return made.GetProperty("id").GetGuid();
+        return made.GetProperty("factId").GetGuid();
     }
 
     public static async Task RelateAsync(McpClient client, Guid parent, Guid child, CancellationToken ct, string? type = null, string? status = null, int? order = null)
@@ -106,8 +115,8 @@ public static class McpTestClient
         string orderJson = order is null ? "" : $", \"order\": {order}";
         await CallOkAsync(
             client,
-            "create_conclusion",
-            $$$"""{"kind": "relationship", "relationship": {"parentPersonId": "{{{parent}}}", "childPersonId": "{{{child}}}"{{{typeJson}}}{{{statusJson}}}{{{orderJson}}}}}""",
+            "create_relationship",
+            $$$"""{"parentPersonId": "{{{parent}}}", "childPersonId": "{{{child}}}"{{{typeJson}}}{{{statusJson}}}{{{orderJson}}}}""",
             ct);
     }
 

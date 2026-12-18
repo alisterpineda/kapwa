@@ -131,16 +131,16 @@ describe('TreePage', () => {
       pedigree: {
         rootPersonId: 'p1',
         slots: [
-          { ...slot(1, 'p1', 'Eleuterio Alagon'), sex: 'male', conclusions: 2, cited: 1 },
+          { ...slot(1, 'p1', 'Eleuterio Alagon'), sex: 'male', factsAndRelationships: 2, cited: 1 },
           {
             ...slot(2, 'p2', 'Antonio Alagon'),
             life: { birth: { normalized: 'abt 1891', sortDate: '1891-01-01', qualifier: 'about', calendar: 'gregorian' }, death: null },
             birthPlace: { name: 'Maribojoc' },
-            conclusions: 9,
+            factsAndRelationships: 9,
             cited: 9,
             photoKey: 'k2',
           },
-          { ...slot(3, 'p3', 'Aleja Ramasola'), conclusions: 0 },
+          { ...slot(3, 'p3', 'Aleja Ramasola'), factsAndRelationships: 0 },
         ],
       },
       descendants: { rootPersonId: 'p1', root: descendant('p1', [], false, 'Eleuterio Alagon') },
@@ -156,7 +156,7 @@ describe('TreePage', () => {
     expect(father.querySelector('button')?.getAttribute('aria-label')).toBe('Father of Eleuterio Alagon: Antonio Alagon, b. about 1891');
     const mother = atSlot(el, '3')!.querySelector<HTMLElement>('.tree-box')!;
     expect(mother.textContent).toContain('Dates not recorded');
-    expect(mother.textContent).toContain('No conclusions yet');
+    expect(mother.textContent).toContain('No facts or relationships yet');
     expect(mother.classList.contains('border-l-rose-700')).toBe(true);
     expect(mother.querySelector('img')).toBeNull();
     expect(mother.textContent).toContain('AR');
@@ -182,7 +182,7 @@ describe('TreePage', () => {
                 sex: 'female',
                 untrusted: { nameAsWritten: 'First Wife' },
                 life: { birth: { normalized: '1895', sortDate: '1895-01-01', qualifier: 'exact', calendar: 'gregorian' }, death: null },
-                conclusions: 2,
+                factsAndRelationships: 2,
                 cited: 1,
               },
             ],
@@ -201,11 +201,11 @@ describe('TreePage', () => {
     expect(wifeBox.textContent).toContain('b. 1895');
     expect(wifeBox.classList.contains('border-l-rose-700')).toBe(true);
     expect(wifeBox.textContent).not.toContain('cited');
-    expect(wifeBox.textContent).not.toContain('No conclusions yet');
+    expect(wifeBox.textContent).not.toContain('No facts or relationships yet');
     const coParent = node(el, 'partner:0.1.0')!.querySelector<HTMLElement>('.tree-box')!;
     expect(coParent.textContent).toContain('Other Mother');
     expect(coParent.textContent).not.toContain('Co-parent');
-    expect(coParent.textContent).not.toContain('No conclusions yet');
+    expect(coParent.textContent).not.toContain('No facts or relationships yet');
     expect(parseFloat(wife.style.height)).toBeLessThan(parseFloat(node(el, 'root')!.style.height));
 
     await openCard(harness, wife);
@@ -253,7 +253,7 @@ describe('TreePage', () => {
     const harness = await RouterTestingHarness.create('/persons/p1/tree');
     const tree = { pedigree: pedigree('p1', 'Root Name'), descendants: descendants('p1', 'Root Name') };
     tree.pedigree.slots = tree.pedigree.slots.map((s) =>
-      s.number === 2 ? { ...s, conclusions: 3, cited: 1 } : s.number === 3 ? { ...s, conclusions: 3, cited: 3 } : s,
+      s.number === 2 ? { ...s, factsAndRelationships: 3, cited: 1 } : s.number === 3 ? { ...s, factsAndRelationships: 3, cited: 3 } : s,
     );
     await answerRoot('p1', 'Root Name', tree);
     await settle(harness);

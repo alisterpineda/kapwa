@@ -1,7 +1,6 @@
 using System.Security.Claims;
 
 using Kapwa.Api.Auth;
-using Kapwa.Core.Conclusions;
 using Kapwa.Core.Media;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
@@ -40,11 +39,10 @@ public static class PersonEndpoints
         return app;
     }
 
-    private static async Task<IResult> CreateAsync(ClaimsPrincipal user, ConclusionService conclusions, NewPerson person, CancellationToken ct)
+    private static async Task<IResult> CreateAsync(ClaimsPrincipal user, PersonEditService people, NewPerson person, CancellationToken ct)
     {
-        CreateConclusionResult created = await conclusions.CreateAsync(
-            ActorClaims.ToWebActor(user), new NewConclusion("person", Person: person), ct);
-        return Results.Ok(new { id = created.Id });
+        CreatePersonResult created = await people.CreateAsync(ActorClaims.ToWebActor(user), person, ct);
+        return Results.Ok(new { id = created.PersonId });
     }
 
     public sealed record PersonDetails(string Sex, string? Notes = null);

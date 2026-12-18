@@ -1,5 +1,4 @@
 using Kapwa.Core;
-using Kapwa.Core.Conclusions;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
 
@@ -22,9 +21,9 @@ public class SearchTextRefreshTests(PostgresFixture postgres)
 
         await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
         {
-            await scope.ServiceProvider.GetRequiredService<ConclusionService>().CreateAsync(
+            await new TestCreates(scope.ServiceProvider).PersonAsync(
                 new Actor(editor.Id, editor.UserName!, "test"),
-                new NewConclusion("person", new NewPerson("Ravi शर्मा", "male", [new NewNamePart("given", "Ravi"), new NewNamePart("paternal_surname", "शर्मा")])),
+                new NewPerson("Ravi शर्मा", "male", [new NewNamePart("given", "Ravi"), new NewNamePart("paternal_surname", "शर्मा")]),
                 ct);
         }
 

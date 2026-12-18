@@ -115,10 +115,10 @@ public class RestPersonWriteTests(PostgresFixture postgres)
 
         async Task<Guid> AddFactAsync(string type, string date, Guid personId, string role, int order)
         {
-            JsonElement made = await McpTestClient.CallOkAsync(client, "create_conclusion", $$$"""
-                {"kind": "fact", "fact": {"type": "{{{type}}}", "date": "{{{date}}}", "order": {{{order}}}, "participants": [{"personId": "{{{personId}}}", "role": "{{{role}}}"}]}}
+            JsonElement made = await McpTestClient.CallOkAsync(client, "create_fact", $$$"""
+                {"type": "{{{type}}}", "date": "{{{date}}}", "order": {{{order}}}, "participants": [{"personId": "{{{personId}}}", "role": "{{{role}}}"}]}
                 """, ct);
-            return made.GetProperty("id").GetGuid();
+            return made.GetProperty("factId").GetGuid();
         }
 
         Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana Reyes", ct);

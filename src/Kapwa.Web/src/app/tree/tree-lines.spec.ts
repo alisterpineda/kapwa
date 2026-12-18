@@ -89,20 +89,20 @@ describe('tree lines', () => {
     expect(lifeLine({ ...diedIn1950, life: { birth: year('1891-01-01'), death: year('1950-01-01') } })).toBe('1891 – 1950 · Maribojoc');
   });
 
-  it('counts the cited conclusions on the last line', () => {
-    expect(countsLine({ ...family[0], conclusions: 0 })).toBe('No conclusions yet');
-    expect(countsLine({ ...family[0], conclusions: 3, cited: 1 })).toBe('1 of 3 cited');
-    expect(countsLine({ ...family[0], conclusions: 3, cited: 3, birthPlace: { name: 'Maribojoc' } })).toBe('3 of 3 cited');
-    expect(countsLine({ ...family[0], conclusions: 3, cited: 1 }, true)).toBe('1 of 3 conclusions cited');
-    expect(countsLine({ ...family[0], conclusions: 0 }, true)).toBe('No conclusions yet');
+  it('counts the cited facts and relationships on the last line', () => {
+    expect(countsLine({ ...family[0], factsAndRelationships: 0 })).toBe('No facts or relationships yet');
+    expect(countsLine({ ...family[0], factsAndRelationships: 3, cited: 1 })).toBe('1 of 3 cited');
+    expect(countsLine({ ...family[0], factsAndRelationships: 3, cited: 3, birthPlace: { name: 'Maribojoc' } })).toBe('3 of 3 cited');
+    expect(countsLine({ ...family[0], factsAndRelationships: 3, cited: 1 }, true)).toBe('1 of 3 facts and relationships cited');
+    expect(countsLine({ ...family[0], factsAndRelationships: 0 }, true)).toBe('No facts or relationships yet');
   });
 
-  it('calls the evidence weak when under two thirds of the conclusions are cited', () => {
-    expect(evidenceOf({ ...family[0], conclusions: 0 })).toBe('none');
-    expect(evidenceOf({ ...family[0], conclusions: 3, cited: 2 })).toBe('cited');
-    expect(evidenceOf({ ...family[0], conclusions: 3, cited: 1 })).toBe('weak');
-    expect(evidenceOf({ ...family[0], conclusions: 2, cited: 1 })).toBe('weak');
-    expect(citedShare({ ...family[0], conclusions: 4, cited: 1 })).toBe(0.25);
-    expect(citedShare({ ...family[0], conclusions: 0 })).toBeNull();
+  it('calls the evidence weak when under two thirds of the facts and relationships are cited', () => {
+    expect(evidenceOf({ ...family[0], factsAndRelationships: 0 })).toBe('none');
+    expect(evidenceOf({ ...family[0], factsAndRelationships: 3, cited: 2 })).toBe('cited');
+    expect(evidenceOf({ ...family[0], factsAndRelationships: 3, cited: 1 })).toBe('weak');
+    expect(evidenceOf({ ...family[0], factsAndRelationships: 2, cited: 1 })).toBe('weak');
+    expect(citedShare({ ...family[0], factsAndRelationships: 4, cited: 1 })).toBe(0.25);
+    expect(citedShare({ ...family[0], factsAndRelationships: 0 })).toBeNull();
   });
 });

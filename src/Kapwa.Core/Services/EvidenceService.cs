@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-using Kapwa.Core.Conclusions;
 using Kapwa.Core.Evidence;
 using Kapwa.Core.ExternalIds;
 using Kapwa.Core.Model;
@@ -12,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContext db, ConclusionService conclusions)
+public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContext db)
 {
     public async Task<SourceBundleResult> AddCitationAsync(Actor actor, SourceBundle bundle, CancellationToken ct)
     {
@@ -269,13 +268,13 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
                 {
                     person = seen;
                 }
-                else if (externalId is not null && await ExternalIdService.FindPersonAsync(db, externalId, ct) is { } existingId)
+                else if (externalId is not null && await PersonEditService.FindByExternalIdAsync(db, externalId, ct) is { } existingId)
                 {
                     person = existingId;
                 }
                 else
                 {
-                    Guid madeId = (await conclusions.AddPersonAsync(
+                    Guid madeId = (await PersonEditService.AddPersonAsync(writes, 
                         new NewPerson(newPerson.NameAsWritten, newPerson.Sex, newPerson.NameParts), ct)).PersonId;
                     person = madeId;
                     if (externalId is not null)

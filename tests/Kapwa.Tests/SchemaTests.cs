@@ -15,7 +15,7 @@ using Npgsql;
 
 using Xunit;
 
-using ConclusionFact = Kapwa.Core.Model.Fact;
+using FactRow = Kapwa.Core.Model.Fact;
 
 namespace Kapwa.Tests;
 
@@ -255,7 +255,7 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Conclusion_rows_are_read_only_while_live()
+    public async Task Person_fact_and_relationship_rows_are_read_only_while_live()
     {
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -263,7 +263,7 @@ public class SchemaTests(PostgresFixture postgres)
         Person child = NewPerson();
         Person parent = NewPerson();
         PersonName name = new() { PersonId = child.Id, NameAsWritten = "Eleuterio", Order = 1, CreatedAt = now };
-        ConclusionFact baptism = new() { Type = Vocabulary.Baptism, CreatedAt = now };
+        FactRow baptism = new() { Type = Vocabulary.Baptism, CreatedAt = now };
         FactParticipant participant = new()
         {
             FactId = baptism.Id,
@@ -918,7 +918,7 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_citation_that_cites_a_conclusion_twice_keeps_one_link_when_the_database_is_migrated()
+    public async Task A_citation_that_cites_a_fact_or_relationship_twice_keeps_one_link_when_the_database_is_migrated()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();

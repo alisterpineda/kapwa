@@ -1,3 +1,4 @@
+using Kapwa.Core.ExternalIds;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Writes;
@@ -10,8 +11,10 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
 {
     public const int MaxLimit = ListRules.MaxLimit;
 
-    // With url, a citation search finds the citations with a copy at that link, and the query may be left out.
-    public async Task<SearchResult> SearchAsync(Actor actor, string kind, string? query, int limit, CancellationToken ct, string? url = null)
+    // With url, a citation search finds the citations with a copy at that link, and the query may be left out. With
+    // externalId, a person search finds the person who carries it, and takes no query.
+    public async Task<SearchResult> SearchAsync(
+        Actor actor, string kind, string? query, int limit, CancellationToken ct, string? url = null, NewExternalId? externalId = null)
     {
         if (!Vocabulary.SearchKinds.Contains(kind))
         {
@@ -29,14 +32,30 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
             throw new WriteRejectedException("invalid_value", "The url must not be blank or hold a NUL character.");
         }
 
+        if (externalId is not null)
+        {
+            if (kind != "person")
+            {
+                throw new WriteRejectedException("invalid_value", "An externalId can be given only when the kind is person.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(query))
+            {
+                throw new WriteRejectedException("invalid_value", "Give a query or an externalId, not both.");
+            }
+
+            TreeWrites.CheckExternalId(externalId.System, externalId.Value);
+        }
+
         query ??= "";
-        string normalized = link is not null && string.IsNullOrWhiteSpace(query) ? "" : ListRules.NormalizeQuery(query);
+        string normalized = (link is not null || externalId is not null) && string.IsNullOrWhiteSpace(query) ? "" : ListRules.NormalizeQuery(query);
         ListRules.CheckLimit(limit);
 
         int take = limit + 1;
         AudienceRules rules = await audience.ForAsync(actor, ct);
         List<SearchHit> hits = kind switch
         {
+            "person" when externalId is not null => await FindPersonByExternalIdAsync(rules, externalId, ct),
             "person" => await FindPersonsAsync(rules, normalized, take, ct),
             "place" when query.Contains(',') => await FindPlacesByPathAsync(query, take, ct),
             "place" => await FindPlacesAsync(normalized, take, ct),
@@ -60,6 +79,31 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
         SearchResult repositories = await SearchAsync(actor, "repository", query, limit, ct);
         SearchResult files = await SearchAsync(actor, "file", query, limit, ct);
         return new SearchAllResult(persons, citations, placesFound, sources, repositories, files);
+    }
+
+    // The person who carries the external ID, as one hit or none. A living person the audience hides is never found, and
+    // a masked one only when the audience shows a masked person's external IDs, under the name as shown.
+    private async Task<List<SearchHit>> FindPersonByExternalIdAsync(AudienceRules rules, NewExternalId externalId, CancellationToken ct)
+    {
+        ExternalId? stored = await ReadQueries.ExternalIdAsync(db, externalId, ct);
+        if (stored is not { RecordType: RecordTypes.Person, RecordId: Guid id } || rules.IsHidden(id) || (rules.IsMasked(id) && !rules.Settings!.ExternalIds))
+        {
+            return [];
+        }
+
+        var row = await db.Persons.AsNoTracking()
+            .Where(p => p.Id == id)
+            .Select(p => new { p.Sex, db.PersonNames.Where(n => n.PersonId == p.Id).OrderBy(n => n.Order).ThenBy(n => n.Id).First().NameAsWritten })
+            .SingleOrDefaultAsync(ct);
+        if (row is null)
+        {
+            return [];
+        }
+
+        string name = rules.IsMasked(id) ? rules.MaskedName(id)!.Display : row.NameAsWritten;
+        DateOnly today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        Dictionary<Guid, LifeStatusView> statuses = await ReadQueries.LifeStatusesAsync(db, [id], today, ct);
+        return [new SearchHit(id, row.Sex, null, new UntrustedSearchHit(name)) { LifeStatus = statuses.GetValueOrDefault(id) }];
     }
 
     // A person found by any of their names or by a citation name linked to them. A masked living person is matched

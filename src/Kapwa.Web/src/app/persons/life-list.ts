@@ -13,10 +13,10 @@ import { RowMenu } from '../edit/row-menu';
 import { CitationLinkView, FactView, PersonView } from '../core/models';
 import { ClampedNotes } from './clamped-notes';
 import { LinkChips } from './link-chips';
-import { factLine, conclusionsCiting, factDate, factPlace, factTitle, familyEventKin, familyEventVerb, LifeRow, lifeRows, LinePiece, OwnLifeRow, otherParticipants, ownRole, preferredFact, relatedName } from './person-lines';
+import { factLine, backingOf, factDate, factPlace, factTitle, familyEventKin, familyEventVerb, LifeRow, lifeRows, LinePiece, OwnLifeRow, otherParticipants, ownRole, preferredFact, relatedName } from './person-lines';
 import { HlmTableImports } from '@spartan-ng/helm/table';
 
-/** How many citation links of a conclusion show before "+N more" is pressed. */
+/** How many citation links of a fact or relationship show before "+N more" is pressed. */
 const linksShown = 3;
 
 /**
@@ -197,7 +197,7 @@ const linksShown = 3;
 export class LifeList {
   protected readonly session = inject(SessionService);
   readonly person = input.required<PersonView>();
-  protected readonly backing = computed(() => conclusionsCiting(this.person()));
+  protected readonly backing = computed(() => backingOf(this.person()));
   readonly edit = output<FactView>();
   /** A fact recorded as an alternative asks to be the person's preferred one of its type. */
   readonly makePreferred = output<FactView>();

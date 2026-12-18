@@ -57,7 +57,11 @@ public class McpToolsTests(PostgresFixture postgres)
 
         IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
 
-        Assert.Equal(["add_citation", "attach_media", "create_conclusion", "create_place_path", "delete_conclusion", "find_or_create_person", "get_citation", "get_media", "get_person", "get_place", "get_source", "search", "update_citation", "update_conclusion", "who_am_i"], tools.Select(t => t.Name).Order(StringComparer.Ordinal));
+        Assert.Equal([
+            "add_citation", "attach_media", "create_fact", "create_person", "create_place", "create_place_path", "create_relationship",
+            "delete_fact", "delete_relationship", "get_citation", "get_media", "get_person", "get_place", "get_source",
+            "search", "update_citation", "update_fact", "update_person", "update_place", "update_relationship", "who_am_i",
+        ], tools.Select(t => t.Name).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -84,7 +88,7 @@ public class McpToolsTests(PostgresFixture postgres)
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
         Assert.NotNull(client.ServerInstructions);
-        foreach (string rule in new[] { "who the person is in the record", "leave the name unlinked", "clear match", "do not disagree", "the facts and relationships are about" })
+        foreach (string rule in new[] { "who the person is in the record", "leave the name unlinked", "clear match", "do not disagree", "the facts and relationships are about", "search kind person by externalId" })
         {
             Assert.Contains(rule, client.ServerInstructions, StringComparison.Ordinal);
         }
@@ -121,12 +125,14 @@ public class McpToolsTests(PostgresFixture postgres)
         string article = "aeiou".Contains(types[0][0], StringComparison.OrdinalIgnoreCase) ? "an" : "a";
         string sentence = $"Only {article} {string.Join(", ", types[..^1])} or {types[^1]} fact takes a value";
         Assert.Contains(sentence, Assert.Single(tools, t => t.Name == "add_citation").Description, StringComparison.Ordinal);
-        Assert.Contains(sentence, JsonSerializer.Serialize(Assert.Single(tools, t => t.Name == "create_conclusion").ProtocolTool.InputSchema), StringComparison.Ordinal);
+        McpClientTool createFact = Assert.Single(tools, t => t.Name == "create_fact");
+        string createFactText = createFact.Description + JsonSerializer.Serialize(createFact.ProtocolTool.InputSchema);
+        Assert.Contains(sentence, createFactText, StringComparison.Ordinal);
 
         string[] each = [.. Vocabulary.FactTypeDefinitions.Where(d => d.Once && d.People == Vocabulary.Each).Select(d => d.Type)];
         FactTypeDefinition pair = Assert.Single(Vocabulary.FactTypeDefinitions, d => d.Once && d.People == Vocabulary.Pair);
         string versions = $"A person has one {string.Join(", ", each[..^1])} and {each[^1]}, and two {pair.Role}s one {pair.Type}";
-        Assert.Contains(versions, JsonSerializer.Serialize(Assert.Single(tools, t => t.Name == "create_conclusion").ProtocolTool.InputSchema), StringComparison.Ordinal);
+        Assert.Contains(versions, createFactText, StringComparison.Ordinal);
     }
 
     [Fact]

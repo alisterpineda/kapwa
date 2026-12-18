@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Kapwa.Tests;
 
-public class RestConclusionEditTests(PostgresFixture postgres)
+public class RestFactRelationshipEditTests(PostgresFixture postgres)
 {
     [Fact]
     public async Task Notes_on_a_fact_and_a_relationship_are_saved_read_back_and_cleared_when_left_out()
@@ -203,10 +203,10 @@ public class RestConclusionEditTests(PostgresFixture postgres)
         async Task<JsonElement> TieAsync() =>
             (await PersonAsync(groomFather)).GetProperty("relationships").EnumerateArray()
                 .Single(r => r.GetProperty("otherPerson").GetProperty("personId").GetGuid() == groom);
-        static Guid[] CitationIds(JsonElement conclusion) =>
-            conclusion.GetProperty("citations").EnumerateArray().Select(l => l.GetProperty("citationId").GetGuid()).ToArray();
-        static Guid LinkTo(JsonElement conclusion, Guid citationId) =>
-            conclusion.GetProperty("citations").EnumerateArray()
+        static Guid[] CitationIds(JsonElement target) =>
+            target.GetProperty("citations").EnumerateArray().Select(l => l.GetProperty("citationId").GetGuid()).ToArray();
+        static Guid LinkTo(JsonElement target, Guid citationId) =>
+            target.GetProperty("citations").EnumerateArray()
                 .Single(l => l.GetProperty("citationId").GetGuid() == citationId).GetProperty("citationLinkId").GetGuid();
 
         // Each link says the names its citation writes and the persons they are linked to.

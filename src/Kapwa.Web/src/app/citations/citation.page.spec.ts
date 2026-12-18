@@ -1187,7 +1187,7 @@ describe('CitationPage on an existing citation', () => {
           position: 0,
           targetType: 'fact',
           targetId: 'f1',
-          conclusionType: 'baptism',
+          factOrRelationshipType: 'baptism',
           targetDeleted: false,
           persons: [alagon],
           fact: {
@@ -1203,7 +1203,7 @@ describe('CitationPage on an existing citation', () => {
           position: 1,
           targetType: 'fact',
           targetId: 'f2',
-          conclusionType: 'occupation',
+          factOrRelationshipType: 'occupation',
           targetDeleted: false,
           persons: [alagon],
           fact: {
@@ -1219,7 +1219,7 @@ describe('CitationPage on an existing citation', () => {
           position: 2,
           targetType: 'fact',
           targetId: 'f3',
-          conclusionType: null,
+          factOrRelationshipType: null,
           targetDeleted: true,
           persons: [],
           citedByCount: 0,
@@ -1988,7 +1988,7 @@ describe('CitationPage on an existing citation', () => {
       position,
       targetType: 'relationship',
       targetId: target,
-      conclusionType: 'parent_child',
+      factOrRelationshipType: 'parent_child',
       targetDeleted: false,
       persons: [from, to],
       relationship: { relationshipType: types[index], status: null, untrusted: { notes } },
@@ -2017,7 +2017,7 @@ describe('CitationPage on an existing citation', () => {
       position,
       targetType: 'fact',
       targetId: `f-${link}`,
-      conclusionType: type,
+      factOrRelationshipType: type,
       targetDeleted: false,
       persons,
       fact: {
@@ -2234,8 +2234,8 @@ describe('CitationPage on an existing citation', () => {
       await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
       await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/'));
     };
-    const deleteRequest = (conclusions: string) =>
-      http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'DELETE' && r.params.get('conclusions') === conclusions);
+    const deleteRequest = (factsAndRelationships: string) =>
+      http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'DELETE' && r.params.get('factsAndRelationships') === factsAndRelationships);
 
     it('deleting a citation asks what to do with what only it supports', async () => {
       await open('', related());
@@ -2333,7 +2333,7 @@ describe('CitationPage on an existing citation', () => {
 
       press('Save changes');
       const body = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT').request.body;
-      expect(body.remove).toEqual({ citationLinkIds: ['l1'], citationLinkIdsWithConclusion: ['l4', 'l5'] });
+      expect(body.remove).toEqual({ citationLinkIds: ['l1'], citationLinkIdsWithFactOrRelationship: ['l4', 'l5'] });
       expect(body.facts).toEqual([]);
     });
 

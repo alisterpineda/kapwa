@@ -151,7 +151,7 @@ public class RestCitationDeleteTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Deleting_with_conclusions_removed_takes_only_what_the_citation_alone_supports()
+    public async Task Deleting_with_facts_and_relationships_removed_takes_only_what_the_citation_alone_supports()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -162,12 +162,12 @@ public class RestCitationDeleteTests(PostgresFixture postgres)
         LoadedCitation marriage = await TestCitations.LoadMarriageAsync(client, ct);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
-        HttpResponseMessage refused = await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/citations/{baptism.CitationId}?conclusions=everything", null, ct);
+        HttpResponseMessage refused = await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/citations/{baptism.CitationId}?factsAndRelationships=everything", null, ct);
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
         Assert.Equal("invalid_value", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
         Assert.Equal(HttpStatusCode.NotFound, (await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/citations/{Guid.NewGuid()}", null, ct)).StatusCode);
 
-        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/citations/{baptism.CitationId}?conclusions=remove", null, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/citations/{baptism.CitationId}?factsAndRelationships=remove", null, ct)).StatusCode);
 
         JsonElement child = await WebTestClient.GetOkAsync(web, $"/api/persons/{baptism.Persons["child"]}", ct);
         Assert.Empty(Facts(child, "baptism"));

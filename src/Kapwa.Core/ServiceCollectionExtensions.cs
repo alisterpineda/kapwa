@@ -26,9 +26,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ReadAudience>();
         services.AddScoped<IdentityService>();
         services.AddScoped<EvidenceService>();
-        services.AddScoped<ConclusionService>();
+        services.AddScoped<FactService>();
         services.AddScoped<PersonEditService>();
-        services.AddScoped<ConclusionEditService>();
+        services.AddScoped<RelationshipService>();
         services.AddScoped<CitationEditService>();
         services.AddScoped<CitationSaveService>();
         services.AddScoped<CitationPatchService>();
@@ -41,7 +41,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<TreePeopleReader>();
         services.AddScoped<PedigreeService>();
         services.AddScoped<DescendantsService>();
-        services.AddScoped<ExternalIdService>();
         services.AddScoped<SearchService>();
         services.AddScoped<BrowseService>();
         services.AddScoped<PersonListService>();

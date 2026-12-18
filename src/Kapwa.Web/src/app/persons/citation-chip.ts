@@ -6,7 +6,7 @@ import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmHoverCardImports } from '@spartan-ng/helm/hover-card';
 import { formatDate } from '../core/dates';
 import { CitationLocatorView, DateView } from '../core/models';
-import { chipName, chipText, longLocator } from './person-lines';
+import { Backing, chipName, chipText, longLocator } from './person-lines';
 
 /**
  * A short link to one citation: "Marriage 1914 · no. 85". It opens the citation, at the citation link when it stands
@@ -68,8 +68,8 @@ export class CitationChip {
   readonly locator = input<CitationLocatorView | null | undefined>(null);
   readonly sourceTitle = input<string | null | undefined>(null);
   readonly recordEvent = input<string | null | undefined>(null);
-  /** How many conclusions on the page the citation backs, or null where the page has no such count. */
-  readonly backs = input<number | null | undefined>(null);
+  /** How many facts and relationships on the page the citation backs, or null where the page has no such count. */
+  readonly backs = input<Backing | null | undefined>(null);
 
   protected readonly text = computed(() => chipText(this.recordDate(), this.locator(), this.recordEvent()));
   protected readonly name = computed(() => chipName(this.recordDate(), this.sourceTitle(), this.locator(), this.recordEvent()));
@@ -80,7 +80,12 @@ export class CitationChip {
     return date ? formatDate(date.normalized) : null;
   });
   protected readonly backsLine = computed(() => {
-    const n = this.backs();
-    return n == null ? null : `Backs ${n} ${n === 1 ? 'conclusion' : 'conclusions'} on this page`;
+    const backs = this.backs();
+    if (backs == null) {
+      return null;
+    }
+    const counted = (n: number, one: string, many: string) => (n === 0 ? [] : [`${n} ${n === 1 ? one : many}`]);
+    const parts = [...counted(backs.facts, 'fact', 'facts'), ...counted(backs.relationships, 'relationship', 'relationships')];
+    return parts.length === 0 ? null : `Backs ${parts.join(' and ')} on this page`;
   });
 }

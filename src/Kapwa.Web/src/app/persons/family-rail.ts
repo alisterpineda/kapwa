@@ -11,7 +11,7 @@ import { kinWord, label } from '../core/labels';
 import { CitationLinkView, FactView, NewRelative, PersonView, RelationshipView } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { LinkChips } from './link-chips';
-import { conclusionsCiting, distinctCitations, families, Family, hasParent, lifeYears, relatedName, SiblingRow, siblingRows } from './person-lines';
+import { backingOf, distinctCitations, families, Family, hasParent, lifeYears, relatedName, SiblingRow, siblingRows } from './person-lines';
 
 /**
  * The person's family: parents, siblings, then each spouse with the children they share. Every row gives the name and
@@ -206,7 +206,7 @@ import { conclusionsCiting, distinctCitations, families, Family, hasParent, life
 export class FamilyRail {
   protected readonly session = inject(SessionService);
   readonly person = input.required<PersonView>();
-  protected readonly backing = computed(() => conclusionsCiting(this.person()));
+  protected readonly backing = computed(() => backingOf(this.person()));
   /** A relationship's Edit button was pressed. */
   readonly edit = output<RelationshipView>();
   /** A kind of relative was chosen from Add relative. */

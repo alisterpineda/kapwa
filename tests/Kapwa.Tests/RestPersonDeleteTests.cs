@@ -69,12 +69,12 @@ public class RestPersonDeleteTests(PostgresFixture postgres)
             read.GetProperty("cites").EnumerateArray(),
             c => c.GetProperty("persons").EnumerateArray().Any(p => p.GetProperty("personId").GetGuid() == aleja));
 
+        Assert.Null(await McpTestClient.FindPersonByExternalIdAsync(client, "PJJW-YBJ", ct));
         JsonElement again = await McpTestClient.CallOkAsync(
             client,
-            "find_or_create_person",
-            """{"externalId": {"system": "familysearch", "value": "PJJW-YBJ"}, "person": {"nameAsWritten": "Antonio Alagon"}}""",
+            "create_person",
+            """{"nameAsWritten": "Antonio Alagon", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}}""",
             ct);
-        Assert.True(again.GetProperty("created").GetBoolean());
         Assert.NotEqual(antonio, again.GetProperty("personId").GetGuid());
 
         using IServiceScope scope = factory.Services.CreateScope();

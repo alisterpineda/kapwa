@@ -1,7 +1,6 @@
 using System.Security.Claims;
 
 using Kapwa.Api.Auth;
-using Kapwa.Core.Conclusions;
 using Kapwa.Core.Evidence;
 using Kapwa.Core.Links;
 using Kapwa.Core.Reads;
@@ -31,6 +30,7 @@ public static class CitationEndpoints
         app.MapDelete("/api/citation-names/{citationNameId:guid}", DeleteNameAsync).RequireTreeWrite();
         app.MapPut("/api/citation-names/{citationNameId:guid}/person", LinkNameAsync).RequireTreeWrite();
         app.MapDelete("/api/citation-names/{citationNameId:guid}/person", UnlinkNameAsync).RequireTreeWrite();
+        app.MapDelete("/api/citation-links/{linkId:guid}", DeleteCitationLinkAsync).RequireTreeWrite();
         return app;
     }
 
@@ -63,14 +63,14 @@ public static class CitationEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> DeleteAsync(ClaimsPrincipal user, CitationSaveService citations, Guid citationId, string? conclusions, CancellationToken ct)
+    private static async Task<IResult> DeleteAsync(ClaimsPrincipal user, CitationSaveService citations, Guid citationId, string? factsAndRelationships, CancellationToken ct)
     {
-        if (conclusions is not (null or "keep" or "remove"))
+        if (factsAndRelationships is not (null or "keep" or "remove"))
         {
-            throw new WriteRejectedException("invalid_value", "conclusions is keep or remove.");
+            throw new WriteRejectedException("invalid_value", "factsAndRelationships is keep or remove.");
         }
 
-        await citations.DeleteAsync(ActorClaims.ToWebActor(user), citationId, conclusions == "remove", ct);
+        await citations.DeleteAsync(ActorClaims.ToWebActor(user), citationId, factsAndRelationships == "remove", ct);
         return Results.NoContent();
     }
 
@@ -111,14 +111,20 @@ public static class CitationEndpoints
 
     private static async Task<IResult> AddFactAsync(ClaimsPrincipal user, CitationEditService edits, Guid citationId, NewCitedFact fact, CancellationToken ct)
     {
-        AddedCitedConclusion added = await edits.AddFactAsync(ActorClaims.ToWebActor(user), citationId, fact, ct);
+        AddedCitationLink added = await edits.AddFactAsync(ActorClaims.ToWebActor(user), citationId, fact, ct);
         return Results.Ok(new { factId = added.TargetId, citationLinkId = added.CitationLinkId, created = added.Created });
     }
 
     private static async Task<IResult> AddRelationshipAsync(ClaimsPrincipal user, CitationEditService edits, Guid citationId, NewCitedRelationship relationship, CancellationToken ct)
     {
-        AddedCitedConclusion added = await edits.AddRelationshipAsync(ActorClaims.ToWebActor(user), citationId, relationship, ct);
+        AddedCitationLink added = await edits.AddRelationshipAsync(ActorClaims.ToWebActor(user), citationId, relationship, ct);
         return Results.Ok(new { relationshipId = added.TargetId, citationLinkId = added.CitationLinkId, created = added.Created });
+    }
+
+    private static async Task<IResult> DeleteCitationLinkAsync(ClaimsPrincipal user, CitationEditService edits, Guid linkId, CancellationToken ct)
+    {
+        await edits.DeleteCitationLinkAsync(ActorClaims.ToWebActor(user), linkId, ct);
+        return Results.NoContent();
     }
 
     private static async Task<IResult> UpdateNameAsync(ClaimsPrincipal user, CitationEditService edits, Guid citationNameId, NameDetails name, CancellationToken ct)

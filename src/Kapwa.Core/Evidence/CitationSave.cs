@@ -1,4 +1,4 @@
-using Kapwa.Core.Conclusions;
+using Kapwa.Core.Services;
 
 namespace Kapwa.Core.Evidence;
 
@@ -30,6 +30,6 @@ public sealed record CitationSaveFact(
 // Status and Notes are written only on a relationship the save creates; a live relationship it cites keeps its own.
 public sealed record CitationSaveRelationship(string? Kind, string? From, string? To, string? RelationshipType, string? Status = null, string? Notes = null);
 
-public sealed record CitationSaveRemovals(IReadOnlyList<Guid>? NameIds, IReadOnlyList<Guid>? CitationLinkIds, IReadOnlyList<Guid>? CitationLinkIdsWithConclusion, IReadOnlyList<Guid>? CitationHoldingIds = null);
+public sealed record CitationSaveRemovals(IReadOnlyList<Guid>? NameIds, IReadOnlyList<Guid>? CitationLinkIds, IReadOnlyList<Guid>? CitationLinkIdsWithFactOrRelationship, IReadOnlyList<Guid>? CitationHoldingIds = null);
 
 public sealed record SavedCitation(Guid CitationId, Guid SourceId);

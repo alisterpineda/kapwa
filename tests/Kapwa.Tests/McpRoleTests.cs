@@ -15,8 +15,6 @@ namespace Kapwa.Tests;
 
 public class McpRoleTests(PostgresFixture postgres)
 {
-    private const string FindOrCreatePersonCall =
-        """{"externalId": {"system": "familysearch", "value": "PJJW-YBJ"}, "person": {"nameAsWritten": "Antonio Alagon"}}""";
 
     [Fact]
     public async Task Each_role_sees_and_calls_only_the_tools_it_may()
@@ -36,7 +34,7 @@ public class McpRoleTests(PostgresFixture postgres)
         await using McpClient viewerClient = await McpTestClient.ConnectAsync(factory, viewerToken);
         await using McpClient none = await McpTestClient.ConnectAsync(factory, noneToken);
 
-        Assert.Equal(15, (await editor.ListToolsAsync(cancellationToken: ct)).Count);
+        Assert.Equal(21, (await editor.ListToolsAsync(cancellationToken: ct)).Count);
         Assert.Equal(
             ["get_citation", "get_media", "get_person", "get_place", "get_source", "search", "who_am_i"],
             await ToolNamesAsync(viewerClient));
@@ -48,7 +46,7 @@ public class McpRoleTests(PostgresFixture postgres)
 
         await McpTestClient.CallOkAsync(viewerClient, "search", """{"kind": "person", "query": "Alagon"}""", ct);
         await Assert.ThrowsAnyAsync<McpException>(() =>
-            McpTestClient.CallJsonAsync(viewerClient, "find_or_create_person", FindOrCreatePersonCall, ct));
+            McpTestClient.CallJsonAsync(viewerClient, "create_person", """{"nameAsWritten": "Antonio Alagon"}""", ct));
         Assert.Equal(0, await testDb.CountAsync("""SELECT count(*) FROM "Persons" """, ct));
 
         using (IServiceScope scope = factory.Services.CreateScope())

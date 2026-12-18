@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Kapwa.Tests;
 
-public class ConclusionBatchTests(PostgresFixture postgres)
+public class PersonFactRelationshipBatchTests(PostgresFixture postgres)
 {
     [Fact]
     public async Task Persons_names_facts_and_relationships_are_written_as_versioned_audited_rows()

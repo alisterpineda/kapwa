@@ -129,16 +129,16 @@ public static class TestCitations
         JsonObject citation = await ReadMarriageFixtureAsync(ct);
 
         (_, string externalId, string name, string given, string surname) = Familysearch.Single(f => f.Ref == "groom");
-        JsonElement found = await McpTestClient.CallOkAsync(
-            client,
-            "find_or_create_person",
-            $$$"""
-            {"externalId": {"system": "familysearch", "value": "{{{externalId}}}"},
-             "person": {"nameAsWritten": "{{{name}}}", "nameParts": [
-               {"type": "given", "value": "{{{given}}}"}, {"type": "paternal_surname", "value": "{{{surname}}}"}]}}
-            """,
-            ct);
-        Guid groomId = found.GetProperty("personId").GetGuid();
+        Guid groomId = await McpTestClient.FindPersonByExternalIdAsync(client, externalId, ct)
+            ?? (await McpTestClient.CallOkAsync(
+                client,
+                "create_person",
+                $$$"""
+                {"externalId": {"system": "familysearch", "value": "{{{externalId}}}"},
+                 "nameAsWritten": "{{{name}}}", "nameParts": [
+                   {"type": "given", "value": "{{{given}}}"}, {"type": "paternal_surname", "value": "{{{surname}}}"}]}
+                """,
+                ct)).GetProperty("personId").GetGuid();
 
         // FamilySearch holds a birth year for the groom, so his profile already has an unsourced birth fact.
         JsonElement groom = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{groomId}}}"}""", ct);
@@ -147,12 +147,12 @@ public static class TestCitations
             ? births[0].GetProperty("id").GetGuid()
             : (await McpTestClient.CallOkAsync(
                 client,
-                "create_conclusion",
+                "create_fact",
                 $$$"""
-                {"kind": "fact", "fact": {"type": "birth", "date": "abt 1891",
-                  "participants": [{"personId": "{{{groomId}}}", "role": "child"}]}}
+                {"type": "birth", "date": "abt 1891",
+                  "participants": [{"personId": "{{{groomId}}}", "role": "child"}]}
                 """,
-                ct)).GetProperty("id").GetGuid();
+                ct)).GetProperty("factId").GetGuid();
 
         ReplacePlaces(citation, await EnsurePlacesAsync(client, ct));
         await LinkPriestAsync(client, citation, ct);

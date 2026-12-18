@@ -43,8 +43,9 @@ public static class PlaceEndpoints
 
     private static async Task<IResult> CreateAsync(ClaimsPrincipal user, PlaceService places, PlaceDetails details, CancellationToken ct)
     {
-        Guid id = await places.CreateAsync(ActorClaims.ToWebActor(user), details.Name, details.ParentPlaceId, details.AlternativeNames, details.Notes, ct);
-        return Results.Ok(new { id });
+        CreatePlaceResult created = await places.CreateAsync(
+            ActorClaims.ToWebActor(user), new NewPlace(details.Name, details.ParentPlaceId, details.AlternativeNames, details.Notes), ct);
+        return Results.Ok(new { id = created.PlaceId });
     }
 
     private static async Task<IResult> UpdateAsync(ClaimsPrincipal user, PlaceService places, Guid placeId, PlaceDetails details, CancellationToken ct)

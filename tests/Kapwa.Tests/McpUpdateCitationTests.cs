@@ -247,7 +247,7 @@ public class McpUpdateCitationTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Removing_a_link_with_its_conclusion_deletes_it_only_when_no_other_citation_cites_it()
+    public async Task Removing_a_link_with_its_fact_or_relationship_deletes_it_only_when_no_other_citation_cites_it()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -274,7 +274,7 @@ public class McpUpdateCitationTests(PostgresFixture postgres)
         await McpTestClient.CallOkAsync(
             client,
             "update_citation",
-            JsonSerializer.Serialize(new { citationId, removeLinkIdsWithConclusion = new[] { deathLine.GetProperty("citationLinkId").GetGuid() } }),
+            JsonSerializer.Serialize(new { citationId, removeLinkIdsWithFactOrRelationship = new[] { deathLine.GetProperty("citationLinkId").GetGuid() } }),
             ct);
         Assert.DoesNotContain((await GetPersonAsync(client, maria, ct)).GetProperty("facts").EnumerateArray(), f => f.GetProperty("id").GetGuid() == death);
 
@@ -283,7 +283,7 @@ public class McpUpdateCitationTests(PostgresFixture postgres)
         await McpTestClient.AssertRefusedAsync(
             client,
             "update_citation",
-            JsonSerializer.Serialize(new { citationId, removeLinkIdsWithConclusion = new[] { birthLine.GetProperty("citationLinkId").GetGuid() } }),
+            JsonSerializer.Serialize(new { citationId, removeLinkIdsWithFactOrRelationship = new[] { birthLine.GetProperty("citationLinkId").GetGuid() } }),
             "cited_elsewhere",
             ct);
         Assert.Equal(citationBefore.GetRawText(), (await GetCitationAsync(client, citationId, ct)).GetRawText());
@@ -319,8 +319,8 @@ public class McpUpdateCitationTests(PostgresFixture postgres)
     private static Task<JsonElement> GetPersonAsync(McpClient client, Guid personId, CancellationToken ct) =>
         McpTestClient.CallOkAsync(client, "get_person", JsonSerializer.Serialize(new { personId }), ct);
 
-    private static Guid[] CitationIds(JsonElement conclusion) =>
-        [.. conclusion.GetProperty("citations").EnumerateArray().Select(c => c.GetProperty("citationLinkId").GetGuid()).Order()];
+    private static Guid[] CitationIds(JsonElement target) =>
+        [.. target.GetProperty("citations").EnumerateArray().Select(c => c.GetProperty("citationLinkId").GetGuid()).Order()];
 
     private static JsonElement FactOf(JsonElement person, Guid factId) =>
         Assert.Single(person.GetProperty("facts").EnumerateArray(), f => f.GetProperty("id").GetGuid() == factId);

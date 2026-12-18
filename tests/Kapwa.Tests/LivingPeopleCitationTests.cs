@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 
 using Kapwa.Core;
-using Kapwa.Core.Conclusions;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
 
@@ -38,28 +37,28 @@ public class LivingPeopleCitationTests(PostgresFixture postgres)
         {
             IServiceProvider services = scope.ServiceProvider;
             Actor actor = new(editor.Id, editor.UserName!, "test");
-            ConclusionService conclusions = services.GetRequiredService<ConclusionService>();
-            maria = (await conclusions.CreateAsync(
+            TestCreates creates = new(services);
+            maria = (await creates.PersonAsync(
                 actor,
-                new NewConclusion("person", new NewPerson("Maria Santos", "female", [new NewNamePart("given", "Maria"), new NewNamePart("paternal_surname", "Santos")])),
-                ct)).Id;
-            jose = (await conclusions.CreateAsync(
+                new NewPerson("Maria Santos", "female", [new NewNamePart("given", "Maria"), new NewNamePart("paternal_surname", "Santos")]),
+                ct)).PersonId;
+            jose = (await creates.PersonAsync(
                 actor,
-                new NewConclusion("person", new NewPerson("Jose Santos", "male", [new NewNamePart("given", "Jose"), new NewNamePart("paternal_surname", "Santos")])),
-                ct)).Id;
-            await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("birth", [new NewFactParticipant(maria, "child")], Date: "1975")), ct);
-            Guid baptism = (await conclusions.CreateAsync(
+                new NewPerson("Jose Santos", "male", [new NewNamePart("given", "Jose"), new NewNamePart("paternal_surname", "Santos")]),
+                ct)).PersonId;
+            await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(maria, "child")], Date: "1975"), ct);
+            Guid baptism = (await creates.FactAsync(
                 actor,
-                new NewConclusion("fact", Fact: new NewFact("baptism", [new NewFactParticipant(maria, "child")], Date: "1975", Notes: "Baptised at home")),
-                ct)).Id;
-            Guid death = (await conclusions.CreateAsync(
+                new NewFact("baptism", [new NewFactParticipant(maria, "child")], Date: "1975", Notes: "Baptised at home"),
+                ct)).FactId;
+            Guid death = (await creates.FactAsync(
                 actor,
-                new NewConclusion("fact", Fact: new NewFact("death", [new NewFactParticipant(jose, "subject")], Value: "Fever", Date: "1990", Notes: "Died at home")),
-                ct)).Id;
-            Guid relationship = (await conclusions.CreateAsync(
+                new NewFact("death", [new NewFactParticipant(jose, "subject")], Value: "Fever", Date: "1990", Notes: "Died at home"),
+                ct)).FactId;
+            Guid relationship = (await creates.RelationshipAsync(
                 actor,
-                new NewConclusion("relationship", Relationship: new NewRelationship(jose, maria, Notes: "Godfather")),
-                ct)).Id;
+                new NewRelationship(jose, maria, Notes: "Godfather"),
+                ct)).RelationshipId;
             await TestWrites.RunAsync(
                 services,
                 actor,
@@ -94,7 +93,7 @@ public class LivingPeopleCitationTests(PostgresFixture postgres)
         Assert.Equal(["Living Santos", "Jose Santos"], NameTexts(read));
         Assert.All(read.GetProperty("names").EnumerateArray(), n => Assert.Equal(JsonValueKind.Null, n.GetProperty("untrusted").GetProperty("notes").ValueKind));
         JsonElement[] cites = read.GetProperty("cites").EnumerateArray().ToArray();
-        JsonElement cited = cites.Single(c => c.GetProperty("conclusionType").GetString() == "death");
+        JsonElement cited = cites.Single(c => c.GetProperty("factOrRelationshipType").GetString() == "death");
         Assert.Equal(JsonValueKind.Null, cited.GetProperty("fact").GetProperty("untrusted").GetProperty("value").ValueKind);
         Assert.Equal(JsonValueKind.Null, cited.GetProperty("fact").GetProperty("untrusted").GetProperty("notes").ValueKind);
         JsonElement citedRelationship = cites.Single(c => c.GetProperty("targetType").GetString() == "relationship");
@@ -132,7 +131,7 @@ public class LivingPeopleCitationTests(PostgresFixture postgres)
         Assert.Equal(["Maria Santos", "Jose Santos"], NameTexts(full));
         Assert.Equal(citation, Assert.Single(await ResultsAsync(anonymous, "/api/citations?q=maria", ct)).GetProperty("citationId").GetGuid());
 
-        // Hidden: her name is left out, and the relationship to her is not among the cited conclusions.
+        // Hidden: her name is left out, and the relationship to her is not among what the citation cites.
         await SetVisitorsAsync(adminWeb, Audience("hidden"), ct);
         JsonElement hidden = await WebTestClient.GetOkAsync(anonymous, $"/api/citations/{citation}", ct);
         Assert.Equal(["Jose Santos"], NameTexts(hidden));
@@ -167,21 +166,21 @@ public class LivingPeopleCitationTests(PostgresFixture postgres)
         {
             IServiceProvider services = scope.ServiceProvider;
             Actor actor = new(editor.Id, editor.UserName!, "test");
-            ConclusionService conclusions = services.GetRequiredService<ConclusionService>();
-            Guid ana = (await conclusions.CreateAsync(
+            TestCreates creates = new(services);
+            Guid ana = (await creates.PersonAsync(
                 actor,
-                new NewConclusion("person", new NewPerson("Ana Reyes", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Reyes")])),
-                ct)).Id;
-            pedro = (await conclusions.CreateAsync(
+                new NewPerson("Ana Reyes", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Reyes")]),
+                ct)).PersonId;
+            pedro = (await creates.PersonAsync(
                 actor,
-                new NewConclusion("person", new NewPerson("Pedro Cruz", "male", [new NewNamePart("given", "Pedro"), new NewNamePart("paternal_surname", "Cruz")])),
-                ct)).Id;
-            await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1960")), ct);
-            Guid death = (await conclusions.CreateAsync(actor, new NewConclusion("fact", Fact: new NewFact("death", [new NewFactParticipant(pedro, "subject")], Date: "1990")), ct)).Id;
-            Guid marriage = (await conclusions.CreateAsync(
+                new NewPerson("Pedro Cruz", "male", [new NewNamePart("given", "Pedro"), new NewNamePart("paternal_surname", "Cruz")]),
+                ct)).PersonId;
+            await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1960"), ct);
+            Guid death = (await creates.FactAsync(actor, new NewFact("death", [new NewFactParticipant(pedro, "subject")], Date: "1990"), ct)).FactId;
+            Guid marriage = (await creates.FactAsync(
                 actor,
-                new NewConclusion("fact", Fact: new NewFact("marriage", [new NewFactParticipant(ana, "spouse"), new NewFactParticipant(pedro, "spouse")], Date: "1980")),
-                ct)).Id;
+                new NewFact("marriage", [new NewFactParticipant(ana, "spouse"), new NewFactParticipant(pedro, "spouse")], Date: "1980"),
+                ct)).FactId;
             await TestWrites.RunAsync(
                 services,
                 actor,

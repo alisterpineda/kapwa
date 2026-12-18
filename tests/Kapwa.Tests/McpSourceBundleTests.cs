@@ -515,10 +515,10 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Guid zeta = await McpTestClient.CreatePersonAsync(client, "Zeta", ct);
         JsonElement birth = await McpTestClient.CallOkAsync(
             client,
-            "create_conclusion",
-            $$$"""{"kind": "fact", "fact": {"type": "birth", "date": "abt 1891", "participants": [{"personId": "{{{zeta}}}", "role": "child"}]}}""",
+            "create_fact",
+            $$$"""{"type": "birth", "date": "abt 1891", "participants": [{"personId": "{{{zeta}}}", "role": "child"}]}""",
             ct);
-        return birth.GetProperty("id").GetGuid();
+        return birth.GetProperty("factId").GetGuid();
     }
 
     [Fact]
@@ -619,13 +619,7 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Assert.Equal(luis, loaded[2].GetProperty("personId").GetGuid());
         Assert.False(loaded[3].TryGetProperty("personId", out JsonElement pedro) && pedro.ValueKind != JsonValueKind.Null);
 
-        JsonElement found = await McpTestClient.CallOkAsync(
-            client,
-            "find_or_create_person",
-            $$$"""{"externalId": {"system": "familysearch", "value": "T-1"}, "person": {"nameAsWritten": "Other"}}""",
-            ct);
-        Assert.Equal(luis, found.GetProperty("personId").GetGuid());
-        Assert.False(found.GetProperty("created").GetBoolean());
+        Assert.Equal(luis, await McpTestClient.FindPersonByExternalIdAsync(client, "T-1", ct));
 
         Assert.Equal(batchesBefore + 1, await testDb.CountAsync("""SELECT count(DISTINCT "BatchId") FROM "AuditEntries" """, ct));
         Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "Persons" """, ct));
@@ -714,9 +708,9 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Guid loon = await McpTestClient.CreatePlaceAsync(client, "Loon", null, ct);
         Guid birth = (await McpTestClient.CallOkAsync(
             client,
-            "create_conclusion",
-            $$$"""{"kind": "fact", "fact": {"type": "death", "date": "abt 1891", "participants": [{"personId": "{{{ana}}}", "role": "subject"}]}}""",
-            ct)).GetProperty("id").GetGuid();
+            "create_fact",
+            $$$"""{"type": "death", "date": "abt 1891", "participants": [{"personId": "{{{ana}}}", "role": "subject"}]}""",
+            ct)).GetProperty("factId").GetGuid();
 
         JsonElement result = await McpTestClient.CallOkAsync(
             client,
@@ -854,10 +848,10 @@ public class McpSourceBundleTests(PostgresFixture postgres)
         Guid zeta = await McpTestClient.CreatePersonAsync(client, "Zeta", ct);
         JsonElement birth = await McpTestClient.CallOkAsync(
             client,
-            "create_conclusion",
-            $$$"""{"kind": "fact", "fact": {"type": "birth", "date": "abt 1891", "participants": [{"personId": "{{{zeta}}}", "role": "child"}]}}""",
+            "create_fact",
+            $$$"""{"type": "birth", "date": "abt 1891", "participants": [{"personId": "{{{zeta}}}", "role": "child"}]}""",
             ct);
-        Guid factId = birth.GetProperty("id").GetGuid();
+        Guid factId = birth.GetProperty("factId").GetGuid();
 
         async Task PointAsync(string locator, string notes) => await McpTestClient.CallOkAsync(
             client,

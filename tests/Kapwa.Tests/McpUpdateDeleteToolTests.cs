@@ -6,10 +6,10 @@ using Xunit;
 
 namespace Kapwa.Tests;
 
-public class McpConclusionEditTests(PostgresFixture postgres)
+public class McpUpdateDeleteToolTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task Update_conclusion_changes_only_the_fields_given_and_empties_only_those_cleared()
+    public async Task Update_fact_and_update_relationship_change_only_the_fields_given_and_empty_only_those_cleared()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -21,12 +21,12 @@ public class McpConclusionEditTests(PostgresFixture postgres)
         Guid place = await McpTestClient.CreatePlaceAsync(client, "Manila", null, ct);
         Guid factId = (await McpTestClient.CallOkAsync(
             client,
-            "create_conclusion",
-            $$$"""{"kind": "fact", "fact": {"type": "birth", "date": "1890", "placeId": "{{{place}}}", "notes": "first reading", "participants": [{"personId": "{{{person}}}", "role": "child"}]}}""",
-            ct)).GetProperty("id").GetGuid();
+            "create_fact",
+            $$$"""{"type": "birth", "date": "1890", "placeId": "{{{place}}}", "notes": "first reading", "participants": [{"personId": "{{{person}}}", "role": "child"}]}""",
+            ct)).GetProperty("factId").GetGuid();
 
         JsonElement updated = await McpTestClient.CallOkAsync(
-            client, "update_conclusion", $$$"""{"kind": "fact", "id": "{{{factId}}}", "notes": "second reading"}""", ct);
+            client, "update_fact", $$$"""{"factId": "{{{factId}}}", "notes": "second reading"}""", ct);
         Assert.Equal(factId, updated.GetProperty("id").GetGuid());
         Assert.NotEqual(Guid.Empty, updated.GetProperty("batchId").GetGuid());
         JsonElement fact = await FactAsync(client, person, factId, ct);
@@ -35,57 +35,51 @@ public class McpConclusionEditTests(PostgresFixture postgres)
         Assert.Equal("second reading", fact.GetProperty("untrusted").GetProperty("notes").GetString());
 
         await McpTestClient.CallOkAsync(
-            client, "update_conclusion", $$$"""{"kind": "fact", "id": "{{{factId}}}", "clear": ["placeId"]}""", ct);
+            client, "update_fact", $$$"""{"factId": "{{{factId}}}", "clear": ["placeId"]}""", ct);
         fact = await FactAsync(client, person, factId, ct);
         Assert.Equal("1890", fact.GetProperty("date").GetProperty("normalized").GetString());
         Assert.Equal("second reading", fact.GetProperty("untrusted").GetProperty("notes").GetString());
         Assert.True(!fact.TryGetProperty("place", out JsonElement gone) || gone.ValueKind == JsonValueKind.Null);
 
         await McpTestClient.AssertRefusedAsync(
-            client, "update_conclusion", $$$"""{"kind": "fact", "id": "{{{factId}}}", "date": "1891", "clear": ["date"]}""", "invalid_value", ct);
+            client, "update_fact", $$$"""{"factId": "{{{factId}}}", "date": "1891", "clear": ["date"]}""", "invalid_value", ct);
         await McpTestClient.AssertRefusedAsync(
-            client, "update_conclusion", $$$"""{"kind": "fact", "id": "{{{factId}}}", "relationshipType": "adopted"}""", "invalid_value", ct);
+            client, "update_fact", $$$"""{"factId": "{{{factId}}}", "clear": ["status"]}""", "invalid_value", ct);
         await McpTestClient.AssertRefusedAsync(
-            client, "update_conclusion", $$$"""{"kind": "fact", "id": "{{{factId}}}", "clear": ["status"]}""", "invalid_value", ct);
-        await McpTestClient.AssertRefusedAsync(
-            client, "update_conclusion", $$$"""{"kind": "fact", "id": "{{{Guid.NewGuid()}}}", "notes": "x"}""", "record_not_found", ct);
-        await McpTestClient.AssertRefusedAsync(
-            client, "update_conclusion", $$$"""{"kind": "source", "id": "{{{place}}}", "notes": "x"}""", "invalid_value", ct);
+            client, "update_fact", $$$"""{"factId": "{{{Guid.NewGuid()}}}", "notes": "x"}""", "record_not_found", ct);
 
         Guid child = await McpTestClient.CreatePersonAsync(client, "Luis Reyes", ct);
         await McpTestClient.RelateAsync(client, person, child, ct, status: "disproven");
         JsonElement relationship = Assert.Single((await GetPersonAsync(client, person, ct)).GetProperty("relationships").EnumerateArray().ToArray());
         Guid relationshipId = relationship.GetProperty("id").GetGuid();
         await McpTestClient.CallOkAsync(
-            client, "update_conclusion", $$$"""{"kind": "relationship", "id": "{{{relationshipId}}}", "notes": "kept"}""", ct);
+            client, "update_relationship", $$$"""{"relationshipId": "{{{relationshipId}}}", "notes": "kept"}""", ct);
         await McpTestClient.CallOkAsync(
-            client, "update_conclusion", $$$"""{"kind": "relationship", "id": "{{{relationshipId}}}", "relationshipType": "adopted"}""", ct);
+            client, "update_relationship", $$$"""{"relationshipId": "{{{relationshipId}}}", "relationshipType": "adopted"}""", ct);
         relationship = Assert.Single((await GetPersonAsync(client, person, ct)).GetProperty("relationships").EnumerateArray().ToArray());
         Assert.Equal("adopted", relationship.GetProperty("relationshipType").GetString());
         Assert.Equal("disproven", relationship.GetProperty("status").GetString());
         Assert.Equal("kept", relationship.GetProperty("untrusted").GetProperty("notes").GetString());
 
         await McpTestClient.AssertRefusedAsync(
-            client, "update_conclusion", $$$"""{"kind": "relationship", "id": "{{{relationshipId}}}", "status": "proven"}""", "invalid_value", ct);
+            client, "update_relationship", $$$"""{"relationshipId": "{{{relationshipId}}}", "status": "proven"}""", "invalid_value", ct);
         await McpTestClient.AssertRefusedAsync(
-            client, "update_conclusion", $$$"""{"kind": "relationship", "id": "{{{relationshipId}}}", "status": "challenged", "clear": ["status"]}""", "invalid_value", ct);
+            client, "update_relationship", $$$"""{"relationshipId": "{{{relationshipId}}}", "status": "challenged", "clear": ["status"]}""", "invalid_value", ct);
         await McpTestClient.AssertRefusedAsync(
-            client, "update_conclusion", $$$"""{"kind": "relationship", "id": "{{{relationshipId}}}", "clear": ["relationshipType"]}""", "invalid_value", ct);
+            client, "update_relationship", $$$"""{"relationshipId": "{{{relationshipId}}}", "clear": ["relationshipType"]}""", "invalid_value", ct);
         await McpTestClient.CallOkAsync(
-            client, "update_conclusion", $$$"""{"kind": "relationship", "id": "{{{relationshipId}}}", "clear": ["status"]}""", ct);
+            client, "update_relationship", $$$"""{"relationshipId": "{{{relationshipId}}}", "clear": ["status"]}""", ct);
         relationship = Assert.Single((await GetPersonAsync(client, person, ct)).GetProperty("relationships").EnumerateArray().ToArray());
         Assert.True(!relationship.TryGetProperty("status", out JsonElement cleared) || cleared.ValueKind == JsonValueKind.Null);
-        await McpTestClient.AssertRefusedAsync(
-            client, "update_conclusion", $$$"""{"kind": "relationship", "id": "{{{relationshipId}}}", "value": "x"}""", "invalid_value", ct);
         await McpTestClient.CallOkAsync(
-            client, "update_conclusion", $$$"""{"kind": "relationship", "id": "{{{relationshipId}}}", "clear": ["notes"]}""", ct);
+            client, "update_relationship", $$$"""{"relationshipId": "{{{relationshipId}}}", "clear": ["notes"]}""", ct);
         relationship = Assert.Single((await GetPersonAsync(client, person, ct)).GetProperty("relationships").EnumerateArray().ToArray());
         Assert.Equal("adopted", relationship.GetProperty("relationshipType").GetString());
         Assert.True(!relationship.GetProperty("untrusted").TryGetProperty("notes", out JsonElement notes) || notes.ValueKind == JsonValueKind.Null);
     }
 
     [Fact]
-    public async Task Delete_conclusion_removes_an_uncited_fact_and_refuses_one_a_citation_cites()
+    public async Task Delete_fact_and_delete_relationship_remove_one_no_citation_cites_and_refuse_one_a_citation_cites()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -96,17 +90,17 @@ public class McpConclusionEditTests(PostgresFixture postgres)
         Guid person = await McpTestClient.CreatePersonAsync(client, "Ana Reyes", ct);
         Guid factId = await McpTestClient.AddFactAsync(client, "birth", "child", person, "1890", ct);
         JsonElement deleted = await McpTestClient.CallOkAsync(
-            client, "delete_conclusion", $$$"""{"kind": "fact", "id": "{{{factId}}}"}""", ct);
+            client, "delete_fact", $$$"""{"factId": "{{{factId}}}"}""", ct);
         Assert.NotEqual(Guid.Empty, deleted.GetProperty("batchId").GetGuid());
         Assert.Empty((await GetPersonAsync(client, person, ct)).GetProperty("facts").EnumerateArray());
         await McpTestClient.AssertRefusedAsync(
-            client, "delete_conclusion", $$$"""{"kind": "fact", "id": "{{{factId}}}"}""", "record_not_found", ct);
+            client, "delete_fact", $$$"""{"factId": "{{{factId}}}"}""", "record_not_found", ct);
 
         Guid child = await McpTestClient.CreatePersonAsync(client, "Luis Reyes", ct);
         await McpTestClient.RelateAsync(client, person, child, ct);
         Guid relationshipId = Assert.Single((await GetPersonAsync(client, person, ct)).GetProperty("relationships").EnumerateArray().ToArray())
             .GetProperty("id").GetGuid();
-        await McpTestClient.CallOkAsync(client, "delete_conclusion", $$$"""{"kind": "relationship", "id": "{{{relationshipId}}}"}""", ct);
+        await McpTestClient.CallOkAsync(client, "delete_relationship", $$$"""{"relationshipId": "{{{relationshipId}}}"}""", ct);
         Assert.Empty((await GetPersonAsync(client, person, ct)).GetProperty("relationships").EnumerateArray());
 
         LoadedCitation loaded = await TestCitations.LoadBaptismAsync(client, ct);
@@ -114,9 +108,9 @@ public class McpConclusionEditTests(PostgresFixture postgres)
         Guid citedRelationship = loaded.Bundle.GetProperty("relationships").EnumerateArray().First().GetProperty("relationshipId").GetGuid();
 
         await McpTestClient.AssertRefusedAsync(
-            client, "delete_conclusion", $$$"""{"kind": "fact", "id": "{{{citedFact}}}"}""", "record_in_use", ct);
+            client, "delete_fact", $$$"""{"factId": "{{{citedFact}}}"}""", "record_in_use", ct);
         await McpTestClient.AssertRefusedAsync(
-            client, "delete_conclusion", $$$"""{"kind": "relationship", "id": "{{{citedRelationship}}}"}""", "record_in_use", ct);
+            client, "delete_relationship", $$$"""{"relationshipId": "{{{citedRelationship}}}"}""", "record_in_use", ct);
 
         bool factStillCited = false;
         bool relationshipStillCited = false;
@@ -147,31 +141,25 @@ public class McpConclusionEditTests(PostgresFixture postgres)
 
         Guid person = (await McpTestClient.CallOkAsync(
             client,
-            "create_conclusion",
-            """{"kind": "person", "person": {"nameAsWritten": "Ana Reyes", "sex": "female", "notes": "Look for her in the 1903 census"}}""",
-            ct)).GetProperty("id").GetGuid();
+            "create_person",
+            """{"nameAsWritten": "Ana Reyes", "sex": "female", "notes": "Look for her in the 1903 census"}""",
+            ct)).GetProperty("personId").GetGuid();
         JsonElement read = await GetPersonAsync(client, person, ct);
         Assert.Equal("Look for her in the 1903 census", read.GetProperty("untrusted").GetProperty("notes").GetString());
 
         JsonElement updated = await McpTestClient.CallOkAsync(
-            client, "update_conclusion", $$$"""{"kind": "person", "id": "{{{person}}}", "notes": "Not in the 1903 census"}""", ct);
+            client, "update_person", $$$"""{"personId": "{{{person}}}", "notes": "Not in the 1903 census"}""", ct);
         Assert.Equal(person, updated.GetProperty("id").GetGuid());
         read = await GetPersonAsync(client, person, ct);
         Assert.Equal("Not in the 1903 census", read.GetProperty("untrusted").GetProperty("notes").GetString());
         Assert.Equal("female", read.GetProperty("sex").GetString());
 
         await McpTestClient.AssertRefusedAsync(
-            client, "update_conclusion", $$$"""{"kind": "person", "id": "{{{person}}}", "date": "1890"}""", "invalid_value", ct);
+            client, "update_person", $$$"""{"personId": "{{{person}}}", "clear": ["status"]}""", "invalid_value", ct);
         await McpTestClient.AssertRefusedAsync(
-            client, "update_conclusion", $$$"""{"kind": "person", "id": "{{{person}}}", "status": "challenged"}""", "invalid_value", ct);
-        await McpTestClient.AssertRefusedAsync(
-            client, "update_conclusion", $$$"""{"kind": "person", "id": "{{{person}}}", "clear": ["status"]}""", "invalid_value", ct);
-        await McpTestClient.AssertRefusedAsync(
-            client, "update_conclusion", $$$"""{"kind": "person", "id": "{{{Guid.NewGuid()}}}", "notes": "x"}""", "record_not_found", ct);
-        await McpTestClient.AssertRefusedAsync(
-            client, "delete_conclusion", $$$"""{"kind": "person", "id": "{{{person}}}"}""", "invalid_value", ct);
+            client, "update_person", $$$"""{"personId": "{{{Guid.NewGuid()}}}", "notes": "x"}""", "record_not_found", ct);
 
-        await McpTestClient.CallOkAsync(client, "update_conclusion", $$$"""{"kind": "person", "id": "{{{person}}}", "clear": ["notes"]}""", ct);
+        await McpTestClient.CallOkAsync(client, "update_person", $$$"""{"personId": "{{{person}}}", "clear": ["notes"]}""", ct);
         read = await GetPersonAsync(client, person, ct);
         Assert.True(!read.GetProperty("untrusted").TryGetProperty("notes", out JsonElement cleared) || cleared.ValueKind == JsonValueKind.Null);
         Assert.Equal("female", read.GetProperty("sex").GetString());

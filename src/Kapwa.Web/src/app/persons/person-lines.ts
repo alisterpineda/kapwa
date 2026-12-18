@@ -164,7 +164,7 @@ export function familySearchUrl(id: string): string {
   return `https://www.familysearch.org/ark:/61903/4:1:${encodeURIComponent(id)}`;
 }
 
-/** A citation the person's conclusions cite, with the first link that cites it. */
+/** A citation the person's facts and relationships cite, with the first link that cites it. */
 export interface PersonCitation {
   citationId: string;
   link: CitationLinkView;
@@ -204,9 +204,23 @@ export function citationsOf(person: PersonView): PersonCitation[] {
     );
 }
 
+/** How many of a person's facts and how many of their relationships cite one citation. */
+export interface Backing {
+  facts: number;
+  relationships: number;
+}
+
 /** How many of the person's facts and relationships have a link to each citation, by citation ID: its card's supports. */
-export function conclusionsCiting(person: PersonView): ReadonlyMap<string, number> {
-  return new Map(citationCards(person).map((card) => [card.citationId, card.supports.length]));
+export function backingOf(person: PersonView): ReadonlyMap<string, Backing> {
+  return new Map(
+    citationCards(person).map((card) => [
+      card.citationId,
+      {
+        facts: card.supports.filter((s) => s.kind === 'fact').length,
+        relationships: card.supports.filter((s) => s.kind === 'relationship').length,
+      },
+    ]),
+  );
 }
 
 /** Two sort dates in order, a missing one last. */
@@ -629,19 +643,19 @@ export function writtenAs(person: PersonView): WrittenAs | null {
   return { others, matched };
 }
 
-/** One conclusion a citation supports, with the citation links by which it cites that citation. */
+/** One fact or relationship a citation supports, with the citation links by which it cites that citation. */
 export type CitationSupport =
   | { kind: 'fact'; fact: FactView; links: CitationLinkView[] }
   | { kind: 'relationship'; relationship: RelationshipView; links: CitationLinkView[] };
 
-/** A citation the person's conclusions cite, with how it writes the person's name and each conclusion it supports. */
+/** A citation the person's facts and relationships cite, with how it writes the person's name and each one it supports. */
 export interface CitationCard extends PersonCitation {
   names: NamedInCitationView[];
   supports: CitationSupport[];
 }
 
 /**
- * The citations the person's conclusions cite, in the order of `citationsOf`, each with the citations' names that are the
+ * The citations the person's facts and relationships cite, in the order of `citationsOf`, each with the citations' names that are the
  * person and the facts, then the relationships, that cite it, in the person's order.
  */
 export function citationCards(person: PersonView): CitationCard[] {
@@ -660,12 +674,12 @@ export function citationCards(person: PersonView): CitationCard[] {
   });
 }
 
-/** How many citations the Citations view shows: those the person's conclusions cite and those that only name the person. */
+/** How many citations the Citations view shows: those the person's facts and relationships cite and those that only name the person. */
 export function citationCount(person: PersonView): number {
   return citationsOf(person).length + new Set(namingOnly(person).map((n) => n.citationId)).size;
 }
 
-/** The citations that name the person and that none of the person's conclusions cite, in the server's order. */
+/** The citations that name the person and that none of the person's facts and relationships cite, in the server's order. */
 export function namingOnly(person: PersonView): NamedInCitationView[] {
   const cited = new Set([...person.facts, ...person.relationships].flatMap((c) => c.citations).map((l) => l.citationId));
   return person.namedIn.filter((n) => !cited.has(n.citationId));

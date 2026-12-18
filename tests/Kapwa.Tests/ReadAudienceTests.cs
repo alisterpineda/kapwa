@@ -1,5 +1,4 @@
 using Kapwa.Core;
-using Kapwa.Core.Conclusions;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
@@ -23,10 +22,10 @@ public class ReadAudienceTests(PostgresFixture postgres)
         IServiceProvider services = scope.ServiceProvider;
         Actor editor = await TestActors.CreateAsync(services, "audience-editor", ct);
 
-        Guid ana = (await services.GetRequiredService<ConclusionService>().CreateAsync(
+        Guid ana = (await new TestCreates(services).PersonAsync(
             editor,
-            new NewConclusion("person", new NewPerson("Ana Reyes", "female", [new("given", "Ana"), new("paternal_surname", "Reyes")]), null, null),
-            ct)).Id;
+            new NewPerson("Ana Reyes", "female", [new("given", "Ana"), new("paternal_surname", "Reyes")]),
+            ct)).PersonId;
         Guid dead = await TestTrees.AddPersonAsync(services, editor, "Old Person", "male", ct);
         await TestWrites.RunAsync(
             services,

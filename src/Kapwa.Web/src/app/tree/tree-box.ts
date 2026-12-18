@@ -19,7 +19,7 @@ const sexEdges: Record<string, string> = {
  * A person's box in the tree: their photo, name, life years and birthplace, and how much is cited. A partner's box
  * leaves out what is cited. Clicking the box opens a card with a partner's tie to the person above them, and the way to
  * their page and to centre the tree on them; a double-click centres it at once. With `evidence`, a ring round the photo fills with the share of
- * their conclusions that are cited, amber when it is under two thirds.
+ * their facts and relationships that are cited, amber when it is under two thirds.
  */
 @Component({
   selector: 'app-tree-box',
@@ -107,7 +107,7 @@ const sexEdges: Record<string, string> = {
 })
 export class TreeBox {
   readonly node = input.required<PersonNode>();
-  /** Whether the ring round the photo shows how much of the person's conclusions are cited. */
+  /** Whether the ring round the photo shows how much of the person's facts and relationships are cited. */
   readonly evidence = input(false);
   /** Asks for the tree to be centred on this person. */
   readonly reroot = output<string>();

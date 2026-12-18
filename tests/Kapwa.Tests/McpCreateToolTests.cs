@@ -7,16 +7,15 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 using ModelContextProtocol.Client;
-using ModelContextProtocol.Protocol;
 
 using Xunit;
 
 namespace Kapwa.Tests;
 
-public class McpConclusionTests(PostgresFixture postgres)
+public class McpCreateToolTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task Create_conclusion_stores_notes_on_a_fact_and_on_a_relationship()
+    public async Task Create_fact_and_create_relationship_store_their_notes()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -26,12 +25,12 @@ public class McpConclusionTests(PostgresFixture postgres)
         Guid parent = await McpTestClient.CreatePersonAsync(client, "Luis Cruz", ct);
         Guid child = await McpTestClient.CreatePersonAsync(client, "Ana Cruz", ct);
 
-        await McpTestClient.CallOkAsync(client, "create_conclusion", $$$"""
-            {"kind": "fact", "fact": {"type": "birth", "notes": "Born before the move.",
-              "participants": [{"personId": "{{{child}}}", "role": "child"}]}}
+        await McpTestClient.CallOkAsync(client, "create_fact", $$$"""
+            {"type": "birth", "notes": "Born before the move.",
+              "participants": [{"personId": "{{{child}}}", "role": "child"}]}
             """, ct);
-        await McpTestClient.CallOkAsync(client, "create_conclusion", $$$"""
-            {"kind": "relationship", "relationship": {"parentPersonId": "{{{parent}}}", "childPersonId": "{{{child}}}", "notes": "Named as father in two records."}}
+        await McpTestClient.CallOkAsync(client, "create_relationship", $$$"""
+            {"parentPersonId": "{{{parent}}}", "childPersonId": "{{{child}}}", "notes": "Named as father in two records."}
             """, ct);
 
         JsonElement person = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{child}}}"}""", ct);
@@ -42,7 +41,7 @@ public class McpConclusionTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Create_conclusion_creates_an_unsourced_person_fact_or_relationship()
+    public async Task Create_person_fact_and_relationship_write_rows_that_cite_no_citation()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -50,40 +49,22 @@ public class McpConclusionTests(PostgresFixture postgres)
         (string token, _) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
-        async Task<CallToolResult> CallAsync(string json) =>
-            await McpTestClient.CallJsonAsync(client, "create_conclusion", json, ct);
-
-        CallToolResult luisResult = await CallAsync($$$"""{"kind": "person", "person": {"nameAsWritten": "Luis Cruz", "sex": "male"}}""");
-        CallToolResult anaResult = await CallAsync($$$"""{"kind": "person", "person": {"nameAsWritten": "Ana Cruz"}}""");
-        Assert.NotEqual(true, luisResult.IsError);
-        Assert.NotEqual(true, anaResult.IsError);
-        JsonElement luisContent = luisResult.StructuredContent!.Value;
-        JsonElement anaContent = anaResult.StructuredContent!.Value;
-        Assert.Equal("person", luisContent.GetProperty("kind").GetString());
-        Assert.Equal("person", anaContent.GetProperty("kind").GetString());
-        Guid luisId = luisContent.GetProperty("id").GetGuid();
-        Guid anaId = anaContent.GetProperty("id").GetGuid();
+        JsonElement luisContent = await McpTestClient.CallOkAsync(client, "create_person", """{"nameAsWritten": "Luis Cruz", "sex": "male"}""", ct);
+        JsonElement anaContent = await McpTestClient.CallOkAsync(client, "create_person", """{"nameAsWritten": "Ana Cruz"}""", ct);
+        Guid luisId = luisContent.GetProperty("personId").GetGuid();
+        Guid anaId = anaContent.GetProperty("personId").GetGuid();
         Guid luisBatchId = luisContent.GetProperty("batchId").GetGuid();
         Assert.NotEqual(Guid.Empty, luisContent.GetProperty("nameId").GetGuid());
         Assert.NotEqual(Guid.Empty, anaContent.GetProperty("nameId").GetGuid());
 
-        CallToolResult factResult = await CallAsync($$$"""
-            {"kind": "fact", "fact": {"type": "birth", "date": "1890",
-              "participants": [{"personId": "{{{anaId}}}", "role": "child"}]}}
-            """);
-        Assert.NotEqual(true, factResult.IsError);
-        JsonElement factContent = factResult.StructuredContent!.Value;
-        Assert.Equal("fact", factContent.GetProperty("kind").GetString());
-        Assert.False(factContent.TryGetProperty("nameId", out JsonElement factNameId) && factNameId.ValueKind != JsonValueKind.Null);
-        Guid factId = factContent.GetProperty("id").GetGuid();
+        JsonElement factContent = await McpTestClient.CallOkAsync(client, "create_fact", $$$"""
+            {"type": "birth", "date": "1890", "participants": [{"personId": "{{{anaId}}}", "role": "child"}]}
+            """, ct);
+        Guid factId = factContent.GetProperty("factId").GetGuid();
 
-        CallToolResult relationshipResult = await CallAsync($$$"""
-            {"kind": "relationship", "relationship": {"parentPersonId": "{{{luisId}}}", "childPersonId": "{{{anaId}}}"}}
-            """);
-        Assert.NotEqual(true, relationshipResult.IsError);
-        JsonElement relationshipContent = relationshipResult.StructuredContent!.Value;
-        Assert.Equal("relationship", relationshipContent.GetProperty("kind").GetString());
-        Guid relationshipId = relationshipContent.GetProperty("id").GetGuid();
+        JsonElement relationshipContent = await McpTestClient.CallOkAsync(
+            client, "create_relationship", $$$"""{"parentPersonId": "{{{luisId}}}", "childPersonId": "{{{anaId}}}"}""", ct);
+        Guid relationshipId = relationshipContent.GetProperty("relationshipId").GetGuid();
 
         using (IServiceScope scope = factory.Services.CreateScope())
         {
@@ -115,33 +96,24 @@ public class McpConclusionTests(PostgresFixture postgres)
             Assert.Equal(0, await db.CitationLinks.CountAsync(ct));
         }
 
-        async Task AssertRefusedAsync(string json, string code)
-        {
-            CallToolResult refused = await CallAsync(json);
-            Assert.True(refused.IsError);
-            Assert.StartsWith(code, McpTestClient.Text(refused));
-        }
-
-        await AssertRefusedAsync(
-            $$$"""{"kind": "person", "person": {"nameAsWritten": "X"}, "fact": {"type": "birth", "participants": []}}""",
-            "invalid_conclusion");
-        await AssertRefusedAsync($$$"""{"kind": "couple"}""", "invalid_conclusion");
-        await AssertRefusedAsync(
+        await McpTestClient.AssertRefusedAsync(
+            client,
+            "create_fact",
             $$$"""
-            {"kind": "fact", "fact": {"type": "birth", "participants": [
+            {"type": "birth", "participants": [
               {"personId": "{{{anaId}}}", "role": "child"},
-              {"personId": "{{{luisId}}}", "role": "parent"}]}}
+              {"personId": "{{{luisId}}}", "role": "parent"}]}
             """,
-            "invalid_participants");
-        await AssertRefusedAsync(
-            $$$"""{"kind": "relationship", "relationship": {"parentPersonId": "{{{anaId}}}", "childPersonId": "{{{anaId}}}"}}""",
-            "invalid_relationship");
-        await AssertRefusedAsync(
-            $$$"""
-            {"kind": "fact", "fact": {"type": "birth", "participants": [
-              {"personId": "{{{Guid.NewGuid()}}}", "role": "child"}]}}
-            """,
-            "record_not_found");
+            "invalid_participants",
+            ct);
+        await McpTestClient.AssertRefusedAsync(
+            client, "create_relationship", $$$"""{"parentPersonId": "{{{anaId}}}", "childPersonId": "{{{anaId}}}"}""", "invalid_relationship", ct);
+        await McpTestClient.AssertRefusedAsync(
+            client,
+            "create_fact",
+            $$$"""{"type": "birth", "participants": [{"personId": "{{{Guid.NewGuid()}}}", "role": "child"}]}""",
+            "record_not_found",
+            ct);
 
         using IServiceScope countScope = factory.Services.CreateScope();
         KapwaDbContext countDb = countScope.ServiceProvider.GetRequiredService<KapwaDbContext>();
@@ -161,27 +133,27 @@ public class McpConclusionTests(PostgresFixture postgres)
 
         string Participant(Guid personId, string role) => $$$"""{"personId": "{{{personId}}}", "role": "{{{role}}}"}""";
         string FactJson(string type, params string[] participants) =>
-            $$$"""{"kind": "fact", "fact": {"type": "{{{type}}}", "participants": [{{{string.Join(", ", participants)}}}]}}""";
+            $$$"""{"type": "{{{type}}}", "participants": [{{{string.Join(", ", participants)}}}]}""";
 
-        await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("baptism", Participant(anaId, "child")), ct);
+        await McpTestClient.CallOkAsync(client, "create_fact", FactJson("baptism", Participant(anaId, "child")), ct);
         JsonElement person = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{anaId}}}"}""", ct);
         JsonElement participant = person.GetProperty("facts").EnumerateArray().Single().GetProperty("participants").EnumerateArray().Single();
         Assert.Equal("child", participant.GetProperty("role").GetString());
 
         await McpTestClient.AssertRefusedAsync(
-            client, "create_conclusion", FactJson("baptism", Participant(anaId, "child"), Participant(luisId, "parent")), "invalid_participants", ct);
-        await McpTestClient.AssertRefusedAsync(client, "create_conclusion", FactJson("baptism"), "invalid_participants", ct);
+            client, "create_fact", FactJson("baptism", Participant(anaId, "child"), Participant(luisId, "parent")), "invalid_participants", ct);
+        await McpTestClient.AssertRefusedAsync(client, "create_fact", FactJson("baptism"), "invalid_participants", ct);
         foreach (string role in new[] { "godparent", "officiant", "witness" })
         {
-            await McpTestClient.AssertRefusedAsync(client, "create_conclusion", FactJson("baptism", Participant(luisId, role)), "unknown_role", ct);
+            await McpTestClient.AssertRefusedAsync(client, "create_fact", FactJson("baptism", Participant(luisId, role)), "unknown_role", ct);
         }
 
         await McpTestClient.CallOkAsync(
-            client, "create_conclusion", FactJson("marriage", Participant(anaId, "spouse"), Participant(luisId, "spouse")), ct);
+            client, "create_fact", FactJson("marriage", Participant(anaId, "spouse"), Participant(luisId, "spouse")), ct);
         await McpTestClient.AssertRefusedAsync(
-            client, "create_conclusion", FactJson("marriage", Participant(anaId, "spouse"), Participant(anaId, "spouse")), "invalid_participants", ct);
+            client, "create_fact", FactJson("marriage", Participant(anaId, "spouse"), Participant(anaId, "spouse")), "invalid_participants", ct);
         await McpTestClient.AssertRefusedAsync(
-            client, "create_conclusion", FactJson("marriage", Participant(anaId, "spouse")), "invalid_participants", ct);
+            client, "create_fact", FactJson("marriage", Participant(anaId, "spouse")), "invalid_participants", ct);
     }
 
     [Fact]
@@ -198,18 +170,18 @@ public class McpConclusionTests(PostgresFixture postgres)
         {
             string valueJson = value is null ? "" : $$$""", "value": "{{{value}}}" """;
             return $$$"""
-                {"kind": "fact", "fact": {"type": "{{{type}}}"{{{valueJson}}},
-                  "participants": [{"personId": "{{{personId}}}", "role": "{{{role}}}"}]}}
+                {"type": "{{{type}}}"{{{valueJson}}},
+                  "participants": [{"personId": "{{{personId}}}", "role": "{{{role}}}"}]}
                 """;
         }
 
-        await McpTestClient.AssertRefusedAsync(client, "create_conclusion", FactJson("birth", "child", "x"), "invalid_value", ct);
-        await McpTestClient.AssertRefusedAsync(client, "create_conclusion", FactJson("residence", "subject", "Calle Real"), "invalid_value", ct);
-        await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("birth", "child", null), ct);
-        await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("occupation", "subject", "labrador"), ct);
-        await McpTestClient.AssertRefusedAsync(client, "create_conclusion", FactJson("legitimacy", "child", "hijo legítimo"), "unknown_type", ct);
-        await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("death", "subject", "fiebre"), ct);
-        await McpTestClient.AssertRefusedAsync(client, "create_conclusion", FactJson("marital_status", "subject", "widowed"), "unknown_type", ct);
+        await McpTestClient.AssertRefusedAsync(client, "create_fact", FactJson("birth", "child", "x"), "invalid_value", ct);
+        await McpTestClient.AssertRefusedAsync(client, "create_fact", FactJson("residence", "subject", "Calle Real"), "invalid_value", ct);
+        await McpTestClient.CallOkAsync(client, "create_fact", FactJson("birth", "child", null), ct);
+        await McpTestClient.CallOkAsync(client, "create_fact", FactJson("occupation", "subject", "labrador"), ct);
+        await McpTestClient.AssertRefusedAsync(client, "create_fact", FactJson("legitimacy", "child", "hijo legítimo"), "unknown_type", ct);
+        await McpTestClient.CallOkAsync(client, "create_fact", FactJson("death", "subject", "fiebre"), ct);
+        await McpTestClient.AssertRefusedAsync(client, "create_fact", FactJson("marital_status", "subject", "widowed"), "unknown_type", ct);
     }
 
     [Fact]
@@ -227,14 +199,14 @@ public class McpConclusionTests(PostgresFixture postgres)
             string valueJson = value is null ? "" : $$$""", "value": "{{{value}}}" """;
             string dateJson = date is null ? "" : $$$""", "date": "{{{date}}}" """;
             return $$$"""
-                {"kind": "fact", "fact": {"type": "{{{type}}}"{{{valueJson}}}{{{dateJson}}},
-                  "participants": [{"personId": "{{{personId}}}", "role": "subject"}]}}
+                {"type": "{{{type}}}"{{{valueJson}}}{{{dateJson}}},
+                  "participants": [{"personId": "{{{personId}}}", "role": "subject"}]}
                 """;
         }
 
-        await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("death", "fiebre", "1920-03-02"), ct);
-        await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("burial", null, "1920-03-03"), ct);
-        await McpTestClient.CallOkAsync(client, "create_conclusion", FactJson("occupation", "labrador", null), ct);
+        await McpTestClient.CallOkAsync(client, "create_fact", FactJson("death", "fiebre", "1920-03-02"), ct);
+        await McpTestClient.CallOkAsync(client, "create_fact", FactJson("burial", null, "1920-03-03"), ct);
+        await McpTestClient.CallOkAsync(client, "create_fact", FactJson("occupation", "labrador", null), ct);
 
         JsonElement person = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{personId}}}"}""", ct);
         JsonElement[] facts = person.GetProperty("facts").EnumerateArray().ToArray();

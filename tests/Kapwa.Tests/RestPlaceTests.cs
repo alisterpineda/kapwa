@@ -79,9 +79,9 @@ public class RestPlaceTests(PostgresFixture postgres)
         Guid person = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
         await McpTestClient.CallOkAsync(
             client,
-            "create_conclusion",
+            "create_fact",
             $$$"""
-            {"kind": "fact", "fact": {"type": "residence", "placeId": "{{{bohol}}}", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}
+            {"type": "residence", "placeId": "{{{bohol}}}", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}
             """,
             ct);
         Assert.Equal(1, (await PlaceAsync(bohol)).GetProperty("factCount").GetInt32());
@@ -353,9 +353,9 @@ public class RestPlaceTests(PostgresFixture postgres)
         Guid person = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
         await McpTestClient.CallOkAsync(
             client,
-            "create_conclusion",
+            "create_fact",
             $$$"""
-            {"kind": "fact", "fact": {"type": "residence", "placeId": "{{{jandig}}}", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}
+            {"type": "residence", "placeId": "{{{jandig}}}", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}
             """,
             ct);
 
@@ -405,9 +405,9 @@ public class RestPlaceTests(PostgresFixture postgres)
         Guid person = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
         await McpTestClient.CallOkAsync(
             client,
-            "create_conclusion",
+            "create_fact",
             $$$"""
-            {"kind": "fact", "fact": {"type": "residence", "placeId": "{{{b}}}", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}
+            {"type": "residence", "placeId": "{{{b}}}", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}
             """,
             ct);
         Guid fact = (await PlaceAsync(b)).GetProperty("facts")[0].GetProperty("id").GetGuid();
@@ -488,8 +488,8 @@ public class RestPlaceTests(PostgresFixture postgres)
 
         // A place created through MCP carries its notes.
         JsonElement created = await McpTestClient.CallOkAsync(
-            client, "create_conclusion", """{"kind": "place", "place": {"name": "Malabojoc", "notes": "An old spelling."}}""", ct);
-        Guid malabojoc = created.GetProperty("id").GetGuid();
+            client, "create_place", """{"name": "Malabojoc", "notes": "An old spelling."}""", ct);
+        Guid malabojoc = created.GetProperty("placeId").GetGuid();
         Assert.Equal("An old spelling.", await NotesAsync(malabojoc));
 
         // A merged place's notes go after the kept place's, or become them when it has none.

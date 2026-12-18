@@ -22,17 +22,17 @@ public class McpNameTests(PostgresFixture postgres)
 
         JsonElement created = await McpTestClient.CallOkAsync(
             client,
-            "create_conclusion",
+            "create_person",
             $$$"""
-            {"kind": "person", "person": {"nameAsWritten": "Dña. María de la Peña y Ávila", "nameParts": [
+            {"nameAsWritten": "Dña. María de la Peña y Ávila", "nameParts": [
               {"type": "title", "value": "Dña."},
               {"type": "given", "value": "María"},
               {"type": "surname_prefix", "value": "de la"},
               {"type": "paternal_surname", "value": "Peña"},
-              {"type": "maternal_surname", "value": "Ávila"}]}}
+              {"type": "maternal_surname", "value": "Ávila"}]}
             """,
             ct);
-        Guid personId = created.GetProperty("id").GetGuid();
+        Guid personId = created.GetProperty("personId").GetGuid();
         Guid batchId = created.GetProperty("batchId").GetGuid();
 
         JsonElement view = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{personId}}}"}""", ct);
@@ -56,11 +56,11 @@ public class McpNameTests(PostgresFixture postgres)
         {
             JsonElement made = await McpTestClient.CallOkAsync(
                 client,
-                "create_conclusion",
-                $$$"""{"kind": "person", "person": {"nameAsWritten": "X", "nameParts": [{{{partsJson}}}]}}""",
+                "create_person",
+                $$$"""{"nameAsWritten": "X", "nameParts": [{{{partsJson}}}]}""",
                 ct);
             JsonElement got = await McpTestClient.CallOkAsync(
-                client, "get_person", $$$"""{"personId": "{{{made.GetProperty("id").GetGuid()}}}"}""", ct);
+                client, "get_person", $$$"""{"personId": "{{{made.GetProperty("personId").GetGuid()}}}"}""", ct);
             return Assert.Single(got.GetProperty("names").EnumerateArray()).GetProperty("sortKey").GetString();
         }
 
@@ -76,8 +76,8 @@ public class McpNameTests(PostgresFixture postgres)
         Task AssertRefusedAsync(string partJson, string code) =>
             McpTestClient.AssertRefusedAsync(
                 client,
-                "create_conclusion",
-                $$$"""{"kind": "person", "person": {"nameAsWritten": "X", "nameParts": [{{{partJson}}}]}}""",
+                "create_person",
+                $$$"""{"nameAsWritten": "X", "nameParts": [{{{partJson}}}]}""",
                 code,
                 ct);
 

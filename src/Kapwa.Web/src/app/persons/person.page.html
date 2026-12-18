@@ -67,7 +67,7 @@
         <div class="min-w-0">
           <div hlmTabs class="gap-3" [tab]="showCitations() ? 'citations' : 'life'" (tabActivated)="showView($event)">
             <div class="flex items-center justify-between gap-2">
-              <div hlmTabsList class="view-switch" aria-label="Show the conclusions">
+              <div hlmTabsList class="view-switch" aria-label="Show the facts and relationships">
                 <button hlmTabsTrigger="life">Life</button>
                 <button hlmTabsTrigger="citations">Citations ({{ citationCount(person) }})</button>
               </div>

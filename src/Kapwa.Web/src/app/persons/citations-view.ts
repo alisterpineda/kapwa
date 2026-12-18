@@ -21,13 +21,13 @@ import {
   yearText,
 } from './person-lines';
 
-/** What a row of the view shows: a citation, how it writes the person's name and the conclusions it supports. */
+/** What a row of the view shows: a citation, how it writes the person's name and the facts and relationships it supports. */
 type CitationRow = Pick<CitationCard, 'citationId' | 'recordDate' | 'locator' | 'sourceTitle' | 'names' | 'supports'>;
 
 /**
- * The person's conclusions regrouped by the citations behind them: one row per citation they cite, by record date, laid
+ * The person's facts and relationships regrouped by the citations behind them: one row per citation they cite, by record date, laid
  * out as Life's rows are, with the record's year and the person's age then in the year column, how the citation writes
- * the person's name, and each conclusion it supports indented under it; then the citations that only name the person,
+ * the person's name, and each fact and relationship it supports indented under it; then the citations that only name the person,
  * as a count that opens to rows of the same kind.
  */
 @Component({
@@ -139,7 +139,7 @@ export class CitationsView {
 
   protected readonly cards = computed(() => citationCards(this.person()));
   protected readonly naming = computed(() => namingOnly(this.person()));
-  /** The citations that name the person and support no conclusion, one row each, with every name of the person in it. */
+  /** The citations that name the person and support none of their facts or relationships, one row each, with every name of the person in it. */
   protected readonly namingRows = computed(() => {
     const rows = new Map<string, CitationRow>();
     for (const name of this.naming()) {
@@ -166,8 +166,8 @@ export class CitationsView {
     const count = this.namingRows().length;
     const more = this.cards().length > 0 ? 'more ' : '';
     return count === 1
-      ? `1 ${more}citation names this person and supports no conclusion`
-      : `${count} ${more}citations name this person and support no conclusion`;
+      ? `1 ${more}citation names this person and supports no fact or relationship`
+      : `${count} ${more}citations name this person and support no fact or relationship`;
   });
 
   protected readonly yearText = yearText;

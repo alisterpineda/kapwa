@@ -71,10 +71,39 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
         await ReadQueries.PlacePersonCounts(db, VisibleFacts(db.Facts, protectedIds).Where(f => f.PlaceId != null && placeIds.Contains(f.PlaceId.Value)))
             .ToDictionaryAsync(g => g.PlaceId, g => g.Count, ct);
 
-    public async Task<Guid> CreateAsync(Actor actor, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames, string? notes, CancellationToken ct)
+    // Writes one place, inside its parent or at the top, with its other names and notes.
+    public async Task<CreatePlaceResult> CreateAsync(Actor actor, NewPlace place, CancellationToken ct)
     {
-        (_, Guid placeId) = await writer.RunAsync(actor, ct => AddNewPlaceAsync(writes, name, parentPlaceId, alternativeNames, notes, ct), ct);
-        return placeId;
+        if (place is null)
+        {
+            throw new WriteRejectedException("invalid_value", "A place is required.");
+        }
+
+        (Guid? batchId, Guid placeId) = await writer.RunAsync(
+            actor, ct => AddNewPlaceAsync(writes, place.Name, place.ParentPlaceId, place.AlternativeNames, place.Notes, ct), ct);
+        return new CreatePlaceResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), placeId);
+    }
+
+    // Changes the place's notes when the patch gives them, empties them when Clear lists them and keeps its names and parent.
+    public async Task<UpdateResult> PatchAsync(Actor actor, Guid placeId, NotesPatch patch, CancellationToken ct)
+    {
+        HashSet<string> clear = PatchValues.Cleared(patch.Clear, ["notes"]);
+        Guid? batchId = await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                Place? stored = await db.Places.AsNoTracking().SingleOrDefaultAsync(p => p.Id == placeId, ct);
+                if (stored is null)
+                {
+                    throw await ReadQueries.MergedPlaceAsync(db, placeId, ct) is { } keptId
+                        ? TreeWrites.PlaceMerged(placeId, keptId)
+                        : new WriteRejectedException("record_not_found", "The place does not exist.");
+                }
+
+                await writes.UpdatePlaceAsync(placeId, stored.Name, stored.ParentPlaceId, PatchValues.Overlay("notes", patch.Notes, stored.Notes, clear), ct);
+            },
+            ct);
+        return new UpdateResult(batchId, placeId);
     }
 
     // Writes a place, then its other names in the order listed, and answers the place's ID.
@@ -371,3 +400,5 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
         return parts;
     }
 }
+
+public sealed record NewPlace(string Name, Guid? ParentPlaceId = null, IReadOnlyList<string>? AlternativeNames = null, string? Notes = null);

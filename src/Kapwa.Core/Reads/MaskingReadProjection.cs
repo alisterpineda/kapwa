@@ -103,7 +103,7 @@ public class MaskingReadProjection : IReadProjection
         {
             null => person,
             (UntrustedName name, false) => person with { Untrusted = name },
-            (UntrustedName name, true) => person with { Untrusted = name, Life = null, BirthPlace = null, Conclusions = 0, Cited = 0 },
+            (UntrustedName name, true) => person with { Untrusted = name, Life = null, BirthPlace = null, FactsAndRelationships = 0, Cited = 0 },
         }) with { PhotoKey = rules.PhotoProtected(person.PersonId) ? null : person.PhotoKey };
 
     private static PedigreeSlotView MaskSlot(AudienceRules rules, PedigreeSlotView slot) =>
@@ -111,7 +111,7 @@ public class MaskingReadProjection : IReadProjection
         {
             null => slot,
             (UntrustedName name, false) => slot with { Untrusted = name },
-            (UntrustedName name, true) => slot with { Untrusted = name, Life = null, BirthPlace = null, Conclusions = 0, Cited = 0 },
+            (UntrustedName name, true) => slot with { Untrusted = name, Life = null, BirthPlace = null, FactsAndRelationships = 0, Cited = 0 },
         }) with { PhotoKey = rules.PhotoProtected(slot.PersonId) ? null : slot.PhotoKey };
 
     // The name a chart box shows for a masked person and whether their facts are protected; null for anyone shown as they are.
@@ -173,7 +173,7 @@ public class MaskingReadProjection : IReadProjection
             Names = [.. citation.Names
                 .Where(n => n.Person is null || !rules.IsHidden(n.Person.PersonId))
                 .Select(n => MaskCitationName(rules, n, masked))],
-            Cites = [.. citation.Cites.Select(c => MaskCited(rules, c, masked)).OfType<CitedConclusionView>()],
+            Cites = [.. citation.Cites.Select(c => MaskCited(rules, c, masked)).OfType<CitedView>()],
         };
     }
 
@@ -190,7 +190,7 @@ public class MaskingReadProjection : IReadProjection
             : shown;
     }
 
-    private static CitedConclusionView? MaskCited(AudienceRules rules, CitedConclusionView cited, bool citationMasked)
+    private static CitedView? MaskCited(AudienceRules rules, CitedView cited, bool citationMasked)
     {
         // A cited relationship with a hidden or unlinked person on either side is dropped, as on a person's page.
         if (cited.Relationship is not null && cited.Persons.Any(p => rules.Unlinked(p.PersonId)))

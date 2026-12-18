@@ -39,3 +39,6 @@ internal static class PatchValues
         return given ? throw new WriteRejectedException("invalid_value", $"{name} is both given and listed in clear.") : true;
     }
 }
+
+// The notes a change to a person or a place gives; null keeps what is stored, and notes listed in Clear empties them.
+public sealed record NotesPatch(string? Notes = null, IReadOnlyList<string>? Clear = null);

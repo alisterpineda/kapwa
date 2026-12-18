@@ -1,6 +1,7 @@
-using Kapwa.Core.Conclusions;
 using Kapwa.Core.Model;
 using Kapwa.Core.Writes;
+
+using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
@@ -47,4 +48,45 @@ internal static class CitingLinks
 
         return linkIds;
     }
+
+    // Removes the fact's or relationship's citation links named and links it to each citation given that it has no
+    // link to yet, after that citation's last link of its kind. Only the links named go, so a link added
+    // since the editor read the fact or relationship stays; a link named that is already gone is passed over, and a
+    // link named that belongs to another record is refused.
+    public static async Task ChangeLinksAsync(
+        KapwaDbContext db,
+        TreeWrites writes,
+        IReadOnlyList<ExistingCitation>? addCitations,
+        IReadOnlyList<Guid>? removeLinkIds,
+        Guid targetId,
+        bool fact,
+        CancellationToken ct)
+    {
+        List<Guid> added = addCitations is null ? [] : CitationIds(addCitations);
+        HashSet<Guid> removed = removeLinkIds?.ToHashSet() ?? [];
+        if (added.Count == 0 && removed.Count == 0)
+        {
+            return;
+        }
+
+        List<CitationLink> links = await db.CitationLinks.AsNoTracking()
+            .Where(l => fact ? l.FactId == targetId : l.RelationshipId == targetId)
+            .ToListAsync(ct);
+        if (removed.Count > 0
+            && await db.CitationLinks.AnyAsync(l => removed.Contains(l.Id) && (fact ? l.FactId != targetId : l.RelationshipId != targetId), ct))
+        {
+            throw new WriteRejectedException("invalid_value", "A citation link to remove is not one of this record's.");
+        }
+
+        foreach (CitationLink link in links.Where(l => removed.Contains(l.Id)))
+        {
+            await writes.DeleteAsync(RecordTypes.CitationLink, link.Id, ct);
+        }
+
+        HashSet<Guid> kept = links.Where(l => !removed.Contains(l.Id)).Select(l => l.CitationId).ToHashSet();
+        await AddLinksAsync(db, writes, added.Where(id => !kept.Contains(id)).ToList(), targetId, fact, createdTarget: false, ct);
+    }
 }
+
+// A citation already in the tree, by ID, that a fact or relationship is to cite.
+public sealed record ExistingCitation(Guid CitationId);

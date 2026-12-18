@@ -295,6 +295,18 @@ internal static class ReadQueries
         return born is null && died is null ? null : new LifeDatesView(born, died);
     }
 
+    // A related person as a page shows them, from the names, sexes and preferred life facts read for a set of people.
+    public static RelatedPersonView ViewRelated(
+        Guid id,
+        Dictionary<Guid, string?> firstNames,
+        Dictionary<Guid, string> sexes,
+        Dictionary<Guid, (Fact? Birth, Fact? Death)> lives) =>
+        new(
+            id,
+            sexes.GetValueOrDefault(id),
+            new UntrustedName(firstNames.GetValueOrDefault(id)),
+            lives.TryGetValue(id, out (Fact? Birth, Fact? Death) found) ? ViewLife(found.Birth, found.Death) : null);
+
     // Where in its source a citation's record is: its place in the source and its copies.
     public static CitationLocatorView ViewLocator(Citation citation, ILookup<Guid, CitationHoldingView> copies) =>
         new(new UntrustedLocatorText(citation.Locator), copies[citation.Id].ToList());
@@ -565,7 +577,31 @@ internal static class ReadQueries
             .GroupBy(x => x.CitationId)
             .ToDictionary(g => g.Key, g => g.First().Type);
     }
+
+    // Each citation's record event, as RecordEventsAsync picks it, with the people it is about: the participants other than
+    // parents of every fact of that type the citation cites, in link then participant order, each once. A citation with no
+    // event fact has no item.
+    public static async Task<Dictionary<Guid, RecordEventPeople>> RecordEventPeopleAsync(KapwaDbContext db, Guid[] citationIds, CancellationToken ct)
+    {
+        Dictionary<Guid, string> types = await RecordEventsAsync(db, citationIds, ct);
+        var rows = await db.CitationLinks.AsNoTracking()
+            .Where(l => citationIds.Contains(l.CitationId) && l.FactId != null)
+            .Join(db.Facts, l => l.FactId, f => f.Id, (l, f) => new { l.CitationId, l.Position, LinkId = l.Id, f.Type, f.Id })
+            .Join(db.FactParticipants.Where(p => p.Role != Vocabulary.Parent), x => x.Id, p => p.FactId, (x, p) => new { x.CitationId, x.Position, x.LinkId, x.Type, p.PersonId, ParticipantId = p.Id })
+            .OrderBy(x => x.Position)
+            .ThenBy(x => x.LinkId)
+            .ThenBy(x => x.ParticipantId)
+            .ToListAsync(ct);
+        return types.ToDictionary(
+            t => t.Key,
+            t => new RecordEventPeople(
+                t.Value,
+                [.. rows.Where(r => r.CitationId == t.Key && r.Type == t.Value).Select(r => r.PersonId).Distinct()]));
+    }
 }
+
+// A citation's record event type and the people it is about.
+public sealed record RecordEventPeople(string Type, IReadOnlyList<Guid> PersonIds);
 
 // The names citations write and the persons those names are linked to, by citation.
 internal sealed record CitedNames(ILookup<Guid, string> Names, ILookup<Guid, Guid> Persons);

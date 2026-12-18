@@ -93,6 +93,8 @@
         <aside class="rail min-w-0 border-t border-border pt-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
           <app-family-rail [person]="person" (edit)="editRelationship(person, $event)" (add)="addRelative(person, $event)" (addCoupleFact)="addCoupleFact(person, $event.couple, $event.type)" />
 
+          <app-associations-rail [person]="person" />
+
           <hlm-separator class="my-5" />
 
           <section class="names space-y-3">

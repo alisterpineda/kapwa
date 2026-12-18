@@ -79,6 +79,23 @@ public class MaskingReadProjection : IReadProjection
             Siblings = [.. person.Siblings.Select(s => s with { Person = MaskRelated(rules, s.Person), Through = [.. s.Through.Select(t => t with { Parent = MaskRelated(rules, t.Parent) })] })],
             FamilyEvents = [.. person.FamilyEvents.Where(e => !rules.FactsProtected(e.Person.PersonId)).Select(e => e with { Person = MaskRelated(rules, e.Person) })],
             Couples = MaskCouples(rules, person),
+            Associations = [.. person.Associations.Select(a => MaskAssociation(rules, a))],
+        };
+    }
+
+    // A line by its people's masked names; on a masked citation the name it writes for a linked person is their masked one.
+    // The read leaves out a masked citation's date itself, before ordering the lines.
+    private static AssociationView MaskAssociation(AudienceRules rules, AssociationView association)
+    {
+        bool citationMasked = association.CitationId is { } citationId && rules.CitationMasked(citationId);
+        return association with
+        {
+            About = [.. association.About.Select(p => MaskRelated(rules, p))],
+            Names = [.. association.Names.Select(n => n with
+            {
+                Person = n.Person is null ? null : MaskRelated(rules, n.Person),
+                Untrusted = citationMasked && n.Person is not null ? new UntrustedName(rules.MaskedCitationName(n.Person.PersonId) ?? n.Untrusted.NameAsWritten) : n.Untrusted,
+            })],
         };
     }
 
@@ -323,6 +340,7 @@ public class MaskingReadProjection : IReadProjection
             FamilyEvents = settings.Relationships ? person.FamilyEvents : [],
             ExternalIds = settings.ExternalIds ? person.ExternalIds : [],
             NamedIn = settings.CitationsInFull ? person.NamedIn : [],
+            Associations = [.. person.Associations.Where(a => a.Kind == Vocabulary.CitationRoleAssociation ? settings.CitationsInFull : settings.Relationships)],
             Photo = settings.Photo ? person.Photo : null,
             Untrusted = settings.Notes ? person.Untrusted : new UntrustedPersonText(null),
         };

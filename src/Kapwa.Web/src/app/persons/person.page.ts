@@ -29,6 +29,7 @@ import { RelationshipDialog, relationshipContext } from '../edit/relationship-di
 import { PersonDetailsDialog } from './person-details-dialog';
 import { PersonHeader } from './person-header';
 import { RailNotes } from '../core/rail-notes';
+import { AssociationsRail } from './associations-rail';
 import { FamilyRail } from './family-rail';
 import { LifeList } from './life-list';
 import { CitationsView } from './citations-view';
@@ -43,7 +44,7 @@ import { RelativeDialog } from './relative-dialog';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 
 @Component({
-  imports: [HlmAvatarImports, NgTemplateOutlet, LoadFailed, RouterLink, NgIcon, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, RailNotes],
+  imports: [HlmAvatarImports, NgTemplateOutlet, LoadFailed, RouterLink, NgIcon, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, AssociationsRail, RailNotes],
   providers: [provideIcons({ lucideCamera, lucideEllipsis, lucideExternalLink, lucidePencil, lucidePlus, lucideTreeDeciduous, lucideUserRound })],
   templateUrl: './person.page.html',
 })

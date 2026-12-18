@@ -30,6 +30,40 @@ export interface PersonView {
   familyEvents?: FamilyEventView[];
   /** The couples the person forms, worked out from their own facts, ordered by their first dated fact with the undated last. */
   couples: CoupleView[];
+  /** Ties drawn from the roles on citation names, in both directions, in date order with the undated last. */
+  associations: AssociationView[];
+}
+
+/**
+ * One tie to other people. Kind `citation_role` comes from the role on a citation name: side `held` is a line for the person a
+ * role name is linked to (`citationNameId` is that name, `about` the people the citation's event is about), and side `about` is
+ * one line per role for each person the event is about (`names` are the citation's names with that role). `eventType` is the
+ * citation's record event, null when it has none or the read withholds it; a citation with no event gives the source title.
+ */
+export interface AssociationView {
+  kind: 'citation_role';
+  role: string;
+  side: 'held' | 'about';
+  citationId: string | null;
+  citationNameId: string | null;
+  associationId: string | null;
+  eventType: string | null;
+  about: RelatedPersonView[];
+  names: AssociationNameView[];
+  date: DateView | null;
+  untrusted: UntrustedAssociationText;
+}
+
+/** A citation name in an `about` line: the person it is linked to, if any, and the name as written. */
+export interface AssociationNameView {
+  citationNameId: string;
+  person: RelatedPersonView | null;
+  untrusted: UntrustedName;
+}
+
+export interface UntrustedAssociationText {
+  sourceTitle: string | null;
+  notes: string | null;
 }
 
 /** A couple the person forms with another person: spouse or partner, how it began and ended, and the facts behind it. */

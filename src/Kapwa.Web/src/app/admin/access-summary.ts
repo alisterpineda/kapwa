@@ -1,4 +1,5 @@
 import { AudienceSettingsView } from '../core/models';
+import { joinedList } from '../core/labels';
 import { NameForm, alsoShows } from './audience-terms';
 
 /** What a masked living person's name shows, for each given name form and then each surname form. */
@@ -20,11 +21,6 @@ const nameWords: Record<NameForm, Record<NameForm, string>> = {
   },
 };
 
-/** "a", "a and b", "a, b and c". */
-function list(items: string[]): string {
-  return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
-}
-
 /** What visitors will see once public access is on, for the dialog that asks to turn it on. */
 export function visitorAccessSummary(visitors: AudienceSettingsView): string {
   if (visitors.level === 'visible') {
@@ -40,7 +36,7 @@ export function visitorAccessSummary(visitors: AudienceSettingsView): string {
 
 function maskedRest(visitors: AudienceSettingsView): string {
   const shown = alsoShows.filter((box) => visitors[box.key]).map((box) => box.words);
-  return shown.length === 0 ? 'and nothing else.' : `with ${list(shown)} and nothing else.`;
+  return shown.length === 0 ? 'and nothing else.' : `with ${joinedList(shown)} and nothing else.`;
 }
 
 /** Plain-English summary of what one audience sees for living people, shown alongside the live preview. */

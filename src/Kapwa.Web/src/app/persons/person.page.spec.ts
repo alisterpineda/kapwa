@@ -97,6 +97,7 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
       },
     ],
     couples: [],
+    associations: [],
     ...overrides,
   };
 }
@@ -749,7 +750,7 @@ describe('PersonPage', () => {
   it('lays the person out as Life, then a flat rail of Family, Names and External IDs', async () => {
     const el = await open(person());
     const titles = Array.from(el.querySelectorAll('h2')).map((h) => h.textContent?.trim());
-    expect(titles).toEqual(['Family', 'Names', 'External IDs']);
+    expect(titles).toEqual(['Family', 'Associations', 'Names', 'External IDs']);
     expect(el.querySelectorAll('[hlmCard]').length).toBe(0);
     const grid = el.querySelector('.rail')!.parentElement!;
     expect(grid.className).toContain('lg:grid-cols-[minmax(0,1fr)_19rem]');
@@ -1480,6 +1481,65 @@ describe('PersonPage', () => {
     expect(textOf(el.querySelector('#citation-cit7 app-clamped-notes .notes')!)).toBe('Groom’s father. "del Barrio de Jandig"');
   });
 
+  it('lists the records a person was godparent in and the godparents of their baptism under Associations', async () => {
+    const juan = { personId: 'p9', sex: 'male', untrusted: { nameAsWritten: 'Juan Cruz' } };
+    const maria = { personId: 'p7', sex: 'female', untrusted: { nameAsWritten: 'Maria Cruz' } };
+    const el = await open(
+      person({
+        associations: [
+          {
+            kind: 'citation_role',
+            role: 'godparent',
+            side: 'held',
+            citationId: 'c1',
+            citationNameId: 'n1',
+            associationId: null,
+            eventType: 'baptism',
+            about: [juan],
+            names: [],
+            date: dated('1914', '1914-01-01')!,
+            untrusted: { sourceTitle: 'Libro 1', notes: null },
+          },
+          {
+            kind: 'citation_role',
+            role: 'godparent',
+            side: 'about',
+            citationId: 'c2',
+            citationNameId: null,
+            associationId: null,
+            eventType: 'baptism',
+            about: [{ personId: 'p1', sex: 'male', untrusted: { nameAsWritten: 'Antonio' } }],
+            names: [
+              { citationNameId: 'n2', person: maria, untrusted: { nameAsWritten: 'Maria Cruz' } },
+              { citationNameId: 'n3', person: null, untrusted: { nameAsWritten: 'Pedro Santos' } },
+            ],
+            date: dated('1890', '1890-01-01')!,
+            untrusted: { sourceTitle: 'Libro 2', notes: null },
+          },
+        ],
+      }),
+    );
+    const section = el.querySelector('app-associations-rail')!;
+    expect(section.querySelector('h2')!.textContent!.trim()).toBe('Associations');
+    const lines = Array.from(section.querySelectorAll('li'));
+    expect(lines.map(textOf)).toEqual(['Godparent at the baptism of Juan Cruz, 1914', 'Godparents: Maria Cruz, Pedro Santos']);
+    expect(hrefs(lines[0])).toContain('/citations/c1');
+    expect(hrefs(lines[1])).toContain('/citations/c2');
+    expect(hrefs(lines[1])).toContain('/persons/p7');
+    expect(lines[1].querySelectorAll('a[href="/persons/p7"]')).toHaveLength(1);
+  });
+
+  it('shows an editor an empty Associations section and a viewer none when there are no lines', async () => {
+    const el = await open(person());
+    expect(textOf(el.querySelector('app-associations-rail')!)).toContain('None recorded');
+  });
+
+  it('leaves the Associations section out for a viewer when there are no lines', async () => {
+    signInAs('viewer');
+    const el = await open(person());
+    expect(el.querySelector('app-associations-rail section')).toBeNull();
+  });
+
   describe('editing', () => {
     const twoNames = (): PersonView => {
       const base = person();
@@ -1977,7 +2037,7 @@ describe('PersonPage', () => {
           facts: [
             fact('f1', 'residence', 'event', {
               value: 'Calle Real',
-              date: dated('1914', '1914-01-01'),
+              date: dated('1914', '1914-01-01')!,
               place: place('pl1', 'Manila'),
             }),
           ],

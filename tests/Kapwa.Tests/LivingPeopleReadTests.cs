@@ -425,6 +425,165 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
         Assert.Empty((await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{ana}", ct)).GetProperty("couples").EnumerateArray());
     }
 
+    [Fact]
+    public async Task A_viewer_sees_citation_role_associations_with_living_people_masked_and_hidden_people_left_out()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+
+        // Juan (living, baptised 1990) has two godmothers: Maria, who died in 1950, and Lucia, who is living.
+        // Rosa died in 1960; her only godparent, Luis, is living.
+        Guid juan;
+        Guid maria;
+        Guid lucia;
+        Guid rosa;
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            IServiceProvider services = scope.ServiceProvider;
+            Actor actor = new(admin.Id, admin.UserName!, "test");
+            TestCreates creates = new(services);
+
+            async Task<Guid> Person(string given, string surname, string sex, string? born, string? died)
+            {
+                Guid id = (await creates.PersonAsync(actor, new NewPerson($"{given} {surname}", sex, [new NewNamePart("given", given), new NewNamePart("paternal_surname", surname)]), ct)).PersonId;
+                if (born is not null)
+                {
+                    await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(id, "child")], Date: born), ct);
+                }
+
+                if (died is not null)
+                {
+                    await creates.FactAsync(actor, new NewFact("death", [new NewFactParticipant(id, "subject")], Date: died), ct);
+                }
+
+                return id;
+            }
+
+            juan = await Person("Juan", "Cruz", "male", "1990", null);
+            maria = await Person("Maria", "Cruz", "female", null, "1950");
+            lucia = await Person("Lucia", "Cruz", "female", "1970", null);
+            rosa = await Person("Rosa", "Santos", "female", null, "1960");
+            Guid luis = await Person("Luis", "Santos", "male", "1965", null);
+            Guid juansBaptism = (await creates.FactAsync(actor, new NewFact("baptism", [new NewFactParticipant(juan, "child")], Date: "1990"), ct)).FactId;
+            Guid rosasBaptism = (await creates.FactAsync(actor, new NewFact("baptism", [new NewFactParticipant(rosa, "child")], Date: "1935"), ct)).FactId;
+            await TestWrites.RunAsync(
+                services,
+                actor,
+                async (writes, token) =>
+                {
+                    Guid source = await writes.CreateSourceAsync("Baptism register", null, null, token);
+                    Guid first = await writes.CreateCitationAsync(source, "p. 1", null, "1990-03-02", token);
+                    await writes.CreateCitationNameAsync(first, 0, "Juan Cruz", null, null, juan, token);
+                    await writes.CreateCitationNameAsync(first, 1, "Maria Cruz", null, "godparent", maria, token);
+                    await writes.CreateCitationNameAsync(first, 2, "Lucia Cruz", null, "godparent", lucia, token);
+                    await writes.CreateCitationLinkAsync(first, 0, juansBaptism, null, false, token);
+                    Guid second = await writes.CreateCitationAsync(source, "p. 2", null, "1935-05-05", token);
+                    await writes.CreateCitationNameAsync(second, 0, "Rosa Santos", null, null, rosa, token);
+                    await writes.CreateCitationNameAsync(second, 1, "Luis Santos", null, "godparent", luis, token);
+                    await writes.CreateCitationLinkAsync(second, 0, rosasBaptism, null, false, token);
+                },
+                ct);
+        }
+
+        string mariaUrl = $"/api/persons/{maria}";
+
+        // Masked with Facts on: the godmother's line names the living child by the masked name; the owner reads the real one.
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked", facts: true), ct)).StatusCode);
+        JsonElement masked = Assert.Single((await WebTestClient.GetOkAsync(viewerWeb, mariaUrl, ct)).GetProperty("associations").EnumerateArray());
+        Assert.Equal("held", masked.GetProperty("side").GetString());
+        Assert.Equal("baptism", masked.GetProperty("eventType").GetString());
+        JsonElement maskedAbout = Assert.Single(masked.GetProperty("about").EnumerateArray());
+        Assert.Equal(juan, maskedAbout.GetProperty("personId").GetGuid());
+        Assert.Equal("Living Cruz", maskedAbout.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal(JsonValueKind.Null, masked.GetProperty("date").ValueKind);
+        JsonElement full = Assert.Single((await WebTestClient.GetOkAsync(adminWeb, mariaUrl, ct)).GetProperty("associations").EnumerateArray());
+        Assert.Equal("Juan Cruz", Assert.Single(full.GetProperty("about").EnumerateArray()).GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal("1990-03-02", full.GetProperty("date").GetProperty("normalized").GetString());
+
+        // The living godmother's own page keeps citation-role lines only with Citations in full.
+        string luciaUrl = $"/api/persons/{lucia}";
+        Assert.Empty((await WebTestClient.GetOkAsync(viewerWeb, luciaUrl, ct)).GetProperty("associations").EnumerateArray());
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked", facts: true, citationsInFull: true), ct)).StatusCode);
+        Assert.Single((await WebTestClient.GetOkAsync(viewerWeb, luciaUrl, ct)).GetProperty("associations").EnumerateArray());
+
+        // Masked with Facts off: the child's event is hers to protect, so the line reads by its source.
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked"), ct)).StatusCode);
+        JsonElement noFacts = Assert.Single((await WebTestClient.GetOkAsync(viewerWeb, mariaUrl, ct)).GetProperty("associations").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, noFacts.GetProperty("eventType").ValueKind);
+        Assert.Empty(noFacts.GetProperty("about").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, noFacts.GetProperty("date").ValueKind);
+        Assert.Equal("Baptism register", noFacts.GetProperty("untrusted").GetProperty("sourceTitle").GetString());
+
+        // Hidden: the child is dropped from the line and has no page of their own; Rosa's group of one hidden godparent is left out.
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("hidden"), ct)).StatusCode);
+        JsonElement hidden = Assert.Single((await WebTestClient.GetOkAsync(viewerWeb, mariaUrl, ct)).GetProperty("associations").EnumerateArray());
+        Assert.Empty(hidden.GetProperty("about").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, hidden.GetProperty("eventType").ValueKind);
+        Assert.Equal(HttpStatusCode.NotFound, (await viewerWeb.GetAsync($"/api/persons/{juan}", ct)).StatusCode);
+        string rosaUrl = $"/api/persons/{rosa}";
+        Assert.Empty((await WebTestClient.GetOkAsync(viewerWeb, rosaUrl, ct)).GetProperty("associations").EnumerateArray());
+        JsonElement owner = Assert.Single((await WebTestClient.GetOkAsync(adminWeb, rosaUrl, ct)).GetProperty("associations").EnumerateArray());
+        Assert.Equal("Luis Santos", Assert.Single(owner.GetProperty("names").EnumerateArray()).GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+
+        // The child's own page, read by the owner, names both godmothers.
+        JsonElement juans = Assert.Single((await WebTestClient.GetOkAsync(adminWeb, $"/api/persons/{juan}", ct)).GetProperty("associations").EnumerateArray());
+        Assert.Equal(2, juans.GetProperty("names").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task A_citation_role_association_whose_citation_is_masked_reads_undated_and_last()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+
+        // Maria, who died in 1950, was godparent in 1920, 1990 and 2005; the 1990 baptism is of Juan, who is living.
+        Guid maria;
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            IServiceProvider services = scope.ServiceProvider;
+            Actor actor = new(admin.Id, admin.UserName!, "test");
+            TestCreates creates = new(services);
+            maria = (await creates.PersonAsync(actor, new NewPerson("Maria Cruz", "female", [new NewNamePart("given", "Maria"), new NewNamePart("paternal_surname", "Cruz")]), ct)).PersonId;
+            await creates.FactAsync(actor, new NewFact("death", [new NewFactParticipant(maria, "subject")], Date: "1950"), ct);
+            Guid juan = (await creates.PersonAsync(actor, new NewPerson("Juan Cruz", "male", [new NewNamePart("given", "Juan"), new NewNamePart("paternal_surname", "Cruz")]), ct)).PersonId;
+            await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(juan, "child")], Date: "1990"), ct);
+            await TestWrites.RunAsync(
+                services,
+                actor,
+                async (writes, token) =>
+                {
+                    Guid source = await writes.CreateSourceAsync("Baptism register", null, null, token);
+                    foreach (string date in new[] { "1920-01-01", "1990-03-02", "2005-06-07" })
+                    {
+                        Guid citation = await writes.CreateCitationAsync(source, date, null, date, token);
+                        await writes.CreateCitationNameAsync(citation, 0, "Maria Cruz", null, "godparent", maria, token);
+                        if (date.StartsWith("1990", StringComparison.Ordinal))
+                        {
+                            await writes.CreateCitationNameAsync(citation, 1, "Juan Cruz", null, null, juan, token);
+                        }
+                    }
+                },
+                ct);
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked", facts: true), ct)).StatusCode);
+
+        string?[] dates = [.. (await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{maria}", ct)).GetProperty("associations").EnumerateArray()
+            .Select(a => a.GetProperty("date").ValueKind == JsonValueKind.Null ? null : a.GetProperty("date").GetProperty("normalized").GetString())];
+
+        Assert.Equal(["1920-01-01", "2005-06-07", null], dates);
+    }
+
     private static JsonElement FactOf(JsonElement page, Guid factId) =>
         page.GetProperty("facts").EnumerateArray().Single(f => f.GetProperty("id").GetGuid() == factId);
 

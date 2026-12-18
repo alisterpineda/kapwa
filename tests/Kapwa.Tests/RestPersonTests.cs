@@ -316,6 +316,98 @@ public class RestPersonTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_citation_roles_godparent_and_witness_read_as_associations_from_both_sides()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User owner) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        JsonElement baptism = await McpTestClient.CallOkAsync(
+            client,
+            "add_citation",
+            $$$"""
+            {
+              "source": {"title": "Baptisms 1914"},
+              "citation": {"locator": "no. 1", "date": "1914-03-02"},
+              "names": [
+                {"ref": "child", "nameAsWritten": "Juan Cruz", "person": {"nameAsWritten": "Juan Cruz"}},
+                {"ref": "maria", "nameAsWritten": "Maria Cruz", "role": "godparent", "person": {"nameAsWritten": "Maria Cruz"}},
+                {"ref": "jose", "nameAsWritten": "José Cabanura", "role": "godparent"},
+                {"ref": "pedro", "nameAsWritten": "Pedro Santos", "role": "witness"}
+              ],
+              "facts": [
+                {"type": "baptism", "participants": [{"name": "child", "role": "child"}]},
+                {"type": "birth", "participants": [{"name": "child", "role": "child"}]}
+              ]
+            }
+            """,
+            ct);
+        JsonElement[] names = baptism.GetProperty("names").EnumerateArray().ToArray();
+        Guid child = names.Single(n => n.GetProperty("ref").GetString() == "child").GetProperty("personId").GetGuid();
+        Guid maria = names.Single(n => n.GetProperty("ref").GetString() == "maria").GetProperty("personId").GetGuid();
+        Guid mariaName = names.Single(n => n.GetProperty("ref").GetString() == "maria").GetProperty("id").GetGuid();
+        Guid jose = names.Single(n => n.GetProperty("ref").GetString() == "jose").GetProperty("id").GetGuid();
+        Guid citation = baptism.GetProperty("citationId").GetGuid();
+        JsonElement census = await McpTestClient.CallOkAsync(
+            client,
+            "add_citation",
+            $$$"""
+            {
+              "source": {"title": "Census 1920"},
+              "citation": {"locator": "p. 4"},
+              "names": [{"ref": "maria", "nameAsWritten": "Maria Cruz", "role": "godparent", "personId": "{{{maria}}}"}],
+              "facts": [{"type": "residence", "participants": [{"name": "maria", "role": "subject"}]}]
+            }
+            """,
+            ct);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+
+        JsonElement[] held = (await ReadPersonAsync(web, maria, ct)).GetProperty("associations").EnumerateArray().ToArray();
+
+        Assert.Equal(2, held.Length);
+        JsonElement line = held[0];
+        Assert.Equal("citation_role", line.GetProperty("kind").GetString());
+        Assert.Equal("godparent", line.GetProperty("role").GetString());
+        Assert.Equal("held", line.GetProperty("side").GetString());
+        Assert.Equal(citation, line.GetProperty("citationId").GetGuid());
+        Assert.Equal(mariaName, line.GetProperty("citationNameId").GetGuid());
+        Assert.Equal("baptism", line.GetProperty("eventType").GetString());
+        Assert.Equal(child, Assert.Single(line.GetProperty("about").EnumerateArray()).GetProperty("personId").GetGuid());
+        Assert.StartsWith("1914", line.GetProperty("date").GetProperty("normalized").GetString());
+        Assert.Equal("Baptisms 1914", line.GetProperty("untrusted").GetProperty("sourceTitle").GetString());
+        Assert.Equal(JsonValueKind.Null, line.GetProperty("untrusted").GetProperty("notes").ValueKind);
+        JsonElement other = held[1];
+        Assert.Equal(census.GetProperty("citationId").GetGuid(), other.GetProperty("citationId").GetGuid());
+        Assert.Equal(JsonValueKind.Null, other.GetProperty("eventType").ValueKind);
+        Assert.Empty(other.GetProperty("about").EnumerateArray());
+        Assert.Equal("Census 1920", other.GetProperty("untrusted").GetProperty("sourceTitle").GetString());
+
+        JsonElement[] abouts = (await ReadPersonAsync(web, child, ct)).GetProperty("associations").EnumerateArray().ToArray();
+        Assert.Equal(["godparent", "witness"], abouts.Select(a => a.GetProperty("role").GetString()));
+        JsonElement about = abouts[0];
+        Assert.Equal("about", about.GetProperty("side").GetString());
+        Assert.Equal("godparent", about.GetProperty("role").GetString());
+        Assert.Equal(citation, about.GetProperty("citationId").GetGuid());
+        Assert.Equal(JsonValueKind.Null, about.GetProperty("citationNameId").ValueKind);
+        Assert.Equal("baptism", about.GetProperty("eventType").GetString());
+        JsonElement[] godparents = about.GetProperty("names").EnumerateArray().ToArray();
+        Assert.Equal(maria, godparents[0].GetProperty("person").GetProperty("personId").GetGuid());
+        Assert.Equal("Maria Cruz", godparents[0].GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal(JsonValueKind.Null, godparents[1].GetProperty("person").ValueKind);
+        Assert.Equal(jose, godparents[1].GetProperty("citationNameId").GetGuid());
+        Assert.Equal("José Cabanura", godparents[1].GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        JsonElement witness = abouts[1];
+        Assert.Equal("about", witness.GetProperty("side").GetString());
+        Assert.Equal("Pedro Santos", Assert.Single(witness.GetProperty("names").EnumerateArray()).GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+
+        // The child is named with no role, so holds no line.
+        Assert.DoesNotContain(
+            (await ReadPersonAsync(web, child, ct)).GetProperty("associations").EnumerateArray(),
+            a => a.GetProperty("side").GetString() == "held");
+    }
+
+    [Fact]
     public async Task A_partners_death_is_a_family_event_of_the_person_with_the_relation_partner()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

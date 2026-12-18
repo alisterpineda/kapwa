@@ -78,8 +78,6 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
         Dictionary<Guid, string> otherSexes = await ReadQueries.SexesAsync(db, otherIds, ct);
         Dictionary<Guid, (Fact? Birth, Fact? Death)> lives = await ReadQueries.PreferredLifeFactsAsync(db, otherIds, ct);
 
-        LifeDatesView? LifeOf(Guid id) => lives.TryGetValue(id, out (Fact? Birth, Fact? Death) found) ? ReadQueries.ViewLife(found.Birth, found.Death) : null;
-
         Guid[] relationshipIds = relationships.Select(r => r.Id).ToArray();
         List<CitationLink> citationLinks = await db.CitationLinks.AsNoTracking()
             .Where(l => l.RelationshipId != null && relationshipIds.Contains(l.RelationshipId.Value))
@@ -99,7 +97,7 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
         List<CitationLinkView> CitationsOf(Guid relationshipId) =>
             ReadQueries.ViewCitationLinks(citationLinks.Where(l => l.RelationshipId == relationshipId), cited, recordEvents, copies, named);
 
-        RelatedPersonView RelatedPerson(Guid id) => new(id, otherSexes.GetValueOrDefault(id), new UntrustedName(otherNames.GetValueOrDefault(id)), LifeOf(id));
+        RelatedPersonView RelatedPerson(Guid id) => ReadQueries.ViewRelated(id, otherNames, otherSexes, lives);
 
         List<RelationshipView> relationshipViews = relationships
             .Select(r =>
@@ -187,6 +185,8 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
             .Select(x => new NamedInCitationView(x.Name.Id, x.Citation.Id, x.Source.Id, new UntrustedCitationName(x.Name.NameAsWritten, x.Name.Notes, x.Source.Title), ReadQueries.RecordDate(x.Citation, x.Source), ReadQueries.ViewLocator(x.Citation, copies), recordEvents.GetValueOrDefault(x.Citation.Id), x.Name.Role))
             .ToList();
 
+        IReadOnlyList<AssociationView> associations = await CitationRoleAssociations.ReadAsync(db, rules, personId, ct);
+
         PersonPhotoView? photo = null;
         if (person.PhotoKey is not null)
         {
@@ -205,6 +205,6 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
 
         DateOnly today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         LifeStatusView? lifeStatus = (await ReadQueries.LifeStatusesAsync(db, [personId], today, ct)).GetValueOrDefault(personId);
-        return projection.Project(rules, new PersonView(person.Id, person.Sex, person.Version, names, factViews, relationshipViews, externalIds, namedIn, siblings, familyEvents, couples, photo, new UntrustedPersonText(person.Notes), lifeStatus));
+        return projection.Project(rules, new PersonView(person.Id, person.Sex, person.Version, names, factViews, relationshipViews, externalIds, namedIn, siblings, familyEvents, couples, associations, photo, new UntrustedPersonText(person.Notes), lifeStatus));
     }
 }

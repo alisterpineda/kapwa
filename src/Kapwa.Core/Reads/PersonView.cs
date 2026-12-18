@@ -1,6 +1,6 @@
 namespace Kapwa.Core.Reads;
 
-public sealed record PersonView(Guid Id, string Sex, int Version, IReadOnlyList<NameView> Names, IReadOnlyList<FactView> Facts, IReadOnlyList<RelationshipView> Relationships, IReadOnlyList<ExternalIdView> ExternalIds, IReadOnlyList<NamedInCitationView> NamedIn, IReadOnlyList<SiblingView> Siblings, IReadOnlyList<FamilyEventView> FamilyEvents, IReadOnlyList<CoupleView> Couples, PersonPhotoView? Photo, UntrustedPersonText Untrusted, LifeStatusView? LifeStatus = null);
+public sealed record PersonView(Guid Id, string Sex, int Version, IReadOnlyList<NameView> Names, IReadOnlyList<FactView> Facts, IReadOnlyList<RelationshipView> Relationships, IReadOnlyList<ExternalIdView> ExternalIds, IReadOnlyList<NamedInCitationView> NamedIn, IReadOnlyList<SiblingView> Siblings, IReadOnlyList<FamilyEventView> FamilyEvents, IReadOnlyList<CoupleView> Couples, IReadOnlyList<AssociationView> Associations, PersonPhotoView? Photo, UntrustedPersonText Untrusted, LifeStatusView? LifeStatus = null);
 
 public sealed record UntrustedPersonText(string? Notes);
 
@@ -11,6 +11,17 @@ public sealed record CoupleView(RelatedPersonView Person, string Relation, IRead
 public sealed record CoupleMarkView(Guid FactId, string Type, DateView? Date, UntrustedMarkText Untrusted);
 
 public sealed record UntrustedMarkText(string? Kind);
+
+// One tie from the person to other people, as the person's page lists it. Kind citation_role is drawn from the roles on a citation's
+// names: side held is a line for the person a role name is linked to (Role is theirs, About the people the citation's event is about,
+// CitationNameId that name), and side about is a line for each person the event is about (Names the citation's names with that Role).
+// EventType is the citation's record event, null when it has none or the audience may not see it.
+public sealed record AssociationView(string Kind, string Role, string Side, Guid? CitationId, Guid? CitationNameId, Guid? AssociationId, string? EventType, IReadOnlyList<RelatedPersonView> About, IReadOnlyList<AssociationNameView> Names, DateView? Date, UntrustedAssociationText Untrusted);
+
+// A citation name in an about line: the person it is linked to, if any, and the name as written.
+public sealed record AssociationNameView(Guid CitationNameId, RelatedPersonView? Person, UntrustedName Untrusted);
+
+public sealed record UntrustedAssociationText(string? SourceTitle, string? Notes);
 
 public sealed record FamilyEventView(Guid FactId, string Type, string Relation, RelatedPersonView Person, DateView Date);
 

@@ -196,6 +196,14 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> CitationNameRoles { get; } = SplitTerms(CitationNameRoleTerms);
 
+    // The kind of an association line drawn from the role on a citation name.
+    public const string CitationRoleAssociation = "citation_role";
+
+    // The side of an association line: held is the person who held the role, about the person it was held towards.
+    public const string HeldSide = "held";
+
+    public const string AboutSide = "about";
+
     public const string NamePartTypeTerms =
         $"title, {Given}, {Middle}, {SurnamePrefix}, {PaternalSurname}, {MaternalSurname}, {MarriedSurname}, suffix, nickname";
 

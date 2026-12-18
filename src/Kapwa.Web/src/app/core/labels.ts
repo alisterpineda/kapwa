@@ -42,6 +42,23 @@ const words: Record<string, string> = {
   other: 'Other',
 };
 
+const rolePlurals: Record<string, string> = {
+  godparent: 'Godparents',
+  witness: 'Witnesses',
+  officiant: 'Officiants',
+  other: 'Others named',
+};
+
+/** Items as a sentence lists them: "a", "a and b", "a, b and c". */
+export function joinedList(items: string[]): string {
+  return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+/** A citation-name role for a line that lists several people with it: "Godparents", "Others named". */
+export function rolePluralLabel(role: string): string {
+  return rolePlurals[role] ?? `${label(role)}s`;
+}
+
 // A stored term in plain words; a term with no item here shows its underscores as spaces and a capital.
 export function label(term: string | null | undefined): string {
   if (term === null || term === undefined) {

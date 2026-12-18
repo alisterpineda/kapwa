@@ -50,7 +50,7 @@ public class McpConclusionEditTests(PostgresFixture postgres)
         await McpTestClient.AssertRefusedAsync(
             client, "update_conclusion", $$$"""{"kind": "fact", "id": "{{{Guid.NewGuid()}}}", "notes": "x"}""", "record_not_found", ct);
         await McpTestClient.AssertRefusedAsync(
-            client, "update_conclusion", $$$"""{"kind": "place", "id": "{{{place}}}", "notes": "x"}""", "invalid_value", ct);
+            client, "update_conclusion", $$$"""{"kind": "source", "id": "{{{place}}}", "notes": "x"}""", "invalid_value", ct);
 
         Guid child = await McpTestClient.CreatePersonAsync(client, "Luis Reyes", ct);
         await McpTestClient.RelateAsync(client, person, child, ct, status: "disproven");

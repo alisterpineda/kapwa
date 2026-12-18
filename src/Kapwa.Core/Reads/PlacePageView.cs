@@ -3,7 +3,7 @@ namespace Kapwa.Core.Reads;
 public sealed record PlacePageView(
     Guid Id,
     int Version,
-    UntrustedPlaceNames Untrusted,
+    UntrustedPlaceText Untrusted,
     IReadOnlyList<PlaceView> Ancestors,
     IReadOnlyList<PlaceChildView> Children,
     int FactCount,
@@ -13,4 +13,4 @@ public sealed record PlacePageView(
 
 public sealed record PlaceChildView(Guid Id, Guid? ParentPlaceId, UntrustedPlaceName Untrusted, int FactCount, int PersonCount);
 
-public sealed record UntrustedPlaceNames(string Name, IReadOnlyList<string> AlternativeNames);
+public sealed record UntrustedPlaceText(string Name, IReadOnlyList<string> AlternativeNames, string? Notes);

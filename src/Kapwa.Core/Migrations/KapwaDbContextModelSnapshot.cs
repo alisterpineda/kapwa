@@ -785,6 +785,9 @@ namespace Kapwa.Core.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
+
                     b.Property<Guid?>("ParentPlaceId")
                         .HasColumnType("uuid");
 

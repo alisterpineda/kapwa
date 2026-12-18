@@ -118,9 +118,9 @@ public class RestPlaceListTests(PostgresFixture postgres)
         PlaceService places = services.GetRequiredService<PlaceService>();
         ConclusionService conclusions = services.GetRequiredService<ConclusionService>();
 
-        Guid philippines = await places.CreateAsync(actor, "Philippines", null, null, ct);
-        Guid bohol = await places.CreateAsync(actor, "Bohol", philippines, null, ct);
-        Guid maribojoc = await places.CreateAsync(actor, "Maribojoc", bohol, ["Malabohoc"], ct);
+        Guid philippines = await places.CreateAsync(actor, "Philippines", null, null, null, ct);
+        Guid bohol = await places.CreateAsync(actor, "Bohol", philippines, null, null, ct);
+        Guid maribojoc = await places.CreateAsync(actor, "Maribojoc", bohol, ["Malabohoc"], null, ct);
 
         Guid al = (await conclusions.CreateAsync(
             actor,

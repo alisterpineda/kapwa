@@ -6,6 +6,7 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
+import { HlmSeparator } from '@spartan-ng/helm/separator';
 import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
 import { Subject, tap } from 'rxjs';
 import { ApiService } from '../core/api.service';
@@ -13,6 +14,7 @@ import { PlaceChildView, PlacePageView } from '../core/models';
 import { label } from '../core/labels';
 import { SessionService } from '../core/session.service';
 import { LoadFailed } from '../core/load-failed';
+import { RailNotes } from '../core/rail-notes';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
 import { openEditDialog } from '../edit/open-dialog';
 import { CitationChip } from '../persons/citation-chip';
@@ -39,8 +41,10 @@ import {
     HlmButton,
     HlmButtonGroup,
     HlmDropdownMenuImports,
+    HlmSeparator,
     HlmToggleGroupImports,
     CitationChip,
+    RailNotes,
   ],
   providers: [provideIcons({ lucideChevronDown, lucideChevronUp, lucideEllipsis, lucidePencil })],
   template: `
@@ -217,6 +221,12 @@ import {
                   </ul>
                 }
               </section>
+
+              @if (place.untrusted.notes; as notes) {
+                <hlm-separator class="my-5" />
+
+                <section appRailNotes class="place-notes" headingId="place-notes-heading" [notes]="notes"></section>
+              }
             </aside>
           </div>
         }
@@ -333,7 +343,15 @@ export class PlacePage {
     openEditDialog(
       this.dialogs,
       PlaceDialog,
-      { place: { id: place.id, name: place.untrusted.name, alternativeNames: place.untrusted.alternativeNames, parent: parent ? { id: parent.id, name: parent.untrusted.name } : null } },
+      {
+        place: {
+          id: place.id,
+          name: place.untrusted.name,
+          alternativeNames: place.untrusted.alternativeNames,
+          notes: place.untrusted.notes,
+          parent: parent ? { id: parent.id, name: parent.untrusted.name } : null,
+        },
+      },
       () => this.saved.next(),
     );
   }

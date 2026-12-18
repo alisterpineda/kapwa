@@ -57,7 +57,7 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
         int citationCount = factViews.SelectMany(f => f.Citations).Select(c => c.CitationId).Distinct().Count();
         int factCount = await VisibleFacts(db.Facts.AsNoTracking(), protectedIds).CountAsync(f => f.PlaceId == placeId, ct);
 
-        return projection.Project(rules, new PlacePageView(place.Id, place.Version, new UntrustedPlaceNames(place.Name, alternativeNames), ancestors, children, factCount, factViews, personCounts.GetValueOrDefault(placeId), citationCount));
+        return projection.Project(rules, new PlacePageView(place.Id, place.Version, new UntrustedPlaceText(place.Name, alternativeNames, place.Notes), ancestors, children, factCount, factViews, personCounts.GetValueOrDefault(placeId), citationCount));
     }
 
     // The live place a merged place's ID now leads to, or null when the ID is of no merged place.
@@ -71,17 +71,17 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
         await ReadQueries.PlacePersonCounts(db, VisibleFacts(db.Facts, protectedIds).Where(f => f.PlaceId != null && placeIds.Contains(f.PlaceId.Value)))
             .ToDictionaryAsync(g => g.PlaceId, g => g.Count, ct);
 
-    public async Task<Guid> CreateAsync(Actor actor, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames, CancellationToken ct)
+    public async Task<Guid> CreateAsync(Actor actor, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames, string? notes, CancellationToken ct)
     {
-        (_, Guid placeId) = await writer.RunAsync(actor, ct => AddNewPlaceAsync(writes, name, parentPlaceId, alternativeNames, ct), ct);
+        (_, Guid placeId) = await writer.RunAsync(actor, ct => AddNewPlaceAsync(writes, name, parentPlaceId, alternativeNames, notes, ct), ct);
         return placeId;
     }
 
     // Writes a place, then its other names in the order listed, and answers the place's ID.
-    internal static async Task<Guid> AddNewPlaceAsync(TreeWrites writes, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames, CancellationToken ct)
+    internal static async Task<Guid> AddNewPlaceAsync(TreeWrites writes, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames, string? notes, CancellationToken ct)
     {
         List<string> others = ListedNames(alternativeNames);
-        Guid placeId = await writes.CreatePlaceAsync(name, parentPlaceId, ct);
+        Guid placeId = await writes.CreatePlaceAsync(name, parentPlaceId, notes, ct);
         for (int i = 0; i < others.Count; i++)
         {
             await writes.CreatePlaceNameAsync(placeId, others[i], i, ct);
@@ -109,8 +109,8 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
     }
 
     // Merges a place into another in one batch: its facts, child places and names move to the one that stays, its main
-    // name joins that one's other names, and it is deleted with a pointer to it. A name the one that stays already has
-    // is dropped, not copied.
+    // name joins that one's other names, its notes are added after that one's, and it is deleted with a pointer to it.
+    // A name the one that stays already has is dropped, not copied.
     public async Task MergeAsync(Actor actor, Guid placeId, Guid intoPlaceId, CancellationToken ct)
     {
         await writer.RunAsync(
@@ -165,15 +165,26 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
                     await writes.CreatePlaceNameAsync(intoPlaceId, place.Name, next, ct);
                 }
 
+                if (place.Notes is { } notes)
+                {
+                    string joined = into.Notes is null ? notes : into.Notes + "\n\n" + notes;
+                    if (joined.Length > TextLimits.Notes)
+                    {
+                        throw new WriteRejectedException("invalid_text", $"The two places' notes together are over {TextLimits.Notes} characters; shorten one first.");
+                    }
+
+                    await writes.UpdatePlaceAsync(intoPlaceId, into.Name, into.ParentPlaceId, joined, ct);
+                }
+
                 await writes.MergePlaceAsync(placeId, intoPlaceId, ct);
             },
             ct);
     }
 
-    // A null list leaves the place's other names as they are. Otherwise the rows no longer listed go first, so a name
-    // can move between the main name and the list in one batch, then the place is updated, then the listed names are
-    // kept (their spelling or order changed) or created.
-    public async Task UpdateAsync(Actor actor, Guid placeId, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames, CancellationToken ct)
+    // Null notes clear them. A null list leaves the place's other names as they are. Otherwise the rows no longer listed
+    // go first, so a name can move between the main name and the list in one batch, then the place is updated, then the
+    // listed names are kept (their spelling or order changed) or created.
+    public async Task UpdateAsync(Actor actor, Guid placeId, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames, string? notes, CancellationToken ct)
     {
         await writer.RunAsync(
             actor,
@@ -181,7 +192,7 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
             {
                 if (alternativeNames is null)
                 {
-                    await writes.UpdatePlaceAsync(placeId, name, parentPlaceId, ct);
+                    await writes.UpdatePlaceAsync(placeId, name, parentPlaceId, notes, ct);
                     return;
                 }
 
@@ -195,7 +206,7 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
                     await writes.DeleteAsync(RecordTypes.PlaceName, row.Id, ct);
                 }
 
-                await writes.UpdatePlaceAsync(placeId, name, parentPlaceId, ct);
+                await writes.UpdatePlaceAsync(placeId, name, parentPlaceId, notes, ct);
                 for (int i = 0; i < listed.Count; i++)
                 {
                     string listedName = listed[i];
@@ -334,7 +345,7 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
                 Guid? parent = parentPlaceId;
                 foreach (string listed in names)
                 {
-                    parent = await writes.CreatePlaceAsync((listed ?? "").Trim(), parent, ct);
+                    parent = await writes.CreatePlaceAsync((listed ?? "").Trim(), parent, null, ct);
                 }
 
                 return parent!.Value;

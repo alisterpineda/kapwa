@@ -8,6 +8,7 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
+import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { switchMap } from 'rxjs';
 import { EditService } from '../core/edit.service';
 import { existingPlace } from '../edit/place-choice';
@@ -16,16 +17,16 @@ import { SaveState, textOrNull } from '../edit/save-state';
 
 /** The place being edited, or nothing for a new one. `parent` starts the picker. */
 export interface PlaceContext {
-  place?: { id: string; name: string; alternativeNames: string[]; parent: { id: string; name: string } | null };
+  place?: { id: string; name: string; alternativeNames: string[]; notes: string | null; parent: { id: string; name: string } | null };
 }
 
 /**
- * Creates a place, or renames one and moves it under another. Closes with the place's ID once the server has saved it,
+ * Creates a place, or renames one, moves it under another and edits its notes. Closes with the place's ID once the server has saved it,
  * which is the new place's ID for a new one.
  */
 @Component({
   selector: 'app-place-dialog',
-  imports: [ReactiveFormsModule, NgIcon, PlacePicker, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmDialogImports],
+  imports: [ReactiveFormsModule, NgIcon, PlacePicker, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmTextarea, HlmDialogImports],
   providers: [provideIcons({ lucidePlus })],
   host: { class: 'grid gap-6' },
   template: `
@@ -58,6 +59,10 @@ export interface PlaceContext {
         }
       </div>
       <app-place-picker label="Inside" />
+      <hlm-field>
+        <label hlmFieldLabel for="place-notes">Notes</label>
+        <textarea hlmTextarea id="place-notes" rows="3" formControlName="notes"></textarea>
+      </hlm-field>
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
@@ -81,6 +86,7 @@ export class PlaceDialog {
   protected readonly form = new FormGroup({
     name: new FormControl(this.context.place?.name ?? '', { nonNullable: true }),
     others: this.others,
+    notes: new FormControl(this.context.place?.notes ?? '', { nonNullable: true }),
   });
 
   private readonly write = new SaveState();
@@ -111,22 +117,24 @@ export class PlaceDialog {
 
   protected save(event: Event): void {
     event.preventDefault();
-    const name = textOrNull(this.form.getRawValue().name);
+    const { name: typed, notes: typedNotes } = this.form.getRawValue();
+    const name = textOrNull(typed);
     if (name === null) {
       this.message.set('Enter a name.');
       return;
     }
     const alternativeNames = this.others.getRawValue().flatMap((other) => textOrNull(other) ?? []);
+    const notes = textOrNull(typedNotes);
     const place = this.context.place;
     const parent = this.picker().resolve();
     if (place) {
       this.write.run(
-        parent.pipe(switchMap((parentPlaceId) => this.edits.updatePlace(place.id, { name, parentPlaceId, alternativeNames }))),
+        parent.pipe(switchMap((parentPlaceId) => this.edits.updatePlace(place.id, { name, parentPlaceId, alternativeNames, notes }))),
         () => this.ref.close(place.id),
       );
     } else {
       this.write.run(
-        parent.pipe(switchMap((parentPlaceId) => this.edits.createPlace({ name, parentPlaceId, alternativeNames }))),
+        parent.pipe(switchMap((parentPlaceId) => this.edits.createPlace({ name, parentPlaceId, alternativeNames, notes }))),
         ({ id }) => this.ref.close(id),
       );
     }

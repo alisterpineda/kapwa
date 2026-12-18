@@ -455,4 +455,57 @@ public class RestPlaceTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
         Assert.Equal("place_not_found", (await unknown.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
     }
+
+    [Fact]
+    public async Task A_places_notes_are_set_and_cleared_and_join_the_kept_places_notes_on_a_merge()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Task<HttpResponseMessage> PutAsync(Guid place, object body) => WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/places/{place}", body, ct);
+        Task<HttpResponseMessage> MergeAsync(Guid place, Guid into) => WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/places/{place}/merge", new { intoPlaceId = into }, ct);
+        async Task<string?> NotesAsync(Guid place) =>
+            (await WebTestClient.GetOkAsync(web, $"/api/places/{place}", ct)).GetProperty("untrusted").GetProperty("notes").GetString();
+        async Task AssertInvalidTextAsync(HttpResponseMessage refused)
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Equal("invalid_text", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        }
+
+        Guid maribojoc = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Maribojoc", notes = "Baptisms at the parish of San Vicente." }, ct);
+        Assert.Equal("Baptisms at the parish of San Vicente.", await NotesAsync(maribojoc));
+
+        // Notes over the limit are refused; a PUT without notes clears them.
+        await AssertInvalidTextAsync(await PutAsync(maribojoc, new { name = "Maribojoc", notes = new string('x', 65_537) }));
+        Assert.Equal("Baptisms at the parish of San Vicente.", await NotesAsync(maribojoc));
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(maribojoc, new { name = "Maribojoc" })).StatusCode);
+        Assert.Null(await NotesAsync(maribojoc));
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(maribojoc, new { name = "Maribojoc", notes = "Civil records from 1885." })).StatusCode);
+
+        // A place created through MCP carries its notes.
+        JsonElement created = await McpTestClient.CallOkAsync(
+            client, "create_conclusion", """{"kind": "place", "place": {"name": "Malabojoc", "notes": "An old spelling."}}""", ct);
+        Guid malabojoc = created.GetProperty("id").GetGuid();
+        Assert.Equal("An old spelling.", await NotesAsync(malabojoc));
+
+        // A merged place's notes go after the kept place's, or become them when it has none.
+        Assert.Equal(HttpStatusCode.NoContent, (await MergeAsync(malabojoc, maribojoc)).StatusCode);
+        Assert.Equal("Civil records from 1885.\n\nAn old spelling.", await NotesAsync(maribojoc));
+        Guid loon = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Loon" }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, (await MergeAsync(maribojoc, loon)).StatusCode);
+        Assert.Equal("Civil records from 1885.\n\nAn old spelling.", await NotesAsync(loon));
+        Guid plain = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Tinago" }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, (await MergeAsync(plain, loon)).StatusCode);
+        Assert.Equal("Civil records from 1885.\n\nAn old spelling.", await NotesAsync(loon));
+
+        // Notes that would be too long together refuse the merge, which changes nothing.
+        Guid full = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Jandig", notes = new string('x', 65_530) }, ct);
+        await AssertInvalidTextAsync(await MergeAsync(loon, full));
+        Assert.Equal("Civil records from 1885.\n\nAn old spelling.", await NotesAsync(loon));
+        Assert.Equal(65_530, (await NotesAsync(full))!.Length);
+    }
 }

@@ -96,7 +96,7 @@ public partial class TreeWrites(KapwaDbContext db, WriteRun run, TimeProvider cl
             // rather than written there unasked.
             if (typeof(T) == typeof(Place) && await ReadQueries.MergedPlaceAsync(db, id, ct) is { } keptId)
             {
-                throw new WriteRejectedException("place_merged", $"The place {id} was merged into {keptId}. Use {keptId}.");
+                throw PlaceMerged(id, keptId);
             }
 
             throw new WriteRejectedException("record_not_found", $"The {RecordTypes.For(typeof(T))} does not exist.");
@@ -104,6 +104,10 @@ public partial class TreeWrites(KapwaDbContext db, WriteRun run, TimeProvider cl
 
         return id;
     }
+
+    // The refusal of a write that names a merged place, telling the caller the place it was merged into.
+    internal static WriteRejectedException PlaceMerged(Guid id, Guid keptId) =>
+        new("place_merged", $"The place {id} was merged into {keptId}. Use {keptId}.");
 
     // The row an update names, loaded tracked.
     private async Task<T> LoadAsync<T>(Guid id, CancellationToken ct)

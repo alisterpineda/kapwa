@@ -17,7 +17,7 @@ function place(overrides: Partial<PlacePageView> = {}): PlacePageView {
   return {
     id: 'pl2',
     version: 1,
-    untrusted: { name: 'Maribojoc', alternativeNames: [] },
+    untrusted: { name: 'Maribojoc', alternativeNames: [], notes: null },
     ancestors: [{ id: 'pl1', parentPlaceId: null, untrusted: { name: 'Bohol' } }],
     children: [{ id: 'pl3', parentPlaceId: 'pl2', untrusted: { name: 'Jandig' }, factCount: 6, personCount: 6 }],
     factCount: 2,
@@ -234,7 +234,7 @@ describe('PlacePage', () => {
     (await pendingRequest(http, '/api/places/pl3')).flush(
       place({
         id: 'pl3',
-        untrusted: { name: 'Jandig', alternativeNames: [] },
+        untrusted: { name: 'Jandig', alternativeNames: [], notes: null },
         children: [],
         factCount: 2,
         facts: [
@@ -317,13 +317,47 @@ describe('PlacePage', () => {
     document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
     const put = http.expectOne(url);
     expect(put.request.method).toBe('PUT');
-    expect(put.request.body).toEqual({ name: 'Loon', parentPlaceId: 'pl9', alternativeNames: [] });
+    expect(put.request.body).toEqual({ name: 'Loon', parentPlaceId: 'pl9', alternativeNames: [], notes: null });
     put.flush(null, noContent);
-    (await pendingRequest(http, url)).flush(place({ untrusted: { name: 'Loon', alternativeNames: [] } }));
+    (await pendingRequest(http, url)).flush(place({ untrusted: { name: 'Loon', alternativeNames: [], notes: null } }));
     await vi.waitFor(() => {
       TestBed.tick();
       expect(el.querySelector('h1')!.textContent).toContain('Loon');
     });
+  });
+
+  it('shows a place\'s notes in the rail and edits them in the dialog', async () => {
+    const el = await open(place());
+    expect(el.querySelector('.place-notes')).toBeNull();
+    findButton(el, 'Edit')!.click();
+    await dialogDrawn('app-place-dialog');
+    expect(document.body.querySelector<HTMLTextAreaElement>('#place-notes')!.value).toBe('');
+    typeInto('#place-notes', '  Baptisms at the parish of San Vicente.\nCivil records from 1885.  ');
+    document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
+    const put = http.expectOne(url);
+    expect(put.request.body).toEqual({
+      name: 'Maribojoc',
+      parentPlaceId: 'pl1',
+      alternativeNames: [],
+      notes: 'Baptisms at the parish of San Vicente.\nCivil records from 1885.',
+    });
+    put.flush(null, noContent);
+    const notes = 'Baptisms at the parish of San Vicente.\nCivil records from 1885.';
+    (await pendingRequest(http, url)).flush(place({ untrusted: { name: 'Maribojoc', alternativeNames: [], notes } }));
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(el.querySelector('.place-notes h2')!.textContent!.trim()).toBe('Notes');
+      expect(el.querySelector('.place-notes p.notes')!.textContent).toBe(notes);
+    });
+
+    findButton(el, 'Edit')!.click();
+    await vi.waitFor(() => expect(document.body.querySelector<HTMLTextAreaElement>('#place-notes')!.value).toBe(notes));
+    typeInto('#place-notes', '   ');
+    document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
+    const cleared = http.expectOne(url);
+    expect(cleared.request.body).toEqual({ name: 'Maribojoc', parentPlaceId: 'pl1', alternativeNames: [], notes: null });
+    cleared.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(place());
   });
 
   it('starts the dialog on the place\'s parent and sends none when it is cleared', async () => {
@@ -334,7 +368,7 @@ describe('PlacePage', () => {
     document.body.querySelector<HTMLButtonElement>('app-place-dialog app-place-picker button.clear')!.click();
     document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
     const put = http.expectOne(url);
-    expect(put.request.body).toEqual({ name: 'Maribojoc', parentPlaceId: null, alternativeNames: [] });
+    expect(put.request.body).toEqual({ name: 'Maribojoc', parentPlaceId: null, alternativeNames: [], notes: null });
     put.flush(null, noContent);
     (await pendingRequest(http, url)).flush(place({ ancestors: [] }));
   });
@@ -355,7 +389,7 @@ describe('PlacePage', () => {
   });
 
   it('lists other names and swaps one with the main name', async () => {
-    const names = { name: 'Maribojoc', alternativeNames: ['Malabojoc', 'Mariboxoc'] };
+    const names = { name: 'Maribojoc', alternativeNames: ['Malabojoc', 'Mariboxoc'], notes: null };
     const el = await open(place({ untrusted: names }));
     expect(el.querySelector('.also-written')!.textContent!.trim()).toBe('Also written: Malabojoc, Mariboxoc');
     const others = () =>
@@ -374,9 +408,9 @@ describe('PlacePage', () => {
     expect(others()).toEqual(['Malabojoc', 'Maribojoc']);
     document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
     const swap = http.expectOne(url);
-    expect(swap.request.body).toEqual({ name: 'Mariboxoc', parentPlaceId: 'pl1', alternativeNames: ['Malabojoc', 'Maribojoc'] });
+    expect(swap.request.body).toEqual({ name: 'Mariboxoc', parentPlaceId: 'pl1', alternativeNames: ['Malabojoc', 'Maribojoc'], notes: null });
     swap.flush(null, noContent);
-    (await pendingRequest(http, url)).flush(place({ untrusted: { name: 'Mariboxoc', alternativeNames: ['Malabojoc', 'Maribojoc'] } }));
+    (await pendingRequest(http, url)).flush(place({ untrusted: { name: 'Mariboxoc', alternativeNames: ['Malabojoc', 'Maribojoc'], notes: null } }));
     await vi.waitFor(() => {
       TestBed.tick();
       expect(el.querySelector('.also-written')!.textContent!.trim()).toBe('Also written: Malabojoc, Maribojoc');
@@ -394,13 +428,13 @@ describe('PlacePage', () => {
     expect(others()).toEqual(['Malabojoc', 'Malabohoc']);
     document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
     const edited = http.expectOne(url);
-    expect(edited.request.body).toEqual({ name: 'Mariboxoc', parentPlaceId: 'pl1', alternativeNames: ['Malabojoc', 'Malabohoc'] });
+    expect(edited.request.body).toEqual({ name: 'Mariboxoc', parentPlaceId: 'pl1', alternativeNames: ['Malabojoc', 'Malabohoc'], notes: null });
     edited.flush(null, noContent);
     (await pendingRequest(http, url)).flush(place());
   });
 
   it('merges a place into another and shows the one that stays', async () => {
-    const el = await open(place({ untrusted: { name: 'Malabojoc', alternativeNames: ['Maribojok'] } }));
+    const el = await open(place({ untrusted: { name: 'Malabojoc', alternativeNames: ['Maribojok'], notes: null } }));
     menuItem(el, 'Merge into another place…')!.click();
     await dialogDrawn('app-merge-place-dialog');
     const dialog = document.body.querySelector<HTMLElement>('app-merge-place-dialog')!;
@@ -416,7 +450,7 @@ describe('PlacePage', () => {
     expect(Array.from(document.body.querySelectorAll('[role="option"]')).some((o) => o.classList.contains('create'))).toBe(false);
     document.body.querySelector<HTMLElement>('[role="option"]')!.click();
     (await pendingRequest(http, '/api/places/pl7')).flush(
-      place({ id: 'pl7', untrusted: { name: 'Maribojoc', alternativeNames: ['Malabojoc'] }, children: [], factCount: 5 }),
+      place({ id: 'pl7', untrusted: { name: 'Maribojoc', alternativeNames: ['Malabojoc'], notes: null }, children: [], factCount: 5 }),
     );
     await vi.waitFor(() => {
       TestBed.tick();
@@ -431,7 +465,7 @@ describe('PlacePage', () => {
     expect(post.request.body).toEqual({ intoPlaceId: 'pl7' });
     post.flush(null, noContent);
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/places/pl7'));
-    (await pendingRequest(http, '/api/places/pl7')).flush(place({ id: 'pl7', untrusted: { name: 'Maribojoc', alternativeNames: ['Malabojoc', 'Maribojok'] } }));
+    (await pendingRequest(http, '/api/places/pl7')).flush(place({ id: 'pl7', untrusted: { name: 'Maribojoc', alternativeNames: ['Malabojoc', 'Maribojok'], notes: null } }));
   });
 
   it("goes to the kept place when a merged place's address is opened", async () => {

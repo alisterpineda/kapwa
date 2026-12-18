@@ -642,7 +642,7 @@ export interface PlaceChildView extends PlaceView {
 export interface PlacePageView {
   id: string;
   version: number;
-  untrusted: { name: string; alternativeNames: string[] };
+  untrusted: { name: string; alternativeNames: string[]; notes: string | null };
   ancestors: PlaceView[];
   children: PlaceChildView[];
   factCount: number;
@@ -657,6 +657,7 @@ export interface PlaceDetails {
   parentPlaceId: string | null;
   /** The other spellings records use for it, in order. */
   alternativeNames: string[];
+  notes: string | null;
 }
 
 /** A source held at a repository, and the note on that holding. */

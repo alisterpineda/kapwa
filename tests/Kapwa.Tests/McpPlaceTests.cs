@@ -216,4 +216,71 @@ public class McpPlaceTests(PostgresFixture postgres)
             }
             """);
     }
+
+    [Fact]
+    public async Task Get_place_reads_a_place_and_update_conclusion_changes_and_clears_its_notes()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Task<JsonElement> GetPlaceAsync(Guid id) => McpTestClient.CallOkAsync(client, "get_place", $$$"""{"placeId": "{{{id}}}"}""", ct);
+        static string? Notes(JsonElement place) =>
+            place.GetProperty("untrusted").TryGetProperty("notes", out JsonElement notes) && notes.ValueKind != JsonValueKind.Null ? notes.GetString() : null;
+        Task<JsonElement> UpdateAsync(string arguments) => McpTestClient.CallOkAsync(client, "update_conclusion", arguments, ct);
+
+        Guid bohol = await McpTestClient.CreatePlaceAsync(client, "Bohol", null, ct);
+        Guid maribojoc = (await McpTestClient.CallOkAsync(
+            client,
+            "create_conclusion",
+            $$$"""{"kind": "place", "place": {"name": "Maribojoc", "parentPlaceId": "{{{bohol}}}", "alternativeNames": ["Malabojoc"], "notes": "Baptisms at San Vicente."}}""",
+            ct)).GetProperty("id").GetGuid();
+        Guid jandig = await McpTestClient.CreatePlaceAsync(client, "Jandig", maribojoc, ct);
+        Guid person = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
+        await McpTestClient.CallOkAsync(
+            client,
+            "create_conclusion",
+            $$$"""{"kind": "fact", "fact": {"type": "residence", "placeId": "{{{maribojoc}}}", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}}""",
+            ct);
+
+        // get_place reads the place as its page does, notes included.
+        JsonElement place = await GetPlaceAsync(maribojoc);
+        Assert.Equal(maribojoc, place.GetProperty("id").GetGuid());
+        Assert.Equal("Maribojoc", place.GetProperty("untrusted").GetProperty("name").GetString());
+        Assert.Equal(["Malabojoc"], place.GetProperty("untrusted").GetProperty("alternativeNames").EnumerateArray().Select(n => n.GetString()!).ToArray());
+        Assert.Equal("Baptisms at San Vicente.", Notes(place));
+        Assert.Equal([bohol], place.GetProperty("ancestors").EnumerateArray().Select(a => a.GetProperty("id").GetGuid()).ToArray());
+        Assert.Equal([jandig], place.GetProperty("children").EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).ToArray());
+        Assert.Equal(1, place.GetProperty("factCount").GetInt32());
+        Assert.Equal(person, place.GetProperty("facts")[0].GetProperty("participants")[0].GetProperty("personId").GetGuid());
+        Assert.Null(Notes(await GetPlaceAsync(bohol)));
+
+        // update_conclusion changes the notes and keeps the name, other names and parent; clear empties them.
+        JsonElement updated = await UpdateAsync($$$"""{"kind": "place", "id": "{{{maribojoc}}}", "notes": "Civil records from 1885."}""");
+        Assert.Equal(maribojoc, updated.GetProperty("id").GetGuid());
+        place = await GetPlaceAsync(maribojoc);
+        Assert.Equal("Civil records from 1885.", Notes(place));
+        Assert.Equal("Maribojoc", place.GetProperty("untrusted").GetProperty("name").GetString());
+        Assert.Equal(["Malabojoc"], place.GetProperty("untrusted").GetProperty("alternativeNames").EnumerateArray().Select(n => n.GetString()!).ToArray());
+        Assert.Equal([bohol], place.GetProperty("ancestors").EnumerateArray().Select(a => a.GetProperty("id").GetGuid()).ToArray());
+        await UpdateAsync($$$"""{"kind": "place", "id": "{{{maribojoc}}}"}""");
+        Assert.Equal("Civil records from 1885.", Notes(await GetPlaceAsync(maribojoc)));
+        await UpdateAsync($$$"""{"kind": "place", "id": "{{{maribojoc}}}", "clear": ["notes"]}""");
+        Assert.Null(Notes(await GetPlaceAsync(maribojoc)));
+
+        await McpTestClient.AssertRefusedAsync(client, "update_conclusion", $$$"""{"kind": "place", "id": "{{{maribojoc}}}", "date": "1900"}""", "invalid_value", ct);
+        await McpTestClient.AssertRefusedAsync(client, "update_conclusion", $$$"""{"kind": "place", "id": "{{{maribojoc}}}", "clear": ["placeId"]}""", "invalid_value", ct);
+        await McpTestClient.AssertRefusedAsync(client, "update_conclusion", $$$"""{"kind": "place", "id": "{{{maribojoc}}}", "notes": "{{{new string('x', 65_537)}}}"}""", "invalid_text", ct);
+        await McpTestClient.AssertRefusedAsync(client, "update_conclusion", $$$"""{"kind": "place", "id": "{{{person}}}", "notes": "x"}""", "record_not_found", ct);
+        await McpTestClient.AssertRefusedAsync(client, "get_place", $$$"""{"placeId": "{{{Guid.NewGuid()}}}"}""", "place_not_found", ct);
+
+        // A merged place's ID answers with the place that stays.
+        HttpResponseMessage merged = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/places/{jandig}/merge", new { intoPlaceId = bohol }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, merged.StatusCode);
+        Assert.Equal(bohol, (await GetPlaceAsync(jandig)).GetProperty("id").GetGuid());
+        await McpTestClient.AssertRefusedAsync(client, "update_conclusion", $$$"""{"kind": "place", "id": "{{{jandig}}}", "notes": "x"}""", "place_merged", ct);
+    }
 }

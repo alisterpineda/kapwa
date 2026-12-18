@@ -34,8 +34,8 @@ public class PlaceNameTests(PostgresFixture postgres)
         Guid loon = default;
         await Run(async (writes, token) =>
         {
-            maribojoc = await writes.CreatePlaceAsync("Maribojoc", null, token);
-            loon = await writes.CreatePlaceAsync("Loon", null, token);
+            maribojoc = await writes.CreatePlaceAsync("Maribojoc", null, null, token);
+            loon = await writes.CreatePlaceAsync("Loon", null, null, token);
         });
 
         Guid alternative = default;
@@ -44,9 +44,9 @@ public class PlaceNameTests(PostgresFixture postgres)
         await RefusedAsync((writes, token) => writes.CreatePlaceNameAsync(maribojoc, "MARIBOJOC", 1, token));
         await Run((writes, token) => writes.CreatePlaceNameAsync(loon, "Malabojoc", 0, token));
 
-        await RefusedAsync((writes, token) => writes.UpdatePlaceAsync(maribojoc, "Malabojoc", null, token));
-        await Run((writes, token) => writes.UpdatePlaceAsync(maribojoc, "Maribojoc", loon, token));
-        await Run((writes, token) => writes.UpdatePlaceAsync(maribojoc, "Maribojóc", loon, token));
+        await RefusedAsync((writes, token) => writes.UpdatePlaceAsync(maribojoc, "Malabojoc", null, null, token));
+        await Run((writes, token) => writes.UpdatePlaceAsync(maribojoc, "Maribojoc", loon, null, token));
+        await Run((writes, token) => writes.UpdatePlaceAsync(maribojoc, "Maribojóc", loon, null, token));
 
         await Run((writes, token) => writes.DeleteAsync("place_name", alternative, token));
         await Run((writes, token) => writes.CreatePlaceNameAsync(maribojoc, "Malabojoc", 0, token));

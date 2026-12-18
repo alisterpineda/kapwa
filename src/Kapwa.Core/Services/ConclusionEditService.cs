@@ -22,13 +22,15 @@ public class ConclusionEditService(TreeWriter writer, TreeWrites writes, KapwaDb
             ct);
     }
 
-    // Changes a person, a fact or a relationship, by kind, as PatchPersonAsync, PatchFactAsync or PatchRelationshipAsync does.
+    // Changes a person, a place, a fact or a relationship, by kind, as PatchPersonAsync, PatchPlaceAsync, PatchFactAsync or
+    // PatchRelationshipAsync does.
     public Task<UpdateConclusionResult> PatchAsync(Actor actor, string kind, Guid id, ConclusionPatch patch, CancellationToken ct) => kind switch
     {
         PersonKind => PatchPersonAsync(actor, id, patch, ct),
+        PlaceKind => PatchPlaceAsync(actor, id, patch, ct),
         FactKind => PatchFactAsync(actor, id, patch, ct),
         RelationshipKind => PatchRelationshipAsync(actor, id, patch, ct),
-        _ => throw new WriteRejectedException("invalid_value", "The kind must be person, fact or relationship."),
+        _ => throw new WriteRejectedException("invalid_value", "The kind must be person, place, fact or relationship."),
     };
 
     // Changes the person's notes when the patch gives them, empties them when Clear lists them and keeps the sex.
@@ -45,6 +47,28 @@ public class ConclusionEditService(TreeWriter writer, TreeWrites writes, KapwaDb
             },
             ct);
         return new UpdateConclusionResult(batchId, personId);
+    }
+
+    // Changes the place's notes when the patch gives them, empties them when Clear lists them and keeps its names and parent.
+    public async Task<UpdateConclusionResult> PatchPlaceAsync(Actor actor, Guid placeId, ConclusionPatch patch, CancellationToken ct)
+    {
+        HashSet<string> clear = CheckPatch(patch, PlaceKind);
+        Guid? batchId = await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                Place? stored = await db.Places.AsNoTracking().SingleOrDefaultAsync(p => p.Id == placeId, ct);
+                if (stored is null)
+                {
+                    throw await ReadQueries.MergedPlaceAsync(db, placeId, ct) is { } keptId
+                        ? TreeWrites.PlaceMerged(placeId, keptId)
+                        : new WriteRejectedException("record_not_found", "The place does not exist.");
+                }
+
+                await writes.UpdatePlaceAsync(placeId, stored.Name, stored.ParentPlaceId, PatchValues.Overlay("notes", patch.Notes, stored.Notes, clear), ct);
+            },
+            ct);
+        return new UpdateConclusionResult(batchId, placeId);
     }
 
     // Changes the fact's value, date, place or notes the patch gives, empties those it lists in Clear and keeps the rest.
@@ -122,6 +146,7 @@ public class ConclusionEditService(TreeWriter writer, TreeWrites writes, KapwaDb
     }
 
     private const string PersonKind = "person";
+    private const string PlaceKind = "place";
     private const string FactKind = "fact";
     private const string RelationshipKind = "relationship";
 
@@ -143,6 +168,8 @@ public class ConclusionEditService(TreeWriter writer, TreeWrites writes, KapwaDb
         {
             PersonKind => (new[] { "notes" }, factValues || relationshipValues,
                 "value, date, placeId, relationshipType and status belong to a fact or a relationship, not a person."),
+            PlaceKind => (new[] { "notes" }, factValues || relationshipValues,
+                "value, date, placeId, relationshipType and status belong to a fact or a relationship, not a place."),
             FactKind => (new[] { "value", "date", "placeId", "notes" }, relationshipValues,
                 "relationshipType and status belong to a relationship, not a fact."),
             _ => (new[] { "status", "notes" }, factValues,

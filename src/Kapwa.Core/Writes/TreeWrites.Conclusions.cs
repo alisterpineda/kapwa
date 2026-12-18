@@ -86,22 +86,22 @@ public partial class TreeWrites
         return part.Id;
     }
 
-    public async Task<Guid> CreatePlaceAsync(string name, Guid? parentPlace, CancellationToken ct)
+    public async Task<Guid> CreatePlaceAsync(string name, Guid? parentPlace, string? notes, CancellationToken ct)
     {
         RequireRun();
-        CheckRequiredText(name, TextLimits.Short, "A place needs a name.");
+        CheckPlace(name, notes);
 
         Guid? parentId = parentPlace is { } parentReference ? await ResolveAsync<Place>(parentReference, ct) : null;
-        Place place = new() { CreatedAt = clock.GetUtcNow(), Name = name, ParentPlaceId = parentId, SearchText = TextNormalizer.Normalize(name) };
+        Place place = new() { CreatedAt = clock.GetUtcNow(), Name = name, ParentPlaceId = parentId, Notes = notes, SearchText = TextNormalizer.Normalize(name) };
         db.Places.Add(place);
         await db.SaveChangesAsync(ct);
         return place.Id;
     }
 
-    public async Task UpdatePlaceAsync(Guid placeId, string name, Guid? parentPlace, CancellationToken ct)
+    public async Task UpdatePlaceAsync(Guid placeId, string name, Guid? parentPlace, string? notes, CancellationToken ct)
     {
         RequireRun();
-        CheckRequiredText(name, TextLimits.Short, "A place needs a name.");
+        CheckPlace(name, notes);
 
         Place place = await LoadAsync<Place>(placeId, ct);
         Guid? parentId = parentPlace is { } parentReference ? await ResolveAsync<Place>(parentReference, ct) : null;
@@ -115,6 +115,7 @@ public partial class TreeWrites
         place.Name = name;
         place.SearchText = searchText;
         place.ParentPlaceId = parentId;
+        place.Notes = notes;
         MarkUpdated(place);
         await db.SaveChangesAsync(ct);
     }
@@ -364,6 +365,12 @@ public partial class TreeWrites
     private static void CheckPerson(string sex, string? notes)
     {
         CheckMember(sex, Vocabulary.Sexes, "invalid_value", "The sex");
+        CheckText(notes, TextLimits.Notes);
+    }
+
+    private static void CheckPlace(string name, string? notes)
+    {
+        CheckRequiredText(name, TextLimits.Short, "A place needs a name.");
         CheckText(notes, TextLimits.Notes);
     }
 

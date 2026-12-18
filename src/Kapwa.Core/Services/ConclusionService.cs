@@ -43,7 +43,7 @@ public class ConclusionService(TreeWriter writer, TreeWrites writes)
                         return (await AddFactAsync(writes, fact, fact.Order ?? 0, ct), null);
                     case PlaceKind:
                         NewPlace place = conclusion.Place!;
-                        return (await PlaceService.AddNewPlaceAsync(writes, place.Name, place.ParentPlaceId, place.AlternativeNames, ct), null);
+                        return (await PlaceService.AddNewPlaceAsync(writes, place.Name, place.ParentPlaceId, place.AlternativeNames, place.Notes, ct), null);
                     default:
                         NewRelationship relationship = conclusion.Relationship!;
                         Guid relationshipId = await writes.CreateRelationshipAsync(

@@ -1,4 +1,4 @@
-import { HttpClient, HttpEvent } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpEvent } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
@@ -26,9 +26,23 @@ import {
 import { Role } from './session.service';
 import { serverMessage } from './server-message';
 
-/** What to tell the user about a write that failed: the server's own message when it gave one. */
+/**
+ * What to tell the user about a write that failed: the server's own message when it gave one, else what went wrong as
+ * far as the browser can tell, whether the server could not be reached or failed on its side.
+ */
 export function writeMessage(error: unknown): string {
-  return serverMessage(error) ?? 'Could not save. Try again.';
+  const message = serverMessage(error);
+  if (message) {
+    return message;
+  }
+  const status = error instanceof HttpErrorResponse ? error.status : null;
+  if (status === 0 || status === 502 || status === 503 || status === 504) {
+    return "Couldn't reach Kapwa's server. Check that it's running, then try again.";
+  }
+  if (status !== null && status >= 500) {
+    return 'The server ran into a problem with this save. Try again, and if it keeps failing, check its logs.';
+  }
+  return 'Could not save. Try again.';
 }
 
 /** The header that sends a file with its own type, or none when the browser gave it none. */

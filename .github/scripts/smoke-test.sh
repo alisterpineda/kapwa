@@ -34,8 +34,9 @@ cp "$repo_root/compose.yaml" "$work_dir/"
 cd "$work_dir"
 printf 'POSTGRES_PASSWORD=smoketestpassword\nKAPWA_IMAGE=%s\n' "$image" > .env
 
-# The image is the one just built, so compose must not look for it in a registry.
-docker compose -p "$project" up -d --pull never --wait --wait-timeout 120
+# Compose pulls only what Docker does not hold: Postgres on a fresh machine, and never the image under test,
+# which was just built here.
+docker compose -p "$project" up -d --pull missing --wait --wait-timeout 120
 
 healthy=false
 for _ in $(seq 1 30); do

@@ -6,6 +6,7 @@ using System.Text.Json;
 using Kapwa.Core;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -72,7 +73,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
                 async (writes, token) =>
                 {
                     Guid source = await writes.CreateSourceAsync("Baptism register", null, null, token);
-                    citation = await writes.CreateCitationAsync(source, "p. 4", null, null, token);
+                    citation = await writes.CreateCitationAsync(source, new CitationValues("p. 4", null, null, null), token);
                     await writes.CreateCitationNameAsync(citation, 0, "Ana Reyes", "Written small", null, ana, token);
                     await writes.CreateCitationLinkAsync(citation, 0, birth, null, false, token);
                     await writes.CreateExternalIdAsync(ana, "familysearch", "ANA1-234", token);
@@ -477,12 +478,12 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
                 async (writes, token) =>
                 {
                     Guid source = await writes.CreateSourceAsync("Baptism register", null, null, token);
-                    Guid first = await writes.CreateCitationAsync(source, "p. 1", null, "1990-03-02", token);
+                    Guid first = await writes.CreateCitationAsync(source, new CitationValues("p. 1", null, "1990-03-02", null), token);
                     await writes.CreateCitationNameAsync(first, 0, "Juan Cruz", null, null, juan, token);
                     await writes.CreateCitationNameAsync(first, 1, "Maria Cruz", null, "godparent", maria, token);
                     await writes.CreateCitationNameAsync(first, 2, "Lucia Cruz", null, "godparent", lucia, token);
                     await writes.CreateCitationLinkAsync(first, 0, juansBaptism, null, false, token);
-                    Guid second = await writes.CreateCitationAsync(source, "p. 2", null, "1935-05-05", token);
+                    Guid second = await writes.CreateCitationAsync(source, new CitationValues("p. 2", null, "1935-05-05", null), token);
                     await writes.CreateCitationNameAsync(second, 0, "Rosa Santos", null, null, rosa, token);
                     await writes.CreateCitationNameAsync(second, 1, "Luis Santos", null, "godparent", luis, token);
                     await writes.CreateCitationLinkAsync(second, 0, rosasBaptism, null, false, token);
@@ -565,7 +566,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
                     Guid source = await writes.CreateSourceAsync("Baptism register", null, null, token);
                     foreach (string date in new[] { "1920-01-01", "1990-03-02", "2005-06-07" })
                     {
-                        Guid citation = await writes.CreateCitationAsync(source, date, null, date, token);
+                        Guid citation = await writes.CreateCitationAsync(source, new CitationValues(date, null, date, null), token);
                         await writes.CreateCitationNameAsync(citation, 0, "Maria Cruz", null, "godparent", maria, token);
                         if (date.StartsWith("1990", StringComparison.Ordinal))
                         {

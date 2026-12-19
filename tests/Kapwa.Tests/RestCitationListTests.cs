@@ -4,6 +4,7 @@ using System.Text.Json;
 using Kapwa.Core;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -136,7 +137,7 @@ public class RestCitationListTests(PostgresFixture postgres)
                 actor,
                 async (writes, token) =>
                 {
-                    livingCitation = await writes.CreateCitationAsync(seed.CivilSource, "p. 99", null, "1995-03-04", token);
+                    livingCitation = await writes.CreateCitationAsync(seed.CivilSource, new CitationValues("p. 99", null, "1995-03-04", null), token);
                     await writes.CreateCitationNameAsync(livingCitation, 0, "Anita Reyes", null, null, ana, token);
                     await writes.CreateCitationNameAsync(livingCitation, 1, "Witness Maria", null, null, null, token);
                     await writes.CreateCitationImageAsync(livingCitation, null, "image/png", 123, new string('a', 64), "scan.png", "scan.png", token);
@@ -212,16 +213,16 @@ public class RestCitationListTests(PostgresFixture postgres)
                 Guid burialSource = await writes.CreateSourceAsync("Burial register", null, "1905", token);
                 Guid civilSource = await writes.CreateSourceAsync("Civil notes", null, null, token);
 
-                Guid first = await writes.CreateCitationAsync(baptismSource, "f. 12v", null, "1880-05-01", token);
+                Guid first = await writes.CreateCitationAsync(baptismSource, new CitationValues("f. 12v", null, "1880-05-01", null), token);
                 await writes.CreateCitationHoldingAsync(first, holding, "film 1", null, token);
                 await writes.CreateCitationNameAsync(first, 0, "Al Reyes", null, null, al, token);
                 await writes.CreateCitationNameAsync(first, 1, "Padre Jose", null, null, null, token);
                 await writes.CreateCitationImageAsync(first, null, "image/jpeg", 456, new string('b', 64), "page1.jpg", "page1.jpg", token);
 
-                Guid second = await writes.CreateCitationAsync(burialSource, "entry 3", null, null, token);
+                Guid second = await writes.CreateCitationAsync(burialSource, new CitationValues("entry 3", null, null, null), token);
                 await writes.CreateCitationNameAsync(second, 0, "Al Reyes", null, null, al, token);
 
-                Guid third = await writes.CreateCitationAsync(civilSource, null, null, null, token);
+                Guid third = await writes.CreateCitationAsync(civilSource, new CitationValues(null, null, null, null), token);
 
                 seed = new Seed(baptismSource, burialSource, civilSource, fs, parish, first, second, third);
             },

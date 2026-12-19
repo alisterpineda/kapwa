@@ -4,6 +4,7 @@ using System.Text.Json;
 using Kapwa.Core;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -65,7 +66,7 @@ public class LivingPeopleCitationTests(PostgresFixture postgres)
                 async (writes, token) =>
                 {
                     source = await writes.CreateSourceAsync("Baptism register", null, null, token);
-                    citation = await writes.CreateCitationAsync(source, "Book 3, no. 12", "Citation notes", "1975", token);
+                    citation = await writes.CreateCitationAsync(source, new CitationValues("Book 3, no. 12", "Citation notes", "1975", null), token);
                     await writes.CreateCitationNameAsync(citation, 0, "Maria Santos", "Maria note", null, maria, token);
                     await writes.CreateCitationNameAsync(citation, 1, "Jose Santos", "Jose note", null, jose, token);
                     await writes.CreateCitationLinkAsync(citation, 0, baptism, null, false, token);
@@ -172,7 +173,7 @@ public class LivingPeopleCitationTests(PostgresFixture postgres)
                 async (writes, token) =>
                 {
                     Guid source = await writes.CreateSourceAsync("Baptism register", null, null, token);
-                    citation = await writes.CreateCitationAsync(source, "Book 3, no. 12", null, "1975", token, "Baptizavi Mariam");
+                    citation = await writes.CreateCitationAsync(source, new CitationValues("Book 3, no. 12", null, "1975", "Baptizavi Mariam"), token);
                     await writes.CreateCitationNameAsync(citation, 0, "Maria Santos", null, null, maria, token);
                     await writes.SetCitationTranslationAsync(citation, "la", "I baptised Maria (Latin)", token);
                     await writes.SetCitationTranslationAsync(citation, "en", "I baptised Maria", token);
@@ -246,13 +247,13 @@ public class LivingPeopleCitationTests(PostgresFixture postgres)
                 async (writes, token) =>
                 {
                     source = await writes.CreateSourceAsync("Parish register", null, null, token);
-                    early = await writes.CreateCitationAsync(source, "no. 1", null, "1950", token);
+                    early = await writes.CreateCitationAsync(source, new CitationValues("no. 1", null, "1950", null), token);
                     await writes.CreateCitationNameAsync(early, 0, "Pedro Cruz", null, null, pedro, token);
-                    marriageEntry = await writes.CreateCitationAsync(source, "no. 2", null, "1980", token);
+                    marriageEntry = await writes.CreateCitationAsync(source, new CitationValues("no. 2", null, "1980", null), token);
                     await writes.CreateCitationNameAsync(marriageEntry, 0, "Pedro Cruz", null, null, pedro, token);
                     await writes.CreateCitationNameAsync(marriageEntry, 1, "Ana Reyes", null, null, ana, token);
                     await writes.CreateCitationLinkAsync(marriageEntry, 0, marriage, null, false, token);
-                    late = await writes.CreateCitationAsync(source, "no. 3", null, "1990", token);
+                    late = await writes.CreateCitationAsync(source, new CitationValues("no. 3", null, "1990", null), token);
                     await writes.CreateCitationNameAsync(late, 0, "Pedro Cruz", null, null, pedro, token);
                     await writes.CreateCitationLinkAsync(late, 0, death, null, false, token);
                 },

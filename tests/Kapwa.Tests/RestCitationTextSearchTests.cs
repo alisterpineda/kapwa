@@ -4,6 +4,7 @@ using System.Text.Json;
 using Kapwa.Core;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -48,11 +49,11 @@ public class RestCitationTextSearchTests(PostgresFixture postgres)
                 async (writes, token) =>
                 {
                     Guid register = await writes.CreateSourceAsync("Baptism register", null, null, token);
-                    first = await writes.CreateCitationAsync(register, "no. 1", null, null, token, "Joséphum filium\nlegitimum");
+                    first = await writes.CreateCitationAsync(register, new CitationValues("no. 1", null, null, "Joséphum filium\nlegitimum"), token);
                     await writes.SetCitationTranslationAsync(first, "en", "lawful son of the fisherman", token);
-                    second = await writes.CreateCitationAsync(register, "no. 2", null, null, token);
+                    second = await writes.CreateCitationAsync(register, new CitationValues("no. 2", null, null, null), token);
                     Guid chronicle = await writes.CreateSourceAsync("Parish chronicle", null, null, token);
-                    third = await writes.CreateCitationAsync(chronicle, "p. 4", null, "1975", token, "drowned fisherman");
+                    third = await writes.CreateCitationAsync(chronicle, new CitationValues("p. 4", null, "1975", "drowned fisherman"), token);
                     await writes.CreateCitationNameAsync(third, 0, "Maria Santos", null, null, maria, token);
                 },
                 ct);

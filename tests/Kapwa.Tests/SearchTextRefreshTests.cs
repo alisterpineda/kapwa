@@ -1,6 +1,7 @@
 using Kapwa.Core;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -67,7 +68,7 @@ public class SearchTextRefreshTests(PostgresFixture postgres)
                 async (writes, token) =>
                 {
                     Guid source = await writes.CreateSourceAsync("Register", null, null, token);
-                    Guid citation = await writes.CreateCitationAsync(source, "no. 1", null, null, token, "Joséphum\nfilium");
+                    Guid citation = await writes.CreateCitationAsync(source, new CitationValues("no. 1", null, null, "Joséphum\nfilium"), token);
                     await writes.SetCitationTranslationAsync(citation, "en", "Son of the Fisherman", token);
                 },
                 ct);

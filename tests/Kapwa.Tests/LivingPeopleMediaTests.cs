@@ -4,6 +4,7 @@ using System.Text.Json;
 using Kapwa.Core;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -52,7 +53,7 @@ public class LivingPeopleMediaTests(PostgresFixture postgres)
                 async (writes, token) =>
                 {
                     source = await writes.CreateSourceAsync("Baptism register", null, null, token);
-                    citation = await writes.CreateCitationAsync(source, "Book 3, no. 12", null, "1975", token);
+                    citation = await writes.CreateCitationAsync(source, new CitationValues("Book 3, no. 12", null, "1975", null), token);
                     await writes.CreateCitationNameAsync(citation, 0, "Maria Santos", null, null, maria, token);
                 },
                 ct);

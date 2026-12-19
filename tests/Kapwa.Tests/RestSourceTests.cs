@@ -433,7 +433,7 @@ public class RestSourceTests(PostgresFixture postgres)
                 actor,
                 async (writes, token) =>
                 {
-                    Guid citation = await writes.CreateCitationAsync(sourceId, "no. 1", null, null, token);
+                    Guid citation = await writes.CreateCitationAsync(sourceId, new CitationValues("no. 1", null, null, null), token);
                     await writes.CreateCitationHoldingAsync(citation, holdings[2], null, null, token);
                 },
                 ct);
@@ -546,7 +546,7 @@ public class RestSourceTests(PostgresFixture postgres)
                 actor,
                 async (writes, token) =>
                 {
-                    Guid citation = await writes.CreateCitationAsync(sourceId, "no. 1", null, null, token);
+                    Guid citation = await writes.CreateCitationAsync(sourceId, new CitationValues("no. 1", null, null, null), token);
                     await writes.CreateCitationHoldingAsync(citation, holdings[0], null, null, token);
                 },
                 ct);

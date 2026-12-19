@@ -2,6 +2,7 @@ using Kapwa.Core;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -59,7 +60,7 @@ public class ReadProjectionTests(PostgresFixture postgres)
             async (writes, token) =>
             {
                 Guid source = await writes.CreateSourceAsync($"Libro-{id}", null, null, token);
-                citationId = await writes.CreateCitationAsync(source, "no. 7", null, null, token);
+                citationId = await writes.CreateCitationAsync(source, new CitationValues("no. 7", null, null, null), token);
             },
             ct);
 

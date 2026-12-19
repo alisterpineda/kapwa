@@ -32,7 +32,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             async (writes, ct) =>
             {
                 Guid sourceId = await writes.CreateSourceAsync($"Register {id}", null, null, ct);
-                citationId = await writes.CreateCitationAsync(sourceId, "no. 1", null, null, ct);
+                citationId = await writes.CreateCitationAsync(sourceId, new CitationValues("no. 1", null, null, null), ct);
                 personId = await writes.CreatePersonAsync("male", null, ct);
                 unlinked = await writes.CreateCitationNameAsync(citationId, 0, "Pedro", "the groom", null, null, ct);
                 linked = await writes.CreateCitationNameAsync(citationId, 1, "Ana", null, null, personId, ct);
@@ -98,7 +98,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             async (writes, ct) =>
             {
                 Guid sourceId = await writes.CreateSourceAsync($"Register {id}", null, null, ct);
-                Guid citationId = await writes.CreateCitationAsync(sourceId, "no. 1", null, null, ct);
+                Guid citationId = await writes.CreateCitationAsync(sourceId, new CitationValues("no. 1", null, null, null), ct);
                 written = await writes.CreateCitationNameAsync(citationId, 0, "José  ALAGÓN", null, null, null, ct);
                 unwritten = await writes.CreateCitationNameAsync(citationId, 1, null, "the godmother", null, null, ct);
             },
@@ -137,7 +137,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             async (writes, ct) =>
             {
                 Guid sourceId = await writes.CreateSourceAsync($"Register {id}", null, null, ct);
-                Guid citationId = await writes.CreateCitationAsync(sourceId, "no. 1", null, null, ct);
+                Guid citationId = await writes.CreateCitationAsync(sourceId, new CitationValues("no. 1", null, null, null), ct);
                 nameId = await writes.CreateCitationNameAsync(citationId, 0, name, null, null, null, ct);
             },
             ct);
@@ -165,7 +165,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             async (writes, ct) =>
             {
                 sourceId = await writes.CreateSourceAsync($"Register {id}", null, null, ct);
-                await writes.CreateCitationAsync(sourceId, "f. 84, no. 461", null, null, ct);
+                await writes.CreateCitationAsync(sourceId, new CitationValues("f. 84, no. 461", null, null, null), ct);
             },
             ct);
 
@@ -194,10 +194,10 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         Task Refuse(Func<TreeWrites, CancellationToken, Task> work, string code) =>
             WriteAssert.RejectedAsync(scope.ServiceProvider, actor, work, code, ct);
 
-        await Run((writes, ct) => writes.CreateCitationAsync(sourceId, "no. 461", null, null, ct));
-        await Run((writes, ct) => writes.CreateCitationAsync(sourceId, "no. 462", null, null, ct));
-        await Run((writes, ct) => writes.CreateCitationAsync(sourceId, "no. 464", null, null, ct));
-        await Refuse((writes, ct) => writes.CreateCitationAsync(Guid.NewGuid(), "no. 465", null, null, ct), "record_not_found");
+        await Run((writes, ct) => writes.CreateCitationAsync(sourceId, new CitationValues("no. 461", null, null, null), ct));
+        await Run((writes, ct) => writes.CreateCitationAsync(sourceId, new CitationValues("no. 462", null, null, null), ct));
+        await Run((writes, ct) => writes.CreateCitationAsync(sourceId, new CitationValues("no. 464", null, null, null), ct));
+        await Refuse((writes, ct) => writes.CreateCitationAsync(Guid.NewGuid(), new CitationValues("no. 465", null, null, null), ct), "record_not_found");
 
         await Refuse((writes, ct) => writes.CreateSourceAsync("Bad\0title", null, null, ct), "invalid_text");
 
@@ -206,7 +206,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             async (writes, ct) =>
             {
                 await writes.CreateSourceAsync(queued, null, null, ct);
-                await writes.CreateCitationAsync(Guid.NewGuid(), "no. 467", null, null, ct);
+                await writes.CreateCitationAsync(Guid.NewGuid(), new CitationValues("no. 467", null, null, null), ct);
             },
             "record_not_found");
 
@@ -237,8 +237,8 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             async (writes, ct) =>
             {
                 sourceId = await writes.CreateSourceAsync($"Register {id}", null, null, ct);
-                citationId = await writes.CreateCitationAsync(sourceId, "f. 84, no. 1", null, null, ct);
-                secondCitationId = await writes.CreateCitationAsync(sourceId, "no. 2", null, null, ct);
+                citationId = await writes.CreateCitationAsync(sourceId, new CitationValues("f. 84, no. 1", null, null, null), ct);
+                secondCitationId = await writes.CreateCitationAsync(sourceId, new CitationValues("no. 2", null, null, null), ct);
             },
             ct);
 
@@ -249,7 +249,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             async (writes, ct) =>
             {
                 await writes.UpdateSourceAsync(sourceId, newTitle, null, null, ct);
-                await writes.UpdateCitationAsync(citationId, "f. 85, no. 1", null, null, ct);
+                await writes.UpdateCitationAsync(citationId, new CitationValues("f. 85, no. 1", null, null, null), ct);
             },
             ct);
 
@@ -277,13 +277,13 @@ public class EvidenceBatchTests(PostgresFixture postgres)
         }
 
         // An update whose values equal the row's is still applied.
-        await TestWrites.RunAsync(scope.ServiceProvider, actor, (writes, ct) => writes.UpdateCitationAsync(citationId, "f. 85, no. 1", null, null, ct), ct);
+        await TestWrites.RunAsync(scope.ServiceProvider, actor, (writes, ct) => writes.UpdateCitationAsync(citationId, new CitationValues("f. 85, no. 1", null, null, null), ct), ct);
         await using (KapwaDbContext read = database.CreateDbContext())
         {
             Assert.Equal(3, (await read.Citations.SingleAsync(c => c.Id == citationId, ct)).Version);
         }
 
-        await TestWrites.RunAsync(scope.ServiceProvider, actor, (writes, ct) => writes.UpdateCitationAsync(secondCitationId, "no. 1", null, null, ct), ct);
+        await TestWrites.RunAsync(scope.ServiceProvider, actor, (writes, ct) => writes.UpdateCitationAsync(secondCitationId, new CitationValues("no. 1", null, null, null), ct), ct);
 
         await using KapwaDbContext after = database.CreateDbContext();
         Assert.Equal(2, (await after.Citations.SingleAsync(c => c.Id == secondCitationId, ct)).Version);
@@ -494,7 +494,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
                 holdingId = await writes.CreateHoldingAsync(sourceId, repositoryId, null, null, ct);
                 secondHoldingId = await writes.CreateHoldingAsync(sourceId, secondRepositoryId, null, null, ct);
                 foreignHoldingId = await writes.CreateHoldingAsync(otherSourceId, repositoryId, null, null, ct);
-                citationId = await writes.CreateCitationAsync(sourceId, "no. 1", null, null, ct);
+                citationId = await writes.CreateCitationAsync(sourceId, new CitationValues("no. 1", null, null, null), ct);
             },
             ct);
 
@@ -604,7 +604,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
                 first = await writes.CreateHoldingAsync(sourceId, firstRepository, null, null, ct);
                 otherSource = await writes.CreateSourceAsync($"Ledger {id}", null, null, ct);
                 second = await writes.CreateHoldingAsync(otherSource, secondRepository, null, null, ct);
-                citationId = await writes.CreateCitationAsync(sourceId, "no. 1", null, null, ct);
+                citationId = await writes.CreateCitationAsync(sourceId, new CitationValues("no. 1", null, null, null), ct);
             },
             ct);
         string hash = new('b', 64);
@@ -765,7 +765,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             async (writes, ct) =>
             {
                 sourceId = await writes.CreateSourceAsync("Register", null, "bet 1915-12-01 and 1918-10-31", ct);
-                citationId = await writes.CreateCitationAsync(sourceId, "no. 1", null, "1917-10-14", ct);
+                citationId = await writes.CreateCitationAsync(sourceId, new CitationValues("no. 1", null, "1917-10-14", null), ct);
             },
             ct);
 
@@ -793,7 +793,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             async (writes, ct) =>
             {
                 Guid otherSourceId = await writes.CreateSourceAsync("Other", null, null, ct);
-                await writes.CreateCitationAsync(otherSourceId, "no. 1", null, "31 Feb 1900", ct);
+                await writes.CreateCitationAsync(otherSourceId, new CitationValues("no. 1", null, "31 Feb 1900", null), ct);
             },
             "invalid_date",
             ct);
@@ -804,7 +804,7 @@ public class EvidenceBatchTests(PostgresFixture postgres)
             async (writes, ct) =>
             {
                 await writes.UpdateSourceAsync(sourceId, "Register", null, null, ct);
-                await writes.UpdateCitationAsync(citationId, "no. 1", null, null, ct);
+                await writes.UpdateCitationAsync(citationId, new CitationValues("no. 1", null, null, null), ct);
             },
             ct);
 

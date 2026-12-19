@@ -28,22 +28,22 @@ public class CitationTextWriteTests(PostgresFixture postgres)
             async (writes, ct) =>
             {
                 Guid sourceId = await writes.CreateSourceAsync("Register", null, null, ct);
-                citationId = await writes.CreateCitationAsync(sourceId, "no. 1", null, null, ct, given);
+                citationId = await writes.CreateCitationAsync(sourceId, new CitationValues("no. 1", null, null, given), ct);
             },
             ct);
 
         await AssertStoredAsync(database, citationId, given, "die 3 maii baptizavi josephum", 0, ct);
 
         await TestWrites.RunAsync(
-            scope.ServiceProvider, actor, (writes, ct) => writes.UpdateCitationAsync(citationId, "no. 1", "a note", null, ct, given), ct);
+            scope.ServiceProvider, actor, (writes, ct) => writes.UpdateCitationAsync(citationId, new CitationValues("no. 1", "a note", null, given), ct), ct);
         await AssertStoredAsync(database, citationId, given, "die 3 maii baptizavi josephum", 0, ct);
 
         await TestWrites.RunAsync(
-            scope.ServiceProvider, actor, (writes, ct) => writes.UpdateCitationAsync(citationId, "no. 1", "a note", null, ct, "Another"), ct);
+            scope.ServiceProvider, actor, (writes, ct) => writes.UpdateCitationAsync(citationId, new CitationValues("no. 1", "a note", null, "Another"), ct), ct);
         await AssertStoredAsync(database, citationId, "Another", "another", 1, ct);
 
         await TestWrites.RunAsync(
-            scope.ServiceProvider, actor, (writes, ct) => writes.UpdateCitationAsync(citationId, "no. 1", "a note", null, ct), ct);
+            scope.ServiceProvider, actor, (writes, ct) => writes.UpdateCitationAsync(citationId, new CitationValues("no. 1", "a note", null, null), ct), ct);
         await AssertStoredAsync(database, citationId, null, "", 2, ct);
 
         foreach (string refused in new[] { new string('a', TextLimits.Notes + 1), "a\0b", " \n " })
@@ -51,7 +51,7 @@ public class CitationTextWriteTests(PostgresFixture postgres)
             await WriteAssert.RejectedAsync(
                 scope.ServiceProvider,
                 actor,
-                (writes, ct) => writes.UpdateCitationAsync(citationId, "no. 1", "a note", null, ct, refused),
+                (writes, ct) => writes.UpdateCitationAsync(citationId, new CitationValues("no. 1", "a note", null, refused), ct),
                 "invalid_text",
                 ct);
         }
@@ -76,8 +76,8 @@ public class CitationTextWriteTests(PostgresFixture postgres)
             async (writes, ct) =>
             {
                 Guid sourceId = await writes.CreateSourceAsync("Register", null, null, ct);
-                citationId = await writes.CreateCitationAsync(sourceId, "no. 1", null, null, ct, "Baptizavi");
-                bareId = await writes.CreateCitationAsync(sourceId, "no. 2", null, null, ct);
+                citationId = await writes.CreateCitationAsync(sourceId, new CitationValues("no. 1", null, null, "Baptizavi"), ct);
+                bareId = await writes.CreateCitationAsync(sourceId, new CitationValues("no. 2", null, null, null), ct);
                 await writes.SetCitationTranslationAsync(citationId, "ES", "Uno", ct);
                 translationId = await writes.SetCitationTranslationAsync(citationId, "es", "Dos", ct);
             },
@@ -118,7 +118,7 @@ public class CitationTextWriteTests(PostgresFixture postgres)
             actor,
             async (writes, ct) =>
             {
-                await writes.UpdateCitationAsync(citationId, "no. 1", null, null, ct, "Baptizavi eum");
+                await writes.UpdateCitationAsync(citationId, new CitationValues("no. 1", null, null, "Baptizavi eum"), ct);
                 await writes.SetCitationTranslationAsync(citationId, "es", "Dos", ct);
             },
             ct);
@@ -138,7 +138,7 @@ public class CitationTextWriteTests(PostgresFixture postgres)
         await WriteAssert.RejectedAsync(
             services,
             actor,
-            (writes, ct) => writes.UpdateCitationAsync(citationId, "no. 1", null, null, ct),
+            (writes, ct) => writes.UpdateCitationAsync(citationId, new CitationValues("no. 1", null, null, null), ct),
             "translation_needs_transcription",
             ct);
 
@@ -148,7 +148,7 @@ public class CitationTextWriteTests(PostgresFixture postgres)
             async (writes, ct) =>
             {
                 await writes.DeleteAsync("citation_translation", translationId, ct);
-                await writes.UpdateCitationAsync(citationId, "no. 1", null, null, ct);
+                await writes.UpdateCitationAsync(citationId, new CitationValues("no. 1", null, null, null), ct);
             },
             ct);
         await AssertStoredAsync(database, citationId, null, "", 2, ct);

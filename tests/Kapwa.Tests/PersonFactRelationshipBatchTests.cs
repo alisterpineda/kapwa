@@ -92,7 +92,7 @@ public class PersonFactRelationshipBatchTests(PostgresFixture postgres)
             async (writes, ct) =>
             {
                 Guid sourceId = await writes.CreateSourceAsync($"Register {id}", null, null, ct);
-                citationId = await writes.CreateCitationAsync(sourceId, "no. 1", null, null, ct);
+                citationId = await writes.CreateCitationAsync(sourceId, new CitationValues("no. 1", null, null, null), ct);
                 Guid p1 = await writes.CreatePersonAsync("male", null, ct);
                 Guid p2 = await writes.CreatePersonAsync("female", null, ct);
                 factId = await writes.CreateFactAsync("birth", null, null, null, 0, null, ct);

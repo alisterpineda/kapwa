@@ -316,41 +316,39 @@ public partial class TreeWrites
         await db.SaveChangesAsync(ct);
     }
 
-    public async Task<Guid> CreateCitationAsync(
-        Guid source, string? locator, string? notes, string? date, CancellationToken ct, string? transcription = null)
+    public async Task<Guid> CreateCitationAsync(Guid source, CitationValues values, CancellationToken ct)
     {
         RequireRun();
-        ValidateCitation(locator, notes, transcription);
-        CheckDate(date);
+        ValidateCitation(values);
+        CheckDate(values.Date);
 
         Guid sourceId = await ResolveAsync<Source>(source, ct);
         Citation citation = new() { CreatedAt = clock.GetUtcNow(), SourceId = sourceId };
-        SetCitation(citation, locator, notes, date, transcription);
+        SetCitation(citation, values);
         db.Citations.Add(citation);
         await db.SaveChangesAsync(ct);
         return citation.Id;
     }
 
-    public async Task UpdateCitationAsync(
-        Guid citationId, string? locator, string? notes, string? date, CancellationToken ct, string? transcription = null)
+    public async Task UpdateCitationAsync(Guid citationId, CitationValues values, CancellationToken ct)
     {
         RequireRun();
-        ValidateCitation(locator, notes, transcription);
-        CheckDate(date);
+        ValidateCitation(values);
+        CheckDate(values.Date);
 
         Citation citation = await LoadAsync<Citation>(citationId, ct);
-        if (transcription is null && await db.CitationTranslations.AnyAsync(t => t.CitationId == citationId, ct))
+        if (values.Transcription is null && await db.CitationTranslations.AnyAsync(t => t.CitationId == citationId, ct))
         {
             throw new WriteRejectedException(
                 "translation_needs_transcription", "Remove the citation's translations before emptying its transcription.");
         }
 
-        if (!string.Equals(citation.Transcription, transcription, StringComparison.Ordinal))
+        if (!string.Equals(citation.Transcription, values.Transcription, StringComparison.Ordinal))
         {
             citation.TranscriptionRevision++;
         }
 
-        SetCitation(citation, locator, notes, date, transcription);
+        SetCitation(citation, values);
         MarkUpdated(citation);
         await db.SaveChangesAsync(ct);
     }
@@ -488,12 +486,12 @@ public partial class TreeWrites
         CheckRequiredText(title, TextLimits.Short, "A source needs a title.");
     }
 
-    private static void ValidateCitation(string? locator, string? notes, string? transcription)
+    private static void ValidateCitation(CitationValues values)
     {
-        CheckText(notes, TextLimits.Notes);
-        CheckText(locator, TextLimits.Short);
-        CheckText(transcription, TextLimits.Notes);
-        if (transcription is not null && string.IsNullOrWhiteSpace(transcription))
+        CheckText(values.Notes, TextLimits.Notes);
+        CheckText(values.Locator, TextLimits.Short);
+        CheckText(values.Transcription, TextLimits.Notes);
+        if (values.Transcription is not null && string.IsNullOrWhiteSpace(values.Transcription))
         {
             throw new WriteRejectedException("invalid_text", "A transcription needs text; leave it out to have none.");
         }
@@ -539,13 +537,13 @@ public partial class TreeWrites
         source.SearchText = TextNormalizer.Normalize(title);
     }
 
-    private static void SetCitation(Citation citation, string? locator, string? notes, string? date, string? transcription)
+    private static void SetCitation(Citation citation, CitationValues values)
     {
-        citation.Locator = locator;
-        citation.Notes = notes;
-        citation.Transcription = transcription;
-        citation.TranscriptionSearchText = TextNormalizer.Normalize(transcription ?? "");
-        SetDate(citation, date);
+        citation.Locator = values.Locator;
+        citation.Notes = values.Notes;
+        citation.Transcription = values.Transcription;
+        citation.TranscriptionSearchText = TextNormalizer.Normalize(values.Transcription ?? "");
+        SetDate(citation, values.Date);
     }
 
     private static WriteRejectedException CitationNameAlreadyLinked() =>

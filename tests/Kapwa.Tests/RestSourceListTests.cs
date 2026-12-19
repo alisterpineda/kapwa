@@ -3,6 +3,7 @@ using System.Text.Json;
 
 using Kapwa.Core;
 using Kapwa.Core.Model;
+using Kapwa.Core.Writes;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -116,7 +117,7 @@ public class RestSourceListTests(PostgresFixture postgres)
                 Guid first = await writes.CreateSourceAsync("Baptism register", null, "1880", token);
                 Guid holding = await writes.CreateHoldingAsync(first, fs, null, null, token);
                 await writes.CreateHoldingAsync(first, parish, null, null, token);
-                await writes.CreateCitationAsync(first, "p. 1", null, null, token);
+                await writes.CreateCitationAsync(first, new CitationValues("p. 1", null, null, null), token);
                 await writes.CreateSourceFileAsync(first, holding, "application/pdf", 1024, new string('c', 64), "scan.pdf", "scan.pdf", token);
 
                 Guid second = await writes.CreateSourceAsync("Burial register", null, "1910", token);

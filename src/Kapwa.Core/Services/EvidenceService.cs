@@ -220,7 +220,7 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
         (Guid sourceId, Dictionary<RepositoryKey, Guid> sourceHoldings) = await AddSourceAsync(bundle, ct);
 
         NewCitation citation = bundle.Citation;
-        Guid citationId = await writes.CreateCitationAsync(sourceId, citation.Locator, citation.Notes, citation.Date, ct, citation.Transcription);
+        Guid citationId = await writes.CreateCitationAsync(sourceId, CitationSaveService.ValuesOf(citation), ct);
         await writes.SetCitationTranslationsAsync(citationId, CitationSaveService.TranslationsOf(citation), ct);
 
         await CitationHoldingOperations.AddAsync(db, sourceId, citationId, null, citation.Repositories, sourceHoldings, writes, ct);

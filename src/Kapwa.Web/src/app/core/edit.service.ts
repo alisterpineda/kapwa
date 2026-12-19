@@ -3,11 +3,11 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   AssociationEdit,
-  AudienceSettingsView,
   CitationChanges,
   CitationNameDetails,
   CitationSaveRequest,
   FactEdit,
+  LivingPeopleSettingsView,
   NewAssociation,
   NewCitedFact,
   NewCitedRelationship,
@@ -67,8 +67,8 @@ export class EditService {
     return this.http.put<void>('/api/admin/access', { publicAccess });
   }
 
-  /** Sets how living people show to visitors and to viewers. An admin only. */
-  setLivingPeople(settings: { visitors: AudienceSettingsView; viewers: AudienceSettingsView }): Observable<void> {
+  /** Sets how living people show to visitors and to viewers, and how many years after a death a person counts as living. An admin only. */
+  setLivingPeople(settings: LivingPeopleSettingsView): Observable<void> {
     return this.http.put<void>('/api/admin/access/living', settings);
   }
 

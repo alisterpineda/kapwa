@@ -27,9 +27,10 @@ public static class AccessEndpoints
         bool PublicAccess,
         AudienceSettings Visitors,
         AudienceSettings Viewers,
-        LivingPeopleDefaults Defaults);
+        LivingPeopleDefaults Defaults,
+        int? RecentDeathYears);
 
-    public sealed record LivingPeopleDetails(AudienceSettings? Visitors, AudienceSettings? Viewers);
+    public sealed record LivingPeopleDetails(AudienceSettings? Visitors, AudienceSettings? Viewers, int? RecentDeathYears = null);
 
     private static async Task<IResult> GetAsync(InstanceSettings settings, CancellationToken ct) =>
         Results.Ok(new AccessDetails((await settings.GetAsync<AccessSettings>(ct)).PublicAccess));
@@ -42,7 +43,8 @@ public static class AccessEndpoints
             access.PublicAccess,
             access.Visitors,
             access.Viewers,
-            new LivingPeopleDefaults(defaults.Visitors, defaults.Viewers)));
+            new LivingPeopleDefaults(defaults.Visitors, defaults.Viewers),
+            access.RecentDeathYears));
     }
 
     private static async Task<IResult> SetAsync(ClaimsPrincipal user, InstanceSettings settings, AccessDetails details, CancellationToken ct)
@@ -60,10 +62,16 @@ public static class AccessEndpoints
 
         details.Visitors.Check();
         details.Viewers.Check();
+        if (details.RecentDeathYears is < 1 or > 110)
+        {
+            throw new WriteRejectedException("invalid_value", "Recent deaths must be a whole number of years from 1 to 110.");
+        }
+
         await settings.UpdateAsync<AccessSettings>(ActorClaims.ToWebActor(user), access =>
         {
             access.Visitors = details.Visitors;
             access.Viewers = details.Viewers;
+            access.RecentDeathYears = details.RecentDeathYears;
         }, ct);
         return Results.NoContent();
     }

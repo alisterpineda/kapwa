@@ -5,17 +5,19 @@ import { map, of } from 'rxjs';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
+import { HlmInputGroupImports } from '@spartan-ng/helm/input-group';
 import { HlmSwitch, HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { LoadFailed } from '../core/load-failed';
-import { AdminAccessView, AudienceSettingsView } from '../core/models';
+import { AdminAccessView, AudienceSettingsView, LivingPeopleSettingsView } from '../core/models';
 import { Loaded, loadOn } from '../core/route-load';
 import { SessionService } from '../core/session.service';
 import { HasUnsavedChanges } from '../core/unsaved-changes.guard';
 import { askToConfirm } from '../edit/open-dialog';
-import { visitorAccessSummary } from './access-summary';
+import { showsVisitorsMore, visitorAccessSummary } from './access-summary';
 import { AudienceFields } from './audience-fields';
 import { AudiencePreview } from './audience-preview';
 import { Confirmations } from '../edit/confirm-dialog';
@@ -43,6 +45,7 @@ const fallback: AdminAccessView = {
   publicAccess: false,
   visitors: defaultVisitorsFallback,
   viewers: defaultViewersFallback,
+  recentDeathYears: null,
   defaults: { visitors: defaultVisitorsFallback, viewers: defaultViewersFallback },
 };
 
@@ -61,6 +64,16 @@ function sameAudience(a: AudienceSettingsView, b: AudienceSettingsView): boolean
   );
 }
 
+/** What the recent-deaths field's text means: unset when empty, a whole number from 1 to 110, or not valid. */
+function parseRecentDeathYears(text: string): { valid: boolean; value: number | null } {
+  const trimmed = text.trim();
+  if (trimmed === '') {
+    return { valid: true, value: null };
+  }
+  const value = /^\d+$/.test(trimmed) ? Number(trimmed) : NaN;
+  return value >= 1 && value <= 110 ? { valid: true, value } : { valid: false, value: null };
+}
+
 function levelLabel(level: AudienceSettingsView['level']): string {
   return level.charAt(0).toUpperCase() + level.slice(1);
 }
@@ -75,6 +88,8 @@ function levelLabel(level: AudienceSettingsView['level']): string {
     HlmBadge,
     HlmButton,
     HlmCardImports,
+    HlmFieldImports,
+    HlmInputGroupImports,
     HlmSwitchImports,
     HlmTabsImports,
     LoadFailed,
@@ -164,6 +179,34 @@ function levelLabel(level: AudienceSettingsView['level']): string {
                 </div>
               </div>
 
+              <div class="px-4 pt-4">
+                <hlm-field>
+                  <label hlmFieldLabel for="recent-death-years">Treat recent deaths as living</label>
+                  <div hlmInputGroup class="max-w-32">
+                    <input
+                      hlmInputGroupInput
+                      id="recent-death-years"
+                      type="text"
+                      inputmode="numeric"
+                      [value]="recentDeathText()"
+                      [attr.data-matches-spartan-invalid]="recentDeaths().valid ? null : 'true'"
+                      (input)="recentDeathText.set($any($event.target).value)"
+                    />
+                    <div hlmInputGroupAddon align="inline-end">
+                      <span hlmInputGroupText>years</span>
+                    </div>
+                  </div>
+                  <p hlmFieldDescription>
+                    People who died within this many years show to visitors and viewers as living people do. Leave it empty to show
+                    everyone who has died in full. A death with no date counts as recent unless the person was born more than 110
+                    years ago.
+                  </p>
+                  @if (!recentDeaths().valid) {
+                    <hlm-field-error forceShow>Enter a whole number from 1 to 110, or leave it empty.</hlm-field-error>
+                  }
+                </hlm-field>
+              </div>
+
               @if (!on && activeTab() === 'visitors') {
                 <p class="text-muted-foreground px-4 pt-3 text-xs">
                   Public access is off — visitor settings apply once turned on.
@@ -209,7 +252,7 @@ function levelLabel(level: AudienceSettingsView['level']): string {
                 @if (dirty()) {
                   <button hlmBtn type="button" variant="outline" size="sm" (click)="discardLiving()">Discard</button>
                 }
-                <button hlmBtn type="button" size="sm" [disabled]="!dirty()" (click)="saveLiving()">Save</button>
+                <button hlmBtn type="button" size="sm" [disabled]="!dirty() || !recentDeaths().valid" (click)="saveLiving()">Save</button>
               </div>
             </div>
           </section>
@@ -246,16 +289,29 @@ export class AccessPage implements HasUnsavedChanges {
   protected readonly savedVisitors = linkedSignal<AudienceSettingsView>(() => this.loaded().visitors);
   /** The viewer settings the server last saved or sent, not the edits since. */
   protected readonly savedViewers = linkedSignal<AudienceSettingsView>(() => this.loaded().viewers);
+  /** The recent-deaths number the server last saved or sent, or null while unset. */
+  protected readonly savedRecentDeathYears = linkedSignal<number | null>(() => this.loaded().recentDeathYears ?? null);
+  /** The recent-deaths field's text, as typed. */
+  protected readonly recentDeathText = linkedSignal(() => String(this.loaded().recentDeathYears ?? ''));
+  /** What the field's text means. */
+  protected readonly recentDeaths = computed(() => parseRecentDeathYears(this.recentDeathText()));
   /** Server-defined defaults for both audiences. */
   protected readonly defaultVisitors = computed(() => this.loaded().defaults?.visitors ?? defaultVisitorsFallback);
   protected readonly defaultViewers = computed(() => this.loaded().defaults?.viewers ?? defaultViewersFallback);
   /** Whether either audience has edits not yet saved. */
   protected readonly dirty = computed(
-    () => !sameAudience(this.visitors(), this.savedVisitors()) || !sameAudience(this.viewers(), this.savedViewers()),
+    () =>
+      !sameAudience(this.visitors(), this.savedVisitors()) ||
+      !sameAudience(this.viewers(), this.savedViewers()) ||
+      !this.recentDeaths().valid ||
+      this.recentDeaths().value !== this.savedRecentDeathYears(),
   );
-  /** Whether both audiences currently match the server defaults. */
+  /** Whether both audiences currently match the server defaults and the recent-deaths field is empty. */
   protected readonly atDefaults = computed(
-    () => sameAudience(this.visitors(), this.defaultVisitors()) && sameAudience(this.viewers(), this.defaultViewers()),
+    () =>
+      sameAudience(this.visitors(), this.defaultVisitors()) &&
+      sameAudience(this.viewers(), this.defaultViewers()) &&
+      this.recentDeathText().trim() === '',
   );
   /** Why the last public access change was refused, or null. */
   protected readonly message = signal<string | null>(null);
@@ -310,6 +366,7 @@ export class AccessPage implements HasUnsavedChanges {
     this.justSaved.set(false);
     this.visitors.set(this.savedVisitors());
     this.viewers.set(this.savedViewers());
+    this.recentDeathText.set(String(this.savedRecentDeathYears() ?? ''));
   }
 
   /** Stages the server's default living-people settings into the form so the admin can review and Save. */
@@ -318,16 +375,35 @@ export class AccessPage implements HasUnsavedChanges {
     this.justSaved.set(false);
     this.visitors.set(this.defaultVisitors());
     this.viewers.set(this.defaultViewers());
+    this.recentDeathText.set('');
   }
 
   protected saveLiving(): void {
     this.livingMessage.set(null);
     this.justSaved.set(false);
-    const settings = { visitors: this.visitors(), viewers: this.viewers() };
+    const years = this.recentDeaths();
+    if (!years.valid) {
+      return;
+    }
+    const settings: LivingPeopleSettingsView = { visitors: this.visitors(), viewers: this.viewers(), recentDeathYears: years.value };
+    const saved = { visitors: this.savedVisitors(), recentDeathYears: this.savedRecentDeathYears() };
+    if (this.publicAccess() && showsVisitorsMore(saved, settings)) {
+      askToConfirm(
+        this.confirmations,
+        { title: 'Show visitors more?', text: visitorAccessSummary(settings.visitors), confirmLabel: 'Save' },
+        () => this.putLiving(settings),
+      );
+    } else {
+      this.putLiving(settings);
+    }
+  }
+
+  private putLiving(settings: LivingPeopleSettingsView): void {
     this.edit.setLivingPeople(settings).subscribe({
       next: () => {
         this.savedVisitors.set(settings.visitors);
         this.savedViewers.set(settings.viewers);
+        this.savedRecentDeathYears.set(settings.recentDeathYears);
         this.justSaved.set(true);
       },
       error: (error: unknown) => this.livingMessage.set(writeMessage(error)),

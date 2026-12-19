@@ -136,7 +136,39 @@ Kapwa limits the requests under `/api` and `/mcp`, in fixed windows of one minut
 
 Each must be a whole number of at least 1, and Kapwa refuses to start otherwise, naming the setting; one left blank counts as not set. The client address is the one a trusted proxy forwards, which is why the proxy must be trusted: otherwise every visitor shares the proxy's count. Visitors behind one shared address, such as an office's, share a count too, so raise the visitor limit if they reach it.
 
-A refused request answers 429 with a `Retry-After` header giving the seconds until the window ends and the body `{"code": "rate_limited", "message": "Too many requests. Wait a moment and try again."}`. `/health`, `/alive`, the web app's files and pages, `/signin-oidc` and `/.well-known/oauth-protected-resource` are never limited.
+A refused request answers 429 with a `Retry-After` header giving the seconds until the window ends and the body `{"code": "rate_limited", "message": "Too many requests. Wait a moment and try again."}`. `/health`, `/alive`, `/robots.txt`, the web app's files and pages, `/signin-oidc` and `/.well-known/oauth-protected-resource` are never limited.
+
+## Crawlers and bots
+
+Kapwa asks every search engine and crawler to stay out, and no setting changes it, whether public access is on or off:
+
+- Every response to a request for an allowed host carries `X-Robots-Tag: noindex, nofollow`, which keeps pages out of search results. The 400 Kapwa gives a request for any other host (see "AllowedHosts") does not carry it.
+- `GET /robots.txt` answers without a session with `User-agent: *` and `Disallow: /`, which asks every crawler to fetch nothing. It is the signal AI training crawlers honour.
+
+The proxy must pass the header through and must pass `/robots.txt` through to Kapwa, not serve a `robots.txt` of its own in front of it.
+
+Both are requests. Search engines and well-behaved crawlers follow them; a scraper ignores them. Kapwa blocks no bot, and the visitor rate limit (see "Rate limits") slows a scraper without stopping one. So while public access is on, treat whatever visitors can read as published, and set how living people show to visitors with that in mind (README.md, "Access"). A copy that a search engine or an archive took before a setting was tightened stays with them.
+
+To refuse named crawlers, do it at the proxy, by `User-Agent`. The names below are examples: replace them with the crawlers you want to refuse.
+
+In nginx, put this at `server` level, beside the `location /` above:
+
+```nginx
+if ($http_user_agent ~* "(GPTBot|CCBot)") { return 403; }
+```
+
+`~*` matches without regard to case.
+
+In Caddy, put these lines in the site block, beside `reverse_proxy`; `respond` is ordered before it whichever comes first:
+
+```
+@bots header_regexp User-Agent (?i)(GPTBot|CCBot)
+respond @bots 403
+```
+
+Caddy's patterns are Go's RE2 syntax, where the `(?i)` flag makes the match case-insensitive.
+
+Traefik has no built-in middleware that refuses a request by user agent. A router rule using `HeaderRegexp` on `User-Agent` can instead send the matching requests to another service, such as one that answers 403.
 
 ## AllowedHosts
 

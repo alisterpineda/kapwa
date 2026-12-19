@@ -76,4 +76,90 @@ public class ReadAudienceTests(PostgresFixture postgres)
         Assert.False(hidden.IsHidden(dead));
         Assert.Null(hidden.MaskedName(ana));
     }
+
+    [Fact]
+    public async Task With_recent_death_years_set_the_recently_dead_are_masked_as_the_living_are()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        TestClock clock = new() { UtcNow = new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero) };
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString, s => s.AddSingleton<TimeProvider>(clock));
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        IServiceProvider services = scope.ServiceProvider;
+        Actor editor = await TestActors.CreateAsync(services, "recent-death-editor", ct);
+
+        Dictionary<string, Guid> people = [];
+        foreach (string name in new[]
+        {
+            "Death 2010", "Death 1990", "Two deaths", "Death between", "Burial 2015", "Burial 1990", "Birth 1950", "Birth 1900",
+            "Nothing else", "Death after", "Burial only", "Living",
+        })
+        {
+            people[name] = await TestTrees.AddPersonAsync(services, editor, name, "male", ct);
+        }
+
+        await TestWrites.RunAsync(
+            services,
+            editor,
+            async (writes, token) =>
+            {
+                async Task Add(string person, string type, string? date, string role = "subject")
+                {
+                    Guid fact = await writes.CreateFactAsync(type, null, date, null, 0, null, token);
+                    await writes.CreateFactParticipantAsync(fact, people[person], role, null, token);
+                }
+
+                await Add("Death 2010", "death", "2010");
+                await Add("Death 1990", "death", "1990");
+                await Add("Two deaths", "death", "1990");
+                await Add("Two deaths", "death", "2010");
+                await Add("Death between", "death", "between 1995 and 2005");
+                await Add("Burial 2015", "death", null);
+                await Add("Burial 2015", "burial", "2015");
+                await Add("Burial 1990", "death", null);
+                await Add("Burial 1990", "burial", "1990");
+                await Add("Birth 1950", "death", null);
+                await Add("Birth 1950", "birth", "1950", "child");
+                await Add("Birth 1900", "death", null);
+                await Add("Birth 1900", "birth", "1900", "child");
+                await Add("Nothing else", "death", null);
+                await Add("Death after", "death", "after 1980");
+                await Add("Death after", "birth", "1950", "child");
+                await Add("Burial only", "burial", "2010");
+                await Add("Living", "birth", "1990", "child");
+            },
+            ct);
+
+        async Task<AudienceRules> VisitorRulesAsync()
+        {
+            await using AsyncServiceScope fresh = provider.CreateAsyncScope();
+            return await fresh.ServiceProvider.GetRequiredService<ReadAudience>().ForAsync(Actor.Visitor, ct);
+        }
+
+        AudienceRules unset = await VisitorRulesAsync();
+        foreach ((string name, Guid id) in people)
+        {
+            Assert.Equal(name == "Living", unset.IsMasked(id));
+        }
+
+        InstanceSettings settings = services.GetRequiredService<InstanceSettings>();
+        AccessSettings access = await settings.GetAsync<AccessSettings>(ct);
+        access.RecentDeathYears = 25;
+        await settings.SetAsync(editor, access, ct);
+
+        AudienceRules rules = await VisitorRulesAsync();
+        string[] masked =
+        [
+            "Living", "Death 2010", "Two deaths", "Death between", "Burial 2015", "Birth 1950", "Nothing else", "Death after", "Burial only",
+        ];
+        foreach ((string name, Guid id) in people)
+        {
+            Assert.True(masked.Contains(name) == rules.IsMasked(id), name);
+        }
+
+        Assert.NotNull(rules.MaskedName(people["Death 2010"]));
+        await using AsyncServiceScope editorScope = provider.CreateAsyncScope();
+        AudienceRules editorRules = await editorScope.ServiceProvider.GetRequiredService<ReadAudience>().ForAsync(editor, ct);
+        Assert.False(editorRules.Masks);
+    }
 }

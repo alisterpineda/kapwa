@@ -208,6 +208,10 @@ internal static class ReadQueries
         public DateOnly? LatestBirth { get; init; }
 
         public DateOnly? LatestBaptism { get; init; }
+
+        public DateOnly? LatestDeath { get; init; }
+
+        public DateOnly? LatestBurial { get; init; }
     }
 
     // Built from the people's own facts grouped once by person, not looked up person by person, so the whole tree's
@@ -235,6 +239,8 @@ internal static class ReadQueries
                 Burial = g.Count(o => o.Type == Vocabulary.Burial) > 0,
                 LatestBirth = g.Where(o => o.Type == Vocabulary.Birth).Max(o => o.Counted),
                 LatestBaptism = g.Where(o => o.Type == Vocabulary.Baptism).Max(o => o.Counted),
+                LatestDeath = g.Where(o => o.Type == Vocabulary.Death).Max(o => o.Counted),
+                LatestBurial = g.Where(o => o.Type == Vocabulary.Burial).Max(o => o.Counted),
             });
         IQueryable<Person> people = personIds is null ? db.Persons.AsNoTracking() : db.Persons.AsNoTracking().Where(p => personIds.Contains(p.Id));
         return
@@ -248,6 +254,8 @@ internal static class ReadQueries
                 Burial = (bool?)e.Burial ?? false,
                 LatestBirth = e.LatestBirth,
                 LatestBaptism = e.LatestBaptism,
+                LatestDeath = e.LatestDeath,
+                LatestBurial = e.LatestBurial,
             };
     }
 
@@ -271,9 +279,25 @@ internal static class ReadQueries
                 : LifeStatus.Deceased,
         });
 
-    // The people shown as the living are: everyone not deceased, so those whose status is unknown are among them.
-    public static IQueryable<Guid> LivingPersonIds(KapwaDbContext db, DateOnly cutoff) =>
-        LifeStatuses(db, cutoff).Where(s => s.Status != LifeStatus.Deceased).Select(s => s.PersonId);
+    // The people shown as the living are: everyone not deceased, so those whose status is unknown are among them. With a
+    // recentDeathCutoff (the day the recent-deaths number of years back) they also include each person with an own death or
+    // burial whose death is recent: the latest counted date among their death facts, else among their burial facts, is on
+    // or after the cutoff; with neither, the person counts as recent unless their latest counted birth or baptism is
+    // before the living cutoff.
+    public static IQueryable<Guid> ShownAsLivingIds(KapwaDbContext db, DateOnly cutoff, DateOnly? recentDeathCutoff)
+    {
+        if (recentDeathCutoff is not { } recent)
+        {
+            return LifeStatuses(db, cutoff).Where(s => s.Status != LifeStatus.Deceased).Select(s => s.PersonId);
+        }
+
+        return EvidenceShape(db, null)
+            // Only a person with a death or burial has one of these dates, so everyone else falls to the birth test.
+            .Where(r => (r.LatestDeath ?? r.LatestBurial) != null
+                ? (r.LatestDeath ?? r.LatestBurial) >= recent
+                : (r.LatestBirth == null && r.LatestBaptism == null) || r.LatestBirth >= cutoff || r.LatestBaptism >= cutoff)
+            .Select(r => r.PersonId);
+    }
 
     // The derived life status of each of these people, read from the same evidence as the living set.
     public static async Task<Dictionary<Guid, LifeStatusView>> LifeStatusesAsync(KapwaDbContext db, Guid[] personIds, DateOnly today, CancellationToken ct)

@@ -13,7 +13,7 @@ Self-hosted genealogy web app built around evidence: every fact and parent-child
 - `tests/Kapwa.Tests.Unit`: .NET tests that need no Docker
 - `tests/Kapwa.Tests.Integration`: .NET tests against a real Postgres via Testcontainers (needs Docker), grouped into `Mcp`, `Rest`, `Host`, `Core` and `Support`
 - `tests/Kapwa.Tests.Core`: helpers both test projects use
-- `docs/`: the plan and phases (`kapwa-plan.md`), the words, rules and worked examples for loading a citation (`loading.md`), running behind a reverse proxy, rate limits and signing in through Authentik (`reverse-proxy.md`), the image's tags and upgrading (`upgrading.md`), how CI publishes the image and how a release is made (`releasing.md`), and the modelling-errors log
+- `docs/`: the plan and phases (`kapwa-plan.md`), the words, rules and worked examples for loading a citation (`loading.md`), running behind a reverse proxy, rate limits, crawlers and bots and signing in through Authentik (`reverse-proxy.md`), the image's tags and upgrading (`upgrading.md`), how CI publishes the image and how a release is made (`releasing.md`), the deferred design for search indexing of a public tree (`search-indexing.md`), and the modelling-errors log
 
 ## Commands
 

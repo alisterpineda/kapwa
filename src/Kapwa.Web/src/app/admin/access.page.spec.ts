@@ -5,6 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { expect, vi } from 'vitest';
 import { routes } from '../app.routes';
+import { copiesPersist } from './access-summary';
 import { AudienceSettingsView } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { confirmDialog, dialogDrawn, findButton, hostConfirmations, noContent } from '../testing/dialog';
@@ -34,6 +35,7 @@ describe('AccessPage', () => {
     visitors: AudienceSettingsView = { ...visitorsDefault, level: 'visible' },
     viewers: AudienceSettingsView = viewersDefault,
     url = '/admin/access',
+    recentDeathYears: number | null = null,
   ): Promise<void> {
     const navigation = harness.navigateByUrl(url);
     (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'admin' });
@@ -41,6 +43,7 @@ describe('AccessPage', () => {
       publicAccess,
       visitors,
       viewers,
+      recentDeathYears,
       defaults: { visitors: visitorsDefault, viewers: viewersDefault },
     });
     await navigation;
@@ -57,6 +60,19 @@ describe('AccessPage', () => {
       b.textContent?.includes(label),
     )!;
     btn.click();
+  }
+
+  const recentDeaths = 'Enter a whole number from 1 to 110, or leave it empty.';
+
+  function recentDeathField(): HTMLInputElement {
+    return root.querySelector<HTMLInputElement>('#recent-death-years')!;
+  }
+
+  function typeRecentDeaths(text: string): void {
+    const input = recentDeathField();
+    input.value = text;
+    input.dispatchEvent(new Event('input'));
+    harness.detectChanges();
   }
 
   beforeEach(async () => {
@@ -170,6 +186,7 @@ describe('AccessPage', () => {
     expect(put.request.body).toEqual({
       visitors: { ...visitorsDefault, givenName: 'initial', photo: true },
       viewers: viewersDefault,
+      recentDeathYears: null,
     });
     put.flush({ code: 'invalid_value', message: 'Unknown level.' }, { status: 400, statusText: 'Bad Request' });
     harness.detectChanges();
@@ -195,6 +212,7 @@ describe('AccessPage', () => {
     expect(put.request.body).toEqual({
       visitors: { ...visitorsDefault, level: 'hidden' },
       viewers: { ...viewersDefault, level: 'hidden' },
+      recentDeathYears: null,
     });
     put.flush(null, noContent);
     harness.detectChanges();
@@ -248,7 +266,7 @@ describe('AccessPage', () => {
 
     findButton(root, 'Save')!.click();
     const put = await pendingRequest(http, '/api/admin/access/living');
-    expect(put.request.body).toEqual({ visitors: visitorsDefault, viewers: viewersDefault });
+    expect(put.request.body).toEqual({ visitors: visitorsDefault, viewers: viewersDefault, recentDeathYears: null });
     put.flush(null, noContent);
   });
 
@@ -273,5 +291,112 @@ describe('AccessPage', () => {
     expect(await router.navigateByUrl('/signed-out')).toBe(true);
     expect(document.body.querySelector(confirmDialog)).toBeNull();
     expect(router.url).toBe('/signed-out');
+  });
+
+  it('saves the recent-deaths number with the living people settings and unsets it when emptied', async () => {
+    await open(false, visitorsDefault);
+    expect(recentDeathField().value).toBe('');
+    expect(findButton(root, 'Save')!.disabled).toBe(true);
+
+    typeRecentDeaths('25');
+    expect(root.textContent).toContain('Unsaved changes');
+    findButton(root, 'Save')!.click();
+    const put = await pendingRequest(http, '/api/admin/access/living');
+    expect(put.request.method).toBe('PUT');
+    expect(put.request.body).toEqual({ visitors: visitorsDefault, viewers: viewersDefault, recentDeathYears: 25 });
+    put.flush(null, noContent);
+    harness.detectChanges();
+    expect(findButton(root, 'Save')!.disabled).toBe(true);
+
+    typeRecentDeaths('');
+    findButton(root, 'Save')!.click();
+    const cleared = await pendingRequest(http, '/api/admin/access/living');
+    expect(cleared.request.body).toEqual({ visitors: visitorsDefault, viewers: viewersDefault, recentDeathYears: null });
+    cleared.flush(null, noContent);
+  });
+
+  it('shows the saved recent-deaths number again after Discard', async () => {
+    await open(false, visitorsDefault, viewersDefault, '/admin/access', 40);
+    expect(recentDeathField().value).toBe('40');
+    typeRecentDeaths('12');
+    findButton(root, 'Discard')!.click();
+    harness.detectChanges();
+    expect(recentDeathField().value).toBe('40');
+  });
+
+  it('refuses a recent-deaths number outside 1 to 110 before saving', async () => {
+    await open(false, visitorsDefault);
+    for (const text of ['0', '111', '2.5', '1e', 'abc']) {
+      typeRecentDeaths(text);
+      expect(root.textContent).toContain(recentDeaths);
+      expect(findButton(root, 'Save')!.disabled).toBe(true);
+    }
+    http.expectNone('/api/admin/access/living');
+
+    typeRecentDeaths('110');
+    expect(root.textContent).not.toContain(recentDeaths);
+    expect(findButton(root, 'Save')!.disabled).toBe(false);
+  });
+
+  it('says that copies persist when asking to turn public access on', async () => {
+    await open(false);
+    publicSwitch().click();
+    await dialogDrawn(confirmDialog);
+    expect(document.body.querySelector(confirmDialog)!.textContent).toContain(copiesPersist);
+  });
+
+  it('asks before saving a looser visitor level while public access is on and saves nothing on Cancel', async () => {
+    await open(true, visitorsDefault);
+    root.querySelector<HTMLElement>('#visitors-level-visible')!.click();
+    harness.detectChanges();
+    findButton(root, 'Save')!.click();
+    await dialogDrawn(confirmDialog);
+    const dialog = document.body.querySelector(confirmDialog)!;
+    expect(dialog.textContent).toContain('Show visitors more?');
+    expect(dialog.textContent).toContain(copiesPersist);
+    http.expectNone('/api/admin/access/living');
+
+    findButton(dialog, 'Cancel')!.click();
+    TestBed.tick();
+    await vi.waitFor(() => expect(document.body.querySelector(confirmDialog)).toBeNull());
+    http.expectNone('/api/admin/access/living');
+    harness.detectChanges();
+    expect(root.textContent).toContain('Unsaved changes');
+
+    findButton(root, 'Save')!.click();
+    await dialogDrawn(confirmDialog);
+    findButton(document.body.querySelector(confirmDialog)!, 'Save')!.click();
+    const put = await pendingRequest(http, '/api/admin/access/living');
+    expect((put.request.body as { visitors: AudienceSettingsView }).visitors.level).toBe('visible');
+    put.flush(null, noContent);
+  });
+
+  it('saves a tighter visitor level, a viewer change, and any change while public access is off without asking', async () => {
+    const saveWithoutAsking = async (): Promise<void> => {
+      findButton(root, 'Save')!.click();
+      expect(document.body.querySelector(confirmDialog)).toBeNull();
+      (await pendingRequest(http, '/api/admin/access/living')).flush(null, noContent);
+      harness.detectChanges();
+    };
+
+    await open(true);
+    root.querySelector<HTMLElement>('#visitors-level-hidden')!.click();
+    harness.detectChanges();
+    await saveWithoutAsking();
+
+    root.querySelector<HTMLButtonElement>('button[hlmTabsTrigger="viewers"]')!.click();
+    harness.detectChanges();
+    root.querySelector<HTMLElement>('#viewers-level-hidden')!.click();
+    harness.detectChanges();
+    await saveWithoutAsking();
+  });
+
+  it('saves a looser visitor level without asking while public access is off', async () => {
+    await open(false, visitorsDefault);
+    root.querySelector<HTMLElement>('#visitors-level-visible')!.click();
+    harness.detectChanges();
+    findButton(root, 'Save')!.click();
+    expect(document.body.querySelector(confirmDialog)).toBeNull();
+    (await pendingRequest(http, '/api/admin/access/living')).flush(null, noContent);
   });
 });

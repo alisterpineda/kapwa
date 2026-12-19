@@ -2,9 +2,10 @@ using Kapwa.Core.Settings;
 
 namespace Kapwa.Core.Reads;
 
-// What one audience may see of living people, answered per person; every person rule is false unless the audience is masked or hidden.
+// What one audience may see of living people, which include the recently dead when the recent-deaths number is set, answered per person; every person rule is false unless the audience is masked or hidden.
 public sealed class AudienceRules
 {
+    // The people shown as living: the living, those whose status is unknown and, when the recent-deaths number is set, the recently dead.
     private readonly HashSet<Guid> living;
     private readonly Dictionary<Guid, MaskedPersonName> names;
     private readonly HashSet<Guid> maskedCitations;
@@ -37,7 +38,7 @@ public sealed class AudienceRules
 
     public bool ShowsSourceFiles => Settings?.SourceFiles ?? true;
 
-    // The living people when the audience masks or hides them, otherwise none.
+    // The living and recently dead people when the audience masks or hides them, otherwise none.
     public IReadOnlySet<Guid> LivingIds => Masks ? living : [];
 
     public bool IsMasked(Guid personId) => Masks && Settings!.Level == AudienceSettings.Masked && living.Contains(personId);

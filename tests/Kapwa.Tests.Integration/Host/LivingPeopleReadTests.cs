@@ -585,6 +585,52 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
         Assert.Equal(["1920-01-01", "2005-06-07", null], dates);
     }
 
+    [Fact]
+    public async Task A_visitor_reads_a_recently_dead_person_masked_once_the_number_is_set_and_an_editor_reads_them_in_full()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestClock clock = new() { UtcNow = new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero) };
+        await using KapwaApiFactory factory = new(connectionString) { Clock = clock };
+        (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
+
+        Guid ana;
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            IServiceProvider services = scope.ServiceProvider;
+            Actor actor = new(editor.Id, editor.UserName!, "test");
+            TestCreates creates = new(services);
+            ana = (await creates.PersonAsync(
+                actor,
+                new NewPerson("Ana Reyes", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Reyes")]),
+                ct)).PersonId;
+            await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1950"), ct);
+            await creates.FactAsync(actor, new NewFact("death", [new NewFactParticipant(ana, "subject")], Date: "2010"), ct);
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
+
+        JsonElement before = await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{ana}", ct);
+        Assert.Equal("Ana Reyes", Assert.Single(before.GetProperty("names").EnumerateArray()).GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal(2, before.GetProperty("facts").GetArrayLength());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("visible"), ct, recentDeathYears: 25)).StatusCode);
+
+        JsonElement after = await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{ana}", ct);
+        Assert.Equal("Living Reyes", Assert.Single(after.GetProperty("names").EnumerateArray()).GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Empty(after.GetProperty("facts").EnumerateArray());
+
+        JsonElement asEditor = await WebTestClient.GetOkAsync(editorWeb, $"/api/persons/{ana}", ct);
+        Assert.Equal("Ana Reyes", Assert.Single(asEditor.GetProperty("names").EnumerateArray()).GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal(2, asEditor.GetProperty("facts").GetArrayLength());
+        Assert.Equal("deceased", asEditor.GetProperty("lifeStatus").GetProperty("status").GetString());
+        Assert.Equal("death", asEditor.GetProperty("lifeStatus").GetProperty("reason").GetString());
+    }
+
     private static JsonElement FactOf(JsonElement page, Guid factId) =>
         page.GetProperty("facts").EnumerateArray().Single(f => f.GetProperty("id").GetGuid() == factId);
 

@@ -862,11 +862,21 @@ export interface LivingPeopleDefaultsView {
   viewers: AudienceSettingsView;
 }
 
+/** What the Living people card saves: how living people show to each audience, and the recent-deaths number. */
+export interface LivingPeopleSettingsView {
+  visitors: AudienceSettingsView;
+  viewers: AudienceSettingsView;
+  /** How many years after a death a person still shows as living does, or null while unset. */
+  recentDeathYears: number | null;
+}
+
 /** Public access and how living people show to visitors and to viewers, for an admin. */
 export interface AdminAccessView {
   publicAccess: boolean;
   visitors: AudienceSettingsView;
   viewers: AudienceSettingsView;
+  /** How many years after a death a person still shows as living does, or null while unset. */
+  recentDeathYears: number | null;
   defaults?: LivingPeopleDefaultsView;
 }
 

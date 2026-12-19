@@ -4,6 +4,7 @@ using System.Text.Json;
 
 using Kapwa.Core;
 using Kapwa.Core.Model;
+using Kapwa.Tests.Integration.Support;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -91,6 +92,46 @@ public class AccessSettingsTests(PostgresFixture postgres)
         await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
         Assert.Equal(4, await scope.ServiceProvider.GetRequiredService<KapwaDbContext>().AuditEntries
             .CountAsync(a => a.RecordType == "instance_setting", ct));
+    }
+
+    [Fact]
+    public async Task The_recent_deaths_number_is_unset_until_saved_and_is_refused_outside_1_to_110()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        object visitors = LivingSettings.Audience("masked");
+        object viewers = LivingSettings.Audience("visible");
+
+        async Task<JsonElement> RecentDeathYearsAsync() =>
+            (await adminWeb.GetFromJsonAsync<JsonElement>("/api/admin/access", ct)).GetProperty("recentDeathYears");
+
+        Assert.Equal(JsonValueKind.Null, (await RecentDeathYearsAsync()).ValueKind);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await LivingSettings.PutLivingAsync(adminWeb, visitors, viewers, ct, recentDeathYears: 25)).StatusCode);
+        Assert.Equal(25, (await RecentDeathYearsAsync()).GetInt32());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
+        Assert.Equal(25, (await RecentDeathYearsAsync()).GetInt32());
+
+        foreach (int refused in new[] { 0, 111, -5 })
+        {
+            HttpResponseMessage response = await LivingSettings.PutLivingAsync(adminWeb, visitors, viewers, ct, recentDeathYears: refused);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal("invalid_value", (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+            Assert.Equal(25, (await RecentDeathYearsAsync()).GetInt32());
+        }
+
+        // A body without the key unsets it, as does a null.
+        Assert.Equal(HttpStatusCode.NoContent, (await LivingSettings.PutLivingAsync(adminWeb, visitors, viewers, ct, recentDeathYears: 25)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access/living", new { visitors, viewers }, ct)).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await RecentDeathYearsAsync()).ValueKind);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await LivingSettings.PutLivingAsync(adminWeb, visitors, viewers, ct, recentDeathYears: 25)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await LivingSettings.PutLivingAsync(adminWeb, visitors, viewers, ct, recentDeathYears: null)).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await RecentDeathYearsAsync()).ValueKind);
     }
 
     private static Task<HttpResponseMessage> Put(HttpClient web, string url, object body, CancellationToken ct) =>

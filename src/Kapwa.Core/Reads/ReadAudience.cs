@@ -37,7 +37,8 @@ public sealed class ReadAudience(KapwaDbContext db, InstanceSettings settings, T
         }
 
         DateOnly today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
-        IQueryable<Guid> livingQuery = ReadQueries.LivingPersonIds(db, LifeStatus.Cutoff(today));
+        DateOnly? recentDeathCutoff = access.RecentDeathYears is { } years ? today.AddYears(-years) : null;
+        IQueryable<Guid> livingQuery = ReadQueries.ShownAsLivingIds(db, LifeStatus.Cutoff(today), recentDeathCutoff);
         HashSet<Guid> living = (await livingQuery.ToListAsync(ct)).ToHashSet();
         Dictionary<Guid, MaskedPersonName> names = audience.Level == AudienceSettings.Masked
             ? await MaskedNamesAsync(livingQuery, living, audience, ct)

@@ -210,6 +210,7 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseFrameProtection();
+app.UseNoIndex();
 app.UseStaticFiles();
 app.UseAuthentication();
 
@@ -253,6 +254,7 @@ app.MapPlaces();
 app.MapRepositories();
 app.MapSearch();
 app.MapMedia();
+app.MapRobotsTxt();
 
 if (mcpAuthEnabled)
 {

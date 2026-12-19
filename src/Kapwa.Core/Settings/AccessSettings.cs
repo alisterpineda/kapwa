@@ -10,4 +10,7 @@ public sealed class AccessSettings : ISettingsArea
     public AudienceSettings Visitors { get; set; } = new() { Level = AudienceSettings.Masked, SourceFiles = false };
 
     public AudienceSettings Viewers { get; set; } = new();
+
+    // People who died within this many years count as living. Unset by default, and by a row stored before it existed.
+    public int? RecentDeathYears { get; set; }
 }

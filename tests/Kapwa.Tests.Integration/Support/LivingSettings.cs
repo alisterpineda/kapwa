@@ -32,8 +32,9 @@ public static class LivingSettings
             sourceFiles,
         };
 
-    public static Task<HttpResponseMessage> PutLivingAsync(HttpClient admin, object visitors, object viewers, CancellationToken ct) =>
-        WebTestClient.SendJsonAsync(admin, HttpMethod.Put, "/api/admin/access/living", new { visitors, viewers }, ct);
+    public static Task<HttpResponseMessage> PutLivingAsync(
+        HttpClient admin, object visitors, object viewers, CancellationToken ct, int? recentDeathYears = null) =>
+        WebTestClient.SendJsonAsync(admin, HttpMethod.Put, "/api/admin/access/living", new { visitors, viewers, recentDeathYears }, ct);
 
     // Sets the visitors' settings, with viewers at Visible, and checks the admin's save went through.
     public static async Task SetVisitorsAsync(HttpClient admin, object visitors, CancellationToken ct) =>

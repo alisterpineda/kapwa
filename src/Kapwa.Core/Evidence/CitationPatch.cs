@@ -18,7 +18,10 @@ public sealed record CitationPatch(
     IReadOnlyList<CitationFactAdd>? AddFacts = null,
     IReadOnlyList<CitationRelationshipAdd>? AddRelationships = null,
     IReadOnlyList<Guid>? RemoveLinkIds = null,
-    IReadOnlyList<Guid>? RemoveLinkIdsWithFactOrRelationship = null);
+    IReadOnlyList<Guid>? RemoveLinkIdsWithFactOrRelationship = null,
+    string? Transcription = null,
+    IReadOnlyList<NewCitationTranslation>? SetTranslations = null,
+    IReadOnlyList<string>? RemoveTranslationLanguages = null);
 
 // A copy of the citation's source at a repository the citation has no copy at yet, given by the repository's name.
 public sealed record CitationCopyAdd(string RepositoryName, string? Locator = null, string? Url = null);

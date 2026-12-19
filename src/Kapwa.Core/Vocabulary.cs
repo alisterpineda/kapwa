@@ -194,6 +194,13 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> RelationshipStatuses { get; } = SplitTerms(RelationshipStatusTerms);
 
+    // How a citation's transcription is written, for the MCP tool descriptions.
+    public const string TranscriptionMeaning =
+        "the record's own words, written as the record writes them, with its spelling, abbreviations and line breaks, and anything you add in square brackets, such as [illegible] or the letters that expand an abbreviation, as in Fran[cis]co; at most 65536 characters";
+
+    // What a translation's language is, for the MCP tool descriptions and the refusal of any other.
+    public const string TranslationLanguageMeaning = "a registered language subtag such as en, es or la, with no script or region";
+
     public const string CitationNameRoleTerms = "godparent, witness, officiant, other";
 
     public static IReadOnlyList<string> CitationNameRoles { get; } = SplitTerms(CitationNameRoleTerms);

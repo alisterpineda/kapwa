@@ -144,6 +144,65 @@ public class LivingPeopleCitationTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_citation_naming_a_masked_person_hides_its_transcription_and_translations()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
+
+        Guid citation = Guid.Empty;
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            IServiceProvider services = scope.ServiceProvider;
+            Actor actor = new(editor.Id, editor.UserName!, "test");
+            TestCreates creates = new(services);
+            Guid maria = (await creates.PersonAsync(
+                actor,
+                new NewPerson("Maria Santos", "female", [new NewNamePart("given", "Maria"), new NewNamePart("paternal_surname", "Santos")]),
+                ct)).PersonId;
+            await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(maria, "child")], Date: "1975"), ct);
+            await TestWrites.RunAsync(
+                services,
+                actor,
+                async (writes, token) =>
+                {
+                    Guid source = await writes.CreateSourceAsync("Baptism register", null, null, token);
+                    citation = await writes.CreateCitationAsync(source, "Book 3, no. 12", null, "1975", token, "Baptizavi Mariam");
+                    await writes.CreateCitationNameAsync(citation, 0, "Maria Santos", null, null, maria, token);
+                    await writes.SetCitationTranslationAsync(citation, "la", "I baptised Maria (Latin)", token);
+                    await writes.SetCitationTranslationAsync(citation, "en", "I baptised Maria", token);
+                },
+                ct);
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
+
+        // An editor reads the transcription and the translations in order of language.
+        JsonElement whole = await WebTestClient.GetOkAsync(editorWeb, $"/api/citations/{citation}", ct);
+        Assert.Equal("Baptizavi Mariam", whole.GetProperty("untrusted").GetProperty("transcription").GetString());
+        JsonElement[] translations = whole.GetProperty("translations").EnumerateArray().ToArray();
+        Assert.Equal(["en", "la"], translations.Select(t => t.GetProperty("language").GetString()).ToArray());
+        Assert.Equal(["English", "Latin"], translations.Select(t => t.GetProperty("languageName").GetString()).ToArray());
+        Assert.All(translations, t => Assert.False(t.GetProperty("transcriptionChanged").GetBoolean()));
+        Assert.Equal("I baptised Maria", translations[0].GetProperty("untrusted").GetProperty("text").GetString());
+
+        // A masked visitor and a hidden-level visitor read the locator but none of the texts.
+        foreach (string level in new[] { "masked", "hidden" })
+        {
+            await SetVisitorsAsync(adminWeb, Audience(level), ct);
+            JsonElement read = await WebTestClient.GetOkAsync(anonymous, $"/api/citations/{citation}", ct);
+            Assert.Equal("Book 3, no. 12", read.GetProperty("untrusted").GetProperty("locator").GetString());
+            Assert.Equal(JsonValueKind.Null, read.GetProperty("untrusted").GetProperty("transcription").ValueKind);
+            Assert.Empty(read.GetProperty("translations").EnumerateArray());
+        }
+    }
+
+    [Fact]
     public async Task A_masked_citation_withholds_its_dates_and_sorts_as_undated()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

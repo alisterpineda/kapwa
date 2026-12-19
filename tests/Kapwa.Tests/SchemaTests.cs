@@ -43,13 +43,13 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task The_baseline_is_the_only_migration()
+    public async Task The_baseline_is_the_first_migration()
     {
         await using KapwaDbContext db = postgres.CreateDbContext();
 
         // A database stopped at an earlier first migration must not pass as up to date,
         // so the baseline's ID is later than every migration it replaced.
-        string baseline = Assert.Single(db.Database.GetMigrations());
+        string baseline = db.Database.GetMigrations().First();
         Assert.EndsWith("_Initial", baseline);
         Assert.True(
             string.CompareOrdinal(baseline[..14], "20261218141032") > 0,
@@ -172,6 +172,67 @@ public class SchemaTests(PostgresFixture postgres)
             db.CitationHoldings.Add(new() { CitationId = citation.Id, HoldingId = parishHolding.Id, Url = "https://parish.example/5", CreatedAt = now });
             await db.SaveChangesAsync(ct);
             Assert.Equal(2, await db.CitationHoldings.CountAsync(ct));
+        }
+    }
+
+    [Fact]
+    public async Task A_citation_holds_one_translation_per_language_while_live()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        TestDb testDb = new(database.ConnectionString);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        Source source = new() { Title = "Source A", CreatedAt = now };
+        Citation citation = NewCitation(source, "5");
+        Citation other = NewCitation(source, "6");
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.Sources.Add(source);
+            db.Citations.AddRange(citation, other);
+            await db.SaveChangesAsync(ct);
+        }
+
+        Assert.Equal(
+            1,
+            await testDb.CountAsync(
+                """
+                SELECT count(*) FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'Citations'
+                  AND column_name = 'Transcription' AND is_nullable = 'YES'
+                """,
+                ct));
+
+        CitationTranslation first = new() { CitationId = citation.Id, Language = "es", Text = "Uno", CreatedAt = now };
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.CitationTranslations.Add(first);
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.CitationTranslations.Add(new() { CitationId = citation.Id, Language = "es", Text = "Dos", CreatedAt = now });
+            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
+        }
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.CitationTranslations.Add(new() { CitationId = citation.Id, Language = "en", Text = "One", CreatedAt = now });
+            db.CitationTranslations.Add(new() { CitationId = other.Id, Language = "es", Text = "Uno", CreatedAt = now });
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            (await db.CitationTranslations.SingleAsync(t => t.Id == first.Id, ct)).DeletedAt = now;
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.CitationTranslations.Add(new() { CitationId = citation.Id, Language = "es", Text = "Tres", CreatedAt = now });
+            await db.SaveChangesAsync(ct);
         }
     }
 
@@ -594,6 +655,7 @@ public class SchemaTests(PostgresFixture postgres)
                 "CitationImages",
                 "CitationLinks",
                 "CitationNames",
+                "CitationTranslations",
                 "Citations",
                 "DataProtectionKeys",
                 "ExternalIds",

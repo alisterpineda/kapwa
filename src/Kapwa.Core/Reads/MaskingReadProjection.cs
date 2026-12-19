@@ -242,7 +242,8 @@ public class MaskingReadProjection : IReadProjection
         {
             Date = masked ? null : citation.Date,
             RecordDate = masked ? null : citation.RecordDate,
-            Untrusted = masked ? citation.Untrusted with { Notes = null } : citation.Untrusted,
+            Untrusted = masked ? citation.Untrusted with { Notes = null, Transcription = null } : citation.Untrusted,
+            Translations = masked ? [] : citation.Translations,
             Media = masked ? [] : citation.Media,
             Names = [.. citation.Names
                 .Where(n => n.Person is null || !rules.IsHidden(n.Person.PersonId))

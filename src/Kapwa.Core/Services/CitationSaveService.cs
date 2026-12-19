@@ -22,6 +22,7 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
         }
 
         (IReadOnlyList<CitationSaveName> names, IReadOnlyList<CitationSaveFact> facts, IReadOnlyList<CitationSaveRelationship> relationships) = ItemsOf(save);
+        CheckTexts(save.Citation, null);
         Dictionary<string, NamePerson?> namePeople = CheckNames(names, null);
         CheckFacts(facts, namePeople, null);
         CheckRelationships(relationships, namePeople);
@@ -49,6 +50,8 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
             throw new WriteRejectedException("invalid_value", "An existing citation keeps its source; give its locators, not a source.");
         }
 
+        CheckTexts(save.Citation, save.Remove?.TranslationLanguages);
+
         await writer.RunAsync(
             actor,
             async ct =>
@@ -62,11 +65,28 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
                 CheckRelationships(relationships, namePeople);
                 Removals removals = await CheckRemovalsAsync(citationId, save.Remove, names, facts, relationships, stored, ct);
 
-                NewCitation given = save.Citation;
-                if (citation.Locator != given.Locator || citation.Notes != given.Notes || citation.Date != given.Date)
+                foreach (string language in RemovedLanguages(save.Remove?.TranslationLanguages))
                 {
-                    await writes.UpdateCitationAsync(citationId, given.Locator, given.Notes, given.Date, ct);
+                    Guid translationId = await db.CitationTranslations.AsNoTracking()
+                        .Where(t => t.CitationId == citationId && t.Language == language)
+                        .Select(t => t.Id)
+                        .SingleOrDefaultAsync(ct);
+                    if (translationId == Guid.Empty)
+                    {
+                        throw new WriteRejectedException("record_not_found", "The citation has no translation in that language.");
+                    }
+
+                    await writes.DeleteAsync(RecordTypes.CitationTranslation, translationId, ct);
                 }
+
+                NewCitation given = save.Citation;
+                if (citation.Locator != given.Locator || citation.Notes != given.Notes || citation.Date != given.Date
+                    || !string.Equals(citation.Transcription, given.Transcription, StringComparison.Ordinal))
+                {
+                    await writes.UpdateCitationAsync(citationId, given.Locator, given.Notes, given.Date, ct, given.Transcription);
+                }
+
+                await writes.SetCitationTranslationsAsync(citationId, TranslationsOf(given), ct);
 
                 await CitationHoldingOperations.UpdateAsync(db, citation, given.Repositories, save.Remove?.CitationHoldingIds, writes, ct);
 
@@ -146,6 +166,48 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
             },
             ct);
     }
+
+    // Refuses translations a save cannot write: a null one, a language given twice or both written and removed, and a written language
+    // that is not accepted. A removed language is lower-cased and not checked against the registry, so a stored translation whose tag
+    // the registry no longer accepts can still be removed.
+    internal static void CheckTexts(NewCitation given, IReadOnlyList<string>? removeLanguages)
+    {
+        IReadOnlyList<NewCitationTranslation> translations = given?.Translations ?? [];
+        if (translations.Contains(null!) || (removeLanguages?.Contains(null!) ?? false))
+        {
+            throw new WriteRejectedException("invalid_value", "A translation must not be null.");
+        }
+
+        HashSet<string> written = [];
+        foreach (NewCitationTranslation translation in translations)
+        {
+            if (!written.Add(TreeWrites.CanonicalLanguage(translation.Language)))
+            {
+                throw new WriteRejectedException("invalid_value", "A translation is given once for each language.");
+            }
+        }
+
+        HashSet<string> removed = [];
+        foreach (string language in RemovedLanguages(removeLanguages))
+        {
+            if (!removed.Add(language))
+            {
+                throw new WriteRejectedException("invalid_value", "A translation is removed once for each language.");
+            }
+
+            if (written.Contains(language))
+            {
+                throw new WriteRejectedException("invalid_value", "A translation is written or removed, not both.");
+            }
+        }
+    }
+
+    // The translations a citation is given, as the write takes them.
+    internal static IEnumerable<(string Language, string Text)> TranslationsOf(NewCitation given) =>
+        (given.Translations ?? []).Select(t => (t.Language, t.Text));
+
+    private static IEnumerable<string> RemovedLanguages(IReadOnlyList<string>? removeLanguages) =>
+        (removeLanguages ?? []).Select(l => l.ToLowerInvariant());
 
     private static (IReadOnlyList<CitationSaveName> Names, IReadOnlyList<CitationSaveFact> Facts, IReadOnlyList<CitationSaveRelationship> Relationships) ItemsOf(CitationSave save)
     {

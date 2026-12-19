@@ -40,6 +40,7 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
         }
 
         CitationHoldingOperations.Check(citation.Repositories, allowId: false);
+        CitationSaveService.CheckTexts(citation, null);
 
         (Guid? batchId, SourceBundleResult result) = await writer.RunAsync(
             actor,
@@ -219,7 +220,9 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
         (Guid sourceId, Dictionary<RepositoryKey, Guid> sourceHoldings) = await AddSourceAsync(bundle, ct);
 
         NewCitation citation = bundle.Citation;
-        Guid citationId = await writes.CreateCitationAsync(sourceId, citation.Locator, citation.Notes, citation.Date, ct);
+        Guid citationId = await writes.CreateCitationAsync(sourceId, citation.Locator, citation.Notes, citation.Date, ct, citation.Transcription);
+        await writes.SetCitationTranslationsAsync(citationId, CitationSaveService.TranslationsOf(citation), ct);
+
         await CitationHoldingOperations.AddAsync(db, sourceId, citationId, null, citation.Repositories, sourceHoldings, writes, ct);
         Dictionary<string, Guid?> people = await AddNamesAsync(bundle.Names, citationId, ct);
         await AddFactsAndRelationshipsAsync(bundle, citationId, people, ct);

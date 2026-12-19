@@ -13,7 +13,7 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
     // The ref a stored name takes in the save, which a name the patch adds may not use.
     internal const string StoredRefPrefix = "stored:";
 
-    private static readonly string[] CitationClears = ["locator", "notes", "date"];
+    private static readonly string[] CitationClears = ["locator", "notes", "date", "transcription"];
     private static readonly string[] CopyClears = ["locator", "url"];
     private static readonly string[] NameClears = ["notes", "role"];
 
@@ -49,7 +49,7 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
                     nameRows,
                     facts,
                     relationships,
-                    new CitationSaveRemovals(patch.RemoveNameIds, patch.RemoveLinkIds, patch.RemoveLinkIdsWithFactOrRelationship, patch.RemoveCopyIds));
+                    new CitationSaveRemovals(patch.RemoveNameIds, patch.RemoveLinkIds, patch.RemoveLinkIdsWithFactOrRelationship, patch.RemoveCopyIds, patch.RemoveTranslationLanguages));
                 await saves.UpdateAsync(actor, citationId, save, ct);
             },
             ct);
@@ -99,7 +99,9 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
             PatchValues.Overlay("locator", patch.Locator, citation.Locator, cleared),
             PatchValues.Overlay("notes", patch.Notes, citation.Notes, cleared),
             PatchValues.Overlay("date", patch.Date, citation.Date, cleared),
-            copies.Count > 0 ? copies : null);
+            copies.Count > 0 ? copies : null,
+            PatchValues.Overlay("transcription", patch.Transcription, citation.Transcription, cleared),
+            patch.SetTranslations);
     }
 
     // One save row for each stored name the patch changes, with its stored values under the change, then one for each name it adds.

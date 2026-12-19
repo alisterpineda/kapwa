@@ -248,6 +248,7 @@ app.MapFacts();
 app.MapRelationships();
 app.MapAssociations();
 app.MapCitations();
+app.MapLanguages();
 app.MapPlaces();
 app.MapRepositories();
 app.MapSearch();

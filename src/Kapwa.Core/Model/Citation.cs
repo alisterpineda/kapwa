@@ -17,4 +17,12 @@ public class Citation : TreeRecord, IDated
     public string Calendar { get; set; } = Vocabulary.Gregorian;
 
     public string? Notes { get; set; }
+
+    // The record's own words, as written.
+    public string? Transcription { get; set; }
+
+    public string TranscriptionSearchText { get; set; } = "";
+
+    // Raised by one each time the transcription changes; a translation stores the revision it was saved against.
+    public int TranscriptionRevision { get; set; }
 }

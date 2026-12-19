@@ -10,6 +10,7 @@ internal static class RecordTypes
     internal const string CitationName = "citation_name";
     internal const string CitationLink = "citation_link";
     internal const string CitationHolding = "citation_holding";
+    internal const string CitationTranslation = "citation_translation";
     internal const string Person = "person";
     internal const string PersonName = "person_name";
     internal const string Fact = "fact";
@@ -34,6 +35,7 @@ internal static class RecordTypes
         [typeof(Model.CitationName)] = CitationName,
         [typeof(Model.CitationLink)] = CitationLink,
         [typeof(Model.CitationHolding)] = CitationHolding,
+        [typeof(Model.CitationTranslation)] = CitationTranslation,
         [typeof(Model.Person)] = Person,
         [typeof(Model.PersonName)] = PersonName,
         [typeof(Model.Fact)] = Fact,

@@ -22,6 +22,7 @@ public partial class TreeWrites
         [RecordTypes.Association] = (w, id, ct) => w.DeleteRowAsync<Association>(id, w.AssociationInUseAsync, ct),
         [RecordTypes.CitationName] = (w, id, ct) => w.DeleteRowAsync<CitationName>(id, null, ct),
         [RecordTypes.CitationLink] = (w, id, ct) => w.DeleteRowAsync<CitationLink>(id, null, ct),
+        [RecordTypes.CitationTranslation] = (w, id, ct) => w.DeleteRowAsync<CitationTranslation>(id, null, ct),
         [RecordTypes.ExternalId] = (w, id, ct) => w.DeleteRowAsync<ExternalId>(id, null, ct),
         [RecordTypes.Place] = (w, id, ct) => w.DeleteRowAsync<Place>(id, w.PlaceInUseAsync, ct),
         [RecordTypes.PlaceName] = (w, id, ct) => w.DeleteRowAsync<PlaceName>(id, null, ct),
@@ -204,6 +205,7 @@ public partial class TreeWrites
         (RecordTypes.CitationName, (db, citationId) => db.CitationNames.Where(e => e.CitationId == citationId).Select(e => e.Id)),
         (RecordTypes.CitationImage, (db, citationId) => db.CitationImages.Where(i => i.CitationId == citationId).Select(i => i.Id)),
         (RecordTypes.CitationHolding, (db, citationId) => db.CitationHoldings.Where(c => c.CitationId == citationId).Select(c => c.Id)),
+        (RecordTypes.CitationTranslation, (db, citationId) => db.CitationTranslations.Where(t => t.CitationId == citationId).Select(t => t.Id)),
     ];
 
     private async Task<bool> CitationInUseAsync(Citation citation)

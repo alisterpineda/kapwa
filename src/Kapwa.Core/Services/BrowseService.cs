@@ -8,15 +8,29 @@ namespace Kapwa.Core.Services;
 // The lists the browser starts from: the citations, persons, places, sources and repositories of the tree, newest first.
 public class BrowseService(KapwaDbContext db, IReadProjection projection, ReadAudience audience, TimeProvider clock)
 {
-    // The citations a normalised query finds: those whose source title or one of whose names contains it; a name linked to
-    // one of the protected people does not count, since the audience sees it masked or not at all.
-    internal static IQueryable<Citation> Matching(KapwaDbContext db, string normalized, Guid[] citationsProtectedPersonIds) =>
-        db.Citations.AsNoTracking().Where(c =>
+    // The citations a normalised query finds: those whose source title or one of whose names contains it, or whose
+    // transcription or one of whose translations does. A name linked to one of the protected people does not count, since
+    // the audience sees it masked or not at all, and a masked citation's texts are not searched, as they are not shown.
+    internal static IQueryable<Citation> Matching(KapwaDbContext db, string normalized, Guid[] citationsProtectedPersonIds, Guid[] maskedCitationIds)
+    {
+        IQueryable<Guid> byText = MatchingByText(db, normalized, maskedCitationIds);
+        return db.Citations.AsNoTracking().Where(c =>
             db.Sources.Any(s => s.Id == c.SourceId && s.SearchText.Contains(normalized))
             || db.CitationNames.Any(n => n.CitationId == c.Id && n.SearchText.Contains(normalized)
-                && (n.PersonId == null || !citationsProtectedPersonIds.Contains(n.PersonId.Value))));
+                && (n.PersonId == null || !citationsProtectedPersonIds.Contains(n.PersonId.Value)))
+            || byText.Contains(c.Id));
+    }
 
-    // The newest citations, or with a query the newest citations whose source title or one of whose names contains it;
+    // The IDs of the citations whose transcription or one of whose translations contains a normalised query, leaving out
+    // the masked ones.
+    internal static IQueryable<Guid> MatchingByText(KapwaDbContext db, string normalized, Guid[] maskedCitationIds) =>
+        db.Citations
+            .Where(c => !maskedCitationIds.Contains(c.Id)
+                && (c.TranscriptionSearchText.Contains(normalized)
+                    || db.CitationTranslations.Any(t => t.CitationId == c.Id && t.SearchText.Contains(normalized))))
+            .Select(c => c.Id);
+
+    // The newest citations, or with a query the newest citations whose source title, one of whose names, or whose texts contain it;
     // with a person, only those with a name linked to that person.
     public async Task<CitationListResult> CitationsAsync(Actor actor, string? query, int limit, CancellationToken ct, Guid? personId = null)
     {
@@ -29,7 +43,7 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection, ReadAu
         }
 
         var citations =
-            from c in normalized is null ? db.Citations.AsNoTracking() : Matching(db, normalized, [.. rules.CitationsProtectedIds])
+            from c in normalized is null ? db.Citations.AsNoTracking() : Matching(db, normalized, [.. rules.CitationsProtectedIds], [.. rules.MaskedCitationIds])
             join s in db.Sources on c.SourceId equals s.Id
             select new { Citation = c, Source = s };
 

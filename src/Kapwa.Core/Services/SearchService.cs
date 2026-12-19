@@ -275,14 +275,14 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
                 .Take(take),
             ct);
 
-    // A live citation whose source title or one of whose names contains the query, as the citations list matches them, or with url
+    // A live citation whose source title, one of whose names, or whose transcription or translations contain the query, as the citations list matches them, or with url
     // one with a copy whose trimmed link equals it; ordered by source title, then citation.
     private async Task<List<SearchHit>> FindCitationsAsync(AudienceRules rules, string normalized, string? url, int take, CancellationToken ct)
     {
         IQueryable<Citation> found = url is not null
             ? db.Citations.AsNoTracking().Where(c =>
                 CitationHoldingOperations.AtLinks(db.CitationHoldings, new[] { url }).Select(h => h.CitationId).Contains(c.Id))
-            : BrowseService.Matching(db, normalized, [.. rules.CitationsProtectedIds]);
+            : BrowseService.Matching(db, normalized, [.. rules.CitationsProtectedIds], [.. rules.MaskedCitationIds]);
         var citations =
             from c in found
             join s in db.Sources on c.SourceId equals s.Id

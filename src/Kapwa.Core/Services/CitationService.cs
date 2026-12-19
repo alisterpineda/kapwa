@@ -157,6 +157,18 @@ public class CitationService(KapwaDbContext db, IReadProjection projection, Read
             .Concat(citationLinks.Where(l => l.FactId == null).Select(CitedView))
             .ToList();
 
+        List<CitationTranslationView> translations = (await db.CitationTranslations.AsNoTracking()
+            .Where(t => t.CitationId == citationId)
+            .ToListAsync(ct))
+            .OrderBy(t => t.Language, StringComparer.Ordinal)
+            .Select(t => new CitationTranslationView(
+                t.Id,
+                t.Language,
+                Languages.NameOf(t.Language),
+                t.TranscriptionRevision != citation.TranscriptionRevision,
+                new UntrustedCitationTranslationText(t.Text)))
+            .ToList();
+
         AudienceRules rules = await audience.ForAsync(actor, ct);
         return projection.Project(rules, new CitationView(
             citation.Id,
@@ -164,11 +176,12 @@ public class CitationService(KapwaDbContext db, IReadProjection projection, Read
             new SourceSummaryView(source.Id, ReadQueries.ViewDate(source), new UntrustedSourceText(source.Title, source.Notes), await ReadQueries.HoldingsOfAsync(db, source.Id, ct)),
             ReadQueries.ViewDate(citation),
             ReadQueries.RecordDate(citation, source),
-            new UntrustedCitationText(citation.Locator, citation.Notes),
+            new UntrustedCitationText(citation.Locator, citation.Notes, citation.Transcription),
             copies,
             media,
             nameViews,
-            cites));
+            cites,
+            translations));
     }
 
     // How many citations hold a live citation of each fact or relationship the links cite; a citation that cites one twice counts once.

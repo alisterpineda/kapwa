@@ -8,4 +8,8 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="LanguageRegistry\language-subtag-registry.txt" />
+  </ItemGroup>
+
 </Project>

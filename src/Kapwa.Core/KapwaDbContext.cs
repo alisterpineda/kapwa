@@ -18,6 +18,8 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
     public DbSet<CitationHolding> CitationHoldings => Set<CitationHolding>();
 
+    public DbSet<CitationTranslation> CitationTranslations => Set<CitationTranslation>();
+
     public DbSet<CitationName> CitationNames => Set<CitationName>();
 
     public DbSet<CitationLink> CitationLinks => Set<CitationLink>();
@@ -100,6 +102,15 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
                 .IsUnique()
                 .HasFilter("\"DeletedAt\" IS NULL");
             copy.HasIndex(c => c.HoldingId);
+        });
+
+        ConfigureTreeRecord<CitationTranslation>(modelBuilder, translation =>
+        {
+            translation.Property(t => t.Language).HasMaxLength(35);
+            translation.HasOne<Citation>().WithMany().HasForeignKey(t => t.CitationId).OnDelete(DeleteBehavior.Restrict);
+            translation.HasIndex(t => new { t.CitationId, t.Language })
+                .IsUnique()
+                .HasFilter("\"DeletedAt\" IS NULL");
         });
 
         ConfigureTreeRecord<CitationName>(modelBuilder, citationName =>

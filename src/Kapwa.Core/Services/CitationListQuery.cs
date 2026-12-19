@@ -26,7 +26,7 @@ public sealed record CitationListQuery(
     public static readonly IReadOnlyList<string> Sorts = [BySource, ByLocator, ByDate, ByNames, ByUnlinked, ByImages, ByAdded];
 
     // Reads the query from an address's parameters:
-    //   q                source title, locator or visible citation names
+    //   q                source title, locator, visible citation names, or words in the transcription or translations
     //   source           source IDs to keep, repeated; source.not, source IDs to leave out
     //   repository       repository IDs of citation copies to keep, repeated; repository.not, to leave out
     //   date             before:YEAR, after:YEAR, between:YEAR-YEAR or unknown

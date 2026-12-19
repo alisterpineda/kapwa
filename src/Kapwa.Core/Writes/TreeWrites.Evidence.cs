@@ -316,30 +316,95 @@ public partial class TreeWrites
         await db.SaveChangesAsync(ct);
     }
 
-    public async Task<Guid> CreateCitationAsync(Guid source, string? locator, string? notes, string? date, CancellationToken ct)
+    public async Task<Guid> CreateCitationAsync(
+        Guid source, string? locator, string? notes, string? date, CancellationToken ct, string? transcription = null)
     {
         RequireRun();
-        ValidateCitation(locator, notes);
+        ValidateCitation(locator, notes, transcription);
         CheckDate(date);
 
         Guid sourceId = await ResolveAsync<Source>(source, ct);
         Citation citation = new() { CreatedAt = clock.GetUtcNow(), SourceId = sourceId };
-        SetCitation(citation, locator, notes, date);
+        SetCitation(citation, locator, notes, date, transcription);
         db.Citations.Add(citation);
         await db.SaveChangesAsync(ct);
         return citation.Id;
     }
 
-    public async Task UpdateCitationAsync(Guid citationId, string? locator, string? notes, string? date, CancellationToken ct)
+    public async Task UpdateCitationAsync(
+        Guid citationId, string? locator, string? notes, string? date, CancellationToken ct, string? transcription = null)
     {
         RequireRun();
-        ValidateCitation(locator, notes);
+        ValidateCitation(locator, notes, transcription);
         CheckDate(date);
 
         Citation citation = await LoadAsync<Citation>(citationId, ct);
-        SetCitation(citation, locator, notes, date);
+        if (transcription is null && await db.CitationTranslations.AnyAsync(t => t.CitationId == citationId, ct))
+        {
+            throw new WriteRejectedException(
+                "translation_needs_transcription", "Remove the citation's translations before emptying its transcription.");
+        }
+
+        if (!string.Equals(citation.Transcription, transcription, StringComparison.Ordinal))
+        {
+            citation.TranscriptionRevision++;
+        }
+
+        SetCitation(citation, locator, notes, date, transcription);
         MarkUpdated(citation);
         await db.SaveChangesAsync(ct);
+    }
+
+    // A translation's language in lower case, refusing one that is not accepted.
+    internal static string CanonicalLanguage(string? language) =>
+        Languages.TryCanonical(language, out string canonical)
+            ? canonical
+            : throw new WriteRejectedException("invalid_language", "A translation's language is " + Vocabulary.TranslationLanguageMeaning + ".");
+
+    // Saves each translation a citation is given, in the order given.
+    internal async Task SetCitationTranslationsAsync(Guid citationId, IEnumerable<(string Language, string Text)> translations, CancellationToken ct)
+    {
+        foreach ((string language, string text) in translations)
+        {
+            await SetCitationTranslationAsync(citationId, language, text, ct);
+        }
+    }
+
+    // Saves a translation of a citation's transcription in one language, as matching the transcription as it now stands.
+    // A language the citation already has gets the text in place of the old one.
+    public async Task<Guid> SetCitationTranslationAsync(Guid citationId, string language, string text, CancellationToken ct)
+    {
+        RequireRun();
+        string canonical = CanonicalLanguage(language);
+        CheckRequiredText(text, TextLimits.Notes, "A translation needs text.");
+
+        Citation citation = await LoadAsync<Citation>(citationId, ct);
+        if (citation.Transcription is null)
+        {
+            throw new WriteRejectedException("translation_needs_transcription", "A translation needs the citation to have a transcription.");
+        }
+
+        CitationTranslation? translation = await db.CitationTranslations.SingleOrDefaultAsync(
+            t => t.CitationId == citationId && t.Language == canonical, ct);
+        if (translation is null)
+        {
+            translation = new() { CreatedAt = clock.GetUtcNow(), CitationId = citationId, Language = canonical, Text = text };
+            db.CitationTranslations.Add(translation);
+        }
+        else if (string.Equals(translation.Text, text, StringComparison.Ordinal) && translation.TranscriptionRevision == citation.TranscriptionRevision)
+        {
+            return translation.Id;
+        }
+        else
+        {
+            translation.Text = text;
+            MarkUpdated(translation);
+        }
+
+        translation.SearchText = TextNormalizer.Normalize(text);
+        translation.TranscriptionRevision = citation.TranscriptionRevision;
+        await db.SaveChangesAsync(ct);
+        return translation.Id;
     }
 
     public async Task<Guid> CreateCitationNameAsync(Guid citation, int position, string? nameAsWritten, string? notes, string? role, Guid? person, CancellationToken ct)
@@ -423,10 +488,15 @@ public partial class TreeWrites
         CheckRequiredText(title, TextLimits.Short, "A source needs a title.");
     }
 
-    private static void ValidateCitation(string? locator, string? notes)
+    private static void ValidateCitation(string? locator, string? notes, string? transcription)
     {
         CheckText(notes, TextLimits.Notes);
         CheckText(locator, TextLimits.Short);
+        CheckText(transcription, TextLimits.Notes);
+        if (transcription is not null && string.IsNullOrWhiteSpace(transcription))
+        {
+            throw new WriteRejectedException("invalid_text", "A transcription needs text; leave it out to have none.");
+        }
     }
 
     // Gives a file or image its name, its original file name when none is given, and the search text that finds it by either.
@@ -469,10 +539,12 @@ public partial class TreeWrites
         source.SearchText = TextNormalizer.Normalize(title);
     }
 
-    private static void SetCitation(Citation citation, string? locator, string? notes, string? date)
+    private static void SetCitation(Citation citation, string? locator, string? notes, string? date, string? transcription)
     {
         citation.Locator = locator;
         citation.Notes = notes;
+        citation.Transcription = transcription;
+        citation.TranscriptionSearchText = TextNormalizer.Normalize(transcription ?? "");
         SetDate(citation, date);
     }
 

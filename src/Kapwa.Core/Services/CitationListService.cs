@@ -249,10 +249,12 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
             };
     }
 
-    // Matches source title, locator, or any visible citation name (for a protected masked person, only their masked display name).
+    // Matches source title, locator, any visible citation name (for a protected masked person, only their masked display name),
+    // or the transcription or a translation of a citation that is not masked.
     private Expression<Func<Row, bool>> Found(AudienceRules rules, string normalized, string like)
     {
         Guid[] protectedIds = [.. rules.CitationsProtectedIds];
+        IQueryable<Guid> byText = BrowseService.MatchingByText(db, normalized, [.. rules.MaskedCitationIds]);
         Guid[] maskedNameFound = [.. rules.CitationsProtectedIds
             .Where(id => !rules.IsHidden(id) && TextNormalizer.Normalize(rules.MaskedName(id)?.Display ?? "").Contains(normalized, StringComparison.Ordinal))];
 
@@ -264,7 +266,8 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
         {
             return r => r.SourceSearchText.Contains(normalized)
                 || (r.Locator != null && EF.Functions.ILike(r.Locator, like, "\\"))
-                || byUnprotectedName.Contains(r.Id);
+                || byUnprotectedName.Contains(r.Id)
+                || byText.Contains(r.Id);
         }
 
         IQueryable<Guid> byMaskedName = db.CitationNames
@@ -274,6 +277,7 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
         return r => r.SourceSearchText.Contains(normalized)
             || (r.Locator != null && EF.Functions.ILike(r.Locator, like, "\\"))
             || byUnprotectedName.Contains(r.Id)
+            || byText.Contains(r.Id)
             || byMaskedName.Contains(r.Id);
     }
 

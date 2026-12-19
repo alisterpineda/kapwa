@@ -21,7 +21,10 @@ public sealed record NewHolding(string RepositoryName, string? Note = null, stri
 // A stored holding's note and link, as the browser changes them.
 public sealed record HoldingDetails(string? Note = null, string? Url = null);
 
-public sealed record NewCitation(string? Locator = null, string? Notes = null, string? Date = null, IReadOnlyList<NewCitationRepository>? Repositories = null);
+// A translation of a citation's transcription, in a registered language subtag.
+public sealed record NewCitationTranslation(string Language, string Text);
+
+public sealed record NewCitation(string? Locator = null, string? Notes = null, string? Date = null, IReadOnlyList<NewCitationRepository>? Repositories = null, string? Transcription = null, IReadOnlyList<NewCitationTranslation>? Translations = null);
 
 // A copy of a citation's source at one repository, given by the repository's name or ID. Id names a stored copy and is only for the browser's save.
 public sealed record NewCitationRepository(string? RepositoryName = null, Guid? RepositoryId = null, string? Locator = null, string? Url = null, Guid? Id = null);

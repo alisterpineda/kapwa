@@ -38,6 +38,12 @@ public static class SearchTextRefresh
             db.CitationNames, n => new Stored(n.Id, n.SearchText, n.NameAsWritten, null), s => TextNormalizer.Normalize(s.Text ?? ""),
             (rows, text) => rows.ExecuteUpdateAsync(u => u.SetProperty(n => n.SearchText, text), ct), ct);
         corrected += await RefreshAsync(
+            db.Citations, c => new Stored(c.Id, c.TranscriptionSearchText, c.Transcription, null), s => TextNormalizer.Normalize(s.Text ?? ""),
+            (rows, text) => rows.ExecuteUpdateAsync(u => u.SetProperty(c => c.TranscriptionSearchText, text), ct), ct);
+        corrected += await RefreshAsync(
+            db.CitationTranslations, t => new Stored(t.Id, t.SearchText, t.Text, null), s => TextNormalizer.Normalize(s.Text ?? ""),
+            (rows, text) => rows.ExecuteUpdateAsync(u => u.SetProperty(t => t.SearchText, text), ct), ct);
+        corrected += await RefreshAsync(
             db.Media, m => new Stored(m.Id, m.SearchText, m.Name, m.OriginalFileName), s => TextNormalizer.FileSearchText(s.Text, s.OtherText),
             (rows, text) => rows.ExecuteUpdateAsync(u => u.SetProperty(m => m.SearchText, text), ct), ct);
         corrected += await RefreshAsync(

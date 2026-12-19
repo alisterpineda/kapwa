@@ -49,4 +49,41 @@ public class SearchTextRefreshTests(PostgresFixture postgres)
         Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "NameParts" WHERE "SearchText" = @text AND "Version" = 1""", ct, ("text", sharma)));
         Assert.Equal(audited, await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" """, ct));
     }
+
+    [Fact]
+    public async Task A_transcriptions_search_text_is_made_again_from_its_text()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        TestDb testDb = new(connectionString);
+
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            await TestWrites.RunAsync(
+                scope.ServiceProvider,
+                new Actor(editor.Id, editor.UserName!, "test"),
+                async (writes, token) =>
+                {
+                    Guid source = await writes.CreateSourceAsync("Register", null, null, token);
+                    Guid citation = await writes.CreateCitationAsync(source, "no. 1", null, null, token, "Joséphum\nfilium");
+                    await writes.SetCitationTranslationAsync(citation, "en", "Son of the Fisherman", token);
+                },
+                ct);
+        }
+
+        await testDb.ExecuteAsync("""UPDATE "Citations" SET "TranscriptionSearchText" = 'wrong' WHERE "Transcription" IS NOT NULL""", ct);
+        await testDb.ExecuteAsync("""UPDATE "CitationTranslations" SET "SearchText" = 'wrong'""", ct);
+
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            Assert.Equal(2, await SearchTextRefresh.RunAsync(db, ct));
+            Assert.Equal(0, await SearchTextRefresh.RunAsync(db, ct));
+        }
+
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Citations" WHERE "TranscriptionSearchText" = @text""", ct, ("text", TextNormalizer.Normalize("Joséphum\nfilium"))));
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "CitationTranslations" WHERE "SearchText" = @text""", ct, ("text", TextNormalizer.Normalize("Son of the Fisherman"))));
+    }
 }

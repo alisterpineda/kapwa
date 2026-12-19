@@ -166,6 +166,42 @@ function levelLabel(level: AudienceSettingsView['level']): string {
                       <span>Reset to defaults</span>
                     </button>
                   }
+                </div>
+              </div>
+
+              <div class="border-b p-4">
+                <hlm-field orientation="horizontal">
+                  <hlm-field-content>
+                    <label hlmFieldLabel for="recent-death-years">Treat recent deaths as living</label>
+                    <hlm-field-description>
+                      People who died within this many years show as living people do. A death with no date counts as recent unless
+                      the person was born more than 110 years ago.
+                    </hlm-field-description>
+                    @if (!recentDeaths().valid) {
+                      <hlm-field-error forceShow>Enter a whole number from 1 to 110, or leave it empty.</hlm-field-error>
+                    }
+                  </hlm-field-content>
+                  <div hlmInputGroup class="w-28 shrink-0">
+                    <input
+                      hlmInputGroupInput
+                      id="recent-death-years"
+                      type="text"
+                      inputmode="numeric"
+                      placeholder="Off"
+                      [value]="recentDeathText()"
+                      [attr.data-matches-spartan-invalid]="recentDeaths().valid ? null : 'true'"
+                      (input)="recentDeathText.set($any($event.target).value)"
+                    />
+                    @if (recentDeathText().trim() !== '') {
+                      <div hlmInputGroupAddon align="inline-end">
+                        <span hlmInputGroupText>years</span>
+                      </div>
+                    }
+                  </div>
+                </hlm-field>
+              </div>
+
+              <div class="px-4 pt-4">
                   <hlm-tabs-list>
                     <button hlmTabsTrigger="visitors" type="button" class="gap-1.5 px-3">
                       <span>Visitors</span>
@@ -176,35 +212,6 @@ function levelLabel(level: AudienceSettingsView['level']): string {
                       <span class="text-muted-foreground text-xs font-normal">{{ levelLabel(viewers().level) }}</span>
                     </button>
                   </hlm-tabs-list>
-                </div>
-              </div>
-
-              <div class="px-4 pt-4">
-                <hlm-field>
-                  <label hlmFieldLabel for="recent-death-years">Treat recent deaths as living</label>
-                  <div hlmInputGroup class="max-w-32">
-                    <input
-                      hlmInputGroupInput
-                      id="recent-death-years"
-                      type="text"
-                      inputmode="numeric"
-                      [value]="recentDeathText()"
-                      [attr.data-matches-spartan-invalid]="recentDeaths().valid ? null : 'true'"
-                      (input)="recentDeathText.set($any($event.target).value)"
-                    />
-                    <div hlmInputGroupAddon align="inline-end">
-                      <span hlmInputGroupText>years</span>
-                    </div>
-                  </div>
-                  <p hlmFieldDescription>
-                    People who died within this many years show to visitors and viewers as living people do. Leave it empty to show
-                    everyone who has died in full. A death with no date counts as recent unless the person was born more than 110
-                    years ago.
-                  </p>
-                  @if (!recentDeaths().valid) {
-                    <hlm-field-error forceShow>Enter a whole number from 1 to 110, or leave it empty.</hlm-field-error>
-                  }
-                </hlm-field>
               </div>
 
               @if (!on && activeTab() === 'visitors') {

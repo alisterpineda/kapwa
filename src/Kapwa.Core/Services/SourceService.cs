@@ -63,12 +63,6 @@ public class SourceService(TreeWriter writer, TreeWrites writes, KapwaDbContext 
         }
 
         HoldingOperations.Check(patch.AddHoldings);
-        if (changes.Select(c => c.Id).Distinct().Count() != changes.Count
-            || removals.Distinct().Count() != removals.Count
-            || changes.Select(c => c.Id).Intersect(removals).Any())
-        {
-            throw new WriteRejectedException("invalid_value", "A holding is named once in a call.");
-        }
 
         Guid? batchId = await writer.RunAsync(
             actor,
@@ -77,15 +71,7 @@ public class SourceService(TreeWriter writer, TreeWrites writes, KapwaDbContext 
                 Source stored = await db.Sources.AsNoTracking().SingleOrDefaultAsync(s => s.Id == sourceId, ct)
                     ?? throw new WriteRejectedException("record_not_found", "The source does not exist.");
                 Dictionary<Guid, Holding> byId = await db.Holdings.AsNoTracking().Where(h => h.SourceId == sourceId).ToDictionaryAsync(h => h.Id, ct);
-                if (changes.Any(c => !byId.ContainsKey(c.Id)))
-                {
-                    throw new WriteRejectedException("record_not_found", "A holding to change is not a holding of this source.");
-                }
-
-                if (removals.Any(id => !byId.ContainsKey(id)))
-                {
-                    throw new WriteRejectedException("record_not_found", "A holding to remove is not a holding of this source.");
-                }
+                PatchValues.CheckIds([.. changes.Select(c => c.Id)], removals, byId.ContainsKey, "holding", "source");
 
                 if (patch.Title is not null || patch.Notes is not null || patch.Date is not null || clear.Count > 0)
                 {

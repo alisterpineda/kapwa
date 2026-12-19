@@ -77,7 +77,6 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
                     ?? throw new WriteRejectedException("record_not_found", "The person does not exist.");
                 Dictionary<Guid, PersonName> names = await db.PersonNames.AsNoTracking().Where(n => n.PersonId == personId).ToDictionaryAsync(n => n.Id, ct);
                 List<(PersonNameChange Change, bool ClearParts)> changes = CheckedNameChanges(patch.ChangeNames, patch.RemoveNameIds, names);
-                CheckedNameRemovals(patch.RemoveNameIds, names);
                 if (patch.AddNames?.Contains(null!) == true)
                 {
                     throw new WriteRejectedException("invalid_value", "A name to add must not be null.");
@@ -120,64 +119,31 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
         return new UpdateResult(batchId, personId);
     }
 
-    // The name changes, each with whether its parts are emptied; a null item, an ID listed twice, or a value both given and cleared
-    // is invalid_value, and a name that is not one of the person's names is record_not_found.
+    // The name changes, each with whether its parts are emptied; a null item, an ID listed twice or also removed, or a value both
+    // given and cleared is invalid_value, and a name changed or removed that is not one of the person's names is record_not_found.
     private static List<(PersonNameChange Change, bool ClearParts)> CheckedNameChanges(
         IReadOnlyList<PersonNameChange>? changes, IReadOnlyList<Guid>? removed, Dictionary<Guid, PersonName> names)
     {
-        List<(PersonNameChange, bool)> checkedChanges = [];
-        HashSet<Guid> seen = [];
-        foreach (PersonNameChange? change in changes ?? [])
+        changes ??= [];
+        if (changes.Contains(null!))
         {
-            if (change is null)
-            {
-                throw new WriteRejectedException("invalid_value", "A name to change must not be null.");
-            }
+            throw new WriteRejectedException("invalid_value", "A name to change must not be null.");
+        }
 
-            if (!seen.Add(change.Id))
-            {
-                throw new WriteRejectedException("invalid_value", "A name is changed more than once.");
-            }
-
-            if (!names.ContainsKey(change.Id))
-            {
-                throw new WriteRejectedException("record_not_found", "A name to change is not a name of this person.");
-            }
-
+        PatchValues.CheckIds([.. changes.Select(c => c.Id)], removed ?? [], names.ContainsKey, "name", "person");
+        List<(PersonNameChange, bool)> checkedChanges = [];
+        foreach (PersonNameChange change in changes)
+        {
             bool clearParts = PatchValues.Cleared(change.Clear, ["nameParts"]).Contains("nameParts");
             if (clearParts && change.NameParts is not null)
             {
                 throw new WriteRejectedException("invalid_value", "nameParts is both given and listed in clear.");
             }
 
-            if (removed?.Contains(change.Id) == true)
-            {
-                throw new WriteRejectedException("invalid_value", "A name is both changed and removed.");
-            }
-
             checkedChanges.Add((change, clearParts));
         }
 
         return checkedChanges;
-    }
-
-    // An ID listed twice is invalid_value, and a name that is not one of the person's names is record_not_found.
-    private static void CheckedNameRemovals(IReadOnlyList<Guid>? removed, Dictionary<Guid, PersonName> names)
-    {
-        if (removed is null)
-        {
-            return;
-        }
-
-        if (removed.Distinct().Count() != removed.Count)
-        {
-            throw new WriteRejectedException("invalid_value", "A name is removed more than once.");
-        }
-
-        if (!removed.All(names.ContainsKey))
-        {
-            throw new WriteRejectedException("record_not_found", "A name to remove is not a name of this person.");
-        }
     }
 
     public async Task UpdateAsync(Actor actor, Guid personId, string sex, string? notes, CancellationToken ct) =>

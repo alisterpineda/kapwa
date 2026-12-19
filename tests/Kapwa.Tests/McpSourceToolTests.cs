@@ -140,6 +140,10 @@ public class McpSourceToolTests(PostgresFixture postgres)
             client, "update_source", $$$"""{"sourceId": "{{{sourceId}}}", "removeHoldingIds": ["{{{foreign}}}"]}""", "record_not_found", ct);
         await McpTestClient.AssertRefusedAsync(
             client, "update_source", $$$"""{"sourceId": "{{{sourceId}}}", "changeHoldings": [{"id": "{{{parishId}}}", "note": "x"}], "removeHoldingIds": ["{{{parishId}}}"]}""", "invalid_value", ct);
+        await McpTestClient.AssertRefusedAsync(
+            client, "update_source", $$$"""{"sourceId": "{{{sourceId}}}", "changeHoldings": [{"id": "{{{foreign}}}", "note": "x"}], "removeHoldingIds": ["{{{foreign}}}"]}""", "invalid_value", ct);
+        await McpTestClient.AssertRefusedAsync(
+            client, "update_source", $$$"""{"sourceId": "{{{sourceId}}}", "removeHoldingIds": ["{{{foreign}}}", "{{{foreign}}}"]}""", "invalid_value", ct);
         Assert.Equal(2, (await GetSourceAsync(client, sourceId, ct)).GetProperty("holdings").GetArrayLength());
 
         await McpTestClient.CallOkAsync(client, "update_source", $$$"""{"sourceId": "{{{sourceId}}}", "removeHoldingIds": ["{{{parishId}}}"]}""", ct);

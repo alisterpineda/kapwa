@@ -489,6 +489,17 @@ public class McpUpdateCitationTests(PostgresFixture postgres)
         await RefusedAsync(new { citationId, changeImages = new[] { new { id = first, name = "x" }, new { id = first, name = "y" } } }, "invalid_value");
         await RefusedAsync(new { citationId, removeImageIds = new[] { first, first } }, "invalid_value");
         await RefusedAsync(new { citationId, changeImages = new[] { new { id = first, name = "x", clear = new[] { "name" } } } }, "invalid_value");
+
+        // An ID named twice is refused as such whether or not it is the citation's.
+        await RefusedAsync(new { citationId, changeImages = new[] { new { id = third, name = "x" }, new { id = third, name = "y" } } }, "invalid_value");
+        await RefusedAsync(new { citationId, removeImageIds = new[] { third, third } }, "invalid_value");
+        await RefusedAsync(new { citationId, changeImages = new[] { new { id = third, name = "x" } }, removeImageIds = new[] { third } }, "invalid_value");
+        await RefusedAsync(new { citationId, changeNames = new[] { new { id = third, nameAsWritten = "x" }, new { id = third, nameAsWritten = "y" } } }, "invalid_value");
+        await RefusedAsync(new { citationId, changeCopies = new[] { new { id = third, locator = "x" }, new { id = third, locator = "y" } } }, "invalid_value");
+        await RefusedAsync(new { citationId, removeNameIds = new[] { third, third } }, "invalid_value");
+        await RefusedAsync(new { citationId, changeNames = new[] { new { id = third, nameAsWritten = "x" } }, removeNameIds = new[] { third } }, "invalid_value");
+        await RefusedAsync(new { citationId, removeCopyIds = new[] { third, third } }, "invalid_value");
+        await RefusedAsync(new { citationId, changeCopies = new[] { new { id = third, locator = "x" } }, removeCopyIds = new[] { third } }, "invalid_value");
     }
 
     [Fact]

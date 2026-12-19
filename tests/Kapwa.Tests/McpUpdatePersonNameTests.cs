@@ -87,6 +87,9 @@ public class McpUpdatePersonNameTests(PostgresFixture postgres)
 
         await RefuseAsync($$$"""[{"id": "{{{otherNameId}}}", "nameAsWritten": "X"}]""", "record_not_found");
         await RefuseAsync($$$"""[{"id": "{{{nameId}}}", "nameAsWritten": "X"}, {"id": "{{{nameId}}}", "nameAsWritten": "Y"}]""", "invalid_value");
+        await RefuseAsync($$$"""[{"id": "{{{otherNameId}}}", "nameAsWritten": "X"}, {"id": "{{{otherNameId}}}", "nameAsWritten": "Y"}]""", "invalid_value");
+        await McpTestClient.AssertRefusedAsync(
+            client, "update_person", $$$"""{"personId": "{{{person}}}", "removeNameIds": ["{{{otherNameId}}}", "{{{otherNameId}}}"]}""", "invalid_value", ct);
         await RefuseAsync(
             $$$"""[{"id": "{{{nameId}}}", "nameParts": [{"type": "given", "value": "Ana"}], "clear": ["nameParts"]}]""", "invalid_value");
 

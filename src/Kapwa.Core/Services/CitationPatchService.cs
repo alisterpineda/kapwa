@@ -67,28 +67,19 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
             ct);
     }
 
-    // Refuses an image change or removal that names a null item, an image that is not the citation's, an image twice, or a value both
+    // Refuses an image change or removal that names a null item, an image twice, an image that is not the citation's, or a value both
     // given and cleared, before anything is written.
     private static void CheckImages(CitationPatch patch, Dictionary<Guid, CitationImage> stored)
     {
-        HashSet<Guid> changed = [];
-        foreach (CitationImageChange? change in patch.ChangeImages ?? [])
+        IReadOnlyList<CitationImageChange> changes = patch.ChangeImages ?? [];
+        if (changes.Contains(null!))
         {
-            if (change is null)
-            {
-                throw new WriteRejectedException("invalid_value", "An image to change must not be null.");
-            }
+            throw new WriteRejectedException("invalid_value", "An image to change must not be null.");
+        }
 
-            if (!stored.ContainsKey(change.Id))
-            {
-                throw new WriteRejectedException("record_not_found", "An image to change is not an image of this citation.");
-            }
-
-            if (!changed.Add(change.Id))
-            {
-                throw new WriteRejectedException("invalid_value", "An image is changed more than once.");
-            }
-
+        PatchValues.CheckIds([.. changes.Select(c => c.Id)], patch.RemoveImageIds ?? [], stored.ContainsKey, "image", "citation");
+        foreach (CitationImageChange change in changes)
+        {
             HashSet<string> cleared = PatchValues.Cleared(change.Clear, ImageClears);
             if (cleared.Contains("name") && change.Name is not null)
             {
@@ -98,20 +89,6 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
             if (cleared.Contains("repositoryName") && change.RepositoryName is not null)
             {
                 throw new WriteRejectedException("invalid_value", "repositoryName is both given and cleared.");
-            }
-        }
-
-        HashSet<Guid> removed = [];
-        foreach (Guid id in patch.RemoveImageIds ?? [])
-        {
-            if (!stored.ContainsKey(id))
-            {
-                throw new WriteRejectedException("record_not_found", "An image to remove is not an image of this citation.");
-            }
-
-            if (!removed.Add(id) || changed.Contains(id))
-            {
-                throw new WriteRejectedException("invalid_value", "An image is changed or removed more than once.");
             }
         }
     }
@@ -150,24 +127,16 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
     {
         HashSet<string> cleared = PatchValues.Cleared(patch.Clear, CitationClears);
         List<NewCitationRepository> copies = [];
-        HashSet<Guid> changed = [];
-        foreach (CitationCopyChange? change in patch.ChangeCopies ?? [])
+        IReadOnlyList<CitationCopyChange> changes = patch.ChangeCopies ?? [];
+        if (changes.Contains(null!))
         {
-            if (change is null)
-            {
-                throw new WriteRejectedException("invalid_value", "A copy to change must not be null.");
-            }
+            throw new WriteRejectedException("invalid_value", "A copy to change must not be null.");
+        }
 
-            if (!stored.TryGetValue(change.Id, out StoredCopy? copy))
-            {
-                throw new WriteRejectedException("record_not_found", "A copy to change is not a copy of this citation.");
-            }
-
-            if (!changed.Add(change.Id))
-            {
-                throw new WriteRejectedException("invalid_value", "A copy is changed more than once.");
-            }
-
+        PatchValues.CheckIds([.. changes.Select(c => c.Id)], patch.RemoveCopyIds ?? [], stored.ContainsKey, "copy", "citation");
+        foreach (CitationCopyChange change in changes)
+        {
+            StoredCopy copy = stored[change.Id];
             HashSet<string> copyCleared = PatchValues.Cleared(change.Clear, CopyClears);
             copies.Add(new NewCitationRepository(
                 RepositoryId: copy.RepositoryId,
@@ -199,25 +168,16 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
     private static List<CitationSaveName> MergeNames(CitationPatch patch, Dictionary<Guid, CitationName> stored)
     {
         List<CitationSaveName> rows = [];
-        HashSet<Guid> changed = [];
-        foreach (CitationNameChange? change in patch.ChangeNames ?? [])
+        IReadOnlyList<CitationNameChange> changes = patch.ChangeNames ?? [];
+        if (changes.Contains(null!))
         {
-            if (change is null)
-            {
-                throw new WriteRejectedException("invalid_value", "A name to change must not be null.");
-            }
+            throw new WriteRejectedException("invalid_value", "A name to change must not be null.");
+        }
 
-            if (!stored.TryGetValue(change.Id, out CitationName? name))
-            {
-                throw new WriteRejectedException("record_not_found", "A name to change is not a name of this citation.");
-            }
-
-            if (!changed.Add(change.Id))
-            {
-                throw new WriteRejectedException("invalid_value", "A name is changed more than once.");
-            }
-
-            rows.Add(ChangedName(change, name));
+        PatchValues.CheckIds([.. changes.Select(c => c.Id)], patch.RemoveNameIds ?? [], stored.ContainsKey, "name", "citation");
+        foreach (CitationNameChange change in changes)
+        {
+            rows.Add(ChangedName(change, stored[change.Id]));
         }
 
         foreach (CitationNameAdd? add in patch.AddNames ?? [])

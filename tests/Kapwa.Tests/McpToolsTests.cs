@@ -219,6 +219,23 @@ public class McpToolsTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task The_server_instructions_say_how_to_write_a_transcription_and_its_translations()
+    {
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        string instructions = client.ServerInstructions ?? string.Empty;
+        foreach (string rule in new[] { "square brackets", "[illegible]", "Fran[cis]co", "line breaks", "registered language subtag", "its own words in quotes" })
+        {
+            Assert.Contains(rule, instructions, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain("the record's details in the citation's notes", instructions, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task No_tool_description_or_schema_says_entry_but_for_the_entry_number()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

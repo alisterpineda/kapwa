@@ -35,7 +35,10 @@ public static class McpInstructions
         "\n" +
         "Associations: a tie outside the family that a record shows or that is worked out across records, such as an employer, an enslaver, a friend or a neighbour, is an association, written with create_association (fromPersonId held the role towards toPersonId: from was to's employer) and cited by the citations it rests on. Roles are " + Vocabulary.AssociationRoleTerms + "; relative is a lead for kin the tree cannot build yet, so use it for a kinship the records state without enough to make a parent-child relationship or a couple. A name's role on a citation says who someone was in that one record; an association says what the records together show.\n" +
         "\n" +
-        "Notes and links: put the register's details in the source's notes and the record's details in the citation's notes. Give each copy's link as the record's own page where the repository has one, and otherwise the image page or the catalogue page.\n" +
+        "Notes and links: put the register's details in the source's notes, the record's own words in the citation's transcription, and what you add about the record in the citation's notes: when a copy was consulted, doubts about a reading, a stated age. Give each copy's link as the record's own page where the repository has one, and otherwise the image page or the catalogue page.\n" +
+        "\n" +
+        "Transcription: write the record as it is written, keeping its spelling, abbreviations and line breaks. Put anything you add in square brackets, such as [illegible], [torn], [?] or the letters that expand an abbreviation, as in Fran[cis]co. " +
+        "Give a translation only with a transcription, one per language, under a registered language subtag such as en, es or la. After changing a transcription, give each translation again, changed or not, so it counts as matching.\n" +
         "\n" +
         "Images: to keep a record's image on its citation, save the image as a file, call create_media_upload for the citation, and send the file to the address it returns as the body of a POST, from a shell or from a script in the page that shows the image. The address stores one image and works for ten minutes. Never read a scan's bytes into a call: attach_media, which takes the bytes inline as base64, is only for an image of a few kilobytes.\n" +
         "\n" +

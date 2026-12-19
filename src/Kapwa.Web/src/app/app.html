@@ -109,8 +109,8 @@
     <header class="bg-background sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b px-4">
       @if (session.canRead()) {
         <button hlmSidebarTrigger type="button" class="-ms-1" aria-label="Toggle sidebar" srOnlyText="Toggle sidebar"></button>
-        <hlm-separator orientation="vertical" class="me-2 h-4 data-vertical:self-center max-md:hidden" />
-        <nav hlmBreadcrumb class="min-w-0 flex-1 max-md:hidden" aria-label="Breadcrumb">
+        <hlm-separator orientation="vertical" class="me-2 h-4 data-vertical:self-center" />
+        <nav hlmBreadcrumb class="min-w-0 flex-1" aria-label="Breadcrumb">
           <ol hlmBreadcrumbList class="flex-nowrap">
             @for (crumb of crumbs(); track $index) {
               <!-- Only the second crumb, the record or the page's name, gives way and truncates; the sidebar item and the view keep their width. -->
@@ -129,7 +129,6 @@
             }
           </ol>
         </nav>
-        <div class="flex-1 md:hidden"></div>
         <button hlmBtn type="button" variant="outline" aria-label="Search" class="bg-input/30 border-input/30 text-muted-foreground hover:bg-input/50 hover:text-muted-foreground w-64 justify-start gap-2 pl-2.5 font-normal shadow-none max-md:hidden" (click)="palette.open()">
           <ng-icon name="lucideSearch" class="opacity-50" />
           <span class="flex-1 text-start">Search…</span>

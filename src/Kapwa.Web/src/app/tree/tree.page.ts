@@ -1,6 +1,6 @@
 import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideBadgeCheck, lucideChevronLeft, lucideChevronRight, lucideLocateFixed, lucideMaximize, lucideMinus, lucidePlus, lucideUserPlus } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -44,7 +44,7 @@ type ToggleState = 'closed' | 'open' | 'loading' | 'failed';
  * Evidence view, kept in the URL as `evidence=1`, rings each photo with how much of the person is cited.
  */
 @Component({
-  imports: [LoadFailed, RouterLink, HlmButton, HlmButtonGroupImports, HlmToggle, NgIcon, PanZoom, PanZoomContent, TreeBox],
+  imports: [LoadFailed, HlmButton, HlmButtonGroupImports, HlmToggle, NgIcon, PanZoom, PanZoomContent, TreeBox],
   providers: [
     provideIcons({ lucideBadgeCheck, lucideChevronLeft, lucideChevronRight, lucidePlus, lucideMinus, lucideMaximize, lucideLocateFixed, lucideUserPlus }),
   ],

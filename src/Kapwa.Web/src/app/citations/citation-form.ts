@@ -384,10 +384,64 @@ export function storedFamilyLines(relationships: readonly StoredRelationship[]):
   return lines;
 }
 
+/** A translation of the transcription as typed. */
+export interface TranslationRow {
+  key: number;
+  language: string;
+  languageName: string;
+  text: string;
+  /** Whether the transcription changed after the stored translation was last saved. */
+  changed: boolean;
+  /** Whether the user said the translation still matches the transcription. */
+  stillMatches: boolean;
+}
+
+/** The record's own words and their translations. */
+export interface TextForm {
+  transcription: string;
+  translations: TranslationRow[];
+}
+
+/**
+ * The tab to open on: the translation in the first of the browser's languages that the citation has one in, matched on
+ * the letters before the first hyphen, or the transcription.
+ */
+export function openingTab(languages: string[], browserLanguages: readonly string[]): string {
+  for (const browser of browserLanguages) {
+    const base = browser.split('-')[0].toLowerCase();
+    if (languages.includes(base)) {
+      return base;
+    }
+  }
+  return 'transcription';
+}
+
+/** Whether a text is empty after trimming. */
+export function isBlank(text: string): boolean {
+  return textOrNull(text) === null;
+}
+
+export function emptyTranslation(key: number, language = '', languageName = ''): TranslationRow {
+  return { key, language, languageName, text: '', changed: false, stillMatches: false };
+}
+
+const textProblemPrefix = 'text:';
+
+/** The key of `problems` for the text of a tab: `transcription`, or a translation's language. */
+export function textProblemKey(tab: string): string {
+  return textProblemPrefix + tab;
+}
+
+/** The tab a key of `problems` is about, or null when the key is not about a text. */
+export function tabOfTextProblem(problemKey: string): string | null {
+  return problemKey.startsWith(textProblemPrefix) ? problemKey.slice(textProblemPrefix.length) : null;
+}
+
 /** Everything the citation screen holds, as one plain object that is replaced on each change. */
 export interface CitationForm {
   source: SourceChoice;
   locator: LocatorForm;
+  text: TextForm;
   names: NameRow[];
   facts: FactLine[];
   families: FamilyLine[];
@@ -401,6 +455,7 @@ export function emptyForm(): CitationForm {
   return {
     source: { mode: 'none', id: null, title: '', notes: '' },
     locator: { locator: '', date: '', notes: '', repositories: [] },
+    text: { transcription: '', translations: [] },
     names: [emptyName(0)],
     facts: [],
     families: [],
@@ -457,6 +512,8 @@ export const noFamilyMessage = 'Choose the child and at least one parent.';
 export const samePersonTwiceMessage = 'A person cannot be on one line twice.';
 export const alreadyCitedFactMessage = 'This citation already cites that fact on another line.';
 export const alreadyStatedMessage = 'This citation already states that a parent here is this child\'s parent.';
+export const translationNeedsTranscriptionMessage = 'A translation needs a transcription.';
+export const blankTranslationMessage = 'Write the translation or remove it.';
 export const nameInUseMessage = 'A fact or relationship below still uses this name.';
 
 export function problems(form: CitationForm): Problems {
@@ -470,6 +527,14 @@ export function problems(form: CitationForm): Problems {
   const l = form.locator;
   if (textOrNull(l.date) !== null && readableDate(l.date.trim()) === null) {
     found['recordDate'] = dateFormsMessage;
+  }
+  if (form.text.translations.length > 0 && isBlank(form.text.transcription)) {
+    found[textProblemKey('transcription')] = translationNeedsTranscriptionMessage;
+  }
+  for (const row of form.text.translations) {
+    if (isBlank(row.text)) {
+      found[textProblemKey(row.language)] = blankTranslationMessage;
+    }
   }
   for (const row of form.names) {
     if (row.removed) {
@@ -718,7 +783,7 @@ function savedRepositories(rows: RepositoryRow[]): CitationRepositoryRow[] {
 }
 
 /** The fields of the citation a save writes; the list of copies is sent for a new citation with any, and for a stored one only when it changed. */
-function citationFields(locator: LocatorForm, loaded: LocatorForm | null): NewCitationFields {
+function citationFields(locator: LocatorForm, loaded: LocatorForm | null, text: TextForm, loadedText: TextForm | null): NewCitationFields {
   const fields: NewCitationFields = {};
   const set = <K extends 'locator' | 'date' | 'notes'>(key: K): void => {
     const value = textOrNull(locator[key]);
@@ -729,6 +794,16 @@ function citationFields(locator: LocatorForm, loaded: LocatorForm | null): NewCi
   set('locator');
   set('date');
   set('notes');
+  if (!isBlank(text.transcription)) {
+    fields.transcription = text.transcription;
+  }
+  const storedTexts = new Map((loadedText?.translations ?? []).map((row) => [row.language, row.text]));
+  const translations = text.translations
+    .filter((row) => row.stillMatches || storedTexts.get(row.language) !== row.text)
+    .map((row) => ({ language: row.language, text: row.text }));
+  if (translations.length > 0) {
+    fields.translations = translations;
+  }
   const repositories = savedRepositories(locator.repositories);
   const before = loaded === null ? [] : savedRepositories(loaded.repositories);
   if (JSON.stringify(repositories) !== JSON.stringify(before)) {
@@ -825,11 +900,14 @@ function removalsOf(form: CitationForm, loaded: CitationForm | null): CitationSa
   const citationHoldingIds = (loaded?.locator.repositories ?? [])
     .map((row) => row.id)
     .filter((id): id is string => id !== null && !keptHoldingIds.has(id));
+  const keptLanguages = new Set(form.text.translations.map((row) => row.language));
+  const translationLanguages = (loaded?.text.translations ?? []).map((row) => row.language).filter((language) => !keptLanguages.has(language));
   const found: CitationSaveRemovals = {
     ...(nameIds.length > 0 ? { nameIds } : {}),
     ...(citationLinkIds.length > 0 ? { citationLinkIds } : {}),
     ...(citationLinkIdsWithFactOrRelationship.length > 0 ? { citationLinkIdsWithFactOrRelationship } : {}),
     ...(citationHoldingIds.length > 0 ? { citationHoldingIds } : {}),
+    ...(translationLanguages.length > 0 ? { translationLanguages } : {}),
   };
   return Object.keys(found).length > 0 ? found : null;
 }
@@ -842,7 +920,7 @@ export function toSaveRequest(form: CitationForm, loaded: CitationForm | null = 
   const source = form.source;
   const refs = nameRefs(form.names);
   const request: CitationSaveRequest = {
-    citation: citationFields(form.locator, loaded?.locator ?? null),
+    citation: citationFields(form.locator, loaded?.locator ?? null, form.text, loaded?.text ?? null),
     names: saveNames(form.names, refs),
     facts: saveFacts(form, refs, loaded),
     relationships: saveRelationships(form, refs),
@@ -951,6 +1029,20 @@ export function withStoredRepositoriesFrom(form: CitationForm, read: CitationFor
   return { ...form, locator: { ...form.locator, repositories: [...stored, ...added] } };
 }
 
+/**
+ * The form with each translation row given the `changed` value of the stored row of its language, then each stored
+ * translation the form lacks, so saving a draft never removes a translation unasked. The form's own texts win where both
+ * have the language.
+ */
+export function withStoredTextFrom(form: CitationForm, stored: CitationForm): CitationForm {
+  const storedBy = new Map(stored.text.translations.map((row) => [row.language, row]));
+  const kept = form.text.translations.map((row) => ({ ...row, changed: storedBy.get(row.language)?.changed ?? row.changed }));
+  const have = new Set(kept.map((row) => row.language));
+  let key = nextKey(kept);
+  const added = stored.text.translations.filter((row) => !have.has(row.language)).map((row) => ({ ...row, key: key++ }));
+  return { ...form, text: { ...form.text, translations: [...kept, ...added] } };
+}
+
 /** The form that shows a stored citation as it was read. */
 export function formFromCitation(view: CitationView): CitationForm {
   const blank = emptyForm();
@@ -994,6 +1086,19 @@ export function formFromCitation(view: CitationView): CitationForm {
     ...blank,
     source: { mode: 'existing', id: view.source.id, title: view.source.untrusted.title, notes: view.source.untrusted.notes ?? '' },
     locator: { locator: text.locator ?? '', date: view.date?.normalized ?? '', notes: text.notes ?? '', repositories },
+    text: {
+      transcription: text.transcription ?? '',
+      translations: [...(view.translations ?? [])]
+        .sort((a, b) => (a.language < b.language ? -1 : a.language > b.language ? 1 : 0))
+        .map((row, key): TranslationRow => ({
+          key,
+          language: row.language,
+          languageName: row.languageName,
+          text: row.untrusted.text,
+          changed: row.transcriptionChanged,
+          stillMatches: false,
+        })),
+    },
     names: withTrailingEmptyName(names),
     facts,
     storedRelationships,

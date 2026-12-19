@@ -1,5 +1,5 @@
 import { readPreference, removePreference, writePreference } from '../core/preferences';
-import { CitationForm, emptyFact, emptyFamily, emptyForm, emptyMatch, emptyName, emptyRepositoryRow, emptyStoredRelationship } from './citation-form';
+import { CitationForm, emptyFact, emptyFamily, emptyForm, emptyMatch, emptyName, emptyRepositoryRow, emptyStoredRelationship, emptyTranslation } from './citation-form';
 
 /** What was typed on the screen and left unsaved, with when it was kept. */
 export interface CitationDraft {
@@ -55,6 +55,8 @@ function hasFormShape(kept: unknown): kept is CitationForm {
     ) &&
     sameShape(form['source'], blank.source) &&
     sameShape(form['locator'], blank.locator) &&
+    sameShape(form['text'], blank.text) &&
+    (form['text'] as { translations: unknown[] }).translations.every((row) => sameShape(row, emptyTranslation(0))) &&
     (form['locator'] as { repositories: unknown[] }).repositories.every((row) => sameShape(row, emptyRepositoryRow(0))) &&
     everyItem('names', emptyName(0), { match: emptyMatch() }) &&
     everyItem('facts', emptyFact(0, 'birth')) &&

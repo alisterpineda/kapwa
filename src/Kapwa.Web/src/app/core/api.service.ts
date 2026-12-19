@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
-import { AccessView, AdminAccessView, CitationListResult, CitationTableResult, CitationView, DescendantsView, FileTableResult, ListOptionsResult, PedigreeView, PersonListResult, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, PlaceTableResult, RepositoryPageView, RepositoryTableResult, SearchAllResult, SearchResult, SourcePageView, SourceTableResult, SurnameOptionsResult, UserTableResult } from './models';
+import { Observable, shareReplay } from 'rxjs';
+import { AccessView, AdminAccessView, CitationListResult, CitationTableResult, CitationView, DescendantsView, FileTableResult, Language, ListOptionsResult, PedigreeView, PersonListResult, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, PlaceTableResult, RepositoryPageView, RepositoryTableResult, SearchAllResult, SearchResult, SourcePageView, SourceTableResult, SurnameOptionsResult, UserTableResult } from './models';
 
 /** The address of a file's small thumbnail, a WebP the server makes for a JPEG, PNG or WebP image. */
 export function thumbnailUrl(mediaId: string): string {
@@ -21,6 +21,12 @@ export function photoUrl(personId: string, key: string): string {
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private readonly http = inject(HttpClient);
+  private languageList: Observable<Language[]> | undefined;
+
+  /** Every language a translation can be written in; asked once, then shared. */
+  languages(): Observable<Language[]> {
+    return (this.languageList ??= this.http.get<Language[]>('/api/languages').pipe(shareReplay(1)));
+  }
 
   /** The bytes of one stored file, for a preview the page draws itself. */
   mediaBytes(mediaId: string): Observable<ArrayBuffer> {

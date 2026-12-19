@@ -53,7 +53,11 @@ import {
   withStoredRelationshipNotesFrom,
   withStoredRelationshipsFrom,
   withStoredRepositoriesFrom,
+  withStoredTextFrom,
+  isBlank,
+  TextForm,
 } from './citation-form';
+import { CitationText } from './citation-text';
 import { CitationDraft, clearDraft, draftKey, readDraft, saveDraft } from './citation-draft';
 import { DeleteCitationDialog } from './delete-citation-dialog';
 import { CitationPersons } from './citation-persons';
@@ -62,26 +66,35 @@ import { FamilyLines } from './family-lines';
 import { ImagePanel } from './image-panel';
 import { ImageCopy, ImageCopyChoice } from './image-viewer';
 import { NameRows } from './name-rows';
-import { Section, counted, factsSummary, nameCounts, relationshipsSummary, sectionsWith, whereSummary } from './section-summaries';
+import { Section, counted, factsSummary, nameCounts, isTextProblem, relationshipsSummary, sectionsWith, whereSummary } from './section-summaries';
 import { Typeahead } from './typeahead';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmItemImports } from '@spartan-ng/helm/item';
 
 /** Where the share of the width the user gave the scan and the form is kept, for every citation. */
 export const splitKey = 'kapwa.citationSplit';
-const defaultSplit = [50, 50];
+const recordSplitKey = 'kapwa.citationRecordSplit';
 
-/** The split kept from an earlier visit, or the even one when none was kept or it cannot be read. */
-function readSplit(): number[] {
+/** The split kept under a key from an earlier visit, or the default when none was kept or it cannot be read. */
+function readSplit(key: string, fallback: number[]): number[] {
   try {
-    const kept: unknown = JSON.parse(window.localStorage.getItem(splitKey) ?? 'null');
+    const kept: unknown = JSON.parse(window.localStorage.getItem(key) ?? 'null');
     if (Array.isArray(kept) && kept.length === 2 && kept.every((size) => typeof size === 'number' && size > 0 && size < 100)) {
       return kept;
     }
   } catch {
     // Storage that is blocked or holds something else gives the even split.
   }
-  return defaultSplit;
+  return fallback;
+}
+
+/** Keeps a split under a key for the next visit. */
+function writeSplit(key: string, sizes: number[]): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(sizes));
+  } catch {
+    // Without storage the split lasts as long as the screen.
+  }
 }
 
 /** The sections open when a citation opens: all of them for a new one, all but where it is for a stored one. */
@@ -101,6 +114,7 @@ function openSections(stored: boolean): Record<Section, boolean> {
     RouterLink,
     FactLines,
     FamilyLines,
+    CitationText,
     ImagePanel,
     NameRows,
     NgIcon,
@@ -187,8 +201,17 @@ export class CitationPage {
   protected readonly hasImage = computed(() => this.media().length > 0 || this.file() !== null);
   /** Whether the user collapsed the desktop image pane to give the form full width. */
   protected readonly imageHidden = signal(false);
-  /** Shows the side-by-side split whenever an image is attached and not hidden. */
-  protected readonly showSplit = computed(() => this.hasImage() && !this.imageHidden());
+  /** Whether the citation has a transcription or a translation, in the form or as stored. */
+  protected readonly hasText = computed(() => {
+    const has = (text: TextForm) => !isBlank(text.transcription) || text.translations.length > 0;
+    return has(this.form().text) || has(this.loaded().text);
+  });
+  /** Whether the record pane holds the texts; it does not change while the user types. */
+  protected readonly showsText = computed(() => this.hasText() || this.session.canEdit());
+  /** Whether there is an image or a text to show in the record pane. */
+  protected readonly hasRecord = computed(() => this.hasImage() || this.hasText() || this.textStarted());
+  /** Shows the side-by-side split whenever the record pane has something and is not hidden. */
+  protected readonly showSplit = computed(() => this.hasRecord() && !this.imageHidden());
   /** Formatted record date shown in the header metadata line. */
   protected readonly recordDateDisplay = computed(() => formatDate(this.loaded().locator.date.trim()));
   /** Shows a brief Saved check right after saving a stored citation. */
@@ -201,7 +224,9 @@ export class CitationPage {
   );
   private readonly formPanel = viewChild<ElementRef<HTMLElement>>('formPanel');
   /** The share of the width, in percent, the image and the form opened with (updated as the user drags). */
-  protected split = readSplit();
+  protected split = readSplit(splitKey, [50, 50]);
+  /** The share of the pane's height, in percent, the image and the text opened with. */
+  protected recordSplit = readSplit(recordSplitKey, [60, 40]);
 
   /** The draft kept for this citation from an earlier visit, shown until it is restored or discarded. */
   protected readonly offered = signal<CitationDraft | null>(null);
@@ -211,6 +236,16 @@ export class CitationPage {
 
   /** Counts forms started in place, so the name rows, which keep their own searches, begin again with each. */
   protected readonly round = signal(0);
+  /** Whether an editor pressed Write a transcription on a citation with neither an image nor a text. */
+  protected readonly textStarted = signal(false);
+  /** How many saves a problem in a text has blocked. */
+  protected readonly blockedSaves = signal(0);
+
+  /** Starts the forms over, and with them the pane a started text opened. */
+  private nextRound(): void {
+    this.round.update((n) => n + 1);
+    this.textStarted.set(false);
+  }
   /** The citation saved without its image, when the next citation was started anyway. */
   protected readonly imageNotSaved = signal<{ citationId: string; locator: string } | null>(null);
 
@@ -309,9 +344,9 @@ export class CitationPage {
     if (draft !== null) {
       this.offered.set(null);
       this.attempted.set(false);
-      this.round.update((n) => n + 1);
+      this.nextRound();
       const loaded = this.loaded();
-      this.form.set(withStoredRepositoriesFrom(withCitedPersonsFrom(withStoredRelationshipNotesFrom(draft.form, loaded), loaded), loaded));
+      this.form.set(withStoredTextFrom(withStoredRepositoriesFrom(withCitedPersonsFrom(withStoredRelationshipNotesFrom(draft.form, loaded), loaded), loaded), loaded));
     }
   }
 
@@ -321,7 +356,7 @@ export class CitationPage {
     this.persons.forget();
     this.attempted.set(false);
     this.message.set(null);
-    this.round.update((n) => n + 1);
+    this.nextRound();
     this.form.set(form);
     this.loaded.set(form);
     // Another citation opens as a stored one does; the same one read again after a save keeps the sections as they were.
@@ -336,6 +371,20 @@ export class CitationPage {
     this.sourceDate.set(sourceDateOf(view.source));
   }
 
+  protected startText(): void {
+    this.textStarted.set(true);
+  }
+
+  protected setText(text: TextForm): void {
+    this.form.update((form) => ({ ...form, text }));
+  }
+
+  /** Keeps the split of the record pane the user dragged to, for the next citation opened. */
+  protected keepRecordSplit(sizes: number[]): void {
+    this.recordSplit = sizes;
+    writeSplit(recordSplitKey, sizes);
+  }
+
   protected toggleImagePane(): void {
     this.imageHidden.update((hidden) => !hidden);
   }
@@ -345,7 +394,7 @@ export class CitationPage {
     this.attempted.set(false);
     this.message.set(null);
     this.justSaved.set(false);
-    this.round.update((n) => n + 1);
+    this.nextRound();
     this.form.set(this.loaded());
     this.forgetDraft();
   }
@@ -353,11 +402,7 @@ export class CitationPage {
   /** Keeps the split the user dragged to, for the next citation opened. */
   protected keepSplit(sizes: number[]): void {
     this.split = sizes;
-    try {
-      window.localStorage.setItem(splitKey, JSON.stringify(sizes));
-    } catch {
-      // Without storage the split lasts as long as the screen.
-    }
+    writeSplit(splitKey, sizes);
   }
 
   protected readonly shownProblems = computed(() => (this.attempted() ? problems(this.form()) : {}));
@@ -580,6 +625,10 @@ export class CitationPage {
         sectionsWith(found).forEach((section) => (next[section] = true));
         return next;
       });
+      this.blockedSaves.update((n) => n + 1);
+      if (found.some((key) => isTextProblem(key))) {
+        this.imageHidden.set(false);
+      }
       return;
     }
     const id = this.citationId();
@@ -681,7 +730,7 @@ export class CitationPage {
     this.imageHidden.set(false);
     this.uploadMessage.set(null);
     this.attempted.set(false);
-    this.round.update((n) => n + 1);
+    this.nextRound();
     const next = nextCitationForm(saved, sourceId);
     this.form.set(next);
     // The prefilled form is where the next citation starts, so it alone is not a change.

@@ -68,4 +68,9 @@ describe('section summaries', () => {
     expect(sectionOf('family:1')).toBe('relationships');
     expect([...sectionsWith(['locator', 'fact:1', 'fact:2'])]).toEqual(['where', 'facts']);
   });
+
+  it('files a problem with a text under no section', () => {
+    expect([...sectionsWith(['text:en', 'name:0'])]).toEqual(['names']);
+    expect(sectionsWith(['text:transcription']).size).toBe(0);
+  });
 });

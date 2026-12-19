@@ -293,11 +293,32 @@ export interface CitationView {
   untrusted: {
     locator: string | null;
     notes: string | null;
+    /** The record's own words, as written. */
+    transcription: string | null;
   };
+  /** The citation's translations, in order of language tag. */
+  translations: CitationTranslationView[];
   repositories: CitationHoldingView[];
   media: MediaView[];
   names: CitationNameView[];
   cites: CitedView[];
+}
+
+/** A translation of a citation's transcription into one language. */
+export interface CitationTranslationView {
+  id: string;
+  /** The language's tag, such as `en`. */
+  language: string;
+  languageName: string;
+  /** Whether the transcription changed after this translation was last saved. */
+  transcriptionChanged: boolean;
+  untrusted: { text: string };
+}
+
+/** A language a translation can be written in. */
+export interface Language {
+  tag: string;
+  name: string;
 }
 
 export interface CitationNameView {
@@ -635,6 +656,10 @@ export interface NewCitationFields {
   locator?: string;
   date?: string;
   notes?: string;
+  /** The record's own words, exactly as typed. Left out, a stored citation's transcription is emptied. */
+  transcription?: string;
+  /** The translations to add or update; each one named is recorded as matching the transcription. A stored translation not named stays as it is. */
+  translations?: { language: string; text: string }[];
   /** The citation's copies to add or update. Left out, a stored citation's copies stay as they are; stored copies are removed only when listed under `remove.citationHoldingIds`. */
   repositories?: CitationRepositoryRow[];
 }
@@ -706,6 +731,8 @@ export interface CitationSaveRemovals {
   citationLinkIds?: string[];
   citationLinkIdsWithFactOrRelationship?: string[];
   citationHoldingIds?: string[];
+  /** The tags of the languages whose translations are removed. */
+  translationLanguages?: string[];
 }
 
 export interface SavedCitation {

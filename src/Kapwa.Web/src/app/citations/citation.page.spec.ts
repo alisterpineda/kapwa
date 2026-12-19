@@ -91,7 +91,7 @@ describe('CitationPage', () => {
 
     drop(new File([new Uint8Array([1, 2, 3])], 'page.png', { type: 'image/png' }));
     const group = root.querySelector('hlm-resizable-group')!;
-    const panels = group.querySelectorAll('hlm-resizable-panel');
+    const panels = group.querySelectorAll(':scope > hlm-resizable-panel');
     expect(panels.length).toBe(2);
     expect(imagePane.classList).not.toContain('hidden');
     expect(panels[0].querySelector('app-image-panel')).not.toBeNull();
@@ -1254,7 +1254,8 @@ describe('CitationPage on an existing citation', () => {
       id: 'c1',
       version: 1,
       source: { id: 's1', holdings: [], untrusted: { title: 'Libro de bautismos', notes: null } },
-      untrusted: { locator: 'f. 84, no. 461', notes: null },
+      untrusted: { locator: 'f. 84, no. 461', notes: null, transcription: null },
+      translations: [],
       repositories: [],
       media: [{ mediaId: 'm1', citationId: 'c1', citationHoldingId: 'h1', sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { name: null, originalFileName: null, notes: null } }],
       names: [
@@ -1563,6 +1564,216 @@ describe('CitationPage on an existing citation', () => {
     expect(findButton(toolbar, 'Hide image')).toBeDefined();
   });
 
+  describe('with texts', () => {
+    const texted = (overrides: Partial<CitationView> = {}) =>
+      stored({
+        untrusted: { locator: 'f. 84, no. 461', notes: null, transcription: 'Die 3 Maii\nbaptizavi' },
+        translations: [
+          { id: 't1', language: 'en', languageName: 'English', transcriptionChanged: false, untrusted: { text: 'On May 3\nI baptised' } },
+          { id: 't2', language: 'es', languageName: 'Spanish', transcriptionChanged: false, untrusted: { text: 'El 3 de mayo\nbauticé' } },
+        ],
+        ...overrides,
+      });
+    const tabs = () => Array.from(root.querySelectorAll<HTMLElement>('[data-image-pane] [role="tab"]'));
+    const shownText = () => root.querySelector<HTMLElement>('[data-image-pane] [role="tabpanel"]:not([hidden]) [data-text]')!;
+
+    afterEach(() => window.localStorage.clear());
+
+    it("shows the texts in the record pane, opening on the reader's language", async () => {
+      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['fr-FR', 'es-PH', 'en']);
+      await open('', texted(), 'viewer');
+      const pane = root.querySelector<HTMLElement>('[data-image-pane]')!;
+      expect(pane.querySelector('app-image-viewer, app-image-panel')).not.toBeNull();
+      expect(tabs().map((tab) => tab.textContent!.trim())).toEqual(['Transcription', 'English', 'Spanish']);
+      expect(tabs().find((tab) => tab.getAttribute('aria-selected') === 'true')!.textContent!.trim()).toBe('Spanish');
+      expect(shownText().textContent).toBe('El 3 de mayo\nbauticé');
+      expect(shownText().classList).toContain('whitespace-pre-wrap');
+      expect(root.querySelectorAll('[data-section]').length).toBe(4);
+      expect(root.querySelector('[data-section="text"]')).toBeNull();
+      expect(pane.querySelector('textarea')).toBeNull();
+    });
+
+    it('opens on the transcription when no browser language has a translation', async () => {
+      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['fr-FR']);
+      await open('', texted(), 'viewer');
+      expect(tabs().find((tab) => tab.getAttribute('aria-selected') === 'true')!.textContent!.trim()).toBe('Transcription');
+      expect(shownText().textContent).toBe('Die 3 Maii\nbaptizavi');
+    });
+
+    it('shows the record pane for a text with no image and hides it when there is neither', async () => {
+      await open('', texted({ media: [] }), 'viewer');
+      const pane = root.querySelector<HTMLElement>('[data-image-pane]')!;
+      expect(pane.classList).not.toContain('hidden');
+      expect(tabs().length).toBe(3);
+      expect(pane.querySelector('app-image-panel')).toBeNull();
+      expect(root.querySelector('[data-toggle-image-pane]')!.textContent!.trim()).toBe('Hide text');
+    });
+
+    it('hides the record pane for a citation with neither an image nor a text', async () => {
+      await open('', stored({ media: [] }), 'viewer');
+      expect(root.querySelector('[data-image-pane]')!.classList).toContain('hidden');
+      expect(root.querySelector('[data-toggle-image-pane]')).toBeNull();
+    });
+
+    const typeIn = (box: HTMLTextAreaElement, text: string): void => {
+      box.value = text;
+      box.dispatchEvent(new Event('input'));
+      harness.detectChanges();
+    };
+    const shownBox = () => root.querySelector<HTMLTextAreaElement>('[data-image-pane] [role="tabpanel"]:not([hidden]) textarea')!;
+    const tab = (name: string) => tabs().find((t) => t.textContent!.trim() === name)!;
+    const selectTab = (name: string) => {
+      tab(name).click();
+      harness.detectChanges();
+    };
+    const selected = () => tabs().find((t) => t.getAttribute('aria-selected') === 'true')!.textContent!.trim();
+    const addLanguage = async (typed: string, name: string) => {
+      const add = root.querySelector<HTMLElement>('[data-add-translation]')!;
+      add.click();
+      TestBed.tick();
+      await vi.waitFor(() => expect(commandItems().length).toBeGreaterThan(0));
+      if (typed !== '') {
+        const input = document.body.querySelector<HTMLInputElement>('.cdk-overlay-container input')!;
+        input.value = typed;
+        input.dispatchEvent(new Event('input'));
+        TestBed.tick();
+      }
+      commandItems().find((item) => item.textContent!.includes(name))!.click();
+      harness.detectChanges();
+    };
+    const languages = [
+      { tag: 'en', name: 'English' },
+      { tag: 'es', name: 'Spanish' },
+      { tag: 'la', name: 'Latin' },
+    ];
+
+    it("saves a transcription, a new translation and a removed one in the page's one save", async () => {
+      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['fr']);
+      await open('', texted({ untrusted: { locator: 'f. 84, no. 461', notes: null, transcription: 'Die 3 Maii' }, translations: [texted().translations[0]] }));
+      typeIn(shownBox(), 'Die 3 Maii\nbaptizavi');
+      root.querySelector<HTMLElement>('[data-add-translation]')!.click();
+      TestBed.tick();
+      http.expectOne('/api/languages').flush(languages);
+      await vi.waitFor(() => expect(commandItems().map((i) => i.textContent!.trim())).toEqual(['Latinla', 'Spanishes']));
+      const input = document.body.querySelector<HTMLInputElement>('.cdk-overlay-container input')!;
+      input.value = 'lat';
+      input.dispatchEvent(new Event('input'));
+      TestBed.tick();
+      await vi.waitFor(() => expect(commandItems().map((i) => i.textContent!.trim())).toEqual(['Latinla']));
+      commandItems()[0].click();
+      harness.detectChanges();
+      expect(selected()).toBe('Latin');
+      typeIn(shownBox(), 'Die tertia Maii');
+      selectTab('English');
+      press('Remove translation', root.querySelector('[data-image-pane]')!);
+      expect(selected()).toBe('Transcription');
+      press('Save changes');
+      const put = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
+      expect(put.request.body.citation.transcription).toBe('Die 3 Maii\nbaptizavi');
+      expect(put.request.body.citation.translations).toEqual([{ language: 'la', text: 'Die tertia Maii' }]);
+      expect(put.request.body.remove.translationLanguages).toEqual(['en']);
+    });
+
+    it('blocks a save that leaves a translation without text', async () => {
+      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['fr']);
+      await open('', texted({ translations: [] }));
+      root.querySelector<HTMLElement>('[data-add-translation]')!.click();
+      TestBed.tick();
+      http.expectOne('/api/languages').flush(languages);
+      await vi.waitFor(() => expect(commandItems().length).toBe(3));
+      commandItems().find((i) => i.textContent!.includes('Latin'))!.click();
+      harness.detectChanges();
+      await addLanguage('', 'Spanish');
+      selectTab('Transcription');
+      press('Save changes');
+      http.expectNone((r) => r.method === 'PUT');
+      harness.detectChanges();
+      expect(selected()).toBe('Latin');
+      expect(root.querySelector('[data-image-pane]')!.textContent).toContain('Write the translation or remove it.');
+      selectTab('Spanish');
+      typeIn(shownBox(), 'a');
+      expect(selected()).toBe('Spanish');
+    });
+
+    const hint = () => root.querySelector<HTMLElement>('[data-image-pane] [role="tabpanel"]:not([hidden]) [data-transcription-changed]');
+    const spanishChanged = () => texted({ translations: [texted().translations[0], { ...texted().translations[1], transcriptionChanged: true }] });
+
+    it('clears the changed-transcription hint when the translation is said to still match', async () => {
+      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['fr']);
+      await open('', spanishChanged());
+      selectTab('English');
+      expect(hint()).toBeNull();
+      selectTab('Spanish');
+      expect(hint()!.textContent).toContain('The transcription has changed since this translation was saved.');
+      const bar = root.querySelector<HTMLElement>('[role="status"]');
+      expect(bar?.textContent ?? '').not.toContain('Unsaved changes');
+      press('Still matches', hint()!);
+      expect(hint()).toBeNull();
+      expect(root.querySelector('[role="status"]')!.textContent!.trim()).toBe('Unsaved changes');
+      press('Save changes');
+      const put = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
+      expect(put.request.body.citation.translations).toEqual([{ language: 'es', text: 'El 3 de mayo\nbauticé' }]);
+      put.flush(null, noContent);
+      (await pendingRequest(http, '/api/citations/c1')).flush(texted());
+      await settle();
+      selectTab('Spanish');
+      expect(hint()).toBeNull();
+    });
+
+    it('shows a reader the changed-transcription hint without its button', async () => {
+      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['es']);
+      await open('', spanishChanged(), 'viewer');
+      expect(hint()!.textContent).toContain('The transcription has changed since this translation was saved.');
+      expect(findButton(hint()!, 'Still matches')).toBeUndefined();
+    });
+
+    it('starts a transcription on a citation with no image and no text', async () => {
+      await open('', stored({ media: [] }));
+      const pane = () => root.querySelector<HTMLElement>('[data-image-pane]')!;
+      expect(pane().classList).toContain('hidden');
+      expect(findButton(root, 'Write a transcription')).toBeDefined();
+      expect(root.querySelector('[data-drop-area]')).not.toBeNull();
+      press('Write a transcription');
+      expect(pane().classList).not.toContain('hidden');
+      expect(pane().querySelector('[data-drop-area]')).not.toBeNull();
+      expect(root.querySelectorAll('[data-drop-area]').length).toBe(1);
+      expect(findButton(root, 'Write a transcription')).toBeUndefined();
+      typeIn(shownBox(), 'line one\nline two');
+      press('Save changes');
+      const put = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
+      expect(put.request.body.citation.transcription).toBe('line one\nline two');
+    });
+
+    it('goes back to Write a transcription when the started text is discarded', async () => {
+      await open('', stored({ media: [] }));
+      press('Write a transcription');
+      typeIn(shownBox(), 'word');
+      press('Discard changes');
+      expect(root.querySelector('[data-image-pane]')!.classList).toContain('hidden');
+      expect(findButton(root, 'Write a transcription')).toBeDefined();
+    });
+
+    it('keeps the pane and the box when a stored transcription is emptied', async () => {
+      await open('', texted({ media: [], translations: [] }));
+      typeIn(shownBox(), '');
+      expect(root.querySelector('[data-image-pane]')!.classList).not.toContain('hidden');
+      expect(shownBox()).not.toBeNull();
+    });
+
+    it('gives an editor the transcription box with nothing stored, and a viewer none', async () => {
+      await open('', stored(), 'editor');
+      expect(root.querySelector('[data-image-pane] textarea')).not.toBeNull();
+    });
+
+    it('opens the image and the text at the split the user last dragged to', async () => {
+      window.localStorage.setItem('kapwa.citationRecordSplit', JSON.stringify([30, 70]));
+      await open('', texted(), 'viewer');
+      const panels = root.querySelectorAll<HTMLElement>('[data-image-pane] hlm-resizable-panel');
+      expect(panels[0].style.flex).toMatch(/^30 1 0/);
+      expect(panels[1].style.flex).toMatch(/^70 1 0/);
+    });
+  });
+
   it('uses a centered single-column layout when a stored citation has no image', async () => {
     await open('', { ...stored(), media: [] });
     expect(root.querySelector('[data-image-pane]')!.classList).toContain('hidden');
@@ -1646,7 +1857,7 @@ describe('CitationPage on an existing citation', () => {
     window.localStorage.setItem(splitKey, JSON.stringify([35, 65]));
     try {
       await open();
-      const panels = root.querySelectorAll<HTMLElement>('hlm-resizable-panel');
+      const panels = root.querySelectorAll<HTMLElement>('form > hlm-resizable-group > hlm-resizable-panel');
       expect(panels[0].style.flex).toMatch(/^35 1 0/);
       expect(panels[1].style.flex).toMatch(/^65 1 0/);
     } finally {
@@ -2519,7 +2730,8 @@ describe('CitationPage draft', () => {
       id,
       version: 1,
       source: { id: 's1', holdings: [], untrusted: { title: 'Libro de bautismos', notes: null } },
-      untrusted: { locator: 'f. 84, no. 461', notes: null },
+      untrusted: { locator: 'f. 84, no. 461', notes: null, transcription: null },
+      translations: [],
       repositories: [],
       media: [],
       names: [{ id: `n-${id}`, position: 0, untrusted: { nameAsWritten: `Name of ${id}`, notes: null }, person: null }],

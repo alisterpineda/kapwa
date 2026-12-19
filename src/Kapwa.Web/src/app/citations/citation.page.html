@@ -63,7 +63,7 @@
             <span class="text-muted-foreground font-medium">Saved</span>
           }
         </span>
-        @if (hasImage()) {
+        @if (hasRecord()) {
           <button
             hlmBtn
             variant="outline"
@@ -76,7 +76,9 @@
           >
             <ng-icon [name]="imageHidden() ? 'lucidePanelLeftOpen' : 'lucidePanelLeftClose'" class="text-xs" aria-hidden="true" />
             <span>
-              @if (media().length > 1) {
+              @if (!hasImage()) {
+                {{ imageHidden() ? 'Show text' : 'Hide text' }}
+              } @else if (media().length > 1) {
                 {{ imageHidden() ? 'Show images (' + media().length + ')' : 'Hide images (' + media().length + ')' }}
               } @else {
                 {{ imageHidden() ? 'Show image' : 'Hide image' }}
@@ -109,8 +111,29 @@
       [defaultSize]="split[0]"
       [minSize]="25"
     >
-      @if (hasImage()) {
+      @if (hasImage() && showsText()) {
+        <hlm-resizable-group direction="vertical" class="min-h-0 flex-1 max-lg:flex-col" (layoutChange)="keepRecordSplit($event)">
+          <hlm-resizable-panel class="flex flex-col max-lg:flex-none! max-lg:overflow-visible!" [defaultSize]="recordSplit[0]" [minSize]="20">
+            <ng-container [ngTemplateOutlet]="imagePanelTpl" [ngTemplateOutletContext]="{ compact: false }" />
+          </hlm-resizable-panel>
+          <hlm-resizable-handle class="max-lg:hidden" withHandle />
+          <hlm-resizable-panel class="flex flex-col pt-2 max-lg:flex-none! max-lg:overflow-visible!" [defaultSize]="recordSplit[1]" [minSize]="20">
+            @for (current of [round()]; track current) {
+              <app-citation-text [text]="form().text" [canEdit]="session.canEdit()" [shown]="shownProblems()" [blocked]="blockedSaves()" (changed)="setText($event)" />
+            }
+          </hlm-resizable-panel>
+        </hlm-resizable-group>
+      } @else if (hasImage()) {
         <ng-container [ngTemplateOutlet]="imagePanelTpl" [ngTemplateOutletContext]="{ compact: false }" />
+      } @else if (hasRecord()) {
+        @if (session.canEdit() && showSplit()) {
+          <div class="pb-3">
+            <ng-container [ngTemplateOutlet]="imagePanelTpl" [ngTemplateOutletContext]="{ compact: true }" />
+          </div>
+        }
+        @for (current of [round()]; track current) {
+          <app-citation-text [text]="form().text" [canEdit]="session.canEdit()" [shown]="shownProblems()" [blocked]="blockedSaves()" (changed)="setText($event)" />
+        }
       }
     </hlm-resizable-panel>
     <hlm-resizable-handle class="max-lg:hidden" [class.hidden]="!showSplit()" withHandle />
@@ -122,9 +145,14 @@
       [minSize]="30"
     >
       <div [class]="showSplit() ? 'contents' : 'mx-auto grid w-full max-w-4xl min-w-0 content-start gap-4'">
-        @if (!hasImage() && session.canEdit()) {
-          <div>
+        @if (!hasImage() && !showSplit() && session.canEdit()) {
+          <div class="grid gap-3">
             <ng-container [ngTemplateOutlet]="imagePanelTpl" [ngTemplateOutletContext]="{ compact: true }" />
+            @if (!hasRecord()) {
+              <div>
+                <button hlmBtn variant="outline" size="sm" type="button" data-start-text (click)="startText()">Write a transcription</button>
+              </div>
+            }
           </div>
         } @else if (!showSplit() && uploadMessage(); as text) {
           <div hlmAlert variant="destructive">{{ text }}</div>

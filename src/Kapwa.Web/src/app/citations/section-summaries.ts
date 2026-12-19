@@ -1,5 +1,5 @@
 import { readableDate } from '../core/dates';
-import { CitationForm, FactLine, NameRow } from './citation-form';
+import { CitationForm, FactLine, NameRow, tabOfTextProblem } from './citation-form';
 
 /** The parts of the citation screen's form, each a section that folds away under a heading that sums it up. */
 export type Section = 'where' | 'names' | 'facts' | 'relationships';
@@ -20,9 +20,14 @@ export function sectionOf(problemKey: string): Section {
   return 'where';
 }
 
+/** Whether a key of `problems` is about the transcription or a translation, which sit in the record pane and belong to no section. */
+export function isTextProblem(problemKey: string): boolean {
+  return tabOfTextProblem(problemKey) !== null;
+}
+
 /** The sections that hold at least one of these problems. */
 export function sectionsWith(problemKeys: string[]): Set<Section> {
-  return new Set(problemKeys.map(sectionOf));
+  return new Set(problemKeys.filter((key) => !isTextProblem(key)).map(sectionOf));
 }
 
 export function counted(count: number, one: string, many: string): string {

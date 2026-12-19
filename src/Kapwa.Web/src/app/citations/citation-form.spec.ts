@@ -15,6 +15,7 @@ import {
   problems,
   toSaveRequest,
   withPlacesCreated,
+  withStoredTextFrom,
 } from './citation-form';
 import { firstValueFrom, of } from 'rxjs';
 import { PlaceChoice, existingPlace } from '../edit/place-choice';
@@ -264,5 +265,66 @@ describe('citation form', () => {
       saveDraft(key, current);
       expect(readDraft(key)!.form.facts[0].place).toEqual(existingPlace('pl2', 'Maribojoc'));
     });
+  });
+
+  it('sends only the translations that are new, changed or said to still match, and removes the ones taken away', () => {
+    const translation = (id: string, language: string, languageName: string, transcriptionChanged: boolean) => ({
+      id,
+      language,
+      languageName,
+      transcriptionChanged,
+      untrusted: { text: `${language} text` },
+    });
+    const view = {
+      id: 'c1',
+      version: 1,
+      source: { id: 's1', untrusted: { title: 'Baptisms' } },
+      untrusted: { locator: 'f. 84', notes: null, transcription: '  Die 3 Maii\nbaptizavi ' },
+      translations: [translation('t3', 'la', 'Latin', false), translation('t2', 'es', 'Spanish', true), translation('t1', 'en', 'English', false)],
+      repositories: [],
+      media: [],
+      names: [],
+      cites: [],
+    } as unknown as CitationView;
+    const loaded = formFromCitation(view);
+    expect(loaded.text.translations.map((row) => row.language)).toEqual(['en', 'es', 'la']);
+
+    const untouched = toSaveRequest(loaded, loaded);
+    expect(untouched.citation.transcription).toBe('  Die 3 Maii\nbaptizavi ');
+    expect(untouched.citation.translations).toBeUndefined();
+    expect(untouched.remove).toBeUndefined();
+
+    const [en, es] = loaded.text.translations;
+    const edited = {
+      ...loaded,
+      text: {
+        ...loaded.text,
+        translations: [
+          { ...en, text: 'Edited ' },
+          { ...es, stillMatches: true },
+          { key: 5, language: 'tl', languageName: 'Tagalog', text: 'Bago', changed: false, stillMatches: false },
+        ],
+      },
+    };
+    expect(problems(edited)).toEqual({});
+    const saved = toSaveRequest(edited, loaded);
+    expect(saved.citation.transcription).toBe('  Die 3 Maii\nbaptizavi ');
+    expect(saved.citation.translations).toEqual([
+      { language: 'en', text: 'Edited ' },
+      { language: 'es', text: 'es text' },
+      { language: 'tl', text: 'Bago' },
+    ]);
+    expect(saved.remove).toEqual({ translationLanguages: ['la'] });
+
+    expect(problems({ ...loaded, text: { ...loaded.text, transcription: ' \n ' } })['text:transcription']).toBe('A translation needs a transcription.');
+    expect(problems({ ...loaded, text: { ...loaded.text, translations: [{ ...en, text: '  ' }] } })['text:en']).toBe('Write the translation or remove it.');
+    expect(problems({ ...emptyForm(), text: { transcription: ' ', translations: [] } })['text:transcription']).toBeUndefined();
+
+    const draft = { ...loaded, text: { ...loaded.text, translations: [{ ...en, changed: false }] } };
+    const restored = withStoredTextFrom(draft, loaded);
+    expect(restored.text.translations.map((row) => [row.language, row.changed])).toEqual([['en', false], ['es', true], ['la', false]]);
+    expect(toSaveRequest(restored, loaded).remove).toBeUndefined();
+    const withEn = withStoredTextFrom({ ...draft, text: { ...draft.text, translations: [{ ...en, changed: false }] } }, { ...loaded, text: { ...loaded.text, translations: [{ ...en, changed: true }, es] } });
+    expect(withEn.text.translations.map((row) => [row.language, row.changed])).toEqual([['en', true], ['es', true]]);
   });
 });

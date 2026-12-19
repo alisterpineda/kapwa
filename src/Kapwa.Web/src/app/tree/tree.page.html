@@ -7,46 +7,50 @@
   }
   @case ('ready') {
     @if (ready(); as tree) {
-      <!-- The tree fills the window under the app's header; the view's buttons float over its top. The header's trail
-           names the person and links to their page, so the page's title is for screen readers only. -->
+      <!-- The tree fills the window under the app's header. The Evidence toggle floats over its top left and the
+           view's buttons over its bottom right. The header's trail names the person and links to their page, so the
+           page's title is for screen readers only. -->
       <div class="relative h-[calc(100svh-3.5rem)] min-h-80 overflow-hidden">
         <h1 class="sr-only">Tree of {{ rootName() }}</h1>
-        <div #overlay class="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start gap-2 p-3 sm:justify-end md:p-4">
-          <!-- The key under the toolbar hangs below the overlay, so turning the Evidence view on does not move the tree. -->
+        <div #top class="pointer-events-none absolute inset-x-0 top-0 z-10 flex p-3 md:p-4">
+          <!-- The key under the toggle hangs below the overlay, so turning the Evidence view on does not move the tree. -->
           <div class="relative">
-            <div class="flex items-center gap-2">
-              <button
-                type="button"
-                hlmToggle
-                variant="outline"
-                class="pointer-events-auto"
-                [class.bg-background]="!evidence()"
-                [state]="evidence() ? 'on' : 'off'"
-                (stateChange)="setEvidence($event === 'on')"
-              >
-                <ng-icon name="lucideBadgeCheck" aria-hidden="true" />
-                Evidence
-              </button>
-              <div hlmButtonGroup class="pointer-events-auto" role="toolbar" aria-label="View">
-                <button type="button" hlmBtn variant="outline" size="icon" aria-label="Zoom out" (click)="zoomOut()"><ng-icon name="lucideMinus" aria-hidden="true" /></button>
-                <span hlmButtonGroupText class="w-16 justify-center tabular-nums" aria-live="polite">{{ zoomPercent() }}%</span>
-                <button type="button" hlmBtn variant="outline" size="icon" aria-label="Zoom in" (click)="zoomIn()"><ng-icon name="lucidePlus" aria-hidden="true" /></button>
-                <button type="button" hlmBtn variant="outline" size="icon" aria-label="Fit the tree" (click)="fit()"><ng-icon name="lucideMaximize" aria-hidden="true" /></button>
-                <button type="button" hlmBtn variant="outline" size="icon" [attr.aria-label]="'Centre on ' + rootName()" (click)="centreOnRoot()"><ng-icon name="lucideLocateFixed" aria-hidden="true" /></button>
-              </div>
-            </div>
+            <button
+              type="button"
+              hlmToggle
+              variant="outline"
+              class="pointer-events-auto"
+              [class.bg-background]="!evidence()"
+              [state]="evidence() ? 'on' : 'off'"
+              (stateChange)="setEvidence($event === 'on')"
+            >
+              <ng-icon name="lucideBadgeCheck" aria-hidden="true" />
+              Evidence
+            </button>
             @if (evidence()) {
-              <p class="tree-evidence-key absolute left-0 top-full mt-2 w-max max-w-[calc(100vw-1.5rem)] rounded-md sm:left-auto sm:right-0 bg-background/90 px-2 py-1 text-xs text-muted-foreground backdrop-blur-sm">
+              <p class="tree-evidence-key absolute left-0 top-full mt-2 w-max max-w-[calc(100vw-1.5rem)] rounded-md bg-background/90 px-2 py-1 text-xs text-muted-foreground backdrop-blur-sm">
                 The ring is the share of facts and relationships cited; amber when under two thirds.
               </p>
             }
+          </div>
+        </div>
+        <!-- Padded past the viewport's scrollbars, where the browser draws them in the page. -->
+        <div #bottom class="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-end p-4 md:p-5">
+          <span class="sr-only" aria-live="polite">Zoom {{ zoomPercent() }}%</span>
+          <div hlmButtonGroup class="pointer-events-auto" role="toolbar" aria-label="View">
+            <button type="button" hlmBtn variant="outline" size="icon" aria-label="Zoom out" (click)="zoomOut()"><ng-icon name="lucideMinus" aria-hidden="true" /></button>
+            <button type="button" hlmBtn variant="outline" class="w-16 tabular-nums" aria-label="Reset zoom to 100%" hlmTooltip="Reset to 100%" (click)="resetZoom()">{{ zoomPercent() }}%</button>
+            <button type="button" hlmBtn variant="outline" size="icon" aria-label="Zoom in" (click)="zoomIn()"><ng-icon name="lucidePlus" aria-hidden="true" /></button>
+            <button type="button" hlmBtn variant="outline" size="icon" aria-label="Fit the tree" (click)="fit()"><ng-icon name="lucideMaximize" aria-hidden="true" /></button>
+            <button type="button" hlmBtn variant="outline" size="icon" [attr.aria-label]="'Centre on ' + rootName()" (click)="centreOnRoot()"><ng-icon name="lucideLocateFixed" aria-hidden="true" /></button>
           </div>
         </div>
         @if (layout(); as chart) {
           <div
             class="tree-viewport absolute inset-0 bg-muted/30 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
             appPanZoom
-            [insetTop]="overlayHeight()"
+            [insetTop]="topHeight()"
+            [insetBottom]="bottomHeight()"
             tabindex="0"
             aria-label="Family tree. Drag to pan; use + and − to zoom and 0 to fit."
           >

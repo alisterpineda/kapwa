@@ -506,10 +506,10 @@ describe('TreePage', () => {
     document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
   });
 
-  it('zooms in, out and to fit from the toolbar', async () => {
+  it('zooms in, out, to fit and back to full size from the toolbar', async () => {
     const { harness, el } = await open();
     const button = (label: string) => el.querySelector<HTMLButtonElement>(`[role="toolbar"] button[aria-label="${label}"]`)!;
-    const readout = () => el.querySelector('[role="toolbar"] span')!.textContent!.trim();
+    const readout = () => button('Reset zoom to 100%').textContent!.trim();
     const content = () => el.querySelector<HTMLElement>('[appPanZoomContent]')!;
     expect(readout()).toBe('100%');
 
@@ -527,6 +527,12 @@ describe('TreePage', () => {
     button('Fit the tree').click();
     await settle(harness);
     expect(readout()).toBe('30%');
+
+    // The readout is the button that goes back to full size.
+    button('Reset zoom to 100%').click();
+    await settle(harness);
+    expect(readout()).toBe('100%');
+    expect(content().style.transform).toBe('scale(1)');
   });
 
   it('calls a root with no name what their own page calls them, and says when the tree could not be loaded', async () => {

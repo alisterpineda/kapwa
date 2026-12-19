@@ -6,7 +6,7 @@ import { PanZoom, PanZoomContent, maxZoom, minZoom } from './pan-zoom';
 @Component({
   imports: [PanZoom, PanZoomContent],
   template: `
-    <div class="viewport" appPanZoom [insetTop]="inset()" tabindex="0">
+    <div class="viewport" appPanZoom [insetTop]="inset()" [insetBottom]="insetBottom()" tabindex="0">
       <div class="content" appPanZoomContent [width]="2000" [height]="1000">
         <button type="button">A box</button>
       </div>
@@ -16,6 +16,7 @@ import { PanZoom, PanZoomContent, maxZoom, minZoom } from './pan-zoom';
 class Host {
   readonly panZoom = viewChild.required(PanZoom);
   readonly inset = signal(0);
+  readonly insetBottom = signal(0);
 }
 
 /** Gives an element the scroll state and size jsdom has no layout for, rounding the scroll position as browsers do. */
@@ -114,6 +115,22 @@ describe('PanZoom', () => {
     // Zooming without a pointer keeps that centre.
     panZoom.zoomTo(1.5);
     expect(viewport.scrollTop).toBe(825);
+  });
+
+  it('keeps the content clear of what covers the bottom of the viewport as it does the top', () => {
+    const { fixture, viewport, spacer, panZoom } = create();
+    panZoom.centreOn({ x: 1000, y: 500 });
+    fixture.componentInstance.inset.set(100);
+    fixture.componentInstance.insetBottom.set(100);
+    fixture.detectChanges();
+    // 400 high less the 200 covered leaves 200: 150 of padding past each inset.
+    expect(spacer.style.padding).toBe('250px 600px');
+    // The centre is back at 200 and the content starts at 250, so the view scrolls to 500 + 50 to keep y = 500 there.
+    expect(viewport.scrollTop).toBe(550);
+
+    // Zooming without a pointer keeps the centre of the part between them: y = 500 is at 750, less the 200, past 250.
+    panZoom.zoomTo(1.5);
+    expect(viewport.scrollTop).toBe(800);
   });
 
   it('adds up moves of a fraction of a pixel rather than rounding each away', () => {

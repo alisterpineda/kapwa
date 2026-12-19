@@ -7,6 +7,7 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroupImports } from '@spartan-ng/helm/button-group';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmToggle } from '@spartan-ng/helm/toggle';
+import { HlmTooltip } from '@spartan-ng/helm/tooltip';
 import { Subject, forkJoin } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { unnamedPersonName } from '../core/labels';
@@ -44,7 +45,7 @@ type ToggleState = 'closed' | 'open' | 'loading' | 'failed';
  * Evidence view, kept in the URL as `evidence=1`, rings each photo with how much of the person is cited.
  */
 @Component({
-  imports: [LoadFailed, HlmButton, HlmButtonGroupImports, HlmToggle, NgIcon, PanZoom, PanZoomContent, TreeBox],
+  imports: [LoadFailed, HlmButton, HlmButtonGroupImports, HlmToggle, HlmTooltip, NgIcon, PanZoom, PanZoomContent, TreeBox],
   providers: [
     provideIcons({ lucideBadgeCheck, lucideChevronLeft, lucideChevronRight, lucidePlus, lucideMinus, lucideMaximize, lucideLocateFixed, lucideUserPlus }),
   ],
@@ -103,9 +104,12 @@ export class TreePage {
   });
 
   private readonly panZoom = viewChild(PanZoom);
-  private readonly overlay = viewChild<ElementRef<HTMLElement>>('overlay');
-  /** The height of the title and buttons floating over the tree, which the tree can scroll out from under. */
-  protected readonly overlayHeight = signal(0);
+  private readonly top = viewChild<ElementRef<HTMLElement>>('top');
+  private readonly bottom = viewChild<ElementRef<HTMLElement>>('bottom');
+  /** The height of the Evidence toggle's row floating over the tree's top, which the tree can scroll out from under. */
+  protected readonly topHeight = signal(0);
+  /** The height of the view's buttons' row floating over the tree's bottom, likewise. */
+  protected readonly bottomHeight = signal(0);
   /** The root the view was last centred on, so reading more of the same tree leaves the view where it is. */
   private centred: string | null = null;
   /**
@@ -119,12 +123,17 @@ export class TreePage {
   constructor() {
     namePageWhenLoaded(this.state, 'personId', () => this.rootName());
     effect((onCleanup) => {
-      const overlay = this.overlay()?.nativeElement;
-      if (!overlay || typeof ResizeObserver === 'undefined') {
+      const top = this.top()?.nativeElement;
+      const bottom = this.bottom()?.nativeElement;
+      if (!top || !bottom || typeof ResizeObserver === 'undefined') {
         return;
       }
-      const observer = new ResizeObserver(() => this.overlayHeight.set(overlay.offsetHeight));
-      observer.observe(overlay);
+      const observer = new ResizeObserver(() => {
+        this.topHeight.set(top.offsetHeight);
+        this.bottomHeight.set(bottom.offsetHeight);
+      });
+      observer.observe(top);
+      observer.observe(bottom);
       onCleanup(() => observer.disconnect());
     });
     effect(() => {
@@ -246,6 +255,11 @@ export class TreePage {
 
   protected zoomOut(): void {
     this.panZoom()?.zoomOut();
+  }
+
+  /** Zooms back to full size about the centre of the view, so what is in the middle stays there. */
+  protected resetZoom(): void {
+    this.panZoom()?.zoomTo(1);
   }
 
   protected fit(): void {

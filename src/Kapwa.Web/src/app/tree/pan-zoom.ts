@@ -71,8 +71,9 @@ interface Frame {
  * itself doesn't zoom under it; where a scroll is already under way and the browser keeps the fingers, it goes on
  * scrolling and the pinch only zooms. Fingers that went down outside the viewport don't count.
  *
- * `insetTop` is the height of anything laid over the top of the viewport: the content can scroll out from under it,
- * and fitting, centring and zooming without a pointer go by the part below it.
+ * `insetTop` and `insetBottom` are the heights of anything laid over the top and the bottom of the viewport: the
+ * content can scroll out from under them, and fitting, centring and zooming without a pointer go by the part between
+ * them.
  *
  * The content sits in a spacer padded by three quarters of the uncovered part on every side, so the view can pan past
  * the content's edges until they are a quarter of the way in from the far side, and any point of it can sit at the
@@ -106,6 +107,8 @@ export class PanZoom {
   private readonly current = signal(1);
   /** The height, in CSS pixels, of what covers the top of the viewport. */
   readonly insetTop = input(0, { transform: numberAttribute });
+  /** The height, in CSS pixels, of what covers the bottom of the viewport. */
+  readonly insetBottom = input(0, { transform: numberAttribute });
   /** How far the scroll position is past the centred content point times the zoom, as the spacer was last padded. */
   private appliedOffset: Point = { x: 0, y: 0 };
   /** The scroll position last set, before the browser rounded it. */
@@ -125,6 +128,7 @@ export class PanZoom {
     });
     effect(() => {
       this.insetTop();
+      this.insetBottom();
       this.applyFrame();
     });
     if (typeof ResizeObserver !== 'undefined') {
@@ -206,7 +210,7 @@ export class PanZoom {
    */
   reveal(area: Area, keep: Area): void {
     this.applyFrame();
-    const viewport = { left: revealMargin, top: this.insetTop() + revealMargin, right: this.host.clientWidth - revealMargin, bottom: this.host.clientHeight - revealMargin };
+    const viewport = { left: revealMargin, top: this.insetTop() + revealMargin, right: this.host.clientWidth - revealMargin, bottom: this.host.clientHeight - this.insetBottom() - revealMargin };
     const a = this.viewportArea(area);
     const k = this.viewportArea(keep);
     // How far to scroll along one axis: just enough to bring the area's far end in, never past its near end, and
@@ -238,13 +242,13 @@ export class PanZoom {
     return { left: from.x, top: from.y, right: to.x, bottom: to.y };
   }
 
-  /** The frame for the viewport's size and inset now: the slack of the uncovered part on each side, the inset above. */
+  /** The frame for the viewport's size and insets now: the slack of the uncovered part on each side, past each inset. */
   private frame(): Frame {
     const width = this.host.clientWidth;
     const height = this.visibleHeight();
     const inset = this.insetTop();
     const room = { x: width * slack, y: height * slack };
-    return { start: { x: room.x, y: inset + room.y }, end: room, centre: { x: width / 2, y: inset + height / 2 } };
+    return { start: { x: room.x, y: inset + room.y }, end: { x: room.x, y: this.insetBottom() + room.y }, centre: { x: width / 2, y: inset + height / 2 } };
   }
 
   /**
@@ -278,9 +282,9 @@ export class PanZoom {
     this.scrollSet = scroll;
   }
 
-  /** The height of the viewport below what covers its top. */
+  /** The height of the viewport between what covers its top and its bottom. */
   private visibleHeight(): number {
-    return Math.max(0, this.host.clientHeight - this.insetTop());
+    return Math.max(0, this.host.clientHeight - this.insetTop() - this.insetBottom());
   }
 
   protected press(event: PointerEvent): void {

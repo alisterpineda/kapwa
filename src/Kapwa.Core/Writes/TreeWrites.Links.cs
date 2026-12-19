@@ -35,6 +35,7 @@ public partial class TreeWrites
             await w.ClearMediaCopyAsync(id, ct);
             await w.DeleteRowAsync<CitationHolding>(id, null, ct);
         },
+        [RecordTypes.Source] = (w, id, ct) => w.DeleteRowAsync<Source>(id, w.SourceInUseAsync, ct),
         [RecordTypes.Holding] = (w, id, ct) => w.DeleteRowAsync<Holding>(id, w.HoldingInUseAsync, ct),
         [RecordTypes.Repository] = (w, id, ct) => w.DeleteRowAsync<Repository>(id, w.RepositoryInUseAsync, ct),
     };
@@ -220,6 +221,15 @@ public partial class TreeWrites
 
         return false;
     }
+
+    // True while the source has a live citation or a live file, which is what keeps a source from being deleted with its holdings.
+    internal async Task<bool> SourceHasCitationsOrFilesAsync(Guid sourceId, CancellationToken ct) =>
+        await db.Citations.AnyAsync(c => c.SourceId == sourceId, ct)
+        || await db.Media.AnyAsync(m => m.SourceId == sourceId, ct);
+
+    private async Task<bool> SourceInUseAsync(Source source) =>
+        await SourceHasCitationsOrFilesAsync(source.Id, CancellationToken.None)
+        || await db.Holdings.AnyAsync(h => h.SourceId == source.Id);
 
     private async Task<bool> HoldingInUseAsync(Holding holding) =>
         await db.CitationHoldings.AnyAsync(c => c.HoldingId == holding.Id)

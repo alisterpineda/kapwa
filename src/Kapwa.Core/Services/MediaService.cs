@@ -94,7 +94,7 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
     }
 
     // A name or notes are kept trimmed; blank ones are none. A file with no name is called by its original file name.
-    private static string? CleanName(string? name)
+    internal static string? CleanName(string? name)
     {
         string? kept = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
         TreeWrites.CheckText(kept, TextLimits.Short);
@@ -298,12 +298,18 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
 
         if (repositoryName is not null)
         {
-            string wanted = repositoryName.Trim();
-            return copies.FirstOrDefault(c => string.Equals(c.Untrusted.RepositoryName, wanted, StringComparison.Ordinal))?.Id
-                ?? throw new WriteRejectedException("record_not_found", $"The citation has no copy at the repository {wanted}.");
+            return CopyAt(copies, repositoryName);
         }
 
         return copies.Count == 1 ? copies[0].Id : null;
+    }
+
+    // The citation's copy at the repository of exactly that name, trimmed; a name none of its copies carries is refused.
+    internal static Guid CopyAt(IReadOnlyList<CitationHoldingView> copies, string repositoryName)
+    {
+        string wanted = repositoryName.Trim();
+        return copies.FirstOrDefault(c => string.Equals(c.Untrusted.RepositoryName, wanted, StringComparison.Ordinal))?.Id
+            ?? throw new WriteRejectedException("record_not_found", $"The citation has no copy at the repository {wanted}.");
     }
 
     private static byte[] Decode(string data)

@@ -15,6 +15,19 @@ public sealed record SourceBundle(
 
 public sealed record NewSource(string Title, string? Notes = null, IReadOnlyList<NewHolding>? Holdings = null, string? Date = null);
 
+// The changes one call makes to a source: its own values, and its holdings added, changed and removed. Clear takes notes and date.
+public sealed record SourcePatch(
+    string? Title = null,
+    string? Notes = null,
+    string? Date = null,
+    IReadOnlyList<string>? Clear = null,
+    IReadOnlyList<NewHolding>? AddHoldings = null,
+    IReadOnlyList<HoldingChange>? ChangeHoldings = null,
+    IReadOnlyList<Guid>? RemoveHoldingIds = null);
+
+// A stored holding, by its ID, with the values to change; Clear takes note and url.
+public sealed record HoldingChange(Guid Id, string? Note = null, string? Url = null, IReadOnlyList<string>? Clear = null);
+
 // A repository that holds a source, given by name, with a note on what it holds there.
 public sealed record NewHolding(string RepositoryName, string? Note = null, string? Url = null);
 

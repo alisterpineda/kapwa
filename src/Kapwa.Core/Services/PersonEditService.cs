@@ -59,9 +59,15 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
     public async Task<DeleteResult> DeleteExternalIdAsync(Actor actor, Guid externalIdId, CancellationToken ct) =>
         new(await writer.RunAsync(actor, ct => writes.DeleteAsync(RecordTypes.ExternalId, externalIdId, ct), ct));
 
-    // Changes the person's notes when the patch gives them, empties them when Clear lists them and keeps the sex.
-    public async Task<UpdateResult> PatchAsync(Actor actor, Guid personId, NotesPatch patch, CancellationToken ct)
+    // Changes the person's sex and notes and their names in one run; every value the patch leaves out keeps what is stored. The
+    // person's own values come first, then the names changed, the names removed, the names put in order, and last the names added.
+    public async Task<UpdateResult> PatchAsync(Actor actor, Guid personId, PersonPatch patch, CancellationToken ct)
     {
+        if (patch is null)
+        {
+            throw new WriteRejectedException("invalid_value", "The change is required.");
+        }
+
         HashSet<string> clear = PatchValues.Cleared(patch.Clear, ["notes"]);
         Guid? batchId = await writer.RunAsync(
             actor,
@@ -69,10 +75,109 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
             {
                 Person stored = await db.Persons.AsNoTracking().SingleOrDefaultAsync(p => p.Id == personId, ct)
                     ?? throw new WriteRejectedException("record_not_found", "The person does not exist.");
-                await writes.UpdatePersonAsync(personId, stored.Sex, PatchValues.Overlay("notes", patch.Notes, stored.Notes, clear), ct);
+                Dictionary<Guid, PersonName> names = await db.PersonNames.AsNoTracking().Where(n => n.PersonId == personId).ToDictionaryAsync(n => n.Id, ct);
+                List<(PersonNameChange Change, bool ClearParts)> changes = CheckedNameChanges(patch.ChangeNames, patch.RemoveNameIds, names);
+                CheckedNameRemovals(patch.RemoveNameIds, names);
+                if (patch.AddNames?.Contains(null!) == true)
+                {
+                    throw new WriteRejectedException("invalid_value", "A name to add must not be null.");
+                }
+
+                if (patch.Sex is not null || patch.Notes is not null || clear.Count > 0)
+                {
+                    await writes.UpdatePersonAsync(
+                        personId, patch.Sex ?? stored.Sex, PatchValues.Overlay("notes", patch.Notes, stored.Notes, clear), ct);
+                }
+
+                foreach ((PersonNameChange change, bool clearParts) in changes)
+                {
+                    PersonName name = names[change.Id];
+                    IReadOnlyList<NewNamePart> parts = clearParts
+                        ? []
+                        : change.NameParts is not null
+                            ? change.NameParts
+                            : (await db.NameParts.AsNoTracking().Where(p => p.PersonNameId == change.Id).OrderBy(p => p.Position).ToListAsync(ct))
+                                .Select(p => new NewNamePart(p.Type, p.Value)).ToList();
+                    await UpdateNameAsync(actor, change.Id, new NewPersonName(change.NameAsWritten ?? name.NameAsWritten, parts), ct);
+                }
+
+                foreach (Guid nameId in patch.RemoveNameIds ?? [])
+                {
+                    await DeleteNameAsync(actor, nameId, ct);
+                }
+
+                if (patch.NameOrder is not null)
+                {
+                    await OrderNamesAsync(actor, personId, patch.NameOrder, ct);
+                }
+
+                foreach (NewPersonName added in patch.AddNames ?? [])
+                {
+                    await AddNameAsync(actor, personId, added, ct);
+                }
             },
             ct);
         return new UpdateResult(batchId, personId);
+    }
+
+    // The name changes, each with whether its parts are emptied; a null item, an ID listed twice, or a value both given and cleared
+    // is invalid_value, and a name that is not one of the person's names is record_not_found.
+    private static List<(PersonNameChange Change, bool ClearParts)> CheckedNameChanges(
+        IReadOnlyList<PersonNameChange>? changes, IReadOnlyList<Guid>? removed, Dictionary<Guid, PersonName> names)
+    {
+        List<(PersonNameChange, bool)> checkedChanges = [];
+        HashSet<Guid> seen = [];
+        foreach (PersonNameChange? change in changes ?? [])
+        {
+            if (change is null)
+            {
+                throw new WriteRejectedException("invalid_value", "A name to change must not be null.");
+            }
+
+            if (!seen.Add(change.Id))
+            {
+                throw new WriteRejectedException("invalid_value", "A name is changed more than once.");
+            }
+
+            if (!names.ContainsKey(change.Id))
+            {
+                throw new WriteRejectedException("record_not_found", "A name to change is not a name of this person.");
+            }
+
+            bool clearParts = PatchValues.Cleared(change.Clear, ["nameParts"]).Contains("nameParts");
+            if (clearParts && change.NameParts is not null)
+            {
+                throw new WriteRejectedException("invalid_value", "nameParts is both given and listed in clear.");
+            }
+
+            if (removed?.Contains(change.Id) == true)
+            {
+                throw new WriteRejectedException("invalid_value", "A name is both changed and removed.");
+            }
+
+            checkedChanges.Add((change, clearParts));
+        }
+
+        return checkedChanges;
+    }
+
+    // An ID listed twice is invalid_value, and a name that is not one of the person's names is record_not_found.
+    private static void CheckedNameRemovals(IReadOnlyList<Guid>? removed, Dictionary<Guid, PersonName> names)
+    {
+        if (removed is null)
+        {
+            return;
+        }
+
+        if (removed.Distinct().Count() != removed.Count)
+        {
+            throw new WriteRejectedException("invalid_value", "A name is removed more than once.");
+        }
+
+        if (!removed.All(names.ContainsKey))
+        {
+            throw new WriteRejectedException("record_not_found", "A name to remove is not a name of this person.");
+        }
     }
 
     public async Task UpdateAsync(Actor actor, Guid personId, string sex, string? notes, CancellationToken ct) =>
@@ -532,3 +637,16 @@ public sealed record NewPersonFact(string Type, string? Value = null, string? Da
 public sealed record AddedRelative(Guid? RelationshipId, Guid? FactId, Guid PersonId);
 
 public sealed record AddedPersonFact(Guid FactId, IReadOnlyList<Guid> CitationLinkIds);
+
+// The changes one call makes to a person: their own values, and their names added, changed, removed and reordered. Clear takes notes.
+public sealed record PersonPatch(
+    string? Sex = null,
+    string? Notes = null,
+    IReadOnlyList<string>? Clear = null,
+    IReadOnlyList<NewPersonName>? AddNames = null,
+    IReadOnlyList<PersonNameChange>? ChangeNames = null,
+    IReadOnlyList<Guid>? RemoveNameIds = null,
+    IReadOnlyList<Guid>? NameOrder = null);
+
+// A stored name, by its ID, with the values to change; Clear takes nameParts.
+public sealed record PersonNameChange(Guid Id, string? NameAsWritten = null, IReadOnlyList<NewNamePart>? NameParts = null, IReadOnlyList<string>? Clear = null);

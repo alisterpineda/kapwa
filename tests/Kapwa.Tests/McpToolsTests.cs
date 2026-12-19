@@ -60,9 +60,9 @@ public class McpToolsTests(PostgresFixture postgres)
         Assert.Equal([
             "add_citation", "attach_media", "create_association", "create_external_id", "create_fact", "create_media_upload", "create_person",
             "create_place",
-            "create_place_path", "create_relationship", "delete_association", "delete_external_id", "delete_fact", "delete_relationship",
+            "create_place_path", "create_relationship", "delete_association", "delete_citation", "delete_external_id", "delete_fact", "delete_relationship", "delete_source",
             "get_citation", "get_media", "get_person", "get_place", "get_source", "search", "update_association", "update_citation",
-            "update_external_id", "update_fact", "update_person", "update_place", "update_relationship", "who_am_i",
+            "update_external_id", "update_fact", "update_person", "update_place", "update_relationship", "update_source", "who_am_i",
         ], tools.Select(t => t.Name).Order(StringComparer.Ordinal));
     }
 
@@ -259,5 +259,47 @@ public class McpToolsTests(PostgresFixture postgres)
         }
 
         Assert.True(found.Count == 0, string.Join(", ", found));
+    }
+
+    [Fact]
+    public async Task The_server_instructions_say_where_copy_details_name_corrections_and_new_images_go()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        string instructions = client.ServerInstructions ?? string.Empty;
+        foreach (string rule in new[]
+        {
+            "never in the source's or the citation's notes",
+            "in the holding's note",
+            "in the copy's locator",
+            "update_person's changeNames",
+            "update_person's addNames",
+            "update_citation's removeImageIds",
+            "delete_citation",
+            "delete_source",
+        })
+        {
+            Assert.Contains(rule, instructions, StringComparison.Ordinal);
+        }
+
+        IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
+        Assert.Contains("each holding with its ID", Assert.Single(tools, t => t.Name == "get_source").Description, StringComparison.Ordinal);
+
+        static void AssertProperties(IList<McpClientTool> all, string tool, params string[] names)
+        {
+            JsonElement properties = Assert.Single(all, t => t.Name == tool).ProtocolTool.InputSchema.GetProperty("properties");
+            foreach (string name in names)
+            {
+                Assert.True(properties.TryGetProperty(name, out _), $"{tool} has no {name}");
+            }
+        }
+
+        AssertProperties(tools, "update_person", "sex", "addNames", "changeNames", "removeNameIds", "nameOrder");
+        AssertProperties(tools, "update_source", "addHoldings", "changeHoldings", "removeHoldingIds");
+        AssertProperties(tools, "update_citation", "changeImages", "removeImageIds");
     }
 }

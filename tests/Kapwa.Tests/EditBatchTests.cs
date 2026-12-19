@@ -105,7 +105,7 @@ public class EditBatchTests(PostgresFixture postgres)
         await WriteAssert.RejectedAsync(
             scope.ServiceProvider,
             actor,
-            (writes, ct) => writes.DeleteAsync("source", personId, ct),
+            (writes, ct) => writes.DeleteAsync("instance_setting", personId, ct),
             "invalid_value",
             ct);
 

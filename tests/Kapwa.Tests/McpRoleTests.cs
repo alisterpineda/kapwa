@@ -34,7 +34,7 @@ public class McpRoleTests(PostgresFixture postgres)
         await using McpClient viewerClient = await McpTestClient.ConnectAsync(factory, viewerToken);
         await using McpClient none = await McpTestClient.ConnectAsync(factory, noneToken);
 
-        Assert.Equal(28, (await editor.ListToolsAsync(cancellationToken: ct)).Count);
+        Assert.Equal(31, (await editor.ListToolsAsync(cancellationToken: ct)).Count);
         Assert.Equal(
             ["get_citation", "get_media", "get_person", "get_place", "get_source", "search", "who_am_i"],
             await ToolNamesAsync(viewerClient));
@@ -48,6 +48,8 @@ public class McpRoleTests(PostgresFixture postgres)
         await Assert.ThrowsAnyAsync<McpException>(() =>
             McpTestClient.CallJsonAsync(viewerClient, "create_person", """{"nameAsWritten": "Antonio Alagon"}""", ct));
         Assert.Equal(0, await testDb.CountAsync("""SELECT count(*) FROM "Persons" """, ct));
+        await Assert.ThrowsAnyAsync<McpException>(() =>
+            McpTestClient.CallJsonAsync(viewerClient, "delete_citation", $$$"""{"citationId": "{{{Guid.NewGuid()}}}"}""", ct));
 
         using (IServiceScope scope = factory.Services.CreateScope())
         {

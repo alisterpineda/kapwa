@@ -21,7 +21,12 @@ public sealed record CitationPatch(
     IReadOnlyList<Guid>? RemoveLinkIdsWithFactOrRelationship = null,
     string? Transcription = null,
     IReadOnlyList<NewCitationTranslation>? SetTranslations = null,
-    IReadOnlyList<string>? RemoveTranslationLanguages = null);
+    IReadOnlyList<string>? RemoveTranslationLanguages = null,
+    IReadOnlyList<CitationImageChange>? ChangeImages = null,
+    IReadOnlyList<Guid>? RemoveImageIds = null);
+
+// A stored image of the citation, by its ID, with the values to change; Clear takes name and repositoryName.
+public sealed record CitationImageChange(Guid Id, string? Name = null, string? RepositoryName = null, IReadOnlyList<string>? Clear = null);
 
 // A copy of the citation's source at a repository the citation has no copy at yet, given by the repository's name.
 public sealed record CitationCopyAdd(string RepositoryName, string? Locator = null, string? Url = null);

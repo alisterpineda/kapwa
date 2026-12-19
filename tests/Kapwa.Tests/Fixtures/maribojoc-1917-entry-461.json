@@ -1,7 +1,8 @@
 {
   "source": {
     "title": "Maribojoc. Baptism Records December 1915–October 1918",
-    "notes": "Parish: Maribojoc. Province: Bohol. Diocese: Cebú. Held by: FamilySearch. Item: 5."
+    "holdings": [{ "repositoryName": "FamilySearch", "note": "Item 5 of the film." }],
+    "notes": "Parish: Maribojoc. Province: Bohol. Diocese: Cebú."
   },
   "citation": {
     "date": "1917-10-14",

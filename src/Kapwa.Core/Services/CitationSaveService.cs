@@ -1,5 +1,6 @@
 using Kapwa.Core.Evidence;
 using Kapwa.Core.Model;
+using Kapwa.Core.Reads;
 using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
@@ -125,9 +126,10 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
 
     // Deletes a citation with its names, citation links, copies and images in one batch; its source and the people it names stay.
     // The facts, relationships and associations it cited stay uncited, or go too when only this citation cited them and removeFactsAndRelationships is set.
-    public async Task DeleteAsync(Actor actor, Guid citationId, bool removeFactsAndRelationships, CancellationToken ct)
+    // Answers the batch and the IDs of the facts, relationships and associations it cited that no live citation cites any more.
+    public async Task<DeleteCitationResult> DeleteAsync(Actor actor, Guid citationId, bool removeFactsAndRelationships, CancellationToken ct)
     {
-        await writer.RunAsync(
+        (Guid? batchId, Dictionary<LinkTarget, List<Guid>> unsourced) = await writer.RunAsync(
             actor,
             async ct =>
             {
@@ -138,6 +140,7 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
 
                 List<CitationLink> links = await db.CitationLinks.AsNoTracking().Where(l => l.CitationId == citationId).ToListAsync(ct);
                 HashSet<Guid> covered = [];
+                HashSet<(LinkTarget, Guid)> removed = [];
                 if (removeFactsAndRelationships)
                 {
                     foreach (LinkTarget target in Enum.GetValues<LinkTarget>())
@@ -147,6 +150,7 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
                             if (!await CitedElsewhereAsync(db.CitationLinks.Where(CitingLinks.Citing(target, targetId)), citationId, ct))
                             {
                                 await CitingLinks.DeleteTargetAsync(writes, db, target, targetId, ct);
+                                removed.Add((target, targetId));
                                 covered.UnionWith(links.Where(l => CitingLinks.TargetOf(l, target) == targetId).Select(l => l.Id));
                             }
                         }
@@ -163,8 +167,31 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
                 }
 
                 await writes.DeleteAsync(RecordTypes.Citation, citationId, ct);
+
+                // What the citation cited and the run did not delete, and that no citation cites now.
+                Dictionary<LinkTarget, List<Guid>> left = [];
+                foreach (LinkTarget target in Enum.GetValues<LinkTarget>())
+                {
+                    List<Guid> ids = [];
+                    foreach (Guid targetId in links.Select(l => CitingLinks.TargetOf(l, target)).OfType<Guid>().Distinct().Order())
+                    {
+                        if (!removed.Contains((target, targetId)) && !await db.CitationLinks.AnyAsync(CitingLinks.Citing(target, targetId), ct))
+                        {
+                            ids.Add(targetId);
+                        }
+                    }
+
+                    left[target] = ids;
+                }
+
+                return left;
             },
             ct);
+        return new DeleteCitationResult(
+            batchId,
+            unsourced[LinkTarget.Fact],
+            unsourced[LinkTarget.Relationship],
+            unsourced[LinkTarget.Association]);
     }
 
     // Refuses translations a save cannot write: a null one, a language given twice or both written and removed, and a written language

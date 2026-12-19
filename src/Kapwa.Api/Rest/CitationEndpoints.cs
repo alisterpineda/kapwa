@@ -20,6 +20,7 @@ public static class CitationEndpoints
         app.MapGet("/api/sources/{sourceId:guid}", GetSourceAsync).RequireTreeRead();
         app.MapPost("/api/sources", CreateSourceAsync).RequireTreeWrite();
         app.MapPut("/api/sources/{sourceId:guid}", UpdateSourceAsync).RequireTreeWrite();
+        app.MapDelete("/api/sources/{sourceId:guid}", DeleteSourceAsync).RequireTreeWrite();
         app.MapPost("/api/sources/{sourceId:guid}/holdings", AddHoldingAsync).RequireTreeWrite();
         app.MapPut("/api/holdings/{holdingId:guid}", UpdateHoldingAsync).RequireTreeWrite();
         app.MapDelete("/api/holdings/{holdingId:guid}", RemoveHoldingAsync).RequireTreeWrite();
@@ -82,6 +83,12 @@ public static class CitationEndpoints
     private static async Task<IResult> UpdateSourceAsync(ClaimsPrincipal user, SourceService sources, Guid sourceId, NewSource source, CancellationToken ct)
     {
         await sources.UpdateAsync(ActorClaims.ToWebActor(user), sourceId, source, ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> DeleteSourceAsync(ClaimsPrincipal user, SourceService sources, Guid sourceId, CancellationToken ct)
+    {
+        await sources.DeleteAsync(ActorClaims.ToWebActor(user), sourceId, ct);
         return Results.NoContent();
     }
 

@@ -1,5 +1,6 @@
 using Kapwa.Core.Evidence;
 using Kapwa.Core.Model;
+using Kapwa.Core.Reads;
 using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
@@ -8,7 +9,7 @@ namespace Kapwa.Core.Services;
 
 // Applies a patch to a stored citation: it reads what is stored, lays the patch over it as a save that lists only the rows the patch
 // names, and runs that save, all in one batch. The browser's save and this one share one engine.
-public class CitationPatchService(TreeWriter writer, CitationSaveService saves, KapwaDbContext db)
+public class CitationPatchService(TreeWriter writer, CitationSaveService saves, TreeWrites writes, KapwaDbContext db)
 {
     // The ref a stored name takes in the save, which a name the patch adds may not use.
     internal const string StoredRefPrefix = "stored:";
@@ -16,6 +17,7 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
     private static readonly string[] CitationClears = ["locator", "notes", "date", "transcription"];
     private static readonly string[] CopyClears = ["locator", "url"];
     private static readonly string[] NameClears = ["notes", "role"];
+    private static readonly string[] ImageClears = ["name", "repositoryName"];
 
     // Answers the run's batch ID, or null when the patch changed nothing.
     public async Task<Guid?> UpdateAsync(Actor actor, Guid citationId, CitationPatch patch, CancellationToken ct)
@@ -39,6 +41,11 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
                     .Join(db.Holdings, c => c.HoldingId, h => h.Id, (c, h) => new StoredCopy(c.Id, h.RepositoryId, c.Locator, c.Url))
                     .ToDictionaryAsync(c => c.Id, ct);
 
+                Dictionary<Guid, CitationImage> images = await db.CitationImages.AsNoTracking()
+                    .Where(i => i.CitationId == citationId)
+                    .ToDictionaryAsync(i => i.Id, ct);
+                CheckImages(patch, images);
+
                 List<CitationSaveName> nameRows = MergeNames(patch, names);
                 List<CitationSaveFact> facts = MergeFacts(patch, names, nameRows);
                 List<CitationSaveRelationship> relationships = MergeRelationships(patch, names, nameRows);
@@ -51,8 +58,92 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
                     relationships,
                     new CitationSaveRemovals(patch.RemoveNameIds, patch.RemoveLinkIds, patch.RemoveLinkIdsWithFactOrRelationship, patch.RemoveCopyIds, patch.RemoveTranslationLanguages));
                 await saves.UpdateAsync(actor, citationId, save, ct);
+                await ChangeImagesAsync(patch, citationId, ct);
+                foreach (Guid imageId in patch.RemoveImageIds ?? [])
+                {
+                    await writes.DeleteAsync(RecordTypes.CitationImage, imageId, ct);
+                }
             },
             ct);
+    }
+
+    // Refuses an image change or removal that names a null item, an image that is not the citation's, an image twice, or a value both
+    // given and cleared, before anything is written.
+    private static void CheckImages(CitationPatch patch, Dictionary<Guid, CitationImage> stored)
+    {
+        HashSet<Guid> changed = [];
+        foreach (CitationImageChange? change in patch.ChangeImages ?? [])
+        {
+            if (change is null)
+            {
+                throw new WriteRejectedException("invalid_value", "An image to change must not be null.");
+            }
+
+            if (!stored.ContainsKey(change.Id))
+            {
+                throw new WriteRejectedException("record_not_found", "An image to change is not an image of this citation.");
+            }
+
+            if (!changed.Add(change.Id))
+            {
+                throw new WriteRejectedException("invalid_value", "An image is changed more than once.");
+            }
+
+            HashSet<string> cleared = PatchValues.Cleared(change.Clear, ImageClears);
+            if (cleared.Contains("name") && change.Name is not null)
+            {
+                throw new WriteRejectedException("invalid_value", "name is both given and cleared.");
+            }
+
+            if (cleared.Contains("repositoryName") && change.RepositoryName is not null)
+            {
+                throw new WriteRejectedException("invalid_value", "repositoryName is both given and cleared.");
+            }
+        }
+
+        HashSet<Guid> removed = [];
+        foreach (Guid id in patch.RemoveImageIds ?? [])
+        {
+            if (!stored.ContainsKey(id))
+            {
+                throw new WriteRejectedException("record_not_found", "An image to remove is not an image of this citation.");
+            }
+
+            if (!removed.Add(id) || changed.Contains(id))
+            {
+                throw new WriteRejectedException("invalid_value", "An image is changed or removed more than once.");
+            }
+        }
+    }
+
+    // Applies the image changes after the save, so a copy the same call added can be named and a copy it removed is already cleared.
+    private async Task ChangeImagesAsync(CitationPatch patch, Guid citationId, CancellationToken ct)
+    {
+        if (patch.ChangeImages is not { Count: > 0 } changes)
+        {
+            return;
+        }
+
+        List<CitationHoldingView> copies = (await ReadQueries.CopiesAsync(db, [citationId], ct))[citationId].ToList();
+        foreach (CitationImageChange change in changes)
+        {
+            CitationImage image = await db.CitationImages.AsNoTracking().SingleAsync(i => i.Id == change.Id, ct);
+            HashSet<string> cleared = PatchValues.Cleared(change.Clear, ImageClears);
+            string? given = MediaService.CleanName(change.Name);
+            string? name = cleared.Contains("name") ? null : given ?? image.Name;
+
+            Guid? copyId = image.CitationHoldingId;
+            if (cleared.Contains("repositoryName"))
+            {
+                copyId = null;
+            }
+            else if (change.RepositoryName is not null)
+            {
+                copyId = MediaService.CopyAt(copies, change.RepositoryName);
+            }
+
+            await writes.UpdateCitationImageAsync(change.Id, name, copyId, ct);
+        }
     }
 
     private static NewCitation MergeCitation(Citation citation, CitationPatch patch, Dictionary<Guid, StoredCopy> stored)

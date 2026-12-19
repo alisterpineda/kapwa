@@ -165,6 +165,33 @@ public class McpUpdateDeleteToolTests(PostgresFixture postgres)
         Assert.Equal("female", read.GetProperty("sex").GetString());
     }
 
+    [Fact]
+    public async Task Update_person_sets_the_sex_given_keeps_it_when_left_out_and_never_empties_it()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        Guid person = (await McpTestClient.CallOkAsync(
+            client, "create_person", """{"nameAsWritten": "Ana Reyes", "sex": "female", "notes": "Seen in 1903"}""", ct)).GetProperty("personId").GetGuid();
+
+        await McpTestClient.CallOkAsync(client, "update_person", $$$"""{"personId": "{{{person}}}", "sex": "male"}""", ct);
+        JsonElement read = await GetPersonAsync(client, person, ct);
+        Assert.Equal("male", read.GetProperty("sex").GetString());
+        Assert.Equal("Seen in 1903", read.GetProperty("untrusted").GetProperty("notes").GetString());
+
+        await McpTestClient.CallOkAsync(client, "update_person", $$$"""{"personId": "{{{person}}}", "notes": "Seen in 1910"}""", ct);
+        read = await GetPersonAsync(client, person, ct);
+        Assert.Equal("male", read.GetProperty("sex").GetString());
+        Assert.Equal("Seen in 1910", read.GetProperty("untrusted").GetProperty("notes").GetString());
+
+        await McpTestClient.AssertRefusedAsync(client, "update_person", $$$"""{"personId": "{{{person}}}", "sex": "robot"}""", "invalid_value", ct);
+        await McpTestClient.AssertRefusedAsync(client, "update_person", $$$"""{"personId": "{{{person}}}", "clear": ["sex"]}""", "invalid_value", ct);
+        Assert.Equal("male", (await GetPersonAsync(client, person, ct)).GetProperty("sex").GetString());
+    }
+
     private static async Task<JsonElement> FactAsync(McpClient client, Guid personId, Guid factId, CancellationToken ct) =>
         (await GetPersonAsync(client, personId, ct)).GetProperty("facts").EnumerateArray().Single(f => f.GetProperty("id").GetGuid() == factId);
 }

@@ -1,5 +1,12 @@
 using System.Text.Json;
 
+using Kapwa.Core;
+using Kapwa.Core.Model;
+using Kapwa.Core.Reads;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
 using ModelContextProtocol.Client;
 
 using Xunit;
@@ -373,4 +380,156 @@ public class McpUpdateCitationTests(PostgresFixture postgres)
 
         await McpTestClient.AssertRefusedAsync(client, "update_citation", JsonSerializer.Serialize(new { citationId, changeNames = new[] { new { id = witness, role = "sponsor" } } }), "invalid_value", ct);
     }
+
+    [Fact]
+    public async Task Update_citation_renames_an_image_changes_its_copy_and_removes_images()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        JsonElement loaded = await McpTestClient.CallOkAsync(
+            client,
+            "add_citation",
+            """
+            {
+              "source": {"title": "Register I"},
+              "citation": {"locator": "no. 5",
+                           "repositories": [{"repositoryName": "FamilySearch"}, {"repositoryName": "Parish archive"}]},
+              "names": [{"ref": "ana", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana Cruz"}}]
+            }
+            """,
+            ct);
+        Guid citationId = loaded.GetProperty("citationId").GetGuid();
+        JsonElement other = await McpTestClient.CallOkAsync(
+            client,
+            "add_citation",
+            """
+            {"source": {"title": "Register J"}, "citation": {"locator": "no. 6"}, "names": [{"ref": "x", "nameAsWritten": "Xavier", "person": {"nameAsWritten": "Xavier Cruz"}}]}
+            """,
+            ct);
+        Guid otherCitation = other.GetProperty("citationId").GetGuid();
+
+        JsonElement stored = await GetCitationAsync(client, citationId, ct);
+        Guid familySearch = CopyAt(stored, "FamilySearch");
+        Guid parish = CopyAt(stored, "Parish archive");
+
+        async Task<Guid> AttachAsync(Guid citation, byte[] bytes, string fileName, string? repositoryName) =>
+            (await McpTestClient.CallOkAsync(
+                client, "attach_media", JsonSerializer.Serialize(new { citationId = citation, data = Convert.ToBase64String(bytes), fileName, repositoryName }), ct))
+            .GetProperty("mediaId").GetGuid();
+
+        Guid first = await AttachAsync(citationId, TestMedia.Png(16), "scan-1.png", "FamilySearch");
+        Guid second = await AttachAsync(citationId, TestMedia.Png(32), "scan-2.png", null);
+        Guid third = await AttachAsync(otherCitation, TestMedia.Png(48), "scan-3.png", null);
+
+        async Task<JsonElement> ImageAsync(Guid id) =>
+            (await GetCitationAsync(client, citationId, ct)).GetProperty("media").EnumerateArray().Single(m => m.GetProperty("mediaId").GetGuid() == id);
+
+        Task<JsonElement> ChangeAsync(object changes) =>
+            McpTestClient.CallOkAsync(client, "update_citation", JsonSerializer.Serialize(new { citationId, changeImages = changes }), ct);
+
+        await ChangeAsync(new[] { new { id = first, name = "Register page f. 84" } });
+        JsonElement image = await ImageAsync(first);
+        Assert.Equal("Register page f. 84", image.GetProperty("untrusted").GetProperty("name").GetString());
+        Assert.Equal(familySearch, image.GetProperty("citationHoldingId").GetGuid());
+
+        await ChangeAsync(new[] { new { id = first, repositoryName = "Parish archive" } });
+        image = await ImageAsync(first);
+        Assert.Equal(parish, image.GetProperty("citationHoldingId").GetGuid());
+        Assert.Equal("Register page f. 84", image.GetProperty("untrusted").GetProperty("name").GetString());
+
+        await ChangeAsync(new[] { new { id = first, clear = new[] { "name" } } });
+        image = await ImageAsync(first);
+        Assert.Equal("scan-1.png", image.GetProperty("untrusted").GetProperty("name").GetString());
+        Assert.Equal(parish, image.GetProperty("citationHoldingId").GetGuid());
+
+        await ChangeAsync(new[] { new { id = first, clear = new[] { "repositoryName" } } });
+        image = await ImageAsync(first);
+        Assert.True(!image.TryGetProperty("citationHoldingId", out JsonElement copy) || copy.ValueKind == JsonValueKind.Null);
+
+        async Task<HashSet<Guid>> AuditIdsAsync()
+        {
+            using IServiceScope scope = factory.Services.CreateScope();
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            return [.. await db.AuditEntries.Select(a => a.Id).ToListAsync(ct)];
+        }
+
+        HashSet<Guid> before = await AuditIdsAsync();
+        JsonElement removed = await McpTestClient.CallOkAsync(
+            client,
+            "update_citation",
+            JsonSerializer.Serialize(new { citationId, locator = "no. 5a", removeImageIds = new[] { second } }),
+            ct);
+        Assert.Equal("no. 5a", removed.GetProperty("untrusted").GetProperty("locator").GetString());
+        Assert.Equal(first, Assert.Single(removed.GetProperty("media").EnumerateArray()).GetProperty("mediaId").GetGuid());
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            List<AuditEntry> rows = [.. (await db.AuditEntries.ToListAsync(ct)).Where(a => !before.Contains(a.Id))];
+            Assert.Contains(rows, r => r.RecordType == "citation" && r.RecordId == citationId);
+            Assert.Contains(rows, r => r.RecordType == "citation_image" && r.RecordId == second);
+            Assert.Single(rows.Select(r => r.BatchId).Distinct());
+        }
+
+        await McpTestClient.AssertRefusedAsync(client, "get_media", JsonSerializer.Serialize(new { mediaId = second }), "media_not_found", ct);
+
+        string mediaBefore = (await GetCitationAsync(client, citationId, ct)).GetProperty("media").GetRawText();
+        async Task RefusedAsync(object arguments, string code)
+        {
+            await McpTestClient.AssertRefusedAsync(client, "update_citation", JsonSerializer.Serialize(arguments), code, ct);
+            Assert.Equal(mediaBefore, (await GetCitationAsync(client, citationId, ct)).GetProperty("media").GetRawText());
+        }
+
+        await RefusedAsync(new { citationId, changeImages = new[] { new { id = third, name = "x" } } }, "record_not_found");
+        await RefusedAsync(new { citationId, removeImageIds = new[] { third } }, "record_not_found");
+        await RefusedAsync(new { citationId, changeImages = new[] { new { id = first, repositoryName = "Nowhere" } } }, "record_not_found");
+        await RefusedAsync(new { citationId, changeImages = new[] { new { id = first, name = "x" } }, removeImageIds = new[] { first } }, "invalid_value");
+        await RefusedAsync(new { citationId, changeImages = new[] { new { id = first, name = "x" }, new { id = first, name = "y" } } }, "invalid_value");
+        await RefusedAsync(new { citationId, removeImageIds = new[] { first, first } }, "invalid_value");
+        await RefusedAsync(new { citationId, changeImages = new[] { new { id = first, name = "x", clear = new[] { "name" } } } }, "invalid_value");
+    }
+
+    [Fact]
+    public async Task A_photo_taken_from_an_image_update_citation_removes_stays_and_reads_its_original_removed()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        LoadedCitation baptism = await TestCitations.LoadBaptismAsync(client, ct);
+        Guid child = baptism.Persons["child"];
+        Guid imageId = await TestMedia.UploadToCitationAsync(web, baptism.CitationId, TestMedia.Png(), ct);
+
+        string key = new('c', 64);
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, user.UserName!, ct);
+            await TestWrites.RunAsync(
+                scope.ServiceProvider,
+                actor,
+                (writes, token) => writes.SetPersonPhotoAsync(child, key, null, imageId, new PhotoFrameView(0, 0, 1, 1), token),
+                ct);
+        }
+
+        JsonElement photo = (await GetPersonAsync(client, child, ct)).GetProperty("photo");
+        Assert.Equal(key, photo.GetProperty("key").GetString());
+        Assert.False(photo.GetProperty("originalRemoved").GetBoolean());
+
+        await McpTestClient.CallOkAsync(
+            client, "update_citation", JsonSerializer.Serialize(new { citationId = baptism.CitationId, removeImageIds = new[] { imageId } }), ct);
+
+        photo = (await GetPersonAsync(client, child, ct)).GetProperty("photo");
+        Assert.Equal(key, photo.GetProperty("key").GetString());
+        Assert.True(photo.GetProperty("originalRemoved").GetBoolean());
+    }
+
+    private static Guid CopyAt(JsonElement citation, string repository) =>
+        citation.GetProperty("repositories").EnumerateArray()
+            .Single(r => r.GetProperty("untrusted").GetProperty("repositoryName").GetString() == repository)
+            .GetProperty("id").GetGuid();
 }

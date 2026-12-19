@@ -27,6 +27,32 @@ public class RestSourceTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_source_is_deleted_over_rest_only_when_it_has_no_citation_or_file()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Task<HttpResponseMessage> DeleteAsync(Guid id) => WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/sources/{id}", null, ct);
+
+        (_, Guid cited) = await SaveCitationAsync(web, new { title = "Register" }, Locator("no. 1"), ct);
+        HttpResponseMessage refused = await DeleteAsync(cited);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("record_in_use", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        await WebTestClient.GetOkAsync(web, $"/api/sources/{cited}", ct);
+
+        Guid held = await WebTestClient.CreateAsync(
+            web, "/api/sources", new { title = "Ledger", holdings = new[] { new { repositoryName = "Parish" } } }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, (await DeleteAsync(held)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync($"/api/sources/{held}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await DeleteAsync(held)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await DeleteAsync(Guid.NewGuid())).StatusCode);
+    }
+
+    [Fact]
     public async Task A_source_reads_with_its_title_repository_notes_and_only_its_own_citations()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

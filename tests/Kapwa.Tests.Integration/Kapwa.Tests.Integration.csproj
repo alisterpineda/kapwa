@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Kapwa.Tests.Core" />
+    <Using Include="Kapwa.Tests.Integration.Support" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Kapwa.Core\Kapwa.Core.csproj" />
+    <ProjectReference Include="..\..\src\Kapwa.Api\Kapwa.Api.csproj" />
+    <ProjectReference Include="..\Kapwa.Tests.Core\Kapwa.Tests.Core.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -10,13 +10,16 @@ Self-hosted genealogy web app built around evidence: every fact and parent-child
 - `src/Kapwa.AppHost`: Aspire host that starts Postgres, Keycloak, the API and the web app
 - `src/Kapwa.ServiceDefaults`: shared Aspire service defaults
 - `.github`: the CI workflow, which tests every push and publishes the container image from main, and its scripts
-- `tests/Kapwa.Tests`: .NET tests against a real Postgres via Testcontainers (needs Docker)
+- `tests/Kapwa.Tests.Unit`: .NET tests that need no Docker
+- `tests/Kapwa.Tests.Integration`: .NET tests against a real Postgres via Testcontainers (needs Docker), grouped into `Mcp`, `Rest`, `Host`, `Core` and `Support`
+- `tests/Kapwa.Tests.Core`: helpers both test projects use
 - `docs/`: the plan and phases (`kapwa-plan.md`), the words, rules and worked examples for loading a citation (`loading.md`), running behind a reverse proxy, rate limits and signing in through Authentik (`reverse-proxy.md`), the image's tags and upgrading (`upgrading.md`), how CI publishes the image and how a release is made (`releasing.md`), and the modelling-errors log
 
 ## Commands
 
 - Run everything: `aspire run` in `src/Kapwa.AppHost`; the web app is at http://localhost:4200
-- .NET tests: `dotnet test` from the repository root
+- .NET tests: `dotnet test` from the repository root, which runs both test projects and needs Docker
+- .NET unit tests alone: `dotnet test --project tests/Kapwa.Tests.Unit` from the repository root, which needs no Docker
 - Web tests: `npm test -- --watch=false` in `src/Kapwa.Web` (plain `ng test` watches)
 
 ## Running the app

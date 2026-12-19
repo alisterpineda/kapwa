@@ -6,6 +6,8 @@
     <Project Path="src/Kapwa.ServiceDefaults/Kapwa.ServiceDefaults.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/Kapwa.Tests/Kapwa.Tests.csproj" />
+    <Project Path="tests/Kapwa.Tests.Core/Kapwa.Tests.Core.csproj" />
+    <Project Path="tests/Kapwa.Tests.Unit/Kapwa.Tests.Unit.csproj" />
+    <Project Path="tests/Kapwa.Tests.Integration/Kapwa.Tests.Integration.csproj" />
   </Folder>
 </Solution>

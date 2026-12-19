@@ -1,0 +1,90 @@
+using Kapwa.Core;
+using Kapwa.Core.Model;
+using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
+
+using Microsoft.Extensions.DependencyInjection;
+
+using Xunit;
+
+namespace Kapwa.Tests.Integration.Host;
+
+public class SearchTextRefreshTests(PostgresFixture postgres)
+{
+    [Fact]
+    public async Task Search_text_a_migration_filled_in_sql_is_made_again_as_kapwa_writes_it()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        TestDb testDb = new(connectionString);
+
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            await new TestCreates(scope.ServiceProvider).PersonAsync(
+                new Actor(editor.Id, editor.UserName!, "test"),
+                new NewPerson("Ravi शर्मा", "male", [new NewNamePart("given", "Ravi"), new NewNamePart("paternal_surname", "शर्मा")]),
+                ct);
+        }
+
+        // The surname as the name part migration's SQL fills it: the Devanagari virama is kept, where Kapwa drops it.
+        await testDb.ExecuteAsync(
+            """
+            UPDATE "NameParts" SET "SearchText" =
+                btrim(regexp_replace(lower(regexp_replace(normalize("Value", NFD), '[̀-ͯ]', '', 'g')), '\s+', ' ', 'g'));
+            """,
+            ct);
+        string sharma = TextNormalizer.Normalize("शर्मा");
+        Assert.Equal(0, await testDb.CountAsync("""SELECT count(*) FROM "NameParts" WHERE "SearchText" = @text""", ct, ("text", sharma)));
+        long audited = await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" """, ct);
+
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            Assert.Equal(1, await SearchTextRefresh.RunAsync(db, ct));
+            Assert.Equal(0, await SearchTextRefresh.RunAsync(db, ct));
+        }
+
+        // Corrected without an audit row or a new version: search text is derived, not something anyone wrote.
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "NameParts" WHERE "SearchText" = @text AND "Version" = 1""", ct, ("text", sharma)));
+        Assert.Equal(audited, await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" """, ct));
+    }
+
+    [Fact]
+    public async Task A_transcriptions_search_text_is_made_again_from_its_text()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        TestDb testDb = new(connectionString);
+
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            await TestWrites.RunAsync(
+                scope.ServiceProvider,
+                new Actor(editor.Id, editor.UserName!, "test"),
+                async (writes, token) =>
+                {
+                    Guid source = await writes.CreateSourceAsync("Register", null, null, token);
+                    Guid citation = await writes.CreateCitationAsync(source, new CitationValues("no. 1", null, null, "Joséphum\nfilium"), token);
+                    await writes.SetCitationTranslationAsync(citation, "en", "Son of the Fisherman", token);
+                },
+                ct);
+        }
+
+        await testDb.ExecuteAsync("""UPDATE "Citations" SET "TranscriptionSearchText" = 'wrong' WHERE "Transcription" IS NOT NULL""", ct);
+        await testDb.ExecuteAsync("""UPDATE "CitationTranslations" SET "SearchText" = 'wrong'""", ct);
+
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            Assert.Equal(2, await SearchTextRefresh.RunAsync(db, ct));
+            Assert.Equal(0, await SearchTextRefresh.RunAsync(db, ct));
+        }
+
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Citations" WHERE "TranscriptionSearchText" = @text""", ct, ("text", TextNormalizer.Normalize("Joséphum\nfilium"))));
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "CitationTranslations" WHERE "SearchText" = @text""", ct, ("text", TextNormalizer.Normalize("Son of the Fisherman"))));
+    }
+}

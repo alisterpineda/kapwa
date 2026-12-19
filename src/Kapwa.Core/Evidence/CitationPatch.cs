@@ -3,7 +3,8 @@ using Kapwa.Core.Services;
 namespace Kapwa.Core.Evidence;
 
 // The changes one call makes to a stored citation. Only what it names changes: a value left out keeps what is stored, a value named
-// in Clear is emptied, and a copy or name it does not mention stays as it is.
+// in Clear is emptied, and a copy or name it does not mention stays as it is. A source named, by SourceId or as a new one, moves the
+// citation to it, its copies moving with it.
 public sealed record CitationPatch(
     string? Locator = null,
     string? Notes = null,
@@ -23,7 +24,9 @@ public sealed record CitationPatch(
     IReadOnlyList<NewCitationTranslation>? SetTranslations = null,
     IReadOnlyList<string>? RemoveTranslationLanguages = null,
     IReadOnlyList<CitationImageChange>? ChangeImages = null,
-    IReadOnlyList<Guid>? RemoveImageIds = null);
+    IReadOnlyList<Guid>? RemoveImageIds = null,
+    Guid? SourceId = null,
+    NewSource? Source = null);
 
 // A stored image of the citation, by its ID, with the values to change; Clear takes name and repositoryName.
 public sealed record CitationImageChange(Guid Id, string? Name = null, string? RepositoryName = null, IReadOnlyList<string>? Clear = null);

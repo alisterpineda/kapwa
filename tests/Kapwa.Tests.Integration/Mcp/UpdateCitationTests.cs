@@ -82,6 +82,54 @@ public class UpdateCitationTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Update_citation_moves_the_citation_to_another_source_or_a_new_one()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        JsonElement loaded = await McpTestClient.CallOkAsync(client, "add_citation", CitationJson, ct);
+        Guid citationId = loaded.GetProperty("citationId").GetGuid();
+        Guid sourceU = loaded.GetProperty("sourceId").GetGuid();
+        JsonElement before = await GetCitationAsync(client, citationId, ct);
+        JsonElement second = await McpTestClient.CallOkAsync(
+            client, "add_citation", """{"source": {"title": "Register V"}, "citation": {"locator": "no. 1"}, "names": [{"ref": "ana", "nameAsWritten": "Ana"}]}""", ct);
+        Guid sourceV = second.GetProperty("sourceId").GetGuid();
+
+        JsonElement movedToV = await McpTestClient.CallOkAsync(
+            client, "update_citation", JsonSerializer.Serialize(new { citationId, sourceId = sourceV, notes = "moved" }), ct);
+        Assert.Equal(sourceV, movedToV.GetProperty("source").GetProperty("id").GetGuid());
+        Assert.Equal("moved", movedToV.GetProperty("untrusted").GetProperty("notes").GetString());
+        JsonElement copy = Assert.Single(movedToV.GetProperty("repositories").EnumerateArray());
+        JsonElement copyBefore = Assert.Single(before.GetProperty("repositories").EnumerateArray());
+        Assert.Equal(copyBefore.GetProperty("id").GetGuid(), copy.GetProperty("id").GetGuid());
+        Assert.Equal("image 4", copy.GetProperty("untrusted").GetProperty("locator").GetString());
+        Assert.Equal("https://records.example/U", copy.GetProperty("untrusted").GetProperty("url").GetString());
+
+        JsonElement readV = await McpTestClient.CallOkAsync(client, "get_source", JsonSerializer.Serialize(new { sourceId = sourceV }), ct);
+        JsonElement holding = Assert.Single(readV.GetProperty("holdings").EnumerateArray());
+        Assert.Equal("FamilySearch", holding.GetProperty("untrusted").GetProperty("repositoryName").GetString());
+        Assert.Contains(citationId, readV.GetProperty("citations").EnumerateArray().Select(c => c.GetProperty("citationId").GetGuid()));
+        JsonElement readU = await McpTestClient.CallOkAsync(client, "get_source", JsonSerializer.Serialize(new { sourceId = sourceU }), ct);
+        Assert.Equal(0, readU.GetProperty("citations").GetArrayLength());
+
+        JsonElement movedToW = await McpTestClient.CallOkAsync(
+            client, "update_citation", JsonSerializer.Serialize(new { citationId, source = new { title = "Register W" } }), ct);
+        JsonElement sourceW = movedToW.GetProperty("source");
+        Assert.Equal("Register W", sourceW.GetProperty("untrusted").GetProperty("title").GetString());
+        Assert.NotEqual(sourceU, sourceW.GetProperty("id").GetGuid());
+        Assert.NotEqual(sourceV, sourceW.GetProperty("id").GetGuid());
+        Assert.Equal(copyBefore.GetProperty("id").GetGuid(), Assert.Single(movedToW.GetProperty("repositories").EnumerateArray()).GetProperty("id").GetGuid());
+
+        await McpTestClient.AssertRefusedAsync(
+            client, "update_citation", JsonSerializer.Serialize(new { citationId, sourceId = sourceV, source = new { title = "Register X" } }), "invalid_value", ct);
+        await McpTestClient.AssertRefusedAsync(
+            client, "update_citation", JsonSerializer.Serialize(new { citationId, sourceId = Guid.NewGuid() }), "record_not_found", ct);
+        Assert.Equal(sourceW.GetProperty("id").GetGuid(), (await GetCitationAsync(client, citationId, ct)).GetProperty("source").GetProperty("id").GetGuid());
+    }
+
+    [Fact]
     public async Task Update_citation_links_unlinks_adds_and_removes_names_and_copies()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

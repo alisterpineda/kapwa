@@ -218,7 +218,6 @@
       </hlm-accordion-trigger>
       <hlm-accordion-content class="text-sm data-[state=open]:h-auto! data-[state=open]:overflow-visible!">
         <fieldset class="grid min-w-0 gap-4 pb-2.5 [&_p:not(:last-child)]:mb-0!" [disabled]="!session.canEdit()">
-        @if (!existing()) {
         <div class="grid gap-1.5">
           <app-typeahead
             kind="source"
@@ -232,12 +231,13 @@
           />
           @if (form().source.mode === 'new') {
             <hlm-field-description>A new source, "{{ form().source.title }}", is made when you save.</hlm-field-description>
+          } @else if (existing() && sourceChanged() && form().source.mode === 'existing') {
+            <hlm-field-description data-source-moves>Moves to "{{ form().source.title }}" when you save.</hlm-field-description>
           }
           @if (shownProblems()['source']; as text) {
             <hlm-field-error forceShow>{{ text }}</hlm-field-error>
           }
         </div>
-        }
 
         @if (form().source.mode === 'new') {
           <hlm-field>
@@ -258,7 +258,7 @@
             [forceError]="!!shownProblems()['recordDate']"
             (valueChange)="setLocatorValue('date', $event)"
           />
-          @if (existing() && form().locator.date.trim() === '') {
+          @if (existing() && !sourceChanged() && form().locator.date.trim() === '') {
             @if (sourceDate().date; as dated) {
               <hlm-field-description>The source is dated {{ formatDate(dated) }}</hlm-field-description>
             }

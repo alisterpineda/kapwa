@@ -43,12 +43,17 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
     }
 
     // Saves the changes to an existing citation as one batch. A stored copy, name or line the request does not mention is left as it is;
-    // a row goes only when the request lists it under Remove.
+    // a row goes only when the request lists it under Remove. A source the request names moves the citation to it, its copies moving too.
     public async Task UpdateAsync(Actor actor, Guid citationId, CitationSave save, CancellationToken ct)
     {
-        if (save is null || save.Citation is null || save.SourceId is not null || save.Source is not null)
+        if (save is null || save.Citation is null)
         {
-            throw new WriteRejectedException("invalid_value", "An existing citation keeps its source; give its locators, not a source.");
+            throw new WriteRejectedException("invalid_value", "The citation is required.");
+        }
+
+        if (save.SourceId is not null && save.Source is not null)
+        {
+            throw new WriteRejectedException("invalid_value", "Give an existing source or a new source to move the citation to, not both.");
         }
 
         CheckTexts(save.Citation, save.Remove?.TranslationLanguages);
@@ -89,7 +94,14 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
 
                 await writes.SetCitationTranslationsAsync(citationId, TranslationsOf(given), ct);
 
-                await CitationHoldingOperations.UpdateAsync(db, citation, given.Repositories, save.Remove?.CitationHoldingIds, writes, ct);
+                Guid sourceId = save.SourceId ?? citation.SourceId;
+                IReadOnlyDictionary<RepositoryKey, Guid> holdingsByRepository = new Dictionary<RepositoryKey, Guid>();
+                if (save.Source is not null)
+                {
+                    (sourceId, holdingsByRepository) = await CitationEditService.AddSourceAsync(db, writes, save.Source, ct);
+                }
+
+                await CitationHoldingOperations.UpdateAsync(db, citation, sourceId, given.Repositories, save.Remove?.CitationHoldingIds, holdingsByRepository, writes, ct);
 
                 int nextName = await EvidenceService.NextNamePositionAsync(db, citationId, ct);
                 Dictionary<string, Guid> people = await AddNamesAsync(names, citationId, namePeople, stored, nextName, ct);

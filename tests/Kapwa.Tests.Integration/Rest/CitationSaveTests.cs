@@ -1098,6 +1098,245 @@ public class CitationSaveTests(PostgresFixture postgres)
         Assert.Equal(2, rows.Count(r => r.Person == a));
     }
 
+    [Fact]
+    public async Task A_save_that_names_another_source_moves_the_citation_and_its_copies()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Task<JsonElement> ReadAsync(string url) => WebTestClient.GetOkAsync(web, url, ct);
+
+        HttpResponseMessage saved = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", new
+        {
+            source = new
+            {
+                title = "Register A",
+                holdings = new[] { new { repositoryName = "FamilySearch" }, new { repositoryName = "Parish B" }, new { repositoryName = "Diocese C" } },
+            },
+            citation = new
+            {
+                locator = "f. 4v, no. 3",
+                notes = "Seen at the archive.",
+                date = "1917-10-14",
+                transcription = "Die 3 Maii",
+                translations = new[] { new { language = "en", text = "On the 3rd of May" } },
+                repositories = new object[]
+                {
+                    new { repositoryName = "FamilySearch", locator = "image 4", url = "https://records.example/1" },
+                    new { repositoryName = "Parish B", locator = "page 9" },
+                    new { repositoryName = "Diocese C" },
+                },
+            },
+            names = new object[] { new { @ref = "child", nameAsWritten = "Vicente", person = new { nameAsWritten = "Vicente Pantillana" } } },
+            facts = new object[] { new { type = "birth", participants = new[] { new { name = "child", role = "child" } }, date = "1890" } },
+        }, ct);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        JsonElement savedBody = await saved.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Guid citationId = savedBody.GetProperty("citationId").GetGuid();
+        Guid sourceA = savedBody.GetProperty("sourceId").GetGuid();
+
+        JsonElement[] copies = (await ReadAsync($"/api/citations/{citationId}")).GetProperty("repositories").EnumerateArray().ToArray();
+        JsonElement familySearch = copies.Single(c => c.GetProperty("untrusted").GetProperty("repositoryName").GetString() == "FamilySearch");
+        JsonElement parish = copies.Single(c => c.GetProperty("untrusted").GetProperty("repositoryName").GetString() == "Parish B");
+        JsonElement diocese = copies.Single(c => c.GetProperty("untrusted").GetProperty("repositoryName").GetString() == "Diocese C");
+        Guid familySearchCopy = familySearch.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await WebTestClient.SendBytesAsync(web, $"/api/citations/{citationId}/media?citationHoldingId={familySearchCopy}", TestImages.Png(), "image/png", true, ct)).StatusCode);
+        JsonElement before = await ReadAsync($"/api/citations/{citationId}");
+        Guid imageId = before.GetProperty("media")[0].GetProperty("mediaId").GetGuid();
+
+        HttpResponseMessage other = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", new { sourceId = sourceA, citation = new { locator = "no. 4" } }, ct);
+        Assert.Equal(HttpStatusCode.OK, other.StatusCode);
+        Guid otherCitation = (await other.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("citationId").GetGuid();
+
+        HttpResponseMessage target = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", new
+        {
+            source = new { title = "Register B", holdings = new[] { new { repositoryName = "FamilySearch", note = "Film 1234" } } },
+            citation = new { locator = "no. 1" },
+        }, ct);
+        Assert.Equal(HttpStatusCode.OK, target.StatusCode);
+        Guid sourceB = (await target.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("sourceId").GetGuid();
+        JsonElement storedB = await ReadAsync($"/api/sources/{sourceB}");
+        Guid familySearchHolding = storedB.GetProperty("holdings")[0].GetProperty("id").GetGuid();
+
+        object Citation(string locator = "f. 4v, no. 3", object[]? repositories = null) => new
+        {
+            locator,
+            notes = "Seen at the archive.",
+            date = "1917-10-14",
+            transcription = "Die 3 Maii",
+            repositories,
+        };
+
+        // A refused call writes nothing.
+        int sources = await CountAsync(factory, db => db.Sources, ct);
+        int holdings = await CountAsync(factory, db => db.Holdings, ct);
+        HttpResponseMessage both = await PutAsync(web, citationId, new { sourceId = sourceB, source = new { title = "Register D" }, citation = Citation() }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, both.StatusCode);
+        Assert.Equal("invalid_value", (await both.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        HttpResponseMessage unknown = await PutAsync(web, citationId, new { sourceId = Guid.NewGuid(), citation = Citation() }, ct);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Equal("record_not_found", (await unknown.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        Assert.Equal(sourceA, (await ReadAsync($"/api/citations/{citationId}")).GetProperty("source").GetProperty("id").GetGuid());
+        Assert.Equal(sources, await CountAsync(factory, db => db.Sources, ct));
+        Assert.Equal(holdings, await CountAsync(factory, db => db.Holdings, ct));
+
+        HttpResponseMessage moved = await PutAsync(web, citationId, new
+        {
+            sourceId = sourceB,
+            citation = Citation(
+                repositories:
+                [
+                    new { id = parish.GetProperty("id").GetGuid(), repositoryId = parish.GetProperty("repositoryId").GetGuid(), locator = "page 10" },
+                    new { repositoryName = "Archive D" },
+                ]),
+            remove = new { citationHoldingIds = new[] { diocese.GetProperty("id").GetGuid() } },
+        }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, moved.StatusCode);
+
+        JsonElement after = await ReadAsync($"/api/citations/{citationId}");
+        Assert.Equal(sourceB, after.GetProperty("source").GetProperty("id").GetGuid());
+        foreach (string property in new[] { "locator", "notes", "transcription" })
+        {
+            Assert.Equal(before.GetProperty("untrusted").GetProperty(property).GetString(), after.GetProperty("untrusted").GetProperty(property).GetString());
+        }
+
+        Assert.Equal(before.GetProperty("date").ToString(), after.GetProperty("date").ToString());
+        Assert.Equal(before.GetProperty("translations").ToString(), after.GetProperty("translations").ToString());
+        Assert.Equal(before.GetProperty("names").ToString(), after.GetProperty("names").ToString());
+        Assert.Equal(before.GetProperty("cites").ToString(), after.GetProperty("cites").ToString());
+        JsonElement image = Assert.Single(after.GetProperty("media").EnumerateArray());
+        Assert.Equal(imageId, image.GetProperty("mediaId").GetGuid());
+        Assert.Equal(familySearchCopy, image.GetProperty("citationHoldingId").GetGuid());
+
+        JsonElement[] movedCopies = after.GetProperty("repositories").EnumerateArray().ToArray();
+        Assert.Equal(["Archive D", "FamilySearch", "Parish B"], movedCopies.Select(c => c.GetProperty("untrusted").GetProperty("repositoryName").GetString()).Order());
+        JsonElement movedFamilySearch = movedCopies.Single(c => c.GetProperty("untrusted").GetProperty("repositoryName").GetString() == "FamilySearch");
+        Assert.Equal(familySearchCopy, movedFamilySearch.GetProperty("id").GetGuid());
+        Assert.Equal("image 4", movedFamilySearch.GetProperty("untrusted").GetProperty("locator").GetString());
+        Assert.Equal("https://records.example/1", movedFamilySearch.GetProperty("untrusted").GetProperty("url").GetString());
+        Assert.Equal(familySearchHolding, movedFamilySearch.GetProperty("holdingId").GetGuid());
+        JsonElement movedParish = movedCopies.Single(c => c.GetProperty("untrusted").GetProperty("repositoryName").GetString() == "Parish B");
+        Assert.Equal(parish.GetProperty("id").GetGuid(), movedParish.GetProperty("id").GetGuid());
+        Assert.Equal("page 10", movedParish.GetProperty("untrusted").GetProperty("locator").GetString());
+
+        JsonElement readB = await ReadAsync($"/api/sources/{sourceB}");
+        JsonElement[] holdingsB = readB.GetProperty("holdings").EnumerateArray().ToArray();
+        Assert.Equal(["Archive D", "FamilySearch", "Parish B"], holdingsB.Select(h => h.GetProperty("untrusted").GetProperty("repositoryName").GetString()).Order());
+        foreach (JsonElement holding in holdingsB)
+        {
+            string? repository = holding.GetProperty("untrusted").GetProperty("repositoryName").GetString();
+            Assert.Equal(repository == "FamilySearch" ? "Film 1234" : null, holding.GetProperty("untrusted").GetProperty("note").GetString());
+            Assert.Equal(JsonValueKind.Null, holding.GetProperty("untrusted").GetProperty("url").ValueKind);
+        }
+
+        JsonElement readA = await ReadAsync($"/api/sources/{sourceA}");
+        Assert.Equal(3, readA.GetProperty("holdings").GetArrayLength());
+        Assert.Equal(otherCitation, Assert.Single(readA.GetProperty("citations").EnumerateArray()).GetProperty("citationId").GetGuid());
+
+        // Naming the source it is already under changes nothing.
+        int copyUpdates = await CountAsync(factory, db => db.AuditEntries.Where(a => a.RecordType == "citation_holding" && a.OperationType == AuditOperationType.Update), ct);
+        int citationUpdates = await CountAsync(factory, db => db.AuditEntries.Where(a => a.RecordType == "citation" && a.RecordId == citationId && a.OperationType == AuditOperationType.Update), ct);
+        holdings = await CountAsync(factory, db => db.Holdings, ct);
+        HttpResponseMessage same = await PutAsync(web, citationId, new { sourceId = sourceB, citation = Citation() }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, same.StatusCode);
+        Assert.Equal(sourceB, (await ReadAsync($"/api/citations/{citationId}")).GetProperty("source").GetProperty("id").GetGuid());
+        Assert.Equal(holdings, await CountAsync(factory, db => db.Holdings, ct));
+        Assert.Equal(copyUpdates, await CountAsync(factory, db => db.AuditEntries.Where(a => a.RecordType == "citation_holding" && a.OperationType == AuditOperationType.Update), ct));
+        Assert.Equal(citationUpdates, await CountAsync(factory, db => db.AuditEntries.Where(a => a.RecordType == "citation" && a.RecordId == citationId && a.OperationType == AuditOperationType.Update), ct));
+    }
+
+    [Fact]
+    public async Task A_save_that_gives_a_new_source_makes_it_and_moves_the_citation_there()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        HttpResponseMessage saved = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", new
+        {
+            source = new { title = "Register A", holdings = new[] { new { repositoryName = "FamilySearch" } } },
+            citation = new
+            {
+                locator = "f. 4v",
+                repositories = new object[] { new { repositoryName = "FamilySearch", locator = "image 4", url = "https://records.example/1" } },
+            },
+        }, ct);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        JsonElement savedBody = await saved.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Guid citationId = savedBody.GetProperty("citationId").GetGuid();
+        Guid sourceA = savedBody.GetProperty("sourceId").GetGuid();
+        Guid copyId = (await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct)).GetProperty("repositories")[0].GetProperty("id").GetGuid();
+        Guid repositoryId = (await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct)).GetProperty("repositories")[0].GetProperty("repositoryId").GetGuid();
+
+        // A new source with a blank title is refused and writes nothing.
+        int sources = await CountAsync(factory, db => db.Sources, ct);
+        HttpResponseMessage blank = await PutAsync(web, citationId, new { source = new { title = " " }, citation = new { locator = "f. 4v" } }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, blank.StatusCode);
+        Assert.Equal("invalid_text", (await blank.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        Assert.Equal(sources, await CountAsync(factory, db => db.Sources, ct));
+
+        HttpResponseMessage moved = await PutAsync(web, citationId, new
+        {
+            source = new
+            {
+                title = "Loon. Marriages 1917",
+                notes = "Bound volume.",
+                holdings = new object[] { new { repositoryName = "FamilySearch", note = "Film 1234" }, new { repositoryName = "Parish B" } },
+            },
+            citation = new
+            {
+                locator = "f. 4v",
+                repositories = new object[]
+                {
+                    new { id = copyId, repositoryId, locator = "image 4", url = "https://records.example/1" },
+                    new { repositoryName = "Parish B" },
+                },
+            },
+        }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, moved.StatusCode);
+
+        Assert.Equal(sources + 1, await CountAsync(factory, db => db.Sources, ct));
+        Assert.Equal(2, await CountAsync(factory, db => db.Repositories, ct));
+        JsonElement after = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
+        JsonElement source = after.GetProperty("source");
+        Guid sourceNew = source.GetProperty("id").GetGuid();
+        Assert.NotEqual(sourceA, sourceNew);
+        Assert.Equal("Loon. Marriages 1917", source.GetProperty("untrusted").GetProperty("title").GetString());
+        Assert.Equal("Bound volume.", source.GetProperty("untrusted").GetProperty("notes").GetString());
+
+        JsonElement[] holdings = source.GetProperty("holdings").EnumerateArray().ToArray();
+        Assert.Equal(2, holdings.Length);
+        JsonElement familySearch = holdings.Single(h => h.GetProperty("untrusted").GetProperty("repositoryName").GetString() == "FamilySearch");
+        Assert.Equal("Film 1234", familySearch.GetProperty("untrusted").GetProperty("note").GetString());
+        JsonElement[] copies = after.GetProperty("repositories").EnumerateArray().ToArray();
+        Assert.Equal(2, copies.Length);
+        JsonElement movedCopy = copies.Single(c => c.GetProperty("id").GetGuid() == copyId);
+        Assert.Equal(familySearch.GetProperty("id").GetGuid(), movedCopy.GetProperty("holdingId").GetGuid());
+        Assert.Equal("image 4", movedCopy.GetProperty("untrusted").GetProperty("locator").GetString());
+        Assert.Equal("https://records.example/1", movedCopy.GetProperty("untrusted").GetProperty("url").GetString());
+
+        JsonElement readA = await WebTestClient.GetOkAsync(web, $"/api/sources/{sourceA}", ct);
+        Assert.Equal(1, readA.GetProperty("holdings").GetArrayLength());
+        Assert.Equal(0, readA.GetProperty("citations").GetArrayLength());
+
+        using IServiceScope scope = factory.Services.CreateScope();
+        KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+        Guid[] holdingIds = [.. holdings.Select(h => h.GetProperty("id").GetGuid())];
+        List<AuditEntry> entries = await db.AuditEntries
+            .Where(a => (a.RecordType == "source" && a.RecordId == sourceNew && a.OperationType == AuditOperationType.Create)
+                || (a.RecordType == "holding" && holdingIds.Contains(a.RecordId) && a.OperationType == AuditOperationType.Create)
+                || (a.RecordType == "citation" && a.RecordId == citationId && a.OperationType == AuditOperationType.Update && a.BatchId == db.AuditEntries
+                    .Where(s => s.RecordType == "source" && s.RecordId == sourceNew).Select(s => s.BatchId).First()))
+            .ToListAsync(ct);
+        Assert.Equal(4, entries.Count);
+        Assert.Single(entries.Select(e => e.BatchId).Distinct());
+    }
+
     private static async Task<int> CountAsync<T>(KapwaApiFactory factory, Func<KapwaDbContext, IQueryable<T>> table, CancellationToken ct)
     {
         using IServiceScope scope = factory.Services.CreateScope();

@@ -579,6 +579,91 @@ public class EvidenceBatchTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Moving_a_citation_puts_it_and_its_copies_under_the_other_source()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        string id = Guid.NewGuid().ToString("N");
+        Actor actor = await TestActors.CreateAsync(scope.ServiceProvider, $"owner-{id}", ct);
+
+        Guid sourceId = Guid.Empty;
+        Guid otherSourceId = Guid.Empty;
+        Guid secondRepositoryId = Guid.Empty;
+        Guid firstHoldingId = Guid.Empty;
+        Guid secondHoldingId = Guid.Empty;
+        Guid otherFirstHoldingId = Guid.Empty;
+        Guid citationId = Guid.Empty;
+        Guid firstCopyId = Guid.Empty;
+        Guid secondCopyId = Guid.Empty;
+        await TestWrites.RunAsync(
+            scope.ServiceProvider,
+            actor,
+            async (writes, ct) =>
+            {
+                sourceId = await writes.CreateSourceAsync($"Register {id}", null, null, ct);
+                otherSourceId = await writes.CreateSourceAsync($"Other register {id}", null, null, ct);
+                Guid firstRepositoryId = await writes.CreateRepositoryAsync($"Parish archive {id}", null, null, ct);
+                secondRepositoryId = await writes.CreateRepositoryAsync($"Diocesan archive {id}", null, null, ct);
+                firstHoldingId = await writes.CreateHoldingAsync(sourceId, firstRepositoryId, null, null, ct);
+                secondHoldingId = await writes.CreateHoldingAsync(sourceId, secondRepositoryId, null, null, ct);
+                otherFirstHoldingId = await writes.CreateHoldingAsync(otherSourceId, firstRepositoryId, "Film 1234", null, ct);
+                citationId = await writes.CreateCitationAsync(sourceId, new CitationValues("no. 1", null, null, null), ct);
+                firstCopyId = await writes.CreateCitationHoldingAsync(citationId, firstHoldingId, "f. 4v", "https://parish.example/1", ct);
+                secondCopyId = await writes.CreateCitationHoldingAsync(citationId, secondHoldingId, "f. 9", "https://diocese.example/1", ct);
+            },
+            ct);
+
+        Guid moveBatchId = await TestWrites.RunAsync(
+            scope.ServiceProvider, actor, (writes, ct) => writes.MoveCitationAsync(citationId, otherSourceId, ct), ct);
+
+        await using (KapwaDbContext read = database.CreateDbContext())
+        {
+            Assert.Equal(otherSourceId, (await read.Citations.SingleAsync(c => c.Id == citationId, ct)).SourceId);
+
+            CitationHolding first = await read.CitationHoldings.SingleAsync(c => c.Id == firstCopyId, ct);
+            Assert.Equal(otherFirstHoldingId, first.HoldingId);
+            Assert.Equal(("f. 4v", "https://parish.example/1"), (first.Locator, first.Url));
+
+            CitationHolding second = await read.CitationHoldings.SingleAsync(c => c.Id == secondCopyId, ct);
+            Assert.NotEqual(secondHoldingId, second.HoldingId);
+            Assert.Equal(("f. 9", "https://diocese.example/1"), (second.Locator, second.Url));
+            Holding created = await read.Holdings.SingleAsync(h => h.Id == second.HoldingId, ct);
+            Assert.Equal((otherSourceId, secondRepositoryId, null, null), (created.SourceId, created.RepositoryId, created.Note, created.Url));
+
+            Assert.Equal(
+                new[] { firstHoldingId, secondHoldingId }.Order(),
+                (await read.Holdings.Where(h => h.SourceId == sourceId).Select(h => h.Id).ToListAsync(ct)).Order());
+            Assert.Equal("Film 1234", (await read.Holdings.SingleAsync(h => h.Id == otherFirstHoldingId, ct)).Note);
+
+            List<AuditEntry> updates = await read.AuditEntries
+                .Where(a => a.BatchId == moveBatchId && a.OperationType == AuditOperationType.Update).ToListAsync(ct);
+            Assert.Contains(updates, a => a.RecordType == "citation" && a.RecordId == citationId);
+            Assert.Contains(updates, a => a.RecordType == "citation_holding" && a.RecordId == firstCopyId);
+            Assert.Contains(updates, a => a.RecordType == "citation_holding" && a.RecordId == secondCopyId);
+        }
+
+        await WriteAssert.RejectedAsync(
+            scope.ServiceProvider, actor, (writes, ct) => writes.MoveCitationAsync(citationId, Guid.NewGuid(), ct), "record_not_found", ct);
+
+        int auditCount;
+        await using (KapwaDbContext read = database.CreateDbContext())
+        {
+            auditCount = await read.AuditEntries.CountAsync(ct);
+        }
+
+        TreeWrites treeWrites = scope.ServiceProvider.GetRequiredService<TreeWrites>();
+        Guid? unchangedBatchId = await scope.ServiceProvider.GetRequiredService<TreeWriter>()
+            .RunAsync(actor, token => treeWrites.MoveCitationAsync(citationId, otherSourceId, token), ct);
+        Assert.Null(unchangedBatchId);
+        await using (KapwaDbContext read = database.CreateDbContext())
+        {
+            Assert.Equal(auditCount, await read.AuditEntries.CountAsync(ct));
+        }
+    }
+
+    [Fact]
     public async Task Media_on_a_holding_keeps_its_file_name_and_a_holding_takes_given_bytes_once()
     {
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();

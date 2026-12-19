@@ -56,6 +56,7 @@ import {
   withStoredTextFrom,
   isBlank,
   TextForm,
+  sourceChanged,
 } from './citation-form';
 import { CitationText } from './citation-text';
 import { CitationDraft, clearDraft, draftKey, readDraft, saveDraft } from './citation-draft';
@@ -188,7 +189,11 @@ export class CitationPage {
   protected readonly opened = signal<Record<Section, boolean>>(openSections(this.citationId() !== null));
   /** The stored citation the open sections were set for. */
   private sectionsFor: string | null = this.citationId();
-  protected readonly whereSummary = computed(() => whereSummary(this.form(), !this.existing()));
+  /** Whether the Source box holds a source other than the one the stored citation is under. */
+  protected readonly sourceChanged = computed(() => {
+    return sourceChanged(this.form().source, this.loaded());
+  });
+  protected readonly whereSummary = computed(() => whereSummary(this.form(), !this.existing() || this.sourceChanged()));
   protected readonly nameCounts = computed(() => nameCounts(this.form().names));
   protected readonly factsSummary = computed(() => factsSummary(this.form().facts));
   protected readonly relationshipsSummary = computed(() => relationshipsSummary(this.form()));
@@ -537,15 +542,26 @@ export class CitationPage {
   }
 
   protected typedSource(title: string): void {
-    this.setSource({ mode: 'none', id: null, title });
+    this.setSource({ mode: 'none', id: null, title, ...this.withoutStoredNotes() });
   }
 
   protected pickedSource(hit: SearchHit): void {
-    this.setSource({ mode: 'existing', id: hit.id, title: hit.untrusted.nameAsWritten ?? '' });
+    const stored = this.loaded().source;
+    const notes = this.existing() && hit.id === stored.id ? { notes: stored.notes } : this.withoutStoredNotes();
+    this.setSource({ mode: 'existing', id: hit.id, title: hit.untrusted.nameAsWritten ?? '', ...notes });
   }
 
   protected newSource(title: string): void {
-    this.setSource({ mode: 'new', id: null, title });
+    this.setSource({ mode: 'new', id: null, title, ...this.withoutStoredNotes() });
+  }
+
+  /**
+   * Empty notes when the Source box still holds the stored citation's source, and nothing otherwise: the notes of the
+   * source a citation leaves are never carried into a new one, and notes typed for a new source stay through a change of its title.
+   */
+  private withoutStoredNotes(): Partial<SourceChoice> {
+    const source = this.form().source;
+    return this.existing() && source.mode === 'existing' && source.id === this.loaded().source.id ? { notes: '' } : {};
   }
 
   protected setNames(names: NameRow[]): void {

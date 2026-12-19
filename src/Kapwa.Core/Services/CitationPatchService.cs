@@ -50,8 +50,8 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
                 List<CitationSaveFact> facts = MergeFacts(patch, names, nameRows);
                 List<CitationSaveRelationship> relationships = MergeRelationships(patch, names, nameRows);
                 CitationSave save = new(
-                    null,
-                    null,
+                    patch.SourceId,
+                    patch.Source,
                     MergeCitation(citation, patch, copies),
                     nameRows,
                     facts,

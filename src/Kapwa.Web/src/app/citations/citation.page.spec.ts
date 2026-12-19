@@ -211,6 +211,19 @@ describe('CitationPage', () => {
     await opened('c9');
   });
 
+  it('a new source keeps the notes typed for it when its title is changed', async () => {
+    await chooseNewSource('Libro');
+    type('#citation-source-notes', 'Damaged cover');
+    await chooseNewSource('Libro de bautismos');
+    expect(root.querySelector<HTMLTextAreaElement>('#citation-source-notes')!.value).toBe('Damaged cover');
+    typeLocators();
+    press('Save citation');
+    const post = http.expectOne('/api/citations');
+    expect(post.request.body.source).toEqual({ title: 'Libro de bautismos', notes: 'Damaged cover' });
+    post.flush({ citationId: 'c9', sourceId: 's2' });
+    await opened('c9');
+  });
+
   it('a repository picked in a row is saved with its place in that copy and its link, and a new source takes it as a holding on the server', async () => {
     await chooseNewSource('Libro de bautismos');
     addRepositoryRow();
@@ -2129,6 +2142,99 @@ describe('CitationPage on an existing citation', () => {
     await open('', stored({ source: dated, date: own }));
     expect(root.textContent).not.toContain('The source is dated');
     expect(root.querySelector<HTMLInputElement>('#citation-date')!.value).toBe('1917-10-14');
+  });
+
+  describe('the Source box', () => {
+    const sourceBox = () => root.querySelector<HTMLInputElement>('[data-section="where"] input[role="combobox"]')!;
+    const move = () => http.match((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
+
+    function openWhere(): void {
+      root.querySelector<HTMLButtonElement>('[data-section="where"] button[brnAccordionTrigger]')!.click();
+      harness.detectChanges();
+    }
+
+    function typeInSourceBox(text: string): void {
+      const box = sourceBox();
+      box.value = text;
+      box.dispatchEvent(new Event('input'));
+      harness.detectChanges();
+    }
+
+    function option(text: string): HTMLElement {
+      return Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find((item) => item.textContent!.includes(text))!;
+    }
+
+    it('moves a stored citation to the source picked in the Source box', async () => {
+      const dated = { ...stored().source, date: { normalized: '1903', sortDate: '1903-01-01', qualifier: 'exact', calendar: 'gregorian' } };
+      await open('', stored({ source: dated }));
+      expect(root.textContent).toContain('The source is dated 1903');
+      openWhere();
+      expect(sourceBox().value).toBe('Libro de bautismos');
+      expect(root.querySelector('[data-source-moves]')).toBeNull();
+
+      typeInSourceBox('Loon');
+      const search = await vi.waitFor(() =>
+        http.expectOne((r) => r.url === '/api/search' && r.params.get('q') === 'Loon' && r.params.get('kind') === 'source'),
+      );
+      search.flush({
+        kind: 'source',
+        truncated: false,
+        results: [{ id: 's2', sex: null, lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Loon marriages', writtenAs: null, writtenInSourceTitle: null } }],
+      });
+      harness.detectChanges();
+      option('Loon marriages').click();
+      harness.detectChanges();
+
+      expect(root.querySelector('[data-source-moves]')!.textContent).toBe('Moves to "Loon marriages" when you save.');
+      expect(root.textContent).not.toContain('The source is dated');
+
+      press('Save changes');
+      const put = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
+      expect(put.request.body.sourceId).toBe('s2');
+      expect('source' in put.request.body).toBe(false);
+      put.flush(null, noContent);
+      await pendingRequest(http, '/api/citations/c1');
+    });
+
+    it('starts a new source chosen on a stored citation with empty notes', async () => {
+      const base = stored();
+      await open('', stored({ source: { ...base.source, untrusted: { title: 'Libro de bautismos', notes: 'Bound volume.' } } }));
+      openWhere();
+      typeInSourceBox('Loon burials');
+      http.match((r) => r.url === '/api/search');
+      option('New source').click();
+      harness.detectChanges();
+
+      expect(root.querySelector<HTMLTextAreaElement>('#citation-source-notes')!.value).toBe('');
+      press('Save changes');
+      const put = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
+      expect(put.request.body.source).toEqual({ title: 'Loon burials' });
+      expect('sourceId' in put.request.body).toBe(false);
+      put.flush(null, noContent);
+      await pendingRequest(http, '/api/citations/c1');
+    });
+
+    it('saves a stored citation without a source when the Source box is left alone', async () => {
+      await open();
+      openWhere();
+      type('#citation-locator', 'f. 85');
+      press('Save changes');
+      const put = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
+      expect('sourceId' in put.request.body).toBe(false);
+      expect('source' in put.request.body).toBe(false);
+      put.flush(null, noContent);
+      await pendingRequest(http, '/api/citations/c1');
+    });
+
+    it('blocks the save when the Source box of a stored citation holds text that was not picked', async () => {
+      await open();
+      openWhere();
+      typeInSourceBox('Loon');
+      http.match((r) => r.url === '/api/search');
+      press('Save changes');
+      expect(move().length).toBe(0);
+      expect(root.textContent).toContain('Choose a source or add a new one.');
+    });
   });
 
   it('says why beside a closed line whose date cannot be read', async () => {

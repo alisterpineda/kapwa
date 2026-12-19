@@ -185,6 +185,30 @@ describe('citation form', () => {
     expect(saved.remove).toEqual({ citationHoldingIds: ['h1'] });
   });
 
+  it('sends the source of a stored citation only when it was changed, by its ID or as a new one', () => {
+    const view = {
+      id: 'c1',
+      source: { id: 's1', untrusted: { title: 'Register' } },
+      untrusted: { locator: 'f. 84', notes: null },
+      repositories: [],
+      media: [],
+      names: [],
+      cites: [],
+    } as unknown as CitationView;
+    const loaded = formFromCitation(view);
+    const untouched = toSaveRequest(loaded, loaded);
+    expect(untouched.sourceId).toBeUndefined();
+    expect(untouched.source).toBeUndefined();
+
+    const picked = toSaveRequest({ ...loaded, source: { mode: 'existing', id: 's2', title: 'Marriages', notes: '' } }, loaded);
+    expect(picked.sourceId).toBe('s2');
+    expect(picked.source).toBeUndefined();
+
+    const made = toSaveRequest({ ...loaded, source: { mode: 'new', id: null, title: ' Burials ', notes: 'Bound.' } }, loaded);
+    expect(made.source).toEqual({ title: 'Burials', notes: 'Bound.' });
+    expect(made.sourceId).toBeUndefined();
+  });
+
   it('the next citation raises the last number of the place in the source and keeps the rows without their links', () => {
     const saved = (locator: string) => ({
       ...emptyForm(),

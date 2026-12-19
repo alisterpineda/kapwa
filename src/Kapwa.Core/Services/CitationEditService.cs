@@ -25,11 +25,10 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, KapwaDbCo
         }
 
         Guid source;
-        Dictionary<RepositoryKey, Guid> holdingsByRepository = [];
+        IReadOnlyDictionary<RepositoryKey, Guid> holdingsByRepository = new Dictionary<RepositoryKey, Guid>();
         if (newSource is not null)
         {
-            source = await writes.CreateSourceAsync(newSource.Title, newSource.Notes, newSource.Date, ct);
-            await HoldingOperations.AddAsync(db, source, newSource.Holdings, false, writes, ct, holdingsByRepository);
+            (source, holdingsByRepository) = await AddSourceAsync(db, writes, newSource, ct);
         }
         else
         {
@@ -41,6 +40,16 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, KapwaDbCo
 
         await CitationHoldingOperations.AddAsync(db, source, citationId, null, citation.Repositories, holdingsByRepository, writes, ct);
         return (citationId, source);
+    }
+
+    // Writes a new source with the holdings it is given. Answers its ID and its holdings by repository.
+    internal static async Task<(Guid SourceId, Dictionary<RepositoryKey, Guid> HoldingsByRepository)> AddSourceAsync(
+        KapwaDbContext db, TreeWrites writes, NewSource newSource, CancellationToken ct)
+    {
+        Dictionary<RepositoryKey, Guid> holdingsByRepository = [];
+        Guid source = await writes.CreateSourceAsync(newSource.Title, newSource.Notes, newSource.Date, ct);
+        await HoldingOperations.AddAsync(db, source, newSource.Holdings, false, writes, ct, holdingsByRepository);
+        return (source, holdingsByRepository);
     }
 
     public async Task<AddedCitationName> AddNameAsync(Actor actor, Guid citationId, string nameAsWritten, string? notes, string? role, PersonChoice? person, CancellationToken ct)

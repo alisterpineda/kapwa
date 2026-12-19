@@ -243,6 +243,19 @@ public partial class TreeWrites
         return holding.Id;
     }
 
+    // The source's holding at a repository, made with no note and no link when the source does not hold it there yet: where a copy
+    // of one of the source's citations at that repository belongs.
+    public async Task<Guid> HoldingAtAsync(Guid sourceId, Guid repositoryId, CancellationToken ct)
+    {
+        RequireRun();
+
+        Guid? held = await db.Holdings
+            .Where(h => h.SourceId == sourceId && h.RepositoryId == repositoryId)
+            .Select(h => (Guid?)h.Id)
+            .SingleOrDefaultAsync(ct);
+        return held ?? await CreateHoldingAsync(sourceId, repositoryId, null, null, ct);
+    }
+
     public async Task UpdateHoldingAsync(Guid holdingId, string? note, string? url, CancellationToken ct)
     {
         RequireRun();
@@ -349,6 +362,33 @@ public partial class TreeWrites
         }
 
         SetCitation(citation, values);
+        MarkUpdated(citation);
+        await db.SaveChangesAsync(ct);
+    }
+
+    // Puts a citation under another source, with its live copies: each copy moves to the new source's holding at the same
+    // repository, which is made with no note and no link when the source lacks one, so a copy is always at a holding of
+    // its citation's source. The source the citation leaves and its holdings are not touched.
+    public async Task MoveCitationAsync(Guid citationId, Guid source, CancellationToken ct)
+    {
+        RequireRun();
+
+        Citation citation = await LoadAsync<Citation>(citationId, ct);
+        Guid sourceId = await ResolveAsync<Source>(source, ct);
+        if (citation.SourceId == sourceId)
+        {
+            return;
+        }
+
+        List<CitationHolding> copies = await db.CitationHoldings.Where(c => c.CitationId == citationId).ToListAsync(ct);
+        foreach (CitationHolding copy in copies)
+        {
+            Guid repositoryId = await db.Holdings.Where(h => h.Id == copy.HoldingId).Select(h => h.RepositoryId).SingleAsync(ct);
+            copy.HoldingId = await HoldingAtAsync(sourceId, repositoryId, ct);
+            MarkUpdated(copy);
+        }
+
+        citation.SourceId = sourceId;
         MarkUpdated(citation);
         await db.SaveChangesAsync(ct);
     }

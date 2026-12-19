@@ -106,7 +106,7 @@ internal static class CitationHoldingOperations
                 Guid copyRepositoryId = repositoryId ?? await writes.CreateRepositoryAsync(copy.RepositoryName!, null, null, ct);
                 RepositoryKey madeKey = new(copyRepositoryId, null);
                 seen.Add(madeKey);
-                holdingId = await writes.CreateHoldingAsync(sourceId, copyRepositoryId, null, null, ct);
+                holdingId = await writes.HoldingAtAsync(sourceId, copyRepositoryId, ct);
                 holdings[key] = holdingId;
                 holdings[madeKey] = holdingId;
             }
@@ -127,19 +127,25 @@ internal static class CitationHoldingOperations
         }
     }
 
-    // Updates a stored citation's copies from the browser's list and explicit removals, writing as it goes. Each ID in removeCopyIds must be
-    // a live copy of the citation and is deleted, its live images staying on the citation naming no copy; a live copy left out of listed stays as it is.
+    // Updates a stored citation's copies from the browser's list and explicit removals, writing as it goes, and moves the citation to
+    // sourceId when that is not its source; holdingsByRepository holds the holdings of a source the write has just made. Each ID in
+    // removeCopyIds must be a live copy of the citation and is deleted, its live images staying on the citation naming no copy; a live copy
+    // left out of listed stays as it is. The removals come before the move, so a removed copy adds no holding to the new source, and the
+    // listed copies are written after it, so a new copy lands on the new source.
     // A listed ID must be a live copy of the citation not in removeCopyIds, at the repository it already has; the rest is AddAsync's:
-    // a copy whose text or link differs is updated and a row with no ID is made. Does nothing when listed is null and removeCopyIds is null or empty.
+    // a copy whose text or link differs is updated and a row with no ID is made. Does nothing when listed is null, removeCopyIds is null or
+    // empty and the citation is already under sourceId.
     internal static async Task UpdateAsync(
         KapwaDbContext db,
         Model.Citation citation,
+        Guid sourceId,
         IReadOnlyList<NewCitationRepository>? listed,
         IReadOnlyList<Guid>? removeCopyIds,
+        IReadOnlyDictionary<RepositoryKey, Guid> holdingsByRepository,
         TreeWrites writes,
         CancellationToken ct)
     {
-        if (listed is null && (removeCopyIds is null || removeCopyIds.Count == 0))
+        if (listed is null && (removeCopyIds is null || removeCopyIds.Count == 0) && sourceId == citation.SourceId)
         {
             return;
         }
@@ -150,9 +156,14 @@ internal static class CitationHoldingOperations
             await writes.DeleteAsync(RecordTypes.CitationHolding, copyId, ct);
         }
 
+        if (sourceId != citation.SourceId)
+        {
+            await writes.MoveCitationAsync(citation.Id, sourceId, ct);
+        }
+
         if (listed is not null)
         {
-            await AddAsync(db, citation.SourceId, citation.Id, citation.Id, listed, new Dictionary<RepositoryKey, Guid>(), writes, ct, removed);
+            await AddAsync(db, sourceId, citation.Id, citation.Id, listed, holdingsByRepository, writes, ct, removed);
         }
     }
 

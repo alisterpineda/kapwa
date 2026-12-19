@@ -751,6 +751,11 @@ function saveRelationships(form: CitationForm, refs: Map<number, string>): Citat
   return relationships;
 }
 
+/** Whether the Source box holds a source other than the one the stored citation is under: a new one, another one, or text not picked yet. */
+export function sourceChanged(source: SourceChoice, loaded: CitationForm): boolean {
+  return source.mode === 'new' || source.id !== loaded.source.id;
+}
+
 function newSource(source: SourceChoice): NewSource {
   const notes = textOrNull(source.notes);
   return { title: source.title.trim(), ...(notes ? { notes } : {}) };
@@ -927,6 +932,12 @@ export function toSaveRequest(form: CitationForm, loaded: CitationForm | null = 
   };
   if (loaded === null) {
     Object.assign(request, source.mode === 'existing' && source.id ? { sourceId: source.id } : { source: newSource(source) });
+  } else if (sourceChanged(source, loaded)) {
+    if (source.mode === 'new') {
+      request.source = newSource(source);
+    } else if (source.mode === 'existing' && source.id) {
+      request.sourceId = source.id;
+    }
   }
   const remove = removalsOf(form, loaded);
   if (remove !== null) {

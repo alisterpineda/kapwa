@@ -99,7 +99,7 @@ With any of the three group settings set, roles come from groups and the Admin â
 
 Every user holds one role:
 
-- `admin` reads and writes the tree and manages users and public access.
+- `admin` reads and writes the tree and manages users, public access and the system settings.
 - `editor` reads and writes the tree.
 - `viewer` reads the tree and cannot write.
 - `none` has no access. A signed-in user with this role sees a waiting page, or the public view while public access is on.
@@ -126,6 +126,10 @@ Living people sets, for Visitors and for Viewers, how living people show to that
 - Hidden leaves the person out everywhere: their page, photo and charts answer 404, lists, search and pickers leave them out, the charts drop every branch reached only through them, and a citation naming them leaves their name out and is otherwise shown as for a masked person.
 
 Each audience also has a Source files checkbox: with it off, the source pages, the Files page and search list no source files, and the files answer 404. Until an admin changes them, viewers are Visible with source files, and visitors are Masked as Surname only ("Living" and the surname, with relationships) without source files.
+
+### System
+
+An admin sets the instance's own settings on Admin â€º System. Site name is what the instance calls itself: the web app shows it in the sidebar, on the start page and in the browser tab. It is empty by default, which shows `Kapwa`, takes up to 60 characters, and is saved with the Save button; saving it empty shows `Kapwa` again. Anyone can read it, signed in or not, from `GET /api/site`.
 
 ## Editing in the browser
 

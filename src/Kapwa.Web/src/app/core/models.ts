@@ -842,6 +842,21 @@ export interface AccessView {
   publicAccess: boolean;
 }
 
+/** The site's name, which anyone may ask. */
+export interface SiteView {
+  siteName: string;
+}
+
+/** The system settings, for an admin. */
+export interface AdminSystemView {
+  /** The site name as set, or null while it is unset and the default shows. */
+  siteName: string | null;
+  /** What the site is called while no name is set. */
+  defaultSiteName: string;
+  /** The longest site name the server takes. */
+  siteNameMax: number;
+}
+
 /** How living people show to one audience, as an admin sets it. */
 export interface AudienceSettingsView {
   level: 'visible' | 'masked' | 'hidden';

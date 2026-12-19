@@ -2,7 +2,7 @@ import { Dialog } from '@angular/cdk/dialog';
 import { Component, computed, inject, isDevMode, signal } from '@angular/core';
 import { NavigationEnd, NavigationStart, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideSearch, lucideGlobe, lucideSunMoon, lucideTreeDeciduous, lucideUserCog, lucideUsers } from '@ng-icons/lucide';
+import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideSearch, lucideGlobe, lucideSettings, lucideSunMoon, lucideTreeDeciduous, lucideUserCog, lucideUsers } from '@ng-icons/lucide';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -19,6 +19,7 @@ import { PageNames } from './core/page-names';
 import { recordKinds } from './core/record-kinds';
 import { returnTarget, signInUrl } from './core/session.guard';
 import { SessionService } from './core/session.service';
+import { Site } from './core/site';
 import { AppTheme } from './core/theme';
 import { Trail } from './core/trail';
 import { CommandPalette } from './search/command-palette';
@@ -35,12 +36,12 @@ interface Crumb {
 }
 
 /**
- * The frame around every page: for whoever may read the tree, a sidebar that collapses to its icons, with the app's
+ * The frame around every page: for whoever may read the tree, a sidebar that collapses to its icons, with the site's
  * name, one item for each kind of record, which leads to the list of them, and, in its footer, the user's menu, which
  * chooses the theme and signs out, or for a visitor with no session a link to sign in; and beside it the page under a
  * header that says where the page is and opens the command palette, which ⌘K or Ctrl+K opens too. The palette's actions
  * add a person or a citation; otherwise each list page has the button for its own kind. For someone who may not read
- * the tree, signed out or waiting for an admin to give them a role, there is no sidebar, the header holds the app's
+ * the tree, signed out or waiting for an admin to give them a role, there is no sidebar, the header holds the site's
  * name alone, and the keys open nothing.
  */
 @Component({
@@ -61,12 +62,14 @@ interface Crumb {
     CommandPalette,
     ConfirmHost,
   ],
-  providers: [provideIcons({ lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideSearch, lucideGlobe, lucideSunMoon, lucideTreeDeciduous, lucideUserCog, lucideUsers })],
+  providers: [provideIcons({ lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideSearch, lucideGlobe, lucideSettings, lucideSunMoon, lucideTreeDeciduous, lucideUserCog, lucideUsers })],
   selector: 'app-root',
   templateUrl: './app.html',
 })
 export class App {
   protected readonly session = inject(SessionService);
+  /** The site's name, which the sidebar and the bare header show. */
+  protected readonly site = inject(Site);
   /** The theme shown, which the toaster follows. */
   protected readonly theme = inject(AppTheme);
   private readonly router = inject(Router);
@@ -105,6 +108,7 @@ export class App {
   protected readonly adminPages = [
     { path: '/admin/users', label: 'Users', icon: 'lucideUserCog' },
     { path: '/admin/access', label: 'Access', icon: 'lucideGlobe' },
+    { path: '/admin/system', label: 'System', icon: 'lucideSettings' },
   ];
 
   /**

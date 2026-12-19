@@ -6,6 +6,7 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
 import { ApiService } from '../core/api.service';
 import { SessionService } from '../core/session.service';
+import { Site } from '../core/site';
 import { loadOn } from '../core/route-load';
 import { CitationListResult, SearchResult } from '../core/models';
 import { CitationListItem } from '../citations/citation-list-item';
@@ -26,13 +27,13 @@ type StartState =
     @let current = state();
     @switch (current.status) {
       @case ('failed') {
-        <h1 class="mb-4 text-2xl font-semibold">Kapwa</h1>
+        <h1 class="mb-4 text-2xl font-semibold">{{ site.name() }}</h1>
         <div hlmAlert variant="destructive" role="alert">
           Could not load what was added last. Try again.
         </div>
       }
       @case ('ready') {
-        <h1 class="mb-4 text-2xl font-semibold">Kapwa</h1>
+        <h1 class="mb-4 text-2xl font-semibold">{{ site.name() }}</h1>
         @if (current.persons.results.length === 0 && current.citations.results.length === 0) {
           <section hlmCard class="start-here">
             <header hlmCardHeader>
@@ -102,6 +103,7 @@ type StartState =
 })
 export class SearchPage {
   protected readonly session = inject(SessionService);
+  protected readonly site = inject(Site);
   private readonly api = inject(ApiService);
 
   protected readonly state = loadOn<null, StartState>(

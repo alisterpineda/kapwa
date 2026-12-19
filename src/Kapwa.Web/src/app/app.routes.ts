@@ -110,5 +110,12 @@ export const routes: Routes = [
     canDeactivate: [unsavedChangesGuard],
     data: { trail: { page: 'Access' } satisfies Trail },
   },
+  {
+    path: 'admin/system',
+    loadComponent: () => import('./admin/system.page').then((m) => m.SystemPage),
+    canActivate: [adminGuard],
+    canDeactivate: [unsavedChangesGuard],
+    data: { trail: { page: 'System' } satisfies Trail },
+  },
   { path: 'admin/public-access', redirectTo: 'admin/access' },
 ];

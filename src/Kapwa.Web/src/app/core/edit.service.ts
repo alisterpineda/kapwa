@@ -72,6 +72,11 @@ export class EditService {
     return this.http.put<void>('/api/admin/access/living', settings);
   }
 
+  /** Sets the site's name, or with null unsets it so the default shows. An admin only. */
+  setSiteName(siteName: string | null): Observable<void> {
+    return this.http.put<void>('/api/admin/system', { siteName });
+  }
+
   createPerson(person: NewPerson): Observable<{ id: string }> {
     return this.http.post<{ id: string }>('/api/persons', person);
   }

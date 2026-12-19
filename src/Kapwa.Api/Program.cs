@@ -243,6 +243,7 @@ app.MapDefaultEndpoints();
 
 app.MapAuth();
 app.MapAccess();
+app.MapSystem();
 app.MapUsers();
 app.MapPersons();
 app.MapFacts();

@@ -17,7 +17,7 @@
               >
                 <ng-icon name="lucideTreeDeciduous" />
               </span>
-              <span class="text-base font-semibold tracking-tight">Kapwa</span>
+              <span class="truncate text-base font-semibold tracking-tight">{{ site.name() }}</span>
             </a>
           </li>
         </ul>
@@ -140,7 +140,7 @@
         </button>
         <app-command-palette #palette />
       } @else {
-        <h1 class="text-lg font-semibold"><a routerLink="/">Kapwa</a></h1>
+        <h1 class="text-lg font-semibold"><a routerLink="/">{{ site.name() }}</a></h1>
       }
     </header>
     <div

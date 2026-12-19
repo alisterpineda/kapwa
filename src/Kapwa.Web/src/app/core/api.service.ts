@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, shareReplay } from 'rxjs';
-import { AccessView, AdminAccessView, CitationListResult, CitationTableResult, CitationView, DescendantsView, FileTableResult, Language, ListOptionsResult, PedigreeView, PersonListResult, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, PlaceTableResult, RepositoryPageView, RepositoryTableResult, SearchAllResult, SearchResult, SourcePageView, SourceTableResult, SurnameOptionsResult, UserTableResult } from './models';
+import { AccessView, AdminAccessView, AdminSystemView, CitationListResult, CitationTableResult, CitationView, DescendantsView, FileTableResult, Language, ListOptionsResult, PedigreeView, PersonListResult, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, PlaceTableResult, RepositoryPageView, RepositoryTableResult, SearchAllResult, SearchResult, SiteView, SourcePageView, SourceTableResult, SurnameOptionsResult, UserTableResult } from './models';
 
 /** The address of a file's small thumbnail, a WebP the server makes for a JPEG, PNG or WebP image. */
 export function thumbnailUrl(mediaId: string): string {
@@ -195,6 +195,16 @@ export class ApiService {
   /** Public access and how living people show to each audience, for an admin. */
   adminAccess(): Observable<AdminAccessView> {
     return this.http.get<AdminAccessView>('/api/admin/access');
+  }
+
+  /** The site's name, which anyone may ask. */
+  site(): Observable<SiteView> {
+    return this.http.get<SiteView>('/api/site');
+  }
+
+  /** The system settings, for an admin. */
+  adminSystem(): Observable<AdminSystemView> {
+    return this.http.get<AdminSystemView>('/api/admin/system');
   }
 
   /** A page of the users and their roles, for an admin, searched, filtered by role, sorted and paged as `params` say. */

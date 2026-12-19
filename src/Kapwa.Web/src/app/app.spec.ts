@@ -212,6 +212,7 @@ describe('App', () => {
     expect(adminLinks(adminRoot)).toEqual([
       ['Users', '/admin/users'],
       ['Access', '/admin/access'],
+      ['System', '/admin/system'],
     ]);
     const trail = adminRoot.querySelector('nav[aria-label="Breadcrumb"]')!;
     expect(Array.from(trail.querySelectorAll('li:not([hlmBreadcrumbSeparator])')).map((li) => li.textContent?.trim())).toEqual(['Admin', 'Users']);

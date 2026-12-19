@@ -3,6 +3,7 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
 import { BrowserLocation } from './browser-location';
 import { returnTarget, signInUrl } from './session.guard';
+import { Site } from './site';
 
 @Component({
   imports: [HlmButton, HlmCardImports],
@@ -12,7 +13,7 @@ import { returnTarget, signInUrl } from './session.guard';
         <h2 hlmCardTitle>Signed out</h2>
       </header>
       <div hlmCardContent class="flex flex-col items-start gap-3">
-        <p>You are signed out of Kapwa.</p>
+        <p>You are signed out of {{ site.name() }}.</p>
         <a hlmBtn [href]="signInUrl">Sign in</a>
       </div>
     </section>
@@ -20,6 +21,7 @@ import { returnTarget, signInUrl } from './session.guard';
 })
 export class SignedOutPage {
   private readonly location = inject(BrowserLocation);
+  protected readonly site = inject(Site);
 
   readonly signInUrl = signInUrl(this.start());
 

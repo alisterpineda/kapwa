@@ -70,15 +70,18 @@
                       [style.height.px]="node.height"
                     >
                       <app-tree-box [node]="node" [evidence]="evidence()" (reroot)="reroot($event)" />
+                      <!--
+                        Centred on the box's edge by a margin, not a transform, so the button's nudge when pressed stays
+                        a pixel. Its background and border are opaque in both themes, so the lines under it don't show
+                        through, and the area that takes a tap reaches past the circle.
+                      -->
                       @for (t of node.toggles; track t.direction) {
                         <button
                           type="button"
                           hlmBtn
                           variant="outline"
-                          size="icon-xs"
-                          class="tree-toggle absolute top-1/2 -translate-y-1/2 rounded-full"
-                          [class.-right-3]="t.direction === 'up'"
-                          [class.-left-3]="t.direction === 'down'"
+                          size="icon-sm"
+                          class="tree-toggle absolute top-1/2 -mt-3.5 rounded-full bg-background bg-clip-border after:absolute after:-inset-2 after:rounded-full data-[direction=down]:-left-3.5 data-[direction=up]:-right-3.5 dark:border-border dark:bg-card dark:hover:bg-muted"
                           [class.text-destructive]="toggleState(node, t) === 'failed'"
                           [class.animate-pulse]="toggleState(node, t) === 'loading'"
                           [attr.data-direction]="t.direction"
@@ -87,7 +90,7 @@
                           [attr.title]="toggleLabel(node, t)"
                           (click)="toggle(node, t)"
                         >
-                          <ng-icon [name]="(t.direction === 'up') !== t.open ? 'lucideChevronRight' : 'lucideChevronLeft'" size="14" aria-hidden="true" />
+                          <ng-icon [name]="(t.direction === 'up') !== t.open ? 'lucideChevronRight' : 'lucideChevronLeft'" size="16" aria-hidden="true" />
                         </button>
                       }
                     </div>

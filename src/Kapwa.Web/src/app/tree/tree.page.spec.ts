@@ -516,7 +516,7 @@ describe('TreePage', () => {
     button('Zoom in').click();
     await settle(harness);
     expect(readout()).toBe('120%');
-    expect(content().style.zoom).toBe('1.2');
+    expect(content().style.transform).toBe('scale(1.2)');
 
     button('Zoom out').click();
     button('Zoom out').click();

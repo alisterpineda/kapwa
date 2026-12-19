@@ -57,7 +57,7 @@ describe('PanZoom', () => {
     panZoom.zoomIn();
     fixture.detectChanges();
     expect(panZoom.zoom()).toBeCloseTo(1.2);
-    expect(content.style.zoom).toBe(String(panZoom.zoom()));
+    expect(content.style.transform).toBe(`scale(${panZoom.zoom()})`);
 
     for (let i = 0; i < 20; i++) {
       panZoom.zoomIn();
@@ -92,10 +92,16 @@ describe('PanZoom', () => {
     // Scrolled to the start, the content's left edge is at 600: a quarter of the way in from the right.
     expect(spacer.parentElement).toBe(viewport);
     expect(spacer.style.padding).toBe('300px 600px');
-    // The spacer isn't zoomed, so zooming leaves its padding as it is.
+    // The spacer isn't zoomed, so zooming leaves its padding as it is; the content's margins give it its scaled size.
     panZoom.zoomTo(1.5);
     expect(spacer.style.padding).toBe('300px 600px');
-    expect(content.style.zoom).toBe('1.5');
+    expect(content.style.transform).toBe('scale(1.5)');
+    expect(content.style.transformOrigin).toMatch(/^0(px)? 0(px)?$/);
+    expect(content.style.marginRight).toBe('1000px');
+    expect(content.style.marginBottom).toBe('500px');
+    panZoom.zoomTo(0.5);
+    expect(content.style.marginRight).toBe('-1000px');
+    expect(content.style.marginBottom).toBe('-500px');
     panZoom.zoomTo(1);
 
     fixture.componentInstance.inset.set(100);

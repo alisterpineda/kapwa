@@ -54,7 +54,7 @@
             <div appPanZoomContent [width]="chart.width" [height]="chart.height">
               <svg class="pointer-events-none absolute inset-0" [attr.width]="chart.width" [attr.height]="chart.height" aria-hidden="true">
                 @for (link of chart.links; track link.key) {
-                  <path [attr.d]="link.path" fill="none" class="stroke-muted-foreground/50" stroke-width="1" [attr.stroke-dasharray]="link.missing ? '4 4' : null" />
+                  <path [attr.d]="link.path" fill="none" class="stroke-muted-foreground/50" stroke-width="1" vector-effect="non-scaling-stroke" [attr.stroke-dasharray]="link.missing ? '4 4' : null" />
                 }
               </svg>
               @for (node of chart.nodes; track node.key) {

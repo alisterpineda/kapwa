@@ -13,7 +13,10 @@ const slack = 0.75;
 
 const clamp = (zoom: number) => Math.min(maxZoom, Math.max(minZoom, zoom));
 
-/** The content a pan-zoom viewport scales: its natural size, in CSS pixels before zoom. */
+/**
+ * The content a pan-zoom viewport scales: its natural size, in CSS pixels before zoom. It is scaled from its top left
+ * corner, and margins on its far sides make up the difference, so it takes up its scaled size in the layout.
+ */
 @Directive({
   selector: '[appPanZoomContent]',
   host: { '[style.width.px]': 'width()', '[style.height.px]': 'height()', '[style.position]': '"relative"' },
@@ -22,6 +25,15 @@ export class PanZoomContent {
   readonly width = input.required<number>();
   readonly height = input.required<number>();
   readonly element: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+
+  /** Draws the content at `zoom` times its natural size. */
+  scale(zoom: number): void {
+    const style = this.element.style;
+    style.transformOrigin = '0 0';
+    style.transform = `scale(${zoom})`;
+    style.marginRight = `${this.width() * (zoom - 1)}px`;
+    style.marginBottom = `${this.height() * (zoom - 1)}px`;
+  }
 }
 
 export interface Point {
@@ -48,8 +60,11 @@ interface Frame {
 }
 
 /**
- * A scrolling viewport that zooms its content with the CSS `zoom` property, so scrollbars, wheel and trackpad
- * scrolling, keyboard scrolling and bringing a focused element into view all stay the browser's own. A mouse drag on
+ * A scrolling viewport that zooms its content by scaling it and giving it its scaled size in the layout, so
+ * scrollbars, wheel and trackpad scrolling, keyboard scrolling and bringing a focused element into view all stay the
+ * browser's own. The scale is a transform, not the CSS `zoom` property: `zoom` multiplies each font size, and a
+ * browser that keeps text from getting smaller than a minimum size (Safari, at 9 pixels) then leaves it bigger than
+ * the boxes zoomed around it. A mouse drag on
  * empty space pans; Ctrl or ⌘ with the wheel, which is also a trackpad pinch, zooms about the pointer; and with the
  * viewport focused, + and − zoom and 0 fits. One finger scrolls natively; two fingers pinch to zoom about the point
  * between them, which the content follows as they move. The viewport takes the pinch from the browser, so the page
@@ -106,7 +121,7 @@ export class PanZoom {
 
   constructor() {
     effect(() => {
-      this.content().element.style.zoom = String(this.current());
+      this.content().scale(this.current());
     });
     effect(() => {
       this.insetTop();
@@ -142,7 +157,7 @@ export class PanZoom {
     const after = clamp(zoom);
     this.current.set(after);
     // Applied now as well as by the effect, so the scroll below lands on the new size.
-    this.content().element.style.zoom = String(after);
+    this.content().scale(after);
     this.placeAt(content, at);
   }
 

@@ -87,17 +87,18 @@
                       <app-tree-box [node]="node" [evidence]="evidence()" (reroot)="reroot($event)" />
                       <!--
                         Clear of the box, in the middle of the gap beside it, where the line to the next generation
-                        forks. Centred on that point by margins, not a transform, so the button's nudge when pressed
-                        stays a pixel. Its background and border are opaque in both themes, so the lines under it don't
-                        show through, and the area that takes a tap reaches past the circle.
+                        forks, the one for siblings under the one for parents. Centred on that point by margins, not
+                        a transform, so the button's nudge when pressed stays a pixel. Its background and border are
+                        opaque in both themes, so the lines under it don't show through, and the area that takes a
+                        tap reaches past the button.
                       -->
                       @for (t of node.toggles; track t.direction) {
                         <button
                           type="button"
                           hlmBtn
                           variant="outline"
-                          size="icon-sm"
-                          class="tree-toggle absolute -ml-3.5 -mt-3.5 rounded-full bg-background bg-clip-border after:absolute after:-inset-2 after:rounded-full dark:border-border dark:bg-card dark:hover:bg-muted"
+                          [size]="t.direction === 'siblings' ? 'xs' : 'icon-sm'"
+                          [class]="toggleClass[t.direction]"
                           [style.left.px]="t.x"
                           [style.top.px]="t.y"
                           [class.text-destructive]="toggleState(node, t) === 'failed'"
@@ -108,7 +109,12 @@
                           [attr.title]="toggleLabel(node, t)"
                           (click)="toggle(node, t)"
                         >
-                          <ng-icon [name]="(t.direction === 'up') !== t.open ? 'lucideChevronRight' : 'lucideChevronLeft'" size="16" aria-hidden="true" />
+                          <!-- The siblings toggle is their number, with a plus while they are hidden, and is filled in while they show. -->
+                          @if (t.direction === 'siblings') {
+                            {{ t.open ? '' : '+' }}{{ t.count }}
+                          } @else {
+                            <ng-icon [name]="(t.direction === 'up') !== t.open ? 'lucideChevronRight' : 'lucideChevronLeft'" size="16" aria-hidden="true" />
+                          }
                         </button>
                       }
                     }

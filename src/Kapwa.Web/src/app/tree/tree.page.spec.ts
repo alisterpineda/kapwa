@@ -385,6 +385,86 @@ describe('TreePage', () => {
     expect(inView(box()).y).toBe(200);
   });
 
+  it("says in an ancestor's card how many children the tree does not draw from them", async () => {
+    const tree = { pedigree: pedigree('p1', 'Root Name'), descendants: descendants('p1', 'Root Name') };
+    tree.pedigree.slots = tree.pedigree.slots.map((s) => (s.number === 2 ? { ...s, otherChildren: 3 } : s));
+    const harness = await RouterTestingHarness.create('/persons/p1/tree');
+    await answerRoot('p1', 'Root Name', tree);
+    await settle(harness);
+    const el = harness.routeNativeElement as HTMLElement;
+    // The box itself says nothing of them.
+    expect(node(el, 'up:2')!.textContent).not.toContain('other');
+
+    await openCard(harness, node(el, 'up:2')!);
+    expect(card()!.querySelector('.tree-other-children')?.textContent?.trim()).toBe('3 other children. Centre the tree here to see them.');
+    closeCards();
+    await openCard(harness, node(el, 'up:3')!);
+    expect(card()!.querySelector('.tree-other-children')).toBeNull();
+    closeCards();
+  });
+
+  it('shows and hides the siblings of someone whose parents are drawn, as rows the URL lists', async () => {
+    const tree = { pedigree: pedigree('p1', 'Root Name'), descendants: descendants('p1', 'Root Name') };
+    tree.pedigree.slots = tree.pedigree.slots.map((s) => (s.number === 1 ? { ...s, siblings: 2 } : s.number === 4 ? { ...s, siblings: 1 } : s));
+    const harness = await RouterTestingHarness.create('/persons/p1/tree');
+    await answerRoot('p1', 'Root Name', tree);
+    await settle(harness);
+    const el = harness.routeNativeElement as HTMLElement;
+    const siblings = () => toggle(el, 'root', 'siblings');
+    expect(siblings().textContent?.trim()).toBe('+2');
+    expect(siblings().getAttribute('aria-label')).toBe('Show the 2 siblings of Root Name');
+    expect(siblings().getAttribute('aria-expanded')).toBe('false');
+    // The grandfather has a sibling, and no parent drawn to hang them from.
+    expect(node(el, 'up:4')!.querySelector('.tree-toggle[data-direction="siblings"]')).toBeNull();
+
+    siblings().click();
+    await settle(harness);
+    expect(url()).toBe('/persons/p1/tree?siblings=p1');
+    expect(siblings().classList).toContain('animate-pulse');
+    (await pendingRequest(http, '/api/persons/p1/tree-siblings')).flush({
+      personId: 'p1',
+      children: [
+        { personId: 's1', sex: 'female', untrusted: { nameAsWritten: 'Older Sister' } },
+        { personId: 'p1', sex: 'male', untrusted: { nameAsWritten: 'Root Name' } },
+        { personId: 's2', sex: 'male', untrusted: { nameAsWritten: 'Younger Brother' } },
+      ],
+    });
+    await settle(harness);
+    expect(siblings().textContent?.trim()).toBe('2');
+    expect(siblings().getAttribute('aria-label')).toBe('Hide siblings of Root Name');
+    expect(siblings().getAttribute('aria-expanded')).toBe('true');
+    const older = node(el, 'sibling:1:s1')!;
+    const younger = node(el, 'sibling:1:s2')!;
+    expect(older.querySelector('button')!.getAttribute('aria-label')).toBe('Sibling of Root Name: Older Sister');
+    expect(older.querySelector('.tree-sibling')!.textContent?.trim()).toBe('Older Sister');
+    expect(parseFloat(older.style.top)).toBeLessThan(parseFloat(node(el, 'root')!.style.top));
+    expect(parseFloat(younger.style.top)).toBeGreaterThan(parseFloat(node(el, 'root')!.style.top));
+    expect(resetButton(el)).toBeDefined();
+
+    // A row opens the card a box opens, saying whose sibling they are.
+    older.querySelector<HTMLButtonElement>('button')!.click();
+    await settle(harness);
+    expect(card()?.querySelector('.tree-relation')?.textContent).toBe('Sibling of Root Name');
+
+    // Hiding the root's parents takes the rows and their toggle with them, and showing them brings both back.
+    toggle(el, 'root', 'up').click();
+    await settle(harness);
+    expect(node(el, 'sibling:1:s1')).toBeNull();
+    expect(node(el, 'root')!.querySelector('.tree-toggle[data-direction="siblings"]')).toBeNull();
+    toggle(el, 'root', 'up').click();
+    await settle(harness);
+    expect(node(el, 'sibling:1:s1')).not.toBeNull();
+
+    siblings().click();
+    await settle(harness);
+    expect(node(el, 'sibling:1:s1')).toBeNull();
+    expect(url()).not.toContain('siblings');
+
+    resetButton(el)!.click();
+    await settle(harness);
+    expect(url()).toBe('/persons/p1/tree');
+  });
+
   it('first shows the parents, grandparents and children, each box with parents or children having a toggle', async () => {
     const { el } = await open();
     expect(url()).toBe('/persons/p1/tree');

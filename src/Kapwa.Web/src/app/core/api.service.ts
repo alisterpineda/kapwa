@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, shareReplay } from 'rxjs';
-import { AccessView, AdminAccessView, AdminSystemView, CitationListResult, CitationTableResult, CitationView, DescendantsView, FileTableResult, Language, ListOptionsResult, PedigreeView, PersonListResult, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, PlaceTableResult, RepositoryPageView, RepositoryTableResult, SearchAllResult, SearchResult, SiteView, SourcePageView, SourceTableResult, SurnameOptionsResult, UserTableResult } from './models';
+import { AccessView, AdminAccessView, AdminSystemView, CitationListResult, CitationTableResult, CitationView, DescendantsView, FileTableResult, Language, ListOptionsResult, PedigreeView, PersonListResult, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, PlaceTableResult, RepositoryPageView, RepositoryTableResult, SearchAllResult, SearchResult, SiteView, SourcePageView, SourceTableResult, SurnameOptionsResult, TreeSiblingsView, UserTableResult } from './models';
 
 /** The address of a file's small thumbnail, a WebP the server makes for a JPEG, PNG or WebP image. */
 export function thumbnailUrl(mediaId: string): string {
@@ -60,6 +60,11 @@ export class ApiService {
   descendants(personId: string, generations?: number): Observable<DescendantsView> {
     const query = generations === undefined ? '' : `?generations=${generations}`;
     return this.http.get<DescendantsView>(`/api/persons/${personId}/descendants${query}`);
+  }
+
+  /** The person with their siblings in the tree: the other people it draws the same parents for. */
+  treeSiblings(personId: string): Observable<TreeSiblingsView> {
+    return this.http.get<TreeSiblingsView>(`/api/persons/${personId}/tree-siblings`);
   }
 
   citation(citationId: string): Observable<CitationView> {

@@ -1,6 +1,7 @@
 import { PedigreeSlotView, TreePersonView } from '../core/models';
 import { descendant, spouseCouple } from '../testing/tree';
-import { PersonNode, TreeLink, TreeNode, addHeight, addWidth, layoutTree } from './tree-layout';
+import { TreeSiblingRows } from './tree-data';
+import { PersonNode, TreeLink, TreeNode, addHeight, addWidth, boxHeight, layoutTree, siblingHeight } from './tree-layout';
 
 function slot(number: number, sex = number % 2 === 0 ? 'male' : 'female', parentsBeyond = false): PedigreeSlotView {
   return { number, personId: `p${number}`, sex, moreParents: 0, untrusted: { nameAsWritten: `P${number}` }, parentsBeyond };
@@ -300,6 +301,122 @@ describe('layoutTree', () => {
     expect(root.y + toggle.y).toBe(middle(box(nodes, 'down:0.0.0')));
     expect(spineOf(linkOf(links, 'family:0.0'))).toBe(root.x - 24);
     expect(links.some((l) => l.key === 'toggle:root:down')).toBe(false);
+  });
+
+  describe('sibling rows', () => {
+    const withSiblings = (...counts: [number, number][]) => {
+      const drawn = slots(1, 2, 3, 4, 5, 6, 7);
+      for (const [number, count] of counts) {
+        drawn.set(number, { ...slot(number), siblings: count });
+      }
+      return drawn;
+    };
+    const rows = (before: string[], after: string[]): TreeSiblingRows => ({ before: before.map((id) => partner(id)), after: after.map((id) => partner(id)) });
+
+    it("stand in the column of the person, those before above the box and those after below, and join the person's line", () => {
+      const drawn = withSiblings([2, 3]);
+      const { nodes, links } = layoutTree(drawn, lone, false, new Map([['p2', rows(['a'], ['b', 'c'])]]));
+      const father = box(nodes, 'up:2');
+      const [a, b, c] = ['a', 'b', 'c'].map((id) => box(nodes, `sibling:2:${id}`));
+      for (const row of [a, b, c]) {
+        expect(row.side).toBe('sibling');
+        expect(row.x).toBe(father.x);
+        expect(row.width).toBe(father.width);
+        expect(row.height).toBe(siblingHeight);
+        expect(row.relation).toBe('Sibling of P2');
+        expect(row.toggles).toEqual([]);
+      }
+      expect(a.y + a.height).toBe(father.y - 8);
+      expect(b.y).toBe(father.y + boxHeight + 8);
+      expect(c.y).toBe(b.y + siblingHeight + 8);
+      expect(a.name).toBe('Sibling of P2: a');
+      // One line joins the rows, each by a run from its right edge to an upright of their own, which the father's
+      // line to his parents crosses on its way to the fork.
+      const { stretches, points } = walk(linkOf(links, 'siblings:2').path);
+      const upright = stretches.filter((st) => st.upright);
+      expect(upright.length).toBe(1);
+      expect(upright[0].at).toBe(father.x + father.width + 4);
+      for (const row of [a, b, c]) {
+        expect(points).toContainEqual({ x: row.x + row.width, y: middle(row) });
+      }
+      expect([upright[0].from, upright[0].to]).toEqual([middle(a), middle(c)]);
+      const toParents = walk(linkOf(links, 'up:2').path).stretches.filter((st) => !st.upright && st.at === middle(father));
+      expect(toParents).toEqual([{ upright: false, at: middle(father), from: father.x + father.width, to: father.x + father.width + 24 }]);
+      // With rows on one side only, their upright still reaches the father's line.
+      const above = layoutTree(drawn, lone, false, new Map([['p2', rows(['a'], [])]]));
+      const short = walk(linkOf(above.links, 'siblings:2').path).stretches.filter((st) => st.upright);
+      expect([short[0].from, short[0].to]).toEqual([middle(box(above.nodes, 'sibling:2:a')), middle(box(above.nodes, 'up:2'))]);
+    });
+
+    it("never run into another person's lines, however far they reach past the person's parents", () => {
+      // The father's rows reach below his mother, to where his wife's line forks up to her father, who has rows too.
+      const drawn = slots(1, 2, 3, 4, 5, 6, 7, 12, 13);
+      drawn.set(2, { ...slot(2), siblings: 4 });
+      drawn.set(6, { ...slot(6), siblings: 2 });
+      const { links } = layoutTree(drawn, lone, false, new Map([['p2', rows([], ['a', 'b', 'c', 'd'])], ['p6', rows([], ['e', 'f'])]]));
+      const uprights = links.flatMap((l) => walk(l.path).stretches.filter((st) => st.upright).map((st) => ({ key: l.key, ...st })));
+      for (const [i, one] of uprights.entries()) {
+        for (const other of uprights.slice(i + 1)) {
+          const meet = one.at === other.at && one.from < other.to && other.from < one.to;
+          expect(meet, `${one.key} and ${other.key}`).toBe(false);
+        }
+      }
+    });
+
+    it('push the neighbours in their generation away, so no box or row overlaps another', () => {
+      const many = ['a', 'b', 'c', 'd', 'e', 'f'];
+      const drawn = withSiblings([2, 12], [3, 12]);
+      const siblings = new Map([
+        ['p2', rows(many.map((id) => `x${id}`), many.map((id) => `y${id}`))],
+        ['p3', rows(many, many.map((id) => `z${id}`))],
+      ]);
+      const { nodes } = layoutTree(drawn, lone, false, siblings);
+      expect(nodes.filter((n) => n.kind === 'person' && n.side === 'sibling').length).toBe(24);
+      for (const [i, one] of nodes.entries()) {
+        for (const other of nodes.slice(i + 1)) {
+          expect(overlaps(one, other), `${one.key} and ${other.key}`).toBe(false);
+        }
+      }
+      // The father's last row and the mother's first keep the gap between siblings' boxes.
+      expect(box(nodes, 'sibling:3:a').y - (box(nodes, 'sibling:2:yf').y + siblingHeight)).toBe(16);
+      // With none open the two stand as close as ever.
+      const closed = layoutTree(drawn, lone, false).nodes;
+      expect(box(closed, 'up:3').y - box(closed, 'up:2').y).toBeLessThan(box(nodes, 'up:3').y - box(nodes, 'up:2').y);
+    });
+
+    it("stand under the root's partners when they are the root's own", () => {
+      const married = descendant('p1', [{ ...spouseCouple, coParents: [partner('w')], children: [] }]);
+      const drawn = slots(1, 2, 3);
+      drawn.set(1, { ...slot(1), siblings: 2 });
+      const { nodes, links } = layoutTree(drawn, married, false, new Map([['p1', rows(['a'], ['b'])]]));
+      const root = box(nodes, 'root');
+      const wife = box(nodes, 'partner:0.0.0');
+      expect(box(nodes, 'sibling:1:a').y + siblingHeight).toBe(root.y - 8);
+      expect(box(nodes, 'sibling:1:b').y).toBe(wife.y + wife.height + 8);
+      expect(walk(linkOf(links, 'siblings:1').path).points).toContainEqual({ x: root.x + root.width, y: middle(box(nodes, 'sibling:1:b')) });
+    });
+
+    it('have a toggle under the one for the parents, with their number, for whoever offers them', () => {
+      const drawn = withSiblings([2, 3], [4, 5]);
+      const closed = layoutTree(drawn, lone, false).nodes;
+      const toggles = (nodes: TreeNode[], key: string) => box(nodes, key).toggles;
+      expect(toggles(closed, 'up:2')).toEqual([
+        { direction: 'up', open: true, x: 256 + 24, y: 40 },
+        { direction: 'siblings', open: false, count: 3, x: 256 + 24, y: 68 },
+      ]);
+      // No siblings, or no parent drawn to hang them from: none, and no rows even when some are passed.
+      expect(toggles(closed, 'up:3').map((t) => t.direction)).toEqual(['up']);
+      expect(toggles(closed, 'up:4')).toEqual([]);
+      const open = layoutTree(drawn, lone, false, new Map([['p2', rows(['a'], [])], ['p4', rows(['z'], [])]])).nodes;
+      expect(toggles(open, 'up:2')[1].open).toBe(true);
+      expect(open.some((n) => n.key.startsWith('sibling:4:'))).toBe(false);
+    });
+
+    it('are read after the person they stand by', () => {
+      const drawn = withSiblings([1, 1], [2, 2]);
+      const { nodes } = layoutTree(drawn, lone, false, new Map([['p1', rows(['r'], [])], ['p2', rows(['a'], ['b'])]]));
+      expect(nodes.map((n) => n.key)).toEqual(['root', 'sibling:1:r', 'up:2', 'sibling:2:a', 'sibling:2:b', 'up:3', 'up:4', 'up:5', 'up:6', 'up:7']);
+    });
   });
 
   it('lists nodes as the page reads them: root, ancestors by slot, then descendants depth first', () => {

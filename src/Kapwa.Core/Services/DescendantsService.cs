@@ -43,12 +43,9 @@ public class DescendantsService(KapwaDbContext db, IReadProjection projection, R
                 above.UnionWith(level);
             }
 
-            List<Relationship> ties = await ReadQueries.ChildRelationships(db, level)
-                .Where(r => db.Persons.Any(p => p.Id == r.ToPersonId))
-                .ToListAsync(ct);
             // A child the audience cannot follow goes with their whole line, and does not count as children beyond; a root
             // the audience cannot follow is drawn alone.
-            ties = ties.Where(r => Lineage.Follows(r.RelationshipType) && !rules.Unlinked(r.ToPersonId) && !rules.Unlinked(r.FromPersonId)).ToList();
+            List<Relationship> ties = await ReadQueries.FollowedChildTiesAsync(db, level, rules, ct);
             if (depth > generations)
             {
                 withChildrenBeyond.UnionWith(ties.Select(r => r.FromPersonId));

@@ -20,6 +20,7 @@ import { RelativeDialog } from '../persons/relative-dialog';
 import { PanZoom, PanZoomContent, Point } from './pan-zoom';
 import { TreeBox } from './tree-box';
 import {
+  Direction,
   TreeCharts,
   ancestorStep,
   ancestorsToRead,
@@ -33,9 +34,22 @@ import {
   parseIds,
   rootAncestorGenerations,
   rootDescendantGenerations,
+  treeSiblingRows,
+  siblingsToRead,
 } from './tree-data';
 import { PersonNode, Toggle, TreeLayout, ancestorKey, boundsOf, layoutTree } from './tree-layout';
 import { AddAction } from './tree-lines';
+
+/** A toggle's classes, by what it shows or hides; the template says what they are for. */
+const toggleBase = 'tree-toggle absolute rounded-full bg-background bg-clip-border after:absolute after:rounded-full dark:border-border dark:bg-card dark:hover:bg-muted';
+const branchToggle = `${toggleBase} -ml-3.5 -mt-3.5 after:-inset-2`;
+const toggleClasses: Record<Direction, string> = {
+  up: branchToggle,
+  down: branchToggle,
+  siblings: `${toggleBase} tree-siblings-toggle -ml-4 -mt-2.5 h-5 w-8 px-0 tabular-nums after:-inset-x-2 after:-inset-y-1 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground dark:aria-expanded:bg-secondary`,
+};
+/** What each kind of toggle shows or hides, as its label says it. */
+const toggleNouns: Record<Direction, string> = { up: 'parents', down: 'children', siblings: 'siblings' };
 
 /** What a toggle beside a box is doing: closed, open, reading the branch, or failed to read it. */
 type ToggleState = 'closed' | 'open' | 'loading' | 'failed';
@@ -44,9 +58,12 @@ type ToggleState = 'closed' | 'open' | 'loading' | 'failed';
  * The person's family tree as an hourglass: their ancestors to the right and their descendants to the left. Every box
  * whose person has parents has a toggle that shows or hides them, and likewise for children on the descendants' side;
  * opening one brings what it shows into view. The tree first shows the root's parents, grandparents and children.
- * From the first toggle on, the URL lists everyone open as `up` and `down`, lists of person IDs, an empty one saying
- * that nothing is open; someone closed keeps the people open beyond them in the list, so opening them again brings
- * those branches back. Reset drops both lists, which shows the first branches again. Clicking a box opens a
+ * Once a branch is opened or closed, the URL lists everyone open as `up` and `down`, lists of person IDs, an empty one
+ * saying that nothing is open; someone closed keeps the people open beyond them in the list, so opening them again brings
+ * those branches back. Under the parents toggle of the root and of each ancestor with siblings, once a parent of
+ * theirs is drawn, a second toggle counts the siblings and shows or hides them as rows around the person's box; the
+ * URL lists those people as `siblings`, and with no list none are shown. Reset drops the three lists, which shows the
+ * first branches again. Clicking a box opens a
  * card with the way to the person's page and to re-root the tree on them; a double-click re-roots it at once. The
  * Evidence view, kept in the URL as `evidence=1`, rings each photo with how much of the person is cited.
  */
@@ -93,13 +110,19 @@ export class TreePage {
     const tree = this.ready();
     return query?.has('down') ? parseIds(query.get('down')) : tree ? firstOpenDown(tree.descendants) : [];
   });
+  /** The people whose siblings are shown: the URL's list, the first draw showing none. */
+  private readonly siblings = computed(() => parseIds(this.query()?.get('siblings')));
+  /** The people open in each direction. */
+  private readonly open: Record<Direction, () => string[]> = { up: this.up, down: this.down, siblings: this.siblings };
+  protected readonly toggleClass = toggleClasses;
   /** Whether the tree shows its first branches, the URL listing none. */
-  protected readonly firstBranches = computed(() => !this.query()?.has('up') && !this.query()?.has('down'));
+  protected readonly firstBranches = computed(() => !this.query()?.has('up') && !this.query()?.has('down') && !this.query()?.has('siblings'));
   /** Whether the Evidence view is on. */
   protected readonly evidence = computed(() => this.query()?.get('evidence') === '1');
   private readonly charts = new TreeCharts(
     (id) => this.api.pedigree(id, ancestorStep),
     (id) => this.api.descendants(id, descendantStep),
+    (id) => this.api.treeSiblings(id),
   );
 
   /** The root's ancestors, as far as the open people show them. */
@@ -114,7 +137,7 @@ export class TreePage {
       return null;
     }
     const descendants = graftDescendants(tree.descendants.root, this.charts.descendants(), new Set(this.down()));
-    return layoutTree(slots, descendants, this.session.canEdit());
+    return layoutTree(slots, descendants, this.session.canEdit(), treeSiblingRows(slots, this.charts.siblings(), new Set(this.siblings())));
   });
   protected readonly rootName = computed(() => {
     const root = this.ready()?.pedigree.slots.find((s) => s.number === 1);
@@ -156,12 +179,14 @@ export class TreePage {
     });
     effect(() => {
       const tree = this.ready();
-      if (!tree) {
+      const slots = this.slots();
+      if (!tree || !slots) {
         return;
       }
       const up = ancestorsToRead(tree.pedigree, this.charts.ancestors(), this.up());
       const down = descendantsToRead(tree.descendants.root, this.charts.descendants(), this.down());
-      untracked(() => this.charts.want(up, down));
+      const siblings = siblingsToRead(slots, new Set(this.siblings()));
+      untracked(() => this.charts.want(up, down, siblings));
     });
     // Centres a root on the view the first time its tree is drawn in full, and from then on holds the held box still
     // each time the tree is laid out again.
@@ -207,7 +232,7 @@ export class TreePage {
         { injector: this.injector },
       );
     });
-    this.saved.subscribe(() => this.charts.refresh(this.up(), this.down()));
+    this.saved.subscribe(() => this.charts.refresh(this.up(), this.down(), this.siblings()));
   }
 
   protected toggleState(node: PersonNode, toggle: Toggle): ToggleState {
@@ -217,20 +242,19 @@ export class TreePage {
     if (this.charts.hasFailed(toggle.direction, node.person.personId)) {
       return 'failed';
     }
-    const ids = toggle.direction === 'up' ? this.up() : this.down();
-    return ids.includes(node.person.personId) ? 'loading' : 'closed';
+    return this.open[toggle.direction]().includes(node.person.personId) ? 'loading' : 'closed';
   }
 
   protected toggleLabel(node: PersonNode, toggle: Toggle): string {
     const name = relatedName(node.person);
-    const what = toggle.direction === 'up' ? 'parents' : 'children';
+    const what = toggleNouns[toggle.direction];
     switch (this.toggleState(node, toggle)) {
       case 'open':
         return `Hide ${what} of ${name}`;
       case 'failed':
         return `Could not load the ${what} of ${name}. Try again.`;
       default:
-        return `Show ${what} of ${name}`;
+        return toggle.direction === 'siblings' ? `Show the ${toggle.count} ${toggle.count === 1 ? 'sibling' : 'siblings'} of ${name}` : `Show ${what} of ${name}`;
     }
   }
 
@@ -241,7 +265,7 @@ export class TreePage {
       this.charts.retry(toggle.direction, id);
       return;
     }
-    const ids = toggle.direction === 'up' ? this.up() : this.down();
+    const ids = this.open[toggle.direction]();
     this.setOpen(toggle.direction, ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]);
   }
 
@@ -259,17 +283,20 @@ export class TreePage {
     this.held = ancestorKey(1);
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { up: null, down: null },
+      queryParams: { up: null, down: null, siblings: null },
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
   }
 
-  /** Keeps the people whose branches are open in one direction in the URL, adding nothing to the history. */
-  private setOpen(direction: 'up' | 'down', ids: string[]): void {
+  /**
+   * Keeps the people open in one direction in the URL, adding nothing to the history. An empty list of siblings is
+   * left out, as it is what the first draw shows.
+   */
+  private setOpen(direction: Direction, ids: string[]): void {
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { [direction]: formatIds(ids) },
+      queryParams: { [direction]: direction === 'siblings' && ids.length === 0 ? null : formatIds(ids) },
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });

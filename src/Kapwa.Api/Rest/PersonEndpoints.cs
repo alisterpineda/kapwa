@@ -21,6 +21,7 @@ public static class PersonEndpoints
         app.MapGet("/api/persons/{personId:guid}", GetAsync).RequireTreeRead();
         app.MapGet("/api/persons/{personId:guid}/pedigree", GetPedigreeAsync).RequireTreeRead();
         app.MapGet("/api/persons/{personId:guid}/descendants", GetDescendantsAsync).RequireTreeRead();
+        app.MapGet("/api/persons/{personId:guid}/tree-siblings", GetTreeSiblingsAsync).RequireTreeRead();
         app.MapPost("/api/persons", CreateAsync).RequireTreeWrite();
         app.MapPut("/api/persons/{personId:guid}", UpdateAsync).RequireTreeWrite();
         app.MapPost("/api/persons/{personId:guid}/names", AddNameAsync).RequireTreeWrite();
@@ -225,6 +226,13 @@ public static class PersonEndpoints
     private static async Task<IResult> GetDescendantsAsync(ClaimsPrincipal user, DescendantsService descendants, Guid personId, int? generations, CancellationToken ct)
     {
         DescendantsView? view = await descendants.GetAsync(ActorClaims.ToReadActor(user), personId, generations ?? DescendantsService.DefaultGenerations, ct);
+        return view is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(view);
+    }
+
+    // The person with their siblings in the tree: the other people the tree draws the same parents for.
+    private static async Task<IResult> GetTreeSiblingsAsync(ClaimsPrincipal user, SiblingsService siblings, Guid personId, CancellationToken ct)
+    {
+        TreeSiblingsView? view = await siblings.GetAsync(ActorClaims.ToReadActor(user), personId, ct);
         return view is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(view);
     }
 }

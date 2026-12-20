@@ -40,8 +40,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<RepositoryService>();
         services.AddScoped<CitationService>();
         services.AddScoped<TreePeopleReader>();
+        services.AddScoped<DrawnParentsReader>();
         services.AddScoped<PedigreeService>();
         services.AddScoped<DescendantsService>();
+        services.AddScoped<SiblingsService>();
         services.AddScoped<SearchService>();
         services.AddScoped<BrowseService>();
         services.AddScoped<PersonListService>();

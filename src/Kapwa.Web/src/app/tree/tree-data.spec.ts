@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import { Subject, of, throwError } from 'rxjs';
-import { DescendantsView, PedigreeSlotView, PedigreeView } from '../core/models';
+import { DescendantsView, PedigreeSlotView, PedigreeView, TreePersonView, TreeSiblingsView } from '../core/models';
 import { descendant, spouseCouple } from '../testing/tree';
 import {
   TreeCharts,
@@ -14,7 +14,10 @@ import {
   graftAncestors,
   graftDescendants,
   graftedNumber,
+  offersSiblings,
   parseIds,
+  treeSiblingRows,
+  siblingsToRead,
 } from './tree-data';
 
 function slot(number: number, personId: string, parentsBeyond = false): PedigreeSlotView {
@@ -144,17 +147,65 @@ describe('ids in the query', () => {
   });
 });
 
+function person(personId: string): TreePersonView {
+  return { personId, sex: 'male', untrusted: { nameAsWritten: personId } };
+}
+
+describe('siblings', () => {
+  const drawn = new Map<number, PedigreeSlotView>([
+    [1, { ...slot(1, 'r'), siblings: 2 }],
+    [2, { ...slot(2, 'f'), siblings: 3 }],
+    [3, { ...slot(3, 'm'), siblings: 0 }],
+    [6, slot(6, 'mf')],
+  ]);
+
+  it('are offered by a person who has some once a parent of theirs is drawn', () => {
+    expect(offersSiblings(drawn.get(1)!, drawn)).toBe(true);
+    // The father has siblings and no parent drawn; the mother has a parent drawn and no siblings.
+    expect(offersSiblings(drawn.get(2)!, drawn)).toBe(false);
+    expect(offersSiblings(drawn.get(3)!, drawn)).toBe(false);
+    expect(offersSiblings(drawn.get(6)!, drawn)).toBe(false);
+  });
+
+  it('are read for the open people who offer them, each once', () => {
+    expect(siblingsToRead(drawn, new Set(['r', 'f', 'm', 'gone']))).toEqual(['r']);
+    expect(siblingsToRead(new Map([...drawn, [5, { ...slot(5, 'r'), siblings: 2 }], [10, slot(10, 'x')]]), new Set(['r']))).toEqual(['r']);
+    expect(siblingsToRead(drawn, new Set())).toEqual([]);
+  });
+
+  it('are split into the rows before the person and the rows after, once read', () => {
+    const charts = new Map<string, TreeSiblingsView>([
+      ['r', { personId: 'r', children: [person('a'), person('r'), person('b'), person('c')] }],
+      ['f', { personId: 'f', children: [person('f'), person('z')] }],
+    ]);
+    const rows = treeSiblingRows(drawn, charts, new Set(['r', 'f']));
+    expect([...rows.keys()]).toEqual(['r']);
+    expect(rows.get('r')!.before.map((p) => p.personId)).toEqual(['a']);
+    expect(rows.get('r')!.after.map((p) => p.personId)).toEqual(['b', 'c']);
+    // Not read yet, closed, or read since someone removed the last sibling: no rows.
+    expect(treeSiblingRows(drawn, new Map(), new Set(['r'])).size).toBe(0);
+    expect(treeSiblingRows(drawn, charts, new Set()).size).toBe(0);
+    expect(treeSiblingRows(drawn, new Map([['r', { personId: 'r', children: [person('r')] }]]), new Set(['r'])).size).toBe(0);
+  });
+});
+
 describe('TreeCharts', () => {
   it('reads each expansion once, keeps what it read, and remembers failures until cleared', () => {
     const upAnswer = new Subject<PedigreeView>();
     const fetchUp = vi.fn(() => upAnswer.asObservable());
     const fetchDown = vi.fn((id: string) => (id === 'bad' ? throwError(() => new Error('no')) : of({ rootPersonId: id, root: descendant(id) })));
-    const charts = new TreeCharts(fetchUp, fetchDown);
+    const siblingsAnswer = new Subject<TreeSiblingsView>();
+    const fetchSiblings = vi.fn(() => siblingsAnswer.asObservable());
+    const charts = new TreeCharts(fetchUp, fetchDown, fetchSiblings);
 
-    charts.want(['x'], ['c', 'bad']);
-    charts.want(['x'], ['c', 'bad']);
+    charts.want(['x'], ['c', 'bad'], ['x']);
+    charts.want(['x'], ['c', 'bad'], ['x']);
     expect(fetchUp).toHaveBeenCalledTimes(1);
     expect(fetchDown).toHaveBeenCalledTimes(2);
+    expect(fetchSiblings).toHaveBeenCalledTimes(1);
+    expect([...charts.pending()]).toEqual(['up:x', 'siblings:x']);
+    siblingsAnswer.next({ personId: 'x', children: [person('x'), person('y')] });
+    expect(charts.siblings().get('x')?.children.length).toBe(2);
     expect([...charts.pending()]).toEqual(['up:x']);
     expect([...charts.failed()]).toEqual(['down:bad']);
     expect(charts.descendants().has('c')).toBe(true);
@@ -165,22 +216,26 @@ describe('TreeCharts', () => {
 
     charts.clear();
     expect(charts.ancestors().size).toBe(0);
+    expect(charts.siblings().size).toBe(0);
     expect(charts.failed().size).toBe(0);
-    charts.want([], ['bad']);
+    charts.want([], ['bad'], []);
     expect(fetchDown).toHaveBeenCalledTimes(3);
   });
 
   it('reads the charts it holds again on refresh, keeping each drawn until the new one arrives', () => {
     const answers = new Subject<DescendantsView>();
     const fetchDown = vi.fn(() => answers.asObservable());
-    const charts = new TreeCharts(() => of({ rootPersonId: 'x', slots: [] }), fetchDown);
-    charts.want(['x', 'gone'], ['c']);
+    const fetchSiblings = vi.fn((id: string) => of({ personId: id, children: [person(id)] }));
+    const charts = new TreeCharts(() => of({ rootPersonId: 'x', slots: [] }), fetchDown, fetchSiblings);
+    charts.want(['x', 'gone'], ['c'], ['x', 'gone']);
     answers.next({ rootPersonId: 'c', root: descendant('c') });
     expect(charts.descendants().get('c')?.root.families).toEqual([]);
 
     // Someone open whose chart was never read is not read here: `want` reads them when their chart is needed.
-    charts.refresh(['x'], ['c', 'unread']);
+    charts.refresh(['x'], ['c', 'unread'], ['x', 'unread']);
     expect(fetchDown).toHaveBeenCalledTimes(2);
+    expect(fetchSiblings.mock.calls.map(([id]) => id)).toEqual(['x', 'gone', 'x']);
+    expect([...charts.siblings().keys()]).toEqual(['x']);
     expect(charts.descendants().has('c')).toBe(true);
     expect(charts.ancestors().has('gone')).toBe(false);
     answers.next({ rootPersonId: 'c', root: descendant('c', [{ kind: 'unrecorded', coParents: [], children: [descendant('g')] }]) });

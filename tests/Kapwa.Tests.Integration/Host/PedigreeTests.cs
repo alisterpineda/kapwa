@@ -324,6 +324,92 @@ public class PedigreeTests(PostgresFixture postgres)
         Assert.Equal(0, alone.GetProperty("cited").GetInt32());
     }
 
+    [Fact]
+    public async Task Siblings_in_the_tree_are_the_other_people_the_same_parents_are_drawn_for()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        IServiceProvider services = scope.ServiceProvider;
+        Actor actor = await TestActors.CreateAsync(services, $"owner-{Guid.NewGuid():N}", ct);
+        Guid father = await TestTrees.AddPersonAsync(services, actor, "Father", "male", ct);
+        Guid mother = await TestTrees.AddPersonAsync(services, actor, "Mother", "female", ct);
+        Guid other = await TestTrees.AddPersonAsync(services, actor, "Other Mother", "female", ct);
+        Guid full = await TestTrees.AddPersonAsync(services, actor, "A Full", "female", ct);
+        Guid half = await TestTrees.AddPersonAsync(services, actor, "B Half", "male", ct);
+        Guid root = await TestTrees.AddPersonAsync(services, actor, "C Root", "male", ct);
+        Guid fatherOnly = await TestTrees.AddPersonAsync(services, actor, "D Father Only", "male", ct);
+        Guid adopted = await TestTrees.AddPersonAsync(services, actor, "E Adopted", "female", ct);
+        Guid disproven = await TestTrees.AddPersonAsync(services, actor, "G Disproven", "male", ct);
+        Guid step = await TestTrees.AddPersonAsync(services, actor, "H Step", "male", ct);
+        await LinkAsync(
+            services, actor, ct,
+            (father, root, 0, null, Vocabulary.Birth), (mother, root, 0, null, Vocabulary.Birth),
+            (father, full, 0, null, Vocabulary.Birth), (mother, full, 0, null, Vocabulary.Birth),
+            (father, adopted, 0, null, Vocabulary.Adopted), (mother, adopted, 0, null, Vocabulary.Adopted),
+            (father, half, 0, null, Vocabulary.Birth), (other, half, 0, null, Vocabulary.Birth),
+            (father, fatherOnly, 0, null, Vocabulary.Birth),
+            (father, disproven, 0, null, Vocabulary.Birth), (mother, disproven, 0, Vocabulary.Disproven, Vocabulary.Birth),
+            (father, step, 0, null, "step"), (mother, step, 0, null, "step"));
+        SiblingsService siblings = services.GetRequiredService<SiblingsService>();
+        PedigreeService pedigree = services.GetRequiredService<PedigreeService>();
+
+        // Both parents: the half-sibling, the father's children by no recorded mother and the stepchild are left out.
+        TreeSiblingsView? ofRoot = await siblings.GetAsync(actor, root, ct);
+        Assert.NotNull(ofRoot);
+        Assert.Equal(root, ofRoot.PersonId);
+        Assert.Equal([full, root, adopted], ofRoot.Children.Select(c => c.PersonId).ToArray());
+
+        // One parent: the father's other children the tree draws no mother for, the one with a disproven mother included.
+        Assert.Equal([fatherOnly, disproven], (await siblings.GetAsync(actor, fatherOnly, ct))!.Children.Select(c => c.PersonId).ToArray());
+
+        // No parents: alone, whoever else has none.
+        Assert.Equal([father], (await siblings.GetAsync(actor, father, ct))!.Children.Select(c => c.PersonId).ToArray());
+        Assert.Null(await siblings.GetAsync(actor, Guid.NewGuid(), ct));
+
+        // The pedigree counts them on every slot, the last generation read included.
+        Assert.Equal(2, Assert.Single((await pedigree.GetAsync(actor, root, 1, ct))!.Slots).Siblings);
+        PedigreeView? two = await pedigree.GetAsync(actor, root, 2, ct);
+        Assert.Equal([2, 0, 0], two!.Slots.Select(s => s.Siblings).ToArray());
+        // The father's other children: the half-sibling and the two with no mother drawn. The mother has none, and the
+        // stepchild is nobody's.
+        Assert.Equal([0, 3, 0], two.Slots.Select(s => s.OtherChildren).ToArray());
+        Assert.Equal(1, (await pedigree.GetAsync(actor, disproven, 2, ct))!.Slots[0].Siblings);
+    }
+
+    [Fact]
+    public async Task The_tree_siblings_endpoint_serves_any_signed_in_user()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User owner) = await TestTokens.MintAsync(factory, userName: null);
+        Guid ana, ben;
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, owner.UserName!, ct);
+            Guid mother = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "Mother", "female", ct);
+            ana = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "Ana", "female", ct);
+            ben = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "Ben", "male", ct);
+            await LinkAsync(scope.ServiceProvider, actor, ct, (mother, ana, 0, null, Vocabulary.Birth), (mother, ben, 0, null, Vocabulary.Birth));
+        }
+
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
+        JsonElement body = await WebTestClient.GetOkAsync(web, $"/api/persons/{ben}/tree-siblings", ct);
+        Assert.Equal(ben, body.GetProperty("personId").GetGuid());
+        Assert.Equal(
+            [(ana, "Ana"), (ben, "Ben")],
+            body.GetProperty("children").EnumerateArray().Select(c => (c.GetProperty("personId").GetGuid(), c.GetProperty("untrusted").GetProperty("nameAsWritten").GetString()!)).ToArray());
+
+        HttpResponseMessage missing = await web.GetAsync($"/api/persons/{Guid.NewGuid()}/tree-siblings", ct);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Equal("person_not_found", (await missing.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"/api/persons/{ben}/tree-siblings", ct)).StatusCode);
+    }
+
     private static async Task LinkAsync(
         IServiceProvider services,
         Actor actor,

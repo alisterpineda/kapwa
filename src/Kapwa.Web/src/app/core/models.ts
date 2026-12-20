@@ -528,6 +528,16 @@ export interface PedigreeSlotView {
   parentsBeyond?: boolean;
   /** The person's photo, read with `photoUrl`; null when they have none or it is withheld. */
   photoKey?: string | null;
+  /** How many other people the tree draws the same parents for, which the siblings read lists. */
+  siblings?: number;
+  /** For an ancestor, how many children they have beyond the child they are drawn above and that child's siblings. */
+  otherChildren?: number;
+}
+
+/** A person with their siblings in the tree: `children` holds them all, the person included, in birth order. */
+export interface TreeSiblingsView {
+  personId: string;
+  children: TreePersonView[];
 }
 
 export interface PedigreeView {

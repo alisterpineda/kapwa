@@ -1,8 +1,8 @@
 import { HierarchyNode, HierarchyPointNode, hierarchy, tree } from 'd3-hierarchy';
 import { DescendantView, DescentFamilyView, PedigreeSlotView, TreePersonView } from '../core/models';
 import type { Area } from './pan-zoom';
-import { canExpandUp } from './tree-data';
-import { AddAction, addActionsFor, ancestorName, descendantName, partnerName, partnerRelation } from './tree-lines';
+import { Direction, TreeSiblingRows, canExpandUp, offersSiblings } from './tree-data';
+import { AddAction, addActionsFor, ancestorName, descendantName, partnerName, partnerRelation, siblingName, siblingRelation } from './tree-lines';
 
 /** The sizes the layout places in, in CSS pixels before zoom. */
 export const boxWidth = 256;
@@ -12,7 +12,9 @@ export const addWidth = 144;
 export const addHeight = 32;
 /** A partner's box, and the dashed box of an other parent not recorded, stacked under a descendant or the root. */
 export const partnerHeight = 64;
-/** The space between the boxes of one person's stack. */
+/** A sibling's row, above or below the box of the person whose sibling they are. */
+export const siblingHeight = 32;
+/** The space between the boxes of one person's stack, and between a person's box and their siblings' rows. */
 const stackGap = 8;
 /** The space between siblings, doubled between cousins, on both sides of the root. */
 const rowGap = 16;
@@ -25,6 +27,18 @@ const columnGap = 48;
  */
 const toggleReach = columnGap / 2;
 const toggleSize = 28;
+/**
+ * A person's sibling rows join an upright line of their own, this far right of the column, which the person's line to
+ * their parents crosses. It stands clear of the toggles, and apart from the upright where that line forks: every
+ * person of a generation forks at the same place across the gap, and a fork reaches up and down to the parents in the
+ * next column, so rows joined there could run into the fork of the person above or below.
+ */
+const siblingReach = 4;
+/**
+ * The siblings toggle stands under the one for the parents, on the upright where the line to them forks: this far
+ * below the middle of the box, which leaves a gap under the parents toggle.
+ */
+const siblingToggleDrop = 28;
 const padding = 32;
 
 /** The key of the root's or an ancestor's box, by their slot. */
@@ -37,8 +51,10 @@ const ancestorPitch = boxWidth + columnGap;
 
 /** A toggle that shows or hides more of the tree beside a box. */
 export interface Toggle {
-  direction: 'up' | 'down';
+  direction: Direction;
   open: boolean;
+  /** For the siblings toggle, how many siblings it shows or hides. */
+  count?: number;
   /** How far the toggle's centre is right of the left of its box, and below its top. */
   x: number;
   y: number;
@@ -53,17 +69,23 @@ interface Placed {
   height: number;
 }
 
-/** A person's box. `slot` is set for the root and ancestors; `relation` for a partner. */
+/**
+ * A person's box, or for a sibling their row. `slot` is set for the root and ancestors; `relation` for a partner and
+ * a sibling.
+ */
 export interface PersonNode extends Placed {
   kind: 'person';
-  side: 'root' | 'up' | 'down' | 'partner';
+  side: 'root' | 'up' | 'down' | 'partner' | 'sibling';
   person: TreePersonView;
   slot?: PedigreeSlotView;
   /** The box's accessible name. */
   name: string;
   moreParents: number;
   toggles: Toggle[];
-  /** A partner's tie to the person above them: "Spouse of Antonio Alagon" or "Co-parent with Antonio Alagon". */
+  /**
+   * A partner's tie to the person above them, "Spouse of Antonio Alagon" or "Co-parent with Antonio Alagon", and a
+   * sibling's to the person beside them, "Sibling of Antonio Alagon".
+   */
   relation?: string;
 }
 
@@ -82,12 +104,13 @@ export type TreeNode = PersonNode | AddNode | UnrecordedNode;
 
 export interface TreeLayout {
   /**
-   * Every node in reading order: the root, the ancestors by slot, then the root's partners and the descendants depth
-   * first, each person followed by their partners.
+   * Every node in reading order: the root, the ancestors by slot, each followed by their siblings in birth order, then
+   * the root's partners and the descendants depth first, each person followed by their partners.
    */
   nodes: TreeNode[];
   /**
-   * The connectors, as SVG path data: one from each person to their parents, one per family to its children, a dashed
+   * The connectors, as SVG path data: one from each person to their parents, one joining a person's sibling rows to
+   * that line, one per family to its children, a dashed
    * one, `missing`, to each missing parent's place, and a short one out to each closed toggle.
    */
   links: TreeLink[];
@@ -105,9 +128,9 @@ export interface TreeLink {
 
 type UpDatum = { kind: 'person'; slot: PedigreeSlotView } | { kind: 'add'; action: AddAction };
 
-/** The height an ancestor's node takes in its column. */
-function upHeight(datum: UpDatum): number {
-  return datum.kind === 'person' ? boxHeight : addHeight;
+/** The height `count` sibling rows take above or below a box, each with the gap that parts it from the next. */
+function rowsHeight(count: number): number {
+  return count * (siblingHeight + stackGap);
 }
 /** A descendant and the stack of partners under them; `family` is the index of their parent's family they belong to. */
 type DownDatum = { node: DescendantView; parent: TreePersonView | null; path: string; family: number };
@@ -245,8 +268,18 @@ function joinMiddle(node: DescendantView): number {
  * from the person's too when they have only the one family, as a child's line forks to both parents. Both
  * sides are laid out as tidy trees, so a branch opened deep on one side does not spread the rest of the tree apart.
  * With `canAdd`, each end of line on the ancestors' side has a button to add a parent there.
+ *
+ * `siblings` holds the rows of each person whose siblings are shown. They stand in the person's column, those born
+ * before them above their box and those after below it, under the root's partners for the root, and join an upright
+ * line of their own beside the column, which the person's line to their parents crosses. A person with no parent
+ * drawn shows none.
  */
-export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descendants: DescendantView, canAdd: boolean): TreeLayout {
+export function layoutTree(
+  slots: ReadonlyMap<number, PedigreeSlotView>,
+  descendants: DescendantView,
+  canAdd: boolean,
+  siblings: ReadonlyMap<string, TreeSiblingRows> = new Map(),
+): TreeLayout {
   const rootSlot = slots.get(1);
   if (!rootSlot) {
     throw new Error('The ancestors must hold the root in slot 1.');
@@ -271,12 +304,23 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
     }
     return result;
   };
-  // Separation is in pixels, as on the descendants' side, so an add button takes no more room than it needs.
+  const noRows: TreeSiblingRows = { before: [], after: [] };
+  const rowsOf = (slot: PedigreeSlotView): TreeSiblingRows => (offersSiblings(slot, slots) ? siblings.get(slot.personId) : undefined) ?? noRows;
+  // How far an ancestor's node reaches above and below its middle, with the sibling rows on that side.
+  const upAbove = (datum: UpDatum) => (datum.kind === 'person' ? boxHeight / 2 + rowsHeight(rowsOf(datum.slot).before.length) : addHeight / 2);
+  const upBelow = (datum: UpDatum) => (datum.kind === 'person' ? boxHeight / 2 + rowsHeight(rowsOf(datum.slot).after.length) : addHeight / 2);
+  // Separation is in pixels, as on the descendants' side, so an add button takes no more room than it needs and
+  // sibling rows push only the neighbour on their side away. d3 passes neighbours in either order; depth-first order
+  // puts the upper of two in one generation first.
+  const upTree = hierarchy<UpDatum>({ kind: 'person', slot: rootSlot }, upChildren);
+  const upOrder = new Map<HierarchyNode<UpDatum>, number>();
+  upTree.eachBefore((node) => upOrder.set(node, upOrder.size));
   const up = tree<UpDatum>()
     .nodeSize([1, ancestorPitch])
-    .separation((a, b) => (upHeight(a.data) + upHeight(b.data)) / 2 + (a.parent === b.parent ? rowGap : 2 * rowGap))(
-      hierarchy<UpDatum>({ kind: 'person', slot: rootSlot }, upChildren),
-    );
+    .separation((a, b) => {
+      const [upper, lower] = upOrder.get(a)! < upOrder.get(b)! ? [a, b] : [b, a];
+      return upBelow(upper.data) + upAbove(lower.data) + (a.parent === b.parent ? rowGap : 2 * rowGap);
+    })(upTree);
 
   // Descendants: one hierarchy node per person's whole stack, its children every family's children in family order.
   // d3 centres a parent's point between its first and last child's, so each stack's point is chosen to make that line
@@ -318,13 +362,41 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
     slot: rootSlot,
     name: ancestorName(rootSlot, undefined),
     moreParents: rootSlot.moreParents,
-    toggles: upToggles(rootSlot, slots).concat(downToggles(descendants)),
+    toggles: upToggles(rootSlot, slots, siblings).concat(downToggles(descendants)),
     x: -boxWidth / 2,
     y: -boxHeight / 2,
     width: boxWidth,
     height: boxHeight,
   };
   nodes.push(root);
+
+  // A person's sibling rows, by the person's slot: those before stacked up from the box, those after down from what
+  // stands under it, which is `below` under the top of the box.
+  const rowsAt = new Map<number, PersonNode[]>();
+  const placeRows = (box: PersonNode, slot: PedigreeSlotView, below: number): PersonNode[] => {
+    const { before, after } = rowsOf(slot);
+    const row = (person: TreePersonView, y: number): PersonNode => ({
+      kind: 'person',
+      side: 'sibling',
+      key: `sibling:${slot.number}:${person.personId}`,
+      person,
+      name: siblingName(person, slot),
+      moreParents: 0,
+      toggles: [],
+      relation: siblingRelation(slot),
+      x: box.x,
+      y,
+      width: boxWidth,
+      height: siblingHeight,
+    });
+    const rows = [
+      ...before.map((person, i) => row(person, box.y - rowsHeight(before.length - i))),
+      ...after.map((person, i) => row(person, box.y + below + stackGap + rowsHeight(i))),
+    ];
+    rowsAt.set(slot.number, rows);
+    return rows;
+  };
+  nodes.push(...placeRows(root, rootSlot, stackHeight(descendants)));
 
   const ancestors: TreeNode[] = [];
   const placedUp = new Map<HierarchyPointNode<UpDatum>, TreeNode>([[up, root]]);
@@ -345,12 +417,13 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
         slot: datum.slot,
         name: ancestorName(datum.slot, child),
         moreParents: datum.slot.moreParents,
-        toggles: upToggles(datum.slot, slots),
+        toggles: upToggles(datum.slot, slots, siblings),
         x: left,
         y: centreY(node) - boxHeight / 2,
         width: boxWidth,
         height: boxHeight,
       });
+      placeRows(ancestors[ancestors.length - 1] as PersonNode, datum.slot, boxHeight);
     } else {
       ancestors.push({
         kind: 'add',
@@ -365,7 +438,8 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
     placedUp.set(node, ancestors[ancestors.length - 1]);
   }
   // One line from each person to their parents, forking halfway across the gap. A missing parent's button gets its
-  // own dashed line from the fork, or from the person when no parent is drawn, so no stretch is drawn twice.
+  // own dashed line from the fork, or from the person when no parent is drawn, so no stretch is drawn twice. The
+  // person's sibling rows join their own upright, which reaches the person's line and so the fork.
   for (const node of up.descendants()) {
     if (!node.children || node.data.kind !== 'person') {
       continue;
@@ -375,6 +449,11 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
     const parents = node.children.filter((c) => c.data.kind === 'person').map((c) => edgeMiddle(placedUp.get(c)!, 'left'));
     if (parents.length > 0) {
       links.push({ key: `up:${node.data.slot.number}`, path: fork(spineX, [from, ...parents]) });
+      const rows = (rowsAt.get(node.data.slot.number) ?? []).map((row) => edgeMiddle(row, 'right'));
+      if (rows.length > 0) {
+        const rowsX = from.x + siblingReach;
+        links.push({ key: `siblings:${node.data.slot.number}`, path: fork(rowsX, [...rows, { x: rowsX, y: from.y }]) });
+      }
     }
     for (const add of node.children) {
       if (add.data.kind !== 'add') {
@@ -394,7 +473,7 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
     }
   }
   const slotOf = (node: TreeNode) => (node.kind === 'person' ? node.slot!.number : node.kind === 'add' ? node.action.slot : 0);
-  nodes.push(...ancestors.sort((a, b) => slotOf(a) - slotOf(b)));
+  nodes.push(...ancestors.sort((a, b) => slotOf(a) - slotOf(b)).flatMap((a) => [a, ...(rowsAt.get(slotOf(a)) ?? [])]));
 
   // Descendants, depth first. d3 places each stack's point at `x`; everything moves so the root's box, the top of its
   // own stack, keeps its centre at 0. A person k generations down sits k pitches left of the root, their partners
@@ -489,10 +568,23 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
   };
 }
 
-/** The toggle beside an ancestor or the root who has parents, which shows or hides them: open once they are drawn. */
-function upToggles(slot: PedigreeSlotView, slots: ReadonlyMap<number, PedigreeSlotView>): Toggle[] {
+/**
+ * The toggles beside an ancestor or the root: one for those who have parents, which shows or hides them, open once
+ * they are drawn, and under it one for those who offer siblings, open once their rows are drawn.
+ */
+function upToggles(slot: PedigreeSlotView, slots: ReadonlyMap<number, PedigreeSlotView>, siblings: ReadonlyMap<string, TreeSiblingRows>): Toggle[] {
   const open = slots.has(slot.number * 2) || slots.has(slot.number * 2 + 1);
-  return open || canExpandUp(slot) ? [{ direction: 'up', open, x: boxWidth + toggleReach, y: boxHeight / 2 }] : [];
+  const toggles: Toggle[] = open || canExpandUp(slot) ? [{ direction: 'up', open, x: boxWidth + toggleReach, y: boxHeight / 2 }] : [];
+  if (offersSiblings(slot, slots)) {
+    toggles.push({
+      direction: 'siblings',
+      open: siblings.has(slot.personId),
+      count: slot.siblings,
+      x: boxWidth + toggleReach,
+      y: boxHeight / 2 + siblingToggleDrop,
+    });
+  }
+  return toggles;
 }
 
 /** The toggle beside a descendant or the root who has children, which shows or hides them: open once their families are drawn. */

@@ -1,6 +1,6 @@
-import { Signal, signal } from '@angular/core';
+import { Signal, WritableSignal, signal } from '@angular/core';
 import { Observable, Subscription } from 'rxjs';
-import { DescendantView, DescendantsView, PedigreeSlotView, PedigreeView } from '../core/models';
+import { DescendantView, DescendantsView, PedigreeSlotView, PedigreeView, TreePersonView, TreeSiblingsView } from '../core/models';
 
 /**
  * The generations the tree first reads above the root, the root counting as the first: the root, their parents and
@@ -175,9 +175,53 @@ export function descendantsToRead(root: DescendantView, charts: ReadonlyMap<stri
   return toRead(open, places);
 }
 
-export type Direction = 'up' | 'down';
+/**
+ * Whether the slot's person offers their siblings: they have some, and a parent of theirs is drawn, since the siblings
+ * hang from the line that joins the person to their parents.
+ */
+export function offersSiblings(slot: PedigreeSlotView, slots: ReadonlyMap<number, PedigreeSlotView>): boolean {
+  return (slot.siblings ?? 0) > 0 && (slots.has(slot.number * 2) || slots.has(slot.number * 2 + 1));
+}
 
-/** How the chart store names one expansion: `up:<id>` or `down:<id>`. */
+/** The open people whose siblings have to be read: those among the drawn slots who offer them. */
+export function siblingsToRead(slots: ReadonlyMap<number, PedigreeSlotView>, open: ReadonlySet<string>): string[] {
+  return [...new Set([...slots.values()].filter((s) => open.has(s.personId) && offersSiblings(s, slots)).map((s) => s.personId))];
+}
+
+/** A person's siblings as the rows around their box: those listed before the person, by birth, and those after. */
+export interface TreeSiblingRows {
+  before: TreePersonView[];
+  after: TreePersonView[];
+}
+
+/**
+ * The sibling rows to draw, by person: for each open person among the drawn slots who offers siblings and whose
+ * siblings have been read, the read's children on either side of the person.
+ */
+export function treeSiblingRows(
+  slots: ReadonlyMap<number, PedigreeSlotView>,
+  charts: ReadonlyMap<string, TreeSiblingsView>,
+  open: ReadonlySet<string>,
+): Map<string, TreeSiblingRows> {
+  const rows = new Map<string, TreeSiblingRows>();
+  for (const id of siblingsToRead(slots, open)) {
+    const chart = charts.get(id);
+    if (!chart) {
+      continue;
+    }
+    const at = chart.children.findIndex((c) => c.personId === id);
+    const others = chart.children.filter((c) => c.personId !== id);
+    if (others.length > 0) {
+      rows.set(id, { before: others.slice(0, Math.max(at, 0)), after: others.slice(Math.max(at, 0)) });
+    }
+  }
+  return rows;
+}
+
+/** What a toggle shows or hides of a person: their parents, their children or their siblings. */
+export type Direction = 'up' | 'down' | 'siblings';
+
+/** How the chart store names one expansion: `up:<id>`, `down:<id>` or `siblings:<id>`. */
 export function expansionKey(direction: Direction, personId: string): string {
   return `${direction}:${personId}`;
 }
@@ -189,12 +233,14 @@ export function expansionKey(direction: Direction, personId: string): string {
 export class TreeCharts {
   private readonly upCharts = signal<ReadonlyMap<string, PedigreeView>>(new Map());
   private readonly downCharts = signal<ReadonlyMap<string, DescendantsView>>(new Map());
+  private readonly siblingCharts = signal<ReadonlyMap<string, TreeSiblingsView>>(new Map());
   private readonly failedKeys = signal<ReadonlySet<string>>(new Set());
   private readonly pendingKeys = signal<ReadonlySet<string>>(new Set());
   private readonly requests = new Map<string, Subscription>();
 
   readonly ancestors: Signal<ReadonlyMap<string, PedigreeView>> = this.upCharts.asReadonly();
   readonly descendants: Signal<ReadonlyMap<string, DescendantsView>> = this.downCharts.asReadonly();
+  readonly siblings: Signal<ReadonlyMap<string, TreeSiblingsView>> = this.siblingCharts.asReadonly();
   /** The expansions that could not be read, by `expansionKey`. */
   readonly failed: Signal<ReadonlySet<string>> = this.failedKeys.asReadonly();
   /** The expansions being read, by `expansionKey`. */
@@ -203,6 +249,7 @@ export class TreeCharts {
   constructor(
     private readonly fetchUp: (personId: string) => Observable<PedigreeView>,
     private readonly fetchDown: (personId: string) => Observable<DescendantsView>,
+    private readonly fetchSiblings: (personId: string) => Observable<TreeSiblingsView>,
   ) {}
 
   /** Whether the expansion of the person in this direction could not be read. */
@@ -211,12 +258,15 @@ export class TreeCharts {
   }
 
   /** Reads the chart of each expanded person not read, being read or failed yet. */
-  want(up: readonly string[], down: readonly string[]): void {
+  want(up: readonly string[], down: readonly string[], siblings: readonly string[]): void {
     for (const id of up) {
       this.fetch('up', id);
     }
     for (const id of down) {
       this.fetch('down', id);
+    }
+    for (const id of siblings) {
+      this.fetch('siblings', id);
     }
   }
 
@@ -236,6 +286,7 @@ export class TreeCharts {
     this.cancel();
     this.upCharts.set(new Map());
     this.downCharts.set(new Map());
+    this.siblingCharts.set(new Map());
     this.failedKeys.set(new Set());
   }
 
@@ -243,16 +294,20 @@ export class TreeCharts {
    * Reads again, after an edit that may change them, the charts held for the people still open, keeping each one drawn
    * until its new chart arrives. Charts of people no longer open are dropped, so they are read afresh when opened.
    */
-  refresh(up: readonly string[], down: readonly string[]): void {
+  refresh(up: readonly string[], down: readonly string[], siblings: readonly string[]): void {
     this.cancel();
     this.failedKeys.set(new Set());
     this.upCharts.update((charts) => new Map([...charts].filter(([id]) => up.includes(id))));
     this.downCharts.update((charts) => new Map([...charts].filter(([id]) => down.includes(id))));
+    this.siblingCharts.update((charts) => new Map([...charts].filter(([id]) => siblings.includes(id))));
     for (const id of this.upCharts().keys()) {
       this.fetch('up', id, true);
     }
     for (const id of this.downCharts().keys()) {
       this.fetch('down', id, true);
+    }
+    for (const id of this.siblingCharts().keys()) {
+      this.fetch('siblings', id, true);
     }
   }
 
@@ -265,9 +320,25 @@ export class TreeCharts {
   }
 
   private fetch(direction: Direction, personId: string, again = false): void {
+    switch (direction) {
+      case 'up':
+        return this.read(direction, personId, this.upCharts, this.fetchUp, again);
+      case 'down':
+        return this.read(direction, personId, this.downCharts, this.fetchDown, again);
+      case 'siblings':
+        return this.read(direction, personId, this.siblingCharts, this.fetchSiblings, again);
+    }
+  }
+
+  private read<T>(
+    direction: Direction,
+    personId: string,
+    charts: WritableSignal<ReadonlyMap<string, T>>,
+    fetch: (personId: string) => Observable<T>,
+    again: boolean,
+  ): void {
     const key = expansionKey(direction, personId);
-    const loaded = !again && (direction === 'up' ? this.upCharts().has(personId) : this.downCharts().has(personId));
-    if (loaded || this.pendingKeys().has(key) || this.failedKeys().has(key)) {
+    if ((!again && charts().has(personId)) || this.pendingKeys().has(key) || this.failedKeys().has(key)) {
       return;
     }
     this.pendingKeys.update((pending) => new Set(pending).add(key));
@@ -279,26 +350,16 @@ export class TreeCharts {
         return next;
       });
     };
-    const fail = () => {
-      settle();
-      this.failedKeys.update((failed) => new Set(failed).add(key));
-    };
-    const request =
-      direction === 'up'
-        ? this.fetchUp(personId).subscribe({
-            next: (chart) => {
-              settle();
-              this.upCharts.update((charts) => new Map(charts).set(personId, chart));
-            },
-            error: fail,
-          })
-        : this.fetchDown(personId).subscribe({
-            next: (chart) => {
-              settle();
-              this.downCharts.update((charts) => new Map(charts).set(personId, chart));
-            },
-            error: fail,
-          });
+    const request = fetch(personId).subscribe({
+      next: (chart) => {
+        settle();
+        charts.update((held) => new Map(held).set(personId, chart));
+      },
+      error: () => {
+        settle();
+        this.failedKeys.update((failed) => new Set(failed).add(key));
+      },
+    });
     if (!request.closed) {
       this.requests.set(key, request);
     }

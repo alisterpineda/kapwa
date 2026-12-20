@@ -42,6 +42,16 @@ export function descendantName(person: TreePersonView, parent: TreePersonView): 
   return `Child of ${relatedName(parent)}: ${nameWithYears(person)}`;
 }
 
+/** A sibling's tie to the person whose row they stand beside: "Sibling of Antonio Alagon". */
+export function siblingRelation(person: TreePersonView): string {
+  return `Sibling of ${relatedName(person)}`;
+}
+
+/** A sibling's accessible name: "Sibling of Antonio Alagon: Maria Alagon, b. 1871". */
+export function siblingName(sibling: TreePersonView, person: TreePersonView): string {
+  return `${siblingRelation(person)}: ${nameWithYears(sibling)}`;
+}
+
 /**
  * A partner's tie to the person in the family: "Spouse of Eleuterio Alagon" or "Partner of Eleuterio Alagon" for a
  * couple, followed by its marks by year ("Spouse of Eleuterio Alagon · m. 1914 · div. 1930"), and "Co-parent with
@@ -86,6 +96,15 @@ export function countsLine(person: TreePersonView, inFull = false): string {
   return total === 0
     ? 'No facts or relationships yet'
     : `${person.cited ?? 0} of ${total}${inFull ? ' facts and relationships' : ''} cited`;
+}
+
+/**
+ * What an ancestor's card says of the children the tree does not draw from them, those with another partner or with
+ * no other parent drawn: "3 other children. Centre the tree here to see them." Null when they have none.
+ */
+export function otherChildrenLine(slot: PedigreeSlotView | undefined): string | null {
+  const count = slot?.otherChildren ?? 0;
+  return count === 0 ? null : `${count} other ${count === 1 ? 'child' : 'children'}. Centre the tree here to see them.`;
 }
 
 /** The share of the person's facts and relationships that are cited, from 0 to 1, or null when they have none. */

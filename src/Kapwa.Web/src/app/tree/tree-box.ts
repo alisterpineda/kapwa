@@ -7,8 +7,9 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmPopoverImports } from '@spartan-ng/helm/popover';
 import { photoUrl } from '../core/api.service';
 import { nameInitials, unnamedPersonName } from '../core/labels';
+import { lifeYears } from '../persons/person-lines';
 import { PersonNode } from './tree-layout';
-import { citedShare, countsLine, evidenceOf, lifeLine } from './tree-lines';
+import { citedShare, countsLine, evidenceOf, lifeLine, otherChildrenLine } from './tree-lines';
 
 const sexEdges: Record<string, string> = {
   male: 'border-l-sky-700',
@@ -17,7 +18,9 @@ const sexEdges: Record<string, string> = {
 
 /**
  * A person's box in the tree: their photo, name, life years and birthplace, and how much is cited. A partner's box
- * leaves out what is cited. Clicking the box opens a card with a partner's tie to the person above them, and the way to
+ * leaves out what is cited, and a sibling's is a row of one line, their name and life years. Clicking the box opens a
+ * card with a partner's or a sibling's tie to the person they stand by, for an ancestor how many children the tree
+ * does not draw from them, and the way to
  * their page and to centre the tree on them; a double-click centres it at once. With `evidence`, a ring round the photo fills with the share of
  * their facts and relationships that are cited, amber when it is under two thirds.
  */
@@ -35,6 +38,23 @@ const sexEdges: Record<string, string> = {
         [class.ring-offset-2]="root()"
         [class.ring-offset-background]="root()"
       >
+        @if (row()) {
+          <button
+            type="button"
+            hlmBtn
+            hlmPopoverTrigger
+            variant="ghost"
+            size="sm"
+            class="tree-sibling h-full w-full justify-between gap-2 px-2.5 text-left font-normal"
+            [attr.aria-label]="node().name"
+            (dblclick)="centre()"
+          >
+            <span class="min-w-0 truncate" [attr.title]="name()">{{ name() }}</span>
+            @if (years(); as years) {
+              <span class="shrink-0 text-xs text-muted-foreground">{{ years }}</span>
+            }
+          </button>
+        } @else {
         <button
           type="button"
           hlmBtn
@@ -65,6 +85,7 @@ const sexEdges: Record<string, string> = {
             }
           </span>
         </button>
+        }
         @if (node().moreParents > 0) {
           <a class="absolute bottom-1 right-2 text-xs underline" [routerLink]="['/persons', node().person.personId]">+{{ node().moreParents }} more</a>
         }
@@ -86,6 +107,9 @@ const sexEdges: Record<string, string> = {
           </div>
         </div>
         <p class="text-muted-foreground text-xs">{{ countsInFull() }}</p>
+        @if (otherChildren(); as line) {
+          <p class="tree-other-children text-xs">{{ line }}</p>
+        }
         <div class="flex flex-wrap gap-2">
           <a hlmBtn size="sm" [routerLink]="['/persons', node().person.personId]">
             <ng-icon name="lucideUserRound" aria-hidden="true" />
@@ -113,6 +137,9 @@ export class TreeBox {
   readonly reroot = output<string>();
 
   protected readonly root = computed(() => this.node().side === 'root');
+  /** Whether this is a sibling's row. */
+  protected readonly row = computed(() => this.node().side === 'sibling');
+  protected readonly years = computed(() => lifeYears(this.node().person.life));
   protected readonly name = computed(() => this.node().person.untrusted.nameAsWritten ?? unnamedPersonName);
   protected readonly initials = computed(() => nameInitials(this.node().person.untrusted.nameAsWritten));
   protected readonly photo = computed(() => {
@@ -121,6 +148,7 @@ export class TreeBox {
   });
   protected readonly life = computed(() => lifeLine(this.node().person));
   protected readonly counts = computed(() => countsLine(this.node().person));
+  protected readonly otherChildren = computed(() => otherChildrenLine(this.node().slot));
   protected readonly countsInFull = computed(() => countsLine(this.node().person, true));
   protected readonly edge = computed(() => sexEdges[this.node().person.sex ?? ''] ?? 'border-l-muted-foreground');
   protected readonly weak = computed(() => this.evidence() && evidenceOf(this.node().person) === 'weak');

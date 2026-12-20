@@ -18,6 +18,7 @@ public class MaskingReadProjection : IReadProjection
             PersonView person => MaskPerson(rules, person),
             PedigreeView pedigree => pedigree with { Slots = [.. pedigree.Slots.Select(s => MaskSlot(rules, s))] },
             DescendantsView descendants => descendants with { Root = MaskDescendant(rules, descendants.Root) },
+            TreeSiblingsView siblings => siblings with { Children = [.. siblings.Children.Select(c => MaskTree(rules, c))] },
             PlacePageView place => MaskPlacePage(rules, place),
             CitationView citation => MaskCitation(rules, citation),
             CitationListResult list => list with { Results = [.. list.Results.Select(i => MaskListItem(rules, i))] },

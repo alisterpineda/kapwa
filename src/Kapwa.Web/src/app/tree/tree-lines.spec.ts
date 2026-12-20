@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CoupleMarkView, DateView, DescentFamilyView, PedigreeSlotView } from '../core/models';
-import { addActionsFor, ancestorName, citedShare, countsLine, descendantName, evidenceOf, lifeLine, partnerName, partnerRelation } from './tree-lines';
+import { addActionsFor, ancestorName, citedShare, countsLine, descendantName, evidenceOf, lifeLine, otherChildrenLine, partnerName, partnerRelation, siblingName, siblingRelation } from './tree-lines';
 
 function year(sortDate: string, qualifier = 'exact'): DateView {
   return { normalized: sortDate, sortDate, qualifier, calendar: 'gregorian' };
@@ -119,5 +119,23 @@ describe('tree lines', () => {
     expect(evidenceOf({ ...family[0], factsAndRelationships: 2, cited: 1 })).toBe('weak');
     expect(citedShare({ ...family[0], factsAndRelationships: 4, cited: 1 })).toBe(0.25);
     expect(citedShare({ ...family[0], factsAndRelationships: 0 })).toBeNull();
+  });
+});
+
+describe("an ancestor's other children", () => {
+  it('are counted in a line that says how to see them, and not mentioned when there are none', () => {
+    expect(otherChildrenLine({ ...family[1], otherChildren: 3 })).toBe('3 other children. Centre the tree here to see them.');
+    expect(otherChildrenLine({ ...family[1], otherChildren: 1 })).toBe('1 other child. Centre the tree here to see them.');
+    expect(otherChildrenLine({ ...family[1], otherChildren: 0 })).toBeNull();
+    expect(otherChildrenLine(family[1])).toBeNull();
+    expect(otherChildrenLine(undefined)).toBeNull();
+  });
+});
+
+describe('a sibling', () => {
+  it('is named by whose sibling they are, with their life years', () => {
+    expect(siblingRelation(family[1])).toBe('Sibling of Antonio Alagon');
+    expect(siblingName(family[0], family[1])).toBe('Sibling of Antonio Alagon: Eleuterio Alagon, b. 1917');
+    expect(siblingName(family[2], family[1])).toBe('Sibling of Antonio Alagon: Aleja Ramasola');
   });
 });

@@ -375,6 +375,16 @@ internal static class ReadQueries
             .OrderBy(r => r.Order)
             .ThenBy(r => r.Id);
 
+    // The child ties a walk of descendants follows for the audience: of a type the walk follows, to a child who is
+    // still a person, with neither side someone the audience cannot follow.
+    public static async Task<List<Relationship>> FollowedChildTiesAsync(KapwaDbContext db, Guid[] parentIds, AudienceRules rules, CancellationToken ct)
+    {
+        List<Relationship> ties = await ChildRelationships(db, parentIds)
+            .Where(r => db.Persons.Any(p => p.Id == r.ToPersonId))
+            .ToListAsync(ct);
+        return ties.Where(r => Lineage.Follows(r.RelationshipType) && !rules.Unlinked(r.ToPersonId) && !rules.Unlinked(r.FromPersonId)).ToList();
+    }
+
     // People in the order siblings and children are listed: by birth with the undated last, then by name, then by ID.
     public static IOrderedEnumerable<T> OrderByBirth<T>(IEnumerable<T> people, Func<T, LifeDatesView?> life, Func<T, string?> name, Func<T, Guid> id) =>
         people

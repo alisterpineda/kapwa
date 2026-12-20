@@ -90,7 +90,13 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
         Assert.Single(infantPedigree.GetProperty("slots").EnumerateArray());
         Assert.True((await WebTestClient.GetOkAsync(editorWeb, $"/api/persons/{i}/pedigree", ct)).GetProperty("slots").GetArrayLength() > 1);
 
-        foreach (string url in new[] { $"/api/persons/{l}", $"/api/persons/{l}/pedigree", $"/api/persons/{l}/descendants" })
+        // D's sister L is no sibling in the tree, by the list or by the count on D's slot.
+        Assert.DoesNotContain(l.ToString(), (await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{d}/tree-siblings", ct)).GetRawText());
+        Assert.Equal(0, (await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{d}/pedigree", ct)).GetProperty("slots")[0].GetProperty("siblings").GetInt32());
+        Assert.Contains(l.ToString(), (await WebTestClient.GetOkAsync(editorWeb, $"/api/persons/{d}/tree-siblings", ct)).GetRawText());
+        Assert.Equal(1, (await WebTestClient.GetOkAsync(editorWeb, $"/api/persons/{d}/pedigree", ct)).GetProperty("slots")[0].GetProperty("siblings").GetInt32());
+
+        foreach (string url in new[] { $"/api/persons/{l}", $"/api/persons/{l}/pedigree", $"/api/persons/{l}/descendants", $"/api/persons/{l}/tree-siblings" })
         {
             Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync(url, ct)).StatusCode);
         }
@@ -102,6 +108,8 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
         Assert.DoesNotContain(l.ToString(), maskedFromG);
         Assert.DoesNotContain(i.ToString(), maskedFromG);
         Assert.Empty((await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{i}", ct)).GetProperty("relationships").EnumerateArray());
+        Assert.DoesNotContain(l.ToString(), (await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{d}/tree-siblings", ct)).GetRawText());
+        Assert.Single((await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{l}/tree-siblings", ct)).GetProperty("children").EnumerateArray());
 
         // L's own charts show L alone: neither G above nor I below.
         JsonElement ownPedigree = await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{l}/pedigree", ct);
@@ -123,6 +131,9 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
             .Single(box => box.GetProperty("person").GetProperty("personId").GetGuid() == l);
         Assert.Equal("Living", lita.GetProperty("person").GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Equal(i, ChildOf(lita).GetProperty("person").GetProperty("personId").GetGuid());
+        JsonElement sister = (await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{d}/tree-siblings", ct)).GetProperty("children").EnumerateArray()
+            .Single(child => child.GetProperty("personId").GetGuid() == l);
+        Assert.Equal("Living", sister.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
     }
 
     [Fact]

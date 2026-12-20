@@ -17,6 +17,14 @@ const stackGap = 8;
 /** The space between siblings, doubled between cousins, on both sides of the root. */
 const rowGap = 16;
 const columnGap = 48;
+/**
+ * A toggle stands clear of its box, in the middle of the gap to the next generation, where the line to that
+ * generation forks: `toggleReach` is how far its centre is from the box's edge, and `toggleSize` its width and height.
+ * Upward it is level with the middle of the box. Downward it is level with the point the children are centred on,
+ * between the person and their partner, which is where the children's line leaves the one joining those two.
+ */
+const toggleReach = columnGap / 2;
+const toggleSize = 28;
 const padding = 32;
 
 /** The key of the root's or an ancestor's box, by their slot. */
@@ -31,6 +39,9 @@ const ancestorPitch = boxWidth + columnGap;
 export interface Toggle {
   direction: 'up' | 'down';
   open: boolean;
+  /** How far the toggle's centre is right of the left of its box, and below its top. */
+  x: number;
+  y: number;
 }
 
 interface Placed {
@@ -75,7 +86,10 @@ export interface TreeLayout {
    * first, each person followed by their partners.
    */
   nodes: TreeNode[];
-  /** The connectors, as SVG path data: one from each person to their parents, one per family to its children, and a dashed one, `missing`, to each missing parent's place. */
+  /**
+   * The connectors, as SVG path data: one from each person to their parents, one per family to its children, a dashed
+   * one, `missing`, to each missing parent's place, and a short one out to each closed toggle.
+   */
   links: TreeLink[];
   width: number;
   height: number;
@@ -371,6 +385,14 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
       links.push({ key: `add:${add.data.action.slot}`, path, missing: true });
     }
   }
+  // A closed toggle has no line through it, so a short one joins it to its box.
+  for (const node of up.descendants()) {
+    const box = placedUp.get(node)!;
+    if (box.kind === 'person' && box.toggles.some((t) => t.direction === 'up' && !t.open)) {
+      const from = edgeMiddle(box, 'right');
+      links.push({ key: `toggle:${box.key}:up`, path: `M${from.x},${from.y}H${from.x + toggleReach}` });
+    }
+  }
   const slotOf = (node: TreeNode) => (node.kind === 'person' ? node.slot!.number : node.kind === 'add' ? node.action.slot : 0);
   nodes.push(...ancestors.sort((a, b) => slotOf(a) - slotOf(b)));
 
@@ -435,6 +457,11 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
       boxes && { key: `family:${datum.path}.${f}`, joined: boxes.map((i) => edgeMiddle(stack[i], 'left')), children: [] },
     );
     familiesOf.set(node, lines);
+    // Likewise on this side.
+    if (downToggles(datum.node).some((t) => !t.open)) {
+      const from = edgeMiddle(self, 'left');
+      links.push({ key: `toggle:${self.key}:down`, path: `M${from.x},${from.y}H${from.x - toggleReach}` });
+    }
     groups.push({ left, families: lines.filter((line) => line !== null) });
   });
   // Several families' uprights stand apart across the gap, in the order `uprightOrder` gives, so each reads as its own.
@@ -446,7 +473,7 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
   }
 
   // Move everything so the chart starts at the padding.
-  const bounds = boundsOf(nodes)!;
+  const bounds = boundsOf([...nodes, ...nodes.flatMap(toggleAreas)])!;
   const minX = bounds.x - padding;
   const minY = bounds.y - padding;
   for (const node of nodes) {
@@ -462,17 +489,15 @@ export function layoutTree(slots: ReadonlyMap<number, PedigreeSlotView>, descend
   };
 }
 
-/** The toggle beside an ancestor or the root that shows more ancestors: open once their parents are drawn. */
+/** The toggle beside an ancestor or the root who has parents, which shows or hides them: open once they are drawn. */
 function upToggles(slot: PedigreeSlotView, slots: ReadonlyMap<number, PedigreeSlotView>): Toggle[] {
-  if (!canExpandUp(slot)) {
-    return [];
-  }
-  return [{ direction: 'up', open: slots.has(slot.number * 2) || slots.has(slot.number * 2 + 1) }];
+  const open = slots.has(slot.number * 2) || slots.has(slot.number * 2 + 1);
+  return open || canExpandUp(slot) ? [{ direction: 'up', open, x: boxWidth + toggleReach, y: boxHeight / 2 }] : [];
 }
 
-/** The toggle beside a descendant or the root that shows their children: open once their families are drawn. */
+/** The toggle beside a descendant or the root who has children, which shows or hides them: open once their families are drawn. */
 function downToggles(node: DescendantView): Toggle[] {
-  return node.childrenBeyond ? [{ direction: 'down', open: node.families.length > 0 }] : [];
+  return node.childrenBeyond ? [{ direction: 'down', open: node.families.length > 0, x: -toggleReach, y: joinMiddle(node) }] : [];
 }
 
 /** Moves every absolute coordinate in path data made of M, H and V commands, as `fork` makes. */
@@ -483,6 +508,19 @@ function shift(path: string, dx: number, dy: number): string {
     }
     return command === 'H' ? `H${Number(a) + dx}` : `V${Number(a) + dy}`;
   });
+}
+
+/** Where a box's toggles stand, so the chart has room for the ones past its outermost boxes. */
+function toggleAreas(node: TreeNode): Area[] {
+  if (node.kind !== 'person') {
+    return [];
+  }
+  return node.toggles.map((t) => ({
+    x: node.x + t.x - toggleSize / 2,
+    y: node.y + t.y - toggleSize / 2,
+    width: toggleSize,
+    height: toggleSize,
+  }));
 }
 
 /** The smallest area holding every one of `areas`, or null when there are none. */

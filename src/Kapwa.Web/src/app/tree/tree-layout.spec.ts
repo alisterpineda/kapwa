@@ -114,7 +114,7 @@ describe('layoutTree', () => {
     expect(add.x).toBeGreaterThan(father.x + father.width);
     expect(middle(add)).toBe(middle(father));
     expect(links.filter((l) => l.missing).map((l) => l.key)).toEqual(['add:4']);
-    expect(box(nodes, 'up:3').toggles).toEqual([{ direction: 'up', open: false }]);
+    expect(box(nodes, 'up:3').toggles).toEqual([{ direction: 'up', open: false, x: 280, y: 40 }]);
   });
 
   it('offers no add buttons to someone who cannot edit', () => {
@@ -159,7 +159,7 @@ describe('layoutTree', () => {
 
     expect(a.name).toBe('Child of p1: a');
     expect(box(nodes, 'partner:0.0.0').name).toBe('Spouse of p1: W1');
-    expect(box(nodes, 'down:0.0.1').toggles).toEqual([{ direction: 'down', open: false }]);
+    expect(box(nodes, 'down:0.0.1').toggles).toEqual([{ direction: 'down', open: false, x: -24, y: 40 }]);
   });
 
   it("joins a lone family's children to the person as well as to the other parent", () => {
@@ -273,6 +273,33 @@ describe('layoutTree', () => {
       const { links } = layoutTree(slots(1), root, true);
       expect(crossings(links), counts.join(',')).toEqual([]);
     }
+  });
+
+  it('joins a closed toggle to its box with a short line, and leaves room for the toggles past the outermost boxes', () => {
+    const closed = new Map([[1, slot(1)], [2, slot(2, 'male', true)], [3, slot(3)]]);
+    const { nodes, links, width } = layoutTree(closed, descendant('p1', [], true), false);
+    const father = box(nodes, 'up:2');
+    const root = box(nodes, 'root');
+    expect(linkOf(links, 'toggle:up:2:up').path).toBe(`M${father.x + father.width},${middle(father)}H${father.x + father.width + 24}`);
+    expect(linkOf(links, 'toggle:root:down').path).toBe(`M${root.x},${middle(root)}H${root.x - 24}`);
+    // The root's own toggle upward is open, on the line to its parents, so it gets none.
+    expect(links.some((l) => l.key === 'toggle:root:up')).toBe(false);
+    // Each outermost toggle is centred 24 from its box and 28 wide, inside the chart's padding of 32.
+    expect(root.x).toBe(32 + 24 + 14);
+    expect(width).toBe(father.x + father.width + 24 + 14 + 32);
+    expect(root.toggles.map((t) => `${t.direction}:${t.x},${t.y}`)).toEqual(['up:280,40', 'down:-24,40']);
+  });
+
+  it("stands an open toggle downward where the children's line leaves the one joining the person and their partner", () => {
+    const family = { ...spouseCouple, coParents: [partner('w')], children: [descendant('c')] };
+    const { nodes, links } = layoutTree(slots(1), descendant('p1', [family], true), false);
+    const root = box(nodes, 'root');
+    const wife = box(nodes, 'partner:0.0.0');
+    const toggle = root.toggles.find((t) => t.direction === 'down')!;
+    expect(root.y + toggle.y).toBe((middle(root) + middle(wife)) / 2);
+    expect(root.y + toggle.y).toBe(middle(box(nodes, 'down:0.0.0')));
+    expect(spineOf(linkOf(links, 'family:0.0'))).toBe(root.x - 24);
+    expect(links.some((l) => l.key === 'toggle:root:down')).toBe(false);
   });
 
   it('lists nodes as the page reads them: root, ancestors by slot, then descendants depth first', () => {

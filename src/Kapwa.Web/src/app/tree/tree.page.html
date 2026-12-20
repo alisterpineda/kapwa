@@ -7,14 +7,14 @@
   }
   @case ('ready') {
     @if (ready(); as tree) {
-      <!-- The tree fills the window under the app's header. The Evidence toggle floats over its top left and the
-           view's buttons over its bottom right. The header's trail names the person and links to their page, so the
-           page's title is for screen readers only. -->
+      <!-- The tree fills the window under the app's header. The Evidence toggle and Reset branches float over its top
+           left and the view's buttons over its bottom right. The header's trail names the person and links to their
+           page, so the page's title is for screen readers only. -->
       <div class="relative h-[calc(100svh-3.5rem)] min-h-80 overflow-hidden">
         <h1 class="sr-only">Tree of {{ rootName() }}</h1>
         <div #top class="pointer-events-none absolute inset-x-0 top-0 z-10 flex p-3 md:p-4">
           <!-- The key under the toggle hangs below the overlay, so turning the Evidence view on does not move the tree. -->
-          <div class="relative">
+          <div class="relative flex gap-2">
             <button
               type="button"
               hlmToggle
@@ -27,6 +27,13 @@
               <ng-icon name="lucideBadgeCheck" aria-hidden="true" />
               Evidence
             </button>
+            <!-- Only once a branch has been opened or closed: until then the tree shows its first branches. -->
+            @if (!firstBranches()) {
+              <button type="button" hlmBtn variant="outline" class="pointer-events-auto bg-background" hlmTooltip="Show the first branches again" (click)="reset()">
+                <ng-icon name="lucideRotateCcw" aria-hidden="true" />
+                Reset branches
+              </button>
+            }
             @if (evidence()) {
               <p class="tree-evidence-key absolute left-0 top-full mt-2 w-max max-w-[calc(100vw-1.5rem)] rounded-md bg-background/90 px-2 py-1 text-xs text-muted-foreground backdrop-blur-sm">
                 The ring is the share of facts and relationships cited; amber when under two thirds.
@@ -55,28 +62,34 @@
             aria-label="Family tree. Drag to pan; use + and − to zoom and 0 to fit."
           >
             <div appPanZoomContent [width]="chart.width" [height]="chart.height">
+              <!--
+                Boxes and lines are kept by key, so only those a branch brings in are new and fade in. The duration
+                class times transitions as well as the fade, so transitions are off: a box or line already drawn goes
+                straight to its new place, at the moment the view is scrolled to hold it still.
+              -->
               <svg class="pointer-events-none absolute inset-0" [attr.width]="chart.width" [attr.height]="chart.height" aria-hidden="true">
                 @for (link of chart.links; track link.key) {
-                  <path [attr.d]="link.path" fill="none" class="stroke-muted-foreground/50" stroke-width="1" vector-effect="non-scaling-stroke" [attr.stroke-dasharray]="link.missing ? '4 4' : null" />
+                  <path [attr.d]="link.path" fill="none" class="stroke-muted-foreground/50 animate-in fade-in-0 duration-500 transition-none motion-reduce:animate-none" stroke-width="1" vector-effect="non-scaling-stroke" [attr.stroke-dasharray]="link.missing ? '4 4' : null" />
                 }
               </svg>
               @for (node of chart.nodes; track node.key) {
-                @switch (node.kind) {
-                  @case ('person') {
-                    <div
-                      class="tree-node absolute"
-                      [attr.data-key]="node.key"
-                      [attr.data-slot]="node.slot?.number"
-                      [style.left.px]="node.x"
-                      [style.top.px]="node.y"
-                      [style.width.px]="node.width"
-                      [style.height.px]="node.height"
-                    >
+                <div
+                  class="tree-node absolute animate-in fade-in-0 zoom-in-95 duration-300 transition-none motion-reduce:animate-none"
+                  [attr.data-key]="node.key"
+                  [attr.data-slot]="node.kind === 'person' ? node.slot?.number : node.kind === 'add' ? node.action.slot : null"
+                  [style.left.px]="node.x"
+                  [style.top.px]="node.y"
+                  [style.width.px]="node.width"
+                  [style.height.px]="node.height"
+                >
+                  @switch (node.kind) {
+                    @case ('person') {
                       <app-tree-box [node]="node" [evidence]="evidence()" (reroot)="reroot($event)" />
                       <!--
-                        Centred on the box's edge by a margin, not a transform, so the button's nudge when pressed stays
-                        a pixel. Its background and border are opaque in both themes, so the lines under it don't show
-                        through, and the area that takes a tap reaches past the circle.
+                        Clear of the box, in the middle of the gap beside it, where the line to the next generation
+                        forks. Centred on that point by margins, not a transform, so the button's nudge when pressed
+                        stays a pixel. Its background and border are opaque in both themes, so the lines under it don't
+                        show through, and the area that takes a tap reaches past the circle.
                       -->
                       @for (t of node.toggles; track t.direction) {
                         <button
@@ -84,7 +97,9 @@
                           hlmBtn
                           variant="outline"
                           size="icon-sm"
-                          class="tree-toggle absolute top-1/2 -mt-3.5 rounded-full bg-background bg-clip-border after:absolute after:-inset-2 after:rounded-full data-[direction=down]:-left-3.5 data-[direction=up]:-right-3.5 dark:border-border dark:bg-card dark:hover:bg-muted"
+                          class="tree-toggle absolute -ml-3.5 -mt-3.5 rounded-full bg-background bg-clip-border after:absolute after:-inset-2 after:rounded-full dark:border-border dark:bg-card dark:hover:bg-muted"
+                          [style.left.px]="t.x"
+                          [style.top.px]="t.y"
                           [class.text-destructive]="toggleState(node, t) === 'failed'"
                           [class.animate-pulse]="toggleState(node, t) === 'loading'"
                           [attr.data-direction]="t.direction"
@@ -96,18 +111,8 @@
                           <ng-icon [name]="(t.direction === 'up') !== t.open ? 'lucideChevronRight' : 'lucideChevronLeft'" size="16" aria-hidden="true" />
                         </button>
                       }
-                    </div>
-                  }
-                  @case ('add') {
-                    <div
-                      class="tree-node absolute"
-                      [attr.data-key]="node.key"
-                      [attr.data-slot]="node.action.slot"
-                      [style.left.px]="node.x"
-                      [style.top.px]="node.y"
-                      [style.width.px]="node.width"
-                      [style.height.px]="node.height"
-                    >
+                    }
+                    @case ('add') {
                       <button
                         type="button"
                         hlmBtn
@@ -120,21 +125,14 @@
                         <ng-icon name="lucideUserPlus" aria-hidden="true" />
                         {{ node.action.label }}
                       </button>
-                    </div>
+                    }
+                    @case ('unrecorded') {
+                      <div class="tree-unrecorded flex h-full items-center justify-center rounded-lg border border-dashed px-3">
+                        <span class="text-xs text-muted-foreground">Other parent not recorded</span>
+                      </div>
+                    }
                   }
-                  @case ('unrecorded') {
-                    <div
-                      class="tree-node tree-unrecorded absolute flex items-center justify-center rounded-lg border border-dashed px-3"
-                      [attr.data-key]="node.key"
-                      [style.left.px]="node.x"
-                      [style.top.px]="node.y"
-                      [style.width.px]="node.width"
-                      [style.height.px]="node.height"
-                    >
-                      <span class="text-xs text-muted-foreground">Other parent not recorded</span>
-                    </div>
-                  }
-                }
+                </div>
               }
             </div>
           </div>

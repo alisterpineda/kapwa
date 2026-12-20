@@ -2,12 +2,15 @@ import { Signal, signal } from '@angular/core';
 import { Observable, Subscription } from 'rxjs';
 import { DescendantView, DescendantsView, PedigreeSlotView, PedigreeView } from '../core/models';
 
-/** The generations the tree first reads above the root, the root counting as the first. */
-export const rootAncestorGenerations = 4;
-/** The generations it first reads below the root. */
+/**
+ * The generations the tree first reads above the root, the root counting as the first: the root, their parents and
+ * their grandparents, which is what the first draw shows.
+ */
+export const rootAncestorGenerations = 3;
+/** The generations it first reads below the root: their children. */
 export const rootDescendantGenerations = 1;
-/** The generations an expansion reads above a person, the person counting as the first: parents and grandparents. */
-export const ancestorStep = 3;
+/** The generations an expansion reads above a person, the person counting as the first: their parents. */
+export const ancestorStep = 2;
 /** The generations an expansion reads below a person: their children. */
 export const descendantStep = 1;
 /**
@@ -39,9 +42,19 @@ export function parseIds(param: string | null | undefined): string[] {
   return [...new Set((param ?? '').split(',').map((id) => id.trim()).filter((id) => id.length > 0))];
 }
 
-/** The query parameter for a list of person IDs, or null for none, which drops it from the URL. */
-export function formatIds(ids: readonly string[]): string | null {
-  return ids.length > 0 ? ids.join(',') : null;
+/** The query parameter for a list of person IDs. An empty list is an empty parameter, which says that nothing is open. */
+export function formatIds(ids: readonly string[]): string {
+  return ids.join(',');
+}
+
+/** The people whose parents the first draw shows: the root and their parents, so the grandparents end each line. */
+export function firstOpenUp(root: PedigreeView): string[] {
+  return [...new Set(root.slots.filter((s) => s.number <= 3).sort((a, b) => a.number - b.number).map((s) => s.personId))];
+}
+
+/** The people whose children the first draw shows: the root. */
+export function firstOpenDown(root: DescendantsView): string[] {
+  return [root.rootPersonId];
 }
 
 /** Whether the slot's person offers to show more ancestors: they have parents not drawn, and are not too deep. */
@@ -50,82 +63,116 @@ export function canExpandUp(slot: PedigreeSlotView): boolean {
 }
 
 /**
- * The root's ancestors as one chart: the root's own chart, with the chart of each expanded person grafted under every
- * slot where that person sits, and so on up. A grafted chart's root is the slot it is grafted at, so the slot keeps
- * what the root's chart said of it.
+ * The root's ancestors as one chart, as far as the open people show them: a person's parents are drawn only when the
+ * person is open, and so on up, so closing someone hides every ancestor above them and opening them again brings back
+ * whoever is still open there. Where an open person ends what a chart read, their own chart is grafted under every slot
+ * where they sit. A person whose parents are known and not drawn has `parentsBeyond` set, like one at the end of a read.
  */
 export function graftAncestors(
   root: PedigreeView,
   charts: ReadonlyMap<string, PedigreeView>,
-  expanded: ReadonlySet<string>,
+  open: ReadonlySet<string>,
 ): Map<number, PedigreeSlotView> {
-  const slots = new Map(root.slots.map((s) => [s.number, s]));
-  const queue = [...slots.values()];
+  const known = new Map(root.slots.map((s) => [s.number, s]));
+  const drawn = new Map<number, PedigreeSlotView>();
+  const rootSlot = known.get(1);
+  const queue = rootSlot ? [rootSlot] : [];
   while (queue.length > 0) {
     const slot = queue.shift()!;
+    const father = slot.number * 2;
     const chart = charts.get(slot.personId);
-    if (!canExpandUp(slot) || !expanded.has(slot.personId) || !chart) {
-      continue;
+    if (open.has(slot.personId) && canExpandUp(slot) && chart && !known.has(father) && !known.has(father + 1)) {
+      for (const local of chart.slots) {
+        const number = graftedNumber(slot.number, local.number);
+        if (local.number !== 1 && !known.has(number)) {
+          known.set(number, { ...local, number });
+        }
+      }
     }
-    for (const local of chart.slots) {
-      if (local.number === 1) {
-        continue;
-      }
-      const number = graftedNumber(slot.number, local.number);
-      if (!slots.has(number)) {
-        const grafted = { ...local, number };
-        slots.set(number, grafted);
-        queue.push(grafted);
-      }
+    const parents = [known.get(father), known.get(father + 1)].filter((p) => p !== undefined);
+    if (parents.length === 0) {
+      drawn.set(slot.number, slot);
+    } else if (open.has(slot.personId)) {
+      drawn.set(slot.number, { ...slot, parentsBeyond: false });
+      queue.push(...parents);
+    } else {
+      drawn.set(slot.number, { ...slot, parentsBeyond: true });
     }
   }
-  return slots;
+  return drawn;
 }
 
 /**
- * Whether the charts read so far reach the parents of the person in `slot`. They do not at the last generation a chart
- * read: a parent added there comes back only as `parentsBeyond`, so it is drawn once that person's ancestors are opened.
+ * The open people whose own chart has to be read, given each place a person holds in the charts read so far and
+ * whether that place ends its read with more beyond: everyone but those some chart already read past, or found to
+ * have no more. Someone no chart holds is read too, so a line open several generations out arrives in one round of
+ * reads.
  */
-export function parentsRead(
-  slot: number,
-  slots: ReadonlyMap<number, PedigreeSlotView>,
-  charts: ReadonlyMap<string, PedigreeView>,
-  expanded: ReadonlySet<string>,
-): boolean {
-  const generation = generationOf(slot);
-  if (generation < rootAncestorGenerations) {
-    return true;
+function toRead(open: readonly string[], places: Iterable<readonly [personId: string, end: boolean]>): string[] {
+  const ends = new Map<string, boolean>();
+  for (const [id, end] of places) {
+    ends.set(id, (ends.get(id) ?? true) && end);
   }
-  // A chart grafted at an anchor on the slot's line reads from the anchor's generation through ancestorStep of them.
-  for (let anchor = slot; anchor >= 1; anchor = Math.floor(anchor / 2)) {
-    const person = slots.get(anchor);
-    const grafted = !!person && canExpandUp(person) && expanded.has(person.personId) && charts.has(person.personId);
-    if (grafted && generation < generationOf(anchor) + ancestorStep - 1) {
-      return true;
-    }
-  }
-  return false;
+  return open.filter((id) => ends.get(id) ?? true);
+}
+
+/** The open people whose own chart has to be read to draw their parents, as `toRead` works them out. */
+export function ancestorsToRead(root: PedigreeView, charts: ReadonlyMap<string, PedigreeView>, open: readonly string[]): string[] {
+  const places = [root, ...charts.values()].flatMap((chart) => {
+    const numbers = new Set(chart.slots.map((s) => s.number));
+    return chart.slots.map((s) => [s.personId, !!s.parentsBeyond && !numbers.has(s.number * 2) && !numbers.has(s.number * 2 + 1)] as const);
+  });
+  return toRead(open, places);
+}
+
+/** Whether a read went below the person, or they are known to have children it did not read. */
+function hasChildren(node: DescendantView): boolean {
+  return node.childrenBeyond || node.families.some((f) => f.children.length > 0);
 }
 
 /**
- * The root's descendants as one tree: below each expanded person who has children not read, the families their own
- * chart read, and so on down. A grafted person keeps `childrenBeyond`, so a branch reads as open when it has families.
+ * The root's descendants as one tree, as far as the open people show them: a person's families are drawn only when the
+ * person is open, from the read that went below them or else from their own chart, and so on down. Everyone with
+ * children has `childrenBeyond` set, so a branch reads as open when it has families and as closed when it has none. A
+ * person with no children keeps the families read for them, as they have no branch to close.
  */
 export function graftDescendants(
   root: DescendantView,
   charts: ReadonlyMap<string, DescendantsView>,
-  expanded: ReadonlySet<string>,
+  open: ReadonlySet<string>,
 ): DescendantView {
   const graft = (node: DescendantView, depth: number): DescendantView => {
     // A cycle in bad data could graft forever; no real family is this deep.
-    if (depth > 200) {
+    if (depth > 200 || !hasChildren(node)) {
       return node;
     }
-    const chart = node.childrenBeyond && expanded.has(node.person.personId) ? charts.get(node.person.personId) : undefined;
-    const families = chart ? chart.root.families : node.families;
-    return { ...node, families: families.map((f) => ({ ...f, children: f.children.map((c) => graft(c, depth + 1)) })) };
+    const families = node.families.length > 0 ? node.families : charts.get(node.person.personId)?.root.families;
+    if (!families || !open.has(node.person.personId)) {
+      return { ...node, families: [], childrenBeyond: true };
+    }
+    return {
+      ...node,
+      childrenBeyond: true,
+      families: families.map((f) => ({ ...f, children: f.children.map((c) => graft(c, depth + 1)) })),
+    };
   };
   return graft(root, 0);
+}
+
+/** The open people whose own chart has to be read to draw their children, as `toRead` works them out. */
+export function descendantsToRead(root: DescendantView, charts: ReadonlyMap<string, DescendantsView>, open: readonly string[]): string[] {
+  const places: [string, boolean][] = [];
+  const visit = (node: DescendantView, depth: number): void => {
+    places.push([node.person.personId, node.childrenBeyond && node.families.length === 0]);
+    // A cycle in bad data could walk forever; no real family is this deep.
+    if (depth < 200) {
+      node.families.forEach((f) => f.children.forEach((c) => visit(c, depth + 1)));
+    }
+  };
+  for (const chart of [root, ...[...charts.values()].map((c) => c.root)]) {
+    visit(chart, 0);
+  }
+  return toRead(open, places);
 }
 
 export type Direction = 'up' | 'down';
@@ -136,8 +183,8 @@ export function expansionKey(direction: Direction, personId: string): string {
 }
 
 /**
- * The charts read for expanded people, in each direction, kept for the life of the page so a branch closed and opened
- * again does not read again. `want` fetches what the expanded people need and is not loaded or loading yet.
+ * The charts read for open people, in each direction, kept for the life of the page so a branch closed and opened
+ * again does not read again. `want` fetches what the open people need and is not loaded or loading yet.
  */
 export class TreeCharts {
   private readonly upCharts = signal<ReadonlyMap<string, PedigreeView>>(new Map());
@@ -193,18 +240,18 @@ export class TreeCharts {
   }
 
   /**
-   * Reads the charts of the expanded people again after an edit that may change them, keeping each one drawn until its
-   * new chart arrives. Charts of people no longer expanded are dropped, so they are read afresh when opened.
+   * Reads again, after an edit that may change them, the charts held for the people still open, keeping each one drawn
+   * until its new chart arrives. Charts of people no longer open are dropped, so they are read afresh when opened.
    */
   refresh(up: readonly string[], down: readonly string[]): void {
     this.cancel();
     this.failedKeys.set(new Set());
     this.upCharts.update((charts) => new Map([...charts].filter(([id]) => up.includes(id))));
     this.downCharts.update((charts) => new Map([...charts].filter(([id]) => down.includes(id))));
-    for (const id of up) {
+    for (const id of this.upCharts().keys()) {
       this.fetch('up', id, true);
     }
-    for (const id of down) {
+    for (const id of this.downCharts().keys()) {
       this.fetch('down', id, true);
     }
   }

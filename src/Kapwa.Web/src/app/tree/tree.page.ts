@@ -2,7 +2,7 @@ import { Component, ElementRef, Injector, afterNextRender, computed, effect, inj
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideBadgeCheck, lucideChevronLeft, lucideChevronRight, lucideLocateFixed, lucideMaximize, lucideMinus, lucidePlus, lucideUserPlus } from '@ng-icons/lucide';
+import { lucideBadgeCheck, lucideChevronLeft, lucideChevronRight, lucideLocateFixed, lucideMaximize, lucideMinus, lucidePlus, lucideRotateCcw, lucideUserPlus } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroupImports } from '@spartan-ng/helm/button-group';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
@@ -22,11 +22,14 @@ import { TreeBox } from './tree-box';
 import {
   TreeCharts,
   ancestorStep,
+  ancestorsToRead,
   descendantStep,
+  descendantsToRead,
+  firstOpenDown,
+  firstOpenUp,
   formatIds,
   graftAncestors,
   graftDescendants,
-  parentsRead,
   parseIds,
   rootAncestorGenerations,
   rootDescendantGenerations,
@@ -38,16 +41,19 @@ import { AddAction } from './tree-lines';
 type ToggleState = 'closed' | 'open' | 'loading' | 'failed';
 
 /**
- * The person's family tree as an hourglass: their ancestors to the right and their descendants to the left. Each end
- * of a branch whose people go further has a toggle that reads and shows more, and the toggles left open are kept in
- * the URL as `up` and `down`, lists of person IDs; opening one brings what it shows into view. Clicking a box opens a
+ * The person's family tree as an hourglass: their ancestors to the right and their descendants to the left. Every box
+ * whose person has parents has a toggle that shows or hides them, and likewise for children on the descendants' side;
+ * opening one brings what it shows into view. The tree first shows the root's parents, grandparents and children.
+ * From the first toggle on, the URL lists everyone open as `up` and `down`, lists of person IDs, an empty one saying
+ * that nothing is open; someone closed keeps the people open beyond them in the list, so opening them again brings
+ * those branches back. Reset drops both lists, which shows the first branches again. Clicking a box opens a
  * card with the way to the person's page and to re-root the tree on them; a double-click re-roots it at once. The
  * Evidence view, kept in the URL as `evidence=1`, rings each photo with how much of the person is cited.
  */
 @Component({
   imports: [LoadFailed, HlmButton, HlmButtonGroupImports, HlmToggle, HlmTooltip, NgIcon, PanZoom, PanZoomContent, TreeBox],
   providers: [
-    provideIcons({ lucideBadgeCheck, lucideChevronLeft, lucideChevronRight, lucidePlus, lucideMinus, lucideMaximize, lucideLocateFixed, lucideUserPlus }),
+    provideIcons({ lucideBadgeCheck, lucideChevronLeft, lucideChevronRight, lucidePlus, lucideMinus, lucideMaximize, lucideLocateFixed, lucideRotateCcw, lucideUserPlus }),
   ],
   templateUrl: './tree.page.html',
   host: { class: 'block' },
@@ -75,8 +81,20 @@ export class TreePage {
   protected readonly ready = readyValue(this.state);
 
   private readonly query = toSignal(this.route.queryParamMap);
-  private readonly up = computed(() => parseIds(this.query()?.get('up')));
-  private readonly down = computed(() => parseIds(this.query()?.get('down')));
+  /** The people whose parents are shown: the URL's list, or with none the first draw's. */
+  private readonly up = computed(() => {
+    const query = this.query();
+    const tree = this.ready();
+    return query?.has('up') ? parseIds(query.get('up')) : tree ? firstOpenUp(tree.pedigree) : [];
+  });
+  /** The people whose children are shown, likewise. */
+  private readonly down = computed(() => {
+    const query = this.query();
+    const tree = this.ready();
+    return query?.has('down') ? parseIds(query.get('down')) : tree ? firstOpenDown(tree.descendants) : [];
+  });
+  /** Whether the tree shows its first branches, the URL listing none. */
+  protected readonly firstBranches = computed(() => !this.query()?.has('up') && !this.query()?.has('down'));
   /** Whether the Evidence view is on. */
   protected readonly evidence = computed(() => this.query()?.get('evidence') === '1');
   private readonly charts = new TreeCharts(
@@ -84,7 +102,7 @@ export class TreePage {
     (id) => this.api.descendants(id, descendantStep),
   );
 
-  /** The root's ancestors with every open branch grafted in. */
+  /** The root's ancestors, as far as the open people show them. */
   private readonly slots = computed(() => {
     const tree = this.ready();
     return tree ? graftAncestors(tree.pedigree, this.charts.ancestors(), new Set(this.up())) : null;
@@ -137,8 +155,12 @@ export class TreePage {
       onCleanup(() => observer.disconnect());
     });
     effect(() => {
-      const up = this.up();
-      const down = this.down();
+      const tree = this.ready();
+      if (!tree) {
+        return;
+      }
+      const up = ancestorsToRead(tree.pedigree, this.charts.ancestors(), this.up());
+      const down = descendantsToRead(tree.descendants.root, this.charts.descendants(), this.down());
       untracked(() => this.charts.want(up, down));
     });
     // Centres a root on the view the first time its tree is drawn in full, and from then on holds the held box still
@@ -232,6 +254,17 @@ export class TreePage {
     });
   }
 
+  /** Shows the tree's first branches again, holding the root where it is in the view. */
+  protected reset(): void {
+    this.held = ancestorKey(1);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { up: null, down: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
   /** Keeps the people whose branches are open in one direction in the URL, adding nothing to the history. */
   private setOpen(direction: 'up' | 'down', ids: string[]): void {
     void this.router.navigate([], {
@@ -242,7 +275,7 @@ export class TreePage {
     });
   }
 
-  /** Centres the tree on another person with no branches open, keeping the Evidence view as it is. */
+  /** Centres the tree on another person with their first branches open, keeping the Evidence view as it is. */
   protected reroot(personId: string): void {
     void this.router.navigate(['/persons', personId, 'tree'], { queryParams: { evidence: this.evidence() ? '1' : null } });
   }
@@ -274,18 +307,14 @@ export class TreePage {
   }
 
   protected add(action: AddAction): void {
-    // At the last generation a chart read, the new parent would come back only as a closed toggle, so saving opens
-    // the person's ancestors too.
-    const slots = this.slots();
-    const child = Math.floor(action.slot / 2);
-    this.held = ancestorKey(child);
-    const atEdge = !!slots && !parentsRead(child, slots, this.charts.ancestors(), new Set(this.up()));
+    this.held = ancestorKey(Math.floor(action.slot / 2));
     openEditDialog(
       this.dialogs,
       RelativeDialog,
       { personId: action.personId, personName: action.personName, relation: 'parent' },
       () => {
-        if (atEdge && !this.up().includes(action.personId)) {
+        // Someone who had no parents may not be open, and the new parent is drawn only when they are.
+        if (!this.up().includes(action.personId)) {
           this.setOpen('up', [...this.up(), action.personId]);
         }
         this.saved.next();

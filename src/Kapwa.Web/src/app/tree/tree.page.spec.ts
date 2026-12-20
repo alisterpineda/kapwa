@@ -23,10 +23,8 @@ function pedigree(rootPersonId: string, rootName: string): PedigreeView {
       slot(1, rootPersonId, rootName),
       slot(2, 'p2', 'Father Name', { parentsBeyond: false }),
       slot(3, 'p3', 'Mother Name', { moreParents: 1 }),
-      slot(4, 'p4', 'Paternal Grandfather'),
+      slot(4, 'p4', 'Paternal Grandfather', { parentsBeyond: true }),
       slot(5, 'p5', 'Paternal Grandmother'),
-      slot(8, 'p8', 'Great Grandfather', { parentsBeyond: true }),
-      slot(9, 'p9', 'Great Grandmother'),
     ],
   };
 }
@@ -63,7 +61,7 @@ describe('TreePage', () => {
   });
 
   async function answerRoot(id = 'p1', name = 'Root Name', tree = { pedigree: pedigree(id, name), descendants: descendants(id, name) }) {
-    (await pendingRequest(http, `/api/persons/${id}/pedigree?generations=4`)).flush(tree.pedigree);
+    (await pendingRequest(http, `/api/persons/${id}/pedigree?generations=3`)).flush(tree.pedigree);
     (await pendingRequest(http, `/api/persons/${id}/descendants?generations=1`)).flush(tree.descendants);
   }
 
@@ -84,6 +82,7 @@ describe('TreePage', () => {
   const toggle = (el: HTMLElement, key: string, direction: string) =>
     node(el, key)!.querySelector<HTMLButtonElement>(`.tree-toggle[data-direction="${direction}"]`)!;
   const url = () => TestBed.inject(Router).url;
+  const resetButton = (el: HTMLElement) => Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Reset branches');
 
   /** The card a click on a box opens, drawn outside the page. */
   const card = () => document.body.querySelector<HTMLElement>('.tree-card');
@@ -101,7 +100,7 @@ describe('TreePage', () => {
   it('draws the root and its ancestors, and offers to add parents beside each person with none', async () => {
     const { el } = await open();
     expect(el.querySelector('h1')?.textContent).toContain('Tree of Root Name');
-    for (const [slotId, name] of [['1', 'Root Name'], ['2', 'Father Name'], ['3', 'Mother Name'], ['8', 'Great Grandfather'], ['9', 'Great Grandmother']]) {
+    for (const [slotId, name] of [['1', 'Root Name'], ['2', 'Father Name'], ['3', 'Mother Name'], ['4', 'Paternal Grandfather'], ['5', 'Paternal Grandmother']]) {
       expect(atSlot(el, slotId)?.querySelector('app-tree-box button')?.textContent).toContain(name);
     }
     expect(atSlot(el, '2')!.querySelector('app-tree-box button')?.getAttribute('aria-label')).toBe('Father of Root Name: Father Name');
@@ -109,10 +108,9 @@ describe('TreePage', () => {
     expect(atSlot(el, '6')!.querySelector('button')!.getAttribute('aria-label')).toBe('Add parents of Mother Name');
     expect(atSlot(el, '7')).toBeNull();
     expect(atSlot(el, '10')?.querySelector('button')?.getAttribute('aria-label')).toBe('Add parents of Paternal Grandmother');
-    expect(atSlot(el, '18')?.querySelector('button')?.getAttribute('aria-label')).toBe('Add parents of Great Grandmother');
-    expect(atSlot(el, '19')).toBeNull();
-    expect(atSlot(el, '16')).toBeNull();
-    expect(atSlot(el, '17')).toBeNull();
+    expect(atSlot(el, '11')).toBeNull();
+    expect(atSlot(el, '8')).toBeNull();
+    expect(atSlot(el, '9')).toBeNull();
     const more = Array.from(atSlot(el, '3')!.querySelectorAll('a')).find((a) => a.textContent?.includes('more'));
     expect(more?.getAttribute('href')).toBe('/persons/p3');
   });
@@ -319,12 +317,16 @@ describe('TreePage', () => {
   }
 
   const greatGrandparents = {
-    rootPersonId: 'p8',
-    slots: [slot(1, 'p8', 'Great Grandfather'), slot(2, 'p16', 'Second Great Grandfather'), slot(3, 'p17', 'Second Great Grandmother')],
+    rootPersonId: 'p4',
+    slots: [slot(1, 'p4', 'Paternal Grandfather'), slot(2, 'p8', 'Great Grandfather'), slot(3, 'p9', 'Great Grandmother')],
+  };
+  const grandchildren = {
+    rootPersonId: 'c1',
+    root: descendant('c1', [{ kind: 'unrecorded', coParents: [], children: [descendant('g1', [], false, 'Grandchild')] }], false, 'Child One'),
   };
 
   it('centres the root once the branches the URL opens have arrived', async () => {
-    const harness = await RouterTestingHarness.create('/persons/p1/tree?up=p8');
+    const harness = await RouterTestingHarness.create('/persons/p1/tree?up=p1,p2,p3,p4');
     await answerRoot();
     const el = harness.routeNativeElement as HTMLElement;
     await vi.waitFor(() => {
@@ -332,35 +334,35 @@ describe('TreePage', () => {
       expect(el.querySelector('.tree-viewport')).not.toBeNull();
     });
     const inView = giveViewport(el);
-    (await pendingRequest(http, '/api/persons/p8/pedigree?generations=3')).flush({
-      rootPersonId: 'p8',
-      slots: [slot(1, 'p8', 'Great Grandfather'), slot(2, 'p16', 'Second Great Grandfather')],
+    (await pendingRequest(http, '/api/persons/p4/pedigree?generations=2')).flush({
+      rootPersonId: 'p4',
+      slots: [slot(1, 'p4', 'Paternal Grandfather'), slot(2, 'p8', 'Great Grandfather')],
     });
     await settle(harness);
-    expect(atSlot(el, '16')).not.toBeNull();
+    expect(atSlot(el, '8')).not.toBeNull();
     expect(inView(node(el, 'root')!)).toMatchObject({ x: 400, y: 200 });
   });
 
   it('keeps the box whose branch opens or closes where it was in the view', async () => {
     const { harness, el } = await open();
     const inViewport = giveViewport(el);
-    const box = () => node(el, 'up:8')!;
+    const box = () => node(el, 'up:4')!;
     // At the left margin, so the box and the branch it opens fill the width of the view exactly.
     scrollBoxTo(el, box(), { x: 24 + 128, y: 200 });
     const inView = () => inViewport(box());
     const before = inView();
     const placed = box().style.top;
 
-    toggle(el, 'up:8', 'up').click();
-    (await pendingRequest(http, '/api/persons/p8/pedigree?generations=3')).flush(greatGrandparents);
+    toggle(el, 'up:4', 'up').click();
+    (await pendingRequest(http, '/api/persons/p4/pedigree?generations=2')).flush(greatGrandparents);
     await settle(harness);
-    expect(atSlot(el, '16')).not.toBeNull();
+    expect(atSlot(el, '8')).not.toBeNull();
     expect(box().style.top).not.toBe(placed);
     expect(inView()).toEqual(before);
 
-    toggle(el, 'up:8', 'up').click();
+    toggle(el, 'up:4', 'up').click();
     await settle(harness);
-    expect(atSlot(el, '16')).toBeNull();
+    expect(atSlot(el, '8')).toBeNull();
     expect(box().style.top).toBe(placed);
     expect(inView()).toEqual(before);
   });
@@ -368,61 +370,116 @@ describe('TreePage', () => {
   it('slides a branch that opens past the edge of the view into it, keeping the box that opened it in view', async () => {
     const { harness, el } = await open();
     const inView = giveViewport(el);
-    const box = () => node(el, 'up:8')!;
+    const box = () => node(el, 'up:4')!;
     scrollBoxTo(el, box(), { x: 600, y: 200 });
 
-    toggle(el, 'up:8', 'up').click();
-    (await pendingRequest(http, '/api/persons/p8/pedigree?generations=3')).flush(greatGrandparents);
+    toggle(el, 'up:4', 'up').click();
+    (await pendingRequest(http, '/api/persons/p4/pedigree?generations=2')).flush(greatGrandparents);
     await settle(harness);
-    // The farthest of what arrived, the button to add the parents of the second great grandfather, comes in to the margin.
-    expect(atSlot(el, '32')?.textContent?.trim()).toBe('Add parents');
+    // The farthest of what arrived, the button to add the parents of the great grandfather, comes in to the margin.
+    expect(atSlot(el, '16')?.textContent?.trim()).toBe('Add parents');
     const rights = Array.from(el.querySelectorAll<HTMLElement>('.tree-node')).map((n) => inView(n).right);
-    expect(Math.max(...rights)).toBe(inView(atSlot(el, '32')!).right);
-    expect(inView(atSlot(el, '32')!).right).toBe(800 - 24);
+    expect(Math.max(...rights)).toBe(inView(atSlot(el, '16')!).right);
+    expect(inView(atSlot(el, '16')!).right).toBe(800 - 24);
     expect(inView(box()).x).toBeGreaterThan(0);
     expect(inView(box()).y).toBe(200);
   });
 
-  it('opens and closes a branch upward, keeping it in the URL', async () => {
-    const { harness, el } = await open();
-    const button = toggle(el, 'up:8', 'up');
-    expect(button.getAttribute('aria-expanded')).toBe('false');
-    expect(button.getAttribute('aria-label')).toBe('Show parents of Great Grandfather');
-    button.click();
-    const request = await pendingRequest(http, '/api/persons/p8/pedigree?generations=3');
-    expect(url()).toBe('/persons/p1/tree?up=p8');
-    request.flush({ rootPersonId: 'p8', slots: [slot(1, 'p8', 'Great Grandfather'), slot(2, 'p16', 'Second Great Grandfather'), slot(5, 'p33', 'Deep')] });
-    await settle(harness);
-
-    expect(atSlot(el, '16')?.textContent).toContain('Second Great Grandfather');
-    expect(atSlot(el, '33')?.textContent).toContain('Deep');
-    expect(toggle(el, 'up:8', 'up').getAttribute('aria-expanded')).toBe('true');
-    expect(atSlot(el, '17')?.textContent?.trim()).toBe('Add mother');
-
-    toggle(el, 'up:8', 'up').click();
-    await settle(harness);
+  it('first shows the parents, grandparents and children, each box with parents or children having a toggle', async () => {
+    const { el } = await open();
     expect(url()).toBe('/persons/p1/tree');
-    expect(atSlot(el, '16')).toBeNull();
+    expect(toggle(el, 'root', 'up').getAttribute('aria-label')).toBe('Hide parents of Root Name');
+    expect(toggle(el, 'root', 'down').getAttribute('aria-label')).toBe('Hide children of Root Name');
+    expect(toggle(el, 'up:2', 'up').getAttribute('aria-label')).toBe('Hide parents of Father Name');
+    expect(toggle(el, 'up:4', 'up').getAttribute('aria-label')).toBe('Show parents of Paternal Grandfather');
+    expect(toggle(el, 'down:0.0.0', 'down').getAttribute('aria-label')).toBe('Show children of Child One');
+    // No one with no parents or no children has one.
+    expect(node(el, 'up:3')!.querySelector('.tree-toggle')).toBeNull();
+    expect(node(el, 'up:5')!.querySelector('.tree-toggle')).toBeNull();
+    expect(node(el, 'down:0.1.0')!.querySelector('.tree-toggle')).toBeNull();
+    expect(resetButton(el)).toBeUndefined();
+  });
+
+  it('opens and closes a branch upward one generation at a time, listing everyone open in the URL', async () => {
+    const { harness, el } = await open();
+    const button = toggle(el, 'up:4', 'up');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    button.click();
+    const request = await pendingRequest(http, '/api/persons/p4/pedigree?generations=2');
+    expect(url()).toBe('/persons/p1/tree?up=p1,p2,p3,p4');
+    request.flush({ rootPersonId: 'p4', slots: [slot(1, 'p4', 'Paternal Grandfather'), slot(2, 'p8', 'Great Grandfather', { parentsBeyond: true })] });
+    await settle(harness);
+
+    expect(atSlot(el, '8')?.textContent).toContain('Great Grandfather');
+    expect(toggle(el, 'up:4', 'up').getAttribute('aria-expanded')).toBe('true');
+    expect(toggle(el, 'up:8', 'up').getAttribute('aria-label')).toBe('Show parents of Great Grandfather');
+    expect(atSlot(el, '9')?.textContent?.trim()).toBe('Add mother');
+
+    toggle(el, 'up:4', 'up').click();
+    await settle(harness);
+    expect(url()).toBe('/persons/p1/tree?up=p1,p2,p3');
+    expect(atSlot(el, '8')).toBeNull();
+    expect(atSlot(el, '9')).toBeNull();
     http.verify();
   });
 
+  it('closes a branch the tree first showed, and brings back what was open in it when it opens again', async () => {
+    const { harness, el } = await open('/persons/p1/tree?up=p1,p2,p3,p4');
+    (await pendingRequest(http, '/api/persons/p4/pedigree?generations=2')).flush(greatGrandparents);
+    await settle(harness);
+    expect(atSlot(el, '8')).not.toBeNull();
+
+    toggle(el, 'up:2', 'up').click();
+    await settle(harness);
+    expect(url()).toBe('/persons/p1/tree?up=p1,p3,p4');
+    expect(toggle(el, 'up:2', 'up').getAttribute('aria-label')).toBe('Show parents of Father Name');
+    expect(atSlot(el, '4')).toBeNull();
+    expect(atSlot(el, '5')).toBeNull();
+    expect(atSlot(el, '8')).toBeNull();
+    expect(atSlot(el, '3')).not.toBeNull();
+
+    toggle(el, 'up:2', 'up').click();
+    await settle(harness);
+    expect(url()).toBe('/persons/p1/tree?up=p1,p3,p4,p2');
+    expect(atSlot(el, '4')).not.toBeNull();
+    expect(atSlot(el, '8')?.textContent).toContain('Great Grandfather');
+    http.verify();
+  });
+
+  it('shows no ancestors or descendants when the URL lists no one open, and the first branches again on Reset', async () => {
+    const { harness, el } = await open();
+    toggle(el, 'root', 'up').click();
+    await settle(harness);
+    toggle(el, 'root', 'down').click();
+    await settle(harness);
+    expect(url()).toBe('/persons/p1/tree?up=p2,p3&down=');
+    expect(el.querySelectorAll('.tree-node').length).toBe(1);
+    expect(toggle(el, 'root', 'up').getAttribute('aria-label')).toBe('Show parents of Root Name');
+    expect(toggle(el, 'root', 'down').getAttribute('aria-label')).toBe('Show children of Root Name');
+
+    resetButton(el)!.click();
+    await settle(harness);
+    expect(url()).toBe('/persons/p1/tree');
+    expect(resetButton(el)).toBeUndefined();
+    expect(atSlot(el, '4')).not.toBeNull();
+    expect(node(el, 'down:0.0.0')).not.toBeNull();
+    expect(node(el, 'partner:0.0.0')).not.toBeNull();
+  });
+
   it('opens a branch downward and restores both directions from the URL', async () => {
-    const harness = await RouterTestingHarness.create('/persons/p1/tree?up=p8&down=c1');
+    const harness = await RouterTestingHarness.create('/persons/p1/tree?up=p1,p2,p3,p4&down=p1,c1');
     await answerRoot();
-    (await pendingRequest(http, '/api/persons/p8/pedigree?generations=3')).flush({ rootPersonId: 'p8', slots: [slot(1, 'p8', 'Great Grandfather'), slot(3, 'p17', 'Upper')] });
-    (await pendingRequest(http, '/api/persons/c1/descendants?generations=1')).flush({
-      rootPersonId: 'c1',
-      root: descendant('c1', [{ kind: 'unrecorded', coParents: [], children: [descendant('g1', [], false, 'Grandchild')] }], false, 'Child One'),
-    });
+    (await pendingRequest(http, '/api/persons/p4/pedigree?generations=2')).flush({ rootPersonId: 'p4', slots: [slot(1, 'p4', 'Paternal Grandfather'), slot(3, 'p9', 'Upper')] });
+    (await pendingRequest(http, '/api/persons/c1/descendants?generations=1')).flush(grandchildren);
     await settle(harness);
     const el = harness.routeNativeElement as HTMLElement;
-    expect(atSlot(el, '17')?.textContent).toContain('Upper');
+    expect(atSlot(el, '9')?.textContent).toContain('Upper');
     expect(node(el, 'down:0.0.0.0.0')?.textContent).toContain('Grandchild');
     expect(toggle(el, 'down:0.0.0', 'down').getAttribute('aria-label')).toBe('Hide children of Child One');
 
     toggle(el, 'down:0.0.0', 'down').click();
     await settle(harness);
-    expect(url()).toBe('/persons/p1/tree?up=p8');
+    expect(url()).toBe('/persons/p1/tree?up=p1,p2,p3,p4&down=p1');
     expect(node(el, 'down:0.0.0.0.0')).toBeNull();
   });
 
@@ -433,12 +490,12 @@ describe('TreePage', () => {
     await settle(harness);
     expect(toggle(el, 'down:0.0.0', 'down').getAttribute('aria-label')).toBe('Could not load the children of Child One. Try again.');
     toggle(el, 'down:0.0.0', 'down').click();
-    (await pendingRequest(http, '/api/persons/c1/descendants?generations=1')).flush({ rootPersonId: 'c1', root: descendant('c1', [{ kind: 'unrecorded', coParents: [], children: [descendant('g1', [], false, 'Grandchild')] }], false, 'Child One') });
+    (await pendingRequest(http, '/api/persons/c1/descendants?generations=1')).flush(grandchildren);
     await settle(harness);
     expect(node(el, 'down:0.0.0.0.0')?.textContent).toContain('Grandchild');
   });
 
-  it("re-roots from a person's card with no branches open", async () => {
+  it("re-roots from a person's card with their first branches open", async () => {
     const { harness, el } = await open('/persons/p1/tree?down=c2&evidence=1');
     await openCard(harness, atSlot(el, '3')!);
     inCard('Centre tree here')!.click();
@@ -473,9 +530,9 @@ describe('TreePage', () => {
     document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
   });
 
-  it('opens the ancestors of a person at the edge of what was read, so parents added there are drawn', async () => {
+  it('opens a person given their first parent at the end of what was read, so the parent is drawn', async () => {
     const { harness, el } = await open();
-    atSlot(el, '18')!.querySelector('button')!.click();
+    atSlot(el, '10')!.querySelector('button')!.click();
     await dialogDrawn('app-relative-dialog');
     const dialog = () => document.body.querySelector('app-relative-dialog')!;
     typeInto('#person-picker-search', 'luis');
@@ -483,7 +540,7 @@ describe('TreePage', () => {
     http.expectOne('/api/search?q=luis&kind=person').flush({
       kind: 'person',
       truncated: false,
-      results: [{ id: 'p18', sex: 'male', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Luis Cruz', writtenAs: null, writtenInSourceTitle: null } }],
+      results: [{ id: 'p10', sex: 'male', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Luis Cruz', writtenAs: null, writtenInSourceTitle: null } }],
     });
     await vi.waitFor(() => {
       TestBed.tick();
@@ -491,18 +548,18 @@ describe('TreePage', () => {
     });
     dialog().querySelector<HTMLButtonElement>('button.hit')!.click();
     document.body.querySelector<HTMLButtonElement>('app-relative-dialog button[type="submit"]')!.click();
-    http.expectOne('/api/persons/p9/relatives').flush({ relationshipId: 'r18', personId: 'p18' });
+    http.expectOne('/api/persons/p5/relatives').flush({ relationshipId: 'r10', personId: 'p10' });
 
     const reread = pedigree('p1', 'Root Name');
-    reread.slots = reread.slots.map((s) => (s.number === 9 ? { ...s, parentsBeyond: true } : s));
+    reread.slots = reread.slots.map((s) => (s.number === 5 ? { ...s, parentsBeyond: true } : s));
     await answerRoot('p1', 'Root Name', { pedigree: reread, descendants: descendants('p1', 'Root Name') });
-    (await pendingRequest(http, '/api/persons/p9/pedigree?generations=3')).flush({
-      rootPersonId: 'p9',
-      slots: [slot(1, 'p9', 'Great Grandmother'), slot(2, 'p18', 'Luis Cruz')],
+    (await pendingRequest(http, '/api/persons/p5/pedigree?generations=2')).flush({
+      rootPersonId: 'p5',
+      slots: [slot(1, 'p5', 'Paternal Grandmother'), slot(2, 'p10', 'Luis Cruz')],
     });
     await settle(harness);
-    expect(url()).toBe('/persons/p1/tree?up=p9');
-    expect(atSlot(el, '18')?.textContent).toContain('Luis Cruz');
+    expect(url()).toBe('/persons/p1/tree?up=p1,p2,p3,p5');
+    expect(atSlot(el, '10')?.textContent).toContain('Luis Cruz');
     document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
   });
 
@@ -543,7 +600,7 @@ describe('TreePage', () => {
     expect(el.querySelector('h1')?.textContent).toContain('Tree of Unnamed person');
 
     await harness.navigateByUrl('/persons/p9/tree');
-    (await pendingRequest(http, '/api/persons/p9/pedigree?generations=4')).flush('down', { status: 500, statusText: 'Server Error' });
+    (await pendingRequest(http, '/api/persons/p9/pedigree?generations=3')).flush('down', { status: 500, statusText: 'Server Error' });
     await settle(harness);
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Could not load this page. Try again.');
   });

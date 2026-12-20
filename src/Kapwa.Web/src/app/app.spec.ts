@@ -117,7 +117,7 @@ describe('App', () => {
   it('leads from a tree back to the person and to People, and says when the person is not found', async () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/persons/p1/tree', fixture);
-    (await pendingRequest(http, '/api/persons/p1/pedigree?generations=4')).flush({
+    (await pendingRequest(http, '/api/persons/p1/pedigree?generations=3')).flush({
       rootPersonId: 'p1',
       slots: [{ number: 1, personId: 'p1', sex: 'male', moreParents: 0, untrusted: { nameAsWritten: 'Antonio Alagon' } }],
     });

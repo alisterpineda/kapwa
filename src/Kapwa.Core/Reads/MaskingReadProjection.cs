@@ -158,7 +158,7 @@ public class MaskingReadProjection : IReadProjection
         {
             null => person,
             (UntrustedName name, false) => person with { Untrusted = name },
-            (UntrustedName name, true) => person with { Untrusted = name, Life = null, BirthPlace = null, FactsAndRelationships = 0, Cited = 0 },
+            (UntrustedName name, true) => person with { Untrusted = name, Life = null, BirthPlace = null },
         }) with { PhotoKey = rules.PhotoProtected(person.PersonId) ? null : person.PhotoKey };
 
     private static PedigreeSlotView MaskSlot(AudienceRules rules, PedigreeSlotView slot) =>
@@ -166,7 +166,7 @@ public class MaskingReadProjection : IReadProjection
         {
             null => slot,
             (UntrustedName name, false) => slot with { Untrusted = name },
-            (UntrustedName name, true) => slot with { Untrusted = name, Life = null, BirthPlace = null, FactsAndRelationships = 0, Cited = 0 },
+            (UntrustedName name, true) => slot with { Untrusted = name, Life = null, BirthPlace = null },
         }) with { PhotoKey = rules.PhotoProtected(slot.PersonId) ? null : slot.PhotoKey };
 
     // The name a chart box shows for a masked person and whether their facts are protected; null for anyone shown as they are.

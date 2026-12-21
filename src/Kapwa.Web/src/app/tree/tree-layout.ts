@@ -2,11 +2,11 @@ import { HierarchyNode, HierarchyPointNode, hierarchy, tree } from 'd3-hierarchy
 import { DescendantView, DescentFamilyView, PedigreeSlotView, TreePersonView } from '../core/models';
 import type { Area } from './pan-zoom';
 import { Direction, TreeSiblingRows, canExpandUp, offersSiblings } from './tree-data';
-import { AddAction, addActionsFor, ancestorName, descendantName, partnerName, partnerRelation, siblingName, siblingRelation } from './tree-lines';
+import { AddAction, addActionsFor, ancestorName, descendantName, partnerName, siblingName } from './tree-lines';
 
 /** The sizes the layout places in, in CSS pixels before zoom. */
 export const boxWidth = 256;
-export const boxHeight = 80;
+export const boxHeight = 72;
 /** The button in a missing parent's place, a short one at the start of the column. */
 export const addWidth = 144;
 export const addHeight = 32;
@@ -70,8 +70,7 @@ interface Placed {
 }
 
 /**
- * A person's box, or for a sibling their row. `slot` is set for the root and ancestors; `relation` for a partner and
- * a sibling.
+ * A person's box, or for a sibling their row. `slot` is set for the root and ancestors.
  */
 export interface PersonNode extends Placed {
   kind: 'person';
@@ -82,11 +81,6 @@ export interface PersonNode extends Placed {
   name: string;
   moreParents: number;
   toggles: Toggle[];
-  /**
-   * A partner's tie to the person above them, "Spouse of Antonio Alagon" or "Co-parent with Antonio Alagon", and a
-   * sibling's to the person beside them, "Sibling of Antonio Alagon".
-   */
-  relation?: string;
 }
 
 /** A missing parent's place, or both parents' when neither is recorded: a button to add one. */
@@ -383,7 +377,6 @@ export function layoutTree(
       name: siblingName(person, slot),
       moreParents: 0,
       toggles: [],
-      relation: siblingRelation(slot),
       x: box.x,
       y,
       width: boxWidth,
@@ -512,7 +505,6 @@ export function layoutTree(
     const offsets = stackBoxes(datum.node);
     const stack: Placed[] = [self];
     datum.node.families.forEach((family, f) => {
-      const relation = partnerRelation(person, family);
       partnerSlot(family).forEach((partner, i) => {
         const place = { x: left, y: top + offsets[stack.length].top, width: boxWidth, height: partnerHeight };
         const box: PersonNode | UnrecordedNode = partner
@@ -524,7 +516,6 @@ export function layoutTree(
               name: partnerName(partner, person, family),
               moreParents: 0,
               toggles: [],
-              relation,
               ...place,
             }
           : { kind: 'unrecorded', key: `unrecorded:${datum.path}.${f}`, ...place };

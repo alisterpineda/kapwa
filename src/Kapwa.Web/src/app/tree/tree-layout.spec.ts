@@ -115,7 +115,7 @@ describe('layoutTree', () => {
     expect(add.x).toBeGreaterThan(father.x + father.width);
     expect(middle(add)).toBe(middle(father));
     expect(links.filter((l) => l.missing).map((l) => l.key)).toEqual(['add:4']);
-    expect(box(nodes, 'up:3').toggles).toEqual([{ direction: 'up', open: false, x: 280, y: 40 }]);
+    expect(box(nodes, 'up:3').toggles).toEqual([{ direction: 'up', open: false, x: 280, y: boxHeight / 2 }]);
   });
 
   it('offers no add buttons to someone who cannot edit', () => {
@@ -141,7 +141,6 @@ describe('layoutTree', () => {
       expect(n.height, n.key).toBeLessThan(rootBox.height);
       above = n;
     }
-    expect(stack.slice(0, 3).map((n) => (n as PersonNode).relation)).toEqual(['Spouse of p1', 'Co-parent with p1', 'Co-parent with p1']);
     expect(stack[3].kind).toBe('unrecorded');
 
     const a = box(nodes, 'down:0.0.0');
@@ -160,7 +159,7 @@ describe('layoutTree', () => {
 
     expect(a.name).toBe('Child of p1: a');
     expect(box(nodes, 'partner:0.0.0').name).toBe('Spouse of p1: W1');
-    expect(box(nodes, 'down:0.0.1').toggles).toEqual([{ direction: 'down', open: false, x: -24, y: 40 }]);
+    expect(box(nodes, 'down:0.0.1').toggles).toEqual([{ direction: 'down', open: false, x: -24, y: boxHeight / 2 }]);
   });
 
   it("joins a lone family's children to the person as well as to the other parent", () => {
@@ -288,7 +287,7 @@ describe('layoutTree', () => {
     // Each outermost toggle is centred 24 from its box and 28 wide, inside the chart's padding of 32.
     expect(root.x).toBe(32 + 24 + 14);
     expect(width).toBe(father.x + father.width + 24 + 14 + 32);
-    expect(root.toggles.map((t) => `${t.direction}:${t.x},${t.y}`)).toEqual(['up:280,40', 'down:-24,40']);
+    expect(root.toggles.map((t) => `${t.direction}:${t.x},${t.y}`)).toEqual([`up:280,${boxHeight / 2}`, `down:-24,${boxHeight / 2}`]);
   });
 
   it("stands an open toggle downward where the children's line leaves the one joining the person and their partner", () => {
@@ -323,7 +322,6 @@ describe('layoutTree', () => {
         expect(row.x).toBe(father.x);
         expect(row.width).toBe(father.width);
         expect(row.height).toBe(siblingHeight);
-        expect(row.relation).toBe('Sibling of P2');
         expect(row.toggles).toEqual([]);
       }
       expect(a.y + a.height).toBe(father.y - 8);
@@ -401,8 +399,8 @@ describe('layoutTree', () => {
       const closed = layoutTree(drawn, lone, false).nodes;
       const toggles = (nodes: TreeNode[], key: string) => box(nodes, key).toggles;
       expect(toggles(closed, 'up:2')).toEqual([
-        { direction: 'up', open: true, x: 256 + 24, y: 40 },
-        { direction: 'siblings', open: false, count: 3, x: 256 + 24, y: 68 },
+        { direction: 'up', open: true, x: 256 + 24, y: boxHeight / 2 },
+        { direction: 'siblings', open: false, count: 3, x: 256 + 24, y: boxHeight / 2 + 28 },
       ]);
       // No siblings, or no parent drawn to hang them from: none, and no rows even when some are passed.
       expect(toggles(closed, 'up:3').map((t) => t.direction)).toEqual(['up']);

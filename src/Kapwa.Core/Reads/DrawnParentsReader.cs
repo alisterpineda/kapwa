@@ -18,15 +18,6 @@ public sealed record DrawnParents(Person? Father, Person? Mother, int Related)
     public bool SameAs(DrawnParents other) => Count > 0 && Ids.ToHashSet().SetEquals(other.Ids);
 }
 
-// What SiblingsAsync reads: each person's siblings in the tree, and every child of each drawn parent that a walk follows.
-public sealed record TreeChildren(Dictionary<Guid, List<Guid>> Siblings, ILookup<Guid, Guid> ChildrenOf)
-{
-    // How many children the parent has beyond the child the tree draws them above and that child's siblings: those
-    // with another partner, or with no other parent the tree draws.
-    public int OtherChildren(Guid parentId, Guid childId) =>
-        ChildrenOf[parentId].Distinct().Except([childId, .. Siblings[childId]]).Count();
-}
-
 // Reads the parents the tree draws, and from them a person's siblings in the tree: the other people the tree draws the
 // same parents for. Shared by the pedigree and the siblings reads.
 public class DrawnParentsReader(KapwaDbContext db)
@@ -65,7 +56,7 @@ public class DrawnParentsReader(KapwaDbContext db)
     // The siblings of each person the tree draws parents for, given those parents: every other child of one of them,
     // through a relationship the walk follows, whose own drawn parents are the same. A half-sibling is not one, nor is a
     // child with one more parent drawn than the person has. The audience's rules apply as in ReadAsync.
-    public async Task<TreeChildren> SiblingsAsync(IReadOnlyDictionary<Guid, DrawnParents> drawn, AudienceRules rules, CancellationToken ct)
+    public async Task<Dictionary<Guid, List<Guid>>> SiblingsAsync(IReadOnlyDictionary<Guid, DrawnParents> drawn, AudienceRules rules, CancellationToken ct)
     {
         Guid[] parentIds = drawn.Values.SelectMany(d => d.Ids).Distinct().ToArray();
         ILookup<Guid, Guid> childrenOf = (await ReadQueries.FollowedChildTiesAsync(db, parentIds, rules, ct))
@@ -73,13 +64,12 @@ public class DrawnParentsReader(KapwaDbContext db)
         Guid[] childIds = childrenOf.SelectMany(c => c).Distinct().ToArray();
         Dictionary<Guid, DrawnParents> drawnOfChildren = await ReadAsync(childIds, rules, ct);
 
-        Dictionary<Guid, List<Guid>> siblings = drawn.ToDictionary(
+        return drawn.ToDictionary(
             d => d.Key,
             d => d.Value.Ids
                 .SelectMany(parentId => childrenOf[parentId])
                 .Distinct()
                 .Where(childId => childId != d.Key && d.Value.SameAs(drawnOfChildren.GetValueOrDefault(childId) ?? DrawnParents.None))
                 .ToList());
-        return new TreeChildren(siblings, childrenOf);
     }
 }

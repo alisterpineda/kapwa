@@ -2,11 +2,10 @@ import { Component, ElementRef, Injector, afterNextRender, computed, effect, inj
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideBadgeCheck, lucideChevronLeft, lucideChevronRight, lucideLocateFixed, lucideMaximize, lucideMinus, lucidePlus, lucideRotateCcw, lucideUserPlus } from '@ng-icons/lucide';
+import { lucideChevronLeft, lucideChevronRight, lucideLocateFixed, lucideMaximize, lucideMinus, lucidePlus, lucideRotateCcw, lucideUserPlus } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroupImports } from '@spartan-ng/helm/button-group';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
-import { HlmToggle } from '@spartan-ng/helm/toggle';
 import { HlmTooltip } from '@spartan-ng/helm/tooltip';
 import { Subject, forkJoin } from 'rxjs';
 import { ApiService } from '../core/api.service';
@@ -64,13 +63,12 @@ type ToggleState = 'closed' | 'open' | 'loading' | 'failed';
  * theirs is drawn, a second toggle counts the siblings and shows or hides them as rows around the person's box; the
  * URL lists those people as `siblings`, and with no list none are shown. Reset drops the three lists, which shows the
  * first branches again. Clicking a box opens a
- * card with the way to the person's page and to re-root the tree on them; a double-click re-roots it at once. The
- * Evidence view, kept in the URL as `evidence=1`, rings each photo with how much of the person is cited.
+ * card about the person, which re-roots the tree on them or on one of their relatives.
  */
 @Component({
-  imports: [LoadFailed, HlmButton, HlmButtonGroupImports, HlmToggle, HlmTooltip, NgIcon, PanZoom, PanZoomContent, TreeBox],
+  imports: [LoadFailed, HlmButton, HlmButtonGroupImports, HlmTooltip, NgIcon, PanZoom, PanZoomContent, TreeBox],
   providers: [
-    provideIcons({ lucideBadgeCheck, lucideChevronLeft, lucideChevronRight, lucidePlus, lucideMinus, lucideMaximize, lucideLocateFixed, lucideRotateCcw, lucideUserPlus }),
+    provideIcons({ lucideChevronLeft, lucideChevronRight, lucidePlus, lucideMinus, lucideMaximize, lucideLocateFixed, lucideRotateCcw, lucideUserPlus }),
   ],
   templateUrl: './tree.page.html',
   host: { class: 'block' },
@@ -117,8 +115,6 @@ export class TreePage {
   protected readonly toggleClass = toggleClasses;
   /** Whether the tree shows its first branches, the URL listing none. */
   protected readonly firstBranches = computed(() => !this.query()?.has('up') && !this.query()?.has('down') && !this.query()?.has('siblings'));
-  /** Whether the Evidence view is on. */
-  protected readonly evidence = computed(() => this.query()?.get('evidence') === '1');
   private readonly charts = new TreeCharts(
     (id) => this.api.pedigree(id, ancestorStep),
     (id) => this.api.descendants(id, descendantStep),
@@ -147,7 +143,7 @@ export class TreePage {
   private readonly panZoom = viewChild(PanZoom);
   private readonly top = viewChild<ElementRef<HTMLElement>>('top');
   private readonly bottom = viewChild<ElementRef<HTMLElement>>('bottom');
-  /** The height of the Evidence toggle's row floating over the tree's top, which the tree can scroll out from under. */
+  /** The height of the Reset branches button's row floating over the tree's top, which the tree can scroll out from under. */
   protected readonly topHeight = signal(0);
   /** The height of the view's buttons' row floating over the tree's bottom, likewise. */
   protected readonly bottomHeight = signal(0);
@@ -269,15 +265,6 @@ export class TreePage {
     this.setOpen(toggle.direction, ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]);
   }
 
-  protected setEvidence(on: boolean): void {
-    void this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: { evidence: on ? '1' : null },
-      queryParamsHandling: 'merge',
-      replaceUrl: true,
-    });
-  }
-
   /** Shows the tree's first branches again, holding the root where it is in the view. */
   protected reset(): void {
     this.held = ancestorKey(1);
@@ -302,9 +289,18 @@ export class TreePage {
     });
   }
 
-  /** Centres the tree on another person with their first branches open, keeping the Evidence view as it is. */
+  /** Centres the tree on another person with their first branches open, or the view on the person it is centred on now. */
   protected reroot(personId: string): void {
-    void this.router.navigate(['/persons', personId, 'tree'], { queryParams: { evidence: this.evidence() ? '1' : null } });
+    if (personId === this.ready()?.pedigree.rootPersonId) {
+      this.centreOnRoot();
+      return;
+    }
+    void this.router.navigate(['/persons', personId, 'tree']);
+  }
+
+  /** Brings a box whose card has opened into view, so the card, which stands by the box, has room. */
+  protected show(node: PersonNode): void {
+    this.panZoom()?.reveal(node, node);
   }
 
   protected readonly zoomPercent = computed(() => Math.round((this.panZoom()?.zoom() ?? 1) * 100));

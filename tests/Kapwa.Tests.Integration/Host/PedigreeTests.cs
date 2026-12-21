@@ -280,7 +280,7 @@ public class PedigreeTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Each_ancestor_comes_with_life_dates_birthplace_and_how_much_is_cited()
+    public async Task Each_ancestor_comes_with_life_dates_and_birthplace()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -290,18 +290,6 @@ public class PedigreeTests(PostgresFixture postgres)
         LoadedCitation baptism = await TestCitations.LoadBaptismAsync(client, ct);
         await TestCitations.LoadMarriageAsync(client, ct);
         Guid child = baptism.Persons["child"];
-        Guid bare;
-        using (IServiceScope scope = factory.Services.CreateScope())
-        {
-            Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, owner.UserName!, ct);
-            bare = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "Bare", "male", ct);
-        }
-
-        await McpTestClient.CallOkAsync(
-            client,
-            "create_fact",
-            $$$"""{"type": "birth", "participants": [{"personId": "{{{bare}}}", "role": "child"}]}""",
-            ct);
 
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
         JsonElement[] slots = (await WebTestClient.GetOkAsync(web, $"/api/persons/{child}/pedigree", ct)).GetProperty("slots").EnumerateArray().ToArray();
@@ -309,19 +297,10 @@ public class PedigreeTests(PostgresFixture postgres)
         JsonElement groom = slots.Single(s => s.GetProperty("number").GetInt32() == 2);
         Assert.Equal("abt 1891", groom.GetProperty("life").GetProperty("birth").GetProperty("normalized").GetString());
         Assert.Equal("Maribojoc", groom.GetProperty("birthPlace").GetProperty("name").GetString());
-        int groomCount = groom.GetProperty("factsAndRelationships").GetInt32();
-        Assert.True(groomCount > 0);
-        Assert.Equal(groomCount, groom.GetProperty("cited").GetInt32());
 
         JsonElement grandfather = slots.Single(s => s.GetProperty("number").GetInt32() == 4);
         Assert.False(grandfather.TryGetProperty("life", out JsonElement life) && life.ValueKind != JsonValueKind.Null);
         Assert.False(grandfather.TryGetProperty("birthPlace", out JsonElement place) && place.ValueKind != JsonValueKind.Null);
-        Assert.True(grandfather.GetProperty("factsAndRelationships").GetInt32() > 0);
-        Assert.Equal(grandfather.GetProperty("factsAndRelationships").GetInt32(), grandfather.GetProperty("cited").GetInt32());
-
-        JsonElement alone = (await WebTestClient.GetOkAsync(web, $"/api/persons/{bare}/pedigree", ct)).GetProperty("slots").EnumerateArray().Single();
-        Assert.Equal(1, alone.GetProperty("factsAndRelationships").GetInt32());
-        Assert.Equal(0, alone.GetProperty("cited").GetInt32());
     }
 
     [Fact]
@@ -372,9 +351,6 @@ public class PedigreeTests(PostgresFixture postgres)
         Assert.Equal(2, Assert.Single((await pedigree.GetAsync(actor, root, 1, ct))!.Slots).Siblings);
         PedigreeView? two = await pedigree.GetAsync(actor, root, 2, ct);
         Assert.Equal([2, 0, 0], two!.Slots.Select(s => s.Siblings).ToArray());
-        // The father's other children: the half-sibling and the two with no mother drawn. The mother has none, and the
-        // stepchild is nobody's.
-        Assert.Equal([0, 3, 0], two.Slots.Select(s => s.OtherChildren).ToArray());
         Assert.Equal(1, (await pedigree.GetAsync(actor, disproven, 2, ct))!.Slots[0].Siblings);
     }
 

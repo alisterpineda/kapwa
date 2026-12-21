@@ -13,7 +13,7 @@ import { SessionService } from '../core/session.service';
 import { RowMenu } from '../edit/row-menu';
 import { coupleFactTypes } from './couple-fact-dialog';
 import { EvidencePanel, EvidenceToggle, OpenRows, evidenceLabel } from './evidence';
-import { backingOf, families, firstLinkPerCitation, Family, hasParent, lifeYears, relatedName, SiblingRow, siblingRows } from './person-lines';
+import { backingOf, families, firstLinkPerCitation, Family, hasParent, joinKnown, lifeYears, relatedName, SiblingRow, siblingRows } from './person-lines';
 
 /**
  * The person's family: parents, siblings, then each couple with the children they share. Every row gives the name and
@@ -257,12 +257,12 @@ export class FamilyRail {
 
   /** A tie's second line before its evidence: the kin word, the type when not birth, and whether it is disproven. */
   protected tieMeta(rel: RelationshipView, kin: string): string {
-    return joinMeta([kin, rel.relationshipType !== 'birth' ? label(rel.relationshipType) : null, rel.status === 'disproven' ? 'disproven' : null]);
+    return joinKnown([kin, rel.relationshipType !== 'birth' ? label(rel.relationshipType) : null, rel.status === 'disproven' ? 'disproven' : null]);
   }
 
   /** A couple's second line before its evidence: the kin word, then how the couple began and ended. */
   protected spouseMeta(couple: CoupleView): string {
-    return joinMeta([kinWord(couple.relation, couple.person.sex), ...coupleMarks(couple.marks, 'full')]);
+    return joinKnown([kinWord(couple.relation, couple.person.sex), ...coupleMarks(couple.marks, 'full')]);
   }
 
   /** What opens a couple's evidence: its facts' citations once each, and their notes apart by a blank line. */
@@ -278,7 +278,7 @@ export class FamilyRail {
 
   /** A sibling's second line: the kin word, the parents shared when not all, and the ties' types. */
   protected siblingMeta(row: SiblingRow): string {
-    return joinMeta([kinWord('sibling', row.sibling.sex), row.through ? `through ${row.through}` : null, ...row.types]);
+    return joinKnown([kinWord('sibling', row.sibling.sex), row.through ? `through ${row.through}` : null, ...row.types]);
   }
 
 
@@ -291,9 +291,4 @@ export class FamilyRail {
   protected flip(key: string): void {
     this.open.flip(key);
   }
-}
-
-/** The parts of a row's second line that are known, joined by middle dots. */
-function joinMeta(parts: (string | null)[]): string {
-  return parts.filter((p): p is string => p !== null && p !== '').join(' · ');
 }

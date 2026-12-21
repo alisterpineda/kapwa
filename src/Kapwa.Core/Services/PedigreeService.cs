@@ -59,8 +59,7 @@ public class PedigreeService(KapwaDbContext db, IReadProjection projection, Read
         }
 
         // Counted for the last generation too: its people keep their slot when a later read draws their parents.
-        TreeChildren children = await parents.SiblingsAsync(drawnOf, rules, ct);
-        Dictionary<long, Guid> personAt = slots.ToDictionary(s => s.Number, s => s.Person.Id);
+        Dictionary<Guid, List<Guid>> siblings = await parents.SiblingsAsync(drawnOf, rules, ct);
         Dictionary<Guid, TreePersonView> summaries = await people.ReadAsync(slots.Select(s => s.Person.Id).Distinct().ToArray(), ct);
         List<PedigreeSlotView> views = slots
             .OrderBy(s => s.Number)
@@ -69,8 +68,7 @@ public class PedigreeService(KapwaDbContext db, IReadProjection projection, Read
                 TreePersonView person = summaries[s.Person.Id];
                 return new PedigreeSlotView(
                     s.Number, person.PersonId, person.Sex, s.MoreParents, person.Untrusted,
-                    person.Life, person.BirthPlace, person.FactsAndRelationships, person.Cited, s.ParentsBeyond, person.PhotoKey, children.Siblings[s.Person.Id].Count,
-                    s.Number == 1 ? 0 : children.OtherChildren(s.Person.Id, personAt[s.Number / 2]));
+                    person.Life, person.BirthPlace, s.ParentsBeyond, person.PhotoKey, siblings[s.Person.Id].Count);
             })
             .ToList();
         return projection.Project(rules, new PedigreeView(root.Id, views));

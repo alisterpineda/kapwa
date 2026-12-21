@@ -17,7 +17,7 @@ public class SiblingsService(KapwaDbContext db, IReadProjection projection, Read
 
         Dictionary<Guid, DrawnParents> drawn = await parents.ReadAsync([personId], rules, ct);
         drawn.TryAdd(personId, DrawnParents.None);
-        Dictionary<Guid, List<Guid>> siblings = (await parents.SiblingsAsync(drawn, rules, ct)).Siblings;
+        Dictionary<Guid, List<Guid>> siblings = await parents.SiblingsAsync(drawn, rules, ct);
         Dictionary<Guid, TreePersonView> summaries = await people.ReadAsync([personId, .. siblings[personId]], ct);
         List<TreePersonView> children = [.. ReadQueries.OrderByBirth(summaries.Values, p => p.Life, p => p.Untrusted.NameAsWritten, p => p.PersonId)];
         return projection.Project(rules, new TreeSiblingsView(personId, children));

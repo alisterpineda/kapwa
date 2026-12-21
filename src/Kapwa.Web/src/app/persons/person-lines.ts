@@ -107,6 +107,18 @@ export function factPlace(fact: FactView): string | null {
   return fact.place?.untrusted.name ?? null;
 }
 
+/** An event on one line, `word` then its date and place as far as they are known, "Born 14 May 1912 in Ashmere"; null when neither is. */
+export function lifeEventLine(word: string, fact: FactView | undefined): string | null {
+  const date = normalizedDateText(fact);
+  const place = fact ? factPlace(fact) : null;
+  return date || place ? joinKnown([word, date, place ? `in ${place}` : null], ' ') : null;
+}
+
+/** The parts of a line that are known, joined by `separator`: middle dots unless another is given. */
+export function joinKnown(parts: (string | null)[], separator = ' · '): string {
+  return parts.filter((p): p is string => p !== null && p !== '').join(separator);
+}
+
 /**
  * The preferred birth's and death's dates: "<birth> – <death>" with both, "Born <birth>" or "Died <death>" with one,
  * null with neither. A date known only as written counts as missing. When the death is not dated, the birthplace
@@ -123,11 +135,7 @@ export function lifeLine(person: PersonView): string | null {
   if (died) {
     return `Died ${died}`;
   }
-  const place = birth ? factPlace(birth) : null;
-  if (!born && !place) {
-    return null;
-  }
-  return ['Born', born, place ? `in ${place}` : null].filter((part) => part !== null).join(' ');
+  return lifeEventLine('Born', birth);
 }
 
 /** The text with its first letter in upper case. */
@@ -503,18 +511,25 @@ function yearInLine(date: DateView): string {
   return word ? `${word} ${year}` : year;
 }
 
+/** The words before a birth year alone and a death year alone. */
+export interface LifeWords {
+  birth: string;
+  death: string;
+}
+
 /**
- * A relative's life years in a row of the family rail: "b. about 1893" for a birth alone, "d. 1930" for a death alone,
- * "1891 – 1930" for both, each with its qualifier word. Null when neither date is known.
+ * A person's life years on one line: "b. about 1893" for a birth alone, "d. 1930" for a death alone, "1891 – 1930" for
+ * both, each with its qualifier word. Null when neither date is known. The abbreviations are for a line shared with the
+ * name, as in the family rail; `words` gives others where there is room.
  */
-export function lifeYears(life: LifeDatesView | null | undefined): string | null {
+export function lifeYears(life: LifeDatesView | null | undefined, words: LifeWords = { birth: 'b.', death: 'd.' }): string | null {
   if (life?.birth && life.death) {
     return `${yearInLine(life.birth)} – ${yearInLine(life.death)}`;
   }
   if (life?.birth) {
-    return `b. ${yearInLine(life.birth)}`;
+    return `${words.birth} ${yearInLine(life.birth)}`;
   }
-  return life?.death ? `d. ${yearInLine(life.death)}` : null;
+  return life?.death ? `${words.death} ${yearInLine(life.death)}` : null;
 }
 
 /** The number of distinct citations a list of citation links cites. */

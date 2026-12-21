@@ -5,7 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { RouterTestingHarness } from '@angular/router/testing';
 import { vi } from 'vitest';
 import { TreePage } from './tree.page';
-import { DescendantsView, PedigreeSlotView, PedigreeView } from '../core/models';
+import { DescendantsView, PedigreeSlotView, PedigreeView, PersonView } from '../core/models';
 import { dialogDrawn, typeInto } from '../testing/dialog';
 import { signInAs } from '../testing/session';
 import { pendingRequest } from '../testing/http';
@@ -123,22 +123,20 @@ describe('TreePage', () => {
     expect(el.querySelectorAll('path[stroke-dasharray]').length).toBe(0);
   });
 
-  it('draws each box with a photo, life years, birthplace, citations and sex, ringing the root', async () => {
+  it('draws each box with a photo, life years, birthplace and sex, ringing the root', async () => {
     const harness = await RouterTestingHarness.create('/persons/p1/tree');
     await answerRoot('p1', 'Eleuterio Alagon', {
       pedigree: {
         rootPersonId: 'p1',
         slots: [
-          { ...slot(1, 'p1', 'Eleuterio Alagon'), sex: 'male', factsAndRelationships: 2, cited: 1 },
+          { ...slot(1, 'p1', 'Eleuterio Alagon'), sex: 'male' },
           {
             ...slot(2, 'p2', 'Antonio Alagon'),
             life: { birth: { normalized: 'abt 1891', sortDate: '1891-01-01', qualifier: 'about', calendar: 'gregorian' }, death: null },
             birthPlace: { name: 'Maribojoc' },
-            factsAndRelationships: 9,
-            cited: 9,
             photoKey: 'k2',
           },
-          { ...slot(3, 'p3', 'Aleja Ramasola'), factsAndRelationships: 0 },
+          slot(3, 'p3', 'Aleja Ramasola'),
         ],
       },
       descendants: { rootPersonId: 'p1', root: descendant('p1', [], false, 'Eleuterio Alagon') },
@@ -147,25 +145,22 @@ describe('TreePage', () => {
     const el = harness.routeNativeElement as HTMLElement;
 
     const father = atSlot(el, '2')!.querySelector<HTMLElement>('.tree-box')!;
-    expect(father.textContent).toContain('b. about 1891 · Maribojoc');
-    expect(father.textContent).toContain('9 of 9 cited');
+    expect(father.textContent).toContain('Born about 1891 · Maribojoc');
     expect(father.querySelector('img')?.getAttribute('src')).toBe('/api/persons/p2/photo/k2');
     expect(father.classList.contains('border-l-sky-700')).toBe(true);
-    expect(father.querySelector('button')?.getAttribute('aria-label')).toBe('Father of Eleuterio Alagon: Antonio Alagon, b. about 1891');
+    expect(father.querySelector('button')?.getAttribute('aria-label')).toBe('Father of Eleuterio Alagon: Antonio Alagon, born about 1891');
     const mother = atSlot(el, '3')!.querySelector<HTMLElement>('.tree-box')!;
-    expect(mother.textContent).toContain('Dates not recorded');
-    expect(mother.textContent).toContain('No facts or relationships yet');
+    expect(mother.querySelector('.tree-life')).toBeNull();
     expect(mother.classList.contains('border-l-rose-700')).toBe(true);
     expect(mother.querySelector('img')).toBeNull();
     expect(mother.textContent).toContain('AR');
     const root = atSlot(el, '1')!.querySelector<HTMLElement>('.tree-box')!;
-    expect(root.textContent).toContain('1 of 2 cited');
     expect(root.classList.contains('ring-2')).toBe(true);
     expect(father.classList.contains('ring-2')).toBe(false);
     expect(el.querySelector('a[aria-label^="Open"]')).toBeNull();
   });
 
-  it("shows a partner's name and years only, and their tie to the person in the card", async () => {
+  it("shows a partner's name and years only", async () => {
     const harness = await RouterTestingHarness.create('/persons/p1/tree');
     await answerRoot('p1', 'Root Name', {
       pedigree: pedigree('p1', 'Root Name'),
@@ -187,8 +182,6 @@ describe('TreePage', () => {
                 sex: 'female',
                 untrusted: { nameAsWritten: 'First Wife' },
                 life: { birth: { normalized: '1895', sortDate: '1895-01-01', qualifier: 'exact', calendar: 'gregorian' }, death: null },
-                factsAndRelationships: 2,
-                cited: 1,
               },
             ],
             children: [descendant('c1', [], false, 'Child One')],
@@ -203,28 +196,16 @@ describe('TreePage', () => {
     const wife = node(el, 'partner:0.0.0')!;
     const wifeBox = wife.querySelector<HTMLElement>('.tree-box')!;
     expect(wifeBox.textContent).toContain('First Wife');
-    expect(wifeBox.textContent).toContain('b. 1895');
+    expect(wifeBox.textContent).toContain('Born 1895');
     expect(wifeBox.classList.contains('border-l-rose-700')).toBe(true);
-    expect(wifeBox.textContent).not.toContain('cited');
-    expect(wifeBox.textContent).not.toContain('No facts or relationships yet');
     const coParent = node(el, 'partner:0.1.0')!.querySelector<HTMLElement>('.tree-box')!;
     expect(coParent.textContent).toContain('Other Mother');
     expect(coParent.textContent).not.toContain('Co-parent');
-    expect(coParent.textContent).not.toContain('No facts or relationships yet');
     expect(parseFloat(wife.style.height)).toBeLessThan(parseFloat(node(el, 'root')!.style.height));
-
-    await openCard(harness, wife);
-    expect(card()!.querySelector('.tree-relation')?.textContent?.trim()).toBe('Spouse of Root Name · m. 1914 (civil) · div. 1930');
-    closeCards();
-    await openCard(harness, node(el, 'partner:0.1.0')!);
-    expect(card()!.querySelector('.tree-relation')?.textContent?.trim()).toBe('Co-parent with Root Name');
-    closeCards();
-    await openCard(harness, node(el, 'root')!);
-    expect(card()!.querySelector('.tree-relation')).toBeNull();
   });
 
   it("draws each family's other parent as a box under the person", async () => {
-    const { harness, el } = await open();
+    const { el } = await open();
     const wife = node(el, 'partner:0.0.0')!;
     expect(wife.querySelector('app-tree-box button')?.getAttribute('aria-label')).toBe('Spouse of Root Name: First Wife');
     expect(node(el, 'unrecorded:0.1')?.textContent?.trim()).toBe('Other parent not recorded');
@@ -233,11 +214,6 @@ describe('TreePage', () => {
     expect(child.querySelector('app-tree-box button')?.getAttribute('aria-label')).toBe('Child of Root Name: Child One');
     expect(parseFloat(child.style.left)).toBeLessThan(parseFloat(node(el, 'root')!.style.left));
     expect(node(el, 'down:0.1.0')!.querySelector('.tree-toggle')).toBeNull();
-
-    wife.querySelector<HTMLButtonElement>('app-tree-box button')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    await answerRoot('w1', 'First Wife');
-    await settle(harness);
-    expect(url()).toBe('/persons/w1/tree');
   });
 
   it("opens a card on a click with the way to the person's page and to centre the tree on them", async () => {
@@ -252,39 +228,6 @@ describe('TreePage', () => {
     expect(inCard('Person page')?.getAttribute('href')).toBe('/persons/p1');
     expect(inCard('Centre tree here')).toBeUndefined();
     closeCards();
-  });
-
-  it('rings each photo with the share cited when the Evidence view is on, and keeps it in the URL', async () => {
-    const harness = await RouterTestingHarness.create('/persons/p1/tree');
-    const tree = { pedigree: pedigree('p1', 'Root Name'), descendants: descendants('p1', 'Root Name') };
-    tree.pedigree.slots = tree.pedigree.slots.map((s) =>
-      s.number === 2 ? { ...s, factsAndRelationships: 3, cited: 1 } : s.number === 3 ? { ...s, factsAndRelationships: 3, cited: 3 } : s,
-    );
-    await answerRoot('p1', 'Root Name', tree);
-    await settle(harness);
-    const el = harness.routeNativeElement as HTMLElement;
-    const ring = (slotId: string) => atSlot(el, slotId)!.querySelector<HTMLElement>('.tree-ring')!.style.background;
-    const counts = (slotId: string) => atSlot(el, slotId)!.querySelector<HTMLElement>('.tree-counts')!;
-    const evidence = () => Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.trim() === 'Evidence')!;
-    expect(evidence().getAttribute('aria-pressed')).toBe('false');
-    expect(ring('2')).not.toContain('gradient');
-    expect(el.querySelector('.tree-evidence-key')).toBeNull();
-
-    evidence().click();
-    await settle(harness);
-    expect(url()).toBe('/persons/p1/tree?evidence=1');
-    expect(evidence().getAttribute('aria-pressed')).toBe('true');
-    expect(el.querySelector('.tree-evidence-key')?.textContent).toContain('amber when under two thirds');
-    expect(ring('2')).toContain('var(--warning)');
-    expect(counts('2').classList.contains('text-warning-foreground')).toBe(true);
-    expect(ring('3')).toContain('var(--foreground)');
-    expect(counts('3').classList.contains('text-warning-foreground')).toBe(false);
-    expect(ring('4')).not.toContain('gradient');
-
-    evidence().click();
-    await settle(harness);
-    expect(url()).toBe('/persons/p1/tree');
-    expect(ring('2')).not.toContain('gradient');
   });
 
   /**
@@ -385,24 +328,6 @@ describe('TreePage', () => {
     expect(inView(box()).y).toBe(200);
   });
 
-  it("says in an ancestor's card how many children the tree does not draw from them", async () => {
-    const tree = { pedigree: pedigree('p1', 'Root Name'), descendants: descendants('p1', 'Root Name') };
-    tree.pedigree.slots = tree.pedigree.slots.map((s) => (s.number === 2 ? { ...s, otherChildren: 3 } : s));
-    const harness = await RouterTestingHarness.create('/persons/p1/tree');
-    await answerRoot('p1', 'Root Name', tree);
-    await settle(harness);
-    const el = harness.routeNativeElement as HTMLElement;
-    // The box itself says nothing of them.
-    expect(node(el, 'up:2')!.textContent).not.toContain('other');
-
-    await openCard(harness, node(el, 'up:2')!);
-    expect(card()!.querySelector('.tree-other-children')?.textContent?.trim()).toBe('3 other children. Centre the tree here to see them.');
-    closeCards();
-    await openCard(harness, node(el, 'up:3')!);
-    expect(card()!.querySelector('.tree-other-children')).toBeNull();
-    closeCards();
-  });
-
   it('shows and hides the siblings of someone whose parents are drawn, as rows the URL lists', async () => {
     const tree = { pedigree: pedigree('p1', 'Root Name'), descendants: descendants('p1', 'Root Name') };
     tree.pedigree.slots = tree.pedigree.slots.map((s) => (s.number === 1 ? { ...s, siblings: 2 } : s.number === 4 ? { ...s, siblings: 1 } : s));
@@ -441,10 +366,10 @@ describe('TreePage', () => {
     expect(parseFloat(younger.style.top)).toBeGreaterThan(parseFloat(node(el, 'root')!.style.top));
     expect(resetButton(el)).toBeDefined();
 
-    // A row opens the card a box opens, saying whose sibling they are.
+    // A row opens the card a box opens.
     older.querySelector<HTMLButtonElement>('button')!.click();
     await settle(harness);
-    expect(card()?.querySelector('.tree-relation')?.textContent).toBe('Sibling of Root Name');
+    expect(card()?.querySelector('h2')?.textContent).toBe('Older Sister');
 
     // Hiding the root's parents takes the rows and their toggle with them, and showing them brings both back.
     toggle(el, 'root', 'up').click();
@@ -575,13 +500,79 @@ describe('TreePage', () => {
     expect(node(el, 'down:0.0.0.0.0')?.textContent).toContain('Grandchild');
   });
 
+  /** The parts of a person read that the card uses. */
+  const details = (extra: Partial<PersonView>): PersonView => ({
+    id: 'p2', sex: 'male', untrusted: { notes: null }, lifeStatus: null, version: 1, names: [], facts: [], relationships: [], externalIds: [], namedIn: [], photo: null, couples: [], associations: [], ...extra,
+  });
+  const childOf = (personId: string, name: string) => ({
+    id: `r-${personId}`, relationshipType: 'birth', status: null, role: 'child', otherPerson: { personId, sex: 'male', untrusted: { nameAsWritten: name } }, coParents: [], untrusted: { notes: null }, order: 0, unsourced: false, citations: [],
+  });
+  const answerCard = async (harness: RouterTestingHarness, id: string, view: PersonView) => {
+    (await pendingRequest(http, `/api/persons/${id}`)).flush(view);
+    await settle(harness);
+  };
+
+  it("fills the card with the person's family, and centres the tree on a relative by their name", async () => {
+    const { harness, el } = await open();
+    await openCard(harness, atSlot(el, '2')!);
+    expect(card()!.querySelector('.tree-card-loading')).not.toBeNull();
+    await answerCard(harness, 'p2', details({
+      facts: [{ id: 'o', type: 'occupation', kind: 'state', untrusted: { value: 'Wheelwright', notes: null }, participants: [], order: 0, unsourced: false, citations: [] }],
+      relationships: [childOf('p4', 'Paternal Grandfather'), childOf('p5', 'Paternal Grandmother')],
+    }));
+    expect(card()!.querySelector('.tree-card-loading')).toBeNull();
+    expect(card()!.querySelector('.tree-card-occupations')?.textContent).toBe('Wheelwright');
+    expect(Array.from(card()!.querySelectorAll('dt')).map((dt) => dt.textContent)).toEqual(['Parents']);
+
+    inCard('Paternal Grandfather')!.click();
+    await answerRoot('p4', 'Paternal Grandfather');
+    await settle(harness);
+    expect(url()).toBe('/persons/p4/tree');
+    expect(card()).toBeNull();
+  });
+
+  it('brings a box partly out of view into it when its card opens', async () => {
+    const { harness, el } = await open();
+    const inView = giveViewport(el);
+    const box = atSlot(el, '4')!;
+    expect(inView(box).right).not.toBe(800 - 24);
+    await openCard(harness, box);
+    const { right } = inView(box);
+    expect(right).toBeLessThanOrEqual(800 - 24);
+    expect(right - parseFloat(box.style.width)).toBeGreaterThanOrEqual(24);
+    closeCards();
+  });
+
+  it('stays on the tree when the relative chosen is the person it is centred on', async () => {
+    const { harness, el } = await open('/persons/p1/tree?down=c2');
+    await openCard(harness, atSlot(el, '2')!);
+    await answerCard(harness, 'p2', details({ relationships: [{ ...childOf('p1', 'Root Name'), role: 'parent' }] }));
+    inCard('Root Name')!.click();
+    await settle(harness);
+    expect(url()).toBe('/persons/p1/tree?down=c2');
+    expect(card()).toBeNull();
+  });
+
+  it("offers to try again when the person's details could not be read", async () => {
+    const { harness, el } = await open();
+    await openCard(harness, atSlot(el, '2')!);
+    (await pendingRequest(http, '/api/persons/p2')).flush('down', { status: 500, statusText: 'Server Error' });
+    await settle(harness);
+    expect(card()!.textContent).toContain('Could not load their details.');
+    expect(inCard('Person page')).toBeDefined();
+    inCard('Try again')!.click();
+    await answerCard(harness, 'p2', details({ relationships: [childOf('p4', 'Paternal Grandfather')] }));
+    expect(inCard('Paternal Grandfather')).toBeDefined();
+    closeCards();
+  });
+
   it("re-roots from a person's card with their first branches open", async () => {
-    const { harness, el } = await open('/persons/p1/tree?down=c2&evidence=1');
+    const { harness, el } = await open('/persons/p1/tree?down=c2');
     await openCard(harness, atSlot(el, '3')!);
     inCard('Centre tree here')!.click();
     await answerRoot('p3', 'Mother Name');
     await settle(harness);
-    expect(url()).toBe('/persons/p3/tree?evidence=1');
+    expect(url()).toBe('/persons/p3/tree');
     expect(card()).toBeNull();
     expect(el.querySelector('h1')?.textContent).toContain('Tree of Mother Name');
   });

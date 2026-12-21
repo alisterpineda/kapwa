@@ -7,37 +7,20 @@
   }
   @case ('ready') {
     @if (ready(); as tree) {
-      <!-- The tree fills the window under the app's header. The Evidence toggle and Reset branches float over its top
-           left and the view's buttons over its bottom right. The header's trail names the person and links to their
-           page, so the page's title is for screen readers only. -->
+      <!-- The tree fills the window under the app's header. Reset branches floats over its top left and the
+           view's buttons over its bottom right. The header's trail names the person and links to their page, so the
+           page's title is for screen readers only. -->
       <div class="relative h-[calc(100svh-3.5rem)] min-h-80 overflow-hidden">
         <h1 class="sr-only">Tree of {{ rootName() }}</h1>
         <div #top class="pointer-events-none absolute inset-x-0 top-0 z-10 flex p-3 md:p-4">
-          <!-- The key under the toggle hangs below the overlay, so turning the Evidence view on does not move the tree. -->
-          <div class="relative flex gap-2">
-            <button
-              type="button"
-              hlmToggle
-              variant="outline"
-              class="pointer-events-auto"
-              [class.bg-background]="!evidence()"
-              [state]="evidence() ? 'on' : 'off'"
-              (stateChange)="setEvidence($event === 'on')"
-            >
-              <ng-icon name="lucideBadgeCheck" aria-hidden="true" />
-              Evidence
-            </button>
+          <!-- As high without the button as with it, so the button's coming and going does not move the tree. -->
+          <div class="flex h-8">
             <!-- Only once a branch has been opened or closed: until then the tree shows its first branches. -->
             @if (!firstBranches()) {
               <button type="button" hlmBtn variant="outline" class="pointer-events-auto bg-background" hlmTooltip="Show the first branches again" (click)="reset()">
                 <ng-icon name="lucideRotateCcw" aria-hidden="true" />
                 Reset branches
               </button>
-            }
-            @if (evidence()) {
-              <p class="tree-evidence-key absolute left-0 top-full mt-2 w-max max-w-[calc(100vw-1.5rem)] rounded-md bg-background/90 px-2 py-1 text-xs text-muted-foreground backdrop-blur-sm">
-                The ring is the share of facts and relationships cited; amber when under two thirds.
-              </p>
             }
           </div>
         </div>
@@ -84,7 +67,7 @@
                 >
                   @switch (node.kind) {
                     @case ('person') {
-                      <app-tree-box [node]="node" [evidence]="evidence()" (reroot)="reroot($event)" />
+                      <app-tree-box [node]="node" (reroot)="reroot($event)" (opened)="show(node)" />
                       <!--
                         Clear of the box, in the middle of the gap beside it, where the line to the next generation
                         forks, the one for siblings under the one for parents. Centred on that point by margins, not

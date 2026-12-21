@@ -49,7 +49,7 @@ let nextId = 0;
           class="border-warning/30 bg-warning/10 text-warning-foreground hover:bg-warning/20 hover:text-warning-foreground aria-expanded:bg-warning/20 aria-expanded:text-warning-foreground dark:border-warning/30 dark:bg-warning/10 dark:hover:bg-warning/20"
           [attr.aria-label]="'Link ' + (name().trim() || 'this name') + ' to a person'"
         >
-          <app-person-cell-label icon="lucideLink">Link to a person…</app-person-cell-label>
+          <app-person-cell-label icon="lucideLink">Link person</app-person-cell-label>
         </button>
       }
       <hlm-popover-content class="w-80 p-0" *hlmPopoverPortal="let ctx">

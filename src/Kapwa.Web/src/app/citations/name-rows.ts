@@ -29,7 +29,7 @@ interface RowSearch {
 
 /**
  * The names the citation writes, one row each. A row is a name only until the user links it to a person or adds it to
- * the tree as a new person, both from the one Link to a person… control. The Person cell holds one control in every
+ * the tree as a new person, both from the one Link person control. The Person cell holds one control in every
  * state, so it never wraps: the picker, showing the person once linked, or for a new person the menu of its sex. The
  * last row is always empty. Typing a name searches the
  * tree for people written the same way and asks whether the row is that person.
@@ -42,8 +42,8 @@ interface RowSearch {
     <div class="max-sm:overflow-x-auto">
       <table class="w-full table-fixed text-sm max-sm:min-w-[38rem]">
         <colgroup>
-          <col class="w-[46%]" />
-          <col class="w-36" />
+          <col class="w-[42%]" />
+          <col class="w-32" />
           <col />
           <col class="w-10" />
         </colgroup>

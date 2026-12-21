@@ -68,8 +68,8 @@ export class ListSearch {
       variant="ghost"
       size="sm"
       type="button"
-      class="h-8 px-2.5"
-      [class]="numeric() ? '-me-2.5' : '-ms-2.5'"
+      class="h-8"
+      [class]="numeric() ? '-me-2 px-2' : '-ms-2.5 px-2.5'"
       (click)="sorted.emit()"
     >
       {{ label() }}<ng-icon [name]="icon()" [class.text-muted-foreground]="!active()" />

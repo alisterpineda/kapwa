@@ -9,8 +9,8 @@
 <!-- When the split is open on wide screens the page fills the window under the app's header and the image and form scroll
      independently. When no image is attached (or the image pane is hidden) the form uses a centered editorial column. -->
 <form novalidate class="flex flex-col" [class.lg:h-[calc(100svh-3.5rem)]]="showSplit()" (dragover)="onFormDragOver($event)" (drop)="onFormDrop($event)" (submit)="save($event)">
-  <div class="bg-background sticky top-14 z-10 border-b border-border py-3.5" [class.lg:static]="showSplit()" data-save-bar>
-    <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 px-4 md:px-6" [class.mx-auto]="!showSplit()" [class.max-w-4xl]="!showSplit()">
+  <div class="bg-background sticky top-14 z-10 border-b border-border px-4 py-3.5 md:px-6" [class.lg:static]="showSplit()" data-save-bar>
+    <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3" [class.mx-auto]="!showSplit()" [class.max-w-4xl]="!showSplit()">
       @if (existing()) {
         <div class="min-w-0 flex-1 space-y-1">
           <h1 class="text-2xl font-semibold tracking-tight leading-tight">

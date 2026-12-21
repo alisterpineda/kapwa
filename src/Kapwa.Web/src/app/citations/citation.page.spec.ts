@@ -48,9 +48,9 @@ function addFact(type: string): void {
   harness.detectChanges();
 }
 
-/** Adds the name of the row to the tree as a new person, from the list its Link to a person… button opens. */
+/** Adds the name of the row to the tree as a new person, from the list its Link person button opens. */
 function addToTree(row: HTMLElement): void {
-  openPopoverFrom(findButton(row, 'Link to a person…')!)
+  openPopoverFrom(findButton(row, 'Link person')!)
     .find((item) => item.hasAttribute('data-add-person'))!
     .click();
   harness.detectChanges();
@@ -494,7 +494,7 @@ describe('CitationPage', () => {
     await chooseFoundSource();
     typeLocators();
     await typeName(0, 'Pbro. D. Silvestre Martinez', []);
-    openPopoverFrom(findButton(nameRow(0), 'Link to a person…')!);
+    openPopoverFrom(findButton(nameRow(0), 'Link person')!);
     // Opening searches the tree for the name as written, at once.
     const first = http.expectOne((r) => r.url === '/api/search' && r.params.get('q') === 'Pbro. D. Silvestre Martinez' && r.params.get('kind') === 'person');
     first.flush({ kind: 'person', truncated: false, results: [] });
@@ -526,7 +526,7 @@ describe('CitationPage', () => {
 
   it('offers the people written the same way first when linking a name', async () => {
     await typeName(0, 'Eleuterio Alagon', []);
-    const items = openPopoverFrom(findButton(nameRow(0), 'Link to a person…')!);
+    const items = openPopoverFrom(findButton(nameRow(0), 'Link person')!);
     expect(items.map((item) => item.textContent?.trim())).toEqual(['Add “Eleuterio Alagon” to the tree']);
     http
       .expectOne((r) => r.url === '/api/search' && r.params.get('q') === 'Eleuterio Alagon')
@@ -550,7 +550,7 @@ describe('CitationPage', () => {
     addToTree(nameRow(0));
     changeLink(0);
     expect(nameRow(0).querySelector('[data-sex-menu]')).toBeNull();
-    expect(findButton(nameRow(0), 'Link to a person…')).toBeDefined();
+    expect(findButton(nameRow(0), 'Link person')).toBeDefined();
   });
 
   async function newPerson(index: number, text: string): Promise<void> {
@@ -1513,10 +1513,10 @@ describe('CitationPage on an existing citation', () => {
     expect(rows.length).toBe(3);
 
     expect(findButton(rows[0], 'Antonio Alagon')).toBeDefined();
-    expect(findButton(rows[1], 'Link to a person…')).toBeDefined();
-    expect(findButton(rows[0], 'Link to a person…')).toBeUndefined();
+    expect(findButton(rows[1], 'Link person')).toBeDefined();
+    expect(findButton(rows[0], 'Link person')).toBeUndefined();
 
-    const items = openPopoverFrom(findButton(rows[1], 'Link to a person…')!);
+    const items = openPopoverFrom(findButton(rows[1], 'Link person')!);
     expect(items.map((i) => i.textContent?.trim())).toEqual(['Add “Vicente Pantillana” to the tree']);
     items[0].click();
     harness.detectChanges();

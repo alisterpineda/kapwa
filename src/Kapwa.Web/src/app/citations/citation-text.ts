@@ -23,7 +23,7 @@ import { Problems, TextForm, emptyTranslation, isBlank, nextKey, openingTab, tab
   template: `
     <hlm-tabs [tab]="active()" (tabActivated)="active.set($event)" class="min-h-0 flex-1">
       <div class="flex items-center gap-1">
-        <hlm-tabs-list class="max-w-full overflow-x-auto" aria-label="Texts">
+        <hlm-tabs-list class="max-w-full overflow-x-auto overflow-y-hidden" aria-label="Texts">
           <button hlmTabsTrigger="transcription" type="button">Transcription</button>
           @for (row of text().translations; track row.key) {
             <button [hlmTabsTrigger]="row.language" type="button">{{ row.languageName }}</button>

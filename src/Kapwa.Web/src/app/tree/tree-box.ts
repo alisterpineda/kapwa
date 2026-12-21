@@ -9,8 +9,8 @@ import { PersonNode } from './tree-layout';
 import { lifeLine } from './tree-lines';
 
 const sexEdges: Record<string, string> = {
-  male: 'border-l-sky-700',
-  female: 'border-l-rose-700',
+  male: 'border-l-sky-600/50 dark:border-l-sky-400/60',
+  female: 'border-l-rose-600/50 dark:border-l-rose-400/60',
 };
 
 /**
@@ -88,5 +88,5 @@ export class TreeBox {
   protected readonly years = computed(() => lifeYears(this.node().person.life));
   protected readonly name = computed(() => relatedName(this.node().person));
   protected readonly life = computed(() => lifeLine(this.node().person));
-  protected readonly edge = computed(() => sexEdges[this.node().person.sex ?? ''] ?? 'border-l-muted-foreground');
+  protected readonly edge = computed(() => sexEdges[this.node().person.sex ?? ''] ?? 'border-l-muted-foreground/50');
 }

@@ -57,7 +57,7 @@ import { cardFamily, cardLifeLines, cardOccupations, lifeLine } from './tree-lin
                       type="button"
                       hlmBtn
                       variant="link"
-                      class="inline h-auto p-0 text-left text-xs whitespace-normal wrap-anywhere"
+                      class="inline h-auto p-0 text-left text-xs whitespace-normal wrap-anywhere text-foreground inline-link"
                       [attr.aria-label]="'Centre tree on ' + relatedName(relative.person)"
                       (click)="centre.emit(relative.person.personId)"
                     >{{ relatedName(relative.person) }}</button>

@@ -53,7 +53,7 @@ import { Backing, chipName, chipText, longLocator } from './person-lines';
             <p class="backs">{{ line }}</p>
           }
           <a
-            class="open-citation text-primary hover:underline"
+            class="open-citation inline-link"
             [routerLink]="['/citations', citationId()]"
             [fragment]="linkId() ? 'link-' + linkId() : undefined"
             >Open citation</a

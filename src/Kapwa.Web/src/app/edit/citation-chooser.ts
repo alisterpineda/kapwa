@@ -157,15 +157,15 @@ interface OptionGroup {
             }
             @if (!pending()) {
               @for (source of sourceRows(); track source.id) {
-                <hlm-autocomplete-item [value]="sourceRowPrefix + source.id" class="text-primary" [attr.data-new-citation-in]="source.id">
-                  <ng-icon name="lucidePlus" aria-hidden="true" />
+                <hlm-autocomplete-item [value]="sourceRowPrefix + source.id" [attr.data-new-citation-in]="source.id">
+                  <ng-icon name="lucidePlus" class="text-muted-foreground" aria-hidden="true" />
                   <span class="min-w-0 truncate">
                     New citation in <span class="font-medium">{{ sourceTitle(source) }}</span>
                   </span>
                 </hlm-autocomplete-item>
               }
-              <hlm-autocomplete-item [value]="newCitationRow" class="text-primary">
-                <ng-icon name="lucidePlus" aria-hidden="true" />
+              <hlm-autocomplete-item [value]="newCitationRow">
+                <ng-icon name="lucidePlus" class="text-muted-foreground" aria-hidden="true" />
                 {{ sourceRows().length > 0 ? 'New citation in another source…' : 'New citation…' }}
               </hlm-autocomplete-item>
             }

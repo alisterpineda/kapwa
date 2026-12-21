@@ -104,10 +104,15 @@
   }
 }
 
+/* The look of a link in running text. Links in `.page-content` have it already; a button that reads as a link, or a link in an overlay, takes the class. */
+@utility inline-link {
+  @apply underline decoration-dotted decoration-muted-foreground/55 underline-offset-4 transition-colors hover:decoration-solid hover:decoration-foreground;
+}
+
 /* Tailwind's reset leaves a link looking like the text around it: give inline links a subtle dotted underline (solid on hover), apart from buttons, badges, or list/table links that opt into hover-only (`no-underline hover:underline`). The header's trail keeps its own look. */
 @layer base {
   .page-content a:not([data-slot='button'], [data-slot='badge'], [hlmBadge]) {
-    @apply underline decoration-dotted decoration-muted-foreground/55 underline-offset-4 transition-colors hover:decoration-solid hover:decoration-foreground;
+    @apply inline-link;
   }
 }
 

@@ -147,11 +147,11 @@ describe('TreePage', () => {
     const father = atSlot(el, '2')!.querySelector<HTMLElement>('.tree-box')!;
     expect(father.textContent).toContain('Born about 1891 · Maribojoc');
     expect(father.querySelector('img')?.getAttribute('src')).toBe('/api/persons/p2/photo/k2');
-    expect(father.classList.contains('border-l-sky-700')).toBe(true);
+    expect(father.classList.contains('border-l-sky-600/50')).toBe(true);
     expect(father.querySelector('button')?.getAttribute('aria-label')).toBe('Father of Eleuterio Alagon: Antonio Alagon, born about 1891');
     const mother = atSlot(el, '3')!.querySelector<HTMLElement>('.tree-box')!;
     expect(mother.querySelector('.tree-life')).toBeNull();
-    expect(mother.classList.contains('border-l-rose-700')).toBe(true);
+    expect(mother.classList.contains('border-l-rose-600/50')).toBe(true);
     expect(mother.querySelector('img')).toBeNull();
     expect(mother.textContent).toContain('AR');
     const root = atSlot(el, '1')!.querySelector<HTMLElement>('.tree-box')!;
@@ -197,7 +197,7 @@ describe('TreePage', () => {
     const wifeBox = wife.querySelector<HTMLElement>('.tree-box')!;
     expect(wifeBox.textContent).toContain('First Wife');
     expect(wifeBox.textContent).toContain('Born 1895');
-    expect(wifeBox.classList.contains('border-l-rose-700')).toBe(true);
+    expect(wifeBox.classList.contains('border-l-rose-600/50')).toBe(true);
     const coParent = node(el, 'partner:0.1.0')!.querySelector<HTMLElement>('.tree-box')!;
     expect(coParent.textContent).toContain('Other Mother');
     expect(coParent.textContent).not.toContain('Co-parent');

@@ -2,7 +2,7 @@ import { Dialog } from '@angular/cdk/dialog';
 import { Component, computed, inject, isDevMode, signal } from '@angular/core';
 import { NavigationEnd, NavigationStart, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideSearch, lucideGlobe, lucideSettings, lucideSunMoon, lucideTreeDeciduous, lucideUserCog, lucideUsers } from '@ng-icons/lucide';
+import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideSearch, lucideGlobe, lucideSettings, lucideSunMoon, lucideUserCog, lucideUsers } from '@ng-icons/lucide';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -25,6 +25,7 @@ import { Trail } from './core/trail';
 import { CommandPalette } from './search/command-palette';
 import { ConfirmHost } from './edit/confirm-dialog';
 import { dialogFits } from './edit/open-dialog';
+import { Logo } from './shell/logo';
 import { ThemeDialog } from './shell/theme-dialog';
 
 /** One step of the header's trail to the page that is open. */
@@ -61,8 +62,9 @@ interface Crumb {
     HlmToasterImports,
     CommandPalette,
     ConfirmHost,
+    Logo,
   ],
-  providers: [provideIcons({ lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideSearch, lucideGlobe, lucideSettings, lucideSunMoon, lucideTreeDeciduous, lucideUserCog, lucideUsers })],
+  providers: [provideIcons({ lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideSearch, lucideGlobe, lucideSettings, lucideSunMoon, lucideUserCog, lucideUsers })],
   selector: 'app-root',
   templateUrl: './app.html',
 })

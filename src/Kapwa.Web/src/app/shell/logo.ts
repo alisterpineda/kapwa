@@ -1,8 +1,9 @@
 import { Component } from '@angular/core';
 
 /**
- * Kapwa's mark, a K drawn as a person's two parent lines woven around a stem. This is the bolder drawing for small sizes,
- * the same as `public/favicon.svg`; the full one is in `docs/brand`. It takes the size of its host and the text colour.
+ * Kapwa's mark, a K drawn as a person's two parent lines woven around a stem. This is the bolder drawing for small sizes;
+ * `public/favicon.svg` has one fitted to a browser tab, and `docs/brand` the full one. It takes the size of its host, and
+ * its stem the text colour.
  */
 @Component({
   selector: 'app-logo',

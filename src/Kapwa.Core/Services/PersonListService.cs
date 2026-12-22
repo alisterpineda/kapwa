@@ -19,7 +19,7 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
     // How many surnames a surname filter is offered at once; its find text narrows them.
     public const int SurnameOptionLimit = 100;
 
-    private static readonly string[] SurnameTypes = [Vocabulary.PaternalSurname, Vocabulary.MaternalSurname, Vocabulary.MarriedSurname];
+    private static readonly string[] SurnameTypes = [.. Vocabulary.WholeSurnamePartTypes];
     private static readonly string[] LifeFactTypes = [Vocabulary.Birth, Vocabulary.Baptism, Vocabulary.Death, Vocabulary.Burial];
 
     public async Task<PersonListResult> ListAsync(Actor actor, PersonListQuery query, CancellationToken ct)

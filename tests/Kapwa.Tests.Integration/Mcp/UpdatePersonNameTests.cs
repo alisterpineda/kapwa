@@ -48,10 +48,23 @@ public class UpdatePersonNameTests(PostgresFixture postgres)
         Assert.Equal("Tomasa Molina", name.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
 
         await McpTestClient.CallOkAsync(
-            client, "update_person", $$$"""{"personId": "{{{person}}}", "changeNames": [{"id": "{{{nameId}}}", "clear": ["nameParts"]}]}""", ct);
+            client, "update_person", $$$"""{"personId": "{{{person}}}", "changeNames": [{"id": "{{{nameId}}}", "clear": ["nameParts"], "type": "birth"}]}""", ct);
         name = Assert.Single((await GetPersonAsync(client, person, ct)).GetProperty("names").EnumerateArray());
         Assert.Empty(name.GetProperty("parts").EnumerateArray());
         Assert.Equal("tomasa molina", name.GetProperty("sortKey").GetString());
+        Assert.Equal("birth", name.GetProperty("type").GetString());
+
+        await McpTestClient.CallOkAsync(
+            client, "update_person", $$$"""{"personId": "{{{person}}}", "changeNames": [{"id": "{{{nameId}}}", "nameParts": [{"type": "surname", "value": "Molina"}]}]}""", ct);
+        name = Assert.Single((await GetPersonAsync(client, person, ct)).GetProperty("names").EnumerateArray());
+        Assert.Equal("birth", name.GetProperty("type").GetString());
+        Assert.Equal("molina", name.GetProperty("sortKey").GetString());
+
+        await McpTestClient.CallOkAsync(
+            client, "update_person", $$$"""{"personId": "{{{person}}}", "changeNames": [{"id": "{{{nameId}}}", "clear": ["nameParts", "type"]}]}""", ct);
+        name = Assert.Single((await GetPersonAsync(client, person, ct)).GetProperty("names").EnumerateArray());
+        Assert.False(name.TryGetProperty("type", out JsonElement cleared) && cleared.ValueKind != JsonValueKind.Null);
+
 
         await McpTestClient.CallOkAsync(
             client,
@@ -92,6 +105,8 @@ public class UpdatePersonNameTests(PostgresFixture postgres)
             client, "update_person", $$$"""{"personId": "{{{person}}}", "removeNameIds": ["{{{otherNameId}}}", "{{{otherNameId}}}"]}""", "invalid_value", ct);
         await RefuseAsync(
             $$$"""[{"id": "{{{nameId}}}", "nameParts": [{"type": "given", "value": "Ana"}], "clear": ["nameParts"]}]""", "invalid_value");
+        await RefuseAsync($$$"""[{"id": "{{{nameId}}}", "type": "married", "clear": ["type"]}]""", "invalid_value");
+        await RefuseAsync($$$"""[{"id": "{{{nameId}}}", "type": "stage"}]""", "invalid_value");
 
         Assert.Equal(
             "Ana Reyes",

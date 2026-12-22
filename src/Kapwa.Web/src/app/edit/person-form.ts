@@ -1,20 +1,34 @@
-import { Component, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, booleanAttribute, computed, input, signal, viewChild } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucidePlus } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
-import { FormArray, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
-import { label, sexLabel } from '../core/labels';
+import { map, merge, startWith, switchMap } from 'rxjs';
+import { label, nameTypeLabel, sexLabel } from '../core/labels';
 import { NewPerson, NewPersonName } from '../core/models';
-import { namePartTypes, sexes } from '../core/vocabulary';
+import { namePartTypes, nameTypes, particularSurnamePartTypes, sexes } from '../core/vocabulary';
+import { PartText, inWrittenOrder, suggestedSplit } from './name-parts';
 import { textOrNull } from './save-state';
 
+type PartGroup = FormGroup<{ type: FormControl<string>; value: FormControl<string> }>;
+
+const partGroup = (type: string, value = ''): PartGroup =>
+  new FormGroup({
+    type: new FormControl(type, { nonNullable: true }),
+    value: new FormControl(value, { nonNullable: true }),
+  });
+
+const hasText = (part: PartGroup): boolean => part.controls.value.value.trim() !== '';
+
 /**
- * The fields of a person's name: the name as written and its typed parts. It holds no Save button and sends nothing;
- * the page or dialog around it asks for `value()` when the user saves.
+ * The fields of a person's name: the full name, its given names and surname, and any other typed parts. While the given
+ * names and surname are blank it suggests them from the full name, and fills them only when the user takes the suggestion.
+ * It holds no Save button and sends nothing; the page or dialog around it asks for `value()` when the user saves.
  */
 @Component({
   selector: 'app-name-fields',
@@ -23,88 +37,162 @@ import { textOrNull } from './save-state';
   template: `
     <div hlmFieldGroup [formGroup]="form">
       <hlm-field>
-        <label hlmFieldLabel for="person-name-as-written">Name as written</label>
-        <input hlmInput id="person-name-as-written" type="text" formControlName="nameAsWritten" [forceInvalid]="showBlankName()" />
+        <label hlmFieldLabel for="person-name">Name</label>
+        <input hlmInput id="person-name" type="text" autocomplete="off" formControlName="nameAsWritten" [forceInvalid]="showBlankName()" />
         @if (showBlankName()) {
-          <hlm-field-error forceShow>Enter the name as written.</hlm-field-error>
+          <hlm-field-error forceShow>Enter a name.</hlm-field-error>
+        }
+        @if (suggestion(); as split) {
+          <p hlmFieldDescription class="suggestion">
+            <button hlmBtn type="button" variant="link" class="h-auto p-0 text-left whitespace-normal" (click)="take(split)">
+              Use given names “{{ split.given }}”, surname “{{ split.surname }}”?
+            </button>
+          </p>
         }
       </hlm-field>
 
-      <div class="grid gap-3" role="group" aria-labelledby="person-name-parts-label">
+      <div class="grid gap-3">
+        <div class="grid gap-3 sm:grid-cols-2">
+          <hlm-field>
+            <label hlmFieldLabel for="person-given">Given names</label>
+            <input #givenBox hlmInput id="person-given" type="text" autocomplete="off" [formControl]="given().controls.value" />
+          </hlm-field>
+          @if (surname(); as part) {
+            <hlm-field>
+              <label hlmFieldLabel for="person-surname">Surname</label>
+              <input hlmInput id="person-surname" type="text" autocomplete="off" [formControl]="part.controls.value" />
+            </hlm-field>
+          }
+        </div>
+        @for (part of others(); track part; let i = $index) {
+          <div class="flex flex-wrap items-center gap-2 sm:flex-nowrap" [formGroup]="part">
+            <label class="sr-only" [for]="'person-part-type-' + i">Part type</label>
+            <hlm-native-select class="w-auto flex-1 sm:w-40 sm:flex-none" [selectId]="'person-part-type-' + i" formControlName="type">
+              @for (type of types; track type) {
+                <option hlmNativeSelectOption [value]="type">{{ label(type) }}</option>
+              }
+            </hlm-native-select>
+            <input hlmInput class="order-last min-w-0 basis-full sm:order-none sm:flex-1 sm:basis-0" type="text" aria-label="Part value" formControlName="value" />
+            <button hlmBtn type="button" variant="ghost" size="sm" class="text-muted-foreground hover:text-destructive shrink-0" aria-label="Remove part" (click)="removePart(part)">Remove</button>
+          </div>
+        }
         <div class="flex items-center justify-between gap-2">
-          <span hlmFieldTitle id="person-name-parts-label">Name parts</span>
+          <p hlmFieldDescription class="text-xs">Used to sort and filter people.</p>
           <button hlmBtn type="button" variant="ghost" size="xs" class="text-muted-foreground hover:text-foreground gap-1" (click)="addPart()">
             <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
             <span>Add part</span>
           </button>
         </div>
-        @if (parts.controls.length > 0) {
-          <div formArrayName="parts" class="grid gap-2">
-            @for (part of parts.controls; track part; let i = $index) {
-              <div class="flex items-center gap-2" [formGroupName]="i">
-                <label class="sr-only" [for]="'person-part-type-' + i">Part type</label>
-                <hlm-native-select class="w-40 shrink-0" [selectId]="'person-part-type-' + i" formControlName="type">
-                  @for (type of types; track type) {
-                    <option hlmNativeSelectOption [value]="type">{{ label(type) }}</option>
-                  }
-                </hlm-native-select>
-                <input hlmInput class="min-w-0 flex-1" type="text" aria-label="Part value" formControlName="value" />
-                <button hlmBtn type="button" variant="ghost" size="sm" class="text-muted-foreground hover:text-destructive shrink-0" aria-label="Remove part" (click)="removePart(i)">Remove</button>
-              </div>
-            }
-          </div>
-        }
       </div>
+
+      @if (typed()) {
+        <hlm-field>
+          <label hlmFieldLabel for="person-name-type">Name type</label>
+          <hlm-native-select selectId="person-name-type" formControlName="type">
+            <option hlmNativeSelectOption value="">Not specified</option>
+            @for (type of nameTypes; track type) {
+              <option hlmNativeSelectOption [value]="type">{{ nameTypeLabel(type) }}</option>
+            }
+          </hlm-native-select>
+        </hlm-field>
+      }
     </div>
   `,
 })
 export class NameFields {
-  protected readonly label = label;
-  protected readonly types = namePartTypes;
+  /** Whether the user may say what type of name it is, which `value()` then always gives. */
+  readonly typed = input(false, { transform: booleanAttribute });
 
-  protected readonly parts = new FormArray<FormGroup<{ type: FormControl<string>; value: FormControl<string> }>>([]);
+  protected readonly label = label;
+  protected readonly nameTypeLabel = nameTypeLabel;
+  protected readonly types = namePartTypes;
+  protected readonly nameTypes = nameTypes;
+
+  /** Every part in order, those shown as the given names and surname boxes among them. */
+  private readonly parts = signal<PartGroup[]>([partGroup('given'), partGroup('surname')]);
+
+  /** The part in the given names box. */
+  protected readonly given = signal(this.parts()[0]);
+  /** The part in the surname box, or null when the name says which surnames it holds. */
+  protected readonly surname = signal<PartGroup | null>(this.parts()[1]);
+  /** The parts shown as rows, each with its type. */
+  protected readonly others = computed(() => this.parts().filter((part) => part !== this.given() && part !== this.surname()));
 
   protected readonly form = new FormGroup({
     nameAsWritten: new FormControl('', { nonNullable: true }),
-    parts: this.parts,
+    type: new FormControl('', { nonNullable: true }),
   });
+
+  private readonly name = toSignal(this.form.controls.nameAsWritten.valueChanges, { initialValue: '' });
+
+  /** Whether any part has text, kept current as the user types in one. */
+  private readonly hasParts = toSignal(
+    toObservable(this.parts).pipe(
+      switchMap((parts) => merge(...parts.map((part) => part.valueChanges)).pipe(startWith(null), map(() => parts.some(hasText)))),
+    ),
+    { initialValue: false },
+  );
+
+  /** The given names and surname the full name most likely holds, while no part is filled. */
+  protected readonly suggestion = computed(() => (this.hasParts() || !this.surname() ? null : suggestedSplit(this.name())));
 
   /** Whether the fields have been asked for their value while the name is blank. */
   protected readonly showBlankName = signal(false);
 
+  private readonly givenBox = viewChild.required<ElementRef<HTMLInputElement>>('givenBox');
+
   /** Fills the fields with a name that already exists. */
-  set(name: { nameAsWritten: string; parts: { type: string; value: string }[] }): void {
-    this.form.controls.nameAsWritten.setValue(name.nameAsWritten);
-    this.parts.clear();
-    for (const part of name.parts) {
-      this.addPart(part);
+  set(name: { nameAsWritten: string; parts: PartText[]; type: string | null }): void {
+    const parts = name.parts.map((part) => partGroup(part.type, part.value));
+    const ofType = (type: string) => parts.find((part) => part.controls.type.value === type);
+    let given = ofType('given');
+    if (!given) {
+      given = partGroup('given');
+      parts.unshift(given);
     }
+    let surname = ofType('surname') ?? null;
+    if (!surname && !parts.some((part) => particularSurnamePartTypes.includes(part.controls.type.value))) {
+      surname = partGroup('surname');
+      parts.splice(parts.indexOf(given) + 1, 0, surname);
+    }
+    this.given.set(given);
+    this.surname.set(surname);
+    this.parts.set(parts);
+    this.form.setValue({ nameAsWritten: name.nameAsWritten, type: name.type ?? '' });
   }
 
-  protected addPart(part?: { type: string; value: string }): void {
-    this.parts.push(
-      new FormGroup({
-        type: new FormControl(part?.type ?? namePartTypes[0], { nonNullable: true }),
-        value: new FormControl(part?.value ?? '', { nonNullable: true }),
-      }),
-    );
+  /** Fills the given names and surname with a suggestion, and moves to them, since the suggestion goes. */
+  protected take(split: { given: string; surname: string }): void {
+    this.given().controls.value.setValue(split.given);
+    this.surname()?.controls.value.setValue(split.surname);
+    this.givenBox().nativeElement.focus();
   }
 
-  protected removePart(index: number): void {
-    this.parts.removeAt(index);
+  protected addPart(): void {
+    this.parts.update((parts) => [...parts, partGroup(namePartTypes[0])]);
   }
 
-  /** The name the user wrote, or null while it is blank. Parts left without text are dropped. */
+  protected removePart(part: PartGroup): void {
+    this.parts.update((parts) => parts.filter((p) => p !== part));
+  }
+
+  /** The name the user wrote, or null while it is blank. Parts left without text are dropped, the rest in the order the name writes them. */
   value(): NewPersonName | null {
-    const name = this.form.getRawValue().nameAsWritten.trim();
+    const { nameAsWritten, type } = this.form.getRawValue();
+    const name = nameAsWritten.trim();
     this.showBlankName.set(name === '');
     if (name === '') {
       return null;
     }
-    const nameParts = this.parts.controls
-      .map((part) => ({ type: part.controls.type.value, value: part.controls.value.value.trim() }))
-      .filter((part) => part.value !== '');
-    return { nameAsWritten: name, ...(nameParts.length > 0 ? { nameParts } : {}) };
+    const filled = this.parts()
+      .filter(hasText)
+      .map((part) => ({ type: part.controls.type.value, value: part.controls.value.value.trim() }));
+    const nameParts = inWrittenOrder(name, filled);
+    return {
+      nameAsWritten: name,
+      ...(nameParts.length > 0 ? { nameParts } : {}),
+      ...(this.typed() ? { type: type || null } : {}),
+    };
   }
 }
 
@@ -171,7 +259,7 @@ export class PersonNotesField {
 }
 
 /**
- * The fields of a new person: the name as written, its typed parts, sex. It holds no Save button
+ * The fields of a new person: the name with its parts, and the sex. It holds no Save button
  * and sends nothing; the dialog around it asks for `value()` when the user saves.
  */
 @Component({

@@ -163,6 +163,8 @@ export interface NewExternalId {
 export interface NameView {
   id: string;
   order: number;
+  /** One of `nameTypes`, or null when no one has said. */
+  type: string | null;
   untrusted: UntrustedName;
   sortKey: string;
   parts: NamePartView[];
@@ -590,6 +592,7 @@ export interface NewPerson {
 export interface NewPersonName {
   nameAsWritten: string;
   nameParts?: { type: string; value: string }[];
+  type?: string | null;
 }
 
 /** A parent, spouse or child to add: an existing person or a new one, never both. */

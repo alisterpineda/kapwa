@@ -162,6 +162,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         ConfigureTreeRecord<PersonName>(modelBuilder, name =>
         {
             name.Property(n => n.NameAsWritten).HasMaxLength(TextLimits.Short);
+            name.Property(n => n.Type).HasMaxLength(TextLimits.Short);
             name.HasOne<Person>().WithMany().HasForeignKey(n => n.PersonId).OnDelete(DeleteBehavior.Restrict);
         });
 

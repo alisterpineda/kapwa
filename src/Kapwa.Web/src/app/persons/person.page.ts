@@ -17,7 +17,7 @@ import { RowMenu } from '../edit/row-menu';
 import { ApiService, photoUrl } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { AssociationView, CoupleView, ExternalIdView, NameView, NewRelative, PersonView } from '../core/models';
-import { label, unnamedPersonName } from '../core/labels';
+import { label, nameTypeLabel, unnamedPersonName } from '../core/labels';
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
 import { loadByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
@@ -72,6 +72,7 @@ export class PersonPage {
   protected readonly personName = personName;
   protected readonly photoUrl = photoUrl;
   protected readonly label = label;
+  protected readonly nameTypeLabel = nameTypeLabel;
   protected readonly writtenAs = writtenAs;
   protected readonly citationCount = citationCount;
   protected readonly externalIdUrl = externalIdUrl;

@@ -22,6 +22,7 @@ const words: Record<string, string> = {
   title: 'Title',
   given: 'Given name',
   middle: 'Middle name',
+  surname: 'Surname',
   surname_prefix: 'Surname prefix',
   paternal_surname: 'Paternal surname',
   maternal_surname: 'Maternal surname',
@@ -93,6 +94,18 @@ export function label(term: string | null | undefined): string {
   }
   const spaced = term.replace(/_/g, ' ');
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+const nameTypeWords: Record<string, string> = {
+  birth: 'Birth name',
+  married: 'Married name',
+  adoptive: 'Adoptive name',
+  religious: 'Religious name',
+};
+
+/** What type of name a person's name is: "Birth name", "Also known as". */
+export function nameTypeLabel(type: string): string {
+  return nameTypeWords[type] ?? label(type);
 }
 
 /** A fact's value in words: a term the type lists through its label ("Civil union"), any other value as written. */

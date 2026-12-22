@@ -33,11 +33,8 @@ describe('NewPersonDialog', () => {
   }
 
   function fillAndSave(): void {
-    typeInto('#person-name-as-written', 'Ana Reyes');
-    findButton(dialog()!, 'Add part')!.click();
-    TestBed.tick();
-    choose('#person-part-type-0', 'given');
-    typeInto('input[aria-label="Part value"]', 'Ana');
+    typeInto('#person-name', 'Ana Reyes');
+    typeInto('#person-given', 'Ana');
     choose('#person-sex', 'female');
     submit().click();
     TestBed.tick();
@@ -79,11 +76,54 @@ describe('NewPersonDialog', () => {
     expect(submit().disabled).toBe(false);
   });
 
+  it('fills the given names and surname only when the suggested split is taken', () => {
+    typeInto('#person-name', 'Juan dela Cruz');
+    TestBed.tick();
+    const box = (id: string) => dialog()!.querySelector<HTMLInputElement>(id)!;
+    expect(box('#person-given').value).toBe('');
+    findButton(dialog()!, 'Use given names “Juan”, surname “dela Cruz”?')!.click();
+    TestBed.tick();
+    expect(box('#person-given').value).toBe('Juan');
+    expect(box('#person-surname').value).toBe('dela Cruz');
+    expect(dialog()!.querySelector('.suggestion')).toBeNull();
+    submit().click();
+    expect(http.expectOne('/api/persons').request.body).toEqual({
+      nameAsWritten: 'Juan dela Cruz',
+      sex: 'unknown',
+      nameParts: [
+        { type: 'given', value: 'Juan' },
+        { type: 'surname', value: 'dela Cruz' },
+      ],
+    });
+  });
+
+  it('stops suggesting once a part is typed, and leaves the name type out', () => {
+    typeInto('#person-name', 'Ana Reyes');
+    TestBed.tick();
+    expect(dialog()!.querySelector('.suggestion')).not.toBeNull();
+    typeInto('#person-surname', 'Reyes');
+    TestBed.tick();
+    expect(dialog()!.querySelector('.suggestion')).toBeNull();
+    expect(dialog()!.querySelector('#person-name-type')).toBeNull();
+  });
+
+  it('sends the parts in the order the name writes them, with a part added in a row', () => {
+    typeInto('#person-name', 'Don Juan Cruz');
+    typeInto('#person-given', 'Juan');
+    typeInto('#person-surname', 'Cruz');
+    findButton(dialog()!, 'Add part')!.click();
+    TestBed.tick();
+    choose('#person-part-type-0', 'title');
+    typeInto('input[aria-label="Part value"]', 'Don');
+    submit().click();
+    expect(http.expectOne('/api/persons').request.body.nameParts.map((p: { type: string }) => p.type)).toEqual(['title', 'given', 'surname']);
+  });
+
   it('sends no request while the name is blank', () => {
     submit().click();
     TestBed.tick();
     http.expectNone('/api/persons');
-    expect(dialog()!.textContent).toContain('Enter the name as written.');
+    expect(dialog()!.textContent).toContain('Enter a name.');
   });
 
   it('closes without a request on Cancel', async () => {

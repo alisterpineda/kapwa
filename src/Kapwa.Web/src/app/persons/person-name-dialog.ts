@@ -26,7 +26,7 @@ export interface PersonNameContext {
       <h2 hlmDialogTitle>{{ context.name ? 'Edit name' : 'Add name' }}</h2>
     </hlm-dialog-header>
     <form hlmFieldGroup novalidate (submit)="save($event)">
-      <app-name-fields />
+      <app-name-fields typed />
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
@@ -54,6 +54,7 @@ export class PersonNameDialog {
       afterNextRender(() =>
         this.fields().set({
           nameAsWritten: name.untrusted.nameAsWritten ?? '',
+          type: name.type,
           parts: name.parts.map((part) => ({ type: part.type, value: part.untrusted.value })),
         }),
       );

@@ -35,7 +35,7 @@ public sealed record ExternalIdView(Guid Id, string System, UntrustedExternalId 
 
 public sealed record UntrustedExternalId(string Value);
 
-public sealed record NameView(Guid Id, int Order, UntrustedName Untrusted, string SortKey, IReadOnlyList<NamePartView> Parts);
+public sealed record NameView(Guid Id, int Order, string? Type, UntrustedName Untrusted, string SortKey, IReadOnlyList<NamePartView> Parts);
 
 public sealed record NamePartView(string Type, UntrustedPartText Untrusted);
 

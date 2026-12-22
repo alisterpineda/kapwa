@@ -38,7 +38,7 @@ describe('PersonPicker', () => {
     Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'New person')!.click();
     fixture.detectChanges();
     expect(picker.value()).toBeNull();
-    const name = el.querySelector<HTMLInputElement>('#person-name-as-written')!;
+    const name = el.querySelector<HTMLInputElement>('#person-name')!;
     name.value = 'Jose Cruz';
     name.dispatchEvent(new Event('input'));
     expect(picker.value()).toMatchObject({ person: { nameAsWritten: 'Jose Cruz' } });

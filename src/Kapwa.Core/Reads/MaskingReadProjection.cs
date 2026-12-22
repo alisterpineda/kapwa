@@ -359,6 +359,7 @@ public class MaskingReadProjection : IReadProjection
         NameView name = new(
             preferred?.Id ?? Guid.Empty,
             preferred?.Order ?? 0,
+            null,
             new UntrustedName(masked.Display),
             masked.SortKey,
             []);

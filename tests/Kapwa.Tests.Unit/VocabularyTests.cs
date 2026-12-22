@@ -107,6 +107,8 @@ public partial class VocabularyTests
         Dictionary<string, IReadOnlyList<string>> expected = new()
         {
             ["namePartTypes"] = Vocabulary.NamePartTypes,
+            ["particularSurnamePartTypes"] = Vocabulary.ParticularSurnamePartTypes,
+            ["nameTypes"] = Vocabulary.NameTypes,
             ["sexes"] = Vocabulary.Sexes,
             ["citationNameRoles"] = Vocabulary.CitationNameRoles,
             ["associationRoles"] = Vocabulary.AssociationRoles,

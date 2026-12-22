@@ -31,6 +31,7 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
             .Select(n => new NameView(
                 n.Id,
                 n.Order,
+                n.Type,
                 new UntrustedName(n.NameAsWritten),
                 n.SortKey,
                 nameParts.Where(p => p.PersonNameId == n.Id).Select(p => new NamePartView(p.Type, new UntrustedPartText(p.Value))).ToList()))

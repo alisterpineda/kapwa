@@ -47,25 +47,26 @@ public partial class TreeWrites
         await db.SaveChangesAsync(ct);
     }
 
-    public async Task UpdatePersonNameAsync(Guid personNameId, string nameAsWritten, int order, string? sortKey, CancellationToken ct)
+    public async Task UpdatePersonNameAsync(Guid personNameId, string nameAsWritten, int order, string? sortKey, string? type, CancellationToken ct)
     {
         RequireRun();
-        CheckPersonName(nameAsWritten, order, sortKey);
+        CheckPersonName(nameAsWritten, order, sortKey, type);
 
         PersonName name = await LoadAsync<PersonName>(personNameId, ct);
         SetPersonNameText(name, nameAsWritten, sortKey);
         name.Order = order;
+        name.Type = type;
         MarkUpdated(name);
         await db.SaveChangesAsync(ct);
     }
 
-    public async Task<Guid> CreatePersonNameAsync(Guid person, string nameAsWritten, int order, string? sortKey, CancellationToken ct)
+    public async Task<Guid> CreatePersonNameAsync(Guid person, string nameAsWritten, int order, string? sortKey, string? type, CancellationToken ct)
     {
         RequireRun();
-        CheckPersonName(nameAsWritten, order, sortKey);
+        CheckPersonName(nameAsWritten, order, sortKey, type);
 
         Guid personId = await ResolveAsync<Person>(person, ct);
-        PersonName name = new() { CreatedAt = clock.GetUtcNow(), PersonId = personId, NameAsWritten = nameAsWritten, Order = order };
+        PersonName name = new() { CreatedAt = clock.GetUtcNow(), PersonId = personId, NameAsWritten = nameAsWritten, Order = order, Type = type };
         SetPersonNameText(name, nameAsWritten, sortKey);
         db.PersonNames.Add(name);
         await db.SaveChangesAsync(ct);
@@ -92,12 +93,13 @@ public partial class TreeWrites
         CheckText(notes, TextLimits.Notes);
     }
 
-    private static void CheckPersonName(string nameAsWritten, int order, string? sortKey)
+    private static void CheckPersonName(string nameAsWritten, int order, string? sortKey, string? type)
     {
         CheckRequiredText(nameAsWritten, TextLimits.Short, "A person needs a name as written.");
 
         CheckNotNegative(order, "The order");
         CheckText(sortKey, TextLimits.Short);
+        CheckOptionalMember(type, Vocabulary.NameTypes, "invalid_value", "The name type");
     }
 
     // Writes a name's spelling with the text it is searched by; the sort key is the normalized spelling unless one is given.

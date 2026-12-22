@@ -76,7 +76,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
                 Person stored = await db.Persons.AsNoTracking().SingleOrDefaultAsync(p => p.Id == personId, ct)
                     ?? throw new WriteRejectedException("record_not_found", "The person does not exist.");
                 Dictionary<Guid, PersonName> names = await db.PersonNames.AsNoTracking().Where(n => n.PersonId == personId).ToDictionaryAsync(n => n.Id, ct);
-                List<(PersonNameChange Change, bool ClearParts)> changes = CheckedNameChanges(patch.ChangeNames, patch.RemoveNameIds, names);
+                List<(PersonNameChange Change, HashSet<string> Cleared)> changes = CheckedNameChanges(patch.ChangeNames, patch.RemoveNameIds, names);
                 if (patch.AddNames?.Contains(null!) == true)
                 {
                     throw new WriteRejectedException("invalid_value", "A name to add must not be null.");
@@ -88,16 +88,16 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
                         personId, patch.Sex ?? stored.Sex, PatchValues.Overlay("notes", patch.Notes, stored.Notes, clear), ct);
                 }
 
-                foreach ((PersonNameChange change, bool clearParts) in changes)
+                foreach ((PersonNameChange change, HashSet<string> cleared) in changes)
                 {
                     PersonName name = names[change.Id];
-                    IReadOnlyList<NewNamePart> parts = clearParts
+                    IReadOnlyList<NewNamePart> parts = cleared.Contains("nameParts")
                         ? []
                         : change.NameParts is not null
                             ? change.NameParts
                             : (await db.NameParts.AsNoTracking().Where(p => p.PersonNameId == change.Id).OrderBy(p => p.Position).ToListAsync(ct))
                                 .Select(p => new NewNamePart(p.Type, p.Value)).ToList();
-                    await UpdateNameAsync(actor, change.Id, new NewPersonName(change.NameAsWritten ?? name.NameAsWritten, parts), ct);
+                    await UpdateNameAsync(actor, change.Id, new NewPersonName(change.NameAsWritten ?? name.NameAsWritten, parts, PatchValues.Overlay("type", change.Type, name.Type, cleared)), ct);
                 }
 
                 foreach (Guid nameId in patch.RemoveNameIds ?? [])
@@ -119,9 +119,9 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
         return new UpdateResult(batchId, personId);
     }
 
-    // The name changes, each with whether its parts are emptied; a null item, an ID listed twice or also removed, or a value both
+    // The name changes, each with the values it empties; a null item, an ID listed twice or also removed, or a value both
     // given and cleared is invalid_value, and a name changed or removed that is not one of the person's names is record_not_found.
-    private static List<(PersonNameChange Change, bool ClearParts)> CheckedNameChanges(
+    private static List<(PersonNameChange Change, HashSet<string> Cleared)> CheckedNameChanges(
         IReadOnlyList<PersonNameChange>? changes, IReadOnlyList<Guid>? removed, Dictionary<Guid, PersonName> names)
     {
         changes ??= [];
@@ -131,16 +131,16 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
         }
 
         PatchValues.CheckIds([.. changes.Select(c => c.Id)], removed ?? [], names.ContainsKey, "name", "person");
-        List<(PersonNameChange, bool)> checkedChanges = [];
+        List<(PersonNameChange, HashSet<string>)> checkedChanges = [];
         foreach (PersonNameChange change in changes)
         {
-            bool clearParts = PatchValues.Cleared(change.Clear, ["nameParts"]).Contains("nameParts");
-            if (clearParts && change.NameParts is not null)
+            HashSet<string> cleared = PatchValues.Cleared(change.Clear, ["nameParts", "type"]);
+            if (cleared.Contains("nameParts") && change.NameParts is not null)
             {
                 throw new WriteRejectedException("invalid_value", "nameParts is both given and listed in clear.");
             }
 
-            checkedChanges.Add((change, clearParts));
+            checkedChanges.Add((change, cleared));
         }
 
         return checkedChanges;
@@ -158,7 +158,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
             {
                 int order = (await db.PersonNames.Where(n => n.PersonId == personId).Select(n => (int?)n.Order).MaxAsync(ct)) + 1 ?? 0;
                 string? sortKey = SortKey(parts);
-                Guid nameId = await writes.CreatePersonNameAsync(personId, name.NameAsWritten, order, sortKey, ct);
+                Guid nameId = await writes.CreatePersonNameAsync(personId, name.NameAsWritten, order, sortKey, name.Type, ct);
                 await AddPartsAsync(writes, parts, nameId, ct);
                 return nameId;
             },
@@ -178,7 +178,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
                 List<NamePart> old = await db.NameParts.Where(p => p.PersonNameId == nameId).OrderBy(p => p.Position).ToListAsync(ct);
 
                 string? sortKey = SortKey(parts);
-                await writes.UpdatePersonNameAsync(nameId, name.NameAsWritten, stored.Order, sortKey, ct);
+                await writes.UpdatePersonNameAsync(nameId, name.NameAsWritten, stored.Order, sortKey, name.Type, ct);
                 bool same = old.Count == parts.Count
                     && old.Select((p, i) => p.Type == parts[i].Type && p.Value == parts[i].Value).All(x => x);
                 if (!same)
@@ -468,7 +468,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
                 foreach ((Guid id, int order) in moved)
                 {
                     PersonName stored = names[id];
-                    await writes.UpdatePersonNameAsync(id, stored.NameAsWritten, order, stored.SortKey, ct);
+                    await writes.UpdatePersonNameAsync(id, stored.NameAsWritten, order, stored.SortKey, stored.Type, ct);
                 }
             },
             ct);
@@ -546,7 +546,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
         IReadOnlyList<NewNamePart> parts = CheckedParts(person.NameParts);
         string? sortKey = SortKey(parts);
         Guid personId = await writes.CreatePersonAsync(sex, person.Notes, ct);
-        Guid nameId = await writes.CreatePersonNameAsync(personId, person.NameAsWritten, 0, sortKey, ct);
+        Guid nameId = await writes.CreatePersonNameAsync(personId, person.NameAsWritten, 0, sortKey, null, ct);
         await AddPartsAsync(writes, parts, nameId, ct);
         return (personId, nameId);
     }
@@ -592,7 +592,7 @@ public sealed record NewPerson(string NameAsWritten, string? Sex = null, IReadOn
 
 public sealed record NewNamePart(string Type, string Value);
 
-public sealed record NewPersonName(string NameAsWritten, IReadOnlyList<NewNamePart>? NameParts = null);
+public sealed record NewPersonName(string NameAsWritten, IReadOnlyList<NewNamePart>? NameParts = null, string? Type = null);
 
 // FactType is for a spouse only: the fact that records the couple, marriage (the default) or partnership.
 public sealed record NewRelative(string Relation, Guid? PersonId = null, NewPerson? Person = null, string? RelationshipType = null, string? Status = null, IReadOnlyList<ExistingCitation>? Citations = null, string? Notes = null, string? FactType = null);
@@ -614,5 +614,5 @@ public sealed record PersonPatch(
     IReadOnlyList<Guid>? RemoveNameIds = null,
     IReadOnlyList<Guid>? NameOrder = null);
 
-// A stored name, by its ID, with the values to change; Clear takes nameParts.
-public sealed record PersonNameChange(Guid Id, string? NameAsWritten = null, IReadOnlyList<NewNamePart>? NameParts = null, IReadOnlyList<string>? Clear = null);
+// A stored name, by its ID, with the values to change; Clear takes nameParts and type.
+public sealed record PersonNameChange(Guid Id, string? NameAsWritten = null, IReadOnlyList<NewNamePart>? NameParts = null, IReadOnlyList<string>? Clear = null, string? Type = null);

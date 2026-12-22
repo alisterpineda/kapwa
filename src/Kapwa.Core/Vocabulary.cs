@@ -76,6 +76,8 @@ public static class Vocabulary
 
     public const string Middle = "middle";
 
+    public const string Surname = "surname";
+
     public const string SurnamePrefix = "surname_prefix";
 
     public const string PaternalSurname = "paternal_surname";
@@ -218,14 +220,25 @@ public static class Vocabulary
     public const string AboutSide = "about";
 
     public const string NamePartTypeTerms =
-        $"title, {Given}, {Middle}, {SurnamePrefix}, {PaternalSurname}, {MaternalSurname}, {MarriedSurname}, suffix, nickname";
+        $"title, {Given}, {Middle}, {Surname}, {SurnamePrefix}, {PaternalSurname}, {MaternalSurname}, {MarriedSurname}, suffix, nickname";
 
     public static IReadOnlyList<string> NamePartTypes { get; } = SplitTerms(NamePartTypeTerms);
 
+    // The surnames that say which surname they are, and so take the place of a plain one.
+    public static IReadOnlyList<string> ParticularSurnamePartTypes { get; } = [PaternalSurname, MaternalSurname, MarriedSurname];
+
+    // The parts that are each a surname of their own, as the people list filters by them.
+    public static IReadOnlyList<string> WholeSurnamePartTypes { get; } = [Surname, .. ParticularSurnamePartTypes];
+
     // The parts a name sorts by: the surname parts first, then the given ones.
-    public static IReadOnlyList<string> SurnamePartTypes { get; } = [SurnamePrefix, PaternalSurname, MaternalSurname, MarriedSurname];
+    public static IReadOnlyList<string> SurnamePartTypes { get; } = [SurnamePrefix, .. WholeSurnamePartTypes];
 
     public static IReadOnlyList<string> GivenPartTypes { get; } = [Given, Middle];
+
+    // What a person's name is to them: the one they were born with, one taken later, or another they were called by.
+    public const string NameTypeTerms = "birth, married, adoptive, religious, also_known_as";
+
+    public static IReadOnlyList<string> NameTypes { get; } = SplitTerms(NameTypeTerms);
 
     public static IReadOnlyList<string> DateQualifiers { get; } = [Exact, About, Before, After, Between];
 

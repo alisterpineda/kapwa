@@ -31,7 +31,7 @@ public class EditBatchTests(PostgresFixture postgres)
             async (writes, ct) =>
             {
                 personId = await writes.CreatePersonAsync("male", null, ct);
-                nameId = await writes.CreatePersonNameAsync(personId, "Ana Reyes", 0, null, ct);
+                nameId = await writes.CreatePersonNameAsync(personId, "Ana Reyes", 0, null, null, ct);
             },
             ct);
 
@@ -41,7 +41,7 @@ public class EditBatchTests(PostgresFixture postgres)
             async (writes, ct) =>
             {
                 await writes.UpdatePersonAsync(personId, "female", null, ct);
-                await writes.UpdatePersonNameAsync(nameId, "Ána Réyes Cruz", 1, null, ct);
+                await writes.UpdatePersonNameAsync(nameId, "Ána Réyes Cruz", 1, null, null, ct);
             },
             ct);
 
@@ -88,7 +88,7 @@ public class EditBatchTests(PostgresFixture postgres)
             async (writes, ct) =>
             {
                 personId = await writes.CreatePersonAsync("male", null, ct);
-                nameId = await writes.CreatePersonNameAsync(personId, "Ana Reyes", 0, null, ct);
+                nameId = await writes.CreatePersonNameAsync(personId, "Ana Reyes", 0, null, null, ct);
             },
             ct);
         TestDb counts = new(database.ConnectionString);

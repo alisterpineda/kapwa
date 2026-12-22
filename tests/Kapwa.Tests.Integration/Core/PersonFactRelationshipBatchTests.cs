@@ -33,7 +33,7 @@ public class PersonFactRelationshipBatchTests(PostgresFixture postgres)
             {
                 p1 = await writes.CreatePersonAsync("male", null, ct);
                 p2 = await writes.CreatePersonAsync("female", null, ct);
-                await writes.CreatePersonNameAsync(p2, "Ana Cruz", 0, null, ct);
+                await writes.CreatePersonNameAsync(p2, "Ana Cruz", 0, null, null, ct);
                 Guid fact = await writes.CreateFactAsync("birth", null, null, null, 0, null, ct);
                 await writes.CreateFactParticipantAsync(fact, p2, "child", null, ct);
                 await writes.CreateRelationshipAsync(p1, p2, "birth", null, 0, null, ct);
@@ -63,7 +63,7 @@ public class PersonFactRelationshipBatchTests(PostgresFixture postgres)
         await Refuse((writes, ct) => writes.CreateRelationshipAsync(p1, p1, "birth", null, 0, null, ct), "invalid_relationship");
         await Refuse((writes, ct) => writes.CreateFactAsync("parent_child", null, null, null, 0, null, ct), "unknown_type");
         await Refuse((writes, ct) => writes.CreatePersonAsync("m", null, ct), "invalid_value");
-        await Refuse((writes, ct) => writes.CreatePersonNameAsync(p1, "   ", 0, null, ct), "invalid_text");
+        await Refuse((writes, ct) => writes.CreatePersonNameAsync(p1, "   ", 0, null, null, ct), "invalid_text");
         await Refuse((writes, ct) => writes.CreateRelationshipAsync(p1, p2, "sibling", null, 0, null, ct), "invalid_value");
 
         await using KapwaDbContext after = database.CreateDbContext();

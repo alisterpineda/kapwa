@@ -37,6 +37,7 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
         id: 'n1',
         order: 0,
         untrusted: { nameAsWritten: 'Juan Cruz' },
+        type: null,
         sortKey: 'cruz juan',
         parts: [{ type: 'given', untrusted: { value: 'Juan' } }],
       },
@@ -815,6 +816,7 @@ describe('PersonPage', () => {
             id: 'n1',
             order: 0,
             untrusted: { nameAsWritten: 'Tomasa Molina' },
+            type: null,
             sortKey: 'molina tomasa',
             parts: [
               { type: 'given', untrusted: { value: 'Tomasa' } },
@@ -1554,7 +1556,7 @@ describe('PersonPage', () => {
       return person({
         names: [
           base.names[0],
-          { id: 'n2', order: 1, untrusted: { nameAsWritten: 'Juanito' }, sortKey: 'juanito', parts: [] },
+          { id: 'n2', order: 1, untrusted: { nameAsWritten: 'Juanito' }, type: null, sortKey: 'juanito', parts: [] },
         ],
       });
     };
@@ -1679,14 +1681,38 @@ describe('PersonPage', () => {
       const el = await open(person());
       menuItem(sectionTitled(el, 'Names')!.querySelector('li')!, 'Edit name')!.click();
       await settle(el);
-      const written = document.body.querySelector<HTMLInputElement>('#person-name-as-written')!;
+      const written = document.body.querySelector<HTMLInputElement>('#person-name')!;
       expect(written.value).toBe('Juan Cruz');
       written.value = 'Juan de la Cruz';
       written.dispatchEvent(new Event('input'));
       document.body.querySelector<HTMLButtonElement>('app-person-name-dialog button[type="submit"]')!.click();
       const put = http.expectOne('/api/person-names/n1');
       expect(put.request.method).toBe('PUT');
-      expect(put.request.body).toEqual({ nameAsWritten: 'Juan de la Cruz', nameParts: [{ type: 'given', value: 'Juan' }] });
+      expect(put.request.body).toEqual({ nameAsWritten: 'Juan de la Cruz', nameParts: [{ type: 'given', value: 'Juan' }], type: null });
+    });
+
+    it('edits a name that says which surname it holds in a row, with no plain surname, and sets its type', async () => {
+      const base = person();
+      const parts = [
+        { type: 'given', untrusted: { value: 'Juan' } },
+        { type: 'paternal_surname', untrusted: { value: 'Cruz' } },
+      ];
+      const el = await open(person({ names: [{ ...base.names[0], type: 'birth', parts }] }));
+      expect(textOf(sectionTitled(el, 'Names')!.querySelector('.name-type')!)).toBe('Birth name');
+      menuItem(sectionTitled(el, 'Names')!.querySelector('li')!, 'Edit name')!.click();
+      await settle(el);
+      expect(document.body.querySelector('#person-surname')).toBeNull();
+      expect(document.body.querySelector<HTMLSelectElement>('#person-part-type-0')!.value).toBe('paternal_surname');
+      const type = document.body.querySelector<HTMLSelectElement>('#person-name-type')!;
+      expect(type.value).toBe('birth');
+      type.value = 'also_known_as';
+      type.dispatchEvent(new Event('change'));
+      document.body.querySelector<HTMLButtonElement>('app-person-name-dialog button[type="submit"]')!.click();
+      expect(http.expectOne('/api/person-names/n1').request.body).toEqual({
+        nameAsWritten: 'Juan Cruz',
+        nameParts: parts.map((p) => ({ type: p.type, value: p.untrusted.value })),
+        type: 'also_known_as',
+      });
     });
 
     it('adds an external ID, offering the ID inside a pasted link and putting it in the field when taken', async () => {
@@ -1862,7 +1888,7 @@ describe('PersonPage', () => {
 
     it('adds a parent with the status, notes and citation chosen', async () => {
       const el = await open(
-        person({ names: [{ id: 'n1', order: 0, untrusted: { nameAsWritten: 'Eleuterio Alagon' }, sortKey: 'alagon eleuterio', parts: [] }] }),
+        person({ names: [{ id: 'n1', order: 0, untrusted: { nameAsWritten: 'Eleuterio Alagon' }, type: null, sortKey: 'alagon eleuterio', parts: [] }] }),
       );
       addRelative(el, 'Add parent');
       await settle(el);
@@ -1957,7 +1983,7 @@ describe('PersonPage', () => {
         .find((b) => b.textContent?.trim() === 'New person')!
         .click();
       TestBed.tick();
-      type('#person-name-as-written', 'Maria Santos');
+      type('#person-name', 'Maria Santos');
       type('#relative-notes', 'Called husband and wife in the census.');
       saveIn('app-relative-dialog').click();
       const post = http.expectOne('/api/persons/p1/relatives');
@@ -1981,7 +2007,7 @@ describe('PersonPage', () => {
         .find((b) => b.textContent?.trim() === 'New person')!
         .click();
       TestBed.tick();
-      type('#person-name-as-written', 'Pedro Santos');
+      type('#person-name', 'Pedro Santos');
       saveIn('app-relative-dialog').click();
       const post = http.expectOne('/api/persons/p1/relatives');
       expect(post.request.body).toEqual({

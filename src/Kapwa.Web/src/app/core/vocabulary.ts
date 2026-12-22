@@ -4,6 +4,7 @@ export const namePartTypes: readonly string[] = [
   'title',
   'given',
   'middle',
+  'surname',
   'surname_prefix',
   'paternal_surname',
   'maternal_surname',
@@ -11,6 +12,12 @@ export const namePartTypes: readonly string[] = [
   'suffix',
   'nickname',
 ];
+
+/** The surname parts that say which surname they are. A name holding one takes no plain surname beside it. */
+export const particularSurnamePartTypes: readonly string[] = ['paternal_surname', 'maternal_surname', 'married_surname'];
+
+/** What a person's name is to them, which most names leave unsaid. */
+export const nameTypes: readonly string[] = ['birth', 'married', 'adoptive', 'religious', 'also_known_as'];
 
 export const sexes: readonly string[] = ['male', 'female', 'unknown', 'other'];
 

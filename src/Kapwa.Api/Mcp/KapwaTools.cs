@@ -58,7 +58,7 @@ public class KapwaTools
         PersonEditService people,
         [Description("The person's first name, as written.")] string nameAsWritten,
         [Description("The person's sex, one of: " + Vocabulary.SexTerms + "; " + Vocabulary.Unknown + " when left out.")] string? sex = null,
-        [Description("The name's parts, each a type (one of: " + Vocabulary.NamePartTypeTerms + ") and a value, in the order they are written. The server computes the sort key from the parts: the surname parts in order, then a comma, then the given and middle parts, normalised; without parts it is the normalised name as written.")] IReadOnlyList<NewNamePart>? nameParts = null,
+        [Description("The name's parts, each a type (one of: " + Vocabulary.NamePartTypeTerms + ") and a value, in the order they are written; surname is a family name, and paternal_surname and maternal_surname are for a name that holds one from each parent. The server computes the sort key from the parts: the surname parts in order, then a comma, then the given and middle parts, normalised; without parts it is the normalised name as written.")] IReadOnlyList<NewNamePart>? nameParts = null,
         [Description("Notes of at most 65536 characters: what is known or still to find about the person as a whole. Reasoning behind one fact or relationship goes in that fact's or relationship's notes.")] string? notes = null,
         [Description("An external ID the person carries: its system (one of: " + Vocabulary.ExternalIdSystemTerms + ") and its value; " + Vocabulary.ExternalIdValueMeaning + ". Refused with external_id_exists when a person already carries it: search kind person by externalId first.")] NewExternalId? externalId = null,
         CancellationToken ct = default) =>
@@ -157,8 +157,8 @@ public class KapwaTools
         [Description("The person's new sex, one of: " + Vocabulary.SexTerms + "; it cannot be emptied.")] string? sex = null,
         [Description("The new notes of at most 65536 characters: what is known or still to find about the person as a whole.")] string? notes = null,
         [Description("The names of the values to empty: notes.")] IReadOnlyList<string>? clear = null,
-        [Description("Names to add, after the names the person has: each a nameAsWritten and optional nameParts as for create_person.")] IReadOnlyList<NewPersonName>? addNames = null,
-        [Description("Names to change, each by its id as get_person lists it, with a new nameAsWritten, or nameParts that replace all of the name's parts, and clear naming the values to empty: nameParts.")] IReadOnlyList<PersonNameChange>? changeNames = null,
+        [Description("Names to add, after the names the person has: each a nameAsWritten, optional nameParts as for create_person and an optional type (one of: " + Vocabulary.NameTypeTerms + ").")] IReadOnlyList<NewPersonName>? addNames = null,
+        [Description("Names to change, each by its id as get_person lists it, with a new nameAsWritten, nameParts that replace all of the name's parts, or a type as for addNames, and clear naming the values to empty: nameParts, type.")] IReadOnlyList<PersonNameChange>? changeNames = null,
         [Description("The IDs of the names to remove; a person must keep one name, so a call that leaves none is refused with name_required.")] IReadOnlyList<Guid>? removeNameIds = null,
         [Description("The IDs of the person's names in their new order, each name the person keeps exactly once; the first is the name shown for the person. Names the call adds follow them.")] IReadOnlyList<Guid>? nameOrder = null,
         CancellationToken ct = default) =>

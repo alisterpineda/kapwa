@@ -94,6 +94,11 @@ public static class Vocabulary
 
     public const string Unknown = "unknown";
 
+    // A research note's states.
+    public const string Open = "open";
+
+    public const string Closed = "closed";
+
     public const string Challenged = "challenged";
     public const string Disproven = "disproven";
     public const string Male = "male";
@@ -195,6 +200,10 @@ public static class Vocabulary
         + " when it has been shown wrong, which keeps it on record with its citations and notes but out of every tree, ancestor, descendant, sibling and co-parent read";
 
     public static IReadOnlyList<string> RelationshipStatuses { get; } = SplitTerms(RelationshipStatusTerms);
+
+    public const string ResearchNoteStateTerms = $"{Open}, {Closed}";
+
+    public static IReadOnlyList<string> ResearchNoteStates { get; } = SplitTerms(ResearchNoteStateTerms);
 
     // How a citation's transcription is written, for the MCP tool descriptions.
     public const string TranscriptionMeaning =

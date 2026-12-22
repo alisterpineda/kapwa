@@ -40,6 +40,10 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
     public DbSet<Holding> Holdings => Set<Holding>();
 
+    public DbSet<ResearchNote> ResearchNotes => Set<ResearchNote>();
+
+    public DbSet<ResearchNoteLink> ResearchNoteLinks => Set<ResearchNoteLink>();
+
     public DbSet<Place> Places => Set<Place>();
     public DbSet<PlaceName> PlaceNames => Set<PlaceName>();
 
@@ -206,6 +210,51 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             repository.HasIndex(r => r.Name)
                 .IsUnique()
                 .HasFilter("\"DeletedAt\" IS NULL");
+        });
+
+        ConfigureTreeRecord<ResearchNote>(modelBuilder, note =>
+        {
+            note.Property(n => n.Title).HasMaxLength(TextLimits.Short);
+            note.Property(n => n.State).HasMaxLength(16);
+            ConfigureDated(note);
+        });
+
+        ConfigureTreeRecord<ResearchNoteLink>(modelBuilder, link =>
+        {
+            link.HasOne<ResearchNote>().WithMany().HasForeignKey(l => l.NoteId).OnDelete(DeleteBehavior.Restrict);
+            link.HasOne<Person>().WithMany().HasForeignKey(l => l.PersonId).OnDelete(DeleteBehavior.Restrict);
+            link.HasOne<Fact>().WithMany().HasForeignKey(l => l.FactId).OnDelete(DeleteBehavior.Restrict);
+            link.HasOne<Relationship>().WithMany().HasForeignKey(l => l.RelationshipId).OnDelete(DeleteBehavior.Restrict);
+            link.HasOne<Citation>().WithMany().HasForeignKey(l => l.CitationId).OnDelete(DeleteBehavior.Restrict);
+            link.HasOne<Source>().WithMany().HasForeignKey(l => l.SourceId).OnDelete(DeleteBehavior.Restrict);
+            link.HasOne<Repository>().WithMany().HasForeignKey(l => l.RepositoryId).OnDelete(DeleteBehavior.Restrict);
+            link.HasOne<ResearchNote>().WithMany().HasForeignKey(l => l.LinkedNoteId).OnDelete(DeleteBehavior.Restrict);
+            link.HasIndex(l => l.NoteId);
+            link.HasIndex(l => l.PersonId);
+            link.HasIndex(l => l.FactId);
+            link.HasIndex(l => l.RelationshipId);
+            link.HasIndex(l => l.CitationId);
+            link.HasIndex(l => l.SourceId);
+            link.HasIndex(l => l.RepositoryId);
+            link.HasIndex(l => l.LinkedNoteId);
+            // A note links a record once.
+            link.HasIndex(l => new { l.NoteId, l.PersonId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"PersonId\" IS NOT NULL");
+            link.HasIndex(l => new { l.NoteId, l.FactId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"FactId\" IS NOT NULL");
+            link.HasIndex(l => new { l.NoteId, l.RelationshipId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"RelationshipId\" IS NOT NULL");
+            link.HasIndex(l => new { l.NoteId, l.CitationId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"CitationId\" IS NOT NULL");
+            link.HasIndex(l => new { l.NoteId, l.SourceId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"SourceId\" IS NOT NULL");
+            link.HasIndex(l => new { l.NoteId, l.RepositoryId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"RepositoryId\" IS NOT NULL");
+            link.HasIndex(l => new { l.NoteId, l.LinkedNoteId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"LinkedNoteId\" IS NOT NULL");
+            // Over deleted links too, so a removed citation's number is never given again.
+            link.HasIndex(l => new { l.NoteId, l.Number }).IsUnique().HasFilter("\"Number\" IS NOT NULL");
+            link.ToTable(t =>
+            {
+                t.HasCheckConstraint(
+                    "CK_ResearchNoteLinks_OneTarget",
+                    "(CASE WHEN \"PersonId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"FactId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"RelationshipId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"CitationId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"SourceId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"RepositoryId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"LinkedNoteId\" IS NULL THEN 0 ELSE 1 END) = 1");
+                t.HasCheckConstraint("CK_ResearchNoteLinks_NumberedCitation", "(\"Number\" IS NULL) = (\"CitationId\" IS NULL)");
+                t.HasCheckConstraint("CK_ResearchNoteLinks_NotItself", "\"LinkedNoteId\" <> \"NoteId\"");
+            });
         });
 
         ConfigureTreeRecord<InstanceSetting>(modelBuilder, setting =>

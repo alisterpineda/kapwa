@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Text.RegularExpressions;
 
 using Kapwa.Core.Model;
@@ -38,6 +39,8 @@ public partial class TreeWrites
         [RecordTypes.Source] = (w, id, ct) => w.DeleteRowAsync<Source>(id, w.SourceInUseAsync, ct),
         [RecordTypes.Holding] = (w, id, ct) => w.DeleteRowAsync<Holding>(id, w.HoldingInUseAsync, ct),
         [RecordTypes.Repository] = (w, id, ct) => w.DeleteRowAsync<Repository>(id, w.RepositoryInUseAsync, ct),
+        [RecordTypes.ResearchNote] = (w, id, ct) => w.DeleteResearchNoteAsync(id, ct),
+        [RecordTypes.ResearchNoteLink] = (w, id, ct) => w.DeleteRowAsync<ResearchNoteLink>(id, null, ct),
     };
 
     private static readonly string[] DeletableRecordTypes = [.. Deleters.Keys];
@@ -138,11 +141,17 @@ public partial class TreeWrites
         await db.SaveChangesAsync(ct);
     }
 
-    // Soft-deletes the record of a type that can be deleted, refused while a live row still points at it.
+    // Soft-deletes the record of a type that can be deleted, refused while a live row still points at it. Research notes'
+    // links to it do not hold it: they are removed first, and a refusal rolls their removal back with the run.
     public async Task DeleteAsync(string recordType, Guid id, CancellationToken ct)
     {
         RequireRun();
         CheckDeletableType(recordType);
+
+        if (ResearchNoteLinksTo.TryGetValue(recordType, out Func<Guid, Expression<Func<ResearchNoteLink, bool>>>? linksTo))
+        {
+            await DeleteRowsAsync(linksTo(id), ct);
+        }
 
         await Deleters[recordType](this, id, ct);
     }
@@ -153,13 +162,19 @@ public partial class TreeWrites
     // A file goes with the links that list its holdings, so a removed file leaves no live link.
     private async Task DeleteFileAsync(Guid id, CancellationToken ct)
     {
-        List<Guid> links = await db.SourceFileHoldings.Where(l => l.MediaId == id).OrderBy(l => l.CreatedAt).ThenBy(l => l.Id).Select(l => l.Id).ToListAsync(ct);
-        foreach (Guid linkId in links)
-        {
-            await DeleteRowAsync<SourceFileHolding>(linkId, null, ct);
-        }
-
+        await DeleteRowsAsync<SourceFileHolding>(l => l.MediaId == id, ct);
         await DeleteRowAsync<MediaItem>(id, null, ct);
+    }
+
+    // Soft-deletes the live rows that match, oldest first, for rows that nothing else can be using.
+    private async Task DeleteRowsAsync<T>(Expression<Func<T, bool>> which, CancellationToken ct)
+        where T : TreeRecord
+    {
+        List<Guid> ids = await db.Set<T>().Where(which).OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).Select(r => r.Id).ToListAsync(ct);
+        foreach (Guid id in ids)
+        {
+            await DeleteRowAsync<T>(id, null, ct);
+        }
     }
 
     // Rows deleted earlier in the run are already saved, so the query filter hides them from the in-use check.

@@ -1054,6 +1054,169 @@ namespace Kapwa.Core.Migrations
                     b.ToTable("Repositories");
                 });
 
+            modelBuilder.Entity("Kapwa.Core.Model.ResearchNote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Calendar")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasDefaultValue("gregorian");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Date")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<string>("DateQualifier")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly?>("SortDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("SortDateEnd")
+                        .HasColumnType("date");
+
+                    b.Property<string>("State")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Text")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ResearchNotes");
+                });
+
+            modelBuilder.Entity("Kapwa.Core.Model.ResearchNoteLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CitationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("FactId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("LinkedNoteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("NoteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("PersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("RelationshipId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("RepositoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CitationId");
+
+                    b.HasIndex("FactId");
+
+                    b.HasIndex("LinkedNoteId");
+
+                    b.HasIndex("NoteId");
+
+                    b.HasIndex("PersonId");
+
+                    b.HasIndex("RelationshipId");
+
+                    b.HasIndex("RepositoryId");
+
+                    b.HasIndex("SourceId");
+
+                    b.HasIndex("NoteId", "CitationId")
+                        .IsUnique()
+                        .HasFilter("\"DeletedAt\" IS NULL AND \"CitationId\" IS NOT NULL");
+
+                    b.HasIndex("NoteId", "FactId")
+                        .IsUnique()
+                        .HasFilter("\"DeletedAt\" IS NULL AND \"FactId\" IS NOT NULL");
+
+                    b.HasIndex("NoteId", "LinkedNoteId")
+                        .IsUnique()
+                        .HasFilter("\"DeletedAt\" IS NULL AND \"LinkedNoteId\" IS NOT NULL");
+
+                    b.HasIndex("NoteId", "Number")
+                        .IsUnique()
+                        .HasFilter("\"Number\" IS NOT NULL");
+
+                    b.HasIndex("NoteId", "PersonId")
+                        .IsUnique()
+                        .HasFilter("\"DeletedAt\" IS NULL AND \"PersonId\" IS NOT NULL");
+
+                    b.HasIndex("NoteId", "RelationshipId")
+                        .IsUnique()
+                        .HasFilter("\"DeletedAt\" IS NULL AND \"RelationshipId\" IS NOT NULL");
+
+                    b.HasIndex("NoteId", "RepositoryId")
+                        .IsUnique()
+                        .HasFilter("\"DeletedAt\" IS NULL AND \"RepositoryId\" IS NOT NULL");
+
+                    b.HasIndex("NoteId", "SourceId")
+                        .IsUnique()
+                        .HasFilter("\"DeletedAt\" IS NULL AND \"SourceId\" IS NOT NULL");
+
+                    b.ToTable("ResearchNoteLinks", t =>
+                        {
+                            t.HasCheckConstraint("CK_ResearchNoteLinks_NotItself", "\"LinkedNoteId\" <> \"NoteId\"");
+
+                            t.HasCheckConstraint("CK_ResearchNoteLinks_NumberedCitation", "(\"Number\" IS NULL) = (\"CitationId\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_ResearchNoteLinks_OneTarget", "(CASE WHEN \"PersonId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"FactId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"RelationshipId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"CitationId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"SourceId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"RepositoryId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"LinkedNoteId\" IS NULL THEN 0 ELSE 1 END) = 1");
+                        });
+                });
+
             modelBuilder.Entity("Kapwa.Core.Model.Source", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1525,6 +1688,50 @@ namespace Kapwa.Core.Migrations
                         .HasForeignKey("ToPersonId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Kapwa.Core.Model.ResearchNoteLink", b =>
+                {
+                    b.HasOne("Kapwa.Core.Model.Citation", null)
+                        .WithMany()
+                        .HasForeignKey("CitationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Kapwa.Core.Model.Fact", null)
+                        .WithMany()
+                        .HasForeignKey("FactId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Kapwa.Core.Model.ResearchNote", null)
+                        .WithMany()
+                        .HasForeignKey("LinkedNoteId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Kapwa.Core.Model.ResearchNote", null)
+                        .WithMany()
+                        .HasForeignKey("NoteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Kapwa.Core.Model.Person", null)
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Kapwa.Core.Model.Relationship", null)
+                        .WithMany()
+                        .HasForeignKey("RelationshipId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Kapwa.Core.Model.Repository", null)
+                        .WithMany()
+                        .HasForeignKey("RepositoryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Kapwa.Core.Model.Source", null)
+                        .WithMany()
+                        .HasForeignKey("SourceId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.SourceFileHolding", b =>

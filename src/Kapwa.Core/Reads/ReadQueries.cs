@@ -16,6 +16,39 @@ internal static class ReadQueries
     public static Task<ExternalId?> ExternalIdAsync(KapwaDbContext db, NewExternalId externalId, CancellationToken ct) =>
         db.ExternalIds.AsNoTracking().FirstOrDefaultAsync(e => e.System == externalId.System && e.Value == externalId.Value, ct);
 
+    // The research notes the audience may see, which every read of notes starts from. A note that leads to a masked or hidden
+    // person is withheld whole, whatever the audience's checkboxes show of them: one linked to the person, to a fact they are
+    // on in any role, to a relationship with them at either end or to a citation naming them.
+    public static IQueryable<ResearchNote> VisibleResearchNotes(KapwaDbContext db, AudienceRules rules)
+    {
+        IQueryable<ResearchNote> notes = db.ResearchNotes.AsNoTracking();
+        if (!rules.Masks)
+        {
+            return notes;
+        }
+
+        Guid[] protectedIds = [.. rules.LivingIds];
+        IQueryable<ResearchNoteLink> about = ResearchNoteLinksAbout(db, protectedIds);
+        return notes.Where(n => !about.Any(l => l.NoteId == n.Id)
+            && !db.ResearchNoteLinks.Any(l => l.NoteId == n.Id
+                && db.CitationNames.Any(c => c.CitationId == l.CitationId && c.PersonId != null && protectedIds.Contains(c.PersonId.Value))));
+    }
+
+    // The research note links that are about any of the people: to one of them, to a fact they are on in any role or to a
+    // relationship with them at either end.
+    public static IQueryable<ResearchNoteLink> ResearchNoteLinksAbout(KapwaDbContext db, Guid[] personIds) =>
+        db.ResearchNoteLinks.Where(l => (l.PersonId != null && personIds.Contains(l.PersonId.Value))
+            || db.FactParticipants.Any(p => p.FactId == l.FactId && personIds.Contains(p.PersonId))
+            || db.Relationships.Any(r => r.Id == l.RelationshipId && (personIds.Contains(r.FromPersonId) || personIds.Contains(r.ToPersonId))));
+
+    // The number the next citation a note links to takes: one past the highest the note has given, removed links included,
+    // so a number is never given twice.
+    public static async Task<int> NextCitationNumberAsync(KapwaDbContext db, Guid noteId, CancellationToken ct) =>
+        (await db.ResearchNoteLinks
+            .IgnoreQueryFilters([QueryFilterNames.SoftDelete])
+            .Where(l => l.NoteId == noteId)
+            .MaxAsync(l => l.Number, ct) ?? 0) + 1;
+
     // Each person's first name as written, by the names' order; a person with no name has no item.
     public static async Task<Dictionary<Guid, string?>> FirstNamesAsync(KapwaDbContext db, Guid[] personIds, CancellationToken ct)
     {

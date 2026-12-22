@@ -87,4 +87,26 @@ public class SearchTextRefreshTests(PostgresFixture postgres)
         Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Citations" WHERE "TranscriptionSearchText" = @text""", ct, ("text", TextNormalizer.Normalize("Joséphum\nfilium"))));
         Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "CitationTranslations" WHERE "SearchText" = @text""", ct, ("text", TextNormalizer.Normalize("Son of the Fisherman"))));
     }
+
+    [Fact]
+    public async Task A_research_notes_search_text_is_made_again_from_its_title_and_text()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        TestDb testDb = new(database.ConnectionString);
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.ResearchNotes.Add(new() { Title = "Joséphum", Text = "Son of the Fisherman", SearchText = "wrong", CreatedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            Assert.Equal(1, await SearchTextRefresh.RunAsync(db, ct));
+            Assert.Equal(0, await SearchTextRefresh.RunAsync(db, ct));
+        }
+
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "ResearchNotes" WHERE "SearchText" = @text""", ct, ("text", "josephum son of the fisherman")));
+    }
 }

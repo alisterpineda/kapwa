@@ -61,9 +61,10 @@ public class ToolsTests(PostgresFixture postgres)
         Assert.Equal([
             "add_citation", "attach_media", "create_association", "create_fact", "create_media_upload", "create_person",
             "create_place",
-            "create_relationship", "delete_association", "delete_citation", "delete_fact", "delete_relationship", "delete_source",
-            "get_citation", "get_media", "get_people", "get_place", "get_source", "search", "update_association", "update_citation",
-            "update_fact", "update_person", "update_place", "update_relationship", "update_source", "who_am_i",
+            "create_relationship", "create_research_note", "delete_association", "delete_citation", "delete_fact", "delete_relationship",
+            "delete_research_note", "delete_source", "find_research_notes", "get_citation", "get_media", "get_people", "get_place",
+            "get_research_note", "get_source", "search", "update_association", "update_citation", "update_fact", "update_person",
+            "update_place", "update_relationship", "update_research_note", "update_source", "who_am_i",
         ], tools.Select(t => t.Name).Order(StringComparer.Ordinal));
     }
 
@@ -234,6 +235,21 @@ public class ToolsTests(PostgresFixture postgres)
         }
 
         Assert.DoesNotContain("the record's details in the citation's notes", instructions, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_server_instructions_say_where_reasoning_goes_and_to_link_everyone_a_research_note_names()
+    {
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        string instructions = client.ServerInstructions ?? string.Empty;
+        foreach (string rule in new[] { "find_research_notes", "naming the source in its title when the tree does not hold it", "why the match", "why it wins", "the conflict is open", "link every person a note names" })
+        {
+            Assert.Contains(rule, instructions, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

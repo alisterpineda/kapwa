@@ -49,6 +49,9 @@ public static class SearchTextRefresh
         corrected += await RefreshAsync(
             db.CitationImages, i => new Stored(i.Id, i.SearchText, i.Name, i.OriginalFileName), s => TextNormalizer.FileSearchText(s.Text, s.OtherText),
             (rows, text) => rows.ExecuteUpdateAsync(u => u.SetProperty(i => i.SearchText, text), ct), ct);
+        corrected += await RefreshAsync(
+            db.ResearchNotes, n => new Stored(n.Id, n.SearchText, n.Title, n.Text), s => TextNormalizer.ResearchNoteSearchText(s.Text!, s.OtherText),
+            (rows, text) => rows.ExecuteUpdateAsync(u => u.SetProperty(n => n.SearchText, text), ct), ct);
         return corrected;
     }
 

@@ -39,6 +39,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PlaceService>();
         services.AddScoped<RepositoryService>();
         services.AddScoped<CitationService>();
+        services.AddScoped<ResearchNoteService>();
         services.AddScoped<TreePeopleReader>();
         services.AddScoped<DrawnParentsReader>();
         services.AddScoped<PedigreeService>();
@@ -52,6 +53,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<SourceListService>();
         services.AddScoped<RepositoryListService>();
         services.AddScoped<FileListService>();
+        services.AddScoped<ResearchNoteListService>();
         services.AddSingleton(folders);
         services.AddSingleton<IMediaStorage>(new LocalDiskMediaStorage(folders.MediaPath));
         services.AddSingleton<ThumbnailService>(sp => new ThumbnailService(sp.GetRequiredService<IMediaStorage>(), folders));

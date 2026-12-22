@@ -256,6 +256,7 @@ app.MapCitations();
 app.MapLanguages();
 app.MapPlaces();
 app.MapRepositories();
+app.MapResearchNotes();
 app.MapSearch();
 app.MapMedia();
 app.MapRobotsTxt();

@@ -671,6 +671,8 @@ public class SchemaTests(PostgresFixture postgres)
                 "Places",
                 "Relationships",
                 "Repositories",
+                "ResearchNoteLinks",
+                "ResearchNotes",
                 "SourceFileHoldings",
                 "Sources",
                 "Users",

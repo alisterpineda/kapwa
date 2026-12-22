@@ -46,7 +46,8 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
             actor,
             async ct =>
             {
-                await RefuseLoadedCopyAsync(citation, ct);
+                await CitationHoldingOperations.RefuseSharedLinksAsync(
+                    db, CitationHoldingOperations.LinksOf(citation.Repositories), bundle.OtherCitationIdsAtLink, ct);
                 (Guid citationId, IReadOnlyList<FactOutcome> outcomes) = await AddBundleAsync(bundle, ct);
                 return await ResultAsync(bundle, citationId, outcomes, ct);
             },
@@ -202,31 +203,6 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
                     throw new WriteRejectedException("unknown_ref", $"The name {name} in a relationship is not a name of the bundle.");
                 }
             }
-        }
-    }
-
-    // A bundle whose copy has the link of a copy a live citation already holds is a load again, and is refused: finding a record again is a read,
-    // and the citation named in the refusal is the one to read. A bundle with no copy link finds nothing.
-    private async Task RefuseLoadedCopyAsync(NewCitation citation, CancellationToken ct)
-    {
-        List<string> links = (citation.Repositories ?? [])
-            .Where(r => r.Url is not null)
-            .Select(r => CitationHoldingOperations.LinkKey(r.Url!))
-            .Where(url => url.Length > 0)
-            .Distinct()
-            .ToList();
-        if (links.Count == 0)
-        {
-            return;
-        }
-
-        Guid? holder = await CitationHoldingOperations.AtLinks(db.CitationHoldings.AsNoTracking(), links)
-            .Join(db.Citations.AsNoTracking(), h => h.CitationId, c => c.Id, (h, c) => (Guid?)c.Id)
-            .OrderBy(id => id)
-            .FirstOrDefaultAsync(ct);
-        if (holder is { } existing)
-        {
-            throw new WriteRejectedException("citation_exists", $"A citation with a copy at this link is already loaded: {existing}.");
         }
     }
 

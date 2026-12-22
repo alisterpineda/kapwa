@@ -49,10 +49,15 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
                 List<CitationSaveName> nameRows = MergeNames(patch, names);
                 List<CitationSaveFact> facts = MergeFacts(patch, names, nameRows);
                 List<CitationSaveRelationship> relationships = MergeRelationships(patch, names, nameRows);
+                NewCitation merged = MergeCitation(citation, patch, copies);
+                CitationHoldingOperations.Check(merged.Repositories, allowId: true);
+                HashSet<string> storedLinks = [.. copies.Values.Where(c => c.Url is not null).Select(c => CitationHoldingOperations.LinkKey(c.Url!))];
+                await CitationHoldingOperations.RefuseSharedLinksAsync(
+                    db, [.. CitationHoldingOperations.LinksOf(merged.Repositories).Where(link => !storedLinks.Contains(link))], patch.OtherCitationIdsAtLink, ct);
                 CitationSave save = new(
                     patch.SourceId,
                     patch.Source,
-                    MergeCitation(citation, patch, copies),
+                    merged,
                     nameRows,
                     facts,
                     relationships,

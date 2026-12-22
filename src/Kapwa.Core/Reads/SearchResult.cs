@@ -29,7 +29,7 @@ public sealed record SearchHit(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<RelatedPersonView>? Parents = null);
 
 // ParentNames is set for a place only: the names of the places it sits in, its parent first and the root last.
-// OriginalFileName, SourceTitle and RepositoryNames are set for a file, and SourceTitle and Locator for a citation; they stay out of the JSON when null.
+// OriginalFileName, SourceTitle and RepositoryNames are set for a file, and SourceTitle, Locator and Names, the names it writes, for a citation; they stay out of the JSON when null.
 public sealed record UntrustedSearchHit(
     string? NameAsWritten,
     string? WrittenAs = null,
@@ -39,4 +39,5 @@ public sealed record UntrustedSearchHit(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OriginalFileName = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceTitle = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? RepositoryNames = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Locator = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Locator = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Names = null);

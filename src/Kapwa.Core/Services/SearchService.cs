@@ -371,9 +371,25 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
             .Take(take)
             .Select(e => new { e.Citation.Id, e.Citation.SourceId, e.Source.Title, e.Citation.Locator })
             .ToListAsync(ct);
+        ILookup<Guid, string> names = await CitationNamesAsync(rules, [.. rows.Select(r => r.Id)], ct);
         return rows
-            .Select(r => new SearchHit(r.Id, null, null, new UntrustedSearchHit(r.Title, SourceTitle: r.Title, Locator: r.Locator), SourceId: r.SourceId))
+            .Select(r => new SearchHit(
+                r.Id, null, null, new UntrustedSearchHit(r.Title, SourceTitle: r.Title, Locator: r.Locator, Names: [.. names[r.Id]]), SourceId: r.SourceId))
             .ToList();
+    }
+
+    // The names each citation writes, in its order, as the audience reads them on the citation: a hidden person's name is left out, and
+    // a person whose citations are protected shows by their masked name.
+    private async Task<ILookup<Guid, string>> CitationNamesAsync(AudienceRules rules, Guid[] citationIds, CancellationToken ct)
+    {
+        var names = await db.CitationNames.AsNoTracking()
+            .Where(n => citationIds.Contains(n.CitationId) && n.NameAsWritten != null)
+            .OrderBy(n => n.Position)
+            .Select(n => new { n.CitationId, n.PersonId, n.NameAsWritten })
+            .ToListAsync(ct);
+        return names
+            .Where(n => n.PersonId is not { } personId || !rules.IsHidden(personId))
+            .ToLookup(n => n.CitationId, n => (n.PersonId is { } personId ? rules.MaskedCitationName(personId) : null) ?? n.NameAsWritten!);
     }
 
     private Task<List<SearchHit>> FindRepositoriesAsync(string normalized, int take, CancellationToken ct) =>

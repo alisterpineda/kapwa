@@ -17,6 +17,50 @@ internal static class CitationHoldingOperations
     internal static IQueryable<CitationHolding> AtLinks(IQueryable<CitationHolding> holdings, IReadOnlyCollection<string> links) =>
         holdings.Where(h => h.Url != null && links.Contains(h.Url.Trim()));
 
+    // The links of the copies, each once and as LinkKey gives it; a copy with no link or a blank one has none.
+    internal static List<string> LinksOf(IReadOnlyList<NewCitationRepository>? copies) =>
+        [.. (copies ?? []).Where(c => c.Url is not null).Select(c => LinkKey(c.Url!)).Where(link => link.Length > 0).Distinct()];
+
+    // Refuses links that live citations already have a copy at, unless the caller lists every one of those citations as of another record.
+    // A link names a page, and a register page often holds several records, so a shared link may be a record loaded again or its neighbour,
+    // and only the caller can tell. The refusal lists each citation with what tells records of one page apart. An ID that is not at a link
+    // changes nothing, so a citation deleted since the caller looked does not refuse the call.
+    internal static async Task RefuseSharedLinksAsync(
+        KapwaDbContext db, IReadOnlyCollection<string> links, IReadOnlyList<Guid>? otherCitationIds, CancellationToken ct)
+    {
+        if (links.Count == 0)
+        {
+            return;
+        }
+
+        List<Guid> holders = await AtLinks(db.CitationHoldings.AsNoTracking(), links)
+            .Join(db.Citations, h => h.CitationId, c => c.Id, (h, c) => c.Id)
+            .Distinct()
+            .OrderBy(id => id)
+            .ToListAsync(ct);
+        if (holders.All(id => otherCitationIds?.Contains(id) == true))
+        {
+            return;
+        }
+
+        var citations = await db.Citations.AsNoTracking()
+            .Where(c => holders.Contains(c.Id))
+            .Join(db.Sources, c => c.SourceId, s => s.Id, (c, s) => new { c.Id, c.SourceId, s.Title, c.Locator })
+            .OrderBy(c => c.Id)
+            .ToListAsync(ct);
+        ILookup<Guid, string> names = (await db.CitationNames.AsNoTracking()
+                .Where(n => holders.Contains(n.CitationId) && n.NameAsWritten != null)
+                .OrderBy(n => n.Position)
+                .Select(n => new { n.CitationId, n.NameAsWritten })
+                .ToListAsync(ct))
+            .ToLookup(n => n.CitationId, n => n.NameAsWritten!);
+        throw new WriteRejectedException(
+            "citation_exists",
+            "Citations with a copy at this link are already loaded. If one of them is of this record, correct it with update_citation instead. "
+                + "If all of them are of other records on the same page, send the call again with otherCitationIdsAtLink listing every citationId below.",
+            new CitationsAtLink([.. citations.Select(c => new CitationAtLink(c.Id, c.SourceId, new UntrustedCitationAtLink(c.Title, c.Locator, [.. names[c.Id]])))]));
+    }
+
     // Checks the shape of the copies a citation is given: a repository by name or by ID, once, and texts within their limits.
     internal static void Check(IReadOnlyList<NewCitationRepository>? copies, bool allowId)
     {

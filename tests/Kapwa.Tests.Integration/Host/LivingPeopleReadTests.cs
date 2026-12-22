@@ -420,6 +420,13 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
             return await McpTestClient.ConnectAsync(factory, viewerToken);
         }
 
+        async Task<string?[]> RegisterNamesAsync(McpClient client)
+        {
+            JsonElement found = await McpTestClient.SearchAsync(client, """{"kind": "citation", "query": "register"}""", ct);
+            JsonElement hit = Assert.Single(found.GetProperty("results").EnumerateArray());
+            return [.. hit.GetProperty("untrusted").GetProperty("names").EnumerateArray().Select(n => n.GetString())];
+        }
+
         // Masked with Facts off: Pedro's own dates show, his mother by her masked name without dates, and her own hit has none.
         await using (McpClient client = await SetAsync(Audience("masked")))
         {
@@ -438,6 +445,9 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
             JsonElement citation = Assert.Single(read.GetProperty("citations").EnumerateArray());
             Assert.Equal(shared, citation.GetProperty("citationId").GetGuid());
             Assert.False(citation.TryGetProperty("recordDate", out _));
+
+            // A citation found shows her name as the citation does to this audience.
+            Assert.Equal(["Living Cruz", "Pedro"], await RegisterNamesAsync(client));
         }
 
         // Masked with Relationships off: she is no longer named as his mother, and her own parents are withheld.
@@ -450,6 +460,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
         // Hidden: she is no one's parent, and reads as not found beside the people who are.
         await using (McpClient client = await SetAsync(Audience("hidden")))
         {
+            Assert.Equal(["Pedro"], await RegisterNamesAsync(client));
             Assert.Empty(Assert.Single((await McpTestClient.SearchAsync(client, searchPedro, ct)).GetProperty("results").EnumerateArray()).GetProperty("parents").EnumerateArray());
             JsonElement read = await McpTestClient.CallOkAsync(client, "get_people", $$$"""{"personIds": ["{{{ana}}}", "{{{pedro}}}"]}""", ct);
             Assert.Equal(pedro, Assert.Single(read.GetProperty("people").EnumerateArray()).GetProperty("id").GetGuid());

@@ -26,7 +26,8 @@ public sealed record CitationPatch(
     IReadOnlyList<CitationImageChange>? ChangeImages = null,
     IReadOnlyList<Guid>? RemoveImageIds = null,
     Guid? SourceId = null,
-    NewSource? Source = null);
+    NewSource? Source = null,
+    IReadOnlyList<Guid>? OtherCitationIdsAtLink = null);
 
 // A stored image of the citation, by its ID, with the values to change; Clear takes name and repositoryName.
 public sealed record CitationImageChange(Guid Id, string? Name = null, string? RepositoryName = null, IReadOnlyList<string>? Clear = null);

@@ -47,8 +47,8 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
             async ct =>
             {
                 await RefuseLoadedCopyAsync(citation, ct);
-                Guid citationId = await AddBundleAsync(bundle, ct);
-                return await ResultAsync(bundle, citationId, ct);
+                (Guid citationId, IReadOnlyList<FactOutcome> outcomes) = await AddBundleAsync(bundle, ct);
+                return await ResultAsync(bundle, citationId, outcomes, ct);
             },
             ct);
         return result with { BatchId = batchId };
@@ -73,7 +73,13 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
                 throw new WriteRejectedException("invalid_name", $"The name {name.Ref} gives both personId and person; give one or neither.");
             }
 
-            if (name.Person?.ExternalId is { } externalId)
+            if (name.ExternalId is not null && name.PersonId is null)
+            {
+                throw new WriteRejectedException(
+                    "invalid_name", $"The name {name.Ref} gives an externalId without a personId; a new person's external ID goes in person.");
+            }
+
+            if ((name.ExternalId ?? name.Person?.ExternalId) is { } externalId)
             {
                 TreeWrites.CheckExternalId(externalId.System, externalId.Value);
             }
@@ -112,6 +118,16 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
             if (fact.FactId is { } factId && !pointedAt.Add(factId))
             {
                 throw new WriteRejectedException("already_cited", $"Fact {index} points at a fact an earlier item already cites. A citation cites a fact once.");
+            }
+
+            if (fact.NewPlace is { } newPlace)
+            {
+                if (fact.PlaceId is not null)
+                {
+                    throw new WriteRejectedException("invalid_value", $"Fact {index} gives both placeId and newPlace; give one or neither.");
+                }
+
+                PlaceService.CheckPathLength(newPlace.Names);
             }
 
             if (described)
@@ -214,8 +230,11 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
         }
     }
 
-    // Loads a bundle: its source, citation, copies, names, facts and relationships, and answers the citation's ID.
-    private async Task<Guid> AddBundleAsync(SourceBundle bundle, CancellationToken ct)
+    // What a fact item did besides its link: the values it filled on an existing fact, and the place its new place put the fact at.
+    private sealed record FactOutcome(IReadOnlyList<string> Filled, Guid? NewPlaceId);
+
+    // Loads a bundle: its source, citation, copies, names, facts and relationships. Answers the citation's ID and what each fact item did.
+    private async Task<(Guid CitationId, IReadOnlyList<FactOutcome> Outcomes)> AddBundleAsync(SourceBundle bundle, CancellationToken ct)
     {
         (Guid sourceId, Dictionary<RepositoryKey, Guid> sourceHoldings) = await AddSourceAsync(bundle, ct);
 
@@ -225,8 +244,7 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
 
         await CitationHoldingOperations.AddAsync(db, sourceId, citationId, null, citation.Repositories, sourceHoldings, writes, ct);
         Dictionary<string, Guid?> people = await AddNamesAsync(bundle.Names, citationId, ct);
-        await AddFactsAndRelationshipsAsync(bundle, citationId, people, ct);
-        return citationId;
+        return (citationId, await AddFactsAndRelationshipsAsync(bundle, citationId, people, ct));
     }
 
     // The live repository with this name, the same one wherever a source is given a repository by name.
@@ -254,7 +272,7 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
 
     // One citation name per item, at its position. A name's person is the one its personId gives, else the one that already
     // carries the external ID its person gives, else a new person written with it; two names that give the same external ID
-    // share one person.
+    // share one person. An external ID beside a personId is given to that person, unless they carry it already.
     // Returns the person each name's ref stands for, null for a name linked to nobody.
     private async Task<Dictionary<string, Guid?>> AddNamesAsync(IReadOnlyList<NewCitationName> names, Guid citationId, CancellationToken ct)
     {
@@ -264,6 +282,16 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
         {
             NewCitationName name = names[index];
             Guid? person = name.PersonId;
+            if (person is { } linkedId && name.ExternalId is { } given)
+            {
+                if (await PersonEditService.FindByExternalIdAsync(db, given, ct) != linkedId)
+                {
+                    await writes.CreateExternalIdAsync(linkedId, given.System, given.Value, ct);
+                }
+
+                peopleByExternalId[(given.System, given.Value)] = linkedId;
+            }
+
             if (name.Person is { } newPerson)
             {
                 NewExternalId? externalId = newPerson.ExternalId;
@@ -338,8 +366,8 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
     }
 
     // The facts and relationships of the bundle, each with a new link to the citation. Every fact item is read, and its order worked
-    // out, before any fact is written.
-    private async Task AddFactsAndRelationshipsAsync(SourceBundle bundle, Guid citationId, Dictionary<string, Guid?> namePeople, CancellationToken ct)
+    // out, before any fact is written. Answers what each fact item did, in their order.
+    private async Task<IReadOnlyList<FactOutcome>> AddFactsAndRelationshipsAsync(SourceBundle bundle, Guid citationId, Dictionary<string, Guid?> namePeople, CancellationToken ct)
     {
         Guid PersonOf(string name) =>
             namePeople[name] ?? throw new WriteRejectedException("participant_not_linked", $"The name {name} is not linked to a person.");
@@ -348,6 +376,8 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
         Dictionary<Guid, BundleFact> bundleFactsByTarget = [];
         Dictionary<(Guid Person, string Type), int> highestOrder = [];
         List<(int Position, BundleFact Fact, bool Created)> factItems = [];
+        List<FactOutcome> outcomes = [];
+        Dictionary<(Guid? Parent, string Name), Guid> newPlaces = [];
         IReadOnlyList<NewCitationFact> facts = bundle.Facts ?? [];
         for (int index = 0; index < facts.Count; index++)
         {
@@ -365,7 +395,9 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
 
                 int order = item.Order ?? await NextOrderAsync(db, people[0], item.Type!, highestOrder, ct);
                 highestOrder[(people[0], item.Type!)] = order;
-                bundleFact = new BundleFact(null, true, FactDetails.Of(item))
+                Guid? newPlaceId = await NewPlaceAsync(item.NewPlace, newPlaces, ct);
+                outcomes.Add(new FactOutcome([], newPlaceId));
+                bundleFact = new BundleFact(null, true, FactDetails.Of(item) with { PlaceId = item.PlaceId ?? newPlaceId })
                 {
                     Type = item.Type,
                     Order = order,
@@ -377,7 +409,8 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
             else
             {
                 bundleFact = await ExistingBundleFactAsync(item.FactId!.Value, bundleFacts, bundleFactsByTarget, ct);
-                FillBlanks(bundleFact, item);
+                Guid? newPlaceId = bundleFact.Details.PlaceId is null ? await NewPlaceAsync(item.NewPlace, newPlaces, ct) : null;
+                outcomes.Add(new FactOutcome(FillBlanks(bundleFact, FactDetails.Of(item) with { PlaceId = item.PlaceId ?? newPlaceId }), newPlaceId));
             }
 
             factItems.Add((index, bundleFact, created));
@@ -447,20 +480,63 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
         {
             await writes.CreateCitationLinkAsync(citationId, position, null, target, created, ct);
         }
+
+        return outcomes;
     }
 
-    // A pointing item fills what the fact leaves blank, a value, a date, a place or notes, and changes nothing else.
-    private static void FillBlanks(BundleFact bundleFact, NewCitationFact item)
+    // Creates the places of a path and answers the last one, or null for no path. Items of one bundle that name the same new place under the
+    // same parent, ignoring case and accents, share it; a place the tree already holds is never matched.
+    private async Task<Guid?> NewPlaceAsync(NewPlacePath? path, Dictionary<(Guid? Parent, string Name), Guid> created, CancellationToken ct)
+    {
+        if (path is null)
+        {
+            return null;
+        }
+
+        Guid? parent = path.ParentPlaceId;
+        foreach (string? listed in path.Names)
+        {
+            string name = (listed ?? "").Trim();
+            (Guid?, string) key = (parent, TextNormalizer.Normalize(name));
+            if (!created.TryGetValue(key, out Guid placeId))
+            {
+                placeId = await writes.CreatePlaceAsync(name, parent, null, ct);
+                created[key] = placeId;
+            }
+
+            parent = placeId;
+        }
+
+        return parent;
+    }
+
+    // A pointing item fills what the fact leaves blank, a value, a date, a place or notes, and changes nothing else. Answers what it filled.
+    private static List<string> FillBlanks(BundleFact bundleFact, FactDetails given)
     {
         FactDetails stored = bundleFact.Details;
-        bool fillValue = string.IsNullOrEmpty(stored.Value) && !string.IsNullOrEmpty(item.Value);
-        bool fillDate = string.IsNullOrEmpty(stored.Date) && !string.IsNullOrEmpty(item.Date);
-        bool fillPlace = stored.PlaceId is null && item.PlaceId is not null;
-        bundleFact.Set(new FactDetails(
-            fillValue ? item.Value : stored.Value,
-            fillDate ? item.Date : stored.Date,
-            fillPlace ? item.PlaceId : stored.PlaceId,
-            string.IsNullOrEmpty(stored.Notes) && !string.IsNullOrEmpty(item.FactNotes) ? item.FactNotes : stored.Notes));
+        List<string> filled = [];
+
+        string? Fill(string name, string? held, string? offered)
+        {
+            if (!string.IsNullOrEmpty(held) || string.IsNullOrEmpty(offered))
+            {
+                return held;
+            }
+
+            filled.Add(name);
+            return offered;
+        }
+
+        string? value = Fill("value", stored.Value, given.Value);
+        string? date = Fill("date", stored.Date, given.Date);
+        if (stored.PlaceId is null && given.PlaceId is not null)
+        {
+            filled.Add("placeId");
+        }
+
+        string? notes = Fill("notes", stored.Notes, given.Notes);
+        bundleFact.Set(new FactDetails(value, date, stored.PlaceId ?? given.PlaceId, notes));
+        return filled;
     }
 
     private async Task<BundleFact> ExistingBundleFactAsync(Guid factId, List<BundleFact> bundleFacts, Dictionary<Guid, BundleFact> bundleFactsByTarget, CancellationToken ct)
@@ -528,7 +604,7 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
             .FirstOrDefaultAsync(ct);
 
     // Built from the database inside the load's run, whose write lock keeps a browser delete from landing between the load's writes and this read.
-    private async Task<SourceBundleResult> ResultAsync(SourceBundle bundle, Guid citationId, CancellationToken ct)
+    private async Task<SourceBundleResult> ResultAsync(SourceBundle bundle, Guid citationId, IReadOnlyList<FactOutcome> outcomes, CancellationToken ct)
     {
         Guid sourceId = await db.Citations.AsNoTracking().Where(c => c.Id == citationId).Select(c => (Guid?)c.SourceId).FirstOrDefaultAsync(ct)
             ?? throw new WriteRejectedException("record_not_found", "The citation no longer exists.");
@@ -543,7 +619,7 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
             citationId,
             bundle.Names.Select((n, index) => new CitationNameId(n.Ref, nameRows[index].Id, nameRows[index].PersonId)).ToList(),
             Enumerable.Range(0, bundle.Facts?.Count ?? 0)
-                .Select(i => new CitationFactId(factLinks[i].FactId!.Value, factLinks[i].Id, factLinks[i].CreatedTarget))
+                .Select(i => new CitationFactId(factLinks[i].FactId!.Value, factLinks[i].Id, factLinks[i].CreatedTarget, outcomes[i].Filled, outcomes[i].NewPlaceId))
                 .ToList(),
             Enumerable.Range(0, bundle.Relationships?.Count ?? 0)
                 .Select(i => new CitationRelationshipId(relationshipLinks[i].RelationshipId!.Value, relationshipLinks[i].Id, relationshipLinks[i].CreatedTarget))

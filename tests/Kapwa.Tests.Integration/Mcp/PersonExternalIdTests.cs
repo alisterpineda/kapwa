@@ -37,12 +37,11 @@ public class PersonExternalIdTests(PostgresFixture postgres)
         }
 
         Assert.Equal(personId, await McpTestClient.FindPersonByExternalIdAsync(client, "PJJW-YBJ", ct));
-        JsonElement hit = Assert.Single((await McpTestClient.CallOkAsync(
-            client, "search", """{"kind": "person", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}}""", ct))
+        JsonElement hit = Assert.Single((await McpTestClient.SearchAsync(client, """{"kind": "person", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}}""", ct))
             .GetProperty("results").EnumerateArray());
         Assert.Equal("Antonio Alagon", hit.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
 
-        JsonElement view = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{personId}}}"}""", ct);
+        JsonElement view = await McpTestClient.GetPersonAsync(client, personId, ct);
         Assert.Equal("Antonio Alagon", Assert.Single(view.GetProperty("names").EnumerateArray()).GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         JsonElement externalId = Assert.Single(view.GetProperty("externalIds").EnumerateArray());
         Assert.Equal("familysearch", externalId.GetProperty("system").GetString());
@@ -55,14 +54,14 @@ public class PersonExternalIdTests(PostgresFixture postgres)
         await McpTestClient.AssertRefusedAsync(client, "create_person", Create("  ", "Ana"), "invalid_text", ct);
         Assert.Equal(counts, await testDb.CountRecordRowsAsync(ct, withAudit: true));
 
-        await McpTestClient.AssertRefusedAsync(
-            client, "search", """{"kind": "person", "externalId": {"system": "ancestry", "value": "PJJW-YBJ"}}""", "invalid_value", ct);
-        await McpTestClient.AssertRefusedAsync(
-            client, "search", """{"kind": "person", "externalId": {"system": "familysearch", "value": " "}}""", "invalid_text", ct);
-        await McpTestClient.AssertRefusedAsync(
-            client, "search", """{"kind": "place", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}}""", "invalid_value", ct);
-        await McpTestClient.AssertRefusedAsync(
-            client, "search", """{"kind": "person", "query": "Antonio", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}}""", "invalid_value", ct);
+        await McpTestClient.AssertSearchRefusedAsync(client, """{"kind": "person", "externalId": {"system": "ancestry", "value": "PJJW-YBJ"}}""", "invalid_value", ct);
+        await McpTestClient.AssertSearchRefusedAsync(client, """{"kind": "person", "externalId": {"system": "familysearch", "value": " "}}""", "invalid_text", ct);
+        await McpTestClient.AssertSearchRefusedAsync(client, """{"kind": "place", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}}""", "invalid_value", ct);
+
+        // With a name beside it, the ID decides, and the name does not have to match.
+        JsonElement both = await McpTestClient.SearchAsync(
+            client, """{"kind": "person", "query": "Nobody", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}}""", ct);
+        Assert.Equal(personId, Assert.Single(both.GetProperty("results").EnumerateArray()).GetProperty("id").GetGuid());
     }
 
     [Fact]
@@ -91,7 +90,7 @@ public class PersonExternalIdTests(PostgresFixture postgres)
         Assert.Equal(1, await testDb.CountAsync($"""SELECT count(*) FROM "AuditEntries" WHERE "BatchId" = '{batchId}' AND "RecordType" = 'external_id' """, ct));
         Assert.Equal(ana, await McpTestClient.FindPersonByExternalIdAsync(client, "LZ6M-QX4", ct));
 
-        JsonElement listed = Assert.Single((await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{ana}}}"}""", ct))
+        JsonElement listed = Assert.Single((await McpTestClient.GetPersonAsync(client, ana, ct))
             .GetProperty("externalIds").EnumerateArray());
         Assert.Equal(externalIdId, listed.GetProperty("id").GetGuid());
 

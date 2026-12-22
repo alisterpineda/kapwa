@@ -372,7 +372,7 @@ public class UpdateCitationTests(PostgresFixture postgres)
             ct);
 
     private static Task<JsonElement> GetPersonAsync(McpClient client, Guid personId, CancellationToken ct) =>
-        McpTestClient.CallOkAsync(client, "get_person", JsonSerializer.Serialize(new { personId }), ct);
+        McpTestClient.GetPersonAsync(client, personId, ct);
 
     private static Guid[] CitationIds(JsonElement target) =>
         [.. target.GetProperty("citations").EnumerateArray().Select(c => c.GetProperty("citationLinkId").GetGuid()).Order()];

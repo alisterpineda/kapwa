@@ -135,7 +135,7 @@ public class UpdatePersonNameTests(PostgresFixture postgres)
 
         await McpTestClient.CallOkAsync(client, "update_person", $$$"""{"personId": "{{{person}}}", "nameOrder": ["{{{c}}}", "{{{a}}}", "{{{b}}}"]}""", ct);
         Assert.Equal([c, a, b], await NameIdsAsync(client, person, ct));
-        JsonElement found = await McpTestClient.CallOkAsync(client, "search", """{"kind": "person", "query": "Berta"}""", ct);
+        JsonElement found = await McpTestClient.SearchAsync(client, """{"kind": "person", "query": "Berta"}""", ct);
         JsonElement hit = Assert.Single(found.GetProperty("results").EnumerateArray());
         Assert.Equal(person, hit.GetProperty("id").GetGuid());
         Assert.Equal("Quillon", hit.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
@@ -226,7 +226,7 @@ public class UpdatePersonNameTests(PostgresFixture postgres)
     }
 
     private static Task<JsonElement> GetPersonAsync(McpClient client, Guid personId, CancellationToken ct) =>
-        McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{personId}}}"}""", ct);
+        McpTestClient.GetPersonAsync(client, personId, ct);
 
     private static async Task<Guid[]> NameIdsAsync(McpClient client, Guid personId, CancellationToken ct) =>
         (await GetPersonAsync(client, personId, ct)).GetProperty("names").EnumerateArray().Select(n => n.GetProperty("id").GetGuid()).ToArray();

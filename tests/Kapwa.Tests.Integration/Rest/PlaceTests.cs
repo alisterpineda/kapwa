@@ -374,7 +374,7 @@ public class PlaceTests(PostgresFixture postgres)
         // Neither its name nor its other name is found any more.
         Assert.Empty((await WebTestClient.GetOkAsync(web, "/api/search?kind=place&q=malabojoc", ct)).GetProperty("results").EnumerateArray());
         Assert.Empty((await WebTestClient.GetOkAsync(web, "/api/search?kind=place&q=maribojoc", ct)).GetProperty("results").EnumerateArray());
-        JsonElement mcp = await McpTestClient.CallOkAsync(client, "search", """{"kind": "place", "query": "malabojoc"}""", ct);
+        JsonElement mcp = await McpTestClient.SearchAsync(client, """{"kind": "place", "query": "malabojoc"}""", ct);
         Assert.Empty(mcp.GetProperty("results").EnumerateArray());
         await AssertInUseAsync(bohol);
     }

@@ -31,7 +31,7 @@ public class MarriageCitationTests(PostgresFixture postgres)
         Assert.DoesNotContain("witness2", first.Persons.Keys);
 
         async Task<JsonElement> GetPersonAsync(Guid personId) =>
-            await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{personId}}}"}""", ct);
+            await McpTestClient.GetPersonAsync(client, personId, ct);
 
         JsonElement groom = await GetPersonAsync(first.Persons["groom"]);
         JsonElement bride = await GetPersonAsync(first.Persons["bride"]);
@@ -46,7 +46,7 @@ public class MarriageCitationTests(PostgresFixture postgres)
 
         JsonElement residence = Assert.Single(facts, f => f.GetProperty("type").GetString() == "residence");
         Assert.False(residence.TryGetProperty("date", out JsonElement residenceDate) && residenceDate.ValueKind != JsonValueKind.Null);
-        Assert.Equal("1914-11-17", Assert.Single(Items(residence.GetProperty("citations"))).GetProperty("recordDate").GetProperty("sortDate").GetString());
+        Assert.Equal("1914-11-17", (await McpTestClient.GetPersonAndCitationsAsync(client, residence.GetProperty("participants")[0].GetProperty("personId").GetGuid(), ct)).Citations[first.CitationId].GetProperty("recordDate").GetProperty("sortDate").GetString());
 
         JsonElement marriage = Assert.Single(facts, f => f.GetProperty("type").GetString() == "marriage");
         JsonElement[] participants = Items(marriage.GetProperty("participants"));

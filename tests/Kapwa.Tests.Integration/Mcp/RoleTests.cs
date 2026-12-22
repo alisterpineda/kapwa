@@ -36,7 +36,7 @@ public class RoleTests(PostgresFixture postgres)
 
         Assert.Equal(31, (await editor.ListToolsAsync(cancellationToken: ct)).Count);
         Assert.Equal(
-            ["get_citation", "get_media", "get_person", "get_place", "get_source", "search", "who_am_i"],
+            ["get_citation", "get_media", "get_people", "get_place", "get_source", "search", "who_am_i"],
             await ToolNamesAsync(viewerClient));
         Assert.Equal(["who_am_i"], await ToolNamesAsync(none));
 
@@ -44,7 +44,7 @@ public class RoleTests(PostgresFixture postgres)
         Assert.Equal("viewer", await RoleAsync(viewerClient));
         Assert.Equal("none", await RoleAsync(none));
 
-        await McpTestClient.CallOkAsync(viewerClient, "search", """{"kind": "person", "query": "Alagon"}""", ct);
+        await McpTestClient.SearchAsync(viewerClient, """{"kind": "person", "query": "Alagon"}""", ct);
         await Assert.ThrowsAnyAsync<McpException>(() =>
             McpTestClient.CallJsonAsync(viewerClient, "create_person", """{"nameAsWritten": "Antonio Alagon"}""", ct));
         Assert.Equal(0, await testDb.CountAsync("""SELECT count(*) FROM "Persons" """, ct));
@@ -58,7 +58,7 @@ public class RoleTests(PostgresFixture postgres)
         }
 
         await Assert.ThrowsAnyAsync<McpException>(() =>
-            McpTestClient.CallJsonAsync(viewerClient, "search", """{"kind": "person", "query": "Alagon"}""", ct));
+            McpTestClient.CallJsonAsync(viewerClient, "search", """{"searches": [{"kind": "person", "query": "Alagon"}]}""", ct));
 
         async Task<string[]> ToolNamesAsync(McpClient client) =>
             [.. (await client.ListToolsAsync(cancellationToken: ct)).Select(t => t.Name).Order(StringComparer.Ordinal)];

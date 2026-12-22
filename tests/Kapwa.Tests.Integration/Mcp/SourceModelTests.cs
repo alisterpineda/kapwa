@@ -89,7 +89,7 @@ public class SourceModelTests(PostgresFixture postgres)
             $$$"""{"parentPersonId": "{{{early}}}", "childPersonId": "{{{person}}}", "order": 0}""",
             ct);
 
-        JsonElement view = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{person}}}"}""", ct);
+        JsonElement view = await McpTestClient.GetPersonAsync(client, person, ct);
         Assert.Equal(
             ["order 0", "order 1", "order 2"],
             view.GetProperty("facts").EnumerateArray().Select(f => f.GetProperty("untrusted").GetProperty("value").GetString()));

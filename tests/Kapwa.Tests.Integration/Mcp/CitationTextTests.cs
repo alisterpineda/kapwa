@@ -117,7 +117,7 @@ public class CitationTextTests(PostgresFixture postgres)
             "invalid_language",
             ct);
 
-        JsonElement found = await McpTestClient.CallOkAsync(client, "search", """{"kind": "citation", "query": "Register"}""", ct);
+        JsonElement found = await McpTestClient.SearchAsync(client, """{"kind": "citation", "query": "Register"}""", ct);
         Assert.Empty(found.GetProperty("results").EnumerateArray());
     }
 }

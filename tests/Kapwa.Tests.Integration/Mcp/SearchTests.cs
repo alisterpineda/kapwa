@@ -30,7 +30,7 @@ public class SearchTests(PostgresFixture postgres)
         Guid holdingId = Assert.Single(source.GetProperty("holdings").EnumerateArray()).GetProperty("id").GetGuid();
         Guid mediaId = await TestMedia.UploadToSourceAsync(web, sourceId, holdingId, "%PDF-1.7 burials"u8.ToArray(), "register.pdf", ct, name: "Burial index");
 
-        JsonElement found = await McpTestClient.CallOkAsync(client, "search", """{"kind": "file", "query": "burial"}""", ct);
+        JsonElement found = await McpTestClient.SearchAsync(client, """{"kind": "file", "query": "burial"}""", ct);
 
         JsonElement hit = Assert.Single(found.GetProperty("results").EnumerateArray());
         Assert.Equal(mediaId, hit.GetProperty("id").GetGuid());
@@ -84,10 +84,7 @@ public class SearchTests(PostgresFixture postgres)
         Guid sourceId = bundle.GetProperty("sourceId").GetGuid();
 
         async Task<JsonElement> SearchAsync(McpClient who, string kind, string query, string extra = "") =>
-            await McpTestClient.CallOkAsync(
-                who,
-                "search",
-                $$$"""{"kind": "{{{kind}}}", "query": {{{JsonSerializer.Serialize(query)}}}{{{extra}}}}""",
+            await McpTestClient.SearchAsync(who, $$$"""{"kind": "{{{kind}}}", "query": {{{JsonSerializer.Serialize(query)}}}{{{extra}}}}""",
                 ct);
 
         static Guid[] Ids(JsonElement result) =>
@@ -116,10 +113,7 @@ public class SearchTests(PostgresFixture postgres)
         Assert.True(limited.GetProperty("truncated").GetBoolean());
 
         async Task AssertRefusedAsync(string kind, string query, string code, string extra = "") =>
-            await McpTestClient.AssertRefusedAsync(
-                client,
-                "search",
-                $$$"""{"kind": "{{{kind}}}", "query": {{{JsonSerializer.Serialize(query)}}}{{{extra}}}}""",
+            await McpTestClient.AssertSearchRefusedAsync(client, $$$"""{"kind": "{{{kind}}}", "query": {{{JsonSerializer.Serialize(query)}}}{{{extra}}}}""",
                 code,
                 ct);
 
@@ -155,7 +149,7 @@ public class SearchTests(PostgresFixture postgres)
         JsonElement first = await LoadAsync("Libro de bautismos", "p. 1", "https://example.org/a", "Ana Cabanura");
         JsonElement second = await LoadAsync("Libro de entierros", "p. 2", "https://example.org/b", "Pedro Molmisa");
 
-        async Task<JsonElement> SearchAsync(string arguments) => await McpTestClient.CallOkAsync(client, "search", arguments, ct);
+        async Task<JsonElement> SearchAsync(string arguments) => await McpTestClient.SearchAsync(client, arguments, ct);
 
         JsonElement byTitle = await SearchAsync("""{"kind": "citation", "query": "entierros"}""");
         JsonElement titleHit = Assert.Single(byTitle.GetProperty("results").EnumerateArray());
@@ -176,10 +170,10 @@ public class SearchTests(PostgresFixture postgres)
 
         Assert.Empty((await SearchAsync("""{"kind": "citation", "url": "https://example.org/c"}""")).GetProperty("results").EnumerateArray());
 
-        await McpTestClient.AssertRefusedAsync(client, "search", """{"kind": "person", "url": "https://example.org/a"}""", "invalid_value", ct);
-        await McpTestClient.AssertRefusedAsync(client, "search", """{"kind": "citation", "url": "https://example.org/a\u0000"}""", "invalid_value", ct);
-        await McpTestClient.AssertRefusedAsync(client, "search", """{"kind": "citation"}""", "invalid_query", ct);
-        await McpTestClient.AssertRefusedAsync(client, "search", """{"kind": "place"}""", "invalid_query", ct);
+        await McpTestClient.AssertSearchRefusedAsync(client, """{"kind": "person", "url": "https://example.org/a"}""", "invalid_value", ct);
+        await McpTestClient.AssertSearchRefusedAsync(client, """{"kind": "citation", "url": "https://example.org/a\u0000"}""", "invalid_value", ct);
+        await McpTestClient.AssertSearchRefusedAsync(client, """{"kind": "citation"}""", "invalid_query", ct);
+        await McpTestClient.AssertSearchRefusedAsync(client, """{"kind": "place"}""", "invalid_query", ct);
     }
 
     [Fact]
@@ -211,10 +205,7 @@ public class SearchTests(PostgresFixture postgres)
         Guid citationId = bundle.GetProperty("citationId").GetGuid();
 
         async Task<JsonElement> SearchAsync(string query) =>
-            await McpTestClient.CallOkAsync(
-                client,
-                "search",
-                $$$"""{"kind": "person", "query": {{{JsonSerializer.Serialize(query)}}}}""",
+            await McpTestClient.SearchAsync(client, $$$"""{"kind": "person", "query": {{{JsonSerializer.Serialize(query)}}}}""",
                 ct);
 
         static Guid[] Ids(JsonElement result) =>
@@ -268,7 +259,7 @@ public class SearchTests(PostgresFixture postgres)
         Guid malabon = await CreateAsync("Malabon");
         Guid viejo = await CreateAsync("Malabojoc Viejo", "Malabojoc");
 
-        JsonElement result = await McpTestClient.CallOkAsync(client, "search", """{"kind": "place", "query": "mala"}""", ct);
+        JsonElement result = await McpTestClient.SearchAsync(client, """{"kind": "place", "query": "mala"}""", ct);
         JsonElement[] hits = result.GetProperty("results").EnumerateArray().ToArray();
 
         static string? WrittenAs(JsonElement hit) =>
@@ -301,7 +292,7 @@ public class SearchTests(PostgresFixture postgres)
 
         async Task<JsonElement[]> SearchAsync(string query)
         {
-            JsonElement result = await McpTestClient.CallOkAsync(client, "search", JsonSerializer.Serialize(new { kind = "place", query }), ct);
+            JsonElement result = await McpTestClient.SearchAsync(client, JsonSerializer.Serialize(new { kind = "place", query }), ct);
             return result.GetProperty("results").EnumerateArray().ToArray();
         }
 
@@ -321,5 +312,89 @@ public class SearchTests(PostgresFixture postgres)
         Assert.Empty(Strings(named, "newNames"));
 
         Assert.Empty(await SearchAsync("Tinago, Nowhere"));
+    }
+
+    [Fact]
+    public async Task Search_answers_several_searches_in_order()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        Guid maribojoc = await McpTestClient.CreatePlaceAsync(client, "Maribojoc", null, ct);
+        Guid carrier = (await McpTestClient.CallOkAsync(
+            client, "create_person", """{"nameAsWritten": "Antonio Alagon", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}}""", ct)).GetProperty("personId").GetGuid();
+        Guid namesake = await McpTestClient.CreatePersonAsync(client, "Antonio Alagon", ct);
+
+        JsonElement answer = await McpTestClient.CallOkAsync(
+            client,
+            "search",
+            """
+            {"searches": [
+              {"kind": "place", "query": "Jandig, Maribojoc"},
+              {"kind": "source", "query": "Nothing"},
+              {"kind": "person", "query": "Antonio Alagon", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}},
+              {"kind": "person", "query": "Antonio Alagon", "externalId": {"system": "familysearch", "value": "LZ6M-QX4"}, "limit": 1},
+              {"kind": "person", "externalId": {"system": "familysearch", "value": "LZ6M-QX4"}}
+            ]}
+            """,
+            ct);
+        JsonElement[] results = [.. answer.GetProperty("searches").EnumerateArray()];
+
+        static Guid[] Ids(JsonElement result) => [.. result.GetProperty("results").EnumerateArray().Select(h => h.GetProperty("id").GetGuid())];
+
+        Assert.Equal(["place", "source", "person", "person", "person"], results.Select(r => r.GetProperty("kind").GetString()));
+        Assert.Equal([maribojoc], Ids(results[0]));
+        Assert.False(results[0].TryGetProperty("matchedBy", out _));
+        Assert.Empty(Ids(results[1]));
+        Assert.Equal([carrier], Ids(results[2]));
+        Assert.Equal("externalId", results[2].GetProperty("matchedBy").GetString());
+        Assert.Contains(Assert.Single(Ids(results[3])), new[] { carrier, namesake });
+        Assert.True(results[3].GetProperty("truncated").GetBoolean());
+        Assert.Equal("query", results[3].GetProperty("matchedBy").GetString());
+        Assert.Empty(Ids(results[4]));
+
+        await McpTestClient.AssertRefusedAsync(client, "search", """{"searches": []}""", "invalid_value", ct);
+        await McpTestClient.AssertRefusedAsync(client, "search", """{"searches": [null]}""", "invalid_value: Search 0:", ct);
+        await McpTestClient.AssertRefusedAsync(
+            client, "search", """{"searches": [{"kind": "person", "query": "ana"}, {"kind": "fact", "query": "ana"}]}""", "invalid_value: Search 1:", ct);
+        string tooMany = string.Join(", ", Enumerable.Repeat("""{"kind": "person", "query": "ana"}""", 26));
+        await McpTestClient.AssertRefusedAsync(client, "search", $$$"""{"searches": [{{{tooMany}}}]}""", "invalid_value", ct);
+    }
+
+    [Fact]
+    public async Task A_person_hit_carries_dates_and_parents()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        Guid older = await McpTestClient.CreatePersonAsync(client, "Juan Cruz", ct);
+        Guid younger = await McpTestClient.CreatePersonAsync(client, "Juan Cruz", ct);
+        Guid mother = await McpTestClient.CreatePersonAsync(client, "Rosa Molina", ct);
+        Guid notFather = await McpTestClient.CreatePersonAsync(client, "Pedro Cruz", ct);
+        await McpTestClient.AddFactAsync(client, "birth", "child", older, "1880", ct);
+        await McpTestClient.AddFactAsync(client, "death", "subject", older, "1940", ct);
+        await McpTestClient.AddFactAsync(client, "birth", "child", mother, "1860", ct);
+        await McpTestClient.RelateAsync(client, mother, older, ct);
+        await McpTestClient.RelateAsync(client, notFather, older, ct, status: "disproven");
+
+        JsonElement found = await McpTestClient.SearchAsync(client, """{"kind": "person", "query": "juan cruz"}""", ct);
+        Dictionary<Guid, JsonElement> hits = found.GetProperty("results").EnumerateArray().ToDictionary(h => h.GetProperty("id").GetGuid());
+
+        JsonElement life = hits[older].GetProperty("life");
+        Assert.Equal("1880", life.GetProperty("birth").GetProperty("normalized").GetString());
+        Assert.Equal("1940", life.GetProperty("death").GetProperty("normalized").GetString());
+        JsonElement parent = Assert.Single(hits[older].GetProperty("parents").EnumerateArray());
+        Assert.Equal(mother, parent.GetProperty("personId").GetGuid());
+        Assert.Equal("Rosa Molina", parent.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal("1860", parent.GetProperty("life").GetProperty("birth").GetProperty("normalized").GetString());
+
+        Assert.False(hits[younger].TryGetProperty("life", out _));
+        Assert.Empty(hits[younger].GetProperty("parents").EnumerateArray());
     }
 }

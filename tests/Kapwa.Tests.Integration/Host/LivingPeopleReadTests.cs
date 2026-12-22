@@ -183,7 +183,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
         Assert.Equal("living", asEditor.GetProperty("lifeStatus").GetProperty("status").GetString());
         Assert.Equal("birth", asEditor.GetProperty("lifeStatus").GetProperty("reason").GetString());
         await using McpClient client = await McpTestClient.ConnectAsync(factory, editorToken);
-        JsonElement viaMcp = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{ana}}}"}""", ct);
+        JsonElement viaMcp = await McpTestClient.GetPersonAsync(client, ana, ct);
         Assert.Equal(2, viaMcp.GetProperty("names").GetArrayLength());
         Assert.Equal("living", viaMcp.GetProperty("lifeStatus").GetProperty("status").GetString());
     }
@@ -342,27 +342,118 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
         // Viewers masked at Anonymous: no part of her name shows.
         Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked", sourceFiles: false), Audience("masked", givenName: "hidden", surname: "hidden"), ct)).StatusCode);
 
-        string getAna = $$$"""{"personId": "{{{ana}}}"}""";
         string searchAna = """{"kind": "person", "query": "ana"}""";
         await using McpClient viewerClient = await McpTestClient.ConnectAsync(factory, viewerToken);
-        JsonElement asViewer = await McpTestClient.CallOkAsync(viewerClient, "get_person", getAna, ct);
+        JsonElement asViewer = await McpTestClient.GetPersonAsync(viewerClient, ana, ct);
         Assert.Equal("Living", Assert.Single(asViewer.GetProperty("names").EnumerateArray()).GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
-        Assert.Empty((await McpTestClient.CallOkAsync(viewerClient, "search", searchAna, ct)).GetProperty("results").EnumerateArray());
+        Assert.Empty((await McpTestClient.SearchAsync(viewerClient, searchAna, ct)).GetProperty("results").EnumerateArray());
 
         await using McpClient editorClient = await McpTestClient.ConnectAsync(factory, editorToken);
-        JsonElement asEditor = await McpTestClient.CallOkAsync(editorClient, "get_person", getAna, ct);
+        JsonElement asEditor = await McpTestClient.GetPersonAsync(editorClient, ana, ct);
         Assert.Equal("Ana Reyes", asEditor.GetProperty("names")[0].GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Contains(
-            (await McpTestClient.CallOkAsync(editorClient, "search", searchAna, ct)).GetProperty("results").EnumerateArray(),
+            (await McpTestClient.SearchAsync(editorClient, searchAna, ct)).GetProperty("results").EnumerateArray(),
             h => h.GetProperty("id").GetGuid() == ana);
 
         // The server's instructions and the two reads' descriptions say so.
         const string sentence = "A client acting for a viewer sees living people as the admin's viewer level for living people sets";
         Assert.Contains(sentence, viewerClient.ServerInstructions, StringComparison.Ordinal);
         IList<McpClientTool> tools = await viewerClient.ListToolsAsync(cancellationToken: ct);
-        foreach (string name in new[] { "get_person", "search" })
+        foreach (string name in new[] { "get_people", "search" })
         {
             Assert.Contains(sentence, Assert.Single(tools, t => t.Name == name).Description, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_viewer_s_search_and_people_read_withhold_a_living_person_s_dates_and_ties()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        (string adminToken, _) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        (string viewerToken, _) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+
+        // Ana, born 1960, is living; her child Pedro died in 2010. One citation names her alone and one names them both.
+        Guid pedro;
+        Guid ana;
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            Actor actor = new(admin.Id, admin.UserName!, "test");
+            TestCreates creates = new(scope.ServiceProvider);
+            pedro = await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, "Pedro Reyes", "male", ct);
+            ana = (await creates.PersonAsync(
+                actor,
+                new NewPerson("Ana Cruz", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Cruz")]),
+                ct)).PersonId;
+            await creates.FactAsync(actor, new NewFact("death", [new NewFactParticipant(pedro, "subject")], Date: "2010"), ct);
+            await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1960"), ct);
+            await creates.RelationshipAsync(actor, new NewRelationship(ana, pedro), ct);
+        }
+
+        Guid shared;
+        await using (McpClient client = await McpTestClient.ConnectAsync(factory, adminToken))
+        {
+            await McpTestClient.CallOkAsync(
+                client,
+                "add_citation",
+                $$$"""{"source": {"title": "Her diary"}, "citation": {"date": "1999"}, "names": [{"ref": "ana", "nameAsWritten": "Ana", "personId": "{{{ana}}}"}]}""",
+                ct);
+            shared = (await McpTestClient.CallOkAsync(
+                client,
+                "add_citation",
+                $$$"""
+                {"source": {"title": "Register"}, "citation": {"date": "1985"},
+                 "names": [{"ref": "ana", "nameAsWritten": "Ana", "personId": "{{{ana}}}"}, {"ref": "pedro", "nameAsWritten": "Pedro", "personId": "{{{pedro}}}"}]}
+                """,
+                ct)).GetProperty("citationId").GetGuid();
+        }
+
+        const string searchPedro = """{"kind": "person", "query": "pedro"}""";
+        const string searchAna = """{"kind": "person", "query": "cruz"}""";
+
+        async Task<McpClient> SetAsync(object viewers)
+        {
+            Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), viewers, ct)).StatusCode);
+            return await McpTestClient.ConnectAsync(factory, viewerToken);
+        }
+
+        // Masked with Facts off: Pedro's own dates show, his mother by her masked name without dates, and her own hit has none.
+        await using (McpClient client = await SetAsync(Audience("masked")))
+        {
+            JsonElement hit = Assert.Single((await McpTestClient.SearchAsync(client, searchPedro, ct)).GetProperty("results").EnumerateArray());
+            Assert.Equal("2010", hit.GetProperty("life").GetProperty("death").GetProperty("normalized").GetString());
+            JsonElement parent = Assert.Single(hit.GetProperty("parents").EnumerateArray());
+            Assert.Equal("Living Cruz", parent.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+            Assert.False(parent.TryGetProperty("life", out _));
+            JsonElement own = Assert.Single((await McpTestClient.SearchAsync(client, searchAna, ct)).GetProperty("results").EnumerateArray());
+            Assert.Equal(ana, own.GetProperty("id").GetGuid());
+            Assert.False(own.TryGetProperty("life", out _));
+
+            // The citations listed are only those a person read shows: not her diary, and the shared one without its date.
+            JsonElement read = await McpTestClient.CallOkAsync(client, "get_people", $$$"""{"personIds": ["{{{ana}}}", "{{{pedro}}}"]}""", ct);
+            Assert.Equal(2, read.GetProperty("people").GetArrayLength());
+            JsonElement citation = Assert.Single(read.GetProperty("citations").EnumerateArray());
+            Assert.Equal(shared, citation.GetProperty("citationId").GetGuid());
+            Assert.False(citation.TryGetProperty("recordDate", out _));
+        }
+
+        // Masked with Relationships off: she is no longer named as his mother, and her own parents are withheld.
+        await using (McpClient client = await SetAsync(Audience("masked", relationships: false)))
+        {
+            Assert.Empty(Assert.Single((await McpTestClient.SearchAsync(client, searchPedro, ct)).GetProperty("results").EnumerateArray()).GetProperty("parents").EnumerateArray());
+            Assert.False(Assert.Single((await McpTestClient.SearchAsync(client, searchAna, ct)).GetProperty("results").EnumerateArray()).TryGetProperty("parents", out _));
+        }
+
+        // Hidden: she is no one's parent, and reads as not found beside the people who are.
+        await using (McpClient client = await SetAsync(Audience("hidden")))
+        {
+            Assert.Empty(Assert.Single((await McpTestClient.SearchAsync(client, searchPedro, ct)).GetProperty("results").EnumerateArray()).GetProperty("parents").EnumerateArray());
+            JsonElement read = await McpTestClient.CallOkAsync(client, "get_people", $$$"""{"personIds": ["{{{ana}}}", "{{{pedro}}}"]}""", ct);
+            Assert.Equal(pedro, Assert.Single(read.GetProperty("people").EnumerateArray()).GetProperty("id").GetGuid());
+            Assert.Equal(ana, Assert.Single(read.GetProperty("notFound").EnumerateArray()).GetGuid());
         }
     }
 

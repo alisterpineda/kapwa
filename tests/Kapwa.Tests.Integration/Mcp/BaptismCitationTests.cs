@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 using Kapwa.Core.Model;
 
@@ -28,7 +29,7 @@ public class BaptismCitationTests(PostgresFixture postgres)
         IReadOnlyDictionary<string, Guid> persons = loaded.Persons;
 
         async Task<JsonElement> PersonAsync(string key) =>
-            await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{persons[key]}}}"}""", ct);
+            await McpTestClient.GetPersonAsync(client, persons[key], ct);
 
         JsonElement child = await PersonAsync("child");
         JsonElement[] facts = Items(child.GetProperty("facts"));
@@ -53,7 +54,7 @@ public class BaptismCitationTests(PostgresFixture postgres)
             JsonElement[] residences = Items((await PersonAsync(parent)).GetProperty("facts")).Where(f => f.GetProperty("type").GetString() == "residence").ToArray();
             JsonElement residence = Assert.Single(residences);
             Assert.False(residence.TryGetProperty("date", out JsonElement residenceDate) && residenceDate.ValueKind != JsonValueKind.Null);
-            Assert.Equal("1917-10-14", Assert.Single(Items(residence.GetProperty("citations"))).GetProperty("recordDate").GetProperty("sortDate").GetString());
+            Assert.Equal("1917-10-14", (await McpTestClient.GetPersonAndCitationsAsync(client, persons[parent], ct)).Citations[loaded.CitationId].GetProperty("recordDate").GetProperty("sortDate").GetString());
             Assert.Equal("Jandig", residence.GetProperty("place").GetProperty("untrusted").GetProperty("name").GetString());
             Assert.Equal(loaded.CitationId, Assert.Single(Items(residence.GetProperty("citations"))).GetProperty("citationId").GetGuid());
         }
@@ -74,5 +75,79 @@ public class BaptismCitationTests(PostgresFixture postgres)
         Assert.True(refused.IsError);
         Assert.StartsWith("citation_exists", McpTestClient.Text(refused));
         Assert.Equal(before, await testDb.CountRecordRowsAsync(ct, withAudit: true));
+    }
+
+    // The order the server's instructions give: one search, one read of the people found, one load.
+    [Fact]
+    public async Task The_baptism_is_loaded_in_three_calls_beside_the_marriage_that_shares_its_people()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        await TestCitations.LoadMarriageAsync(client, ct);
+        JsonObject record = await TestCitations.ReadBaptismFixtureAsync(ct);
+        JsonObject[] names = [.. record["names"]!.AsArray().Select(n => n!.AsObject())];
+        const string place = "Tinago, Jandig, Maribojoc, Bohol, Philippines";
+
+        JsonArray searches =
+        [
+            new JsonObject { ["kind"] = "place", ["query"] = place },
+            new JsonObject { ["kind"] = "source", ["query"] = record["source"]!["title"]!.DeepClone() },
+            new JsonObject { ["kind"] = "citation", ["url"] = record["citation"]!["repositories"]![0]!["url"]!.DeepClone() },
+        ];
+        foreach (JsonObject name in names)
+        {
+            JsonObject search = new() { ["kind"] = "person", ["query"] = name["nameAsWritten"]!.DeepClone() };
+            if (name["person"]?["externalId"] is { } externalId)
+            {
+                search["externalId"] = externalId.DeepClone();
+            }
+
+            searches.Add(search);
+        }
+
+        // Call 1.
+        JsonElement[] found = Items((await McpTestClient.CallOkAsync(client, "search", new JsonObject { ["searches"] = searches }.ToJsonString(), ct)).GetProperty("searches"));
+        JsonElement at = Assert.Single(Items(found[0].GetProperty("results")));
+        Assert.Equal(["Tinago"], at.GetProperty("untrusted").GetProperty("newNames").EnumerateArray().Select(n => n.GetString()));
+        Assert.Empty(Items(found[1].GetProperty("results")));
+        Assert.Empty(Items(found[2].GetProperty("results")));
+
+        List<Guid> known = [];
+        for (int index = 0; index < names.Length; index++)
+        {
+            if (Items(found[index + 3].GetProperty("results")) is [JsonElement hit])
+            {
+                known.Add(hit.GetProperty("id").GetGuid());
+                names[index].Remove("person");
+                names[index]["personId"] = known[^1].ToString();
+            }
+        }
+
+        Assert.Equal(7, known.Count);
+
+        // Call 2.
+        JsonElement read = await McpTestClient.CallOkAsync(client, "get_people", JsonSerializer.Serialize(new { personIds = known }), ct);
+        Assert.Equal(known, Items(read.GetProperty("people")).Select(p => p.GetProperty("id").GetGuid()));
+
+        foreach (JsonNode? fact in record["facts"]!.AsArray())
+        {
+            if (fact!.AsObject().Remove("$place"))
+            {
+                fact["newPlace"] = new JsonObject
+                {
+                    ["names"] = JsonNode.Parse(at.GetProperty("untrusted").GetProperty("newNames").GetRawText()),
+                    ["parentPlaceId"] = at.GetProperty("id").GetGuid().ToString(),
+                };
+            }
+        }
+
+        // Call 3.
+        JsonElement loaded = await McpTestClient.CallOkAsync(client, "add_citation", record.ToJsonString(), ct);
+        Assert.Equal(8, Items(loaded.GetProperty("names")).Count(n => n.TryGetProperty("personId", out _)));
+        Assert.Equal(4, Items(loaded.GetProperty("relationships")).Count(r => !r.GetProperty("created").GetBoolean()));
+        Assert.Single(Items(loaded.GetProperty("facts")).Where(f => f.TryGetProperty("newPlaceId", out _)).Select(f => f.GetProperty("newPlaceId").GetGuid()).Distinct());
     }
 }

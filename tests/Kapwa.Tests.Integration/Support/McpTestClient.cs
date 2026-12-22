@@ -74,6 +74,26 @@ public static class McpTestClient
         Assert.StartsWith(code, Text(refused));
     }
 
+    // One person through the get_people tool, who must be found.
+    public static async Task<JsonElement> GetPersonAsync(McpClient client, Guid personId, CancellationToken ct) =>
+        Assert.Single((await CallOkAsync(client, "get_people", $$$"""{"personIds": ["{{{personId}}}"]}""", ct)).GetProperty("people").EnumerateArray());
+
+    // One person as GetPersonAsync gives them, with the citations of the answer by ID.
+    public static async Task<(JsonElement Person, Dictionary<Guid, JsonElement> Citations)> GetPersonAndCitationsAsync(McpClient client, Guid personId, CancellationToken ct)
+    {
+        JsonElement read = await CallOkAsync(client, "get_people", $$$"""{"personIds": ["{{{personId}}}"]}""", ct);
+        return (
+            Assert.Single(read.GetProperty("people").EnumerateArray()),
+            read.GetProperty("citations").EnumerateArray().ToDictionary(c => c.GetProperty("citationId").GetGuid()));
+    }
+
+    // One search through the search tool, given as its item's JSON; answers that search's result.
+    public static async Task<JsonElement> SearchAsync(McpClient client, string searchJson, CancellationToken ct) =>
+        Assert.Single((await CallOkAsync(client, "search", $$$"""{"searches": [{{{searchJson}}}]}""", ct)).GetProperty("searches").EnumerateArray());
+
+    public static Task AssertSearchRefusedAsync(McpClient client, string searchJson, string code, CancellationToken ct) =>
+        AssertRefusedAsync(client, "search", $$$"""{"searches": [{{{searchJson}}}]}""", code, ct);
+
     public static async Task<Guid> CreatePersonAsync(McpClient client, string name, CancellationToken ct) =>
         (await CallOkAsync(client, "create_person", $$$"""{"nameAsWritten": "{{{name}}}"}""", ct))
             .GetProperty("personId").GetGuid();
@@ -81,8 +101,7 @@ public static class McpTestClient
     // The person a search by FamilySearch ID finds, or null when none carries it.
     public static async Task<Guid?> FindPersonByExternalIdAsync(McpClient client, string familysearchId, CancellationToken ct)
     {
-        JsonElement found = await CallOkAsync(
-            client, "search", $$$"""{"kind": "person", "externalId": {"system": "familysearch", "value": "{{{familysearchId}}}"}}""", ct);
+        JsonElement found = await SearchAsync(client, $$$"""{"kind": "person", "externalId": {"system": "familysearch", "value": "{{{familysearchId}}}"}}""", ct);
         JsonElement[] hits = [.. found.GetProperty("results").EnumerateArray()];
         Assert.True(hits.Length <= 1);
         return hits.Length == 0 ? null : hits[0].GetProperty("id").GetGuid();

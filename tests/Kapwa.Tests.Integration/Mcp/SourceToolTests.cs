@@ -195,7 +195,7 @@ public class SourceToolTests(PostgresFixture postgres)
 
         const string searchQuillfeather = """{"kind": "source", "query": "Quillfeather"}""";
         Assert.Contains(
-            (await McpTestClient.CallOkAsync(client, "search", searchQuillfeather, ct)).GetProperty("results").EnumerateArray(),
+            (await McpTestClient.SearchAsync(client, searchQuillfeather, ct)).GetProperty("results").EnumerateArray(),
             h => h.GetProperty("id").GetGuid() == sourceA);
         Guid[] holdingsA = (await GetSourceAsync(client, sourceA, ct)).GetProperty("holdings").EnumerateArray().Select(h => h.GetProperty("id").GetGuid()).ToArray();
         Assert.Equal(2, holdingsA.Length);
@@ -211,7 +211,7 @@ public class SourceToolTests(PostgresFixture postgres)
         Guid batchId = deleted.GetProperty("batchId").GetGuid();
         Assert.NotEqual(Guid.Empty, batchId);
         await McpTestClient.AssertRefusedAsync(client, "get_source", $$$"""{"sourceId": "{{{sourceA}}}"}""", "source_not_found", ct);
-        Assert.Empty((await McpTestClient.CallOkAsync(client, "search", searchQuillfeather, ct)).GetProperty("results").EnumerateArray());
+        Assert.Empty((await McpTestClient.SearchAsync(client, searchQuillfeather, ct)).GetProperty("results").EnumerateArray());
 
         using (IServiceScope scope = factory.Services.CreateScope())
         {

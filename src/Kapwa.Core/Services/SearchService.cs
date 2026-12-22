@@ -11,11 +11,94 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
 {
     public const int MaxLimit = ListRules.MaxLimit;
 
-    // With url, a citation search finds the citations with a copy at that link, and the query may be left out. With
-    // externalId, a person search finds the person who carries it, and takes no query.
+    public const int MaxSearches = 25;
+
+    // With externalId, a person search finds the person who carries it, and takes no query.
     public async Task<SearchResult> SearchAsync(
-        Actor actor, string kind, string? query, int limit, CancellationToken ct, string? url = null, NewExternalId? externalId = null)
+        Actor actor, string kind, string? query, int limit, CancellationToken ct, NewExternalId? externalId = null)
     {
+        if (externalId is not null && !string.IsNullOrWhiteSpace(query))
+        {
+            throw new WriteRejectedException("invalid_value", "Give a query or an externalId, not both.");
+        }
+
+        AudienceRules rules = await audience.ForAsync(actor, ct);
+        return projection.Project(rules, await FindAsync(rules, new SearchRequest(kind, query, null, externalId, limit), ct))!;
+    }
+
+    // Runs several searches and answers them in order, with each person found carrying their dates and parents. A person search that gives
+    // both an external ID and a query looks for the text only when nobody carries the ID. A refused search refuses the call and is named by its index.
+    public async Task<SearchManyResult> SearchManyAsync(Actor actor, IReadOnlyList<SearchRequest> searches, CancellationToken ct)
+    {
+        if (searches is null || searches.Count is 0 or > MaxSearches)
+        {
+            throw new WriteRejectedException("invalid_value", $"Give from 1 to {MaxSearches} searches.");
+        }
+
+        AudienceRules rules = await audience.ForAsync(actor, ct);
+        List<SearchResult> results = [];
+        for (int index = 0; index < searches.Count; index++)
+        {
+            try
+            {
+                SearchRequest request = searches[index] ?? throw new WriteRejectedException("invalid_value", "A search must not be null.");
+                results.Add(await FindEitherAsync(rules, request, ct));
+            }
+            catch (WriteRejectedException ex)
+            {
+                throw new WriteRejectedException(ex.Code, $"Search {index}: {ex.Message}");
+            }
+        }
+
+        results = await WithLivesAndParentsAsync(rules, results, ct);
+        return new SearchManyResult([.. results.Select(r => projection.Project(rules, r)!)]);
+    }
+
+    private async Task<SearchResult> FindEitherAsync(AudienceRules rules, SearchRequest request, CancellationToken ct)
+    {
+        if (request.ExternalId is not null)
+        {
+            SearchResult carried = await FindAsync(rules, request with { Query = null }, ct);
+            if (carried.Results.Count > 0 || string.IsNullOrWhiteSpace(request.Query))
+            {
+                return carried with { MatchedBy = "externalId" };
+            }
+        }
+
+        SearchResult found = await FindAsync(rules, request with { ExternalId = null }, ct);
+        return request.Kind == "person" ? found with { MatchedBy = "query" } : found;
+    }
+
+    // The people found, each with their dates and parents, read once for all the results.
+    private async Task<List<SearchResult>> WithLivesAndParentsAsync(AudienceRules rules, List<SearchResult> results, CancellationToken ct)
+    {
+        Guid[] foundIds = [.. results.Where(r => r.Kind == "person").SelectMany(r => r.Results).Select(h => h.Id).Distinct()];
+        if (foundIds.Length == 0)
+        {
+            return results;
+        }
+
+        List<Relationship> ties = await ReadQueries.ParentRelationships(db, foundIds).ToListAsync(ct);
+        ILookup<Guid, Guid> parents = ties.Where(r => !rules.IsHidden(r.FromPersonId)).ToLookup(r => r.ToPersonId, r => r.FromPersonId);
+        Guid[] parentIds = [.. parents.SelectMany(p => p).Distinct()];
+        Dictionary<Guid, string?> firstNames = await ReadQueries.FirstNamesAsync(db, parentIds, ct);
+        Dictionary<Guid, string> sexes = await ReadQueries.SexesAsync(db, parentIds, ct);
+        Dictionary<Guid, (Fact? Birth, Fact? Death)> lives = await ReadQueries.PreferredLifeFactsAsync(db, [.. foundIds.Concat(parentIds).Distinct()], ct);
+
+        SearchHit WithFamily(SearchHit hit) => hit with
+        {
+            Life = lives.TryGetValue(hit.Id, out (Fact? Birth, Fact? Death) life) ? ReadQueries.ViewLife(life.Birth, life.Death) : null,
+            Parents = [.. parents[hit.Id].Distinct().Select(id => ReadQueries.ViewRelated(id, firstNames, sexes, lives))],
+        };
+
+        return [.. results.Select(r => r.Kind == "person" ? r with { Results = [.. r.Results.Select(WithFamily)] } : r)];
+    }
+
+    // What one search finds, before the audience's masking. With url, a citation search finds the citations with a copy at that link, and
+    // the query may be left out.
+    private async Task<SearchResult> FindAsync(AudienceRules rules, SearchRequest request, CancellationToken ct)
+    {
+        (string kind, string? query, string? url, NewExternalId? externalId, int limit) = request;
         if (!Vocabulary.SearchKinds.Contains(kind))
         {
             throw new WriteRejectedException("invalid_value", $"The kind must be one of: {string.Join(", ", Vocabulary.SearchKinds)}.");
@@ -39,11 +122,6 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
                 throw new WriteRejectedException("invalid_value", "An externalId can be given only when the kind is person.");
             }
 
-            if (!string.IsNullOrWhiteSpace(query))
-            {
-                throw new WriteRejectedException("invalid_value", "Give a query or an externalId, not both.");
-            }
-
             TreeWrites.CheckExternalId(externalId.System, externalId.Value);
         }
 
@@ -52,7 +130,6 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
         ListRules.CheckLimit(limit);
 
         int take = limit + 1;
-        AudienceRules rules = await audience.ForAsync(actor, ct);
         List<SearchHit> hits = kind switch
         {
             "person" when externalId is not null => await FindPersonByExternalIdAsync(rules, externalId, ct),
@@ -66,7 +143,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
         };
 
         bool truncated = hits.Count > limit;
-        return projection.Project(rules, new SearchResult(kind, hits.Take(limit).ToList(), truncated))!;
+        return new SearchResult(kind, hits.Take(limit).ToList(), truncated);
     }
 
     // Every kind's group for one text, run one after another since one DbContext cannot run queries in parallel.
@@ -328,3 +405,6 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
         public required string SearchText { get; init; }
     }
 }
+
+// One search of a call that makes several. For kind person, ExternalId with Query looks for the ID first, and for the text only when nobody carries it.
+public sealed record SearchRequest(string Kind, string? Query = null, string? Url = null, NewExternalId? ExternalId = null, int Limit = 20);

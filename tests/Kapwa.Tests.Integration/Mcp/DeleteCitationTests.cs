@@ -18,7 +18,7 @@ public class DeleteCitationTests(PostgresFixture postgres)
     private static Guid[] Ids(JsonElement array) => [.. array.EnumerateArray().Select(i => i.GetGuid()).Order()];
 
     private static Task<JsonElement> GetPersonAsync(McpClient client, Guid personId, CancellationToken ct) =>
-        McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{personId}}}"}""", ct);
+        McpTestClient.GetPersonAsync(client, personId, ct);
 
     [Fact]
     public async Task Delete_citation_keeps_what_it_cited_and_names_what_no_citation_cites_any_more()

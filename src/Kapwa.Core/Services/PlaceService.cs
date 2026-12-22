@@ -9,7 +9,7 @@ namespace Kapwa.Core.Services;
 public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext db, IReadProjection projection, ReadAudience audience)
 {
     // The most names a typed path or a chain of new places can have, and the most places a path's top name is tried at.
-    private const int MaxPathLength = 12;
+    public const int MaxPathLength = 12;
     private const int MaxPathMatches = 20;
 
     public async Task<PlacePageView?> GetAsync(Actor actor, Guid placeId, CancellationToken ct)
@@ -362,10 +362,7 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
     // the top. Answers the last one's ID.
     public async Task<Guid> CreatePathAsync(Actor actor, Guid? parentPlaceId, IReadOnlyList<string> names, CancellationToken ct)
     {
-        if (names.Count is 0 or > MaxPathLength)
-        {
-            throw new WriteRejectedException("invalid_value", $"A path needs from 1 to {MaxPathLength} place names.");
-        }
+        CheckPathLength(names);
 
         (_, Guid last) = await writer.RunAsync(
             actor,
@@ -381,6 +378,14 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
             },
             ct);
         return last;
+    }
+
+    internal static void CheckPathLength(IReadOnlyList<string>? names)
+    {
+        if (names is null || names.Count is 0 or > MaxPathLength)
+        {
+            throw new WriteRejectedException("invalid_value", $"A path needs from 1 to {MaxPathLength} place names.");
+        }
     }
 
     // The names of a typed path, most specific first, with blank ones dropped.

@@ -312,7 +312,7 @@ public class SourceBundleTests(PostgresFixture postgres)
         Guid citationId = bundle.GetProperty("citationId").GetGuid();
         Guid personId = bundle.GetProperty("names")[0].GetProperty("personId").GetGuid();
 
-        JsonElement person = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{personId}}}"}""", ct);
+        JsonElement person = await McpTestClient.GetPersonAsync(client, personId, ct);
 
         Assert.Equal(personId, person.GetProperty("id").GetGuid());
         Assert.Equal(citationId, Assert.Single(person.GetProperty("namedIn").EnumerateArray()).GetProperty("citationId").GetGuid());
@@ -571,7 +571,7 @@ public class SourceBundleTests(PostgresFixture postgres)
         JsonElement loaded = await McpTestClient.CallOkAsync(client, "add_citation", bundle, ct);
         Guid ana = loaded.GetProperty("names")[0].GetProperty("personId").GetGuid();
 
-        JsonElement read = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{ana}}}"}""", ct);
+        JsonElement read = await McpTestClient.GetPersonAsync(client, ana, ct);
         JsonElement storedFact = Assert.Single(read.GetProperty("facts").EnumerateArray());
         JsonElement storedRelationship = Assert.Single(read.GetProperty("relationships").EnumerateArray());
         Assert.Equal("a", storedFact.GetProperty("untrusted").GetProperty("notes").GetString());
@@ -868,7 +868,7 @@ public class SourceBundleTests(PostgresFixture postgres)
 
         async Task<string?> NotesAsync()
         {
-            JsonElement read = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{zeta}}}"}""", ct);
+            JsonElement read = await McpTestClient.GetPersonAsync(client, zeta, ct);
             JsonElement fact = Assert.Single(read.GetProperty("facts").EnumerateArray());
             return fact.TryGetProperty("untrusted", out JsonElement untrusted) && untrusted.TryGetProperty("notes", out JsonElement notes) ? notes.GetString() : null;
         }
@@ -894,13 +894,13 @@ public class SourceBundleTests(PostgresFixture postgres)
 
         await McpTestClient.AssertRefusedAsync(
             client, "add_citation", CitationBundle("1", names, relationships: """[{"kind": "couple", "from": "rosa", "to": "ana"}]"""), "invalid_value", ct);
-        Assert.Empty((await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{rosa}}}"}""", ct)).GetProperty("relationships").EnumerateArray());
+        Assert.Empty((await McpTestClient.GetPersonAsync(client, rosa, ct)).GetProperty("relationships").EnumerateArray());
 
         await McpTestClient.CallOkAsync(
             client, "add_citation", CitationBundle("1", names, relationships: """[{"from": "rosa", "to": "ana"}]"""), ct);
-        JsonElement parent = Assert.Single((await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{rosa}}}"}""", ct)).GetProperty("relationships").EnumerateArray());
+        JsonElement parent = Assert.Single((await McpTestClient.GetPersonAsync(client, rosa, ct)).GetProperty("relationships").EnumerateArray());
         Assert.Equal("parent", parent.GetProperty("role").GetString());
-        JsonElement child = Assert.Single((await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{ana}}}"}""", ct)).GetProperty("relationships").EnumerateArray());
+        JsonElement child = Assert.Single((await McpTestClient.GetPersonAsync(client, ana, ct)).GetProperty("relationships").EnumerateArray());
         Assert.Equal("child", child.GetProperty("role").GetString());
 
         await McpTestClient.CallOkAsync(
@@ -937,5 +937,127 @@ public class SourceBundleTests(PostgresFixture postgres)
         Assert.False(names[0].TryGetProperty("role", out JsonElement none) && none.ValueKind == JsonValueKind.String);
         Assert.Equal("officiant", names[1].GetProperty("role").GetString());
         Assert.Equal("priest", names[1].GetProperty("untrusted").GetProperty("notes").GetString());
+    }
+
+    [Fact]
+    public async Task A_name_gives_the_person_it_links_an_external_ID()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        TestDb testDb = new(connectionString);
+
+        Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana Reyes", ct);
+        Guid other = await McpTestClient.CreatePersonAsync(client, "Rosa Cruz", ct);
+
+        static string Load(string names) => $$$"""{"source": {"title": "Register"}, "citation": {}, "names": [{{{names}}}]}""";
+        static string Named(Guid id, string value) =>
+            $$$"""{"ref": "a", "nameAsWritten": "Ana", "personId": "{{{id}}}", "externalId": {"system": "familysearch", "value": "{{{value}}}"}}""";
+
+        // A second name that gives the same ID through person is the same person.
+        JsonElement loaded = await McpTestClient.CallOkAsync(
+            client,
+            "add_citation",
+            Load(Named(ana, "PJJW-YBJ") + """, {"ref": "b", "person": {"nameAsWritten": "Anita", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}}}"""),
+            ct);
+        Assert.Equal([ana, ana], loaded.GetProperty("names").EnumerateArray().Select(n => n.GetProperty("personId").GetGuid()));
+        Assert.Equal(ana, await McpTestClient.FindPersonByExternalIdAsync(client, "PJJW-YBJ", ct));
+        Guid batchId = loaded.GetProperty("batchId").GetGuid();
+        Assert.Equal(1, await testDb.CountAsync($"""SELECT count(*) FROM "AuditEntries" WHERE "BatchId" = '{batchId}' AND "RecordType" = 'external_id' """, ct));
+
+        await McpTestClient.CallOkAsync(client, "add_citation", Load(Named(ana, "PJJW-YBJ")), ct);
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "ExternalIds" """, ct));
+
+        long[] counts = await testDb.CountRecordRowsAsync(ct, withAudit: true);
+        await McpTestClient.AssertRefusedAsync(client, "add_citation", Load(Named(other, "PJJW-YBJ")), "external_id_exists", ct);
+        await McpTestClient.AssertRefusedAsync(client, "add_citation", Load(Named(other, "not an id")), "invalid_value", ct);
+        await McpTestClient.AssertRefusedAsync(
+            client, "add_citation", Load("""{"ref": "a", "externalId": {"system": "familysearch", "value": "LZ6M-QX4"}}"""), "invalid_name", ct);
+        Assert.Equal(counts, await testDb.CountRecordRowsAsync(ct, withAudit: true));
+    }
+
+    [Fact]
+    public async Task A_fact_is_put_at_a_place_the_call_creates()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        TestDb testDb = new(connectionString);
+
+        Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana Reyes", ct);
+        Guid maribojoc = await McpTestClient.CreatePlaceAsync(client, "Maribojoc", null, ct);
+
+        string Load(params string[] places) =>
+            $$$"""
+            {"source": {"title": "Register"}, "citation": {}, "names": [{"ref": "a", "nameAsWritten": "Ana", "personId": "{{{ana}}}"}],
+             "facts": [{{{string.Join(", ", places.Select(p => $$$"""{"type": "residence", "participants": [{"name": "a", "role": "subject"}], {{{p}}}}"""))}}}]}
+            """;
+        static string New(string[] names, Guid? parentPlaceId) =>
+            "\"newPlace\": " + JsonSerializer.Serialize(new { names, parentPlaceId });
+
+        JsonElement loaded = await McpTestClient.CallOkAsync(
+            client,
+            "add_citation",
+            Load(New(["Jandig", "Tinago"], maribojoc), New(["jandig", "Tinago"], maribojoc), New(["Jandig"], maribojoc)),
+            ct);
+
+        Guid[] made = [.. loaded.GetProperty("facts").EnumerateArray().Select(f => f.GetProperty("newPlaceId").GetGuid())];
+        Assert.Equal(made[0], made[1]);
+        Assert.NotEqual(made[0], made[2]);
+        Assert.All(loaded.GetProperty("facts").EnumerateArray(), f => Assert.Empty(f.GetProperty("filled").EnumerateArray()));
+        Guid batchId = loaded.GetProperty("batchId").GetGuid();
+        Assert.Equal(2, await testDb.CountAsync($"""SELECT count(*) FROM "AuditEntries" WHERE "BatchId" = '{batchId}' AND "RecordType" = 'place' """, ct));
+        JsonElement tinago = await McpTestClient.CallOkAsync(client, "get_place", $$$"""{"placeId": "{{{made[0]}}}"}""", ct);
+        Assert.Equal([made[2], maribojoc], tinago.GetProperty("ancestors").EnumerateArray().Select(a => a.GetProperty("id").GetGuid()));
+        Assert.Equal(2, tinago.GetProperty("facts").GetArrayLength());
+
+        long[] counts = await testDb.CountRecordRowsAsync(ct, withAudit: true);
+        string[] tooMany = [.. Enumerable.Range(0, 13).Select(i => $"Place {i}")];
+        foreach ((string place, string code) in new[]
+        {
+            (New([], null), "invalid_value"),
+            (New(tooMany, null), "invalid_value"),
+            (New(["Jandig", " "], null), "invalid_text"),
+            (New(["Jandig"], Guid.NewGuid()), "record_not_found"),
+            (New(["Jandig"], null) + $", \"placeId\": \"{maribojoc}\"", "invalid_value"),
+        })
+        {
+            await McpTestClient.AssertRefusedAsync(client, "add_citation", Load(place), code, ct);
+        }
+
+        Assert.Equal(counts, await testDb.CountRecordRowsAsync(ct, withAudit: true));
+    }
+
+    [Fact]
+    public async Task A_load_says_what_it_filled()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        TestDb testDb = new(connectionString);
+
+        Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana Reyes", ct);
+        Guid birth = await McpTestClient.AddFactAsync(client, "birth", "child", ana, "1890", ct);
+
+        string load = $$$"""
+            {"source": {"title": "Register"}, "citation": {}, "names": [{"ref": "a", "nameAsWritten": "Ana", "personId": "{{{ana}}}"}],
+             "facts": [{"factId": "{{{birth}}}", "date": "1891", "newPlace": {"names": ["Maribojoc"]}, "factNotes": "From her age."}]}
+            """;
+
+        JsonElement first = Assert.Single((await McpTestClient.CallOkAsync(client, "add_citation", load, ct)).GetProperty("facts").EnumerateArray());
+        Assert.False(first.GetProperty("created").GetBoolean());
+        Assert.Equal(["placeId", "notes"], first.GetProperty("filled").EnumerateArray().Select(f => f.GetString()));
+        Assert.True(first.TryGetProperty("newPlaceId", out _));
+
+        JsonElement again = Assert.Single((await McpTestClient.CallOkAsync(client, "add_citation", load, ct)).GetProperty("facts").EnumerateArray());
+        Assert.Empty(again.GetProperty("filled").EnumerateArray());
+        Assert.False(again.TryGetProperty("newPlaceId", out _));
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Places" """, ct));
     }
 }

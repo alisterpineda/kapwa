@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 using Kapwa.Core;
 using Kapwa.Core.Model;
@@ -61,7 +62,7 @@ public class ToolsTests(PostgresFixture postgres)
             "add_citation", "attach_media", "create_association", "create_external_id", "create_fact", "create_media_upload", "create_person",
             "create_place",
             "create_place_path", "create_relationship", "delete_association", "delete_citation", "delete_external_id", "delete_fact", "delete_relationship", "delete_source",
-            "get_citation", "get_media", "get_person", "get_place", "get_source", "search", "update_association", "update_citation",
+            "get_citation", "get_media", "get_people", "get_place", "get_source", "search", "update_association", "update_citation",
             "update_external_id", "update_fact", "update_person", "update_place", "update_relationship", "update_source", "who_am_i",
         ], tools.Select(t => t.Name).Order(StringComparer.Ordinal));
     }
@@ -90,7 +91,7 @@ public class ToolsTests(PostgresFixture postgres)
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
 
         Assert.NotNull(client.ServerInstructions);
-        foreach (string rule in new[] { "who the person is in the record", "leave the name unlinked", "clear match", "do not disagree", "the facts and relationships are about", "search kind person by externalId" })
+        foreach (string rule in new[] { "who the person is in the record", "leave the name unlinked", "clear match", "do not disagree", "the facts and relationships are about", "matched by externalId is that person" })
         {
             Assert.Contains(rule, client.ServerInstructions, StringComparison.Ordinal);
         }
@@ -211,7 +212,7 @@ public class ToolsTests(PostgresFixture postgres)
             Assert.Contains("who the person was in the record", names, StringComparison.Ordinal);
         }
 
-        Assert.Contains("the name's role, if any", Assert.Single(tools, t => t.Name == "get_person").Description, StringComparison.Ordinal);
+        Assert.Contains("the name's role, if any", Assert.Single(tools, t => t.Name == "get_people").Description, StringComparison.Ordinal);
 
         string instructions = client.ServerInstructions ?? string.Empty;
         Assert.Contains("Sponsors and godparents take the role godparent", instructions, StringComparison.Ordinal);
@@ -301,5 +302,41 @@ public class ToolsTests(PostgresFixture postgres)
         AssertProperties(tools, "update_person", "sex", "addNames", "changeNames", "removeNameIds", "nameOrder");
         AssertProperties(tools, "update_source", "addHoldings", "changeHoldings", "removeHoldingIds");
         AssertProperties(tools, "update_citation", "changeImages", "removeImageIds");
+    }
+
+    [Fact]
+    public async Task The_search_and_people_reads_are_described_briefly_and_name_associations()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
+        string people = Assert.Single(tools, t => t.Name == "get_people").Description;
+        string search = Assert.Single(tools, t => t.Name == "search").Description;
+
+        Assert.InRange(people.Length, 1, 2500);
+        Assert.InRange(search.Length, 1, 2500);
+        Assert.Contains("associations lists", people, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_server_instructions_and_descriptions_name_only_tools_that_exist()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
+        HashSet<string> names = [.. tools.Select(t => t.Name)];
+        string text = client.ServerInstructions + string.Join(' ', tools.Select(t => t.Description + JsonSerializer.Serialize(t.ProtocolTool.InputSchema)));
+        string[] named = [.. Regex.Matches(text, @"\b(?:add|attach|create|delete|get|update)_[a-z_]+\b").Select(m => m.Value).Distinct()];
+
+        Assert.Contains("get_people", named);
+        Assert.Empty(named.Except(names));
     }
 }

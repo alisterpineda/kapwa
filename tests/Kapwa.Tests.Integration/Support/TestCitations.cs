@@ -56,8 +56,7 @@ public static class TestCitations
     private static async Task LinkPriestAsync(McpClient client, JsonObject citation, CancellationToken ct)
     {
         const string priest = "Geronimo Sofranco";
-        JsonElement found = await McpTestClient.CallOkAsync(
-            client, "search", $$$"""{"kind": "person", "query": "{{{priest}}}"}""", ct);
+        JsonElement found = await McpTestClient.SearchAsync(client, $$$"""{"kind": "person", "query": "{{{priest}}}"}""", ct);
         JsonElement[] hits = Items(found.GetProperty("results"))
             .Where(h => h.GetProperty("untrusted").GetProperty("nameAsWritten").GetString() == priest).ToArray();
         if (hits.Length != 1)
@@ -104,8 +103,7 @@ public static class TestCitations
         Guid? parent = null;
         foreach (string name in new[] { "Philippines", "Bohol", "Maribojoc", "Jandig" })
         {
-            JsonElement found = await McpTestClient.CallOkAsync(
-                client, "search", $$$"""{"kind": "place", "query": "{{{name}}}"}""", ct);
+            JsonElement found = await McpTestClient.SearchAsync(client, $$$"""{"kind": "place", "query": "{{{name}}}"}""", ct);
             JsonElement[] hits = Items(found.GetProperty("results")).Where(h =>
                 h.GetProperty("untrusted").GetProperty("nameAsWritten").GetString() == name
                 && (h.TryGetProperty("parentPlaceId", out JsonElement p) && p.ValueKind == JsonValueKind.String ? p.GetGuid() : (Guid?)null) == parent).ToArray();
@@ -141,7 +139,7 @@ public static class TestCitations
                 ct)).GetProperty("personId").GetGuid();
 
         // FamilySearch holds a birth year for the groom, so his profile already has an unsourced birth fact.
-        JsonElement groom = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{groomId}}}"}""", ct);
+        JsonElement groom = await McpTestClient.GetPersonAsync(client, groomId, ct);
         JsonElement[] births = Items(groom.GetProperty("facts")).Where(f => f.GetProperty("type").GetString() == "birth").ToArray();
         Guid birthId = births.Length > 0
             ? births[0].GetProperty("id").GetGuid()

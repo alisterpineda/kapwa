@@ -128,7 +128,7 @@ public class UpdateDeleteToolTests(PostgresFixture postgres)
     }
 
     private static Task<JsonElement> GetPersonAsync(McpClient client, Guid personId, CancellationToken ct) =>
-        McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{personId}}}"}""", ct);
+        McpTestClient.GetPersonAsync(client, personId, ct);
 
     [Fact]
     public async Task A_persons_notes_are_given_on_create_changed_and_cleared_and_their_sex_is_kept()

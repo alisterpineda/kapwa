@@ -36,13 +36,13 @@ public class CitationNameLinkTests(PostgresFixture postgres)
 
         await McpTestClient.CallOkAsync(client, "update_citation", LinkJson(citationId, first, ana), ct);
 
-        JsonElement person = await McpTestClient.CallOkAsync(client, "get_person", JsonSerializer.Serialize(new { personId = ana }), ct);
+        JsonElement person = await McpTestClient.GetPersonAsync(client, ana, ct);
         JsonElement namedIn = Assert.Single(person.GetProperty("namedIn").EnumerateArray());
         Assert.Equal(first, namedIn.GetProperty("citationNameId").GetGuid());
         Assert.Equal(citationId, namedIn.GetProperty("citationId").GetGuid());
 
         await McpTestClient.AssertRefusedAsync(client, "update_citation", LinkJson(citationId, first, rosa), "already_linked", ct);
-        JsonElement other = await McpTestClient.CallOkAsync(client, "get_person", JsonSerializer.Serialize(new { personId = rosa }), ct);
+        JsonElement other = await McpTestClient.GetPersonAsync(client, rosa, ct);
         Assert.Empty(other.GetProperty("namedIn").EnumerateArray());
     }
 }

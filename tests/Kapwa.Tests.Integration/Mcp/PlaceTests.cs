@@ -51,7 +51,7 @@ public class PlaceTests(PostgresFixture postgres)
         JsonElement bundle = await McpTestClient.CallOkAsync(client, "add_citation", BundleJson("1", bohol), ct);
         Guid baptismFact = bundle.GetProperty("facts")[0].GetProperty("factId").GetGuid();
 
-        JsonElement view = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{person}}}"}""", ct);
+        JsonElement view = await McpTestClient.GetPersonAsync(client, person, ct);
         JsonElement[] facts = view.GetProperty("facts").EnumerateArray().ToArray();
         JsonElement residence = Assert.Single(facts, f => f.GetProperty("type").GetString() == "residence");
         JsonElement place = residence.GetProperty("place");
@@ -101,7 +101,7 @@ public class PlaceTests(PostgresFixture postgres)
             ct);
         Guid maribojoc = created.GetProperty("placeId").GetGuid();
 
-        JsonElement found = await McpTestClient.CallOkAsync(client, "search", """{"kind": "place", "query": "mariboxoc"}""", ct);
+        JsonElement found = await McpTestClient.SearchAsync(client, """{"kind": "place", "query": "mariboxoc"}""", ct);
         JsonElement hit = Assert.Single(found.GetProperty("results").EnumerateArray());
         Assert.Equal(maribojoc, hit.GetProperty("id").GetGuid());
         Assert.Equal("Mariboxoc", hit.GetProperty("untrusted").GetProperty("writtenAs").GetString());
@@ -136,7 +136,7 @@ public class PlaceTests(PostgresFixture postgres)
 
         async Task<JsonElement> SearchOneAsync(string query)
         {
-            JsonElement result = await McpTestClient.CallOkAsync(client, "search", JsonSerializer.Serialize(new { kind = "place", query }), ct);
+            JsonElement result = await McpTestClient.SearchAsync(client, JsonSerializer.Serialize(new { kind = "place", query }), ct);
             return Assert.Single(result.GetProperty("results").EnumerateArray());
         }
 

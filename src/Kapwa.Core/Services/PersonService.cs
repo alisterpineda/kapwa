@@ -8,6 +8,33 @@ namespace Kapwa.Core.Services;
 
 public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAudience audience, TimeProvider clock)
 {
+    public const int MaxPeople = 10;
+
+    // Reads several people, each as GetAsync does; an ID given twice is read once.
+    public async Task<PeopleView> GetManyAsync(Actor actor, IReadOnlyList<Guid> personIds, CancellationToken ct)
+    {
+        if (personIds is null || personIds.Count is 0 or > MaxPeople)
+        {
+            throw new WriteRejectedException("invalid_value", $"Give from 1 to {MaxPeople} person IDs.");
+        }
+
+        List<PersonView> people = [];
+        List<Guid> notFound = [];
+        foreach (Guid personId in personIds.Distinct())
+        {
+            if (await GetAsync(actor, personId, ct) is { } person)
+            {
+                people.Add(person);
+            }
+            else
+            {
+                notFound.Add(personId);
+            }
+        }
+
+        return PeopleView.Of(people, notFound);
+    }
+
     public async Task<PersonView?> GetAsync(Actor actor, Guid personId, CancellationToken ct)
     {
         AudienceRules rules = await audience.ForAsync(actor, ct);

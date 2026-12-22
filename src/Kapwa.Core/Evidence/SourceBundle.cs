@@ -42,7 +42,8 @@ public sealed record NewCitation(string? Locator = null, string? Notes = null, s
 // A copy of a citation's source at one repository, given by the repository's name or ID. Id names a stored copy and is only for the browser's save.
 public sealed record NewCitationRepository(string? RepositoryName = null, Guid? RepositoryId = null, string? Locator = null, string? Url = null, Guid? Id = null);
 
-public sealed record NewCitationName(string Ref, string? NameAsWritten = null, string? Notes = null, Guid? PersonId = null, NewCitationPerson? Person = null, string? Role = null);
+// ExternalId goes with PersonId and is given to that person; a new person carries theirs in Person.
+public sealed record NewCitationName(string Ref, string? NameAsWritten = null, string? Notes = null, Guid? PersonId = null, NewCitationPerson? Person = null, string? Role = null, NewExternalId? ExternalId = null);
 
 public sealed record NewCitationPerson(string NameAsWritten, string? Sex = null, IReadOnlyList<NewNamePart>? NameParts = null, NewExternalId? ExternalId = null);
 
@@ -54,7 +55,11 @@ public sealed record NewCitationFact(
     Guid? PlaceId = null,
     int? Order = null,
     Guid? FactId = null,
-    string? FactNotes = null);
+    string? FactNotes = null,
+    NewPlacePath? NewPlace = null);
+
+// Places to create, parent first, each inside the one before it and the first inside ParentPlaceId, or at the top.
+public sealed record NewPlacePath(IReadOnlyList<string> Names, Guid? ParentPlaceId = null);
 
 public sealed record NewCitationFactParticipant(string Name, string Role, string? RoleAsWritten = null);
 

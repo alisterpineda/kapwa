@@ -33,7 +33,7 @@ public class CreateToolTests(PostgresFixture postgres)
             {"parentPersonId": "{{{parent}}}", "childPersonId": "{{{child}}}", "notes": "Named as father in two records."}
             """, ct);
 
-        JsonElement person = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{child}}}"}""", ct);
+        JsonElement person = await McpTestClient.GetPersonAsync(client, child, ct);
         JsonElement fact = Assert.Single(person.GetProperty("facts").EnumerateArray());
         Assert.Equal("Born before the move.", fact.GetProperty("untrusted").GetProperty("notes").GetString());
         JsonElement relationship = Assert.Single(person.GetProperty("relationships").EnumerateArray());
@@ -136,7 +136,7 @@ public class CreateToolTests(PostgresFixture postgres)
             $$$"""{"type": "{{{type}}}", "participants": [{{{string.Join(", ", participants)}}}]}""";
 
         await McpTestClient.CallOkAsync(client, "create_fact", FactJson("baptism", Participant(anaId, "child")), ct);
-        JsonElement person = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{anaId}}}"}""", ct);
+        JsonElement person = await McpTestClient.GetPersonAsync(client, anaId, ct);
         JsonElement participant = person.GetProperty("facts").EnumerateArray().Single().GetProperty("participants").EnumerateArray().Single();
         Assert.Equal("child", participant.GetProperty("role").GetString());
 
@@ -217,14 +217,14 @@ public class CreateToolTests(PostgresFixture postgres)
         await McpTestClient.AssertRefusedAsync(client, "create_fact", FactJson("divorce", "spouse", "x"), "invalid_value", ct);
         await McpTestClient.AssertRefusedAsync(client, "create_fact", FactJson("engagement", "partner", "x"), "invalid_value", ct);
 
-        JsonElement person = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{anaId}}}"}""", ct);
+        JsonElement person = await McpTestClient.GetPersonAsync(client, anaId, ct);
         JsonElement[] facts = person.GetProperty("facts").EnumerateArray().ToArray();
         JsonElement[] kinds = facts.Where(f => f.GetProperty("type").GetString() == "partnership").ToArray();
         Assert.Equal("state", Assert.Single(kinds).GetProperty("kind").GetString());
 
         await McpTestClient.CallOkAsync(client, "create_fact", FactJson("marriage", "spouse", "civil", "1914"), ct);
         await McpTestClient.CallOkAsync(client, "create_fact", FactJson("marriage", "spouse", "religious", "1915"), ct);
-        person = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{anaId}}}"}""", ct);
+        person = await McpTestClient.GetPersonAsync(client, anaId, ct);
         JsonElement[] marriages = person.GetProperty("facts").EnumerateArray()
             .Where(f => f.GetProperty("type").GetString() == "marriage" && f.TryGetProperty("date", out JsonElement d) && d.ValueKind == JsonValueKind.Object).ToArray();
         Assert.Equal(2, marriages.Length);
@@ -258,7 +258,7 @@ public class CreateToolTests(PostgresFixture postgres)
         await McpTestClient.CallOkAsync(client, "create_fact", FactJson("burial", null, "1920-03-03"), ct);
         await McpTestClient.CallOkAsync(client, "create_fact", FactJson("occupation", "labrador", null), ct);
 
-        JsonElement person = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{personId}}}"}""", ct);
+        JsonElement person = await McpTestClient.GetPersonAsync(client, personId, ct);
         JsonElement[] facts = person.GetProperty("facts").EnumerateArray().ToArray();
         JsonElement Fact(string type) => facts.Single(f => f.GetProperty("type").GetString() == type);
 

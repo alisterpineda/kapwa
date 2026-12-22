@@ -35,7 +35,7 @@ public class NameTests(PostgresFixture postgres)
         Guid personId = created.GetProperty("personId").GetGuid();
         Guid batchId = created.GetProperty("batchId").GetGuid();
 
-        JsonElement view = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{personId}}}"}""", ct);
+        JsonElement view = await McpTestClient.GetPersonAsync(client, personId, ct);
         JsonElement name = Assert.Single(view.GetProperty("names").EnumerateArray());
         Assert.Equal("de la pena avila, maria", name.GetProperty("sortKey").GetString());
         JsonElement[] parts = name.GetProperty("parts").EnumerateArray().ToArray();
@@ -47,7 +47,7 @@ public class NameTests(PostgresFixture postgres)
             parts.Select(p => p.GetProperty("untrusted").GetProperty("value").GetString()));
 
         Guid plainId = await McpTestClient.CreatePersonAsync(client, "José Cabanura", ct);
-        JsonElement plain = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{plainId}}}"}""", ct);
+        JsonElement plain = await McpTestClient.GetPersonAsync(client, plainId, ct);
         JsonElement plainName = Assert.Single(plain.GetProperty("names").EnumerateArray());
         Assert.Equal("jose cabanura", plainName.GetProperty("sortKey").GetString());
         Assert.Empty(plainName.GetProperty("parts").EnumerateArray());
@@ -59,8 +59,7 @@ public class NameTests(PostgresFixture postgres)
                 "create_person",
                 $$$"""{"nameAsWritten": "X", "nameParts": [{{{partsJson}}}]}""",
                 ct);
-            JsonElement got = await McpTestClient.CallOkAsync(
-                client, "get_person", $$$"""{"personId": "{{{made.GetProperty("personId").GetGuid()}}}"}""", ct);
+            JsonElement got = await McpTestClient.GetPersonAsync(client, made.GetProperty("personId").GetGuid(), ct);
             return Assert.Single(got.GetProperty("names").EnumerateArray()).GetProperty("sortKey").GetString();
         }
 

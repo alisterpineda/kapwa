@@ -40,7 +40,7 @@ public class DateTests(PostgresFixture postgres)
             ct);
         Guid person = bundle.GetProperty("names")[0].GetProperty("personId").GetGuid();
 
-        JsonElement view = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{person}}}"}""", ct);
+        JsonElement view = await McpTestClient.GetPersonAsync(client, person, ct);
         JsonElement baptism = Assert.Single(view.GetProperty("facts").EnumerateArray());
         AssertDate(baptism.GetProperty("date"), "abt 1917-10", "1917-10-01", null, "about");
 
@@ -54,7 +54,7 @@ public class DateTests(PostgresFixture postgres)
             "create_fact",
             $$$"""{"type": "residence", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}""",
             ct);
-        view = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{person}}}"}""", ct);
+        view = await McpTestClient.GetPersonAsync(client, person, ct);
         JsonElement[] facts = view.GetProperty("facts").EnumerateArray().ToArray();
         JsonElement birth = Assert.Single(facts, f => f.GetProperty("type").GetString() == "birth");
         AssertDate(birth.GetProperty("date"), "bet 1880 and 1885", "1880-01-01", "1885-01-01", "between");

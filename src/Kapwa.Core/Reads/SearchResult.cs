@@ -2,9 +2,19 @@ using System.Text.Json.Serialization;
 
 namespace Kapwa.Core.Reads;
 
-public sealed record SearchResult(string Kind, IReadOnlyList<SearchHit> Results, bool Truncated);
+// MatchedBy is set by a call of several searches for a person search: externalId when the external ID given was looked for, query when the
+// text was. It stays out of the JSON when null.
+public sealed record SearchResult(
+    string Kind,
+    IReadOnlyList<SearchHit> Results,
+    bool Truncated,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MatchedBy = null);
+
+// One result for each search of a call, in the order asked.
+public sealed record SearchManyResult(IReadOnlyList<SearchResult> Searches);
 
 // A file hit sets the optional fields ContentType, ByteSize, SourceId and RepositoryIds, and a citation hit sets SourceId; no other kind does, and they stay out of the JSON when null.
+// Life, the preferred birth and death dates, and Parents, those whose relationship is not disproven, are set for a person by a call of several searches, and stay out of the JSON when null.
 public sealed record SearchHit(
     Guid Id,
     string? Sex,
@@ -14,7 +24,9 @@ public sealed record SearchHit(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ByteSize = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? SourceId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? RepositoryIds = null,
-    LifeStatusView? LifeStatus = null);
+    LifeStatusView? LifeStatus = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LifeDatesView? Life = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<RelatedPersonView>? Parents = null);
 
 // ParentNames is set for a place only: the names of the places it sits in, its parent first and the root last.
 // OriginalFileName, SourceTitle and RepositoryNames are set for a file, and SourceTitle and Locator for a citation; they stay out of the JSON when null.

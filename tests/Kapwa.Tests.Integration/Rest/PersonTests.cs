@@ -20,7 +20,7 @@ public class PersonTests(PostgresFixture postgres)
     private static readonly string[] Compared = ["id", "facts", "relationships", "namedIn", "siblings", "familyEvents"];
 
     [Fact]
-    public async Task The_person_endpoint_returns_what_get_person_returns_to_any_signed_in_user()
+    public async Task The_person_endpoint_returns_what_get_people_returns_to_any_signed_in_user()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -31,7 +31,9 @@ public class PersonTests(PostgresFixture postgres)
         LoadedCitation citation = await TestCitations.LoadBaptismAsync(client, ct);
         Guid childId = citation.Persons["child"];
 
-        JsonElement viaMcp = await McpTestClient.CallOkAsync(client, "get_person", $$$"""{"personId": "{{{childId}}}"}""", ct);
+        // The tool describes each citation once; put back where it is cited or names the person, it says what the endpoint says.
+        (JsonElement read, Dictionary<Guid, JsonElement> citations) = await McpTestClient.GetPersonAndCitationsAsync(client, childId, ct);
+        JsonElement viaMcp = JsonSerializer.SerializeToElement(WithCitations(JsonNode.Parse(read.GetRawText())!, citations));
 
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
         HttpResponseMessage response = await web.GetAsync($"/api/persons/{childId}", ct);
@@ -40,7 +42,7 @@ public class PersonTests(PostgresFixture postgres)
 
         foreach (string property in Compared)
         {
-            Assert.Equal(WithoutNulls(viaMcp.GetProperty(property)), WithoutNulls(body.GetProperty(property)));
+            Assert.True(JsonNode.DeepEquals(Strip(JsonNode.Parse(viaMcp.GetProperty(property).GetRawText())), Strip(JsonNode.Parse(body.GetProperty(property).GetRawText()))), property);
         }
 
         Assert.True(body.TryGetProperty("namedIn", out _));
@@ -440,7 +442,33 @@ public class PersonTests(PostgresFixture postgres)
         Assert.Equal("1945", familyEvent.GetProperty("date").GetProperty("normalized").GetString());
     }
 
-    private static string WithoutNulls(JsonElement element) => Strip(JsonNode.Parse(element.GetRawText())).ToJsonString();
+    private static JsonNode WithCitations(JsonNode node, Dictionary<Guid, JsonElement> citations)
+    {
+        foreach (JsonNode child in (node is JsonObject o ? o.Select(p => p.Value) : node is JsonArray a ? a : []).OfType<JsonNode>().ToList())
+        {
+            WithCitations(child, citations);
+        }
+
+        if (node is JsonObject pointer && (pointer.ContainsKey("citationLinkId") || pointer.ContainsKey("citationNameId")) && pointer["citationId"] is { } id)
+        {
+            bool link = pointer.ContainsKey("citationLinkId");
+            JsonObject citation = JsonNode.Parse(citations[id.GetValue<Guid>()].GetRawText())!.AsObject();
+            JsonObject text = pointer["untrusted"]?.AsObject() ?? [];
+            foreach ((string key, JsonNode? value) in citation["untrusted"]!.AsObject().Where(p => link || p.Key != "names"))
+            {
+                text[key] = value?.DeepClone();
+            }
+
+            foreach ((string key, JsonNode? value) in citation.Where(p => p.Key != "untrusted" && (link || p.Key != "personIds")))
+            {
+                pointer[key] = value?.DeepClone();
+            }
+
+            pointer["untrusted"] = text.DeepClone();
+        }
+
+        return node;
+    }
 
     private static JsonNode Strip(JsonNode? node)
     {

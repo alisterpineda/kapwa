@@ -8,8 +8,8 @@
   @case ('ready') {
 <!-- When the split is open on wide screens the page fills the window under the app's header and the image and form scroll
      independently. When no image is attached (or the image pane is hidden) the form uses a centered editorial column. -->
-<form novalidate class="flex flex-col" [class.lg:h-[calc(100svh-3.5rem)]]="showSplit()" (dragover)="onFormDragOver($event)" (drop)="onFormDrop($event)" (submit)="save($event)">
-  <div class="bg-background sticky top-14 z-10 border-b border-border px-4 py-3.5 md:px-6" [class.lg:static]="showSplit()" data-save-bar>
+<form novalidate class="flex min-h-[calc(100svh-3.5rem)] flex-col" [class.lg:h-[calc(100svh-3.5rem)]]="showSplit()" (dragover)="onFormDragOver($event)" (drop)="onFormDrop($event)" (submit)="save($event)">
+  <div class="border-b border-border px-4 py-3.5 md:px-6" data-citation-header>
     <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-1.5" [class.mx-auto]="!showSplit()" [class.max-w-4xl]="!showSplit()">
       @if (existing()) {
         <h1 class="min-w-0 flex-1 text-2xl font-semibold tracking-tight leading-tight">{{ heading() }}</h1>
@@ -53,8 +53,10 @@
       <div class="ml-auto flex flex-wrap items-center gap-2">
         <span class="flex items-center gap-1.5 text-xs" role="status">
           @if (unsaved()) {
-            <span class="bg-primary inline-block size-1.5 rounded-full" aria-hidden="true"></span>
-            <span class="font-medium">Unsaved changes</span>
+            <!-- Where the save bar shows, it is what the eye sees; this still tells a screen reader. -->
+            <span class="flex items-center gap-1.5" [class]="showSplit() ? 'max-lg:sr-only' : 'sr-only'">
+              <ng-container [ngTemplateOutlet]="unsavedMark" />
+            </span>
           } @else if (justSaved()) {
             <ng-icon name="lucideCheck" class="text-sm" aria-hidden="true" />
             <span class="text-muted-foreground font-medium">Saved</span>
@@ -83,18 +85,15 @@
             </span>
           </button>
         }
-        @if (existing()) {
-          @if (session.canEdit()) {
-            @if (changed()) {
-              <button hlmBtn variant="outline" size="sm" type="button" [disabled]="saving()" (click)="discard()">Discard changes</button>
-            }
-            <button hlmBtn size="sm" type="submit" [disabled]="!changed() || saving()">Save changes</button>
-            <app-row-menu label="More for this citation" [menu]="citationMenu" [data]="{}" />
-          }
-        } @else {
+        @if (!existing()) {
           <a hlmBtn variant="ghost" size="sm" routerLink="/" (click)="forgetDraft()">Cancel</a>
-          <button hlmBtn variant="outline" size="sm" type="button" [disabled]="saving()" (click)="save($event, true)">Save and start the next citation</button>
-          <button hlmBtn size="sm" type="submit" [disabled]="saving()">Save citation</button>
+        }
+        <!-- The wide split never scrolls its header away, so it saves from here. Every other layout saves from the bar below the form. -->
+        <div class="hidden flex-wrap items-center gap-2" [class.lg:flex]="showSplit()" data-header-saves>
+          <ng-container [ngTemplateOutlet]="saveButtons" />
+        </div>
+        @if (existing() && session.canEdit()) {
+          <app-row-menu label="More for this citation" [menu]="citationMenu" [data]="{}" />
         }
       </div>
     </div>
@@ -158,7 +157,36 @@
       </div>
     </hlm-resizable-panel>
   </hlm-resizable-group>
+
+  <!-- At the bottom, so that coming and going never moves the form being typed in. -->
+  @if (unsaved()) {
+    <div class="bg-background sticky bottom-0 z-10 border-t border-border px-4 py-2.5 md:px-6" [class.lg:hidden]="showSplit()" data-save-bar>
+      <div class="flex flex-wrap items-center justify-end gap-2" [class.mx-auto]="!showSplit()" [class.max-w-4xl]="!showSplit()">
+        <span class="mr-auto flex items-center gap-1.5 text-xs max-sm:hidden" aria-hidden="true">
+          <ng-container [ngTemplateOutlet]="unsavedMark" />
+        </span>
+        <ng-container [ngTemplateOutlet]="saveButtons" />
+      </div>
+    </div>
+  }
 </form>
+
+<ng-template #unsavedMark>
+  <span class="bg-primary inline-block size-1.5 rounded-full" aria-hidden="true"></span>
+  <span class="font-medium">Unsaved changes</span>
+</ng-template>
+
+<ng-template #saveButtons>
+  @if (!existing()) {
+    <button hlmBtn variant="outline" size="sm" type="button" [disabled]="saving()" (click)="save($event, true)">Save and start the next citation</button>
+    <button hlmBtn size="sm" type="submit" [disabled]="saving()">Save citation</button>
+  } @else if (session.canEdit()) {
+    @if (changed()) {
+      <button hlmBtn variant="outline" size="sm" type="button" [disabled]="saving()" (click)="discard()">Discard changes</button>
+    }
+    <button hlmBtn size="sm" type="submit" [disabled]="!changed() || saving()">Save changes</button>
+  }
+</ng-template>
 
 <ng-template #imagePanelTpl let-compact="compact">
   <app-image-panel

@@ -104,8 +104,9 @@ function openSections(stored: boolean): Record<Section, boolean> {
 }
 
 /**
- * The screen that enters a register citation, or changes a stored one: a bar with the citation's name and the save
- * buttons, and under it the image on the left and one form on the right, with a handle between them that moves the split.
+ * The screen that enters a register citation, or changes a stored one: a header with the citation's name, and under it
+ * the image on the left and one form on the right, with a handle between them that moves the split. The save buttons are
+ * in the header in the wide split, and otherwise in a bar pinned to the bottom while anything is unsaved.
  */
 @Component({
   imports: [HlmItemImports, HlmAlertImports, 

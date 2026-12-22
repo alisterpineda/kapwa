@@ -58,7 +58,7 @@ function addToTree(row: HTMLElement): void {
 
 /** The item with this text in the menu beside the save buttons, which it opens. */
 function citationMenuItem(text: string): HTMLButtonElement {
-  const items = openMenuFrom(root.querySelector<HTMLElement>('[data-save-bar] button.row-menu')!);
+  const items = openMenuFrom(root.querySelector<HTMLElement>('[data-citation-header] button.row-menu')!);
   return items.find((item) => item.textContent?.trim() === text)!;
 }
 
@@ -75,13 +75,15 @@ describe('CitationPage', () => {
     root = harness.routeNativeElement as HTMLElement;
   });
 
-  it('keeps Cancel and both saves in the bar on a new citation, and nowhere else', () => {
+  it('pins both saves in a bar once a new citation has something unsaved, and keeps Cancel in the header', () => {
+    const header = root.querySelector<HTMLElement>('[data-citation-header]')!;
+    expect(Array.from(header.querySelectorAll('a')).some((a) => a.textContent!.trim() === 'Cancel')).toBe(true);
+    expect(root.querySelector('[data-save-bar]')).toBeNull();
+
+    type('#citation-locator', 'f. 85');
     const bar = root.querySelector<HTMLElement>('[data-save-bar]')!;
     expect(findButton(bar, 'Save citation')).toBeDefined();
     expect(findButton(bar, 'Save and start the next citation')).toBeDefined();
-    expect(Array.from(bar.querySelectorAll('a')).some((a) => a.textContent!.trim() === 'Cancel')).toBe(true);
-    const saves = Array.from(root.querySelectorAll('button')).filter((b) => b.textContent!.trim().startsWith('Save'));
-    expect(saves.length).toBe(2);
   });
 
   it('starts centered without an image and opens resizable panels once an image is attached', () => {
@@ -275,7 +277,7 @@ describe('CitationPage', () => {
 
   it('counts a chosen image as an unsaved change', async () => {
     await pickCopy();
-    const status = root.querySelector<HTMLElement>('[data-save-bar] [role="status"]')!;
+    const status = root.querySelector<HTMLElement>('[data-citation-header] [role="status"]')!;
     drop(new File(['x'], 'page.png', { type: 'image/png' }));
     // With the row taken out the form is as it began, so only the image is unsaved.
     press('Remove', root.querySelector<HTMLElement>('[data-repository-row]')!);
@@ -1367,7 +1369,7 @@ describe('CitationPage on an existing citation', () => {
     expect(root.querySelector('#citation-locator')!.matches(':disabled')).toBe(true);
     expect(findButton(root, 'Save changes')).toBeUndefined();
     expect(findButton(root, 'Discard changes')).toBeUndefined();
-    expect(root.querySelector('[data-save-bar] button.row-menu')).toBeNull();
+    expect(root.querySelector('[data-citation-header] button.row-menu')).toBeNull();
     expect(root.querySelector('[data-add-fact]')).toBeNull();
     const names = root.querySelector('app-name-rows')!;
     expect(names.textContent).toContain('Eleuterio Alagon');
@@ -1435,24 +1437,37 @@ describe('CitationPage on an existing citation', () => {
     expect(isOpen('facts')).toBe(false);
   });
 
-  it('keeps the save buttons in a bar that says when something is unsaved', async () => {
+  it('pins a save bar only while something is unsaved, and lets the header scroll away', async () => {
     await open();
-    const bar = root.querySelector<HTMLElement>('[data-save-bar]')!;
-    expect(bar.textContent).not.toContain('Unsaved changes');
-    expect(findButton(bar, 'Discard changes')).toBeUndefined();
-    expect(findButton(bar, 'Save changes')!.disabled).toBe(true);
+    const header = root.querySelector<HTMLElement>('[data-citation-header]')!;
+    const status = header.querySelector('[role="status"]')!;
+    const saveBar = () => root.querySelector<HTMLElement>('[data-save-bar]');
+    expect(header.classList).not.toContain('sticky');
+    expect(status.textContent!.trim()).toBe('');
+    expect(saveBar()).toBeNull();
 
     type('#citation-locator', 'f. 85, no. 461');
-    expect(bar.querySelector('[role="status"]')!.textContent!.trim()).toBe('Unsaved changes');
-    expect(findButton(bar, 'Discard changes')!.disabled).toBe(false);
-    expect(findButton(bar, 'Save changes')!.disabled).toBe(false);
+    expect(status.textContent!.trim()).toBe('Unsaved changes');
+    expect(saveBar()!.classList).toContain('sticky');
+    expect(findButton(saveBar()!, 'Save changes')!.disabled).toBe(false);
 
-    // The bar is the one place to save: it stays in view while the form scrolls under it.
-    const form = root.querySelector('form')!;
-    expect(form.firstElementChild).toBe(bar);
-    const saves = Array.from(form.querySelectorAll('button')).filter((b) => b.textContent!.trim() === 'Save changes');
-    expect(saves.length).toBe(1);
-    expect(bar.contains(saves[0])).toBe(true);
+    press('Discard changes', saveBar()!);
+    expect(saveBar()).toBeNull();
+    expect(status.textContent!.trim()).toBe('');
+  });
+
+  it('saves from the header instead of the bar in the wide split', async () => {
+    await open();
+    const headerSaves = root.querySelector<HTMLElement>('[data-header-saves]')!;
+    type('#citation-locator', 'f. 85, no. 461');
+    const split = !root.querySelector('[data-image-pane]')!.classList.contains('hidden');
+    expect(headerSaves.classList.contains('lg:flex')).toBe(split);
+    expect(root.querySelector('[data-save-bar]')!.classList.contains('lg:hidden')).toBe(split);
+
+    root.querySelector<HTMLButtonElement>('[data-toggle-image-pane]')!.click();
+    await settle();
+    expect(headerSaves.classList.contains('lg:flex')).toBe(!split);
+    expect(root.querySelector('[data-save-bar]')!.classList.contains('lg:hidden')).toBe(!split);
   });
 
   it("sets a name's role and sends it with the citation", async () => {
@@ -1543,7 +1558,7 @@ describe('CitationPage on an existing citation', () => {
 
   it('offers no source editing on a stored citation, only a link to its source', async () => {
     await open();
-    const items = openMenuFrom(root.querySelector<HTMLElement>('[data-save-bar] button.row-menu')!).map((item) => item.textContent!.trim());
+    const items = openMenuFrom(root.querySelector<HTMLElement>('[data-citation-header] button.row-menu')!).map((item) => item.textContent!.trim());
     expect(items).toContain('Delete citation');
     expect(items).not.toContain('Edit source');
     expect(root.querySelector('[data-source-link]')!.getAttribute('href')).toBe('/sources/s1');

@@ -138,6 +138,11 @@
   }
 }
 
+/* Keeps a field scrolled into view clear of the citation page's pinned save bar. */
+html:has([data-save-bar]) {
+  scroll-padding-bottom: 4rem;
+}
+
 /* The grip on a resizable handle, as Spartan's nova style draws it. */
 @layer components {
   .spartan-resizable-handle-icon {

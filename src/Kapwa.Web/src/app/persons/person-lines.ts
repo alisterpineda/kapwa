@@ -347,9 +347,14 @@ export function factText(fact: LineFact, title = label(fact.type)): string {
   return date ? `${line}, as of ${date}` : line;
 }
 
-/** A person's fact in plain text, as their page words it, with whom an event of a pair was. */
+/**
+ * A person's fact in plain text, as their page words it, with whom an event of a pair was. It stands without the fact's
+ * row beside it, so an event the person is on only as a parent names the child, as "Birth of Rosa Cruz", when it lists one.
+ */
 export function personFactText(person: PersonView, fact: FactView): string {
-  const line = factText(fact, factTitle(person, fact));
+  const children = fact.kind === 'event' && !isOwnFact(person, fact) ? fact.participants.filter((p) => p.role !== 'parent') : [];
+  const title = children.length > 0 ? `${label(fact.type)} of ${children.map(relatedName).join(' and ')}` : factTitle(person, fact);
+  const line = factText(fact, title);
   const others = fact.kind === 'event' ? otherParticipants(fact, person.id).map(relatedName) : [];
   return others.length > 0 ? `${line} with ${others.join(' and ')}` : line;
 }

@@ -178,6 +178,31 @@ describe('ResearchLinkDialog', () => {
     });
   }
 
+  it('names the child of an event the person is on only as a parent', async () => {
+    const birthOf = (id: string, ...children: ReturnType<typeof related>[]): PersonView['facts'][number] => ({
+      ...ana.facts[0],
+      id,
+      date: null,
+      participants: [
+        { ...related('p1', 'Ana Cruz'), role: 'parent', untrusted: { nameAsWritten: 'Ana Cruz', roleAsWritten: null } },
+        { ...related('p2', 'Juan Cruz'), role: 'parent', untrusted: { nameAsWritten: 'Juan Cruz', roleAsWritten: null } },
+        ...children.map((child) => ({ ...child, role: 'child', untrusted: { ...child.untrusted, roleAsWritten: null } })),
+      ],
+    });
+    const el = await open();
+    await openDialog(el, 'factOrRelationship');
+    await choosePerson('p1', 'Ana Cruz');
+    (await pendingRequest(http, '/api/persons/p1')).flush(
+      personView('p1', { facts: [birthOf('f1', related('p3', 'Rosa Cruz')), birthOf('f2', related('p4', 'Luis Cruz')), birthOf('f3')] }),
+    );
+    await drawn(() => box('hlm-radio-group'));
+    expect(Array.from(dialog().querySelectorAll('hlm-radio-group label'), (l) => l.textContent!.trim())).toEqual([
+      'Birth of Rosa Cruz',
+      'Birth of Luis Cruz',
+      'Birth of a child',
+    ]);
+  });
+
   it("links a person by the person's ID, after saying to choose one", async () => {
     const el = await open();
     await openDialog(el);

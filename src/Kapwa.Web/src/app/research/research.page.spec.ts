@@ -45,6 +45,12 @@ describe('ResearchPage', () => {
     expect(await answer(page(notes))).toEqual({ state: 'open', sort: 'date', pageSize: '50' });
   });
 
+  it('shows a Private badge on a private note', async () => {
+    const { root, answer } = await openListPage<ResearchNoteTableResult>('/research', '/api/research-notes/list');
+    await answer(page([note('n1', 'Who were the parents?', { isPrivate: true }), note('n2', 'Diary')]));
+    expect(Array.from(root.querySelectorAll('.research-notes tbody tr')).map((tr) => tr.querySelector('td:first-child [hlmBadge]')?.textContent?.trim() ?? null)).toEqual(['Private', null]);
+  });
+
   it('creates a note and opens it', async () => {
     const { root, http, answer } = await openListPage<ResearchNoteTableResult>('/research', '/api/research-notes/list');
     await answer(page([]));

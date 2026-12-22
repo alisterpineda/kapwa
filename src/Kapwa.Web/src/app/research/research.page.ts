@@ -116,6 +116,9 @@ type Loaded = { result: ResearchNoteTableResult; failed: false } | { result: nul
                 <tr hlmTr>
                   <td hlmTd class="whitespace-normal">
                     <a class="font-medium no-underline hover:underline" [routerLink]="['/research', note.id]">{{ note.untrusted.title }}</a>
+                    @if (note.isPrivate) {
+                      <span hlmBadge variant="secondary" class="ms-2">Private</span>
+                    }
                   </td>
                   @for (column of ctrl.shownColumns(); track column.key) {
                     <td hlmTd>

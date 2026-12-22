@@ -75,8 +75,8 @@ public class RepositoryListTests(PostgresFixture postgres)
                 Guid second = await writes.CreateRepositoryAsync("Parish Archive", null, null, token);
                 Guid third = await writes.CreateRepositoryAsync("Diocese Vault", null, null, token);
 
-                Guid s1 = await writes.CreateSourceAsync("Source 1", null, null, token);
-                Guid s2 = await writes.CreateSourceAsync("Source 2", null, null, token);
+                Guid s1 = await writes.CreateSourceAsync(new("Source 1"), token);
+                Guid s2 = await writes.CreateSourceAsync(new("Source 2"), token);
                 await writes.CreateHoldingAsync(s1, first, null, null, token);
                 await writes.CreateHoldingAsync(s2, first, null, null, token);
 

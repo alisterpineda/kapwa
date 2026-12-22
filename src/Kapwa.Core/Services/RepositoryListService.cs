@@ -8,10 +8,12 @@ using Microsoft.EntityFrameworkCore;
 namespace Kapwa.Core.Services;
 
 // The repositories list: every live repository, searched by name, filtered, sorted and paged in Postgres.
-public class RepositoryListService(KapwaDbContext db)
+public class RepositoryListService(KapwaDbContext db, ReadAudience audience)
 {
     public async Task<RepositoryTableResult> ListAsync(Actor actor, RepositoryListQuery query, CancellationToken ct)
     {
+        // Sets which sources are counted.
+        await audience.ForAsync(actor, ct);
         IQueryable<Row> matching = Rows();
         if (query.Text is not null)
         {

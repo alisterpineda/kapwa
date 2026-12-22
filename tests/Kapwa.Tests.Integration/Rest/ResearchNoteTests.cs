@@ -348,7 +348,7 @@ public class ResearchNoteTests(PostgresFixture postgres)
                 new Actor(editor.Id, editor.UserName!, "test"),
                 async (writes, token) =>
                 {
-                    emptySource = await writes.CreateSourceAsync("Unread register", null, null, token);
+                    emptySource = await writes.CreateSourceAsync(new("Unread register"), token);
                     usedRepository = await writes.CreateRepositoryAsync("Town hall", null, null, token);
                     await writes.CreateHoldingAsync(records.Source, usedRepository, null, null, token);
                 },
@@ -450,7 +450,7 @@ public class ResearchNoteTests(PostgresFixture postgres)
             async (writes, token) =>
             {
                 repository = await writes.CreateRepositoryAsync("Parish archive", null, null, token);
-                source = await writes.CreateSourceAsync("Baptism register", null, null, token);
+                source = await writes.CreateSourceAsync(new("Baptism register"), token);
                 foreach (string locator in new[] { "no. 1", "no. 2", "no. 3" })
                 {
                     citations.Add(await writes.CreateCitationAsync(source, new CitationValues(locator, null, "1875", null), token));

@@ -72,7 +72,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
                 actor,
                 async (writes, token) =>
                 {
-                    Guid source = await writes.CreateSourceAsync("Baptism register", null, null, token);
+                    Guid source = await writes.CreateSourceAsync(new("Baptism register"), token);
                     citation = await writes.CreateCitationAsync(source, new CitationValues("p. 4", null, null, null), token);
                     await writes.CreateCitationNameAsync(citation, 0, "Ana Reyes", "Written small", null, ana, token);
                     await writes.CreateCitationLinkAsync(citation, 0, birth, null, false, token);
@@ -579,7 +579,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
                 actor,
                 async (writes, token) =>
                 {
-                    Guid source = await writes.CreateSourceAsync("Baptism register", null, null, token);
+                    Guid source = await writes.CreateSourceAsync(new("Baptism register"), token);
                     Guid first = await writes.CreateCitationAsync(source, new CitationValues("p. 1", null, "1990-03-02", null), token);
                     await writes.CreateCitationNameAsync(first, 0, "Juan Cruz", null, null, juan, token);
                     await writes.CreateCitationNameAsync(first, 1, "Maria Cruz", null, "godparent", maria, token);
@@ -665,7 +665,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
                 actor,
                 async (writes, token) =>
                 {
-                    Guid source = await writes.CreateSourceAsync("Baptism register", null, null, token);
+                    Guid source = await writes.CreateSourceAsync(new("Baptism register"), token);
                     foreach (string date in new[] { "1920-01-01", "1990-03-02", "2005-06-07" })
                     {
                         Guid citation = await writes.CreateCitationAsync(source, new CitationValues(date, null, date, null), token);

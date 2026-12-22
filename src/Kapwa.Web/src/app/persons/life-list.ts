@@ -111,7 +111,7 @@ const linksShown = 3;
                                 <td hlmTd class="align-top whitespace-normal">
                                   @if (version.fact.citations.length > 0) {
                                     <app-link-chips [links]="version.fact.citations" [backing]="backing()" />
-                                  } @else {
+                                  } @else if (version.fact.unsourced) {
                                     <span class="uncited italic text-muted-foreground">no citation</span>
                                   }
                                   @if (version.fact.untrusted.notes) {

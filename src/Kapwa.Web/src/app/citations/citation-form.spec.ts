@@ -163,12 +163,19 @@ describe('citation form', () => {
     });
   });
 
+  it('sends that a new citation is private when its switch is on', () => {
+    const form = emptyForm();
+    const request = toSaveRequest({ ...form, locator: { ...form.locator, locator: 'f. 84', isPrivate: true } });
+    expect(request.citation).toEqual({ locator: 'f. 84', isPrivate: true });
+  });
+
   it('sends the copies of a stored citation only when its rows changed, each stored copy by its ID', () => {
     const view = {
       id: 'c1',
       version: 1,
       source: { id: 's1', untrusted: { title: 'Baptisms' } },
       untrusted: { locator: 'f. 84', notes: null },
+      isPrivate: false,
       repositories: [
         { id: 'h1', holdingId: 'hd1', repositoryId: 'r1', untrusted: { repositoryName: 'FamilySearch', locator: 'image 3', url: null, holdingUrl: null } },
         { id: 'h2', holdingId: 'hd2', repositoryId: 'r2', untrusted: { repositoryName: 'Parish B', locator: null, url: null, holdingUrl: null } },
@@ -249,6 +256,7 @@ describe('citation form', () => {
       locator: 'f. 84, no. 462',
       date: '',
       notes: '',
+      isPrivate: false,
       repositories: [{ ...emptyRepositoryRow(0), repositoryId: 'r1', repositoryName: 'FamilySearch', chosen: true, locator: 'film 7, image 12' }],
     });
   });
@@ -292,7 +300,7 @@ describe('citation form', () => {
     it('keeps a line\'s choice of an existing place in a draft', () => {
       const key = draftKey('draft-places');
       const current = { ...emptyForm(), facts: [line(0, 'residence', existingPlace('pl2', 'Maribojoc'))] };
-      saveDraft(key, current);
+      saveDraft(key, current, false);
       expect(readDraft(key)!.form.facts[0].place).toEqual(existingPlace('pl2', 'Maribojoc'));
     });
   });

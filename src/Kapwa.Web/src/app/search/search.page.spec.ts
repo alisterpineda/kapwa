@@ -33,6 +33,7 @@ function citation(
   return {
     citationId,
     sourceId: 's1',
+    isPrivate: false,
     createdAt: '2026-12-01T00:00:00Z',
     date: null,
     personIds: [],

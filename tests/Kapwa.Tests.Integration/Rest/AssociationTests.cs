@@ -111,7 +111,7 @@ public class AssociationTests(PostgresFixture postgres)
                 actor,
                 async (writes, token) =>
                 {
-                    Guid source = await writes.CreateSourceAsync("Register", null, null, token);
+                    Guid source = await writes.CreateSourceAsync(new("Register"), token);
                     first = await writes.CreateCitationAsync(source, new CitationValues("no. 1", null, "1975", null), token);
                     second = await writes.CreateCitationAsync(source, new CitationValues("no. 2", null, "1976", null), token);
                 },
@@ -179,7 +179,7 @@ public class AssociationTests(PostgresFixture postgres)
                 actor,
                 async (writes, token) =>
                 {
-                    Guid source = await writes.CreateSourceAsync("Register 2", null, null, token);
+                    Guid source = await writes.CreateSourceAsync(new("Register 2"), token);
                     third = await writes.CreateCitationAsync(source, new CitationValues("no. 3", null, "1977", null), token);
                 },
                 ct);
@@ -244,7 +244,7 @@ public class AssociationTests(PostgresFixture postgres)
                 actor,
                 async (writes, token) =>
                 {
-                    Guid source = await writes.CreateSourceAsync("Payroll", null, null, token);
+                    Guid source = await writes.CreateSourceAsync(new("Payroll"), token);
                     citation = await writes.CreateCitationAsync(source, new CitationValues("p. 4", null, "1995", null), token);
                 },
                 ct);

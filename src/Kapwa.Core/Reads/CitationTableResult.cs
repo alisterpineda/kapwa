@@ -4,7 +4,8 @@ namespace Kapwa.Core.Reads;
 public sealed record CitationTableResult(IReadOnlyList<CitationTableItem> Results, int Total, int Page, int PageSize);
 
 // A citation as the list shows it. What the audience may not see is withheld: Date and ImageCount are null on a
-// masked citation, and hidden people are left out of Names and NameCount.
+// masked citation, and hidden people are left out of Names and NameCount. IsPrivate is true when the citation or its
+// source is private.
 public sealed record CitationTableItem(
     Guid Id,
     Guid SourceId,
@@ -13,6 +14,7 @@ public sealed record CitationTableItem(
     int UnlinkedCount,
     int? ImageCount,
     DateTimeOffset AddedAt,
-    UntrustedCitationTableText Untrusted);
+    UntrustedCitationTableText Untrusted,
+    bool IsPrivate);
 
 public sealed record UntrustedCitationTableText(string SourceTitle, string? Locator, IReadOnlyList<string> Names);

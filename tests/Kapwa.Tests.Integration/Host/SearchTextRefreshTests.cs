@@ -67,7 +67,7 @@ public class SearchTextRefreshTests(PostgresFixture postgres)
                 new Actor(editor.Id, editor.UserName!, "test"),
                 async (writes, token) =>
                 {
-                    Guid source = await writes.CreateSourceAsync("Register", null, null, token);
+                    Guid source = await writes.CreateSourceAsync(new("Register"), token);
                     Guid citation = await writes.CreateCitationAsync(source, new CitationValues("no. 1", null, null, "Joséphum\nfilium"), token);
                     await writes.SetCitationTranslationAsync(citation, "en", "Son of the Fisherman", token);
                 },

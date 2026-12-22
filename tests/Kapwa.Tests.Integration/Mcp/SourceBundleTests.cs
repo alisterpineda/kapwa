@@ -104,7 +104,7 @@ public class SourceBundleTests(PostgresFixture postgres)
         string schemaText = sourceSchema.GetRawText();
         Assert.Contains("holdings", schemaText, StringComparison.Ordinal);
         Assert.DoesNotContain("derivedFromSourceId", schemaText, StringComparison.Ordinal);
-        Assert.Equal(["date", "holdings", "notes", "title"], SourceProperties(sourceSchema).Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal(["date", "holdings", "isPrivate", "notes", "title"], SourceProperties(sourceSchema).Order(StringComparer.Ordinal).ToArray());
 
         Task<CallToolResult> LoadAsync(string holdings) =>
             McpTestClient.CallJsonAsync(

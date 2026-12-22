@@ -304,27 +304,27 @@ public partial class TreeWrites
         await db.SaveChangesAsync(ct);
     }
 
-    public async Task<Guid> CreateSourceAsync(string title, string? notes, string? date, CancellationToken ct)
+    public async Task<Guid> CreateSourceAsync(SourceValues values, CancellationToken ct)
     {
         RequireRun();
-        ValidateSource(title, notes);
-        CheckDate(date);
+        ValidateSource(values.Title, values.Notes);
+        CheckDate(values.Date);
 
-        Source source = new() { CreatedAt = clock.GetUtcNow(), Title = title };
-        SetSource(source, title, notes, date);
+        Source source = new() { CreatedAt = clock.GetUtcNow(), Title = values.Title };
+        SetSource(source, values);
         db.Sources.Add(source);
         await db.SaveChangesAsync(ct);
         return source.Id;
     }
 
-    public async Task UpdateSourceAsync(Guid sourceId, string title, string? notes, string? date, CancellationToken ct)
+    public async Task UpdateSourceAsync(Guid sourceId, SourceValues values, CancellationToken ct)
     {
         RequireRun();
-        ValidateSource(title, notes);
-        CheckDate(date);
+        ValidateSource(values.Title, values.Notes);
+        CheckDate(values.Date);
 
         Source source = await LoadAsync<Source>(sourceId, ct);
-        SetSource(source, title, notes, date);
+        SetSource(source, values);
         MarkUpdated(source);
         await db.SaveChangesAsync(ct);
     }
@@ -569,18 +569,20 @@ public partial class TreeWrites
         citationName.SearchText = TextNormalizer.Normalize(nameAsWritten ?? "");
     }
 
-    private static void SetSource(Source source, string title, string? notes, string? date)
+    private static void SetSource(Source source, SourceValues values)
     {
-        source.Title = title;
-        source.Notes = notes;
-        SetDate(source, date);
-        source.SearchText = TextNormalizer.Normalize(title);
+        source.Title = values.Title;
+        source.Notes = values.Notes;
+        source.IsPrivate = values.IsPrivate;
+        SetDate(source, values.Date);
+        source.SearchText = TextNormalizer.Normalize(values.Title);
     }
 
     private static void SetCitation(Citation citation, CitationValues values)
     {
         citation.Locator = values.Locator;
         citation.Notes = values.Notes;
+        citation.IsPrivate = values.IsPrivate;
         citation.Transcription = values.Transcription;
         citation.TranscriptionSearchText = TextNormalizer.Normalize(values.Transcription ?? "");
         SetDate(citation, values.Date);

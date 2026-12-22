@@ -1443,6 +1443,24 @@ describe('PersonPage', () => {
     expect(text(articles[2])).toContain('Residence: San Isidro, as of 1922');
   });
 
+  it('says no citation only of an unsourced fact', async () => {
+    const el = await open(
+      person({
+        facts: [
+          fact('f1', 'birth', 'event', { date: dated('1890', '1890-01-01'), unsourced: false }),
+          fact('f2', 'birth', 'event', { date: dated('1892', '1892-01-01'), order: 1, unsourced: true }),
+        ],
+      }),
+    );
+    el.querySelector<HTMLButtonElement>('#fact-f1 .versions-toggle')!.click();
+    TestBed.tick();
+    const versions = Array.from(el.querySelectorAll('#versions-f1 .version')).map((v) => v.textContent!.replace(/\s+/g, ' '));
+    expect(versions.map((v) => [v.includes('1892'), v.includes('no citation')])).toEqual([
+      [false, false],
+      [true, true],
+    ]);
+  });
+
   it('leaves the record dates of its citations out of an undated state line', async () => {
     const recorded = (id: string, citationId: string, normalized: string | null): CitationLinkView => ({
       ...link(id, citationId),

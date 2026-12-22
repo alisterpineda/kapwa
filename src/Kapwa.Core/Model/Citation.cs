@@ -25,4 +25,7 @@ public class Citation : TreeRecord, IDated
 
     // Raised by one each time the transcription changes; a translation stores the revision it was saved against.
     public int TranscriptionRevision { get; set; }
+
+    // Hidden from visitors and viewers; only editors and admins read it.
+    public bool IsPrivate { get; set; }
 }

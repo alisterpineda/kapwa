@@ -69,11 +69,16 @@ internal static class ReadQueries
         db.Relationships.AsNoTracking()
             .Where(r => personIds.Contains(r.FromPersonId) || personIds.Contains(r.ToPersonId));
 
-    // The citation links a read shows: those whose citation and the citation's source are there, the same ones
-    // CitationsWithSourcesAsync finds a citation for.
-    public static IQueryable<CitationLink> ShownCitationLinks(KapwaDbContext db) =>
-        db.CitationLinks.AsNoTracking()
-            .Where(l => db.Citations.Any(c => c.Id == l.CitationId && db.Sources.Any(s => s.Id == c.SourceId)));
+    // The citations a read shows: those that are there with their source, since a private source hides the citations under it.
+    public static IQueryable<Citation> ShownCitations(KapwaDbContext db) =>
+        db.Citations.AsNoTracking().Where(c => db.Sources.Any(s => s.Id == c.SourceId));
+
+    // The citation links a read shows: those of the citations it shows, the same ones CitationsWithSourcesAsync finds.
+    public static IQueryable<CitationLink> ShownCitationLinks(KapwaDbContext db)
+    {
+        IQueryable<Citation> shown = ShownCitations(db);
+        return db.CitationLinks.AsNoTracking().Where(l => shown.Any(c => c.Id == l.CitationId));
+    }
 
     // A source's live holdings with the name of the repository each is at, oldest first.
     public static async Task<IReadOnlyList<HoldingView>> HoldingsOfAsync(KapwaDbContext db, Guid sourceId, CancellationToken ct)
@@ -479,7 +484,7 @@ internal static class ReadQueries
             .Select(f =>
             {
                 CitedFactView said = ViewFact(f, participants, firstNames, sexes, places);
-                List<CitationLinkView> citations = ViewCitationLinks(links.Where(l => l.FactId == f.Id), cited, recordEvents, copies, named);
+                List<CitationLink> factLinks = [.. links.Where(l => l.FactId == f.Id)];
                 return new FactView(
                     f.Id,
                     f.Type,
@@ -489,8 +494,9 @@ internal static class ReadQueries
                     said.Date,
                     said.Place,
                     f.Order,
-                    citations.Count == 0,
-                    citations);
+                    // Any link counts, so a fact cited only by a citation the reader may not see is not called unsourced.
+                    factLinks.Count == 0,
+                    ViewCitationLinks(factLinks, cited, recordEvents, copies, named));
             })
             .ToList();
     }

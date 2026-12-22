@@ -52,7 +52,7 @@ public class LivingPeopleMediaTests(PostgresFixture postgres)
                 actor,
                 async (writes, token) =>
                 {
-                    source = await writes.CreateSourceAsync("Baptism register", null, null, token);
+                    source = await writes.CreateSourceAsync(new("Baptism register"), token);
                     citation = await writes.CreateCitationAsync(source, new CitationValues("Book 3, no. 12", null, "1975", null), token);
                     await writes.CreateCitationNameAsync(citation, 0, "Maria Santos", null, null, maria, token);
                 },

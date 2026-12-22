@@ -16,7 +16,8 @@ public sealed record ResearchNoteView(
     IReadOnlyList<ResearchNoteSourceView> Sources,
     IReadOnlyList<ResearchNoteRepositoryView> Repositories,
     IReadOnlyList<LinkedResearchNoteView> Notes,
-    UntrustedResearchNoteText Untrusted);
+    UntrustedResearchNoteText Untrusted,
+    bool IsPrivate);
 
 public sealed record UntrustedResearchNoteText(string Title, string? Text);
 

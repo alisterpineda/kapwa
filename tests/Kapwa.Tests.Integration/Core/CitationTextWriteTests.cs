@@ -27,7 +27,7 @@ public class CitationTextWriteTests(PostgresFixture postgres)
             actor,
             async (writes, ct) =>
             {
-                Guid sourceId = await writes.CreateSourceAsync("Register", null, null, ct);
+                Guid sourceId = await writes.CreateSourceAsync(new("Register"), ct);
                 citationId = await writes.CreateCitationAsync(sourceId, new CitationValues("no. 1", null, null, given), ct);
             },
             ct);
@@ -75,7 +75,7 @@ public class CitationTextWriteTests(PostgresFixture postgres)
             actor,
             async (writes, ct) =>
             {
-                Guid sourceId = await writes.CreateSourceAsync("Register", null, null, ct);
+                Guid sourceId = await writes.CreateSourceAsync(new("Register"), ct);
                 citationId = await writes.CreateCitationAsync(sourceId, new CitationValues("no. 1", null, null, "Baptizavi"), ct);
                 bareId = await writes.CreateCitationAsync(sourceId, new CitationValues("no. 2", null, null, null), ct);
                 await writes.SetCitationTranslationAsync(citationId, "ES", "Uno", ct);

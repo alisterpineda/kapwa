@@ -33,8 +33,8 @@ public class AuditTests(PostgresFixture postgres)
             actor,
             async (writes, ct) =>
             {
-                sourceId = await writes.CreateSourceAsync($"A-{id}", null, null, ct);
-                await writes.UpdateSourceAsync(sourceId, $"B-{id}", null, null, ct);
+                sourceId = await writes.CreateSourceAsync(new($"A-{id}"), ct);
+                await writes.UpdateSourceAsync(sourceId, new($"B-{id}"), ct);
             },
             ct);
 
@@ -42,7 +42,7 @@ public class AuditTests(PostgresFixture postgres)
         Guid secondBatchId = await TestWrites.RunAsync(
             scope.ServiceProvider,
             actor,
-            (writes, ct) => writes.UpdateSourceAsync(sourceId, $"C-{id}", null, null, ct),
+            (writes, ct) => writes.UpdateSourceAsync(sourceId, new($"C-{id}"), ct),
             ct);
 
         await using KapwaDbContext read = database.CreateDbContext();
@@ -108,8 +108,8 @@ public class AuditTests(PostgresFixture postgres)
             actor,
             async (writes, ct) =>
             {
-                Guid sourceId = await writes.CreateSourceAsync("Parish register", null, null, ct);
-                await writes.UpdateSourceAsync(sourceId, "Parish register, 1850", null, null, ct);
+                Guid sourceId = await writes.CreateSourceAsync(new("Parish register"), ct);
+                await writes.UpdateSourceAsync(sourceId, new("Parish register, 1850"), ct);
             },
             ct);
 

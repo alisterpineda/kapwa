@@ -101,7 +101,12 @@ function railOf(note: ResearchNoteView): RailSection[] {
         @if (ready(); as note) {
           <header class="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-4 border-b border-border pb-5">
             <div class="min-w-0 flex-1 space-y-1.5">
-              <h1 class="text-2xl font-semibold tracking-tight leading-tight">{{ note.untrusted.title }}</h1>
+              <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <h1 class="text-2xl font-semibold tracking-tight leading-tight">{{ note.untrusted.title }}</h1>
+                @if (note.isPrivate) {
+                  <span hlmBadge variant="secondary">Private</span>
+                }
+              </div>
               @if (note.state || note.date) {
                 <p class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   @if (note.state) {

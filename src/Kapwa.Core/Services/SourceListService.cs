@@ -39,6 +39,7 @@ public class SourceListService(KapwaDbContext db, ReadAudience audience)
                 CitationCount = r.CitationCount,
                 FileCount = r.FileCount,
                 CreatedAt = r.CreatedAt,
+                IsPrivate = r.IsPrivate,
             })
             .ToDictionaryAsync(r => r.Id, ct);
 
@@ -57,7 +58,8 @@ public class SourceListService(KapwaDbContext db, ReadAudience audience)
                 row.CitationCount,
                 row.FileCount,
                 row.CreatedAt,
-                new UntrustedSourceTableText(row.Title));
+                new UntrustedSourceTableText(row.Title),
+                row.IsPrivate);
         })];
 
         return new SourceTableResult(items, total, query.Page, query.PageSize, listing.Rules.ShowsSourceFiles);
@@ -179,6 +181,7 @@ public class SourceListService(KapwaDbContext db, ReadAudience audience)
                 CitationCount = (int?)cc.Count ?? 0,
                 FileCount = showFiles ? (int?)fc.Count ?? 0 : null,
                 CreatedAt = s.CreatedAt,
+                IsPrivate = s.IsPrivate,
             };
     }
 
@@ -229,6 +232,8 @@ public class SourceListService(KapwaDbContext db, ReadAudience audience)
         public int? FileCount { get; init; }
 
         public DateTimeOffset CreatedAt { get; init; }
+
+        public bool IsPrivate { get; init; }
     }
 
     private sealed class PageRow
@@ -244,5 +249,7 @@ public class SourceListService(KapwaDbContext db, ReadAudience audience)
         public int? FileCount { get; init; }
 
         public DateTimeOffset CreatedAt { get; init; }
+
+        public bool IsPrivate { get; init; }
     }
 }

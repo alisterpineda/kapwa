@@ -1540,7 +1540,8 @@ describe('CitationPage on an existing citation', () => {
     return {
       id: 'c1',
       version: 1,
-      source: { id: 's1', holdings: [], untrusted: { title: 'Libro de bautismos', notes: null } },
+      source: { id: 's1', holdings: [], isPrivate: false, untrusted: { title: 'Libro de bautismos', notes: null } },
+      isPrivate: false,
       untrusted: { locator: 'f. 84, no. 461', notes: null, transcription: null },
       translations: [],
       repositories: [],
@@ -1892,6 +1893,44 @@ describe('CitationPage on an existing citation', () => {
     expect(names.querySelector('app-person-picker')).toBeNull();
     expect(findButton(names, 'Yes, link')).toBeUndefined();
     expect(names.querySelectorAll('[data-name-row]').length).toBe(2);
+  });
+
+  it('shows a Private badge when only its source is private, and none when neither is', async () => {
+    const source = { id: 's1', holdings: [], isPrivate: true, untrusted: { title: 'Libro de bautismos', notes: null } };
+    const badge = () => root.querySelector('[data-citation-header] [data-slot="badge"]')?.textContent?.trim() ?? null;
+    await open('', stored({ source }));
+    expect(badge()).toBe('Private');
+    editDetails();
+    expect(root.querySelector('#citation-private')!.getAttribute('aria-checked')).toBe('false');
+    TestBed.resetTestingModule();
+    await open();
+    expect(badge()).toBeNull();
+  });
+
+  it('says whether the citation is private only when the switch was turned', async () => {
+    await open('', stored({ isPrivate: true }));
+    const privacy = () => root.querySelector<HTMLButtonElement>('#citation-private button[role="switch"], button#citation-private')!;
+    const put = () => http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
+    editDetails();
+    expect(privacy().getAttribute('aria-checked')).toBe('true');
+    expect(root.querySelector('[data-detail-boxes]')!.textContent).toContain('Only editors and admins see it.');
+
+    type('#citation-notes', 'Water damaged');
+    press('Save changes');
+    const kept = put();
+    expect(kept.request.body.citation).not.toHaveProperty('isPrivate');
+    kept.flush(null, noContent);
+    (await pendingRequest(http, '/api/citations/c1')).flush(stored({ isPrivate: true }));
+    await settle();
+
+    editDetails();
+    privacy().click();
+    await settle();
+    press('Save changes');
+    const off = put();
+    expect(off.request.body.citation.isPrivate).toBe(false);
+    off.flush(null, noContent);
+    await pendingRequest(http, '/api/citations/c1');
   });
 
   it('closes the details when the citation is read again after a save', async () => {
@@ -3627,7 +3666,8 @@ describe('CitationPage draft', () => {
     return {
       id,
       version: 1,
-      source: { id: 's1', holdings: [], untrusted: { title: 'Libro de bautismos', notes: null } },
+      source: { id: 's1', holdings: [], isPrivate: false, untrusted: { title: 'Libro de bautismos', notes: null } },
+      isPrivate: false,
       untrusted: { locator: 'f. 84, no. 461', notes: null, transcription: null },
       translations: [],
       repositories: [],
@@ -3753,6 +3793,30 @@ describe('CitationPage draft', () => {
     expect(noticeShown()).toBe(true);
     press('Restore');
     expect(shownName()).toContain('Typed on a');
+  });
+
+  it('restores a draft without making public a citation made private since, and keeps a switch the draft turned', async () => {
+    const isOn = () => {
+      if (!root.querySelector('[data-detail-boxes]')) {
+        press('Edit details');
+      }
+      return root.querySelector('#citation-private')!.getAttribute('aria-checked') === 'true';
+    };
+    await go('/citations/a', stored('a'));
+    rename('Typed on a');
+    await go('/citations/b', stored('b'));
+    await go('/citations/a', { ...stored('a'), isPrivate: true });
+    press('Restore');
+    expect(shownName()).toContain('Typed on a');
+    expect(isOn()).toBe(true);
+
+    root.querySelector<HTMLElement>('#citation-private')!.click();
+    harness.detectChanges();
+    await go('/citations/b', stored('b'));
+    await go('/citations/a', { ...stored('a'), isPrivate: true });
+    expect(isOn()).toBe(true);
+    press('Restore');
+    expect(isOn()).toBe(false);
   });
 
   it('does not offer a draft kept by a screen whose form had other parts', async () => {

@@ -1,8 +1,8 @@
 namespace Kapwa.Core.Reads;
 
-public sealed record CitationView(Guid Id, int Version, SourceSummaryView Source, DateView? Date, DateView? RecordDate, UntrustedCitationText Untrusted, IReadOnlyList<CitationHoldingView> Repositories, IReadOnlyList<MediaView> Media, IReadOnlyList<CitationNameView> Names, IReadOnlyList<CitedView> Cites, IReadOnlyList<CitationTranslationView> Translations);
+public sealed record CitationView(Guid Id, int Version, SourceSummaryView Source, DateView? Date, DateView? RecordDate, UntrustedCitationText Untrusted, IReadOnlyList<CitationHoldingView> Repositories, IReadOnlyList<MediaView> Media, IReadOnlyList<CitationNameView> Names, IReadOnlyList<CitedView> Cites, IReadOnlyList<CitationTranslationView> Translations, bool IsPrivate);
 
-public sealed record SourceSummaryView(Guid Id, DateView? Date, UntrustedSourceText Untrusted, IReadOnlyList<HoldingView> Holdings);
+public sealed record SourceSummaryView(Guid Id, DateView? Date, UntrustedSourceText Untrusted, IReadOnlyList<HoldingView> Holdings, bool IsPrivate);
 
 public sealed record UntrustedSourceText(string Title, string? Notes = null);
 

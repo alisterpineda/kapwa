@@ -73,6 +73,7 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection, ReadAu
     // One source with every citation entered under it, in register order.
     public async Task<SourcePageView?> SourceAsync(Actor actor, Guid sourceId, CancellationToken ct)
     {
+        AudienceRules rules = await audience.ForAsync(actor, ct);
         Source? source = await db.Sources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sourceId, ct);
         if (source is null)
         {
@@ -80,7 +81,6 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection, ReadAu
         }
 
         // A masked citation's date is withheld, so it sorts as undated.
-        AudienceRules rules = await audience.ForAsync(actor, ct);
         List<Citation> citations = await db.Citations.AsNoTracking().Where(c => c.SourceId == sourceId).ToListAsync(ct);
         citations.Sort((a, b) => RegisterOrder.Compare(source, c => rules.CitationMasked(c.Id), a, b));
 
@@ -92,7 +92,7 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection, ReadAu
         List<CitationListItem> items = citations.Select(c => CitationRow(c, source, namesByCitation, personsByCitation)).ToList();
         return projection.Project(
             rules,
-            new SourcePageView(source.Id, source.Version, ReadQueries.ViewDate(source), new UntrustedSourceText(source.Title, source.Notes), await ReadQueries.HoldingsOfAsync(db, source.Id, ct), await ReadQueries.SourceFilesOfAsync(db, source.Id, ct), items));
+            new SourcePageView(source.Id, source.Version, ReadQueries.ViewDate(source), new UntrustedSourceText(source.Title, source.Notes), await ReadQueries.HoldingsOfAsync(db, source.Id, ct), await ReadQueries.SourceFilesOfAsync(db, source.Id, ct), items, source.IsPrivate));
     }
 
     private static CitationListItem CitationRow(
@@ -106,7 +106,8 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection, ReadAu
             new UntrustedCitationListText(
                 source.Title,
                 citation.Locator,
-                namesByCitation[citation.Id].Take(ReadQueries.NamesPerCitation).ToList()));
+                namesByCitation[citation.Id].Take(ReadQueries.NamesPerCitation).ToList()),
+            citation.IsPrivate || source.IsPrivate);
 
     // The persons added last, each with their preferred name.
     public async Task<SearchResult> RecentPersonsAsync(Actor actor, int limit, CancellationToken ct)

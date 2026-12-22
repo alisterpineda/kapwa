@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideListFilter, lucidePlus, lucideX } from '@ng-icons/lucide';
 import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmTableImports } from '@spartan-ng/helm/table';
@@ -78,6 +79,7 @@ type Loaded = { result: SourceTableResult; failed: false } | { result: null; fai
     DatePipe,
     FilterChip,
     HlmAlert,
+    HlmBadge,
     HlmButton,
     HlmDropdownMenuImports,
     HlmTableImports,
@@ -176,6 +178,9 @@ type Loaded = { result: SourceTableResult; failed: false } | { result: null; fai
                 <tr hlmTr>
                   <td hlmTd class="whitespace-normal">
                     <a class="font-medium no-underline hover:underline" [routerLink]="['/sources', source.id]">{{ source.untrusted.title }}</a>
+                    @if (source.isPrivate) {
+                      <span hlmBadge variant="secondary" class="ms-2">Private</span>
+                    }
                   </td>
                   @for (column of ctrl.shownColumns(); track column.key) {
                     <td hlmTd [class.text-end]="column.numeric" [class.tabular-nums]="column.numeric">

@@ -47,7 +47,7 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, KapwaDbCo
         KapwaDbContext db, TreeWrites writes, NewSource newSource, CancellationToken ct)
     {
         Dictionary<RepositoryKey, Guid> holdingsByRepository = [];
-        Guid source = await writes.CreateSourceAsync(newSource.Title, newSource.Notes, newSource.Date, ct);
+        Guid source = await writes.CreateSourceAsync(new(newSource.Title, newSource.Notes, newSource.Date, newSource.IsPrivate ?? false), ct);
         await HoldingOperations.AddAsync(db, source, newSource.Holdings, false, writes, ct, holdingsByRepository);
         return (source, holdingsByRepository);
     }

@@ -95,14 +95,14 @@ public class TreeWriterTests(PostgresFixture postgres)
             actor,
             async (writes, ct) =>
             {
-                await writes.CreateSourceAsync($"f-{id}", null, null, ct);
-                await writes.UpdateSourceAsync(Guid.CreateVersion7(), $"f-renamed-{id}", null, null, ct);
+                await writes.CreateSourceAsync(new($"f-{id}"), ct);
+                await writes.UpdateSourceAsync(Guid.CreateVersion7(), new($"f-renamed-{id}"), ct);
             },
             "record_not_found",
             ct);
 
         // A later run on the same context saves only its own writes.
-        await TestWrites.RunAsync(scope.ServiceProvider, actor, (writes, ct) => writes.CreateSourceAsync($"g-{id}", null, null, ct), ct);
+        await TestWrites.RunAsync(scope.ServiceProvider, actor, (writes, ct) => writes.CreateSourceAsync(new($"g-{id}"), ct), ct);
         Assert.Equal(0, await testDb.CountSourcesTitledAsync($"f-{id}", ct));
         Assert.Equal(0, await testDb.CountSourcesTitledAsync($"f-renamed-{id}", ct));
         Assert.Equal(1, await testDb.CountSourcesTitledAsync($"g-{id}", ct));
@@ -130,8 +130,8 @@ public class TreeWriterTests(PostgresFixture postgres)
             actor,
             async (writes, ct) =>
             {
-                await writes.CreateSourceAsync($"lost-{id}", null, null, ct);
-                await writes.UpdateSourceAsync(Guid.CreateVersion7(), $"renamed-{id}", null, null, ct);
+                await writes.CreateSourceAsync(new($"lost-{id}"), ct);
+                await writes.UpdateSourceAsync(Guid.CreateVersion7(), new($"renamed-{id}"), ct);
             },
             "record_not_found",
             ct);

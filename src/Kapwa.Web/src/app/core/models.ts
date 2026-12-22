@@ -292,6 +292,7 @@ export interface CitationView {
   source: SourceSummaryView;
   date?: DateView | null;
   recordDate?: DateView | null;
+  isPrivate: boolean;
   untrusted: {
     locator: string | null;
     notes: string | null;
@@ -390,6 +391,7 @@ export interface SourceSummaryView {
   id: string;
   holdings: HoldingView[];
   date?: DateView | null;
+  isPrivate: boolean;
   untrusted: { title: string; notes: string | null };
 }
 
@@ -498,6 +500,8 @@ export interface CitationListItem {
   date: DateView | null;
   /** The persons the citation's names are linked to. */
   personIds: string[];
+  /** Whether the citation or its source is private; absent on a row drawn from a fact's citation links, which do not say. */
+  isPrivate?: boolean;
   untrusted: {
     sourceTitle: string;
     locator: string | null;
@@ -510,6 +514,7 @@ export interface CitationListItem {
 export interface SourcePageView {
   id: string;
   version: number;
+  isPrivate: boolean;
   untrusted: { title: string; notes: string | null };
   date?: DateView | null;
   holdings: HoldingView[];
@@ -664,6 +669,8 @@ export interface NewCitationFields {
   locator?: string;
   date?: string;
   notes?: string;
+  /** Hides the citation from visitors and viewers. Left out, a new citation is public and a stored one stays as it is. */
+  isPrivate?: boolean;
   /** The record's own words, exactly as typed. Left out, a stored citation's transcription is emptied. */
   transcription?: string;
   /** The translations to add or update; each one named is recorded as matching the transcription. A stored translation not named stays as it is. */
@@ -679,11 +686,13 @@ export interface CitationNameDetails {
   role?: string | null;
 }
 
-/** A source as the browser saves it: its title, notes and date. Its holdings are saved one at a time and left as they are. */
+/** A source as the browser saves it: its title, notes and date, and whether it is private when that changed. Its holdings are saved one at a time and left as they are. */
 export interface SourceSave {
   title: string;
   notes: string | null;
   date?: string | null;
+  /** Left out, a new source is public and a stored one stays as it is. */
+  isPrivate?: boolean;
 }
 
 /** A person a citation name is linked to: one already in the tree, or a new one. */
@@ -834,6 +843,7 @@ export interface ResearchNoteView {
   sources: ResearchNoteSourceView[];
   repositories: ResearchNoteRepositoryView[];
   notes: LinkedResearchNoteView[];
+  isPrivate: boolean;
   untrusted: { title: string; text: string | null };
 }
 
@@ -897,6 +907,8 @@ export interface ResearchNoteDetails {
   text: string | null;
   date: string | null;
   state: string | null;
+  /** Left out, a new note is public and a stored one stays as it is. */
+  isPrivate?: boolean;
 }
 
 /** One record a research note is to link to, by the ID of its kind. */
@@ -1038,6 +1050,7 @@ export interface CitationTableItem {
   unlinkedCount: number;
   imageCount: number | null;
   addedAt: string;
+  isPrivate: boolean;
   untrusted: {
     sourceTitle: string;
     locator: string | null;
@@ -1081,6 +1094,7 @@ export interface SourceTableItem {
   citationCount: number;
   fileCount: number | null;
   addedAt: string;
+  isPrivate: boolean;
   untrusted: { title: string };
 }
 
@@ -1114,6 +1128,7 @@ export interface ResearchNoteTableItem {
   addedAt: string;
   factIds: string[];
   relationshipIds: string[];
+  isPrivate: boolean;
   untrusted: { title: string };
 }
 

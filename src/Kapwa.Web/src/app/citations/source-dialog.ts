@@ -6,11 +6,13 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
+import { HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { dateFormsMessage } from './citation-form';
 import { readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
 import { DateView } from '../core/models';
+import { turnedPrivacy } from '../core/privacy';
 import { DateInput } from '../edit/date-input';
 import { SaveState, textOrNull } from '../edit/save-state';
 
@@ -24,6 +26,7 @@ export interface SourceContext extends SourceDate {
   sourceId?: string;
   title: string;
   notes: string | null;
+  isPrivate: boolean;
 }
 
 /** The date of a source as read, for the dialog's context. */
@@ -32,12 +35,12 @@ export function sourceDateOf(source: { date?: DateView | null }): SourceDate {
 }
 
 /**
- * Edits a source's title, date and notes, or makes a new one, and closes with the source's ID once the server has saved
+ * Edits a source's title, date, notes and whether it is private, or makes a new one, and closes with the source's ID once the server has saved
  * it. Its holdings are added and changed on the source page.
  */
 @Component({
   selector: 'app-source-dialog',
-  imports: [DateInput, ReactiveFormsModule, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmTextarea, HlmDialogImports],
+  imports: [DateInput, ReactiveFormsModule, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmSwitchImports, HlmTextarea, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
@@ -59,6 +62,13 @@ export function sourceDateOf(source: { date?: DateView | null }): SourceDate {
         <label hlmFieldLabel for="source-notes">Notes</label>
         <textarea hlmTextarea id="source-notes" rows="3" formControlName="notes"></textarea>
       </hlm-field>
+      <hlm-field orientation="horizontal">
+        <hlm-field-content>
+          <label hlmFieldLabel class="cursor-pointer" for="source-private">Private</label>
+          <hlm-field-description>Only editors and admins see it, its citations and its files.</hlm-field-description>
+        </hlm-field-content>
+        <hlm-switch inputId="source-private" formControlName="isPrivate" />
+      </hlm-field>
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
@@ -78,6 +88,7 @@ export class SourceDialog {
     title: new FormControl(this.context.title, { nonNullable: true }),
     notes: new FormControl(this.context.notes ?? '', { nonNullable: true }),
     date: new FormControl(this.context.date ?? '', { nonNullable: true }),
+    isPrivate: new FormControl(this.context.isPrivate, { nonNullable: true }),
   });
 
   /** Whether Save was pressed while the title is blank. */
@@ -89,7 +100,7 @@ export class SourceDialog {
 
   protected save(event: Event): void {
     event.preventDefault();
-    const { title, notes, date } = this.form.getRawValue();
+    const { title, notes, date, isPrivate } = this.form.getRawValue();
     const text = textOrNull(title);
     this.showBlankTitle.set(text === null);
     if (text === null) {
@@ -100,7 +111,7 @@ export class SourceDialog {
       this.message.set(dateFormsMessage);
       return;
     }
-    const source = { title: text, notes: textOrNull(notes), date: dateText };
+    const source = { title: text, notes: textOrNull(notes), date: dateText, ...turnedPrivacy(isPrivate, this.context.isPrivate) };
     const id = this.context.sourceId;
     if (id === undefined) {
       this.write.run(this.edits.createSource(source), ({ id: created }) => this.ref.close(created));

@@ -86,7 +86,7 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
                 }
 
                 NewCitation given = save.Citation;
-                CitationValues values = ValuesOf(given);
+                CitationValues values = ValuesOf(given, citation.IsPrivate);
                 if (values != ValuesOf(citation))
                 {
                     await writes.UpdateCitationAsync(citationId, values, ct);
@@ -242,10 +242,11 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
     }
 
     // What a citation is given of its own, as the write takes it.
-    internal static CitationValues ValuesOf(NewCitation given) => new(given.Locator, given.Notes, given.Date, given.Transcription);
+    internal static CitationValues ValuesOf(NewCitation given, bool storedIsPrivate = false) =>
+        new(given.Locator, given.Notes, given.Date, given.Transcription, given.IsPrivate ?? storedIsPrivate);
 
     // What a stored citation holds of its own, to tell whether a save changes it.
-    private static CitationValues ValuesOf(Citation stored) => new(stored.Locator, stored.Notes, stored.Date, stored.Transcription);
+    private static CitationValues ValuesOf(Citation stored) => new(stored.Locator, stored.Notes, stored.Date, stored.Transcription, stored.IsPrivate);
 
     // The translations a citation is given, as the write takes them.
     internal static IEnumerable<(string Language, string Text)> TranslationsOf(NewCitation given) =>

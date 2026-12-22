@@ -109,7 +109,7 @@ public class PersonPhotoService(KapwaDbContext db, TreeWriter writer, TreeWrites
             actor,
             async ct =>
             {
-                Guid sourceId = upload.SourceId ?? await writes.CreateSourceAsync(title!, null, null, ct);
+                Guid sourceId = upload.SourceId ?? await writes.CreateSourceAsync(new(title!), ct);
                 Guid mediaId = (await db.Media.AsNoTracking().FirstOrDefaultAsync(m => m.SourceId == sourceId && m.Sha256 == stored.Sha256, ct))?.Id
                     ?? await writes.CreateSourceFileAsync(sourceId, null, contentType, stored.ByteSize, stored.Sha256, null, fileName, ct);
                 await writes.SetPersonPhotoAsync(personId, key, mediaId, null, frame, ct);

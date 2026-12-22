@@ -48,11 +48,11 @@ public class CitationTextSearchTests(PostgresFixture postgres)
                 actor,
                 async (writes, token) =>
                 {
-                    Guid register = await writes.CreateSourceAsync("Baptism register", null, null, token);
+                    Guid register = await writes.CreateSourceAsync(new("Baptism register"), token);
                     first = await writes.CreateCitationAsync(register, new CitationValues("no. 1", null, null, "Joséphum filium\nlegitimum"), token);
                     await writes.SetCitationTranslationAsync(first, "en", "lawful son of the fisherman", token);
                     second = await writes.CreateCitationAsync(register, new CitationValues("no. 2", null, null, null), token);
-                    Guid chronicle = await writes.CreateSourceAsync("Parish chronicle", null, null, token);
+                    Guid chronicle = await writes.CreateSourceAsync(new("Parish chronicle"), token);
                     third = await writes.CreateCitationAsync(chronicle, new CitationValues("p. 4", null, "1975", "drowned fisherman"), token);
                     await writes.CreateCitationNameAsync(third, 0, "Maria Santos", null, null, maria, token);
                 },

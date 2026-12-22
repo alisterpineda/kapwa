@@ -164,6 +164,25 @@ describe('PlacePage', () => {
     expect(below.textContent!.replace(/\s+/g, ' ')).toContain('6 facts · 6 people');
   });
 
+  it('says no citation only of an unsourced fact', async () => {
+    const el = await open(
+      place({
+        facts: [
+          { ...fact('f1', 'residence', 'state', [['p1', 'subject', 'María']], null, []), unsourced: false },
+          fact('f2', 'residence', 'state', [['p2', 'subject', 'Juan']], null, []),
+        ],
+      }),
+    );
+    const said = Array.from(el.querySelectorAll('.fact-row')).map((row) => [
+      row.querySelector('.fact-who')!.textContent!.trim(),
+      row.querySelector('.fact-citations')!.textContent!.trim(),
+    ]);
+    expect(said).toEqual([
+      ['María', ''],
+      ['Juan', 'no citation'],
+    ]);
+  });
+
   it('hides the type filter when all facts share one type and marks uncited facts', async () => {
     const el = await open(
       place({

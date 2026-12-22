@@ -168,7 +168,9 @@ import {
                         </p>
                         <div class="fact-citations">
                           @if (links.length === 0) {
-                            <span class="text-xs italic text-muted-foreground">no citation</span>
+                            @if (fact.unsourced) {
+                              <span class="text-xs italic text-muted-foreground">no citation</span>
+                            }
                           } @else if (links.length === 1 || expanded().has(fact.id)) {
                             <span class="flex flex-wrap gap-1.5">
                               @for (c of links; track c.citationId) {

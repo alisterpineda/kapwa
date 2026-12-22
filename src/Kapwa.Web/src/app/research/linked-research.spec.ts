@@ -38,6 +38,7 @@ const source: SourcePageView = {
   holdings: [],
   files: [],
   citations: [],
+  isPrivate: false,
 };
 
 const repository: RepositoryPageView = {
@@ -50,7 +51,8 @@ const repository: RepositoryPageView = {
 const citation: CitationView = {
   id: 'c1',
   version: 1,
-  source: { id: 's1', holdings: [], untrusted: { title: 'Libro de bautismos', notes: null } },
+  source: { id: 's1', holdings: [], isPrivate: false, untrusted: { title: 'Libro de bautismos', notes: null } },
+  isPrivate: false,
   untrusted: { locator: 'f. 84', notes: null, transcription: null },
   translations: [],
   repositories: [],

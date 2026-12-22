@@ -166,7 +166,8 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
             PatchValues.Overlay("date", patch.Date, citation.Date, cleared),
             copies.Count > 0 ? copies : null,
             PatchValues.Overlay("transcription", patch.Transcription, citation.Transcription, cleared),
-            patch.SetTranslations);
+            patch.SetTranslations,
+            patch.IsPrivate ?? citation.IsPrivate);
     }
 
     // One save row for each stored name the patch changes, with its stored values under the change, then one for each name it adds.

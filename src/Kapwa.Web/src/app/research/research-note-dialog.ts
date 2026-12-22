@@ -7,11 +7,13 @@ import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
+import { HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { dateFormsMessage, readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
 import { label } from '../core/labels';
 import { ResearchNoteDetails, ResearchNoteTarget, ResearchNoteView } from '../core/models';
+import { turnedPrivacy } from '../core/privacy';
 import { researchNoteStates } from '../core/vocabulary';
 import { DateInput } from '../edit/date-input';
 import { SaveState, textOrNull } from '../edit/save-state';
@@ -24,12 +26,12 @@ export interface ResearchNoteContext {
 }
 
 /**
- * Creates a research note, or edits its title, state, date and text. Closes with the note's ID once the server has
+ * Creates a research note, or edits its title, state, date, text and whether it is private. Closes with the note's ID once the server has
  * saved it, which is the new note's ID for a new one.
  */
 @Component({
   selector: 'app-research-note-dialog',
-  imports: [DateInput, ReactiveFormsModule, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmNativeSelectImports, HlmTextarea, HlmDialogImports],
+  imports: [DateInput, ReactiveFormsModule, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmNativeSelectImports, HlmSwitchImports, HlmTextarea, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
@@ -73,6 +75,13 @@ export interface ResearchNoteContext {
           </ul>
         }
       </hlm-field>
+      <hlm-field orientation="horizontal">
+        <hlm-field-content>
+          <label hlmFieldLabel class="cursor-pointer" for="research-note-private">Private</label>
+          <hlm-field-description>Only editors and admins see it.</hlm-field-description>
+        </hlm-field-content>
+        <hlm-switch inputId="research-note-private" formControlName="isPrivate" />
+      </hlm-field>
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
@@ -98,6 +107,7 @@ export class ResearchNoteDialog {
     state: new FormControl(this.context.note?.state ?? '', { nonNullable: true }),
     date: new FormControl(this.context.note?.date ?? '', { nonNullable: true }),
     text: new FormControl(this.context.note?.untrusted.text ?? '', { nonNullable: true }),
+    isPrivate: new FormControl(this.context.note?.isPrivate ?? false, { nonNullable: true }),
   });
 
   /** Whether Save was pressed while the title is blank. */
@@ -109,7 +119,7 @@ export class ResearchNoteDialog {
 
   protected save(event: Event): void {
     event.preventDefault();
-    const { title: typed, state, date: typedDate, text } = this.form.getRawValue();
+    const { title: typed, state, date: typedDate, text, isPrivate } = this.form.getRawValue();
     const title = textOrNull(typed);
     this.showBlankTitle.set(title === null);
     if (title === null) {
@@ -120,8 +130,9 @@ export class ResearchNoteDialog {
       this.message.set(dateFormsMessage);
       return;
     }
-    const details: ResearchNoteDetails = { title, text: textOrNull(text), date, state: textOrNull(state) };
     const note = this.context.note;
+    const privacy = turnedPrivacy(isPrivate, note?.isPrivate ?? false);
+    const details: ResearchNoteDetails = { title, text: textOrNull(text), date, state: textOrNull(state), ...privacy };
     if (note) {
       this.write.run(this.edits.updateResearchNote(note.id, details), () => this.ref.close(note.id));
     } else {

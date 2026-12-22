@@ -10,6 +10,7 @@ public class CitationService(KapwaDbContext db, IReadProjection projection, Read
 {
     public async Task<CitationView?> GetAsync(Actor actor, Guid citationId, CancellationToken ct)
     {
+        AudienceRules rules = await audience.ForAsync(actor, ct);
         Citation? citation = await db.Citations.AsNoTracking().FirstOrDefaultAsync(c => c.Id == citationId, ct);
         if (citation is null)
         {
@@ -61,11 +62,11 @@ public class CitationService(KapwaDbContext db, IReadProjection projection, Read
             .Where(p => citedPlaceIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, ct);
         Dictionary<Guid, int> factCitedBy = await CitingCitationsAsync(
-            db.CitationLinks.Where(l => l.FactId != null && citedFactIds.Contains(l.FactId.Value)), l => l.FactId!.Value, ct);
+            ReadQueries.ShownCitationLinks(db).Where(l => l.FactId != null && citedFactIds.Contains(l.FactId.Value)), l => l.FactId!.Value, ct);
         Dictionary<Guid, int> relationshipCitedBy = await CitingCitationsAsync(
-            db.CitationLinks.Where(l => l.RelationshipId != null && citedRelationshipIds.Contains(l.RelationshipId.Value)), l => l.RelationshipId!.Value, ct);
+            ReadQueries.ShownCitationLinks(db).Where(l => l.RelationshipId != null && citedRelationshipIds.Contains(l.RelationshipId.Value)), l => l.RelationshipId!.Value, ct);
         Dictionary<Guid, int> associationCitedBy = await CitingCitationsAsync(
-            db.CitationLinks.Where(l => l.AssociationId != null && citedAssociationIds.Contains(l.AssociationId.Value)), l => l.AssociationId!.Value, ct);
+            ReadQueries.ShownCitationLinks(db).Where(l => l.AssociationId != null && citedAssociationIds.Contains(l.AssociationId.Value)), l => l.AssociationId!.Value, ct);
         Guid[] namedPersonIds = citationNames.Where(n => n.PersonId != null).Select(n => n.PersonId!.Value)
             .Concat(citedParticipants.Select(p => p.PersonId))
             .Concat(citedRelationships.Values.SelectMany(r => new[] { r.FromPersonId, r.ToPersonId }))
@@ -169,11 +170,10 @@ public class CitationService(KapwaDbContext db, IReadProjection projection, Read
                 new UntrustedCitationTranslationText(t.Text)))
             .ToList();
 
-        AudienceRules rules = await audience.ForAsync(actor, ct);
         return projection.Project(rules, new CitationView(
             citation.Id,
             citation.Version,
-            new SourceSummaryView(source.Id, ReadQueries.ViewDate(source), new UntrustedSourceText(source.Title, source.Notes), await ReadQueries.HoldingsOfAsync(db, source.Id, ct)),
+            new SourceSummaryView(source.Id, ReadQueries.ViewDate(source), new UntrustedSourceText(source.Title, source.Notes), await ReadQueries.HoldingsOfAsync(db, source.Id, ct), source.IsPrivate),
             ReadQueries.ViewDate(citation),
             ReadQueries.RecordDate(citation, source),
             new UntrustedCitationText(citation.Locator, citation.Notes, citation.Transcription),
@@ -181,13 +181,15 @@ public class CitationService(KapwaDbContext db, IReadProjection projection, Read
             media,
             nameViews,
             cites,
-            translations));
+            translations,
+            citation.IsPrivate));
     }
 
-    // How many citations hold a live citation of each fact or relationship the links cite; a citation that cites one twice counts once.
+    // How many citations the reader may see hold a live citation of each fact or relationship the links cite; a citation that cites one
+    // twice counts once.
     private static Task<Dictionary<Guid, int>> CitingCitationsAsync(
         IQueryable<CitationLink> links, System.Linq.Expressions.Expression<Func<CitationLink, Guid>> target, CancellationToken ct) =>
-        links.AsNoTracking()
+        links
             .GroupBy(target)
             .Select(g => new { g.Key, Count = g.Select(l => l.CitationId).Distinct().Count() })
             .ToDictionaryAsync(g => g.Key, g => g.Count, ct);

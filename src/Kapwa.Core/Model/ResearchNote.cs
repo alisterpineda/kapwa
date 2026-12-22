@@ -10,6 +10,9 @@ public class ResearchNote : TreeRecord, IDated
     // Open or closed, or neither.
     public string? State { get; set; }
 
+    // Hidden from visitors and viewers; only editors and admins read it.
+    public bool IsPrivate { get; set; }
+
     public string? Date { get; set; }
 
     public DateOnly? SortDate { get; set; }

@@ -9,6 +9,11 @@ namespace Kapwa.Core;
 
 public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : IdentityUserContext<User, Guid>(options), IDataProtectionKeyContext
 {
+    // Whether this context's reads leave out private sources, citations and research notes, which only editors and admins
+    // read; ReadAudience sets it. A private source does not by itself hide the rows under it, so a read that reaches a
+    // citation, a file or an image checks that its source is there too.
+    public bool HidesPrivate { get; set; }
+
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
 
@@ -86,12 +91,16 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         ConfigureTreeRecord<Source>(modelBuilder, source =>
         {
             source.Property(s => s.Title).HasMaxLength(TextLimits.Short);
+            source.Property(s => s.IsPrivate).HasDefaultValue(false);
+            source.HasQueryFilter(QueryFilterNames.Private, s => !HidesPrivate || !s.IsPrivate);
             ConfigureDated(source);
         });
 
         ConfigureTreeRecord<Citation>(modelBuilder, citation =>
         {
             citation.Property(c => c.Locator).HasMaxLength(TextLimits.Short);
+            citation.Property(c => c.IsPrivate).HasDefaultValue(false);
+            citation.HasQueryFilter(QueryFilterNames.Private, c => !HidesPrivate || !c.IsPrivate);
             ConfigureDated(citation);
             citation.HasOne<Source>().WithMany().HasForeignKey(c => c.SourceId).OnDelete(DeleteBehavior.Restrict);
         });
@@ -216,6 +225,8 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         {
             note.Property(n => n.Title).HasMaxLength(TextLimits.Short);
             note.Property(n => n.State).HasMaxLength(16);
+            note.Property(n => n.IsPrivate).HasDefaultValue(false);
+            note.HasQueryFilter(QueryFilterNames.Private, n => !HidesPrivate || !n.IsPrivate);
             ConfigureDated(note);
         });
 

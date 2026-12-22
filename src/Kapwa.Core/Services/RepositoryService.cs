@@ -10,6 +10,7 @@ public class RepositoryService(TreeWriter writer, TreeWrites writes, KapwaDbCont
 {
     public async Task<RepositoryPageView?> GetAsync(Actor actor, Guid repositoryId, CancellationToken ct)
     {
+        AudienceRules rules = await audience.ForAsync(actor, ct);
         Repository? repository = await db.Repositories.AsNoTracking().FirstOrDefaultAsync(r => r.Id == repositoryId, ct);
         if (repository is null)
         {
@@ -26,7 +27,7 @@ public class RepositoryService(TreeWriter writer, TreeWrites writes, KapwaDbCont
             .Select(x => new RepositorySourceView(x.SourceId, x.HoldingId, new UntrustedRepositorySourceText(x.Title, x.Note, x.Url)))
             .ToList();
 
-        return projection.Project(await audience.ForAsync(actor, ct), new RepositoryPageView(repository.Id, repository.Version, new UntrustedRepositoryText(repository.Name, repository.Notes, repository.Url), sources));
+        return projection.Project(rules, new RepositoryPageView(repository.Id, repository.Version, new UntrustedRepositoryText(repository.Name, repository.Notes, repository.Url), sources));
     }
 
     public async Task<Guid> CreateAsync(Actor actor, string name, string? notes, string? url, CancellationToken ct)

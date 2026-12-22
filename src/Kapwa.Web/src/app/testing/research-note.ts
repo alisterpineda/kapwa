@@ -20,6 +20,7 @@ export function researchNote(overrides: Partial<ResearchNoteView> = {}): Researc
     sources: [],
     repositories: [],
     notes: [],
+    isPrivate: false,
     untrusted: { title: 'When was Ana born?', text: null },
     ...overrides,
   };
@@ -34,6 +35,7 @@ export function researchNoteItem(id: string, overrides: Partial<ResearchNoteTabl
     addedAt: '2026-12-01T10:00:00Z',
     factIds: [],
     relationshipIds: [],
+    isPrivate: false,
     untrusted: { title: `Note ${id}` },
     ...overrides,
   };

@@ -93,6 +93,11 @@ describe('ResearchNotePage', () => {
     expect(hrefs('.related')).toEqual(['/research/n2']);
   });
 
+  it('shows a Private badge on a private note', async () => {
+    const el = await open(researchNote({ isPrivate: true }));
+    expect(el.querySelector('header [hlmBadge]')!.textContent!.trim()).toBe('Private');
+  });
+
   it('draws no badge, date or empty section, and no link for a fact with nobody on it', async () => {
     const el = await open(researchNote({ facts: [{ linkId: 'l1', factId: 'f1', type: 'birth', date: null, participants: [], untrusted: { value: null } }] }));
     expect(el.querySelector('header [hlmBadge]')).toBeNull();
@@ -182,6 +187,38 @@ describe('ResearchNotePage', () => {
     (await pendingRequest(http, '/api/research-notes/list?pageSize=50')).flush({ results: [], total: 0, page: 1, pageSize: 50 });
     // The list page must render once before the test ends: torn down before its first render, its list has no inputs yet.
     await vi.waitFor(() => expect(document.body.textContent).toContain('No research notes yet.'));
+  });
+
+  it('says whether a note is private only when the switch was turned', async () => {
+    const stored = researchNote({ isPrivate: true });
+    const el = await open(stored);
+    const box = <T extends Element>(selector: string) => document.body.querySelector<T & HTMLElement>(`app-research-note-dialog ${selector}`)!;
+    const privacy = () => box<HTMLButtonElement>('button[role="switch"]');
+    const save = () => box<HTMLButtonElement>('button[type="submit"]').click();
+    findButton(el, 'Edit')!.click();
+    await dialogDrawn('app-research-note-dialog');
+    expect(privacy().getAttribute('aria-checked')).toBe('true');
+    expect(box('form').textContent).toContain('Only editors and admins see it.');
+    typeInto('#research-note-title', 'When was Ana baptised?');
+    save();
+    const kept = http.expectOne(url);
+    expect(kept.request.body).not.toHaveProperty('isPrivate');
+    kept.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(stored);
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(document.body.querySelector('app-research-note-dialog')).toBeNull();
+    });
+
+    findButton(el, 'Edit')!.click();
+    await dialogDrawn('app-research-note-dialog');
+    privacy().click();
+    TestBed.tick();
+    save();
+    const off = http.expectOne(url);
+    expect(off.request.body.isPrivate).toBe(false);
+    off.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(researchNote());
   });
 
   it('asks to delete the note by its present title after a rename', async () => {

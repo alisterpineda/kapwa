@@ -208,10 +208,10 @@ public class CitationListTests(PostgresFixture postgres)
                 Guid fs = await writes.CreateRepositoryAsync("FamilySearch", null, "https://familysearch.org", token);
                 Guid parish = await writes.CreateRepositoryAsync("Parish Archive", null, null, token);
 
-                Guid baptismSource = await writes.CreateSourceAsync("Baptism register", null, null, token);
+                Guid baptismSource = await writes.CreateSourceAsync(new("Baptism register"), token);
                 Guid holding = await writes.CreateHoldingAsync(baptismSource, fs, null, null, token);
-                Guid burialSource = await writes.CreateSourceAsync("Burial register", null, "1905", token);
-                Guid civilSource = await writes.CreateSourceAsync("Civil notes", null, null, token);
+                Guid burialSource = await writes.CreateSourceAsync(new("Burial register", Date: "1905"), token);
+                Guid civilSource = await writes.CreateSourceAsync(new("Civil notes"), token);
 
                 Guid first = await writes.CreateCitationAsync(baptismSource, new CitationValues("f. 12v", null, "1880-05-01", null), token);
                 await writes.CreateCitationHoldingAsync(first, holding, "film 1", null, token);

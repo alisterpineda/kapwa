@@ -14,8 +14,13 @@ public class QueryFilterTests(PostgresFixture postgres)
 {
     private static readonly string[] SoftDeleteOnly = [QueryFilterNames.SoftDelete];
 
+    private static readonly string[] SoftDeleteAndPrivate = [QueryFilterNames.Private, QueryFilterNames.SoftDelete];
+
     private static readonly Dictionary<Type, string[]> ExpectedFilters = new()
     {
+        [typeof(Source)] = SoftDeleteAndPrivate,
+        [typeof(Citation)] = SoftDeleteAndPrivate,
+        [typeof(ResearchNote)] = SoftDeleteAndPrivate,
         [typeof(User)] = [],
         [typeof(AuditEntry)] = [],
         [typeof(IdentityUserClaim<Guid>)] = [],

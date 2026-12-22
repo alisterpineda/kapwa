@@ -32,7 +32,7 @@ public class ResearchNoteService(TreeWriter writer, TreeWrites writes, KapwaDbCo
             actor,
             async ct =>
             {
-                Guid id = await writes.CreateResearchNoteAsync(note.Title, note.Text, note.Date, note.State, ct);
+                Guid id = await writes.CreateResearchNoteAsync(new(note.Title, note.Text, note.Date, note.State, note.IsPrivate), ct);
                 await LinkAsync(id, targets, ct);
                 return id;
             },
@@ -57,9 +57,18 @@ public class ResearchNoteService(TreeWriter writer, TreeWrites writes, KapwaDbCo
     public async Task RemoveLinkAsync(Actor actor, Guid noteId, Guid linkId, CancellationToken ct) =>
         await writer.RunAsync(actor, ct => RemoveOwnLinkAsync(noteId, linkId, ct), ct);
 
-    // Replaces the note's title, text, date and state: one the edit leaves out is emptied.
+    // Replaces the note's title, text, date and state: one the edit leaves out is emptied. Whether the note is private stays as
+    // it is stored unless the edit says.
     public async Task UpdateAsync(Actor actor, Guid noteId, ResearchNoteEdit edit, CancellationToken ct) =>
-        await writer.RunAsync(actor, ct => writes.UpdateResearchNoteAsync(noteId, edit.Title, edit.Text, edit.Date, edit.State, ct), ct);
+        await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                ResearchNote stored = await db.ResearchNotes.AsNoTracking().SingleOrDefaultAsync(n => n.Id == noteId, ct)
+                    ?? throw new WriteRejectedException("record_not_found", "The research note does not exist.");
+                await writes.UpdateResearchNoteAsync(noteId, new(edit.Title, edit.Text, edit.Date, edit.State, edit.IsPrivate ?? stored.IsPrivate), ct);
+            },
+            ct);
 
     // Changes the values the patch gives, empties those Clear lists and keeps the rest, then removes the links it names and adds
     // the new ones, all in one batch.
@@ -77,10 +86,12 @@ public class ResearchNoteService(TreeWriter writer, TreeWrites writes, KapwaDbCo
                     ?? throw new WriteRejectedException("record_not_found", "The research note does not exist.");
                 await writes.UpdateResearchNoteAsync(
                     noteId,
-                    patch.Title ?? stored.Title,
-                    PatchValues.Overlay("text", patch.Text, stored.Text, clear),
-                    PatchValues.Overlay("date", patch.Date, stored.Date, clear),
-                    PatchValues.Overlay("state", patch.State, stored.State, clear),
+                    new(
+                        patch.Title ?? stored.Title,
+                        PatchValues.Overlay("text", patch.Text, stored.Text, clear),
+                        PatchValues.Overlay("date", patch.Date, stored.Date, clear),
+                        PatchValues.Overlay("state", patch.State, stored.State, clear),
+                        patch.IsPrivate ?? stored.IsPrivate),
                     ct);
                 foreach (Guid linkId in patch.RemoveLinkIds ?? [])
                 {
@@ -243,14 +254,15 @@ public class ResearchNoteService(TreeWriter writer, TreeWrites writes, KapwaDbCo
             Sources: [.. sourceRows.Select(r => new ResearchNoteSourceView(r.LinkId, r.Id, new UntrustedResearchNoteSourceText(r.Title)))],
             Repositories: [.. repositoryRows.Select(r => new ResearchNoteRepositoryView(r.LinkId, r.Id, new UntrustedResearchNoteRepositoryText(r.Name)))],
             Notes: [.. noteRows.Select(r => new LinkedResearchNoteView(r.LinkId, r.Id, r.State, r.Date, new UntrustedLinkedResearchNoteText(r.Title)))],
-            new UntrustedResearchNoteText(note.Title, note.Text));
+            new UntrustedResearchNoteText(note.Title, note.Text),
+            note.IsPrivate);
     }
 }
 
 public sealed record NewResearchNote(
-    string Title, string? Text = null, string? Date = null, string? State = null, IReadOnlyList<ResearchNoteTarget>? Links = null);
+    string Title, string? Text = null, string? Date = null, string? State = null, IReadOnlyList<ResearchNoteTarget>? Links = null, bool IsPrivate = false);
 
-public sealed record ResearchNoteEdit(string Title, string? Text = null, string? Date = null, string? State = null);
+public sealed record ResearchNoteEdit(string Title, string? Text = null, string? Date = null, string? State = null, bool? IsPrivate = null);
 
 // The values a change to a research note gives; a value left null keeps what is stored, and a name listed in Clear empties its value.
 public sealed record ResearchNotePatch(
@@ -260,4 +272,5 @@ public sealed record ResearchNotePatch(
     string? State = null,
     IReadOnlyList<string>? Clear = null,
     IReadOnlyList<ResearchNoteTarget>? AddLinks = null,
-    IReadOnlyList<Guid>? RemoveLinkIds = null);
+    IReadOnlyList<Guid>? RemoveLinkIds = null,
+    bool? IsPrivate = null);

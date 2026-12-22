@@ -185,7 +185,7 @@ public class ResearchNoteListTests(PostgresFixture postgres)
             async (writes, token) =>
             {
                 repository = await writes.CreateRepositoryAsync("Parish archive", null, null, token);
-                source = await writes.CreateSourceAsync("Baptism register", null, null, token);
+                source = await writes.CreateSourceAsync(new("Baptism register"), token);
                 citation = await writes.CreateCitationAsync(source, new CitationValues("no. 1", null, "1875", null), token);
                 await writes.CreateCitationNameAsync(citation, 0, "Ana Cruz", null, null, child, token);
             },

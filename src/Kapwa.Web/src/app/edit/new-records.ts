@@ -17,7 +17,7 @@ export type CreatedInDialog = 'persons' | 'places' | 'sources' | 'repositories' 
 const dialogOf: Record<CreatedInDialog, { component: ComponentType<unknown>; context: object }> = {
   persons: { component: NewPersonDialog, context: {} },
   places: { component: PlaceDialog, context: {} satisfies PlaceContext },
-  sources: { component: SourceDialog, context: { title: '', notes: null, date: null } satisfies SourceContext },
+  sources: { component: SourceDialog, context: { title: '', notes: null, date: null, isPrivate: false } satisfies SourceContext },
   repositories: { component: RepositoryDialog, context: {} satisfies RepositoryContext },
   researchNotes: { component: ResearchNoteDialog, context: {} satisfies ResearchNoteContext },
 };

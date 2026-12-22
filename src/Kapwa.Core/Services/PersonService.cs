@@ -132,9 +132,6 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
         ILookup<Guid, CitationHoldingView> copies = await ReadQueries.CopiesAsync(db, citationIds, ct);
         CitedNames named = await ReadQueries.CitedNamesAsync(db, citationIds, rules, ct);
 
-        List<CitationLinkView> CitationsOf(Guid relationshipId) =>
-            ReadQueries.ViewCitationLinks(citationLinks.Where(l => l.RelationshipId == relationshipId), cited, recordEvents, copies, named);
-
         RelatedPersonView RelatedPerson(Guid id) => ReadQueries.ViewRelated(id, otherNames, otherSexes, lives);
 
         List<RelationshipView> relationshipViews = relationships
@@ -142,7 +139,7 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
             {
                 bool isParent = r.FromPersonId == personId;
                 Guid otherId = isParent ? r.ToPersonId : r.FromPersonId;
-                List<CitationLinkView> citations = CitationsOf(r.Id);
+                List<CitationLink> relationshipLinks = [.. citationLinks.Where(l => l.RelationshipId == r.Id)];
                 return new RelationshipView(
                     r.Id,
                     r.RelationshipType,
@@ -153,8 +150,9 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
                         ? siblingParents.Where(s => s.ToPersonId == r.ToPersonId).Select(s => s.FromPersonId).Distinct().Select(RelatedPerson).ToList()
                         : [],
                     r.Order,
-                    citations.Count == 0,
-                    citations,
+                    // Any link counts, so one cited only by a citation the reader may not see is not called unsourced.
+                    relationshipLinks.Count == 0,
+                    ReadQueries.ViewCitationLinks(relationshipLinks, cited, recordEvents, copies, named),
                     new UntrustedRelationshipText(r.Notes));
             })
             .ToList();
@@ -244,24 +242,60 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
                 new UntrustedAssociationText(null, a.Notes));
         }));
 
-        PersonPhotoView? photo = null;
-        if (person.PhotoKey is not null)
-        {
-            // A removed original still names the photo, so the soft-delete filter is lifted to tell it from one that is there.
-            bool removed = person.PhotoFromMediaId is { } mediaId
-                ? await db.Media.IgnoreQueryFilters().AnyAsync(m => m.Id == mediaId && m.DeletedAt != null, ct)
-                : person.PhotoFromCitationImageId is { } imageId
-                    && await db.CitationImages.IgnoreQueryFilters().AnyAsync(i => i.Id == imageId && i.DeletedAt != null, ct);
-            photo = new PersonPhotoView(
-                person.PhotoKey,
-                person.PhotoFromMediaId,
-                person.PhotoFromCitationImageId,
-                removed,
-                new PhotoFrameView(person.PhotoFrameLeft ?? 0, person.PhotoFrameTop ?? 0, person.PhotoFrameWidth ?? 0, person.PhotoFrameHeight ?? 0));
-        }
+        PersonPhotoView? photo = person.PhotoKey is null ? null : await PhotoAsync(person, ct);
 
         DateOnly today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         LifeStatusView? lifeStatus = (await ReadQueries.LifeStatusesAsync(db, [personId], today, ct)).GetValueOrDefault(personId);
         return projection.Project(rules, new PersonView(person.Id, person.Sex, person.Version, names, factViews, relationshipViews, externalIds, namedIn, siblings, familyEvents, couples, associations, photo, new UntrustedPersonText(person.Notes), lifeStatus));
+    }
+
+    // The person's photo, naming the original it was taken from only when the reader may see what that sits on.
+    private async Task<PersonPhotoView> PhotoAsync(Person person, CancellationToken ct)
+    {
+        Guid? fromMediaId = person.PhotoFromMediaId;
+        Guid? fromImageId = person.PhotoFromCitationImageId;
+        bool removed = false;
+        // A removed original still names the photo, so the soft-delete filter is lifted to tell it from one that is there. The
+        // lookups of its source and citation lift only that filter too, so a private one stays hidden.
+        if (fromMediaId is { } mediaId)
+        {
+            var original = await db.Media.IgnoreQueryFilters()
+                .Where(m => m.Id == mediaId)
+                .Select(m => new { m.SourceId, m.DeletedAt })
+                .FirstOrDefaultAsync(ct);
+            if (original is not null
+                && !await db.Sources.IgnoreQueryFilters([QueryFilterNames.SoftDelete]).AnyAsync(s => s.Id == original.SourceId, ct))
+            {
+                fromMediaId = null;
+            }
+            else
+            {
+                removed = original?.DeletedAt is not null;
+            }
+        }
+        else if (fromImageId is { } imageId)
+        {
+            var original = await db.CitationImages.IgnoreQueryFilters()
+                .Where(i => i.Id == imageId)
+                .Select(i => new { i.CitationId, i.DeletedAt })
+                .FirstOrDefaultAsync(ct);
+            if (original is not null
+                && !await ReadQueries.ShownCitations(db).IgnoreQueryFilters([QueryFilterNames.SoftDelete])
+                    .AnyAsync(c => c.Id == original.CitationId, ct))
+            {
+                fromImageId = null;
+            }
+            else
+            {
+                removed = original?.DeletedAt is not null;
+            }
+        }
+
+        return new PersonPhotoView(
+            person.PhotoKey!,
+            fromMediaId,
+            fromImageId,
+            removed,
+            new PhotoFrameView(person.PhotoFrameLeft ?? 0, person.PhotoFrameTop ?? 0, person.PhotoFrameWidth ?? 0, person.PhotoFrameHeight ?? 0));
     }
 }

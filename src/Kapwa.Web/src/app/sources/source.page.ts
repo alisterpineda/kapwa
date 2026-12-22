@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideEllipsis, lucidePencil, lucidePlus } from '@ng-icons/lucide';
+import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
@@ -30,7 +31,7 @@ import { Confirmations } from '../edit/confirm-dialog';
 
 /** One source and every citation under it, in the order the server gives them. */
 @Component({
-  imports: [LoadFailed, RouterLink, NgIcon, WebLink, RowMenu, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, RailNotes, SourceFiles, LinkedResearch],
+  imports: [LoadFailed, RouterLink, NgIcon, WebLink, RowMenu, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, RailNotes, SourceFiles, LinkedResearch],
   providers: [provideIcons({ lucideEllipsis, lucidePencil, lucidePlus })],
   template: `
     @switch (state().status) {
@@ -44,7 +45,12 @@ import { Confirmations } from '../edit/confirm-dialog';
         @if (ready(); as source) {
           <header class="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-4 border-b border-border pb-5">
             <div class="min-w-0 flex-1 space-y-1">
-              <h1 class="text-2xl font-semibold tracking-tight leading-tight">{{ source.untrusted.title }}</h1>
+              <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <h1 class="text-2xl font-semibold tracking-tight leading-tight">{{ source.untrusted.title }}</h1>
+                @if (source.isPrivate) {
+                  <span hlmBadge variant="secondary">Private</span>
+                }
+              </div>
               @if (sourceDateText(source); as dated) {
                 <p class="source-date text-xs text-muted-foreground">{{ dated }}</p>
               }
@@ -90,6 +96,9 @@ import { Confirmations } from '../edit/confirm-dialog';
                       <li class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5">
                         <div class="min-w-0 flex-1 space-y-0.5">
                           <a class="text-sm font-medium no-underline hover:underline" [routerLink]="['/citations', citation.citationId]">{{ citationLocator(citation) || 'No locator' }}</a>
+                          @if (citation.isPrivate) {
+                            <span hlmBadge variant="secondary" class="ms-2">Private</span>
+                          }
                           @if (citation.untrusted.names.length > 0) {
                             <div class="names text-xs text-muted-foreground">{{ citation.untrusted.names.join(', ') }}</div>
                           }
@@ -237,6 +246,7 @@ export class SourcePage {
         sourceId: source.id,
         title: source.untrusted.title,
         notes: source.untrusted.notes,
+        isPrivate: source.isPrivate,
         ...sourceDateOf(source),
       },
       () => this.saved.next(),

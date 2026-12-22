@@ -44,6 +44,7 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
                 UnlinkedCount = r.UnlinkedCount,
                 ImageCount = r.ImageCount,
                 CreatedAt = r.CreatedAt,
+                IsPrivate = r.IsPrivate,
             })
             .ToDictionaryAsync(r => r.Id, ct);
 
@@ -75,7 +76,8 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
                 new UntrustedCitationTableText(
                     row.SourceTitle,
                     row.Locator,
-                    namesByCitation[row.Id].Take(ReadQueries.NamesPerCitation).ToList()));
+                    namesByCitation[row.Id].Take(ReadQueries.NamesPerCitation).ToList()),
+                row.IsPrivate);
         })];
 
         return new CitationTableResult(items, total, query.Page, query.PageSize);
@@ -246,6 +248,7 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
                 UnlinkedCount = (int?)nc.Unlinked ?? 0,
                 ImageCount = isMasked ? null : (int?)ic.Count ?? 0,
                 CreatedAt = c.CreatedAt,
+                IsPrivate = c.IsPrivate || s.IsPrivate,
             };
     }
 
@@ -335,6 +338,8 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
         public int? ImageCount { get; init; }
 
         public DateTimeOffset CreatedAt { get; init; }
+
+        public bool IsPrivate { get; init; }
     }
 
     private sealed class PageRow
@@ -356,5 +361,7 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
         public int? ImageCount { get; init; }
 
         public DateTimeOffset CreatedAt { get; init; }
+
+        public bool IsPrivate { get; init; }
     }
 }

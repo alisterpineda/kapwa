@@ -622,14 +622,23 @@ public class SchemaTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         TestDb testDb = new(database.ConnectionString);
 
-        async Task<List<string>> ColumnsAsync(string table) => await testDb.QueryStringsAsync(
-            $"SELECT column_name FROM information_schema.columns WHERE table_name = '{table}'", ct);
-
-        List<string> holdings = await ColumnsAsync("Holdings");
+        List<string> holdings = await ColumnsAsync(testDb, "Holdings", ct);
         Assert.Contains("SourceId", holdings);
         Assert.Contains("RepositoryId", holdings);
         Assert.Contains("Note", holdings);
-        Assert.Contains("Notes", await ColumnsAsync("Repositories"));
+        Assert.Contains("Notes", await ColumnsAsync(testDb, "Repositories", ct));
+    }
+
+    [Fact]
+    public async Task Sources_citations_and_research_notes_hold_whether_they_are_private()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        TestDb testDb = new(database.ConnectionString);
+
+        Assert.All(
+            await Task.WhenAll(new[] { "Sources", "Citations", "ResearchNotes" }.Select(t => ColumnsAsync(testDb, t, ct))),
+            columns => Assert.Contains("IsPrivate", columns));
     }
 
     [Fact]
@@ -892,4 +901,7 @@ public class SchemaTests(PostgresFixture postgres)
             [nameof(UserRole.None)],
             await testDb.QueryStringsAsync("""SELECT "Role" FROM "Users" """, ct));
     }
+
+    private static Task<List<string>> ColumnsAsync(TestDb testDb, string table, CancellationToken ct) => testDb.QueryStringsAsync(
+        $"SELECT column_name FROM information_schema.columns WHERE table_name = '{table}'", ct);
 }

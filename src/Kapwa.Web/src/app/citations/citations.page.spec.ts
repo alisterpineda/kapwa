@@ -9,6 +9,7 @@ const citation = (id: string, sourceTitle: string, more: Partial<CitationTableIt
   sourceId: 's1',
   date: { normalized: '1880-05-01', sortDate: '1880-05-01', sortDateEnd: null, qualifier: 'exact', calendar: 'gregorian' },
   nameCount: 2,
+  isPrivate: false,
   unlinkedCount: 1,
   imageCount: 1,
   addedAt: '2026-12-01T10:00:00Z',
@@ -42,6 +43,12 @@ describe('CitationsPage', () => {
     expect(root.querySelector('.range')?.textContent?.trim()).toBe('1–1 of 1 citation');
     const add = Array.from(root.querySelectorAll('a')).find((a) => a.textContent?.trim() === 'New citation');
     expect(add?.getAttribute('href')).toBe('/citations/new');
+  });
+
+  it('shows a Private badge on a private citation', async () => {
+    const { root, answer } = await openCitationsPage('/citations');
+    await answer(page([citation('c1', 'Family letters', { isPrivate: true }), citation('c2', 'Baptism register')]));
+    expect(Array.from(root.querySelectorAll('.citations tbody tr')).map((tr) => tr.querySelector('td:first-child [hlmBadge]')?.textContent?.trim() ?? null)).toEqual(['Private', null]);
   });
 
   it('shows empty states for no citations and no matches', async () => {

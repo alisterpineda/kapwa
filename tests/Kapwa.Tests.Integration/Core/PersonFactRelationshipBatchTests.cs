@@ -91,7 +91,7 @@ public class PersonFactRelationshipBatchTests(PostgresFixture postgres)
             actor,
             async (writes, ct) =>
             {
-                Guid sourceId = await writes.CreateSourceAsync($"Register {id}", null, null, ct);
+                Guid sourceId = await writes.CreateSourceAsync(new($"Register {id}"), ct);
                 citationId = await writes.CreateCitationAsync(sourceId, new CitationValues("no. 1", null, null, null), ct);
                 Guid p1 = await writes.CreatePersonAsync("male", null, ct);
                 Guid p2 = await writes.CreatePersonAsync("female", null, ct);

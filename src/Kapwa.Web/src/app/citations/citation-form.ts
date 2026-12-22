@@ -15,6 +15,7 @@ import {
   PersonView,
 } from '../core/models';
 import { label, unnamedPersonName } from '../core/labels';
+import { turnedPrivacy } from '../core/privacy';
 import { factBoxes, factPeople, roleFor } from '../core/vocabulary';
 import { Observable, map, of } from 'rxjs';
 import { CreatePlaces, PlaceChoice, existingPlace, resolvePlaces } from '../edit/place-choice';
@@ -66,6 +67,8 @@ export interface LocatorForm {
   /** The date of the record, as the date grammar reads it. */
   date: string;
   notes: string;
+  /** Whether the citation itself is private, whatever its source is. */
+  isPrivate: boolean;
   /** The repositories whose copy of the record was read. */
   repositories: RepositoryRow[];
 }
@@ -466,7 +469,7 @@ export interface CitationForm {
 export function emptyForm(): CitationForm {
   return {
     source: { mode: 'none', id: null, title: '', notes: '' },
-    locator: { locator: '', date: '', notes: '', repositories: [] },
+    locator: { locator: '', date: '', notes: '', isPrivate: false, repositories: [] },
     text: { transcription: '', translations: [] },
     names: [emptyName(0)],
     facts: [],
@@ -797,9 +800,9 @@ function savedRepositories(rows: RepositoryRow[]): CitationRepositoryRow[] {
     });
 }
 
-/** The fields of the citation a save writes; the list of copies is sent for a new citation with any, and for a stored one only when it changed. */
+/** The fields of the citation a save writes; whether it is private is sent only when the switch was turned, and the list of copies for a new citation with any, and for a stored one only when it changed. */
 function citationFields(locator: LocatorForm, loaded: LocatorForm | null, text: TextForm, loadedText: TextForm | null): NewCitationFields {
-  const fields: NewCitationFields = {};
+  const fields: NewCitationFields = turnedPrivacy(locator.isPrivate, loaded?.isPrivate ?? false);
   const set = <K extends 'locator' | 'date' | 'notes'>(key: K): void => {
     const value = textOrNull(locator[key]);
     if (value !== null) {
@@ -1044,6 +1047,15 @@ export function withStoredRepositoriesFrom(form: CitationForm, read: CitationFor
 }
 
 /**
+ * The form as private as the citation is stored now, unless the draft turned the switch itself, so saving a draft never
+ * makes public a citation that was made private since.
+ */
+export function withStoredPrivacyFrom(form: CitationForm, read: CitationForm, wasPrivate: boolean): CitationForm {
+  const turned = form.locator.isPrivate !== wasPrivate;
+  return turned ? form : { ...form, locator: { ...form.locator, isPrivate: read.locator.isPrivate } };
+}
+
+/**
  * The form with each translation row given the `changed` value of the stored row of its language, then each stored
  * translation the form lacks, so saving a draft never removes a translation unasked. The form's own texts win where both
  * have the language.
@@ -1100,7 +1112,7 @@ export function formFromCitation(view: CitationView): CitationForm {
   return {
     ...blank,
     source: { mode: 'existing', id: view.source.id, title: view.source.untrusted.title, notes: view.source.untrusted.notes ?? '' },
-    locator: { locator: text.locator ?? '', date: view.date?.normalized ?? '', notes: text.notes ?? '', repositories },
+    locator: { locator: text.locator ?? '', date: view.date?.normalized ?? '', notes: text.notes ?? '', isPrivate: view.isPrivate, repositories },
     text: {
       transcription: text.transcription ?? '',
       translations: [...(view.translations ?? [])]

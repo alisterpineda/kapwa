@@ -21,6 +21,7 @@ function citation(id: string, locator: Partial<CitationListItem['untrusted']>, n
     citationId: id,
     sourceId: 's1',
     createdAt: '2026-01-01T00:00:00Z',
+    isPrivate: false,
     date: null,
     personIds: [],
     untrusted: { sourceTitle: 'Maribojoc baptisms', locator: null, names, ...locator },
@@ -31,6 +32,7 @@ function source(overrides: Partial<SourcePageView> = {}): SourcePageView {
   return {
     id: 's1',
     version: 1,
+    isPrivate: false,
     untrusted: { title: 'Maribojoc baptisms', notes: 'Bound volume' },
     holdings: [{ id: 'h1', repositoryId: 'r1', untrusted: { repositoryName: 'Diocese of Tagbilaran', note: 'Shelf 4', url: null } }],
     files: [],
@@ -49,14 +51,16 @@ class SourcesStub {}
 describe('SourcePage', () => {
   let http: HttpTestingController;
 
-  beforeEach(() => {
+  function setUp(): void {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'sources/:sourceId', component: SourcePage }, { path: 'sources', component: SourcesStub }])],
     });
     hostConfirmations();
     http = TestBed.inject(HttpTestingController);
     signInAs('editor');
-  });
+  }
+
+  beforeEach(setUp);
 
   afterEach(() => {
     document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
@@ -99,6 +103,24 @@ describe('SourcePage', () => {
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['/citations/c9', '/citations/c2', '/citations/c5']);
     expect(links.map((a) => a.textContent!.trim())).toEqual(['f. 10, no. 12', 'No locator', 'f. 9, no. 3']);
     expect(el.querySelector('.citations li .names')!.textContent!.trim()).toBe('Ana Reyes, Jose Reyes');
+  });
+
+  it('shows a Private badge on a private source and on its private citations', async () => {
+    const badges = (el: HTMLElement) => ({
+      heading: el.querySelector('header [hlmBadge]')?.textContent?.trim() ?? null,
+      rows: Array.from(el.querySelectorAll('.citations li')).map((li) => li.querySelector('[hlmBadge]')?.textContent?.trim() ?? null),
+    });
+    const citations = (first: boolean, second: boolean) => [
+      { ...citation('c1', { locator: 'f. 1' }), isPrivate: first },
+      { ...citation('c2', { locator: 'f. 2' }), isPrivate: second },
+    ];
+    expect(badges(await open(source({ isPrivate: true, citations: citations(true, true) })))).toEqual({ heading: 'Private', rows: ['Private', 'Private'] });
+    TestBed.resetTestingModule();
+    setUp();
+    expect(badges(await open(source({ citations: citations(true, false) })))).toEqual({ heading: null, rows: ['Private', null] });
+    TestBed.resetTestingModule();
+    setUp();
+    expect(badges(await open(source({ citations: citations(false, false) })))).toEqual({ heading: null, rows: [null, null] });
   });
 
   it('leaves out the notes a source does not have, and says when it has no citations', async () => {
@@ -172,6 +194,33 @@ describe('SourcePage', () => {
       TestBed.tick();
       expect(el.querySelector('h1')!.textContent).toContain('Maribojoc burials');
     });
+  });
+
+  it('says whether a source is private only when the switch was turned', async () => {
+    const el = await open(source({ isPrivate: true }));
+    const privacy = () => document.body.querySelector<HTMLButtonElement>('app-source-dialog button[role="switch"]')!;
+    const save = () => document.body.querySelector<HTMLButtonElement>('app-source-dialog button[type="submit"]')!.click();
+    findButton(el, 'Edit')!.click();
+    await dialogDrawn('app-source-dialog');
+    expect(privacy().getAttribute('aria-checked')).toBe('true');
+    expect(document.body.querySelector('app-source-dialog')!.textContent).toContain('Only editors and admins see it, its citations and its files.');
+    typeInto('#source-notes', 'Rebound');
+    save();
+    const kept = http.expectOne(url);
+    expect(kept.request.body).not.toHaveProperty('isPrivate');
+    kept.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(source({ isPrivate: true }));
+    await vi.waitFor(() => expect(document.body.querySelector('app-source-dialog')).toBeNull());
+
+    findButton(el, 'Edit')!.click();
+    await dialogDrawn('app-source-dialog');
+    privacy().click();
+    TestBed.tick();
+    save();
+    const off = http.expectOne(url);
+    expect(off.request.body.isPrivate).toBe(false);
+    off.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(source());
   });
 
   it("shows a source's date and edits it", async () => {

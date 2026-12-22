@@ -4,6 +4,7 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronDown, lucideFileText, lucidePanelLeftClose, lucidePanelLeftOpen, lucidePlus } from '@ng-icons/lucide';
+import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCollapsibleImports } from '@spartan-ng/helm/collapsible';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
@@ -12,6 +13,7 @@ import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmResizableImports } from '@spartan-ng/helm/resizable';
+import { HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Observable, Subject, catchError, filter, finalize, map, of, switchMap } from 'rxjs';
@@ -53,6 +55,7 @@ import {
   withNames,
   withPlacesCreated,
   withStoredCitesFrom,
+  withStoredPrivacyFrom,
   withStoredRepositoriesFrom,
   withStoredTextFrom,
   withUnlinked,
@@ -124,6 +127,7 @@ function holdsRepositoriesOrNotes(form: CitationForm): boolean {
     NgTemplateOutlet,
     RowMenu,
     Typeahead,
+    HlmBadge,
     HlmButton,
     HlmCollapsibleImports,
     HlmDropdownMenuImports,
@@ -132,6 +136,7 @@ function holdsRepositoriesOrNotes(form: CitationForm): boolean {
     HlmLabel,
     HlmNativeSelectImports,
     HlmResizableImports,
+    HlmSwitchImports,
     HlmTextarea,
     WebLink,
     LinkedResearch,
@@ -178,6 +183,8 @@ export class CitationPage {
   protected readonly media = signal<MediaView[]>([]);
   /** The stored citation's source date, kept outside the form so the draft's shape does not change. */
   protected readonly sourceDate = signal<SourceDate>({ date: null });
+  /** Whether visitors and viewers are kept from the stored citation, by its own switch or by its source's. */
+  protected readonly hidden = signal(false);
   protected readonly uploading = signal(false);
   protected readonly uploadMessage = signal<string | null>(null);
   /** The stored citation's copies, each shown under the source's title with its link, or its holding's when it has none. */
@@ -245,7 +252,7 @@ export class CitationPage {
   protected readonly offered = signal<CitationDraft | null>(null);
   private draftTimer: ReturnType<typeof setTimeout> | undefined;
   /** What the timer will keep, which leaving the screen keeps at once. */
-  private waiting: { key: string; form: CitationForm } | null = null;
+  private waiting: { key: string; form: CitationForm; wasPrivate: boolean } | null = null;
 
   /** Counts forms started in place, so the name rows, which keep their own searches, begin again with each. */
   protected readonly round = signal(0);
@@ -328,7 +335,7 @@ export class CitationPage {
       if (!changed) {
         clearDraft(key);
       } else {
-        this.waiting = { key, form };
+        this.waiting = { key, form, wasPrivate: this.loaded().locator.isPrivate };
         this.draftTimer = setTimeout(() => this.keepWaiting(), 500);
       }
     });
@@ -343,7 +350,7 @@ export class CitationPage {
 
   private keepWaiting(): void {
     if (this.waiting) {
-      saveDraft(this.waiting.key, this.waiting.form);
+      saveDraft(this.waiting.key, this.waiting.form, this.waiting.wasPrivate);
     }
     this.stopWaiting();
   }
@@ -368,7 +375,8 @@ export class CitationPage {
       this.attempted.set(false);
       this.nextRound();
       const loaded = this.loaded();
-      const restored = withStoredTextFrom(withStoredRepositoriesFrom(withStoredCitesFrom(draft.form, loaded), loaded), loaded);
+      const form = withStoredPrivacyFrom(draft.form, loaded, draft.wasPrivate);
+      const restored = withStoredTextFrom(withStoredRepositoriesFrom(withStoredCitesFrom(form, loaded), loaded), loaded);
       this.form.set(restored);
       if (holdsRepositoriesOrNotes(restored)) {
         this.repositoriesOpen.set(true);
@@ -389,6 +397,7 @@ export class CitationPage {
     this.media.set(view.media);
     this.copies.set(view.repositories ?? []);
     this.sourceDate.set(sourceDateOf(view.source));
+    this.hidden.set(view.isPrivate || view.source.isPrivate);
   }
 
   /** Opens the boxes of the details, which may be drawn above or below what is on the screen. */
@@ -705,6 +714,10 @@ export class CitationPage {
 
   protected setLocatorValue(key: 'locator' | 'date' | 'notes', value: string | null | undefined): void {
     this.form.update((form) => ({ ...form, locator: { ...form.locator, [key]: value ?? '' } }));
+  }
+
+  protected setPrivate(isPrivate: boolean): void {
+    this.form.update((form) => ({ ...form, locator: { ...form.locator, isPrivate } }));
   }
 
   protected setSourceNotes(event: Event): void {

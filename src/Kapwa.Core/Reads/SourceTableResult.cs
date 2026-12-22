@@ -10,6 +10,7 @@ public sealed record SourceTableItem(
     int CitationCount,
     int? FileCount,
     DateTimeOffset AddedAt,
-    UntrustedSourceTableText Untrusted);
+    UntrustedSourceTableText Untrusted,
+    bool IsPrivate);
 
 public sealed record UntrustedSourceTableText(string Title);

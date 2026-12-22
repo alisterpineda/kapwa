@@ -17,7 +17,7 @@ public class SourceService(TreeWriter writer, TreeWrites writes, KapwaDbContext 
             actor,
             async ct =>
             {
-                Guid sourceId = await writes.CreateSourceAsync(source.Title, source.Notes, source.Date, ct);
+                Guid sourceId = await writes.CreateSourceAsync(new(source.Title, source.Notes, source.Date, source.IsPrivate ?? false), ct);
                 await HoldingOperations.AddAsync(db, sourceId, source.Holdings, false, writes, ct);
                 return sourceId;
             },
@@ -25,7 +25,7 @@ public class SourceService(TreeWriter writer, TreeWrites writes, KapwaDbContext 
         return sourceId;
     }
 
-    // Saves the source's title, date and notes, and, when the source gives holdings, makes its holdings match them.
+    // Saves the source's title, date and notes, whether it is private when the source says, and, when the source gives holdings, makes its holdings match them.
     public async Task UpdateAsync(Actor actor, Guid sourceId, NewSource source, CancellationToken ct)
     {
         RequireBody(source);
@@ -33,12 +33,9 @@ public class SourceService(TreeWriter writer, TreeWrites writes, KapwaDbContext 
             actor,
             async ct =>
             {
-                if (!await db.Sources.AsNoTracking().AnyAsync(s => s.Id == sourceId, ct))
-                {
-                    throw new WriteRejectedException("record_not_found", "The source does not exist.");
-                }
-
-                await writes.UpdateSourceAsync(sourceId, source.Title, source.Notes, source.Date, ct);
+                Source stored = await db.Sources.AsNoTracking().SingleOrDefaultAsync(s => s.Id == sourceId, ct)
+                    ?? throw new WriteRejectedException("record_not_found", "The source does not exist.");
+                await writes.UpdateSourceAsync(sourceId, new(source.Title, source.Notes, source.Date, source.IsPrivate ?? stored.IsPrivate), ct);
                 await HoldingOperations.AddAsync(db, sourceId, source.Holdings, true, writes, ct);
             },
             ct);
@@ -73,13 +70,15 @@ public class SourceService(TreeWriter writer, TreeWrites writes, KapwaDbContext 
                 Dictionary<Guid, Holding> byId = await db.Holdings.AsNoTracking().Where(h => h.SourceId == sourceId).ToDictionaryAsync(h => h.Id, ct);
                 PatchValues.CheckIds([.. changes.Select(c => c.Id)], removals, byId.ContainsKey, "holding", "source");
 
-                if (patch.Title is not null || patch.Notes is not null || patch.Date is not null || clear.Count > 0)
+                if (patch.Title is not null || patch.Notes is not null || patch.Date is not null || patch.IsPrivate is not null || clear.Count > 0)
                 {
                     await writes.UpdateSourceAsync(
                         sourceId,
-                        patch.Title ?? stored.Title,
-                        PatchValues.Overlay("notes", patch.Notes, stored.Notes, clear),
-                        PatchValues.Overlay("date", patch.Date, stored.Date, clear),
+                        new(
+                            patch.Title ?? stored.Title,
+                            PatchValues.Overlay("notes", patch.Notes, stored.Notes, clear),
+                            PatchValues.Overlay("date", patch.Date, stored.Date, clear),
+                            patch.IsPrivate ?? stored.IsPrivate),
                         ct);
                 }
 

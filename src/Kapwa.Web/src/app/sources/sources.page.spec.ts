@@ -10,6 +10,7 @@ const source = (id: string, title: string, more: Partial<SourceTableItem> = {}):
   citationCount: 4,
   fileCount: 1,
   addedAt: '2026-12-01T10:00:00Z',
+  isPrivate: false,
   untrusted: { title },
   ...more,
 });
@@ -41,6 +42,12 @@ describe('SourcesPage', () => {
     findButton(root, 'Title')!.click();
     expect(await answer(page([source('s1', 'Baptism register')]))).toEqual({ sort: 'title', pageSize: '50' });
     expect(address()).toEqual({ sort: 'title' });
+  });
+
+  it('shows a Private badge on a private source', async () => {
+    const { root, answer } = await openSourcesPage('/sources');
+    await answer(page([source('s1', 'Family letters', { isPrivate: true }), source('s2', 'Baptism register')]));
+    expect(Array.from(root.querySelectorAll('.sources tbody tr')).map((tr) => tr.querySelector('td:first-child [hlmBadge]')?.textContent?.trim() ?? null)).toEqual(['Private', null]);
   });
 
   it('hides the Files column and filter when the audience cannot read source files', async () => {

@@ -9,6 +9,7 @@ function item(id: string, title: string, locator: string, names: string[], perso
   return {
     citationId: id,
     sourceId: `s-${id}`,
+    isPrivate: false,
     createdAt: '2026-01-01T00:00:00Z',
     date: null,
     personIds,

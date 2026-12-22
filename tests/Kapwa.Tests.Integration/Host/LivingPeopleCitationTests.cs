@@ -65,7 +65,7 @@ public class LivingPeopleCitationTests(PostgresFixture postgres)
                 actor,
                 async (writes, token) =>
                 {
-                    source = await writes.CreateSourceAsync("Baptism register", null, null, token);
+                    source = await writes.CreateSourceAsync(new("Baptism register"), token);
                     citation = await writes.CreateCitationAsync(source, new CitationValues("Book 3, no. 12", "Citation notes", "1975", null), token);
                     await writes.CreateCitationNameAsync(citation, 0, "Maria Santos", "Maria note", null, maria, token);
                     await writes.CreateCitationNameAsync(citation, 1, "Jose Santos", "Jose note", null, jose, token);
@@ -172,7 +172,7 @@ public class LivingPeopleCitationTests(PostgresFixture postgres)
                 actor,
                 async (writes, token) =>
                 {
-                    Guid source = await writes.CreateSourceAsync("Baptism register", null, null, token);
+                    Guid source = await writes.CreateSourceAsync(new("Baptism register"), token);
                     citation = await writes.CreateCitationAsync(source, new CitationValues("Book 3, no. 12", null, "1975", "Baptizavi Mariam"), token);
                     await writes.CreateCitationNameAsync(citation, 0, "Maria Santos", null, null, maria, token);
                     await writes.SetCitationTranslationAsync(citation, "la", "I baptised Maria (Latin)", token);
@@ -246,7 +246,7 @@ public class LivingPeopleCitationTests(PostgresFixture postgres)
                 actor,
                 async (writes, token) =>
                 {
-                    source = await writes.CreateSourceAsync("Parish register", null, null, token);
+                    source = await writes.CreateSourceAsync(new("Parish register"), token);
                     early = await writes.CreateCitationAsync(source, new CitationValues("no. 1", null, "1950", null), token);
                     await writes.CreateCitationNameAsync(early, 0, "Pedro Cruz", null, null, pedro, token);
                     marriageEntry = await writes.CreateCitationAsync(source, new CitationValues("no. 2", null, "1980", null), token);

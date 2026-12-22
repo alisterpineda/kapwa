@@ -19,23 +19,23 @@ public sealed record ResearchNoteTarget(
 
 public partial class TreeWrites
 {
-    public async Task<Guid> CreateResearchNoteAsync(string title, string? text, string? date, string? state, CancellationToken ct)
+    public async Task<Guid> CreateResearchNoteAsync(ResearchNoteValues values, CancellationToken ct)
     {
         RequireRun();
 
-        ResearchNote note = new() { CreatedAt = clock.GetUtcNow(), Title = title };
-        SetResearchNote(note, title, text, date, state);
+        ResearchNote note = new() { CreatedAt = clock.GetUtcNow(), Title = values.Title };
+        SetResearchNote(note, values);
         db.ResearchNotes.Add(note);
         await db.SaveChangesAsync(ct);
         return note.Id;
     }
 
-    public async Task UpdateResearchNoteAsync(Guid noteId, string title, string? text, string? date, string? state, CancellationToken ct)
+    public async Task UpdateResearchNoteAsync(Guid noteId, ResearchNoteValues values, CancellationToken ct)
     {
         RequireRun();
 
         ResearchNote note = await LoadAsync<ResearchNote>(noteId, ct);
-        SetResearchNote(note, title, text, date, state);
+        SetResearchNote(note, values);
         MarkUpdated(note);
         await db.SaveChangesAsync(ct);
     }
@@ -96,16 +96,17 @@ public partial class TreeWrites
         return link.Id;
     }
 
-    private static void SetResearchNote(ResearchNote note, string title, string? text, string? date, string? state)
+    private static void SetResearchNote(ResearchNote note, ResearchNoteValues values)
     {
-        CheckRequiredText(title, TextLimits.Short, "A research note needs a title.");
-        CheckText(text, TextLimits.Notes);
-        CheckOptionalMember(state, Vocabulary.ResearchNoteStates, "invalid_value", "The research note state");
-        SetDate(note, date);
-        note.Title = title;
-        note.Text = text;
-        note.State = state;
-        note.SearchText = TextNormalizer.ResearchNoteSearchText(title, text);
+        CheckRequiredText(values.Title, TextLimits.Short, "A research note needs a title.");
+        CheckText(values.Text, TextLimits.Notes);
+        CheckOptionalMember(values.State, Vocabulary.ResearchNoteStates, "invalid_value", "The research note state");
+        SetDate(note, values.Date);
+        note.Title = values.Title;
+        note.Text = values.Text;
+        note.State = values.State;
+        note.IsPrivate = values.IsPrivate;
+        note.SearchText = TextNormalizer.ResearchNoteSearchText(values.Title, values.Text);
     }
 
     // The note links that point at a record, for each record type a note links to.

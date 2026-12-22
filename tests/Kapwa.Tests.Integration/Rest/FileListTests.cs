@@ -113,9 +113,9 @@ public class FileListTests(PostgresFixture postgres)
             async (writes, token) =>
             {
                 Guid fs = await writes.CreateRepositoryAsync("FamilySearch", null, null, token);
-                Guid baptism = await writes.CreateSourceAsync("Baptism register", null, null, token);
+                Guid baptism = await writes.CreateSourceAsync(new("Baptism register"), token);
                 Guid holding = await writes.CreateHoldingAsync(baptism, fs, null, null, token);
-                Guid burial = await writes.CreateSourceAsync("Burial register", null, null, token);
+                Guid burial = await writes.CreateSourceAsync(new("Burial register"), token);
 
                 Guid first = await writes.CreateSourceFileAsync(baptism, holding, "application/pdf", 5000, new string('1', 64), "Register scan", "film123.pdf", token);
                 Guid second = await writes.CreateSourceFileAsync(baptism, null, "image/jpeg", 9000, new string('2', 64), "Photo cover", "cover.jpg", token);

@@ -54,6 +54,7 @@ function listItem(view: CitationView): CitationListItem {
     createdAt: new Date().toISOString(),
     date: view.recordDate ?? null,
     personIds: view.names.flatMap((name) => (name.person ? [name.person.personId] : [])),
+    isPrivate: view.isPrivate || view.source.isPrivate,
     untrusted: {
       sourceTitle: view.source.untrusted.title,
       locator: view.untrusted.locator,

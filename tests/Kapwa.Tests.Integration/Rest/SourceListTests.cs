@@ -114,14 +114,14 @@ public class SourceListTests(PostgresFixture postgres)
                 Guid fs = await writes.CreateRepositoryAsync("FamilySearch", null, null, token);
                 Guid parish = await writes.CreateRepositoryAsync("Parish Archive", null, null, token);
 
-                Guid first = await writes.CreateSourceAsync("Baptism register", null, "1880", token);
+                Guid first = await writes.CreateSourceAsync(new("Baptism register", Date: "1880"), token);
                 Guid holding = await writes.CreateHoldingAsync(first, fs, null, null, token);
                 await writes.CreateHoldingAsync(first, parish, null, null, token);
                 await writes.CreateCitationAsync(first, new CitationValues("p. 1", null, null, null), token);
                 await writes.CreateSourceFileAsync(first, holding, "application/pdf", 1024, new string('c', 64), "scan.pdf", "scan.pdf", token);
 
-                Guid second = await writes.CreateSourceAsync("Burial register", null, "1910", token);
-                Guid third = await writes.CreateSourceAsync("Civil notes", null, null, token);
+                Guid second = await writes.CreateSourceAsync(new("Burial register", Date: "1910"), token);
+                Guid third = await writes.CreateSourceAsync(new("Civil notes"), token);
 
                 seed = new Seed(fs, parish, first, second, third);
             },

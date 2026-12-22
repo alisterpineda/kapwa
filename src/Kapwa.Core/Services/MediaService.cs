@@ -201,15 +201,25 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
             ?? throw new WriteRejectedException("no_thumbnail", "This file has no thumbnail.");
     }
 
-    // The stored hash of a source file or citation image, and its view as the actor may see it; an unknown ID is refused.
+    // The stored hash of a source file or citation image, and its view as the actor may see it; an ID that is unknown to them is refused.
     private async Task<(string Sha256, MediaView View)> ViewAsync(Actor actor, Guid mediaId, CancellationToken ct)
     {
+        AudienceRules rules = await audience.ForAsync(actor, ct);
         (MediaItem? file, CitationImage? image) = await FindAsync(mediaId, ct);
-        string sha256 = file?.Sha256 ?? image?.Sha256 ?? throw new WriteRejectedException("media_not_found", "No such media.");
+        // A file or image is read only when what it sits on is: a private source or citation hides it.
+        bool readable = file is not null
+            ? await db.Sources.AnyAsync(s => s.Id == file.SourceId, ct)
+            : image is not null && await ReadQueries.ShownCitations(db).AnyAsync(c => c.Id == image.CitationId, ct);
+        if (!readable)
+        {
+            throw new WriteRejectedException("media_not_found", "No such media.");
+        }
+
+        string sha256 = file?.Sha256 ?? image!.Sha256;
         MediaView view = file is not null
             ? ReadQueries.MediaViewOf(file, (await ReadQueries.HoldingIdsOfAsync(db, [file.Id], ct))[file.Id].ToList())
             : ReadQueries.MediaViewOf(image!);
-        MediaView projected = projection.Project(await audience.ForAsync(actor, ct), view)
+        MediaView projected = projection.Project(rules, view)
             ?? throw new WriteRejectedException("media_not_found", "No such media.");
         return (sha256, projected);
     }

@@ -37,7 +37,8 @@ public class ResearchNoteListService(KapwaDbContext db, ReadAudience audience)
             n.CreatedAt,
             [.. linksOf[n.Id].Where(l => l.FactId != null).Select(l => l.FactId!.Value)],
             [.. linksOf[n.Id].Where(l => l.RelationshipId != null).Select(l => l.RelationshipId!.Value)],
-            new UntrustedResearchNoteTableText(n.Title)))];
+            new UntrustedResearchNoteTableText(n.Title),
+            n.IsPrivate))];
 
         return new ResearchNoteTableResult(items, total, query.Page, query.PageSize);
     }
@@ -64,15 +65,19 @@ public class ResearchNoteListService(KapwaDbContext db, ReadAudience audience)
             notes = notes.Where(n => about.Any(l => l.NoteId == n.Id));
         }
 
-        // The other filters match only links to the record itself: a source's do not include links to its citations.
+        // The other filters match only links to the record itself: a source's do not include links to its citations. A citation or
+        // source the reader may not see matches no note.
         if (query.CitationId is { } citationId)
         {
-            notes = notes.Where(n => db.ResearchNoteLinks.Any(l => l.NoteId == n.Id && l.CitationId == citationId));
+            IQueryable<Citation> shown = ReadQueries.ShownCitations(db);
+            notes = notes.Where(n => db.ResearchNoteLinks.Any(l => l.NoteId == n.Id && l.CitationId == citationId)
+                && shown.Any(c => c.Id == citationId));
         }
 
         if (query.SourceId is { } sourceId)
         {
-            notes = notes.Where(n => db.ResearchNoteLinks.Any(l => l.NoteId == n.Id && l.SourceId == sourceId));
+            notes = notes.Where(n => db.ResearchNoteLinks.Any(l => l.NoteId == n.Id && l.SourceId == sourceId)
+                && db.Sources.Any(s => s.Id == sourceId));
         }
 
         if (query.RepositoryId is { } repositoryId)

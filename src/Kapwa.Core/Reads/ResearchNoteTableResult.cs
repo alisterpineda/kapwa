@@ -10,6 +10,7 @@ public sealed record ResearchNoteTableItem(
     DateTimeOffset AddedAt,
     IReadOnlyList<Guid> FactIds,
     IReadOnlyList<Guid> RelationshipIds,
-    UntrustedResearchNoteTableText Untrusted);
+    UntrustedResearchNoteTableText Untrusted,
+    bool IsPrivate);
 
 public sealed record UntrustedResearchNoteTableText(string Title);

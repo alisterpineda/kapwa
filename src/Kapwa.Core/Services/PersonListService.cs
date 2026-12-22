@@ -224,7 +224,6 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
         }
 
         IQueryable<ReadQueries.PersonLifeStatus> lifeStatuses = ReadQueries.LifeStatuses(db, LifeStatus.Cutoff(today));
-        IQueryable<CitationLink> shownLinks = ReadQueries.ShownCitationLinks(db);
 
         // The first name by order, then ID.
         var firstNames = names
@@ -253,15 +252,16 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
             };
 
         // How many citations name the person.
+        IQueryable<Citation> shownCitations = ReadQueries.ShownCitations(db);
         var citations = citationNames
-            .Where(n => db.Citations.Any(c => c.Id == n.CitationId && db.Sources.Any(s => s.Id == c.SourceId)))
+            .Where(n => shownCitations.Any(c => c.Id == n.CitationId))
             .GroupBy(n => n.PersonId!.Value)
             .Select(g => new { PersonId = g.Key, Count = g.Select(n => n.CitationId).Distinct().Count() });
 
-        // How many facts the person takes part in have no citation, of those the audience is shown: as on a person's page,
-        // a fact whose participants in any role but parent all have their facts protected is not shown.
+        // How many facts the person takes part in have no citation, not even one the audience may not see, of those the audience
+        // is shown: as on a person's page, a fact whose participants in any role but parent all have their facts protected is not shown.
         IQueryable<FactParticipant> unsourcedParticipants = participants
-            .Where(p => db.Facts.Any(f => f.Id == p.FactId) && !shownLinks.Any(l => l.FactId == p.FactId));
+            .Where(p => db.Facts.Any(f => f.Id == p.FactId) && !db.CitationLinks.Any(l => l.FactId == p.FactId));
         if (factsProtected.Length > 0)
         {
             unsourcedParticipants = unsourcedParticipants.Where(p =>

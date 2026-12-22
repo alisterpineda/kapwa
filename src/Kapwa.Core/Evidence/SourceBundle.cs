@@ -15,7 +15,8 @@ public sealed record SourceBundle(
     IReadOnlyList<NewCitationRelationship>? Relationships = null,
     IReadOnlyList<Guid>? OtherCitationIdsAtLink = null);
 
-public sealed record NewSource(string Title, string? Notes = null, IReadOnlyList<NewHolding>? Holdings = null, string? Date = null);
+// IsPrivate left out makes a new source public, and leaves a stored one as it is.
+public sealed record NewSource(string Title, string? Notes = null, IReadOnlyList<NewHolding>? Holdings = null, string? Date = null, bool? IsPrivate = null);
 
 // The changes one call makes to a source: its own values, and its holdings added, changed and removed. Clear takes notes and date.
 public sealed record SourcePatch(
@@ -25,7 +26,8 @@ public sealed record SourcePatch(
     IReadOnlyList<string>? Clear = null,
     IReadOnlyList<NewHolding>? AddHoldings = null,
     IReadOnlyList<HoldingChange>? ChangeHoldings = null,
-    IReadOnlyList<Guid>? RemoveHoldingIds = null);
+    IReadOnlyList<Guid>? RemoveHoldingIds = null,
+    bool? IsPrivate = null);
 
 // A stored holding, by its ID, with the values to change; Clear takes note and url.
 public sealed record HoldingChange(Guid Id, string? Note = null, string? Url = null, IReadOnlyList<string>? Clear = null);
@@ -39,7 +41,8 @@ public sealed record HoldingDetails(string? Note = null, string? Url = null);
 // A translation of a citation's transcription, in a registered language subtag.
 public sealed record NewCitationTranslation(string Language, string Text);
 
-public sealed record NewCitation(string? Locator = null, string? Notes = null, string? Date = null, IReadOnlyList<NewCitationRepository>? Repositories = null, string? Transcription = null, IReadOnlyList<NewCitationTranslation>? Translations = null);
+// IsPrivate left out makes a new citation public, and leaves a stored one as it is.
+public sealed record NewCitation(string? Locator = null, string? Notes = null, string? Date = null, IReadOnlyList<NewCitationRepository>? Repositories = null, string? Transcription = null, IReadOnlyList<NewCitationTranslation>? Translations = null, bool? IsPrivate = null);
 
 // A copy of a citation's source at one repository, given by the repository's name or ID. Id names a stored copy and is only for the browser's save.
 public sealed record NewCitationRepository(string? RepositoryName = null, Guid? RepositoryId = null, string? Locator = null, string? Url = null, Guid? Id = null);

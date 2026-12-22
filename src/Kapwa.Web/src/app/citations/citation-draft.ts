@@ -6,6 +6,8 @@ export interface CitationDraft {
   form: CitationForm;
   /** Milliseconds since the epoch. */
   savedAt: number;
+  /** Whether the citation was private when it was opened, which tells a switch that was turned from one left alone. */
+  wasPrivate: boolean;
 }
 
 /** The place a draft is kept: one for a new citation, and one for each stored citation. */
@@ -15,8 +17,8 @@ export function draftKey(citationId: string | null): string {
 
 const keyPrefix = 'kapwa.citationDraft.';
 
-export function saveDraft(key: string, form: CitationForm): void {
-  const draft: CitationDraft = { form, savedAt: Date.now() };
+export function saveDraft(key: string, form: CitationForm, wasPrivate: boolean): void {
+  const draft: CitationDraft = { form, savedAt: Date.now(), wasPrivate };
   writePreference(key, JSON.stringify(draft));
 }
 
@@ -29,7 +31,8 @@ export function readDraft(key: string): CitationDraft | null {
   try {
     const draft = JSON.parse(text) as Partial<CitationDraft> | null;
     if (draft && typeof draft.savedAt === 'number' && hasFormShape(draft.form)) {
-      return { form: draft.form, savedAt: draft.savedAt };
+      // A draft that does not say is taken as one that left the switch alone.
+      return { form: draft.form, savedAt: draft.savedAt, wasPrivate: draft.wasPrivate ?? draft.form.locator.isPrivate };
     }
     return null;
   } catch {

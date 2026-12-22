@@ -18,6 +18,7 @@ import {
   lucideFolder,
   lucideLandmark,
   lucideMapPin,
+  lucideNotebookPen,
   lucidePlus,
   lucideSearch,
   lucideUsers,
@@ -44,12 +45,12 @@ type PaletteAction = {
 } & ({ path: string } | { creates: CreatedInDialog });
 
 /** The kinds a search finds, in the order their groups are listed, each as the sidebar names and draws it. */
-const kinds = (['persons', 'citations', 'places', 'sources', 'repositories', 'files'] as const).map((key) => ({
+const kinds = (
+  ['persons', 'citations', 'researchNotes', 'places', 'sources', 'repositories', 'files'] as const
+).map((key) => ({
   key,
   ...recordKinds[key],
 }));
-
-type KindKey = Exclude<RecordKind, 'researchNotes'>;
 
 /** The actions, in the order they are listed: adding a record, then going to each kind's list page. */
 const actions: readonly PaletteAction[] = [
@@ -58,6 +59,7 @@ const actions: readonly PaletteAction[] = [
   { label: 'New place', icon: 'lucidePlus', creates: 'places', writes: true },
   { label: 'New source', icon: 'lucidePlus', creates: 'sources', writes: true },
   { label: 'New repository', icon: 'lucidePlus', creates: 'repositories', writes: true },
+  { label: 'New research note', icon: 'lucidePlus', creates: 'researchNotes', writes: true },
   ...kinds.map((kind): PaletteAction => ({ label: `Go to ${kind.label}`, icon: 'lucideArrowRight', path: kind.path })),
 ];
 
@@ -76,7 +78,7 @@ interface HitRow {
 
 /** One kind's hits, ready to list. */
 interface HitGroup {
-  key: KindKey;
+  key: RecordKind;
   label: string;
   icon: string;
   rows: HitRow[];
@@ -94,7 +96,7 @@ interface Answer {
 
 /** The rows of every kind that has a hit, as the palette lists them. */
 function hitGroups(result: SearchAllResult): HitGroup[] {
-  const rowsOf: Record<KindKey, HitRow[]> = {
+  const rowsOf: Record<RecordKind, HitRow[]> = {
     persons: result.persons.results.map((hit) => ({
       id: hit.id,
       first: hit.untrusted.nameAsWritten ?? unnamedPersonName,
@@ -107,6 +109,11 @@ function hitGroups(result: SearchAllResult): HitGroup[] {
       const second = names ? [date, title].filter((part) => part !== '').join(' · ') : date;
       return { id: citation.citationId, first: names || title, second: second || null };
     }),
+    researchNotes: result.researchNotes.results.map((hit) => ({
+      id: hit.id,
+      first: hit.untrusted.nameAsWritten ?? '',
+      second: null,
+    })),
     places: result.places.results.map((hit) => ({
       id: hit.id,
       first: hit.untrusted.nameAsWritten ?? '',
@@ -167,6 +174,7 @@ const keepsRow = (value: string, search: string): boolean => {
       lucideFolder,
       lucideLandmark,
       lucideMapPin,
+      lucideNotebookPen,
       lucidePlus,
       lucideSearch,
       lucideUsers,
@@ -320,7 +328,7 @@ export class CommandPalette {
     }
   }
 
-  protected chooseHit(key: KindKey, id: string): void {
+  protected chooseHit(key: RecordKind, id: string): void {
     const path = kinds.find((kind) => kind.key === key)!.path;
     if (key === 'files') {
       void this.router.navigate([path], { queryParams: { q: this.trimmed(), file: id } });

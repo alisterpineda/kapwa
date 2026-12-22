@@ -12,6 +12,7 @@ import { countText } from '../core/counts';
 import { EditService } from '../core/edit.service';
 import { LoadFailed } from '../core/load-failed';
 import { RailNotes } from '../core/rail-notes';
+import { LinkedResearch } from '../research/linked-research';
 import { RepositoryPageView } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
@@ -23,7 +24,7 @@ import { RepositoryDialog } from './repository-dialog';
 
 /** One repository, its notes, and every source held there, in the order the server gives them. */
 @Component({
-  imports: [LoadFailed, RouterLink, NgIcon, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, RailNotes, WebLink],
+  imports: [LoadFailed, RouterLink, NgIcon, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, RailNotes, WebLink, LinkedResearch],
   providers: [provideIcons({ lucideEllipsis, lucidePencil })],
   template: `
     @switch (state().status) {
@@ -70,33 +71,37 @@ import { RepositoryDialog } from './repository-dialog';
           </header>
 
           <div [class]="hasRail(repository) ? 'grid gap-8 lg:grid-cols-[minmax(0,1fr)_19rem]' : 'max-w-3xl'">
-            <section class="min-w-0 space-y-3" aria-labelledby="repository-sources-heading">
-              <header class="flex items-baseline gap-2">
-                <h2 id="repository-sources-heading" class="text-sm font-semibold">Sources</h2>
-                @if (repository.sources.length > 0) {
-                  <span class="text-xs tabular-nums text-muted-foreground">{{ repository.sources.length }}</span>
-                }
-              </header>
-              @if (repository.sources.length === 0) {
-                <p class="border-t border-border/70 pt-3 text-sm text-muted-foreground">No sources are held here.</p>
-              } @else {
-                <ul class="sources divide-y divide-border/70 border-t border-border/70">
-                  @for (source of repository.sources; track source.holdingId) {
-                    <li class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5">
-                      <div class="min-w-0 flex-1 space-y-0.5">
-                        <a class="text-sm font-medium no-underline hover:underline" [routerLink]="['/sources', source.sourceId]">{{ source.untrusted.title }}</a>
-                        @if (source.untrusted.note; as note) {
-                          <p class="note text-xs leading-relaxed text-muted-foreground">{{ note }}</p>
-                        }
-                      </div>
-                      @if (source.untrusted.url; as url) {
-                        <app-web-link class="link shrink-0 text-xs text-muted-foreground" [url]="url" [label]="webHostLabel(url)" />
-                      }
-                    </li>
+            <div class="min-w-0 space-y-8">
+              <section class="space-y-3" aria-labelledby="repository-sources-heading">
+                <header class="flex items-baseline gap-2">
+                  <h2 id="repository-sources-heading" class="text-sm font-semibold">Sources</h2>
+                  @if (repository.sources.length > 0) {
+                    <span class="text-xs tabular-nums text-muted-foreground">{{ repository.sources.length }}</span>
                   }
-                </ul>
-              }
-            </section>
+                </header>
+                @if (repository.sources.length === 0) {
+                  <p class="border-t border-border/70 pt-3 text-sm text-muted-foreground">No sources are held here.</p>
+                } @else {
+                  <ul class="sources divide-y divide-border/70 border-t border-border/70">
+                    @for (source of repository.sources; track source.holdingId) {
+                      <li class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5">
+                        <div class="min-w-0 flex-1 space-y-0.5">
+                          <a class="text-sm font-medium no-underline hover:underline" [routerLink]="['/sources', source.sourceId]">{{ source.untrusted.title }}</a>
+                          @if (source.untrusted.note; as note) {
+                            <p class="note text-xs leading-relaxed text-muted-foreground">{{ note }}</p>
+                          }
+                        </div>
+                        @if (source.untrusted.url; as url) {
+                          <app-web-link class="link shrink-0 text-xs text-muted-foreground" [url]="url" [label]="webHostLabel(url)" />
+                        }
+                      </li>
+                    }
+                  </ul>
+                }
+              </section>
+
+              <app-linked-research [record]="{ repositoryId: repository.id }" />
+            </div>
 
             @if (hasRail(repository) && repository.untrusted.notes; as notes) {
               <aside class="rail min-w-0 border-t border-border pt-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">

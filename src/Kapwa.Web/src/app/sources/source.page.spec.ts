@@ -10,6 +10,7 @@ import { CitationListItem, MediaView, SourcePageView } from '../core/models';
 import { PageNames } from '../core/page-names';
 import { confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
 import { signInAs } from '../testing/session';
+import { answerLinkedResearch } from '../testing/research-note';
 import { Toasts } from '../core/toasts';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
 
@@ -71,6 +72,11 @@ describe('SourcePage', () => {
     }
     await harness.fixture.whenStable();
     harness.detectChanges();
+    if (body) {
+      await answerLinkedResearch(http);
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+    }
     return harness.routeNativeElement as HTMLElement;
   }
 

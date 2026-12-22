@@ -12,6 +12,7 @@ import { Toasts } from '../core/toasts';
 import { Confirmations } from '../edit/confirm-dialog';
 import { commandItems, dialogDrawn, findButton, menuItem, noContent, openMenuFrom, openPopoverFrom, openRowMenu } from '../testing/dialog';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
+import { answerLinkedResearch } from '../testing/research-note';
 
 let http: HttpTestingController;
 let root: HTMLElement;
@@ -1341,6 +1342,8 @@ describe('CitationPage on an existing citation', () => {
     await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role }));
     (await pendingRequest(http, '/api/citations/c1')).flush(body);
     await navigation;
+    await settle();
+    await answerLinkedResearch(http);
     await settle();
     root = harness.routeNativeElement as HTMLElement;
   }

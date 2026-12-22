@@ -11,9 +11,10 @@ import { formatDate } from '../core/dates';
 import { valueText } from '../core/labels';
 import { SessionService } from '../core/session.service';
 import { RowMenu } from '../edit/row-menu';
-import { CitationLinkView, FactView, PersonView } from '../core/models';
+import { CitationLinkView, FactView, PersonView, ResearchNoteTableItem } from '../core/models';
 import { ClampedNotes } from './clamped-notes';
 import { LinkChips } from './link-chips';
+import { ResearchLine } from './research-line';
 import { factLine, backingOf, factDate, factPlace, factTitle, familyEventKin, familyEventVerb, LifeRow, lifeRows, LinePiece, OwnLifeRow, otherParticipants, ownRole, preferredFact, relatedName } from './person-lines';
 import { HlmTableImports } from '@spartan-ng/helm/table';
 
@@ -28,7 +29,7 @@ const linksShown = 3;
  */
 @Component({
   selector: 'app-life-list',
-  imports: [HlmTableImports, NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmDropdownMenuImports, RowMenu, LinkChips, ClampedNotes],
+  imports: [HlmTableImports, NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmDropdownMenuImports, RowMenu, LinkChips, ClampedNotes, ResearchLine],
   providers: [provideIcons({ lucideChevronDown, lucideChevronRight })],
   template: `
     <section class="life">
@@ -116,6 +117,7 @@ const linksShown = 3;
                                   @if (version.fact.untrusted.notes) {
                                     <app-clamped-notes class="mt-1" [notes]="version.fact.untrusted.notes" />
                                   }
+                                  <app-research-line class="mt-1" [research]="research()" by="factIds" [recordId]="version.fact.id" />
                                 </td>
                                 <td hlmTd class="py-1 align-top">
                                   @if (session.canEdit()) {
@@ -192,12 +194,15 @@ const linksShown = 3;
       @if (row.fact.untrusted.notes) {
         <app-clamped-notes class="mt-1" [notes]="row.fact.untrusted.notes" />
       }
+      <app-research-line class="mt-1" [research]="research()" by="factIds" [recordId]="row.fact.id" />
     </ng-template>
   `,
 })
 export class LifeList {
   protected readonly session = inject(SessionService);
   readonly person = input.required<PersonView>();
+  /** The research notes linked to the person, each named on the rows of the facts it links to. */
+  readonly research = input<ResearchNoteTableItem[]>([]);
   protected readonly backing = computed(() => backingOf(this.person()));
   readonly edit = output<FactView>();
   /** A fact recorded as an alternative asks to be the person's preferred one of its type. */

@@ -30,6 +30,7 @@ import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
 import { WebLink } from '../core/web-link';
 import { openEditDialog } from '../edit/open-dialog';
+import { LinkedResearch } from '../research/linked-research';
 import { RowMenu } from '../edit/row-menu';
 import {
   CitationForm,
@@ -136,6 +137,7 @@ function openSections(stored: boolean): Record<Section, boolean> {
     HlmResizableImports,
     HlmTextarea,
     WebLink,
+    LinkedResearch,
   ],
   providers: [CitationPersons, provideIcons({ lucidePanelLeftClose, lucidePanelLeftOpen, lucidePlus })],
   templateUrl: './citation.page.html',

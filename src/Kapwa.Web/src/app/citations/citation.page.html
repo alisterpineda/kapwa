@@ -411,6 +411,10 @@
       </hlm-accordion-content>
     </div>
   </div>
+
+  @if (citationId(); as id) {
+    <app-linked-research [record]="{ citationId: id }" />
+  }
 </ng-template>
 
 <!-- A section's heading: its name, what it holds in a few words, and a flag while it holds something to fix. -->

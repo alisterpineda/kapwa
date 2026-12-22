@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -16,7 +16,7 @@ import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 import { RowMenu } from '../edit/row-menu';
 import { ApiService, photoUrl } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
-import { AssociationView, CoupleView, ExternalIdView, NameView, NewRelative, PersonView } from '../core/models';
+import { AssociationView, CoupleView, ExternalIdView, NameView, NewRelative, PersonView, ResearchNoteTableItem } from '../core/models';
 import { label, nameTypeLabel, unnamedPersonName } from '../core/labels';
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
@@ -29,6 +29,7 @@ import { RelationshipDialog, relationshipContext } from '../edit/relationship-di
 import { PersonDetailsDialog } from './person-details-dialog';
 import { PersonHeader } from './person-header';
 import { RailNotes } from '../core/rail-notes';
+import { LinkedResearch } from '../research/linked-research';
 import { AssociationDialog } from './association-dialog';
 import { AssociationsRail } from './associations-rail';
 import { FamilyRail } from './family-rail';
@@ -45,7 +46,7 @@ import { RelativeDialog } from './relative-dialog';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 
 @Component({
-  imports: [HlmAvatarImports, NgTemplateOutlet, LoadFailed, RouterLink, NgIcon, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, AssociationsRail, RailNotes],
+  imports: [HlmAvatarImports, NgTemplateOutlet, LoadFailed, RouterLink, NgIcon, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, AssociationsRail, RailNotes, LinkedResearch],
   providers: [provideIcons({ lucideCamera, lucideEllipsis, lucideExternalLink, lucidePencil, lucidePlus, lucideTreeDeciduous, lucideUserRound })],
   templateUrl: './person.page.html',
 })
@@ -63,6 +64,14 @@ export class PersonPage {
 
   protected readonly state = loadByRoute((params) => this.api.person(params.get('personId') ?? ''), this.saved);
   protected readonly readyPerson = readyValue(this.state);
+
+  /** The research notes last read, and whose they are: a fact two people share must not show one's on the other's page. */
+  private readonly keptResearch = signal<{ personId: string; notes: ResearchNoteTableItem[] } | null>(null);
+  /** The research notes linked to the person shown, none until they are read. */
+  protected readonly research = computed(() => {
+    const kept = this.keptResearch();
+    return kept && kept.personId === this.readyPerson()?.id ? kept.notes : [];
+  });
 
   private readonly viewParam = toSignal(this.route.queryParamMap, { requireSync: true });
   private readonly fragment = toSignal(this.route.fragment, { requireSync: true });
@@ -90,6 +99,10 @@ export class PersonPage {
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
+  }
+
+  protected keepResearch(personId: string, notes: ResearchNoteTableItem[]): void {
+    this.keptResearch.set({ personId, notes });
   }
 
   protected editDetails(person: PersonView): void {

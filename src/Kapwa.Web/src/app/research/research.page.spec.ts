@@ -4,18 +4,11 @@ import { formatDate } from '../core/dates';
 import { ResearchNoteTableItem, ResearchNoteTableResult } from '../core/models';
 import { clearOverlays, dialogDrawn, findButton, typeInto } from '../testing/dialog';
 import { address, openListPage } from '../testing/list-page';
+import { researchNoteItem } from '../testing/research-note';
 import { researchColumnsKey } from './research.page';
 
-const note = (id: string, title: string, more: Partial<ResearchNoteTableItem> = {}): ResearchNoteTableItem => ({
-  id,
-  state: 'open',
-  date: '1891-03-02',
-  addedAt: '2026-12-01T10:00:00Z',
-  factIds: [],
-  relationshipIds: [],
-  untrusted: { title },
-  ...more,
-});
+const note = (id: string, title: string, more: Partial<ResearchNoteTableItem> = {}) =>
+  researchNoteItem(id, { state: 'open', date: '1891-03-02', untrusted: { title }, ...more });
 
 const page = (results: ResearchNoteTableItem[]): ResearchNoteTableResult => ({ results, total: results.length, page: 1, pageSize: 50 });
 

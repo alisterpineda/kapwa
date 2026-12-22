@@ -25,11 +25,12 @@ import { confirmThen, openEditDialog } from '../edit/open-dialog';
 import { RowMenu } from '../edit/row-menu';
 import { HoldingDialog } from './holding-dialog';
 import { SourceFiles } from './source-files';
+import { LinkedResearch } from '../research/linked-research';
 import { Confirmations } from '../edit/confirm-dialog';
 
 /** One source and every citation under it, in the order the server gives them. */
 @Component({
-  imports: [LoadFailed, RouterLink, NgIcon, WebLink, RowMenu, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, RailNotes, SourceFiles],
+  imports: [LoadFailed, RouterLink, NgIcon, WebLink, RowMenu, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, RailNotes, SourceFiles, LinkedResearch],
   providers: [provideIcons({ lucideEllipsis, lucidePencil, lucidePlus })],
   template: `
     @switch (state().status) {
@@ -103,6 +104,8 @@ import { Confirmations } from '../edit/confirm-dialog';
               </section>
 
               <app-source-files class="source-files" [sourceId]="source.id" [files]="source.files" [holdings]="source.holdings" (changed)="saved.next()" />
+
+              <app-linked-research [record]="{ sourceId: source.id }" />
             </div>
 
             @if (hasRail(source)) {

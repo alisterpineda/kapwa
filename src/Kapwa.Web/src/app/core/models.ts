@@ -463,6 +463,7 @@ export interface SurnameOptionsResult {
 export interface SearchAllResult {
   persons: SearchResult;
   citations: CitationListResult;
+  researchNotes: SearchResult;
   places: SearchResult;
   sources: SearchResult;
   repositories: SearchResult;

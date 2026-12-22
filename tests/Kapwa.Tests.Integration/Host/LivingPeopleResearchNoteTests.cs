@@ -124,4 +124,61 @@ public class LivingPeopleResearchNoteTests(PostgresFixture postgres)
         Assert.Empty(await LinkedNotesAsync(anonymous));
         await AssertReadsAllAsync(editorWeb);
     }
+
+    [Fact]
+    public async Task The_palette_search_finds_notes_by_text_and_leaves_out_withheld_ones()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+
+        // A person born 1975 is living.
+        Guid maria;
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            Actor actor = new(editor.Id, editor.UserName!, "test");
+            TestCreates creates = new(scope.ServiceProvider);
+            maria = (await creates.PersonAsync(actor, new NewPerson("Maria Santos", "female"), ct)).PersonId;
+            await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(maria, "child")], Date: "1975"), ct);
+        }
+
+        Guid open = await WebTestClient.CreateAsync(
+            editorWeb, "/api/research-notes", new { title = "Baptism search", text = "Looked through the parola register." }, ct);
+        Guid withheld = await WebTestClient.CreateAsync(
+            editorWeb, "/api/research-notes", new { title = "Where now?", text = "The Parola neighbours may know.", links = new[] { new { personId = maria } } }, ct);
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await PutLivingAsync(adminWeb, Audience("visible"), Audience("masked"), ct)).StatusCode);
+
+        async Task<(Guid[] Ids, bool Truncated)> FindAsync(HttpClient web, string rest = "")
+        {
+            JsonElement group = (await WebTestClient.GetOkAsync(web, $"/api/search/all?q=parola{rest}", ct)).GetProperty("researchNotes");
+            Assert.Equal("research_note", group.GetProperty("kind").GetString());
+            return (
+                group.GetProperty("results").EnumerateArray().Select(h => h.GetProperty("id").GetGuid()).ToArray(),
+                group.GetProperty("truncated").GetBoolean());
+        }
+
+        (Guid[] all, bool allTruncated) = await FindAsync(editorWeb);
+        Assert.Equal(new[] { withheld, open }, all);
+        Assert.False(allTruncated);
+
+        (Guid[] one, bool oneTruncated) = await FindAsync(editorWeb, "&limit=1");
+        Assert.Equal(new[] { withheld }, one);
+        Assert.True(oneTruncated);
+
+        (Guid[] seen, bool seenTruncated) = await FindAsync(viewerWeb, "&limit=1");
+        Assert.Equal(new[] { open }, seen);
+        Assert.False(seenTruncated);
+
+        JsonElement hit = (await WebTestClient.GetOkAsync(viewerWeb, "/api/search/all?q=parola", ct))
+            .GetProperty("researchNotes").GetProperty("results")[0];
+        Assert.Equal("Baptism search", hit.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+    }
 }

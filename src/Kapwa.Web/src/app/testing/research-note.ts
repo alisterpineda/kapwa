@@ -1,8 +1,8 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { vi } from 'vitest';
-import { ResearchNoteView } from '../core/models';
-import { pendingRequest } from './http';
+import { ResearchNoteTableItem, ResearchNoteView } from '../core/models';
+import { openRequest, pendingRequest } from './http';
 
 /** A research note with a title alone, unless more is given. */
 export function researchNote(overrides: Partial<ResearchNoteView> = {}): ResearchNoteView {
@@ -23,6 +23,26 @@ export function researchNote(overrides: Partial<ResearchNoteView> = {}): Researc
     untrusted: { title: 'When was Ana born?', text: null },
     ...overrides,
   };
+}
+
+/** A research note as the list gives it, with a title alone, unless more is given. */
+export function researchNoteItem(id: string, overrides: Partial<ResearchNoteTableItem> = {}): ResearchNoteTableItem {
+  return {
+    id,
+    state: null,
+    date: null,
+    addedAt: '2026-12-01T10:00:00Z',
+    factIds: [],
+    relationshipIds: [],
+    untrusted: { title: `Note ${id}` },
+    ...overrides,
+  };
+}
+
+/** Answers a record page's read of the research notes linked to its record, with none unless some are given. */
+export async function answerLinkedResearch(http: HttpTestingController, notes: ResearchNoteTableItem[] = []): Promise<void> {
+  const request = await openRequest(http, (r) => r.url === '/api/research-notes/list');
+  request.flush({ results: notes, total: notes.length, page: 1, pageSize: 200 });
 }
 
 /** Opens the page of note `n1`, signed in with the role, and answers its request with the note, or with a 404 for null. */

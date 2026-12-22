@@ -241,6 +241,7 @@ export class FamilyLines {
         relationshipType: relationship.relationshipType,
         status: relationship.status,
         notes: relationship.notes === '' ? null : relationship.notes,
+        citedByCount: relationship.citedByCount,
       },
       () => this.relationshipEdited.emit(),
     );

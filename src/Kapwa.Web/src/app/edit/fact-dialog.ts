@@ -10,7 +10,7 @@ import { readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
 import { CitationLinkView, FactView } from '../core/models';
 import { FactBox, factBoxes } from '../core/vocabulary';
-import { ConfirmContext, Confirmations } from './confirm-dialog';
+import { Confirmations } from './confirm-dialog';
 import { CitationChooser } from './citation-chooser';
 import { FactFields, factFieldsForm } from './fact-fields';
 import { existingPlace } from './place-choice';
@@ -18,13 +18,7 @@ import { relatedName } from '../persons/person-lines';
 import { PersonToName } from './new-citation-dialog';
 import { SavesWhileOpen, confirmRemovalIn } from './open-dialog';
 import { SaveState, textOrNull } from './save-state';
-
-/** What the user confirms before a fact is removed. */
-export const removeFactPrompt: ConfirmContext = {
-  title: 'Remove fact',
-  text: 'Remove this fact? Its citation links are removed with it.',
-  confirmLabel: 'Remove',
-};
+import { supportingCitations, deletePrompt, sharedText } from './shared-text';
 
 export interface FactContext {
   factId: string;
@@ -39,7 +33,7 @@ export interface FactContext {
   notes: string | null;
   /**
    * The fact's citation links. When given, the dialog lets the citations be changed, saving them with the fact, and
-   * offers to remove the fact.
+   * offers to delete the fact.
    */
   citations?: CitationLinkView[];
   /** The people the fact is about, whom its citations should name; the first is the one whose citations are suggested. */
@@ -64,8 +58,8 @@ export function factContext(fact: FactView, title: string, personId: string): Fa
 
 /**
  * Edits a fact's value, date and place and, when the context gives its citations, the citations it is cited by, and
- * removes it. Everything changed is saved together on Save, apart from what the citations box saves at once, which is
- * said through `savedWhileOpen`. Closes with `true` once the server has saved the fact or removed it.
+ * deletes it. Everything changed is saved together on Save, apart from what the citations box saves at once, which is
+ * said through `savedWhileOpen`. Closes with `true` once the server has saved the fact or deleted it.
  */
 @Component({
   selector: 'app-fact-dialog',
@@ -74,6 +68,7 @@ export function factContext(fact: FactView, title: string, personId: string): Fa
   template: `
     <hlm-dialog-header>
       <h2 hlmDialogTitle>Edit {{ context.title.toLowerCase() }}</h2>
+      <p hlmDialogDescription>{{ shared }}</p>
     </hlm-dialog-header>
     <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
       <app-fact-fields [form]="form" [type]="context.type" [boxes]="boxes" />
@@ -86,7 +81,7 @@ export function factContext(fact: FactView, title: string, personId: string): Fa
       <hlm-dialog-footer>
         @if (context.citations) {
           <button hlmBtn type="button" variant="destructive" class="sm:mr-auto" [disabled]="saving()" (click)="remove()">
-            Remove fact
+            Delete fact
           </button>
         }
         <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
@@ -102,6 +97,8 @@ export class FactDialog {
   protected readonly context = injectBrnDialogContext<FactContext & SavesWhileOpen>();
   private readonly fields = viewChild.required(FactFields);
   private readonly chooser = viewChild(CitationChooser);
+
+  protected readonly shared = sharedText('fact', supportingCitations(this.context));
 
   protected readonly form = factFieldsForm();
   /** The boxes the fact's type uses, and any it already holds something in, so that it can be cleared. */
@@ -160,7 +157,8 @@ export class FactDialog {
   }
 
   protected remove(): void {
-    confirmRemovalIn(this.confirmations, this.ref, this.write, removeFactPrompt, () =>
+    const prompt = deletePrompt('fact', supportingCitations(this.context));
+    confirmRemovalIn(this.confirmations, this.ref, this.write, prompt, () =>
       this.edits.deleteFact(this.context.factId),
     );
   }

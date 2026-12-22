@@ -12,19 +12,13 @@ import { relationshipTypeLabel } from '../core/labels';
 import { CitationLinkView, RelationshipView } from '../core/models';
 import { relatedName } from '../persons/person-lines';
 import { parentChildTypes } from '../core/vocabulary';
-import { ConfirmContext, Confirmations } from './confirm-dialog';
+import { Confirmations } from './confirm-dialog';
 import { CitationChooser } from './citation-chooser';
 import { RelationshipStatusField } from './relationship-status-field';
 import { PersonToName } from './new-citation-dialog';
 import { SavesWhileOpen, confirmRemovalIn } from './open-dialog';
 import { SaveState, textOrNull } from './save-state';
-
-/** What the user confirms before a relationship is removed. */
-export const removeRelationshipPrompt: ConfirmContext = {
-  title: 'Remove relationship',
-  text: 'Remove this relationship? Its citation links are removed with it.',
-  confirmLabel: 'Remove',
-};
+import { supportingCitations, deletePrompt, sharedText } from './shared-text';
 
 export interface RelationshipContext {
   relationshipId: string;
@@ -33,9 +27,11 @@ export interface RelationshipContext {
   notes: string | null;
   /**
    * The relationship's citation links. When given, the dialog lets the citations be changed, saving them with the
-   * relationship, and offers to remove the relationship.
+   * relationship, and offers to delete the relationship.
    */
   citations?: CitationLinkView[];
+  /** How many citations support the relationship, for an opener that does not give the citations themselves. */
+  citedByCount?: number;
   /** The two people it joins, whom its citations should name; the first is the one whose citations are suggested. */
   people?: PersonToName[];
 }
@@ -54,8 +50,8 @@ export function relationshipContext(relationship: RelationshipView, person: Pers
 
 /**
  * Edits a relationship's type, status and notes and, when the context gives its citations, the citations it is cited
- * by, and removes it. Everything changed is saved together on Save, apart from what the citations box saves at once,
- * which is said through `savedWhileOpen`. Closes with `true` once the server has saved the relationship or removed it.
+ * by, and deletes it. Everything changed is saved together on Save, apart from what the citations box saves at once,
+ * which is said through `savedWhileOpen`. Closes with `true` once the server has saved the relationship or deleted it.
  */
 @Component({
   selector: 'app-relationship-dialog',
@@ -64,6 +60,7 @@ export function relationshipContext(relationship: RelationshipView, person: Pers
   template: `
     <hlm-dialog-header>
       <h2 hlmDialogTitle>Edit relationship</h2>
+      <p hlmDialogDescription>{{ shared }}</p>
     </hlm-dialog-header>
     <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
       <div class="grid items-start gap-4 sm:grid-cols-2">
@@ -90,7 +87,7 @@ export function relationshipContext(relationship: RelationshipView, person: Pers
       <hlm-dialog-footer>
         @if (context.citations) {
           <button hlmBtn type="button" variant="destructive" class="sm:mr-auto" [disabled]="saving()" (click)="remove()">
-            Remove relationship
+            Delete relationship
           </button>
         }
         <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
@@ -108,6 +105,7 @@ export class RelationshipDialog {
 
   protected readonly typeLabel = relationshipTypeLabel;
   protected readonly types = parentChildTypes;
+  protected readonly shared = sharedText('relationship', supportingCitations(this.context));
 
   protected readonly form = new FormGroup({
     relationshipType: new FormControl(this.context.relationshipType, { nonNullable: true }),
@@ -136,7 +134,8 @@ export class RelationshipDialog {
   }
 
   protected remove(): void {
-    confirmRemovalIn(this.confirmations, this.ref, this.write, removeRelationshipPrompt, () =>
+    const prompt = deletePrompt('relationship', supportingCitations(this.context));
+    confirmRemovalIn(this.confirmations, this.ref, this.write, prompt, () =>
       this.edits.deleteRelationship(this.context.relationshipId),
     );
   }

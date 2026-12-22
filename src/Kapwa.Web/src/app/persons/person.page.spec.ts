@@ -2583,7 +2583,57 @@ describe('PersonPage', () => {
       http.expectNone('/api/relationships/r1');
     });
 
-    it('edits a relationship and removes one after a confirmation', async () => {
+    it('says in the edit dialog how many citations support what it changes', async () => {
+      const el = await open(person());
+      rowAction(el.querySelector('#fact-f1')!).click();
+      await settle(el);
+      expect(document.body.querySelector('app-fact-dialog')!.textContent).toContain(
+        'This fact belongs to the tree. 2 citations support it, and changes show under each of them.',
+      );
+      buttonIn(document.body.querySelector('app-fact-dialog')!, 'Cancel').click();
+      await closed();
+
+      rowAction(el.querySelector('#relationship-r1')!).click();
+      await settle(el);
+      expect(document.body.querySelector('app-relationship-dialog')!.textContent).toContain(
+        'This relationship belongs to the tree. Changes show everywhere it appears.',
+      );
+    });
+
+    it('asks before deleting a fact two citations support, saying so', async () => {
+      const el = await open(person());
+      rowAction(el.querySelector('#fact-f1')!).click();
+      await settle(el);
+      expect(chosenIn(document.body.querySelector('app-fact-dialog')!)).toEqual(['cit1', 'cit4']);
+      buttonIn(document.body.querySelector('app-fact-dialog')!, 'Delete fact').click();
+      await dialogDrawn(confirmDialog);
+      expect(document.body.querySelector(confirmDialog)!.textContent).toContain(
+        'Delete this fact? 2 citations support it, and it is deleted for all of them.',
+      );
+      http.expectNone('/api/facts/f1');
+      buttonIn(document.body.querySelector(confirmDialog)!, 'Delete').click();
+      const del = await pendingRequest(http, '/api/facts/f1');
+      expect(del.request.method).toBe('DELETE');
+      del.flush(null, noContent);
+      (await pendingRequest(http, url)).flush(person());
+      await closed();
+
+      rowAction(el.querySelector('#relationship-r1')!).click();
+      await settle(el);
+      buttonIn(document.body.querySelector('app-relationship-dialog')!, 'Delete relationship').click();
+      await dialogDrawn(confirmDialog);
+      expect(document.body.querySelector(confirmDialog)!.textContent).toContain(
+        'Delete this relationship? Its citation links are deleted with it.',
+      );
+      http.expectNone('/api/relationships/r1');
+      buttonIn(document.body.querySelector(confirmDialog)!, 'Delete').click();
+      const delRelationship = await pendingRequest(http, '/api/relationships/r1');
+      expect(delRelationship.request.method).toBe('DELETE');
+      delRelationship.flush(null, noContent);
+      (await pendingRequest(http, url)).flush(person());
+    });
+
+    it('edits a relationship and deletes one after a confirmation', async () => {
       const el = await open(person());
       rowAction(el.querySelector('#relationship-r1')!).click();
       await settle(el);
@@ -2604,31 +2654,11 @@ describe('PersonPage', () => {
 
       rowAction(el.querySelector('#relationship-r1')!).click();
       await settle(el);
-      buttonIn(document.body.querySelector('app-relationship-dialog')!, 'Remove relationship').click();
+      buttonIn(document.body.querySelector('app-relationship-dialog')!, 'Delete relationship').click();
       await dialogDrawn(confirmDialog);
-      buttonIn(document.body.querySelector(confirmDialog)!, 'Remove').click();
+      buttonIn(document.body.querySelector(confirmDialog)!, 'Delete').click();
       const del = await pendingRequest(http, '/api/relationships/r1');
       expect(del.request.method).toBe('DELETE');
-    });
-
-    it('removes a fact and its citation links from inside its edit dialog', async () => {
-      const el = await open(person());
-      rowAction(el.querySelector('#fact-f1')!).click();
-      await settle(el);
-      const factDialog = () => document.body.querySelector('app-fact-dialog')!;
-      expect(chosenIn(factDialog())).toEqual(['cit1', 'cit4']);
-
-      buttonIn(factDialog(), 'Remove fact').click();
-      await dialogDrawn(confirmDialog);
-      const prompt = document.body.querySelector(confirmDialog)!.textContent ?? '';
-      expect(prompt).toContain('Remove this fact? Its citation links are removed with it.');
-      http.expectNone('/api/facts/f1');
-      buttonIn(document.body.querySelector(confirmDialog)!, 'Remove').click();
-      const del = await pendingRequest(http, '/api/facts/f1');
-      expect(del.request.method).toBe('DELETE');
-      del.flush(null, noContent);
-      (await pendingRequest(http, url)).flush(person());
-      await closed();
     });
 
     it('reads the research notes again after a fact is deleted, keeping those drawn until the new ones land', async () => {
@@ -2637,9 +2667,9 @@ describe('PersonPage', () => {
 
       rowAction(el.querySelector('#fact-f1')!).click();
       await settle(el);
-      buttonIn(document.body.querySelector('app-fact-dialog')!, 'Remove fact').click();
+      buttonIn(document.body.querySelector('app-fact-dialog')!, 'Delete fact').click();
       await dialogDrawn(confirmDialog);
-      buttonIn(document.body.querySelector(confirmDialog)!, 'Remove').click();
+      buttonIn(document.body.querySelector(confirmDialog)!, 'Delete').click();
       (await pendingRequest(http, '/api/facts/f1')).flush(null, noContent);
       (await pendingRequest(http, url)).flush(person());
       await closed();
@@ -2652,7 +2682,7 @@ describe('PersonPage', () => {
       expect(researchNamed(el.querySelector('#fact-f1')!)).toEqual(['/research/nf']);
     });
 
-    it('removes a relationship and its citation links from inside its edit dialog', async () => {
+    it('deletes a relationship and its citation links from inside its edit dialog', async () => {
       const el = await open(
         person({
           relationships: [
@@ -2665,9 +2695,9 @@ describe('PersonPage', () => {
       const relationshipDialog = () => document.body.querySelector('app-relationship-dialog')!;
       expect(chosenIn(relationshipDialog())).toEqual(['cit2', 'cit5']);
 
-      buttonIn(relationshipDialog(), 'Remove relationship').click();
+      buttonIn(relationshipDialog(), 'Delete relationship').click();
       await dialogDrawn(confirmDialog);
-      buttonIn(document.body.querySelector(confirmDialog)!, 'Remove').click();
+      buttonIn(document.body.querySelector(confirmDialog)!, 'Delete').click();
       const del = await pendingRequest(http, '/api/relationships/r1');
       expect(del.request.method).toBe('DELETE');
       del.flush(null, noContent);
@@ -2675,17 +2705,17 @@ describe('PersonPage', () => {
       await closed();
     });
 
-    it("keeps the fact's dialog open with the server's message when its removal is refused", async () => {
+    it("keeps the fact's dialog open with the server's message when its deletion is refused", async () => {
       const el = await open(person());
       rowAction(el.querySelector('#fact-f1')!).click();
       await settle(el);
-      buttonIn(document.body.querySelector('app-fact-dialog')!, 'Remove fact').click();
+      buttonIn(document.body.querySelector('app-fact-dialog')!, 'Delete fact').click();
       await dialogDrawn(confirmDialog);
-      buttonIn(document.body.querySelector(confirmDialog)!, 'Remove').click();
+      buttonIn(document.body.querySelector(confirmDialog)!, 'Delete').click();
       const del = await pendingRequest(http, '/api/facts/f1');
       TestBed.tick();
       expect(saveIn('app-fact-dialog').disabled).toBe(true);
-      expect(buttonIn(document.body.querySelector('app-fact-dialog')!, 'Remove fact').disabled).toBe(true);
+      expect(buttonIn(document.body.querySelector('app-fact-dialog')!, 'Delete fact').disabled).toBe(true);
       del.flush({ code: 'conflict', message: 'The fact changed.' }, { status: 409, statusText: 'Conflict' });
       await vi.waitFor(() => {
         TestBed.tick();
@@ -2760,23 +2790,6 @@ describe('PersonPage', () => {
       const relationshipNotes = el.querySelectorAll('#relationship-r1 p.notes');
       expect(relationshipNotes.length).toBe(1);
       expect(relationshipNotes[0].textContent).toContain('named in will');
-    });
-
-    it('removes a relationship after a confirmation', async () => {
-      const el = await open(person());
-      rowAction(el.querySelector('#relationship-r1')!).click();
-      await settle(el);
-      buttonIn(document.body.querySelector('app-relationship-dialog')!, 'Remove relationship').click();
-      await dialogDrawn(confirmDialog);
-      expect(document.body.querySelector(confirmDialog)!.textContent).toContain(
-        'Remove this relationship? Its citation links are removed with it.',
-      );
-      http.expectNone('/api/relationships/r1');
-      buttonIn(document.body.querySelector(confirmDialog)!, 'Remove').click();
-      const del = await pendingRequest(http, '/api/relationships/r1');
-      expect(del.request.method).toBe('DELETE');
-      del.flush(null, noContent);
-      (await pendingRequest(http, url)).flush(person());
     });
 
     it("keeps the dialog open with the server's message when a fact edit is refused", async () => {

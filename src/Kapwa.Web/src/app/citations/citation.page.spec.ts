@@ -2622,10 +2622,11 @@ describe('CitationPage on an existing citation', () => {
       document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
     });
 
-    async function editRelationship(line: HTMLElement, type: string, flushed: CitationView, id: string): Promise<void> {
+    async function editRelationship(line: HTMLElement, type: string, flushed: CitationView, id: string, says: string): Promise<void> {
       line.querySelector<HTMLButtonElement>('button[data-edit-relationship]')!.click();
       harness.detectChanges();
       await dialogDrawn('app-relationship-dialog');
+      expect(document.body.querySelector('app-relationship-dialog')!.textContent).toContain(says);
       const select = document.body.querySelector<HTMLSelectElement>('#relationship-type')!;
       select.value = type;
       select.dispatchEvent(new Event('change'));
@@ -2702,12 +2703,14 @@ describe('CitationPage on an existing citation', () => {
     it('is edited at once and keeps unsaved edits', async () => {
       await open('', related());
       type('#name-1', 'Someone else');
-      await editRelationship(familyLines()[1], 'step', related(['birth', 'birth', 'step']), 'r3');
+      const cited = '2 citations support it, and changes show under each of them.';
+      await editRelationship(familyLines()[1], 'step', related(['birth', 'birth', 'step']), 'r3', cited);
       expect(compact(familyLines()[1])).toContain('Step · cited by 2 citations');
       expect(root.querySelector<HTMLInputElement>('#name-1')!.value).toBe('Someone else');
       expect(saveChanges().disabled).toBe(false);
 
-      await editRelationship(root.querySelector<HTMLElement>('#link-l4')!, 'adopted', related(['adopted', 'birth', 'step']), 'r1');
+      const alone = 'This relationship belongs to the tree. Changes show everywhere it appears.';
+      await editRelationship(root.querySelector<HTMLElement>('#link-l4')!, 'adopted', related(['adopted', 'birth', 'step']), 'r1', alone);
       expect(familyLines().length).toBe(3);
       expect(compact(familyLines()[0])).toContain('Antonio Alagon');
       expect(compact(familyLines()[0])).not.toContain('Tomasa Pantillana');

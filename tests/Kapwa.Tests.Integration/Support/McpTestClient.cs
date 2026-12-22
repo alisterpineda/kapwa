@@ -111,7 +111,7 @@ public static class McpTestClient
     {
         string parentJson = parentPlaceId is null ? "" : $$$""", "parentPlaceId": "{{{parentPlaceId}}}" """;
         JsonElement created = await CallOkAsync(
-            client, "create_place", $$$"""{"name": "{{{name}}}"{{{parentJson}}}}""", ct);
+            client, "create_place", $$$"""{"names": ["{{{name}}}"]{{{parentJson}}}}""", ct);
         return created.GetProperty("placeId").GetGuid();
     }
 

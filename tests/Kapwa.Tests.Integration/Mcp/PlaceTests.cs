@@ -70,7 +70,7 @@ public class PlaceTests(PostgresFixture postgres)
 
         Task AssertRefusedAsync(string tool, string json, string code) => McpTestClient.AssertRefusedAsync(client, tool, json, code, ct);
 
-        await AssertRefusedAsync("create_place", $$$"""{"name": "  "}""", "invalid_text");
+        await AssertRefusedAsync("create_place", $$$"""{"names": ["  "]}""", "invalid_text");
         await AssertRefusedAsync(
             "create_fact",
             $$$"""
@@ -97,7 +97,7 @@ public class PlaceTests(PostgresFixture postgres)
         JsonElement created = await McpTestClient.CallOkAsync(
             client,
             "create_place",
-            """{"name": "Maribojoc", "alternativeNames": ["Mariboxoc", "  "]}""",
+            """{"names": ["Maribojoc"], "alternativeNames": ["Mariboxoc", "  "]}""",
             ct);
         Guid maribojoc = created.GetProperty("placeId").GetGuid();
 
@@ -109,13 +109,13 @@ public class PlaceTests(PostgresFixture postgres)
         await McpTestClient.AssertRefusedAsync(
             client,
             "create_place",
-            """{"name": "Loon", "alternativeNames": ["loón"]}""",
+            """{"names": ["Loon"], "alternativeNames": ["loón"]}""",
             "duplicate_place_name",
             ct);
         await McpTestClient.AssertRefusedAsync(
             client,
             "create_place",
-            """{"name": "Jagna", "alternativeNames": ["Xagna", "xágna"]}""",
+            """{"names": ["Jagna"], "alternativeNames": ["Xagna", "xágna"]}""",
             "duplicate_place_name",
             ct);
 
@@ -124,7 +124,7 @@ public class PlaceTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Create_place_path_makes_the_places_a_path_search_found_missing()
+    public async Task Create_place_makes_the_places_a_path_search_found_missing()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -150,8 +150,8 @@ public class PlaceTests(PostgresFixture postgres)
 
         JsonElement created = await McpTestClient.CallOkAsync(
             client,
-            "create_place_path",
-            JsonSerializer.Serialize(new { names = missing, parentPlaceId = maribojoc }),
+            "create_place",
+            JsonSerializer.Serialize(new { names = missing, parentPlaceId = maribojoc, alternativeNames = new[] { "Tinagho" }, notes = "By the river." }),
             ct);
         Guid tinago = created.GetProperty("placeId").GetGuid();
 
@@ -160,13 +160,32 @@ public class PlaceTests(PostgresFixture postgres)
         Assert.Equal(["Jandig", "Maribojoc"], Strings(after, "parentNames"));
         Assert.Empty(Strings(after, "newNames"));
 
+        // The other names and notes are the last place's, and the whole chain is one batch.
+        async Task<JsonElement> TextAsync(Guid id) =>
+            (await McpTestClient.CallOkAsync(client, "get_place", JsonSerializer.Serialize(new { placeId = id }), ct)).GetProperty("untrusted");
+
+        JsonElement last = await TextAsync(tinago);
+        Assert.Equal(["Tinagho"], last.GetProperty("alternativeNames").EnumerateArray().Select(n => n.GetString()));
+        Assert.Equal("By the river.", last.GetProperty("notes").GetString());
+        JsonElement middle = await TextAsync((await SearchOneAsync("Jandig, Maribojoc")).GetProperty("id").GetGuid());
+        Assert.Empty(middle.GetProperty("alternativeNames").EnumerateArray());
+        Assert.False(middle.TryGetProperty("notes", out _));
         TestDb testDb = new(connectionString);
+        Guid batchId = created.GetProperty("batchId").GetGuid();
+        Assert.Equal(2, await testDb.CountAsync($"""SELECT count(*) FROM "AuditEntries" WHERE "BatchId" = '{batchId}' AND "RecordType" = 'place' """, ct));
+
         long places = await testDb.CountAsync("""SELECT count(*) FROM "Places" """, ct);
         await McpTestClient.AssertRefusedAsync(
             client,
-            "create_place_path",
+            "create_place",
             JsonSerializer.Serialize(new { names = Array.Empty<string>(), parentPlaceId = maribojoc }),
             "invalid_value",
+            ct);
+        await McpTestClient.AssertRefusedAsync(
+            client,
+            "create_place",
+            """{"names": ["Loon", "Cabilao"], "alternativeNames": ["cabiláo"]}""",
+            "duplicate_place_name",
             ct);
         Assert.Equal(places, await testDb.CountAsync("""SELECT count(*) FROM "Places" """, ct));
     }
@@ -204,7 +223,7 @@ public class PlaceTests(PostgresFixture postgres)
             {"type": "residence", "placeId": "{{{b}}}",
               "participants": [{"personId": "{{{person}}}", "role": "subject"}]}
             """);
-        await AssertMergedAsync("create_place", $$$"""{"name": "Jandig", "parentPlaceId": "{{{b}}}"}""");
+        await AssertMergedAsync("create_place", $$$"""{"names": ["Jandig"], "parentPlaceId": "{{{b}}}"}""");
         await AssertMergedAsync(
             "add_citation",
             $$$"""
@@ -236,7 +255,7 @@ public class PlaceTests(PostgresFixture postgres)
         Guid maribojoc = (await McpTestClient.CallOkAsync(
             client,
             "create_place",
-            $$$"""{"name": "Maribojoc", "parentPlaceId": "{{{bohol}}}", "alternativeNames": ["Malabojoc"], "notes": "Baptisms at San Vicente."}""",
+            $$$"""{"names": ["Maribojoc"], "parentPlaceId": "{{{bohol}}}", "alternativeNames": ["Malabojoc"], "notes": "Baptisms at San Vicente."}""",
             ct)).GetProperty("placeId").GetGuid();
         Guid jandig = await McpTestClient.CreatePlaceAsync(client, "Jandig", maribojoc, ct);
         Guid person = await McpTestClient.CreatePersonAsync(client, "Ana", ct);

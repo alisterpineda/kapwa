@@ -82,6 +82,8 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
                     throw new WriteRejectedException("invalid_value", "A name to add must not be null.");
                 }
 
+                await CheckExternalIdChangesAsync(personId, patch, ct);
+
                 if (patch.Sex is not null || patch.Notes is not null || clear.Count > 0)
                 {
                     await writes.UpdatePersonAsync(
@@ -114,9 +116,37 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
                 {
                     await AddNameAsync(actor, personId, added, ct);
                 }
+
+                // Removed first, so a value one external ID gives up can be taken by another in the same call.
+                foreach (Guid externalIdId in patch.RemoveExternalIdIds ?? [])
+                {
+                    await DeleteExternalIdAsync(actor, externalIdId, ct);
+                }
+
+                foreach (ExternalIdChange change in patch.ChangeExternalIds ?? [])
+                {
+                    await UpdateExternalIdAsync(actor, change.Id, new NewExternalId(change.System, change.Value), ct);
+                }
+
+                foreach (NewExternalId added in patch.AddExternalIds ?? [])
+                {
+                    await AddExternalIdAsync(actor, personId, added, ct);
+                }
             },
             ct);
         return new UpdateResult(batchId, personId);
+    }
+
+    // A null item, or an ID listed twice or both changed and removed, is invalid_value, and one that is not this person's is record_not_found.
+    private async Task CheckExternalIdChangesAsync(Guid personId, PersonPatch patch, CancellationToken ct)
+    {
+        if (patch.AddExternalIds?.Contains(null!) == true || patch.ChangeExternalIds?.Contains(null!) == true)
+        {
+            throw new WriteRejectedException("invalid_value", "An external ID to add or change must not be null.");
+        }
+
+        HashSet<Guid> stored = [.. await db.ExternalIds.AsNoTracking().Where(e => e.PersonId == personId).Select(e => e.Id).ToListAsync(ct)];
+        PatchValues.CheckIds([.. (patch.ChangeExternalIds ?? []).Select(c => c.Id)], patch.RemoveExternalIdIds ?? [], stored.Contains, "external ID", "person");
     }
 
     // The name changes, each with the values it empties; a null item, an ID listed twice or also removed, or a value both
@@ -604,7 +634,8 @@ public sealed record AddedRelative(Guid? RelationshipId, Guid? FactId, Guid Pers
 
 public sealed record AddedPersonFact(Guid FactId, IReadOnlyList<Guid> CitationLinkIds);
 
-// The changes one call makes to a person: their own values, and their names added, changed, removed and reordered. Clear takes notes.
+// The changes one call makes to a person: their own values, their names added, changed, removed and reordered, and their external IDs
+// added, changed and removed. Clear takes notes.
 public sealed record PersonPatch(
     string? Sex = null,
     string? Notes = null,
@@ -612,7 +643,13 @@ public sealed record PersonPatch(
     IReadOnlyList<NewPersonName>? AddNames = null,
     IReadOnlyList<PersonNameChange>? ChangeNames = null,
     IReadOnlyList<Guid>? RemoveNameIds = null,
-    IReadOnlyList<Guid>? NameOrder = null);
+    IReadOnlyList<Guid>? NameOrder = null,
+    IReadOnlyList<NewExternalId>? AddExternalIds = null,
+    IReadOnlyList<ExternalIdChange>? ChangeExternalIds = null,
+    IReadOnlyList<Guid>? RemoveExternalIdIds = null);
+
+// A stored external ID, by its ID, with the system and value that replace it.
+public sealed record ExternalIdChange(Guid Id, string System, string Value);
 
 // A stored name, by its ID, with the values to change; Clear takes nameParts and type.
 public sealed record PersonNameChange(Guid Id, string? NameAsWritten = null, IReadOnlyList<NewNamePart>? NameParts = null, IReadOnlyList<string>? Clear = null, string? Type = null);

@@ -114,42 +114,20 @@ public class KapwaTools
 
     [Authorize(Roles = KapwaPolicies.WriterRoles)]
     [McpServerTool(Name = "create_place", Destructive = false, UseStructuredContent = true, OutputSchemaType = typeof(CreatePlaceResult))]
-    [Description("Creates one place, inside an existing place or at the top. To create several places one inside the next, use create_place_path. Returns the place's ID.")]
+    [Description("Creates a place, or a chain of places in one batch, each inside the one before it and the first inside parentPlaceId, or at the top when it is left out. To add places a path search found missing, give its untrusted.newNames as names and the place it found as parentPlaceId. A list of no names or more than 12 is refused with invalid_value, a blank name with invalid_text, an alternative name the place already has with duplicate_place_name, a parentPlaceId that does not exist with record_not_found, and nothing is written. Returns the batchId and the placeId of the last place, the most specific.")]
     public Task<CallToolResult> CreatePlace(
         ClaimsPrincipal? user,
         PlaceService places,
-        [Description("The place's name.")] string name,
-        [Description("The existing place it sits in. Left out, the place is created at the top.")] Guid? parentPlaceId = null,
-        [Description("Other spellings records use for the place.")] IReadOnlyList<string>? alternativeNames = null,
-        [Description("Notes of at most 65536 characters about the place, such as which parish or registry kept its records.")] string? notes = null,
-        CancellationToken ct = default) =>
-        RunAsync(() => places.CreateAsync(ActorClaims.ToActor(user), new NewPlace(name, parentPlaceId, alternativeNames, notes), ct));
-
-    [Authorize(Roles = KapwaPolicies.WriterRoles)]
-    [McpServerTool(Name = "create_place_path", Destructive = false, UseStructuredContent = true, OutputSchemaType = typeof(CreatePlacePathResult))]
-    [Description("Creates a chain of places in one batch, each inside the one before it and the first inside parentPlaceId, or at the top when it is left out. The names go parent first, as search lists a place path's untrusted.newNames: create those inside the place the search found. A list of no names or more than 12 is refused with invalid_value, a blank name with invalid_text, a parentPlaceId that does not exist with record_not_found, and nothing is written. Returns the placeId of the last place, the most specific.")]
-    public Task<CallToolResult> CreatePlacePath(
-        ClaimsPrincipal? user,
-        PlaceService places,
-        [Description("The names of the places to create, parent first, each inside the one before it.")] IReadOnlyList<string> names,
+        [Description("The names of the places to create, 1 to 12, parent first; one name creates one place.")] IReadOnlyList<string> names,
         [Description("The existing place the first name sits in. Left out, the first place is created at the top.")] Guid? parentPlaceId = null,
+        [Description("Other spellings records use for the last place.")] IReadOnlyList<string>? alternativeNames = null,
+        [Description("Notes of at most 65536 characters about the last place, such as which parish or registry kept its records.")] string? notes = null,
         CancellationToken ct = default) =>
-        RunAsync(async () => new CreatePlacePathResult(await places.CreatePathAsync(ActorClaims.ToActor(user), parentPlaceId, names, ct)));
-
-    [Authorize(Roles = KapwaPolicies.WriterRoles)]
-    [McpServerTool(Name = "create_external_id", Destructive = false, UseStructuredContent = true, OutputSchemaType = typeof(CreateExternalIdResult))]
-    [Description("Gives an existing person one more external ID, such as the ID of the same person in FamilySearch's tree. Refused with external_id_exists when any person already carries it, this one included: search kind person by externalId first. A missing person is record_not_found. Returns the batchId and the external ID's ID.")]
-    public Task<CallToolResult> CreateExternalId(
-        ClaimsPrincipal? user,
-        PersonEditService people,
-        [Description("The person who carries the external ID.")] Guid personId,
-        [Description("The external ID: its system (one of: " + Vocabulary.ExternalIdSystemTerms + ") and its value; " + Vocabulary.ExternalIdValueMeaning + ". Any other value is refused with invalid_value.")] NewExternalId externalId,
-        CancellationToken ct = default) =>
-        RunAsync(() => people.AddExternalIdAsync(ActorClaims.ToActor(user), personId, externalId, ct));
+        RunAsync(() => places.CreatePathAsync(ActorClaims.ToActor(user), parentPlaceId, names, ct, alternativeNames, notes));
 
     [Authorize(Roles = KapwaPolicies.WriterRoles)]
     [McpServerTool(Name = "update_person", Destructive = true, UseStructuredContent = true, OutputSchemaType = typeof(UpdateResult))]
-    [Description("Changes a person's sex, notes and names by ID, in one batch, changing only what the call names. A value left out keeps what is stored: notes given replace what is stored, notes named in clear are emptied, and notes both given and named in clear are refused with invalid_value. A sex that is not one of the sex terms is refused with invalid_value, and sex cannot be emptied. Names are changed first, then removed, then put in the new order, and the names the call adds come last, after the names the person has. A name changed has its sort key recomputed from its parts; a name that is not this person's is record_not_found, a name changed twice, or both changed and removed, is invalid_value. A call that leaves the person no name is refused with name_required and writes nothing; a nameOrder that does not list each name the person keeps exactly once is invalid_value. A missing person is record_not_found. Returns the batchId and the ID.")]
+    [Description("Changes a person's sex, notes, names and external IDs by ID, in one batch, changing only what the call names. A value left out keeps what is stored: notes given replace what is stored, notes named in clear are emptied, and notes both given and named in clear are refused with invalid_value. A sex that is not one of the sex terms is refused with invalid_value, and sex cannot be emptied. Names are changed first, then removed, then put in the new order, and the names the call adds come last, after the names the person has. A name changed has its sort key recomputed from its parts; a name that is not this person's is record_not_found, a name changed twice, or both changed and removed, is invalid_value. A call that leaves the person no name is refused with name_required and writes nothing; a nameOrder that does not list each name the person keeps exactly once is invalid_value. External IDs, such as the ID of the same person in FamilySearch's tree, are then removed, changed and added, in that order; one that is not this person's is record_not_found, one changed twice, or both changed and removed, is invalid_value, and a system and value any person already carries, this one included, is external_id_exists. A refused call writes nothing. A missing person is record_not_found. Returns the batchId and the ID.")]
     public Task<CallToolResult> UpdatePerson(
         ClaimsPrincipal? user,
         PersonEditService people,
@@ -161,8 +139,12 @@ public class KapwaTools
         [Description("Names to change, each by its id as get_people lists it, with a new nameAsWritten, nameParts that replace all of the name's parts, or a type as for addNames, and clear naming the values to empty: nameParts, type.")] IReadOnlyList<PersonNameChange>? changeNames = null,
         [Description("The IDs of the names to remove; a person must keep one name, so a call that leaves none is refused with name_required.")] IReadOnlyList<Guid>? removeNameIds = null,
         [Description("The IDs of the person's names in their new order, each name the person keeps exactly once; the first is the name shown for the person. Names the call adds follow them.")] IReadOnlyList<Guid>? nameOrder = null,
+        [Description("External IDs to add, each a system (one of: " + Vocabulary.ExternalIdSystemTerms + ") and a value; " + Vocabulary.ExternalIdValueMeaning + ". Any other value is refused with invalid_value.")] IReadOnlyList<NewExternalId>? addExternalIds = null,
+        [Description("External IDs to change, each by its id as get_people lists it, with the system and value that replace it, as for addExternalIds.")] IReadOnlyList<ExternalIdChange>? changeExternalIds = null,
+        [Description("The IDs of the external IDs to remove, as get_people lists them.")] IReadOnlyList<Guid>? removeExternalIdIds = null,
         CancellationToken ct = default) =>
-        RunAsync(() => people.PatchAsync(ActorClaims.ToActor(user), personId, new PersonPatch(sex, notes, clear, addNames, changeNames, removeNameIds, nameOrder), ct));
+        RunAsync(() => people.PatchAsync(ActorClaims.ToActor(user), personId, new PersonPatch(
+            sex, notes, clear, addNames, changeNames, removeNameIds, nameOrder, addExternalIds, changeExternalIds, removeExternalIdIds), ct));
 
     [Authorize(Roles = KapwaPolicies.WriterRoles)]
     [McpServerTool(Name = "update_place", Destructive = true, UseStructuredContent = true, OutputSchemaType = typeof(UpdateResult))]
@@ -240,17 +222,6 @@ public class KapwaTools
             ActorClaims.ToActor(user), associationId, new AssociationPatch(role, notes, clear, citations, removeCitationLinkIds), ct));
 
     [Authorize(Roles = KapwaPolicies.WriterRoles)]
-    [McpServerTool(Name = "update_external_id", Destructive = true, UseStructuredContent = true, OutputSchemaType = typeof(UpdateResult))]
-    [Description("Replaces an external ID's system and value by its ID, as get_people lists it; the person who carries it stays. Refused with external_id_exists when another external ID already holds the new system and value. A missing external ID is record_not_found. Returns the batchId and the ID.")]
-    public Task<CallToolResult> UpdateExternalId(
-        ClaimsPrincipal? user,
-        PersonEditService people,
-        [Description("The external ID to change.")] Guid externalIdId,
-        [Description("Its new system (one of: " + Vocabulary.ExternalIdSystemTerms + ") and value; " + Vocabulary.ExternalIdValueMeaning + ". Any other value is refused with invalid_value.")] NewExternalId externalId,
-        CancellationToken ct = default) =>
-        RunAsync(() => people.UpdateExternalIdAsync(ActorClaims.ToActor(user), externalIdId, externalId, ct));
-
-    [Authorize(Roles = KapwaPolicies.WriterRoles)]
     [McpServerTool(Name = "delete_fact", Destructive = true, UseStructuredContent = true, OutputSchemaType = typeof(DeleteResult))]
     [Description("Deletes a fact that no citation cites, by ID. It is refused with record_in_use, and nothing is written, while any citation cites it, and with record_not_found when it does not exist. Returns the batchId.")]
     public Task<CallToolResult> DeleteFact(
@@ -299,16 +270,6 @@ public class KapwaTools
         [Description("The citation to delete.")] Guid citationId,
         CancellationToken ct = default) =>
         RunAsync(() => citations.DeleteAsync(ActorClaims.ToActor(user), citationId, false, ct));
-
-    [Authorize(Roles = KapwaPolicies.WriterRoles)]
-    [McpServerTool(Name = "delete_external_id", Destructive = true, UseStructuredContent = true, OutputSchemaType = typeof(DeleteResult))]
-    [Description("Deletes an external ID by its ID, as get_people lists it; the person stays. A missing external ID is record_not_found. Returns the batchId.")]
-    public Task<CallToolResult> DeleteExternalId(
-        ClaimsPrincipal? user,
-        PersonEditService people,
-        [Description("The external ID to delete.")] Guid externalIdId,
-        CancellationToken ct = default) =>
-        RunAsync(() => people.DeleteExternalIdAsync(ActorClaims.ToActor(user), externalIdId, ct));
 
     [Authorize(Roles = KapwaPolicies.ReaderRoles)]
     [McpServerTool(Name = "get_people", ReadOnly = true, UseStructuredContent = true, OutputSchemaType = typeof(PeopleView))]

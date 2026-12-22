@@ -359,25 +359,26 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
     internal sealed record PathReading(Place? Deepest, IReadOnlyList<string> PlaceNames, IReadOnlyList<string> NewNames, string? WrittenAs, bool MainNamesOnly);
 
     // Creates a chain of places in one batch, each inside the one before and the first inside the parent given, or at
-    // the top. Answers the last one's ID.
-    public async Task<Guid> CreatePathAsync(Actor actor, Guid? parentPlaceId, IReadOnlyList<string> names, CancellationToken ct)
+    // the top. The other names and notes are the last one's, and so is the ID answered.
+    public async Task<CreatePlaceResult> CreatePathAsync(
+        Actor actor, Guid? parentPlaceId, IReadOnlyList<string> names, CancellationToken ct, IReadOnlyList<string>? alternativeNames = null, string? notes = null)
     {
         CheckPathLength(names);
 
-        (_, Guid last) = await writer.RunAsync(
+        (Guid? batchId, Guid last) = await writer.RunAsync(
             actor,
             async ct =>
             {
                 Guid? parent = parentPlaceId;
-                foreach (string listed in names)
+                foreach (string? listed in names.SkipLast(1))
                 {
                     parent = await writes.CreatePlaceAsync((listed ?? "").Trim(), parent, null, ct);
                 }
 
-                return parent!.Value;
+                return await AddNewPlaceAsync(writes, (names[^1] ?? "").Trim(), parent, alternativeNames, notes, ct);
             },
             ct);
-        return last;
+        return new CreatePlaceResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), last);
     }
 
     internal static void CheckPathLength(IReadOnlyList<string>? names)

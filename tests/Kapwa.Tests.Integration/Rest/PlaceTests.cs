@@ -488,7 +488,7 @@ public class PlaceTests(PostgresFixture postgres)
 
         // A place created through MCP carries its notes.
         JsonElement created = await McpTestClient.CallOkAsync(
-            client, "create_place", """{"name": "Malabojoc", "notes": "An old spelling."}""", ct);
+            client, "create_place", """{"names": ["Malabojoc"], "notes": "An old spelling."}""", ct);
         Guid malabojoc = created.GetProperty("placeId").GetGuid();
         Assert.Equal("An old spelling.", await NotesAsync(malabojoc));
 

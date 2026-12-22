@@ -74,7 +74,7 @@ public static class PlaceEndpoints
 
     private static async Task<IResult> CreatePathAsync(ClaimsPrincipal user, PlaceService places, PlacePath path, CancellationToken ct)
     {
-        Guid id = await places.CreatePathAsync(ActorClaims.ToWebActor(user), path.ParentPlaceId, path.Names ?? [], ct);
-        return Results.Ok(new { id });
+        CreatePlaceResult created = await places.CreatePathAsync(ActorClaims.ToWebActor(user), path.ParentPlaceId, path.Names ?? [], ct);
+        return Results.Ok(new { id = created.PlaceId });
     }
 }

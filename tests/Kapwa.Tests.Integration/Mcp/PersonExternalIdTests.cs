@@ -80,33 +80,63 @@ public class PersonExternalIdTests(PostgresFixture postgres)
             .GetProperty("personId").GetGuid();
 
         static string Add(Guid personId, string value) =>
-            $$$"""{"personId": "{{{personId}}}", "externalId": {"system": "familysearch", "value": "{{{value}}}"}}""";
-        static string Change(Guid externalIdId, string value) =>
-            $$$"""{"externalIdId": "{{{externalIdId}}}", "externalId": {"system": "familysearch", "value": "{{{value}}}"}}""";
+            $$$"""{"personId": "{{{personId}}}", "addExternalIds": [{"system": "familysearch", "value": "{{{value}}}"}]}""";
+        static string Change(Guid personId, Guid externalIdId, string value) =>
+            $$$"""{"personId": "{{{personId}}}", "changeExternalIds": [{"id": "{{{externalIdId}}}", "system": "familysearch", "value": "{{{value}}}"}]}""";
+        static string Remove(Guid personId, Guid externalIdId) =>
+            $$$"""{"personId": "{{{personId}}}", "removeExternalIdIds": ["{{{externalIdId}}}"]}""";
+        Task<JsonElement> UpdateAsync(string json) => McpTestClient.CallOkAsync(client, "update_person", json, ct);
+        Task AssertRefusedAsync(string json, string code) => McpTestClient.AssertRefusedAsync(client, "update_person", json, code, ct);
+        async Task<Guid> ExternalIdOfAsync(Guid personId) =>
+            Assert.Single((await McpTestClient.GetPersonAsync(client, personId, ct)).GetProperty("externalIds").EnumerateArray()).GetProperty("id").GetGuid();
 
-        JsonElement added = await McpTestClient.CallOkAsync(client, "create_external_id", Add(ana, "LZ6M-QX4"), ct);
-        Guid externalIdId = added.GetProperty("externalIdId").GetGuid();
+        // A name and an external ID added in one call share a batch.
+        JsonElement added = await UpdateAsync(
+            $$$"""{"personId": "{{{ana}}}", "addNames": [{"nameAsWritten": "Anita"}], "addExternalIds": [{"system": "familysearch", "value": "LZ6M-QX4"}]}""");
         Guid batchId = added.GetProperty("batchId").GetGuid();
-        Assert.Equal(1, await testDb.CountAsync($"""SELECT count(*) FROM "AuditEntries" WHERE "BatchId" = '{batchId}' AND "RecordType" = 'external_id' """, ct));
+        foreach (string recordType in new[] { "external_id", "person_name" })
+        {
+            Assert.Equal(1, await testDb.CountAsync($"""SELECT count(*) FROM "AuditEntries" WHERE "BatchId" = '{batchId}' AND "RecordType" = '{recordType}' """, ct));
+        }
+
         Assert.Equal(ana, await McpTestClient.FindPersonByExternalIdAsync(client, "LZ6M-QX4", ct));
+        Guid externalIdId = await ExternalIdOfAsync(ana);
+        Guid othersId = await ExternalIdOfAsync(other);
 
-        JsonElement listed = Assert.Single((await McpTestClient.GetPersonAsync(client, ana, ct))
-            .GetProperty("externalIds").EnumerateArray());
-        Assert.Equal(externalIdId, listed.GetProperty("id").GetGuid());
-
-        // Refused, writing nothing: the ID another person carries, the ID this person already carries, and a missing person.
+        // Refused, writing nothing: an ID another person or this one carries, a missing person, and an external ID that is not this person's.
         long[] counts = await testDb.CountRecordRowsAsync(ct, withAudit: true);
-        await McpTestClient.AssertRefusedAsync(client, "create_external_id", Add(ana, "G4K2-8PN"), "external_id_exists", ct);
-        await McpTestClient.AssertRefusedAsync(client, "create_external_id", Add(ana, "LZ6M-QX4"), "external_id_exists", ct);
-        await McpTestClient.AssertRefusedAsync(client, "create_external_id", Add(Guid.NewGuid(), "NEW1-234"), "record_not_found", ct);
-        await McpTestClient.AssertRefusedAsync(client, "update_external_id", Change(externalIdId, "G4K2-8PN"), "external_id_exists", ct);
-        await McpTestClient.AssertRefusedAsync(client, "update_external_id", Change(Guid.NewGuid(), "NEW1-234"), "record_not_found", ct);
+        await AssertRefusedAsync(Add(ana, "G4K2-8PN"), "external_id_exists");
+        await AssertRefusedAsync(Add(ana, "LZ6M-QX4"), "external_id_exists");
+        await AssertRefusedAsync(Add(Guid.NewGuid(), "NEW1-234"), "record_not_found");
+        await AssertRefusedAsync(Change(ana, externalIdId, "G4K2-8PN"), "external_id_exists");
+        await AssertRefusedAsync(Change(ana, Guid.NewGuid(), "NEW1-234"), "record_not_found");
+        await AssertRefusedAsync(Change(ana, othersId, "NEW1-234"), "record_not_found");
+        await AssertRefusedAsync(Remove(ana, othersId), "record_not_found");
+
+        // One listed twice, one both changed and removed, and null items.
+        string item = $$$"""{"id": "{{{externalIdId}}}", "system": "familysearch", "value": "NEW1-234"}""";
+        foreach (string lists in new[]
+        {
+            $$$""" "changeExternalIds": [{{{item}}}, {{{item}}}] """,
+            $$$""" "removeExternalIdIds": ["{{{externalIdId}}}", "{{{externalIdId}}}"] """,
+            $$$""" "changeExternalIds": [{{{item}}}], "removeExternalIdIds": ["{{{externalIdId}}}"] """,
+            """ "addExternalIds": [null] """,
+            """ "changeExternalIds": [null] """,
+        })
+        {
+            await AssertRefusedAsync($$$"""{"personId": "{{{ana}}}", {{{lists}}}}""", "invalid_value");
+        }
+
+        // A refused external ID keeps the call's other changes from being written.
+        await AssertRefusedAsync(
+            $$$"""{"personId": "{{{ana}}}", "sex": "female", "addNames": [{"nameAsWritten": "Annie"}], "addExternalIds": [{"system": "familysearch", "value": "G4K2-8PN"}]}""",
+            "external_id_exists");
 
         // Refused, writing nothing: a FamilySearch value that is not a tree person ID as FamilySearch writes it.
         foreach (string notAnId in new[] { "https://www.familysearch.org/tree/person/details/NEW1-234", "new1-234", "NEW1234", "1:1:QV9X-TGHN" })
         {
-            await McpTestClient.AssertRefusedAsync(client, "create_external_id", Add(ana, notAnId), "invalid_value", ct);
-            await McpTestClient.AssertRefusedAsync(client, "update_external_id", Change(externalIdId, notAnId), "invalid_value", ct);
+            await AssertRefusedAsync(Add(ana, notAnId), "invalid_value");
+            await AssertRefusedAsync(Change(ana, externalIdId, notAnId), "invalid_value");
         }
 
         await McpTestClient.AssertRefusedAsync(
@@ -114,17 +144,22 @@ public class PersonExternalIdTests(PostgresFixture postgres)
         Assert.Equal(counts, await testDb.CountRecordRowsAsync(ct, withAudit: true));
 
         // Saving the value an external ID already holds is no conflict with itself.
-        await McpTestClient.CallOkAsync(client, "update_external_id", Change(externalIdId, "LZ6M-QX4"), ct);
-        await McpTestClient.CallOkAsync(client, "update_external_id", Change(externalIdId, "LZ6M-QX5"), ct);
+        await UpdateAsync(Change(ana, externalIdId, "LZ6M-QX4"));
+        await UpdateAsync(Change(ana, externalIdId, "LZ6M-QX5"));
         Assert.Null(await McpTestClient.FindPersonByExternalIdAsync(client, "LZ6M-QX4", ct));
         Assert.Equal(ana, await McpTestClient.FindPersonByExternalIdAsync(client, "LZ6M-QX5", ct));
 
-        await McpTestClient.CallOkAsync(client, "delete_external_id", $$$"""{"externalIdId": "{{{externalIdId}}}"}""", ct);
+        // A value removed can be added again in the same call.
+        await UpdateAsync($$$"""{"personId": "{{{ana}}}", "removeExternalIdIds": ["{{{externalIdId}}}"], "addExternalIds": [{"system": "familysearch", "value": "LZ6M-QX5"}]}""");
+        Guid again = await ExternalIdOfAsync(ana);
+        Assert.NotEqual(externalIdId, again);
+
+        await UpdateAsync(Remove(ana, again));
         Assert.Null(await McpTestClient.FindPersonByExternalIdAsync(client, "LZ6M-QX5", ct));
-        await McpTestClient.AssertRefusedAsync(client, "delete_external_id", $$$"""{"externalIdId": "{{{externalIdId}}}"}""", "record_not_found", ct);
+        await AssertRefusedAsync(Remove(ana, again), "record_not_found");
 
         // A deleted external ID frees its value for another person.
-        await McpTestClient.CallOkAsync(client, "create_external_id", Add(other, "LZ6M-QX5"), ct);
+        await UpdateAsync(Add(other, "LZ6M-QX5"));
         Assert.Equal(other, await McpTestClient.FindPersonByExternalIdAsync(client, "LZ6M-QX5", ct));
     }
 }

@@ -14,7 +14,7 @@ import { catchError, distinctUntilChanged, map, of, switchMap } from 'rxjs';
 import { ApiService, photoUrl } from '../core/api.service';
 import { FacetFilter, FacetOption } from '../core/facet-filter';
 import { FilterChip, FilterChipConfig } from '../core/filter-chip';
-import { lifeBasisLabel, lifeStatusLooks, nameInitials, sexWord } from '../core/labels';
+import { lifeStatusLooks, nameInitials, sexWord } from '../core/labels';
 import { ColumnsMenu, ListEmpty, ListPager, ListSearch, SortHeader } from '../core/list-chrome';
 import { ListControllerColumn, createListController } from '../core/list-controller';
 import { ListQuerySpec } from '../core/list-query';
@@ -29,7 +29,7 @@ export const peoplePageSize = 50;
 /** Where the columns a reader chose are kept between visits, in this browser. */
 export const peopleColumnsKey = 'kapwa.people.columns';
 
-type ColumnKey = 'sex' | 'status' | 'basis' | 'born' | 'died' | 'citations' | 'unsourced' | 'parents' | 'added';
+type ColumnKey = 'born' | 'died' | 'status' | 'sex' | 'citations' | 'unsourced' | 'parents' | 'added';
 
 const fullSpec: ListQuerySpec<SortKey, FilterKind> = {
   sorts: sortKeys,
@@ -52,7 +52,7 @@ const readerSpec: ListQuerySpec<SortKey, FilterKind> = {
   facets: { sex: sexValues },
 };
 
-const defaultColumns: readonly ColumnKey[] = ['sex', 'status', 'basis'];
+const defaultColumns: readonly ColumnKey[] = ['born', 'died', 'status'];
 const filterKinds: FilterKind[] = ['surname', 'born', 'died', 'unsourced', 'parents', 'citations'];
 
 const filterConfigs: Record<FilterKind, FilterChipConfig> = {
@@ -234,9 +234,6 @@ type Loaded = { result: PersonListResult; failed: false } | { result: null; fail
                             <span hlmBadge [variant]="look.badge" [class]="look.badgeClass"><span class="size-1.5 rounded-full" [class]="look.dot" aria-hidden="true"></span>{{ look.word }}</span>
                           }
                         }
-                        @case ('basis') {
-                          <span class="text-muted-foreground">{{ person.lifeStatus ? lifeBasisLabel(person.lifeStatus) : '' }}</span>
-                        }
                         @case ('born') {
                           <span [class.text-muted-foreground]="person.born?.fact !== 'birth'">{{ yearText(person.born) }}</span>
                         }
@@ -282,16 +279,14 @@ export class PeoplePage {
   private readonly api = inject(ApiService);
 
   protected readonly sexWord = sexWord;
-  protected readonly lifeBasisLabel = lifeBasisLabel;
   protected readonly lifeStatusLooks = lifeStatusLooks;
   protected readonly filterConfigs = filterConfigs;
 
   private readonly columns: ListControllerColumn<ColumnKey, SortKey>[] = [
-    { key: 'sex', label: 'Sex', sort: 'sex' },
-    { key: 'status', label: 'Status', sort: 'status', visible: () => this.session.canEdit() },
-    { key: 'basis', label: 'Based on', sort: null, visible: () => this.session.canEdit() },
     { key: 'born', label: 'Born', sort: 'born' },
     { key: 'died', label: 'Died', sort: 'died' },
+    { key: 'status', label: 'Status', sort: 'status', visible: () => this.session.canEdit() },
+    { key: 'sex', label: 'Sex', sort: 'sex' },
     { key: 'citations', label: 'Citations', sort: 'citations', numeric: true },
     { key: 'unsourced', label: 'Unsourced facts', sort: 'unsourced', numeric: true },
     { key: 'parents', label: 'Parents', sort: 'parents', numeric: true },

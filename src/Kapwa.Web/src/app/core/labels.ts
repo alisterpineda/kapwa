@@ -148,7 +148,7 @@ export function lifeStatusLabel(status: LifeStatusView): string {
 }
 
 /** What a derived life status rests on, without the status: "Baptised 1985", "Death recorded". */
-export function lifeBasisLabel(status: LifeStatusView): string {
+function lifeBasisLabel(status: LifeStatusView): string {
   switch (status.reason) {
     case 'death':
       return 'Death recorded';

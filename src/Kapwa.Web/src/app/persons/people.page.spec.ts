@@ -54,15 +54,15 @@ describe('PeoplePage', () => {
     const params = await answer(
       page([
         person('p1', 'Juan Alagon'),
-        person('p2', null, { sex: 'unknown', lifeStatus: { status: 'unknown', reason: 'no_dates', year: null } }),
+        person('p2', null, { born: null, died: null, lifeStatus: { status: 'unknown', reason: 'no_dates', year: null } }),
       ]),
     );
     expect(params).toEqual({ pageSize: '50' });
     expect(names(root)).toEqual(['Juan Alagon', 'Unnamed person']);
-    expect(headers(root)).toEqual(['Name', 'Sex', 'Status', 'Based on']);
-    expect(firstRow(root)).toEqual(['JAJuan Alagon', 'Male', 'Deceased', 'Death recorded']);
+    expect(headers(root)).toEqual(['Name', 'Born', 'Died', 'Status']);
+    expect(firstRow(root)).toEqual(['JAJuan Alagon', '1880', '1950', 'Deceased']);
     const second = Array.from(root.querySelectorAll('.people tbody tr:nth-child(2) td')).map((td) => td.textContent!.trim());
-    expect(second.slice(1)).toEqual(['Unknown', 'Unknown', 'No death or birth recorded']);
+    expect(second.slice(1)).toEqual(['—', '—', 'Unknown']);
     expect(root.querySelector('.people tbody a')?.getAttribute('href')).toBe('/persons/p1');
     expect(root.querySelector('.range')?.textContent?.trim()).toBe('1–2 of 2 people');
     const add = Array.from(root.querySelectorAll('a')).find((a) => a.textContent?.trim() === 'New person');
@@ -222,21 +222,20 @@ describe('PeoplePage', () => {
     const items = () => Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[hlmDropdownMenuCheckbox]'));
     findButton(root, 'Columns')!.click();
     expect(items().map((b) => b.textContent!.trim())).toEqual([
-      'Sex',
-      'Status',
-      'Based on',
       'Born',
       'Died',
+      'Status',
+      'Sex',
       'Citations',
       'Unsourced facts',
       'Parents',
       'Added',
     ]);
     items()[3].click();
-    items()[2].click();
-    await vi.waitFor(() => expect(headers(root)).toEqual(['Name', 'Sex', 'Status', 'Born']));
-    expect(firstRow(root)[3]).toBe('bapt. 1885');
-    expect(JSON.parse(localStorage.getItem(peopleColumnsKey)!)).toEqual(['sex', 'status', 'born']);
+    items()[1].click();
+    await vi.waitFor(() => expect(headers(root)).toEqual(['Name', 'Born', 'Status', 'Sex']));
+    expect(firstRow(root)[1]).toBe('bapt. 1885');
+    expect(JSON.parse(localStorage.getItem(peopleColumnsKey)!)).toEqual(['born', 'status', 'sex']);
   });
 
   it('gives a viewer no status filter or columns', async () => {
@@ -244,7 +243,7 @@ describe('PeoplePage', () => {
     const { root, answer } = await openPeoplePage('/persons?status=living&sort=status&sex=male', 'viewer');
     const sent = await answer(page([person('p1', 'Juan Alagon', { lifeStatus: null })], { facets: { sex: { male: 1 }, status: null } }));
     expect(sent).toEqual({ sex: 'male', pageSize: '50' });
-    expect(headers(root)).toEqual(['Name', 'Sex']);
+    expect(headers(root)).toEqual(['Name', 'Born', 'Died']);
     expect(root.querySelector('[aria-label="Filter by status"]')).toBeNull();
     expect(root.querySelector('[aria-label="Sex: Male"]')).not.toBeNull();
     expect(Array.from(root.querySelectorAll('a')).some((a) => a.textContent?.trim() === 'New person')).toBe(false);

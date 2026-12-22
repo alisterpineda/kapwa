@@ -1942,11 +1942,18 @@ describe('CitationPage on an existing citation', () => {
       });
       const items = root.querySelectorAll<HTMLElement>('[data-copies] li');
       expect(items.length).toBe(3);
+      expect(root.querySelector('[data-copies] dt')!.textContent).toBe('Repositories');
+      expect(items[0].querySelector('app-web-link a')!.textContent!.trim()).toBe('View online ↗');
       expect(items[0].querySelector('a[href="/repositories/r1"]')!.textContent).toContain('FamilySearch');
       expect(items[0].querySelector('app-web-link a')!.getAttribute('href')).toBe('https://example.org/image/5');
       expect(items[1].querySelector('app-web-link a')!.getAttribute('href')).toBe('https://example.org/catalog/2');
       expect(items[2].querySelector('a[href="/repositories/r3"]')).not.toBeNull();
       expect(items[2].querySelector('app-web-link a')).toBeNull();
+    });
+
+    it('labels a single copy as one repository', async () => {
+      await open('', { ...stored(), repositories: [copy('h1', 'r1', 'FamilySearch', null, null)] });
+      expect(root.querySelector('[data-copies] dt')!.textContent).toBe('Repository');
     });
 
     it('lists nothing when the citation has no copy', async () => {
@@ -2001,12 +2008,21 @@ describe('CitationPage on an existing citation', () => {
     expect(root.querySelector('h1')!.contains(link)).toBe(false);
   });
 
-  it("links the source title to the source's page when it is the heading", async () => {
+  it('labels the record date', async () => {
+    const date = { normalized: '1917-10-14', sortDate: '1917-10-14', qualifier: 'exact', calendar: 'gregorian' } as const;
+    await open('', { ...stored(), date });
+    const recordDate = root.querySelector('[data-record-date]')!;
+    expect(recordDate.querySelector('dt')!.textContent).toBe('Record date');
+    expect(recordDate.querySelector('dd')!.textContent).toBe('14 October 1917');
+  });
+
+  it('is headed Citation, with its source still labelled, when it does not say where in the source it is', async () => {
     const base = stored();
     await open('', { ...base, untrusted: { ...base.untrusted, locator: null } });
-    const link = root.querySelector<HTMLAnchorElement>('h1 [data-source-link]')!;
-    expect(link.textContent!.trim()).toBe('Libro de bautismos');
-    expect(link.getAttribute('href')).toBe('/sources/s1');
+    expect(root.querySelector('h1')!.textContent!.trim()).toBe('Citation');
+    const source = root.querySelector<HTMLAnchorElement>('[data-source-link]')!;
+    expect(source.textContent!.trim()).toBe('Libro de bautismos');
+    expect(source.closest('div')!.querySelector('dt')!.textContent).toBe('Source');
   });
 
   it('opens filled and saves only what changed', async () => {

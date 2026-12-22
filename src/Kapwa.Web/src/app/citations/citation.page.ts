@@ -179,8 +179,8 @@ export class CitationPage {
   protected readonly copies = signal<CitationHoldingView[]>([]);
   /** Whether something on a stored citation differs from what was loaded. */
   protected readonly changed = computed(() => JSON.stringify(this.form()) !== JSON.stringify(this.loaded()));
-  /** Where the citation is in its source, which is its heading, or the source's title when it has none. */
-  protected readonly heading = computed(() => this.loaded().locator.locator.trim() || this.loaded().source.title);
+  /** Where the citation is in its source, which is its heading, or just that it is a citation when it does not say. */
+  protected readonly heading = computed(() => this.loaded().locator.locator.trim() || 'Citation');
 
   /**
    * Which sections are open. A new citation opens with all of them; a stored one with where it is folded away, since

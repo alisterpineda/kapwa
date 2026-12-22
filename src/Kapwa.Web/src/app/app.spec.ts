@@ -494,31 +494,14 @@ describe('App', () => {
       (b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === name,
     );
 
-  it('says in the sidebar that an update is available, once a newer build is served', async () => {
-    const fixture = TestBed.createComponent(App);
-    const root = await openTree('/', fixture);
-    const notice = () => root.querySelector('hlm-sidebar [hlmSidebarFooter] [hlmAlert]');
-    expect(notice()).toBeNull();
-    expect(footerButton(root, 'Update available')).toBeUndefined();
-
-    await findUpdate(fixture);
-
-    expect(notice()?.textContent).toContain('Update available');
-    expect(notice()?.textContent).toContain('Reload to get the latest version of Kapwa.');
-    // The card shows with the sidebar open, and the button with it collapsed to icons.
-    expect(notice()!.classList).toContain('group-data-[collapsible=icon]:hidden');
-    const collapsed = footerButton(root, 'Update available')!.parentElement!;
-    expect(collapsed.classList).toContain('hidden');
-    expect(collapsed.classList).toContain('group-data-[collapsible=icon]:block');
-  });
-
-  it.each(['Reload', 'Update available'])('reloads the page when %s is pressed in the update notice', async (name) => {
+  it('offers a reload in the sidebar once a newer build is served', async () => {
     const reload = vi.spyOn(TestBed.inject(AppUpdate), 'reload').mockImplementation(() => undefined);
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/', fixture);
-    await findUpdate(fixture);
+    expect(footerButton(root, 'Reload to update')).toBeUndefined();
 
-    footerButton(root, name)!.click();
+    await findUpdate(fixture);
+    footerButton(root, 'Reload to update')!.click();
 
     expect(reload).toHaveBeenCalledOnce();
   });

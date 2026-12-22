@@ -56,10 +56,10 @@ An install that names its image with `KAPWA_IMAGE` in `.env` does not follow `la
 the version to move to first, such as `KAPWA_IMAGE=ghcr.io/alisterpineda/kapwa:0.2.0`, and then run the two
 commands.
 
-A browser tab left open keeps running the web app it loaded. When the new version changes the web app, an "Update
-available" card in the tab's sidebar offers a Reload button, which loads it, within about half a minute of the new
-version answering. A tab in the background may show it only once it is looked at again. With no card, the tab already
-runs the current web app.
+A browser tab left open keeps running the web app it loaded. When the new version changes the web app, a "Reload to
+update" button, which loads it, shows in the tab's sidebar within about half a minute of the new version answering. A
+tab in the background may show it only once it is looked at again. With no button, the tab already runs the current web
+app.
 
 An AI tool connected over MCP may keep the list of tools it read when it was connected, and Kapwa cannot tell it that
 the list has changed. When a new version changes the tools, disconnect and reconnect Kapwa in that tool, then start a

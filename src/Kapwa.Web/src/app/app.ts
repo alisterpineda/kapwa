@@ -3,7 +3,6 @@ import { Component, computed, effect, inject, isDevMode, signal } from '@angular
 import { NavigationEnd, NavigationStart, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideRefreshCw, lucideSearch, lucideGlobe, lucideSettings, lucideSunMoon, lucideUserCog, lucideUsers } from '@ng-icons/lucide';
-import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -14,7 +13,6 @@ import { HlmSeparator } from '@spartan-ng/helm/separator';
 import { HlmSidebarImports } from '@spartan-ng/helm/sidebar';
 import { HlmSkeletonImports } from '@spartan-ng/helm/skeleton';
 import { HlmToasterImports } from '@spartan-ng/helm/sonner';
-import { HlmTooltip } from '@spartan-ng/helm/tooltip';
 import { AppUpdate } from './core/app-update';
 import { BrowserLocation } from './core/browser-location';
 import { Keyboard } from './core/keyboard';
@@ -47,9 +45,8 @@ interface Crumb {
  * header that says where the page is and opens the command palette, which ⌘K or Ctrl+K opens too. The palette's actions
  * add a person or a citation; otherwise each list page has the button for its own kind. For someone who may not read
  * the tree, signed out or waiting for an admin to give them a role, there is no sidebar, the header holds the site's
- * name alone, and the keys open nothing. While a newer build of the app is being served, an "Update available" card
- * heads the sidebar's footer, with a "Reload" button that reloads the page; with the sidebar collapsed to its icons, an
- * "Update available" button stands in for the card.
+ * name alone, and the keys open nothing. While a newer build of the app is being served, a
+ * "Reload to update" button heads the sidebar's footer.
  */
 @Component({
   imports: [
@@ -57,7 +54,6 @@ interface Crumb {
     RouterLink,
     RouterLinkActive,
     NgIcon,
-    HlmAlertImports,
     HlmAvatarImports,
     HlmBreadcrumbImports,
     HlmDropdownMenuImports,
@@ -67,7 +63,6 @@ interface Crumb {
     HlmSkeletonImports,
     HlmButton,
     HlmToasterImports,
-    HlmTooltip,
     CommandPalette,
     ConfirmHost,
     Logo,

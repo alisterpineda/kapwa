@@ -6,11 +6,13 @@ import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { App } from './app';
 import { routes } from './app.routes';
+import { AppUpdate } from './core/app-update';
 import { BrowserLocation } from './core/browser-location';
 import { Keyboard } from './core/keyboard';
 import { SessionService } from './core/session.service';
 import { Toasts } from './core/toasts';
 import { openRequest, pendingRequest } from './testing/http';
+import { FakeLiveHub, provideFakeLiveHub } from './testing/live-hub';
 
 describe('App', () => {
   const assign = vi.fn<(url: string) => void>();
@@ -23,6 +25,7 @@ describe('App', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        provideFakeLiveHub(),
         provideRouter(routes),
         {
           provide: BrowserLocation,
@@ -475,6 +478,67 @@ describe('App', () => {
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     expect(Array.from(root.querySelectorAll('a')).some((a) => a.textContent?.trim() === 'Skip to content')).toBe(false);
+  });
+
+  /** Makes the app find that a newer build is being served, and draws what it shows for that. */
+  async function findUpdate(fixture: ComponentFixture<App>): Promise<void> {
+    const checking = TestBed.inject(AppUpdate).check();
+    http.expectOne('/').flush('<html><head><script src="main-BBBB.js" type="module"></script></head></html>');
+    await checking;
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  const footerButton = (root: HTMLElement, name: string) =>
+    Array.from(root.querySelectorAll<HTMLButtonElement>('hlm-sidebar [hlmSidebarFooter] button')).find(
+      (b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === name,
+    );
+
+  it('says in the sidebar that an update is available, once a newer build is served', async () => {
+    const fixture = TestBed.createComponent(App);
+    const root = await openTree('/', fixture);
+    const notice = () => root.querySelector('hlm-sidebar [hlmSidebarFooter] [hlmAlert]');
+    expect(notice()).toBeNull();
+    expect(footerButton(root, 'Update available')).toBeUndefined();
+
+    await findUpdate(fixture);
+
+    expect(notice()?.textContent).toContain('Update available');
+    expect(notice()?.textContent).toContain('Reload to get the latest version of Kapwa.');
+    // The card shows with the sidebar open, and the button with it collapsed to icons.
+    expect(notice()!.classList).toContain('group-data-[collapsible=icon]:hidden');
+    const collapsed = footerButton(root, 'Update available')!.parentElement!;
+    expect(collapsed.classList).toContain('hidden');
+    expect(collapsed.classList).toContain('group-data-[collapsible=icon]:block');
+  });
+
+  it.each(['Reload', 'Update available'])('reloads the page when %s is pressed in the update notice', async (name) => {
+    const reload = vi.spyOn(TestBed.inject(AppUpdate), 'reload').mockImplementation(() => undefined);
+    const fixture = TestBed.createComponent(App);
+    const root = await openTree('/', fixture);
+    await findUpdate(fixture);
+
+    footerButton(root, name)!.click();
+
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the live hub connected for as long as the tree may be read', async () => {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const hub = TestBed.inject(FakeLiveHub);
+    expect(hub.open).toBe(false);
+
+    await openTree('/', fixture);
+    expect(hub.open).toBe(true);
+
+    TestBed.inject(SessionService).user.set(null);
+    await fixture.whenStable();
+    expect(hub.open).toBe(false);
+
+    TestBed.inject(SessionService).publicAccess.set(true);
+    await fixture.whenStable();
+    expect(hub.open).toBe(true);
   });
 
   it('keeps the page in a centred column', async () => {

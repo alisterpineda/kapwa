@@ -1,6 +1,7 @@
 using Kapwa.Api;
 using Kapwa.Api.Auth;
 using Kapwa.Api.Health;
+using Kapwa.Api.Live;
 using Kapwa.Api.Mcp;
 using Kapwa.Api.Rest;
 using Kapwa.Api.Security;
@@ -172,6 +173,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddAntiforgery(o => o.HeaderName = "X-XSRF-TOKEN");
 builder.Services.AddKapwaRateLimits(builder.Configuration);
 builder.Services.AddTrustedProxies(builder.Configuration);
+builder.Services.AddSignalR();
 builder.Services
     .AddMcpServer(o => o.ServerInstructions = McpInstructions.Text)
     .WithHttpTransport(o => o.SessionMode = HttpServerSessionMode.Stateless)
@@ -256,6 +258,7 @@ app.MapRepositories();
 app.MapSearch();
 app.MapMedia();
 app.MapRobotsTxt();
+app.MapLiveHub();
 
 if (mcpAuthEnabled)
 {

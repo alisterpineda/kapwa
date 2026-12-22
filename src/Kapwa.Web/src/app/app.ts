@@ -1,8 +1,9 @@
 import { Dialog } from '@angular/cdk/dialog';
-import { Component, computed, inject, isDevMode, signal } from '@angular/core';
+import { Component, computed, effect, inject, isDevMode, signal } from '@angular/core';
 import { NavigationEnd, NavigationStart, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideSearch, lucideGlobe, lucideSettings, lucideSunMoon, lucideUserCog, lucideUsers } from '@ng-icons/lucide';
+import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideRefreshCw, lucideSearch, lucideGlobe, lucideSettings, lucideSunMoon, lucideUserCog, lucideUsers } from '@ng-icons/lucide';
+import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -13,8 +14,11 @@ import { HlmSeparator } from '@spartan-ng/helm/separator';
 import { HlmSidebarImports } from '@spartan-ng/helm/sidebar';
 import { HlmSkeletonImports } from '@spartan-ng/helm/skeleton';
 import { HlmToasterImports } from '@spartan-ng/helm/sonner';
+import { HlmTooltip } from '@spartan-ng/helm/tooltip';
+import { AppUpdate } from './core/app-update';
 import { BrowserLocation } from './core/browser-location';
 import { Keyboard } from './core/keyboard';
+import { LiveHub } from './core/live-hub';
 import { PageNames } from './core/page-names';
 import { recordKinds } from './core/record-kinds';
 import { returnTarget, signInUrl } from './core/session.guard';
@@ -43,7 +47,9 @@ interface Crumb {
  * header that says where the page is and opens the command palette, which ⌘K or Ctrl+K opens too. The palette's actions
  * add a person or a citation; otherwise each list page has the button for its own kind. For someone who may not read
  * the tree, signed out or waiting for an admin to give them a role, there is no sidebar, the header holds the site's
- * name alone, and the keys open nothing.
+ * name alone, and the keys open nothing. While a newer build of the app is being served, an "Update available" card
+ * heads the sidebar's footer, with a "Reload" button that reloads the page; with the sidebar collapsed to its icons, an
+ * "Update available" button stands in for the card.
  */
 @Component({
   imports: [
@@ -51,6 +57,7 @@ interface Crumb {
     RouterLink,
     RouterLinkActive,
     NgIcon,
+    HlmAlertImports,
     HlmAvatarImports,
     HlmBreadcrumbImports,
     HlmDropdownMenuImports,
@@ -60,16 +67,19 @@ interface Crumb {
     HlmSkeletonImports,
     HlmButton,
     HlmToasterImports,
+    HlmTooltip,
     CommandPalette,
     ConfirmHost,
     Logo,
   ],
-  providers: [provideIcons({ lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideSearch, lucideGlobe, lucideSettings, lucideSunMoon, lucideUserCog, lucideUsers })],
+  providers: [provideIcons({ lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideRefreshCw, lucideSearch, lucideGlobe, lucideSettings, lucideSunMoon, lucideUserCog, lucideUsers })],
   selector: 'app-root',
   templateUrl: './app.html',
 })
 export class App {
   protected readonly session = inject(SessionService);
+  /** Whether a newer build of the app is being served, which the sidebar's footer says. */
+  protected readonly appUpdate = inject(AppUpdate);
   /** The site's name, which the sidebar and the bare header show. */
   protected readonly site = inject(Site);
   /** The theme shown, which the toaster follows. */
@@ -78,6 +88,7 @@ export class App {
   private readonly pageNames = inject(PageNames);
   private readonly dialogs = inject(HlmDialogService);
   private readonly location = inject(BrowserLocation);
+  private readonly hub = inject(LiveHub);
   /** Every open dialog, whichever service opened it. */
   private readonly openDialogs = inject(Dialog);
   /** The keys that open the command palette, as the header's search button shows them. */
@@ -141,6 +152,14 @@ export class App {
 
   constructor() {
     this.readPage();
+    // The hub takes only whoever may read the tree, so its connection is open for as long as they may.
+    effect(() => {
+      if (this.session.canRead()) {
+        this.hub.start();
+      } else {
+        void this.hub.stop();
+      }
+    });
     this.router.events.subscribe((event) => {
       // A dialog belongs to the page it was opened on, so a link followed from inside one does not leave it open. A
       // navigation that changes only the query or the fragment stays on the page, as the page's own do, and keeps it.

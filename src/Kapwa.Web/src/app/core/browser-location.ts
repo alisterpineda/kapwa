@@ -16,4 +16,9 @@ export class BrowserLocation {
   assign(url: string): void {
     window.location.assign(url);
   }
+
+  /** Loads the page again. */
+  reload(): void {
+    window.location.reload();
+  }
 }

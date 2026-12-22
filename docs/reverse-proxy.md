@@ -80,15 +80,21 @@ Give the proxy's own compose file the same network as `external: true`, named `k
 
 - Pass the browser's `Host` header unchanged. Kapwa ignores `X-Forwarded-Host` and builds the callback URL it sends the identity provider from the Host it receives, so a proxy that replaces Host breaks web sign-in. The address `create_media_upload` gives an agent for sending an image is built from the same Host, so it too points at the wrong place when the proxy replaces it.
 - Set `X-Forwarded-For` to the client's address, and `X-Forwarded-Proto` to `https`.
+- Pass WebSockets for `/api/hubs/live`, the connection an open tab keeps to Kapwa. Without them it falls back to slower transports.
 - Allow a request body larger than `Media:MaxHoldingFileBytes` (environment variable `Media__MaxHoldingFileBytes`), 4294967296 bytes (4 GiB) by default. An upload onto a source sends the file as the request's body, so a proxy with a smaller limit refuses larger files before they reach Kapwa. Raise the proxy's limit together with the setting.
 
 The proxy need not send `Strict-Transport-Security` or frame protection: Kapwa sends them itself. Outside the Development environment, every response to an https request, including one a trusted proxy forwarded as https, carries `Strict-Transport-Security: max-age=2592000` (30 days), except for the hosts `localhost`, `127.0.0.1` and `[::1]`. Every response carries `X-Frame-Options: DENY`, and every response that sets no `Content-Security-Policy` of its own carries `Content-Security-Policy: frame-ancestors 'none'`, so no other site can frame Kapwa's pages. A proxy that adds its own `Strict-Transport-Security` sends the header twice, so set it in one place.
 
 ## nginx
 
-nginx replaces `Host` with the name of the upstream unless told otherwise, and its default `client_max_body_size` is 1 MB, so an upload fails with a 413 until it is raised. This server block covers both:
+nginx replaces `Host` with the name of the upstream unless told otherwise, and its default `client_max_body_size` is 1 MB, so an upload fails with a 413 until it is raised. It also passes WebSockets only when it forwards the `Upgrade` and `Connection` headers. This configuration, where `map` goes at `http` level beside the server block, covers all three:
 
 ```nginx
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
 server {
     listen 443 ssl;
     server_name kapwa.example.com;
@@ -102,6 +108,8 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
         client_max_body_size 4200m;
     }
 }
@@ -111,11 +119,11 @@ Change `proxy_pass` to `http://app:8080` for a proxy that shares a network with 
 
 ## Traefik
 
-Traefik passes the client's `Host` header to the service unless `passHostHeader` is set to false, so leave it at its default, and it sets `X-Forwarded-For` and `X-Forwarded-Proto` itself. Traefik's buffering middleware can limit the size of a request body: its `maxRequestBodyBytes` is unlimited by default, so if you use it, do not set it below the upload limit.
+Traefik passes the client's `Host` header to the service unless `passHostHeader` is set to false, so leave it at its default, and it sets `X-Forwarded-For` and `X-Forwarded-Proto` itself and passes WebSockets. Traefik's buffering middleware can limit the size of a request body: its `maxRequestBodyBytes` is unlimited by default, so if you use it, do not set it below the upload limit.
 
 ## Caddy
 
-Caddy passes the incoming `Host` header to the backend unchanged and sets `X-Forwarded-For` and `X-Forwarded-Proto` itself:
+Caddy passes the incoming `Host` header to the backend unchanged and sets `X-Forwarded-For` and `X-Forwarded-Proto` itself, and it passes WebSockets:
 
 ```
 kapwa.example.com {

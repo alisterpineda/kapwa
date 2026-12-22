@@ -56,6 +56,11 @@ An install that names its image with `KAPWA_IMAGE` in `.env` does not follow `la
 the version to move to first, such as `KAPWA_IMAGE=ghcr.io/alisterpineda/kapwa:0.2.0`, and then run the two
 commands.
 
+A browser tab left open keeps running the web app it loaded. When the new version changes the web app, an "Update
+available" card in the tab's sidebar offers a Reload button, which loads it, within about half a minute of the new
+version answering. A tab in the background may show it only once it is looked at again. With no card, the tab already
+runs the current web app.
+
 ## Staying on one version
 
 To stay on one version, set `KAPWA_IMAGE` in `.env` to its tag:

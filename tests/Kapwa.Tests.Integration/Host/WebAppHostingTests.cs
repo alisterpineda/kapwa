@@ -30,6 +30,11 @@ public class WebAppHostingTests(PostgresFixture postgres)
         Assert.Contains(Marker, await page.Content.ReadAsStringAsync(ct));
         Assert.Contains("no-cache", page.Headers.CacheControl?.ToString());
 
+        // An open tab asks for this address to find out that a newer build is served.
+        HttpResponseMessage root = await client.GetAsync("/", ct);
+        Assert.Contains(Marker, await root.Content.ReadAsStringAsync(ct));
+        Assert.Contains("no-cache", root.Headers.CacheControl?.ToString());
+
         HttpResponseMessage script = await client.GetAsync("/app.js", ct);
         Assert.Equal(HttpStatusCode.OK, script.StatusCode);
         Assert.Contains("console.log", await script.Content.ReadAsStringAsync(ct));

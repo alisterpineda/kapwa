@@ -64,7 +64,8 @@ public partial class ReadOnlyTests(PostgresFixture postgres)
         }
 
         // An upload address reads no session: the token in it is its whole credential, so there is no request to forge.
-        string[] ungated = ["api/auth/logout", "api/media-uploads/{token}"];
+        // The live hub's requests only open a connection: it has no methods for a client to call.
+        string[] ungated = ["api/auth/logout", "api/media-uploads/{token}", "api/hubs/live", "api/hubs/live/negotiate"];
         foreach (RouteEndpoint endpoint in endpoints)
         {
             string route = endpoint.RoutePattern.RawText!.TrimStart('/');

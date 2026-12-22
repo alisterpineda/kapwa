@@ -14,5 +14,7 @@ module.exports = [
     target,
     secure: false,
     changeOrigin: true,
+    // The live hub's connection is a WebSocket.
+    ws: true,
   },
 ];

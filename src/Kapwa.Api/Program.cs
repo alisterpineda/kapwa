@@ -178,7 +178,8 @@ builder.Services
     .AddMcpServer(o => o.ServerInstructions = McpInstructions.Text)
     .WithHttpTransport(o => o.SessionMode = HttpServerSessionMode.Stateless)
     .WithTools<KapwaTools>()
-    .AddAuthorizationFilters();
+    .AddAuthorizationFilters()
+    .WithRequestFilters(filters => filters.AddCallToolFilter(KapwaTools.CheckArguments));
 
 WebApplication app = builder.Build();
 

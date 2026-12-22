@@ -465,6 +465,13 @@ public class KapwaTools
         }
     }
 
+    // Refuses a call whose arguments do not fit the tool's schema, for every tool, before the SDK binds them.
+    internal static McpRequestHandler<CallToolRequestParams, CallToolResult> CheckArguments(McpRequestHandler<CallToolRequestParams, CallToolResult> next) =>
+        (request, ct) =>
+            request.MatchedPrimitive is McpServerTool tool && ToolArguments.Problem(tool.ProtocolTool, request.Params.Arguments) is { } problem
+                ? ValueTask.FromResult(Refused("invalid_value", problem))
+                : next(request, ct);
+
     private static CallToolResult Structured<T>(T value)
     {
         JsonElement structured = JsonSerializer.SerializeToElement(value, McpJsonUtilities.DefaultOptions);

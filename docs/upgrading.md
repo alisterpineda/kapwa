@@ -61,6 +61,10 @@ available" card in the tab's sidebar offers a Reload button, which loads it, wit
 version answering. A tab in the background may show it only once it is looked at again. With no card, the tab already
 runs the current web app.
 
+An AI tool connected over MCP may keep the list of tools it read when it was connected, and Kapwa cannot tell it that
+the list has changed. When a new version changes the tools, disconnect and reconnect Kapwa in that tool, then start a
+new conversation. A tool still on the old list may name tools that no longer exist.
+
 ## Staying on one version
 
 To stay on one version, set `KAPWA_IMAGE` in `.env` to its tag:

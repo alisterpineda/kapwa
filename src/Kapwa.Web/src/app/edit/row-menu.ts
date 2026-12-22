@@ -1,4 +1,4 @@
-import { Component, TemplateRef, input } from '@angular/core';
+import { Component, TemplateRef, effect, input } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideEllipsis } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -22,7 +22,7 @@ import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
       class="row-menu"
       [attr.aria-label]="label()"
       [hlmDropdownMenuTrigger]="menu()"
-      [hlmDropdownMenuTriggerData]="data()"
+      [hlmDropdownMenuTriggerData]="context"
       align="end"
     >
       <ng-icon name="lucideEllipsis" />
@@ -35,4 +35,16 @@ export class RowMenu {
   readonly menu = input.required<TemplateRef<unknown>>();
   /** What the menu's template is given: the row, as `$implicit`, and anything else it reads. */
   readonly data = input.required<object>();
+
+  /**
+   * The object the menu is given, kept up to date with `data`. The CDK holds on to the first one a menu opens with, so a
+   * new object for each change would leave the menu acting on the row as it was then.
+   */
+  protected readonly context: Record<string, unknown> = {};
+
+  constructor() {
+    effect(() => {
+      Object.assign(this.context, this.data());
+    });
+  }
 }

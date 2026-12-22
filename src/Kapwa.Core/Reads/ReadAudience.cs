@@ -30,6 +30,14 @@ public sealed class ReadAudience(KapwaDbContext db, InstanceSettings settings, T
         return result.Actor == actor ? result : result.With(actor);
     }
 
+    // The people shown as living, as of today, to an audience that does not see them in full.
+    public IQueryable<Guid> ShownAsLivingIds(AccessSettings access)
+    {
+        DateOnly today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        DateOnly? recentDeathCutoff = access.RecentDeathYears is { } years ? today.AddYears(-years) : null;
+        return ReadQueries.ShownAsLivingIds(db, LifeStatus.Cutoff(today), recentDeathCutoff);
+    }
+
     private async Task<AudienceRules> LoadAsync(Actor actor, CancellationToken ct)
     {
         AccessSettings access = await settings.GetAsync<AccessSettings>(ct);
@@ -39,9 +47,7 @@ public sealed class ReadAudience(KapwaDbContext db, InstanceSettings settings, T
             return new AudienceRules(actor, audience, [], [], []);
         }
 
-        DateOnly today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
-        DateOnly? recentDeathCutoff = access.RecentDeathYears is { } years ? today.AddYears(-years) : null;
-        IQueryable<Guid> livingQuery = ReadQueries.ShownAsLivingIds(db, LifeStatus.Cutoff(today), recentDeathCutoff);
+        IQueryable<Guid> livingQuery = ShownAsLivingIds(access);
         HashSet<Guid> living = (await livingQuery.ToListAsync(ct)).ToHashSet();
         Dictionary<Guid, MaskedPersonName> names = audience.Level == AudienceSettings.Masked
             ? await MaskedNamesAsync(livingQuery, living, audience, ct)

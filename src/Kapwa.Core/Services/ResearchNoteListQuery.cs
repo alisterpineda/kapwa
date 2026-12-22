@@ -58,20 +58,7 @@ public sealed record ResearchNoteListQuery(
             throw ListQuery.Refused($"The state must be one of: {string.Join(", ", allowed)}.");
         }
 
-        if (page < 1)
-        {
-            throw ListQuery.Refused("The page must be 1 or more.");
-        }
-
-        if (pageSize < 1 || pageSize > maxPageSize)
-        {
-            throw ListQuery.Refused($"The pageSize must be from 1 to {maxPageSize}.");
-        }
-
-        if (text is not null)
-        {
-            ListRules.CheckQueryText(text);
-        }
+        ListQuery.CheckPage(text, page, pageSize, maxPageSize);
 
         return new ResearchNoteListQuery(
             string.IsNullOrWhiteSpace(text) ? null : text, states, personId, citationId, sourceId, repositoryId, sort, descending, page, pageSize);

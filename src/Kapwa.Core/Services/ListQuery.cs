@@ -60,6 +60,25 @@ public static class ListQuery
     public static int PageSize(IReadOnlyDictionary<string, string[]> parameters) =>
         Number(One(parameters, "pageSize"), "pageSize", 1, MaxPageSize) ?? DefaultPageSize;
 
+    // Checks values given one by one, as an MCP tool gives them, rather than parsed from a request's parameters.
+    public static void CheckPage(string? text, int page, int pageSize, int maxPageSize)
+    {
+        if (page < 1)
+        {
+            throw Refused("The page must be 1 or more.");
+        }
+
+        if (pageSize < 1 || pageSize > maxPageSize)
+        {
+            throw Refused($"The pageSize must be from 1 to {maxPageSize}.");
+        }
+
+        if (text is not null)
+        {
+            ListRules.CheckQueryText(text);
+        }
+    }
+
     public static bool? Presence(string? value, string key) => value switch
     {
         null => null,

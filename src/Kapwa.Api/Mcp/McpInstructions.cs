@@ -29,6 +29,7 @@ public static class McpInstructions
         "- add_citation writes a citation with its source, names, people, places, facts and relationships in one call, all or nothing, and returns every ID. Pointing at an existing fact with factId cites it and fills only its blanks. search takes up to 25 searches in a call and get_people up to 10 people.\n" +
         "- A url already on another citation's copy is refused with citation_exists, which lists the citations there. One page can hold several records: if one listed is the same record, it is already loaded and can be changed with update_citation; if all are other records, send the call again with otherCitationIdsAtLink listing them.\n" +
         "- Update tools change only what the call names. A translation is marked as possibly out of date when the transcription changes after it was saved, until it is given again.\n" +
+        "- find_issues lists what in the tree contradicts itself and what may show a living person to visitors and viewers, for correcting and for the user to decide on.\n" +
         "- To store a record's image, call create_media_upload and send the file as the body of a POST to the address it returns, which takes one image and works for ten minutes. attach_media takes the bytes inline as base64, so it suits only an image of a few kilobytes.\n" +
         "\n" +
         "Privacy and safety:\n" +

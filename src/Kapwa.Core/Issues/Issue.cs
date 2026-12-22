@@ -1,0 +1,58 @@
+using System.Security.Cryptography;
+using System.Text;
+
+using Kapwa.Core.Reads;
+
+namespace Kapwa.Core.Issues;
+
+// The kinds an issue takes, in the order the list sorts them, each in one of two categories.
+public static class IssueKinds
+{
+    public const string FactBeforeBirth = "fact_before_birth";
+    public const string FactAfterDeath = "fact_after_death";
+    public const string ParentNotOlder = "parent_not_older";
+    public const string BornAfterParentDeath = "born_after_parent_death";
+    public const string DuplicateRelationship = "duplicate_relationship";
+    public const string CitationAboutLiving = "citation_about_living";
+    public const string NoteAboutLiving = "note_about_living";
+    public const string PhotoOriginal = "photo_original";
+    public const string LivingNameInText = "living_name_in_text";
+
+    public const string Data = "data";
+    public const string Privacy = "privacy";
+
+    private static readonly string[] DataKinds =
+        [FactBeforeBirth, FactAfterDeath, ParentNotOlder, BornAfterParentDeath, DuplicateRelationship];
+
+    private static readonly string[] PrivacyKinds = [CitationAboutLiving, NoteAboutLiving, PhotoOriginal, LivingNameInText];
+
+    private static readonly string[] Ordered = [.. DataKinds, .. PrivacyKinds];
+
+    public static IReadOnlyList<string> All => Ordered;
+
+    public static int OrderOf(string kind) => Array.IndexOf(Ordered, kind);
+
+    public static string CategoryOf(string kind) => DataKinds.Contains(kind) ? Data : Privacy;
+}
+
+// One thing the rules found, before its record and people are named. PersonIds are the people the issue names beside its
+// record; Detail, FactType, Date and OtherDate are null where the kind has none.
+internal sealed record Issue(
+    string Key,
+    string Kind,
+    string Fingerprint,
+    IssueRecordView Record,
+    IReadOnlyList<Guid> PersonIds,
+    string? Detail = null,
+    string? FactType = null,
+    string? Date = null,
+    string? OtherDate = null)
+{
+    // The kind with whatever tells this issue from the others of its kind, mostly the IDs of the records it is about, so
+    // it is the same on every read.
+    public static string KeyOf(string kind, params object[] parts) => string.Join(':', [kind, .. parts]);
+
+    // A hash of the values behind an issue, which changes when any of them does.
+    public static string FingerprintOf(params string?[] values) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', values))));
+}

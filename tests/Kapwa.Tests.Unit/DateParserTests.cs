@@ -65,4 +65,28 @@ public class DateParserTests
     {
         Assert.False(DateParser.TryParse(text, out _));
     }
+
+    [Theory]
+    [InlineData("1890", "1890-01-01", "1890-12-31")]
+    [InlineData("1892-02", "1892-02-01", "1892-02-29")]
+    [InlineData("3 Mar 1890", "1890-03-03", "1890-03-03")]
+    [InlineData("abt 1890", "1880-01-01", "1900-12-31")]
+    [InlineData("bef 1890", null, "1890-12-31")]
+    [InlineData("aft 1890-05", "1890-05-01", null)]
+    [InlineData("bet 1890 and 1892-06", "1890-01-01", "1892-06-30")]
+    [InlineData("abt 0005", "0001-01-01", "0015-12-31")]
+    [InlineData("abt 9995", "9985-01-01", "9999-12-31")]
+    public void A_date_spans_every_day_it_can_mean(string text, string? earliest, string? latest)
+    {
+        Assert.True(DateParser.TryParseSpan(text, out DateSpan span));
+
+        Assert.Equal(earliest is null ? null : DateOnly.Parse(earliest), span.Earliest);
+        Assert.Equal(latest is null ? null : DateOnly.Parse(latest), span.Latest);
+    }
+
+    [Fact]
+    public void Text_that_is_no_date_has_no_span()
+    {
+        Assert.False(DateParser.TryParseSpan("in the spring", out _));
+    }
 }

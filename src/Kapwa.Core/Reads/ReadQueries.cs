@@ -73,6 +73,10 @@ internal static class ReadQueries
     public static IQueryable<Citation> ShownCitations(KapwaDbContext db) =>
         db.Citations.AsNoTracking().Where(c => db.Sources.Any(s => s.Id == c.SourceId));
 
+    // The citations every audience that may read any can read: neither private nor under a private source.
+    public static IQueryable<Citation> OpenCitations(KapwaDbContext db) =>
+        ShownCitations(db).Where(c => !c.IsPrivate && db.Sources.Any(s => s.Id == c.SourceId && !s.IsPrivate));
+
     // The citation links a read shows: those of the citations it shows, the same ones CitationsWithSourcesAsync finds.
     public static IQueryable<CitationLink> ShownCitationLinks(KapwaDbContext db)
     {

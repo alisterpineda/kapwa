@@ -1,6 +1,6 @@
 # Loading
 
-How a citation is loaded into the tree: the words these documents use for it, the rules for whoever loads, and two worked examples. The fixed term lists (fact types, participant roles and the rest) are defined in `Vocabulary` (`src/Kapwa.Core/Vocabulary.cs`), and the MCP tool descriptions list them.
+One way to load a citation into the tree: the words these documents use for it, steps and rules for whoever loads, and two worked examples. The words describe Kapwa itself. The steps and rules are a convention, not a requirement: beyond the refusals they mention, the server enforces none of them, and it does not send them to AI tools. To have an agent follow them, or your own version of them, give them to it in its own instructions. The fixed term lists (fact types, participant roles and the rest) are defined in `Vocabulary` (`src/Kapwa.Core/Vocabulary.cs`), and the MCP tool descriptions list them.
 
 The record's own word for the part someone plays (father, mother, padrino, Fiscal and the like) is kept as written: in a participant's `roleAsWritten` beside the fixed role, or in a name's notes on the citation's list.
 
@@ -24,9 +24,17 @@ These are working words, not stored terms. The documents use each in one sense o
 | To load a citation | To make the calls that put one citation into the tree. This is a verb only: there is no "a load". Loading one citation usually takes several batches: one for each person or place created first, then one for the bundle. Nothing stored ties those batches together. |
 | Loader | Whoever loads a citation, a person or an agent. |
 
+## Steps
+
+1. Call `search` once for everything the record names: its places, as paths; the people to link, by name and by external ID when known; its source; and kind `citation` by the link of the copy, which finds every citation loaded from that page.
+2. Judge what was found. A person matched by external ID is that person; one matched by name is that person only when their dates and parents agree with the record. Read the people the record restates something about with `get_people`, to see the facts and relationships the tree already holds.
+3. Call `add_citation` once, giving what was found by ID and the rest as new. Never leave a link out to get past `citation_exists`. Give each copy's link as the record's own page where the repository has one, and otherwise the image page or the catalogue page.
+
+Afterwards, correct a misread name with `update_person`'s `changeNames`, and add another spelling with its `addNames`. When a record's image is captured again, upload the new one, then remove the old one, so the citation keeps one image of each page. Remove a citation that has no purpose, then a source left with no citations or files.
+
 ## Loading rules
 
-The server stores what it is given and computes none of the following. They are the rules for whoever loads a citation, whether a person or an agent.
+The server stores what it is given and computes none of the following. They are optional rules for whoever loads a citation, whether a person or an agent.
 
 1. "Natural y vecino" (native and resident) gives the person a residence fact at that place. It also cites the person's birth fact, which gains the place if it had none.
 2. A stated age backs a birth year. An age is never stored as a fact or a value. The loader subtracts it from the year of the citation's record date, puts the age in the citation's notes, and cites the citation on the person's birth fact. The age goes on the citation because a birth fact cited by several records keeps its notes as first written. When the person has no birth fact, the loader writes one dated "about" that year. When the person already has one whose date does not disagree, the citation link is added to it and its date is left alone.

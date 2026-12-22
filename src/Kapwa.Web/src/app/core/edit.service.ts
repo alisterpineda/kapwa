@@ -226,6 +226,11 @@ export class EditService {
     return this.http.put<void>(`/api/sources/${sourceId}`, source);
   }
 
+  /** Deletes a source with its holdings; the server refuses one that has a citation or a file. */
+  deleteSource(sourceId: string): Observable<void> {
+    return this.http.delete<void>(`/api/sources/${sourceId}`);
+  }
+
   /** Adds a holding to the source; a repository name that is not stored yet makes the repository. */
   addHolding(sourceId: string, holding: NewHolding): Observable<{ id: string }> {
     return this.http.post<{ id: string }>(`/api/sources/${sourceId}/holdings`, holding);

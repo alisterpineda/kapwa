@@ -80,7 +80,7 @@ import { PickerSearch } from './picker-search';
 })
 export class RecordPicker {
   readonly found = input.required<PickerSearch>();
-  /** The record's kind as the user reads it, in the singular and the plural: "person" and "persons". */
+  /** The record's kind as the user reads it, in the singular and the plural: "person" and "people". */
   readonly noun = input.required<string>();
   readonly plural = input.required<string>();
   readonly placeholder = input.required<string>();

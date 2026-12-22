@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
@@ -31,7 +31,10 @@ export interface RepositoryContext {
     <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
       <hlm-field>
         <label hlmFieldLabel for="repository-name">Name</label>
-        <input hlmInput id="repository-name" type="text" formControlName="name" />
+        <input hlmInput id="repository-name" type="text" formControlName="name" [forceInvalid]="showBlankName()" />
+        @if (showBlankName()) {
+          <hlm-field-error forceShow>Enter a name.</hlm-field-error>
+        }
       </hlm-field>
       <hlm-field>
         <label hlmFieldLabel for="repository-url">Link</label>
@@ -62,6 +65,9 @@ export class RepositoryDialog {
     notes: new FormControl(this.context.repository?.notes ?? '', { nonNullable: true }),
   });
 
+  /** Whether Save was pressed while the name is blank. */
+  protected readonly showBlankName = signal(false);
+
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
@@ -70,8 +76,8 @@ export class RepositoryDialog {
     event.preventDefault();
     const { name: typed, url, notes } = this.form.getRawValue();
     const name = textOrNull(typed);
+    this.showBlankName.set(name === null);
     if (name === null) {
-      this.message.set('Enter a name.');
       return;
     }
     const details: RepositoryDetails = { name, notes: textOrNull(notes), url: textOrNull(url) };

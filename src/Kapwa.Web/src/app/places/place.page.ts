@@ -12,14 +12,16 @@ import { Subject, tap } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { PlaceChildView, PlacePageView } from '../core/models';
 import { label } from '../core/labels';
+import { EditService } from '../core/edit.service';
 import { SessionService } from '../core/session.service';
+import { Toasts } from '../core/toasts';
 import { LoadFailed } from '../core/load-failed';
 import { RailNotes } from '../core/rail-notes';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
-import { openEditDialog } from '../edit/open-dialog';
+import { Confirmations } from '../edit/confirm-dialog';
+import { confirmThen, openEditDialog } from '../edit/open-dialog';
 import { CitationChip } from '../persons/citation-chip';
 import { relatedName } from '../persons/person-lines';
-import { DeletePlaceDialog } from './delete-place-dialog';
 import { MergePlaceDialog } from './merge-place-dialog';
 import { PlaceDialog } from './place-dialog';
 import {
@@ -252,7 +254,10 @@ import {
 export class PlacePage {
   protected readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
+  private readonly edits = inject(EditService);
   private readonly dialogs = inject(HlmDialogService);
+  private readonly confirmations = inject(Confirmations);
+  private readonly toasts = inject(Toasts);
   private readonly router = inject(Router);
   /** Fires when a write has succeeded, so the page loads again. */
   private readonly saved = new Subject<void>();
@@ -319,8 +324,15 @@ export class PlacePage {
     return place.factCount > 0 || place.children.length > 0;
   }
 
+  /** Asks, then deletes the place and opens the list; a refusal shows in a toast. */
   protected remove(place: PlacePageView): void {
-    openEditDialog(this.dialogs, DeletePlaceDialog, { placeId: place.id }, () => void this.router.navigateByUrl('/places'));
+    confirmThen(
+      this.confirmations,
+      { title: 'Delete place', text: `Delete ${place.untrusted.name}? No facts or places are in it.`, confirmLabel: 'Delete' },
+      () => this.edits.deletePlace(place.id),
+      () => void this.router.navigateByUrl('/places'),
+      (message) => this.toasts.error('Could not delete the place', message),
+    );
   }
 
   protected merge(place: PlacePageView): void {

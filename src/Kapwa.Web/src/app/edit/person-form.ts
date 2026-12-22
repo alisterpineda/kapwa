@@ -1,4 +1,6 @@
 import { Component, signal, viewChild } from '@angular/core';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucidePlus } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
@@ -16,7 +18,8 @@ import { textOrNull } from './save-state';
  */
 @Component({
   selector: 'app-name-fields',
-  imports: [ReactiveFormsModule, HlmButton, HlmFieldImports, HlmInput, HlmNativeSelectImports],
+  imports: [ReactiveFormsModule, NgIcon, HlmButton, HlmFieldImports, HlmInput, HlmNativeSelectImports],
+  providers: [provideIcons({ lucidePlus })],
   template: `
     <div hlmFieldGroup [formGroup]="form">
       <hlm-field>
@@ -27,26 +30,31 @@ import { textOrNull } from './save-state';
         }
       </hlm-field>
 
-      <fieldset hlmFieldSet>
-        <legend hlmFieldLegend variant="label">Name parts</legend>
-        <div formArrayName="parts" class="grid gap-3">
-          @for (part of parts.controls; track part; let i = $index) {
-            <div class="flex items-center gap-2" [formGroupName]="i">
-              <label class="sr-only" [for]="'person-part-type-' + i">Part type</label>
-              <hlm-native-select class="w-40 shrink-0" [selectId]="'person-part-type-' + i" formControlName="type">
-                @for (type of types; track type) {
-                  <option hlmNativeSelectOption [value]="type">{{ label(type) }}</option>
-                }
-              </hlm-native-select>
-              <input hlmInput class="min-w-0 flex-1" type="text" aria-label="Part value" formControlName="value" />
-              <button hlmBtn type="button" variant="outline" (click)="removePart(i)">Remove</button>
-            </div>
-          }
+      <div class="grid gap-3" role="group" aria-labelledby="person-name-parts-label">
+        <div class="flex items-center justify-between gap-2">
+          <span hlmFieldTitle id="person-name-parts-label">Name parts</span>
+          <button hlmBtn type="button" variant="ghost" size="xs" class="text-muted-foreground hover:text-foreground gap-1" (click)="addPart()">
+            <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
+            <span>Add part</span>
+          </button>
         </div>
-        <div>
-          <button hlmBtn type="button" variant="outline" size="sm" (click)="addPart()">Add part</button>
-        </div>
-      </fieldset>
+        @if (parts.controls.length > 0) {
+          <div formArrayName="parts" class="grid gap-2">
+            @for (part of parts.controls; track part; let i = $index) {
+              <div class="flex items-center gap-2" [formGroupName]="i">
+                <label class="sr-only" [for]="'person-part-type-' + i">Part type</label>
+                <hlm-native-select class="w-40 shrink-0" [selectId]="'person-part-type-' + i" formControlName="type">
+                  @for (type of types; track type) {
+                    <option hlmNativeSelectOption [value]="type">{{ label(type) }}</option>
+                  }
+                </hlm-native-select>
+                <input hlmInput class="min-w-0 flex-1" type="text" aria-label="Part value" formControlName="value" />
+                <button hlmBtn type="button" variant="ghost" size="sm" class="text-muted-foreground hover:text-destructive shrink-0" aria-label="Remove part" (click)="removePart(i)">Remove</button>
+              </div>
+            }
+          </div>
+        }
+      </div>
     </div>
   `,
 })
@@ -164,7 +172,7 @@ export class PersonNotesField {
 
 /**
  * The fields of a new person: the name as written, its typed parts, sex. It holds no Save button
- * and sends nothing; the page around it asks for `value()` when the user saves.
+ * and sends nothing; the dialog around it asks for `value()` when the user saves.
  */
 @Component({
   selector: 'app-person-form',

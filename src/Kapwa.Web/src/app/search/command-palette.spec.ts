@@ -6,6 +6,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { formatDate } from '../core/dates';
 import { SearchAllResult, SearchHit } from '../core/models';
+import { clearOverlays, dialogDrawn } from '../testing/dialog';
 import { signInAs } from '../testing/session';
 import { CommandPalette } from './command-palette';
 
@@ -17,7 +18,6 @@ class Stub {}
 
 const stubPaths = [
   'persons',
-  'persons/new',
   'persons/:id',
   'citations',
   'citations/new',
@@ -34,6 +34,9 @@ const stubPaths = [
 const actionLabels = [
   'New person',
   'New citation',
+  'New place',
+  'New source',
+  'New repository',
   'Go to People',
   'Go to Citations',
   'Go to Places',
@@ -41,6 +44,8 @@ const actionLabels = [
   'Go to Repositories',
   'Go to Files',
 ];
+
+const newLabels = actionLabels.filter((label) => label.startsWith('New '));
 
 describe('CommandPalette', () => {
   let fixture: ComponentFixture<Host>;
@@ -107,7 +112,7 @@ describe('CommandPalette', () => {
     await opened();
 
     await type('new');
-    expect(shown()).toEqual(['New person', 'New citation']);
+    expect(shown()).toEqual(newLabels);
 
     await type('FILES');
     expect(shown()).toEqual(['Go to Files']);
@@ -123,6 +128,21 @@ describe('CommandPalette', () => {
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/citations/new'));
     await vi.waitFor(() => expect(commandItems()).toHaveLength(0));
     expect(dialog()).toBeNull();
+  });
+
+  it('closes and opens the dialog of a kind created in one', async () => {
+    await opened();
+    const before = TestBed.inject(Router).url;
+
+    commandItems()
+      .find((b) => b.textContent?.includes('New person'))!
+      .click();
+
+    await dialogDrawn('app-new-person-dialog');
+    await vi.waitFor(() => expect(commandItems()).toHaveLength(0));
+    expect(document.body.querySelector('app-new-person-dialog')).not.toBeNull();
+    expect(TestBed.inject(Router).url).toBe(before);
+    clearOverlays();
   });
 
   it('runs no action the text hides when Enter is pressed', async () => {
@@ -141,10 +161,10 @@ describe('CommandPalette', () => {
 
   it('opens and closes with Command K or Control K, empty each time', async () => {
     await opened();
-    expect(shown()).toHaveLength(8);
+    expect(shown()).toHaveLength(actionLabels.length);
 
     await type('new');
-    expect(shown()).toEqual(['New person', 'New citation']);
+    expect(shown()).toEqual(newLabels);
     press({ metaKey: true });
     await vi.waitFor(() => expect(commandItems()).toHaveLength(0));
 

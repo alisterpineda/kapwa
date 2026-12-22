@@ -1,12 +1,11 @@
 import { DatePipe } from '@angular/common';
 import { Component, effect, inject, untracked } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideListFilter, lucidePlus, lucideX } from '@ng-icons/lucide';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmTableImports } from '@spartan-ng/helm/table';
 import { catchError, distinctUntilChanged, map, of, switchMap } from 'rxjs';
@@ -17,8 +16,7 @@ import { ListControllerColumn, createListController } from '../core/list-control
 import { ListQuerySpec } from '../core/list-query';
 import { PlaceTableResult } from '../core/models';
 import { SessionService } from '../core/session.service';
-import { openEditDialog } from '../edit/open-dialog';
-import { PlaceDialog } from './place-dialog';
+import { NewRecords } from '../edit/new-records';
 
 export const placesPageSize = 50;
 export const placesColumnsKey = 'kapwa.places.columns';
@@ -95,7 +93,7 @@ type Loaded = { result: PlaceTableResult; failed: false } | { result: null; fail
     <header class="mb-4 flex items-center justify-between gap-2">
       <h1 class="text-2xl font-semibold">Places</h1>
       @if (session.canEdit()) {
-        <button hlmBtn type="button" (click)="create()"><ng-icon name="lucidePlus" />New place</button>
+        <button hlmBtn type="button" (click)="newRecords.create('places')"><ng-icon name="lucidePlus" />New place</button>
       }
     </header>
 
@@ -224,8 +222,7 @@ type Loaded = { result: PlaceTableResult; failed: false } | { result: null; fail
 export class PlacesPage {
   protected readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
-  private readonly dialogs = inject(HlmDialogService);
-  private readonly router = inject(Router);
+  protected readonly newRecords = inject(NewRecords);
 
   protected readonly filterConfigs = filterConfigs;
 
@@ -259,9 +256,5 @@ export class PlacesPage {
         untracked(() => this.ctrl.rememberLabels(rows.map((r) => [r.id, r.untrusted.name] as [string, string])));
       }
     });
-  }
-
-  protected create(): void {
-    openEditDialog<string>(this.dialogs, PlaceDialog, {}, (id) => void this.router.navigate(['/places', id]));
   }
 }

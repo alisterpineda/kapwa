@@ -1,7 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideListFilter, lucidePlus, lucideX } from '@ng-icons/lucide';
 import { HlmAlert } from '@spartan-ng/helm/alert';
@@ -21,6 +20,7 @@ import { ListQuerySpec } from '../core/list-query';
 import { LifeYearView, PersonListItem, PersonListResult } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { FilterKind, SortKey, sexValues, sortKeys, statusValues } from './people-query';
+import { NewRecords } from '../edit/new-records';
 import { PersonNameCell } from './person-name-cell';
 
 /** How many people a page of the list holds. */
@@ -119,7 +119,6 @@ type Loaded = { result: PersonListResult; failed: false } | { result: null; fail
     ListSearch,
     NgIcon,
     PersonNameCell,
-    RouterLink,
     SortHeader,
   ],
   providers: [provideIcons({ lucideListFilter, lucidePlus, lucideX })],
@@ -128,7 +127,7 @@ type Loaded = { result: PersonListResult; failed: false } | { result: null; fail
     <header class="mb-4 flex items-center justify-between gap-2">
       <h1 class="text-2xl font-semibold">People</h1>
       @if (session.canEdit()) {
-        <a hlmBtn routerLink="/persons/new"><ng-icon name="lucidePlus" />New person</a>
+        <button hlmBtn type="button" (click)="newRecords.create('persons')"><ng-icon name="lucidePlus" />New person</button>
       }
     </header>
 
@@ -276,6 +275,7 @@ type Loaded = { result: PersonListResult; failed: false } | { result: null; fail
 })
 export class PeoplePage {
   protected readonly session = inject(SessionService);
+  protected readonly newRecords = inject(NewRecords);
   private readonly api = inject(ApiService);
 
   protected readonly sexWord = sexWord;

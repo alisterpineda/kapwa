@@ -1,32 +1,38 @@
 import { Component, inject, viewChild } from '@angular/core';
-import { Router } from '@angular/router';
+import { BrnDialogRef } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldGroup } from '@spartan-ng/helm/field';
 import { EditService } from '../core/edit.service';
 import { PersonForm, PersonNotesField } from '../edit/person-form';
 import { SaveState } from '../edit/save-state';
 
-/** The page that creates a person, with notes on them if any are given, and then opens their page. */
+/** Creates a person, with notes on them if any are given. Closes with the person's ID once the server has saved them. */
 @Component({
-  imports: [PersonForm, PersonNotesField, HlmAlert, HlmButton, HlmFieldGroup],
+  selector: 'app-new-person-dialog',
+  imports: [PersonForm, PersonNotesField, HlmAlert, HlmButton, HlmDialogImports, HlmFieldGroup],
+  host: { class: 'grid gap-6' },
   template: `
-    <h1 class="mb-4 text-2xl font-semibold">New person</h1>
-    <form hlmFieldGroup class="max-w-xl" novalidate (submit)="save($event)">
+    <hlm-dialog-header>
+      <h2 hlmDialogTitle>New person</h2>
+    </hlm-dialog-header>
+    <form hlmFieldGroup novalidate (submit)="save($event)">
       <app-person-form />
       <app-person-notes-field />
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
-      <div>
+      <hlm-dialog-footer>
+        <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
         <button hlmBtn type="submit" [disabled]="saving()">Save</button>
-      </div>
+      </hlm-dialog-footer>
     </form>
   `,
 })
-export class NewPersonPage {
+export class NewPersonDialog {
   private readonly edits = inject(EditService);
-  private readonly router = inject(Router);
+  protected readonly ref = inject<BrnDialogRef<string>>(BrnDialogRef);
   private readonly form = viewChild.required(PersonForm);
   private readonly notesField = viewChild.required(PersonNotesField);
 
@@ -41,9 +47,6 @@ export class NewPersonPage {
       return;
     }
     const notes = this.notesField().value();
-    this.write.run(
-      this.edits.createPerson({ ...person, ...(notes ? { notes } : {}) }),
-      ({ id }) => void this.router.navigate(['/persons', id]),
-    );
+    this.write.run(this.edits.createPerson({ ...person, ...(notes ? { notes } : {}) }), ({ id }) => this.ref.close(id));
   }
 }

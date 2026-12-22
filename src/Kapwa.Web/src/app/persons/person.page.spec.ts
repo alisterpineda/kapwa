@@ -1,3 +1,4 @@
+import { Component } from '@angular/core';
 import '../testing/layout';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -166,6 +167,9 @@ function relationship(
   };
 }
 
+@Component({ template: 'People list' })
+class PeopleStub {}
+
 describe('PersonPage', () => {
   let http: HttpTestingController;
 
@@ -174,7 +178,7 @@ describe('PersonPage', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([{ path: 'persons/:personId', component: PersonPage }]),
+        provideRouter([{ path: 'persons/:personId', component: PersonPage }, { path: 'persons', component: PeopleStub }]),
       ],
     });
     hostConfirmations();
@@ -1789,7 +1793,7 @@ describe('PersonPage', () => {
       expect(items.map((item) => item.textContent?.trim())).toEqual(['Edit name']);
     });
 
-    it('deletes the person after a confirmation and returns to the search page', async () => {
+    it('deletes the person after a confirmation and opens the list', async () => {
       const el = await open(person());
       expect(findButton(el, 'Delete person')).toBeUndefined();
       menuItem(el.querySelector('header')!, 'Delete person')!.click();
@@ -1799,7 +1803,7 @@ describe('PersonPage', () => {
       const del = await pendingRequest(http, url);
       expect(del.request.method).toBe('DELETE');
       del.flush(null, { status: 204, statusText: 'No Content' });
-      await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/'));
+      await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/persons'));
     });
 
     it('says in a toast why deleting the person was refused, and stays on the page', async () => {
@@ -1811,7 +1815,7 @@ describe('PersonPage', () => {
       (await pendingRequest(http, url)).flush({ code: 'conflict', message: 'The person changed.' }, { status: 409, statusText: 'Conflict' });
       expect(shown).toHaveBeenCalledExactlyOnceWith('Could not delete the person', 'The person changed.');
       expect(el.querySelector('[role="alert"]')).toBeNull();
-      expect(TestBed.inject(Router).url).not.toBe('/');
+      expect(TestBed.inject(Router).url).toBe('/persons/p1');
     });
 
     it("keeps the dialog open with the server's message when a save is refused", async () => {

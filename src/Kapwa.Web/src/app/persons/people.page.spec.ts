@@ -1,6 +1,6 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { PersonListItem, PersonListResult } from '../core/models';
-import { clearOverlays, findButton, openMenuFrom, typeInto } from '../testing/dialog';
+import { clearOverlays, dialogDrawn, findButton, openMenuFrom, typeInto } from '../testing/dialog';
 import { openRequest } from '../testing/http';
 import { address, openListPage, paramsOf } from '../testing/list-page';
 import { peopleColumnsKey } from './people.page';
@@ -65,8 +65,8 @@ describe('PeoplePage', () => {
     expect(second.slice(1)).toEqual(['—', '—', 'Unknown']);
     expect(root.querySelector('.people tbody a')?.getAttribute('href')).toBe('/persons/p1');
     expect(root.querySelector('.range')?.textContent?.trim()).toBe('1–2 of 2 people');
-    const add = Array.from(root.querySelectorAll('a')).find((a) => a.textContent?.trim() === 'New person');
-    expect(add?.getAttribute('href')).toBe('/persons/new');
+    findButton(root, 'New person')!.click();
+    await dialogDrawn('app-new-person-dialog');
   });
 
   it("shows a person's photo in place of their initials when they have one", async () => {
@@ -246,6 +246,6 @@ describe('PeoplePage', () => {
     expect(headers(root)).toEqual(['Name', 'Born', 'Died']);
     expect(root.querySelector('[aria-label="Filter by status"]')).toBeNull();
     expect(root.querySelector('[aria-label="Sex: Male"]')).not.toBeNull();
-    expect(Array.from(root.querySelectorAll('a')).some((a) => a.textContent?.trim() === 'New person')).toBe(false);
+    expect(findButton(root, 'New person')).toBeUndefined();
   });
 });

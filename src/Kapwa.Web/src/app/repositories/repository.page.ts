@@ -9,14 +9,16 @@ import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { Subject } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { countText } from '../core/counts';
+import { EditService } from '../core/edit.service';
 import { LoadFailed } from '../core/load-failed';
 import { RailNotes } from '../core/rail-notes';
 import { RepositoryPageView } from '../core/models';
 import { SessionService } from '../core/session.service';
+import { Toasts } from '../core/toasts';
 import { WebLink, webHostLabel } from '../core/web-link';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
-import { openEditDialog } from '../edit/open-dialog';
-import { DeleteRepositoryDialog } from './delete-repository-dialog';
+import { Confirmations } from '../edit/confirm-dialog';
+import { confirmThen, openEditDialog } from '../edit/open-dialog';
 import { RepositoryDialog } from './repository-dialog';
 
 /** One repository, its notes, and every source held there, in the order the server gives them. */
@@ -124,7 +126,10 @@ export class RepositoryPage {
   protected readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
+  private readonly edits = inject(EditService);
   private readonly dialogs = inject(HlmDialogService);
+  private readonly confirmations = inject(Confirmations);
+  private readonly toasts = inject(Toasts);
   /** Fires when a write has succeeded, so the page loads again. */
   private readonly saved = new Subject<void>();
 
@@ -150,7 +155,14 @@ export class RepositoryPage {
     );
   }
 
+  /** Asks, then deletes the repository and opens the list; a refusal shows in a toast. */
   protected remove(repository: RepositoryPageView): void {
-    openEditDialog(this.dialogs, DeleteRepositoryDialog, { repositoryId: repository.id }, () => void this.router.navigateByUrl('/repositories'));
+    confirmThen(
+      this.confirmations,
+      { title: 'Delete repository', text: `Delete ${repository.untrusted.name}? No source lists it.`, confirmLabel: 'Delete' },
+      () => this.edits.deleteRepository(repository.id),
+      () => void this.router.navigateByUrl('/repositories'),
+      (message) => this.toasts.error('Could not delete the repository', message),
+    );
   }
 }

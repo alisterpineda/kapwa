@@ -207,7 +207,7 @@ export class PersonPage {
         confirmLabel: 'Delete person',
       },
       () => this.edits.deletePerson(person.id),
-      () => void this.router.navigateByUrl('/'),
+      () => void this.router.navigateByUrl('/persons'),
       'Could not delete the person',
     );
   }

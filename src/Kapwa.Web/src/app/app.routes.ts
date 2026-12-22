@@ -5,7 +5,6 @@ import { adminGuard, editGuard, readGuard } from './core/session.guard';
 import { unsavedChangesGuard } from './core/unsaved-changes.guard';
 import { WaitingPage } from './core/waiting.page';
 import { SearchPage } from './search/search.page';
-import { NewPersonPage } from './persons/new-person.page';
 import { PersonPage } from './persons/person.page';
 import { PlacePage } from './places/place.page';
 import { RepositoryPage } from './repositories/repository.page';
@@ -23,12 +22,6 @@ export const routes: Routes = [
     path: 'persons',
     loadComponent: () => import('./persons/people.page').then((m) => m.PeoplePage),
     canActivate: [readGuard],
-  },
-  {
-    path: 'persons/new',
-    component: NewPersonPage,
-    canActivate: [editGuard],
-    data: { trail: { page: 'New person' } satisfies Trail },
   },
   {
     path: 'persons/:personId',

@@ -2,7 +2,8 @@ import '../testing/layout';
 import { TestBed } from '@angular/core/testing';
 import { HttpEventType, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { Component } from '@angular/core';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { SourcePage } from './source.page';
 import { CitationListItem, MediaView, SourcePageView } from '../core/models';
@@ -41,12 +42,15 @@ function source(overrides: Partial<SourcePageView> = {}): SourcePageView {
   };
 }
 
+@Component({ template: 'Sources list' })
+class SourcesStub {}
+
 describe('SourcePage', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'sources/:sourceId', component: SourcePage }])],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'sources/:sourceId', component: SourcePage }, { path: 'sources', component: SourcesStub }])],
     });
     hostConfirmations();
     http = TestBed.inject(HttpTestingController);
@@ -212,6 +216,35 @@ describe('SourcePage', () => {
   function holdingRow(el: HTMLElement, name: string): HTMLElement {
     return Array.from(el.querySelectorAll<HTMLElement>('.holdings li')).find((li) => li.querySelector('a')?.textContent?.trim() === name)!;
   }
+
+  it('deletes a source with no citations or files and opens the list, saying in a toast why one is refused', async () => {
+    const shown = vi.spyOn(TestBed.inject(Toasts), 'error').mockImplementation(() => undefined);
+    const el = await open(source({ citations: [] }));
+    const askAndConfirm = async () => {
+      menuItem(el.querySelector('header')!, 'Delete source')!.click();
+      await dialogDrawn(confirmDialog);
+      expect(document.body.querySelector(confirmDialog)!.textContent).toContain('Delete Maribojoc baptisms? It has no citations or files.');
+      findButton(document.body.querySelector(confirmDialog)!, 'Delete')!.click();
+      const request = await pendingRequest(http, url);
+      expect(request.request.method).toBe('DELETE');
+      return request;
+    };
+
+    (await askAndConfirm()).flush({ code: 'record_in_use', message: 'The source still has citations or files.' }, { status: 400, statusText: 'Bad Request' });
+    expect(shown).toHaveBeenCalledWith('Could not delete the source', 'The source still has citations or files.');
+    expect(TestBed.inject(Router).url).toBe('/sources/s1');
+    await vi.waitFor(() => expect(document.body.querySelector(confirmDialog)).toBeNull());
+
+    (await askAndConfirm()).flush(null, noContent);
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/sources'));
+  });
+
+  it('disables Delete in the menu while the source has a citation or a file', async () => {
+    const el = await open({ ...withFiles([fileView('m1', 'Page2.pdf', 'application/pdf', 10)]), citations: [] });
+    const remove = openRowMenu(el.querySelector('header')!).find((b) => b.textContent!.includes('Delete source'))!;
+    expect(remove.disabled).toBe(true);
+    expect(remove.querySelector('.in-use')!.textContent).toContain('Move or remove its citations and files first.');
+  });
 
   it('adds a holding at a stored repository, and one at a new repository', async () => {
     const el = await open(source());

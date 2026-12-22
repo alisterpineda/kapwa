@@ -1,8 +1,9 @@
 import { Component, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucidePencil, lucidePlus } from '@ng-icons/lucide';
+import { lucideEllipsis, lucidePencil, lucidePlus } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmSeparator } from '@spartan-ng/helm/separator';
@@ -28,8 +29,8 @@ import { Confirmations } from '../edit/confirm-dialog';
 
 /** One source and every citation under it, in the order the server gives them. */
 @Component({
-  imports: [LoadFailed, RouterLink, NgIcon, WebLink, RowMenu, HlmButton, HlmDropdownMenuImports, HlmSeparator, RailNotes, SourceFiles],
-  providers: [provideIcons({ lucidePencil, lucidePlus })],
+  imports: [LoadFailed, RouterLink, NgIcon, WebLink, RowMenu, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, RailNotes, SourceFiles],
+  providers: [provideIcons({ lucideEllipsis, lucidePencil, lucidePlus })],
   template: `
     @switch (state().status) {
       @case ('missing') {
@@ -49,10 +50,25 @@ import { Confirmations } from '../edit/confirm-dialog';
               <p class="text-xs text-muted-foreground">{{ summaryCounts(source) }}</p>
             </div>
             @if (session.canEdit()) {
-              <button hlmBtn type="button" variant="outline" size="sm" class="shrink-0 gap-1.5" (click)="edit(source)">
-                <ng-icon name="lucidePencil" class="text-xs" aria-hidden="true" />
-                <span>Edit</span>
-              </button>
+              <div hlmButtonGroup class="shrink-0">
+                <button hlmBtn type="button" variant="outline" size="sm" class="gap-1.5" (click)="edit(source)">
+                  <ng-icon name="lucidePencil" class="text-xs" aria-hidden="true" />
+                  <span>Edit</span>
+                </button>
+                <button
+                  hlmBtn
+                  type="button"
+                  variant="outline"
+                  size="icon-sm"
+                  class="row-menu"
+                  [attr.aria-label]="'More actions for ' + source.untrusted.title"
+                  [hlmDropdownMenuTrigger]="sourceMenu"
+                  [hlmDropdownMenuTriggerData]="{ $implicit: source }"
+                  align="end"
+                >
+                  <ng-icon name="lucideEllipsis" />
+                </button>
+              </div>
             }
           </header>
 
@@ -148,6 +164,19 @@ import { Confirmations } from '../edit/confirm-dialog';
       }
     }
 
+    <ng-template #sourceMenu let-source>
+      <hlm-dropdown-menu class="min-w-52">
+        @if (source.citations.length > 0 || source.files.length > 0) {
+          <button hlmDropdownMenuItem type="button" variant="destructive" disabled class="flex-col items-start gap-0.5">
+            <span>Delete source</span>
+            <span class="in-use text-xs font-normal text-muted-foreground">Move or remove its citations and files first.</span>
+          </button>
+        } @else {
+          <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="remove(source)">Delete source</button>
+        }
+      </hlm-dropdown-menu>
+    </ng-template>
+
     <ng-template #holdingMenu let-holding let-source="source">
       <hlm-dropdown-menu class="min-w-36">
         <button hlmDropdownMenuItem type="button" (triggered)="editHolding(source, holding)">Edit</button>
@@ -160,6 +189,7 @@ import { Confirmations } from '../edit/confirm-dialog';
 export class SourcePage {
   protected readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
+  private readonly router = inject(Router);
   private readonly dialogs = inject(HlmDialogService);
   private readonly confirmations = inject(Confirmations);
   private readonly edits = inject(EditService);
@@ -207,6 +237,17 @@ export class SourcePage {
         ...sourceDateOf(source),
       },
       () => this.saved.next(),
+    );
+  }
+
+  /** Asks, then deletes the source and opens the list; a refusal shows in a toast. */
+  protected remove(source: SourcePageView): void {
+    confirmThen(
+      this.confirmations,
+      { title: 'Delete source', text: `Delete ${source.untrusted.title}? It has no citations or files.${source.holdings.length > 0 ? ' The repositories it is held at stay.' : ''}`, confirmLabel: 'Delete' },
+      () => this.edits.deleteSource(source.id),
+      () => void this.router.navigateByUrl('/sources'),
+      (message) => this.toasts.error('Could not delete the source', message),
     );
   }
 

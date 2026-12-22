@@ -1,4 +1,4 @@
-import { Component, afterNextRender, inject, viewChild } from '@angular/core';
+import { Component, afterNextRender, inject, signal, viewChild } from '@angular/core';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucidePlus } from '@ng-icons/lucide';
@@ -36,7 +36,10 @@ export interface PlaceContext {
     <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
       <hlm-field>
         <label hlmFieldLabel for="place-name">Name</label>
-        <input hlmInput id="place-name" type="text" formControlName="name" />
+        <input hlmInput id="place-name" type="text" formControlName="name" [forceInvalid]="showBlankName()" />
+        @if (showBlankName()) {
+          <hlm-field-error forceShow>Enter a name.</hlm-field-error>
+        }
       </hlm-field>
       <div class="grid gap-3" role="group" aria-labelledby="place-other-names-label">
         <div class="flex items-center justify-between gap-2">
@@ -89,6 +92,9 @@ export class PlaceDialog {
     notes: new FormControl(this.context.place?.notes ?? '', { nonNullable: true }),
   });
 
+  /** Whether Save was pressed while the name is blank. */
+  protected readonly showBlankName = signal(false);
+
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
@@ -119,8 +125,8 @@ export class PlaceDialog {
     event.preventDefault();
     const { name: typed, notes: typedNotes } = this.form.getRawValue();
     const name = textOrNull(typed);
+    this.showBlankName.set(name === null);
     if (name === null) {
-      this.message.set('Enter a name.');
       return;
     }
     const alternativeNames = this.others.getRawValue().flatMap((other) => textOrNull(other) ?? []);

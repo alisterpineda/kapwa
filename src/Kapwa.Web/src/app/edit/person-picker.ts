@@ -18,8 +18,8 @@ import { RecordPicker } from './record-picker';
     <app-record-picker
       [found]="found"
       noun="person"
-      plural="persons"
-      placeholder="Search persons by name"
+      plural="people"
+      placeholder="Search people by name"
       [unnamed]="unnamedPersonName"
       [describes]="describes()"
     >

@@ -28,7 +28,7 @@ export interface HoldingContext {
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
-      <h2 hlmDialogTitle>{{ context.holding ? 'Edit holding' : 'Add holding' }}</h2>
+      <h2 hlmDialogTitle>{{ context.holding ? 'Edit note and link' : 'Add repository' }}</h2>
     </hlm-dialog-header>
     <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
       @if (context.holding; as holding) {

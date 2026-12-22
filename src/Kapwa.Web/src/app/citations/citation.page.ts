@@ -523,7 +523,7 @@ export class CitationPage {
       const context = { citationId: id, ...deletionCounts(this.loaded()) };
       openEditDialog(this.dialogs, DeleteCitationDialog, context, () => {
         this.forgetDraft();
-        void this.router.navigateByUrl('/');
+        void this.router.navigateByUrl('/citations');
       });
     }
   }

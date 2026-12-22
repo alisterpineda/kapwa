@@ -2667,9 +2667,9 @@ describe('CitationPage on an existing citation', () => {
     });
 
     const dialog = () => document.body.querySelector<HTMLElement>('app-delete-citation-dialog')!;
-    const startPageOpened = async () => {
+    const listOpened = async () => {
       await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
-      await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/'));
+      await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/citations'));
     };
     const deleteRequest = (factsAndRelationships: string) =>
       http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'DELETE' && r.params.get('factsAndRelationships') === factsAndRelationships);
@@ -2691,7 +2691,7 @@ describe('CitationPage on an existing citation', () => {
       findButton(dialog(), 'Delete')!.click();
       const request = deleteRequest('remove');
       request.flush(null, noContent);
-      await startPageOpened();
+      await listOpened();
     });
 
     it('counts an association only this citation supports among what deleting it can remove', async () => {
@@ -2725,7 +2725,7 @@ describe('CitationPage on an existing citation', () => {
       expect(dialog().textContent).not.toContain('cited by this citation only');
       findButton(dialog(), 'Delete')!.click();
       deleteRequest('keep').flush(null, noContent);
-      await startPageOpened();
+      await listOpened();
     });
 
     it('shows the refusal and stays', async () => {

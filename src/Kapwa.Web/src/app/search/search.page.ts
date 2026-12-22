@@ -6,6 +6,7 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
 import { ApiService } from '../core/api.service';
 import { SessionService } from '../core/session.service';
+import { NewRecords } from '../edit/new-records';
 import { Site } from '../core/site';
 import { loadOn } from '../core/route-load';
 import { CitationListResult, SearchResult } from '../core/models';
@@ -50,7 +51,7 @@ type StartState =
             @if (session.canEdit()) {
               <div hlmCardContent class="flex flex-wrap gap-2">
                 <a hlmBtn routerLink="/citations/new">New citation</a>
-                <a hlmBtn variant="outline" routerLink="/persons/new">New person</a>
+                <button hlmBtn type="button" variant="outline" (click)="newRecords.create('persons')">New person</button>
               </div>
             }
           </section>
@@ -58,14 +59,14 @@ type StartState =
           <div class="grid items-start gap-4 lg:grid-cols-2">
             <section hlmCard class="persons">
               <header hlmCardHeader class="flex items-center justify-between gap-2">
-                <h2 hlmCardTitle>Recent persons</h2>
+                <h2 hlmCardTitle>Recent people</h2>
                 @if (session.canEdit()) {
-                  <a hlmBtn variant="outline" size="sm" routerLink="/persons/new">New person</a>
+                  <button hlmBtn type="button" variant="outline" size="sm" (click)="newRecords.create('persons')">New person</button>
                 }
               </header>
               <div hlmCardContent>
                 @if (current.persons.results.length === 0) {
-                  <p class="text-muted-foreground">No persons yet.</p>
+                  <p class="text-muted-foreground">No people yet.</p>
                 } @else {
                   <ul class="divide-y divide-border">
                     @for (hit of current.persons.results; track hit.id) {
@@ -104,6 +105,7 @@ type StartState =
 export class SearchPage {
   protected readonly session = inject(SessionService);
   protected readonly site = inject(Site);
+  protected readonly newRecords = inject(NewRecords);
   private readonly api = inject(ApiService);
 
   protected readonly state = loadOn<null, StartState>(

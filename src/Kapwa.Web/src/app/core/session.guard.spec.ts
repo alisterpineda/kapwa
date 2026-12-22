@@ -15,8 +15,8 @@ class StartPage {}
 @Component({ template: '<p>places page</p>' })
 class PlacesPage {}
 
-@Component({ template: '<p>new person page</p>' })
-class NewPersonPage {}
+@Component({ template: '<p>new citation page</p>' })
+class NewCitationPage {}
 
 class FakeLocation {
   assign = vi.fn<(url: string) => void>();
@@ -43,7 +43,7 @@ describe('readGuard and editGuard', () => {
         provideRouter([
           { path: '', pathMatch: 'full', component: StartPage, canActivate: [readGuard] },
           { path: 'places', component: PlacesPage, canActivate: [readGuard] },
-          { path: 'persons/new', component: NewPersonPage, canActivate: [editGuard] },
+          { path: 'citations/new', component: NewCitationPage, canActivate: [editGuard] },
           { path: 'waiting', component: WaitingPage },
         ]),
         { provide: BrowserLocation, useValue: location },
@@ -94,11 +94,11 @@ describe('readGuard and editGuard', () => {
     expect(location.assign).not.toHaveBeenCalled();
 
     const viewer = { userId: 'u2', userName: 'viewer', role: 'viewer' };
-    const viewerCreating = await open('/persons/new', viewer, undefined, viewer);
+    const viewerCreating = await open('/citations/new', viewer, undefined, viewer);
     expect(TestBed.inject(Router).url).toBe('/');
     expect(viewerCreating.routeNativeElement?.textContent).toContain('start page');
 
-    await open('/persons/new', null, true);
+    await open('/citations/new', null, true);
     expect(location.assign).toHaveBeenCalledTimes(1);
     expect(location.assign).toHaveBeenCalledWith(signInUrl());
   });
@@ -110,9 +110,9 @@ describe('readGuard and editGuard', () => {
   });
 
   it('lets an editor open a page that creates a record', async () => {
-    const harness = await open('/persons/new', { userId: 'u1', userName: 'owner', role: 'editor' });
+    const harness = await open('/citations/new', { userId: 'u1', userName: 'owner', role: 'editor' });
     expect(location.assign).not.toHaveBeenCalled();
-    expect(harness.routeNativeElement?.textContent).toContain('new person page');
+    expect(harness.routeNativeElement?.textContent).toContain('new citation page');
   });
 
   it('returns the absolute URL in dev mode and the local path otherwise', () => {

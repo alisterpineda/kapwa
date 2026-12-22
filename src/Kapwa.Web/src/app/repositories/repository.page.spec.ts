@@ -6,7 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
 import { RepositoryPageView } from '../core/models';
 import { PageNames } from '../core/page-names';
-import { dialogDrawn, findButton, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
+import { confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 
 const url = '/api/repositories/r1';
@@ -31,6 +31,7 @@ describe('RepositoryPage', () => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
     });
+    hostConfirmations();
     http = TestBed.inject(HttpTestingController);
   });
 
@@ -148,9 +149,9 @@ describe('RepositoryPage', () => {
   it('deletes a repository no source lists and opens the list', async () => {
     const el = await open(repository({ sources: [] }));
     menuItem(el, 'Delete repository')!.click();
-    await dialogDrawn('app-delete-repository-dialog');
-    findButton(document.body.querySelector<HTMLElement>('app-delete-repository-dialog')!, 'Delete')!.click();
-    const request = http.expectOne(url);
+    await dialogDrawn(confirmDialog);
+    findButton(document.body.querySelector<HTMLElement>(confirmDialog)!, 'Delete')!.click();
+    const request = await pendingRequest(http, url);
     expect(request.request.method).toBe('DELETE');
     request.flush(null, noContent);
     await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));

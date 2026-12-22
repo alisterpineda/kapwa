@@ -1,12 +1,11 @@
 import { DatePipe } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideListFilter, lucidePlus, lucideX } from '@ng-icons/lucide';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmTableImports } from '@spartan-ng/helm/table';
 import { catchError, distinctUntilChanged, map, of, switchMap } from 'rxjs';
@@ -18,8 +17,7 @@ import { ListQuerySpec } from '../core/list-query';
 import { RepositoryTableResult } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { WebLink } from '../core/web-link';
-import { openEditDialog } from '../edit/open-dialog';
-import { RepositoryDialog } from './repository-dialog';
+import { NewRecords } from '../edit/new-records';
 
 export const repositoriesPageSize = 50;
 export const repositoriesColumnsKey = 'kapwa.repositories.columns';
@@ -84,7 +82,7 @@ type Loaded = { result: RepositoryTableResult; failed: false } | { result: null;
     <header class="mb-4 flex items-center justify-between gap-2">
       <h1 class="text-2xl font-semibold">Repositories</h1>
       @if (session.canEdit()) {
-        <button hlmBtn type="button" (click)="create()"><ng-icon name="lucidePlus" />New repository</button>
+        <button hlmBtn type="button" (click)="newRecords.create('repositories')"><ng-icon name="lucidePlus" />New repository</button>
       }
     </header>
 
@@ -204,8 +202,7 @@ type Loaded = { result: RepositoryTableResult; failed: false } | { result: null;
 export class RepositoriesPage {
   protected readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
-  private readonly dialogs = inject(HlmDialogService);
-  private readonly router = inject(Router);
+  protected readonly newRecords = inject(NewRecords);
 
   protected readonly filterConfigs = filterConfigs;
 
@@ -229,8 +226,4 @@ export class RepositoriesPage {
       ),
     ),
   );
-
-  protected create(): void {
-    openEditDialog<string>(this.dialogs, RepositoryDialog, {}, (id) => void this.router.navigate(['/repositories', id]));
-  }
 }

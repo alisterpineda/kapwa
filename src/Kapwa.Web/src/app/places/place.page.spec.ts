@@ -7,7 +7,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PlacePage } from './place.page';
 import { CitationLinkView, FactView, PlacePageView } from '../core/models';
-import { dialogDrawn, findButton, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
+import { confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
 import { signInAs } from '../testing/session';
 import { pendingRequest } from '../testing/http';
 
@@ -67,6 +67,7 @@ describe('PlacePage', () => {
         { path: 'places/:placeId', component: PlacePage },
       ])],
     });
+    hostConfirmations();
     http = TestBed.inject(HttpTestingController);
     signInAs('editor');
   });
@@ -288,10 +289,10 @@ describe('PlacePage', () => {
     expect(deleteItem.disabled).toBe(false);
     expect(deleteItem.textContent).not.toContain('Move or remove its facts and the places in it first.');
     deleteItem.click();
-    await dialogDrawn('app-delete-place-dialog');
-    expect(document.body.querySelector('app-delete-place-dialog')!.textContent).toContain('Delete this place?');
-    findButton(document.body.querySelector<HTMLElement>('app-delete-place-dialog')!, 'Delete')!.click();
-    const request = http.expectOne(url);
+    await dialogDrawn(confirmDialog);
+    expect(document.body.querySelector(confirmDialog)!.textContent).toContain('Delete Maribojoc?');
+    findButton(document.body.querySelector<HTMLElement>(confirmDialog)!, 'Delete')!.click();
+    const request = await pendingRequest(http, url);
     expect(request.request.method).toBe('DELETE');
     request.flush(null, noContent);
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/places'));

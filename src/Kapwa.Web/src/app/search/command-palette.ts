@@ -33,15 +33,15 @@ import { unnamedPersonName } from '../core/labels';
 import { SearchAllResult } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { RecordKind, recordKinds } from '../core/record-kinds';
+import { CreatedInDialog, NewRecords } from '../edit/new-records';
 
-/** One thing the palette does without searching: it opens a page. */
-interface PaletteAction {
+/** One thing the palette does without searching: it opens a page, or the dialog that creates a kind of record. */
+type PaletteAction = {
   label: string;
   icon: 'lucidePlus' | 'lucideArrowRight';
-  path: string;
   /** Whether the action writes, so only someone who may edit is offered it. */
   writes?: boolean;
-}
+} & ({ path: string } | { creates: CreatedInDialog });
 
 /** The kinds a search finds, in the order their groups are listed, each as the sidebar names and draws it. */
 const kinds = (['persons', 'citations', 'places', 'sources', 'repositories', 'files'] as const).map((key) => ({
@@ -51,10 +51,13 @@ const kinds = (['persons', 'citations', 'places', 'sources', 'repositories', 'fi
 
 type KindKey = RecordKind;
 
-/** The actions, in the order they are listed: adding a person or a citation, then going to each kind's list page. */
+/** The actions, in the order they are listed: adding a record, then going to each kind's list page. */
 const actions: readonly PaletteAction[] = [
-  { label: 'New person', icon: 'lucidePlus', path: '/persons/new', writes: true },
+  { label: 'New person', icon: 'lucidePlus', creates: 'persons', writes: true },
   { label: 'New citation', icon: 'lucidePlus', path: '/citations/new', writes: true },
+  { label: 'New place', icon: 'lucidePlus', creates: 'places', writes: true },
+  { label: 'New source', icon: 'lucidePlus', creates: 'sources', writes: true },
+  { label: 'New repository', icon: 'lucidePlus', creates: 'repositories', writes: true },
   ...kinds.map((kind): PaletteAction => ({ label: `Go to ${kind.label}`, icon: 'lucideArrowRight', path: kind.path })),
 ];
 
@@ -150,7 +153,7 @@ const keepsRow = (value: string, search: string): boolean => {
 /**
  * The quick jump palette: a dialog with a search input, opened from the header or with Cmd+K or Ctrl+K, and closed by
  * the same keys. It opens with an empty input, even when it was closed with text typed. It lists the actions, which
- * open a page, and the text typed hides those whose label does not contain it. Above them it lists what the text finds
+ * open a page or the dialog for a new record, and the text typed hides those whose label does not contain it. Above them it lists what the text finds
  * in every kind, a few hits each, and a group with more hits than it lists offers to view them all on its list page.
  */
 @Component({
@@ -216,7 +219,7 @@ const keepsRow = (value: string, search: string): boolean => {
           }
           <hlm-command-group>
             <hlm-command-group-label>Actions</hlm-command-group-label>
-            @for (action of actions(); track action.path) {
+            @for (action of actions(); track action.label) {
               <button hlmCommandItem [value]="actionPrefix + action.label" (selected)="choose(action)">
                 <ng-icon [name]="action.icon" aria-hidden="true" />
                 <span>{{ action.label }}</span>
@@ -239,6 +242,7 @@ export class CommandPalette {
   protected readonly actionPrefix = actionPrefix;
 
   private readonly router = inject(Router);
+  private readonly newRecords = inject(NewRecords);
   private readonly api = inject(ApiService);
   private readonly command = viewChild(BrnCommand);
 
@@ -333,15 +337,19 @@ export class CommandPalette {
   }
 
   /**
-   * Opens the action's page. Enter chooses the command's active row even when the text has hidden it, as it does while
+   * Opens the action's page or dialog. Enter chooses the command's active row even when the text has hidden it, as it does while
    * the hits are still to come, so a hidden action does nothing.
    */
   protected choose(action: PaletteAction): void {
     if (!keepsRow(actionPrefix + action.label, this.term())) {
       return;
     }
-    void this.router.navigate([action.path]);
     this.onStateChange('closed');
+    if ('creates' in action) {
+      this.newRecords.create(action.creates);
+    } else {
+      void this.router.navigate([action.path]);
+    }
   }
 
   protected onKeydown(event: KeyboardEvent): void {

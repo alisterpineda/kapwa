@@ -6,6 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { SearchPage } from './search.page';
 import { CitationListItem, CitationListResult, SearchResult } from '../core/models';
 import { vi } from 'vitest';
+import { clearOverlays, dialogDrawn, findButton } from '../testing/dialog';
 import { signInAs } from '../testing/session';
 import { pendingRequest } from '../testing/http';
 
@@ -95,7 +96,7 @@ describe('SearchPage', () => {
     const page = await settle(harness);
     http.expectNone((request) => request.url.includes('/search'));
 
-    expect(page.querySelector('.persons [hlmCardTitle]')?.textContent).toBe('Recent persons');
+    expect(page.querySelector('.persons [hlmCardTitle]')?.textContent).toBe('Recent people');
     expect(page.querySelector('.citations [hlmCardTitle]')?.textContent).toBe('Recent citations');
     expect(
       Array.from(page.querySelectorAll('h1, h2')).some((heading) =>
@@ -114,7 +115,7 @@ describe('SearchPage', () => {
     http.expectNone((request) => request.url.includes('/search'));
 
     expect(page.querySelector('h1')?.textContent?.trim()).toBe('Kapwa');
-    expect(page.querySelector('.persons [hlmCardTitle]')?.textContent).toBe('Recent persons');
+    expect(page.querySelector('.persons [hlmCardTitle]')?.textContent).toBe('Recent people');
     expect(page.querySelector('.persons a[href="/persons/p1"]')?.textContent).toContain(
       'Juan Alagon',
     );
@@ -122,7 +123,7 @@ describe('SearchPage', () => {
     expect(page.querySelector('.citations a[href="/citations/c1"]')?.textContent).toContain(
       'Libro de bautismos',
     );
-    expect(page.querySelector('.persons a[href="/persons/new"]')).not.toBeNull();
+    expect(findButton(page.querySelector('.persons')!, 'New person')).toBeDefined();
     expect(page.querySelector('.citations a[href="/citations/new"]')).not.toBeNull();
     // More than fit is not something to narrow on the start page.
     expect(page.textContent).not.toContain('Narrow the search');
@@ -142,8 +143,10 @@ describe('SearchPage', () => {
     expect(start.textContent).toContain('New citation');
     expect(Array.from(start.querySelectorAll('a')).map((a) => a.getAttribute('href'))).toEqual([
       '/citations/new',
-      '/persons/new',
     ]);
+    findButton(start, 'New person')!.click();
+    await dialogDrawn('app-new-person-dialog');
+    clearOverlays();
     expect(page.querySelector('.persons')).toBeNull();
   });
 });

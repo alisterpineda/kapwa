@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
@@ -46,7 +46,10 @@ export function sourceDateOf(source: { date?: DateView | null }): SourceDate {
     <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
       <hlm-field>
         <label hlmFieldLabel for="source-title">Title</label>
-        <input hlmInput id="source-title" type="text" formControlName="title" />
+        <input hlmInput id="source-title" type="text" formControlName="title" [forceInvalid]="showBlankTitle()" />
+        @if (showBlankTitle()) {
+          <hlm-field-error forceShow>Enter a title.</hlm-field-error>
+        }
       </hlm-field>
       <hlm-field>
         <label hlmFieldLabel for="source-date">Date</label>
@@ -77,6 +80,9 @@ export class SourceDialog {
     date: new FormControl(this.context.date ?? '', { nonNullable: true }),
   });
 
+  /** Whether Save was pressed while the title is blank. */
+  protected readonly showBlankTitle = signal(false);
+
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
@@ -85,8 +91,8 @@ export class SourceDialog {
     event.preventDefault();
     const { title, notes, date } = this.form.getRawValue();
     const text = textOrNull(title);
+    this.showBlankTitle.set(text === null);
     if (text === null) {
-      this.message.set('Enter a title.');
       return;
     }
     const dateText = textOrNull(date);

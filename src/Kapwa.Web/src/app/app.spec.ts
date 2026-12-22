@@ -148,13 +148,13 @@ describe('App', () => {
 
   it('names a page that shows no record after its linked sidebar item', async () => {
     const fixture = TestBed.createComponent(App);
-    const root = await openTree('/persons/new', fixture);
+    const root = await openTree('/citations/new', fixture);
     const trail = root.querySelector('nav[aria-label="Breadcrumb"]')!;
     expect(Array.from(trail.querySelectorAll('a')).map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
-      ['People', '/persons'],
+      ['Citations', '/citations'],
     ]);
-    expect(trail.textContent).toContain('New person');
-    expect(trail.querySelector('[hlmBreadcrumbPage]')?.textContent?.trim()).toBe('New person');
+    expect(trail.textContent).toContain('New citation');
+    expect(trail.querySelector('[hlmBreadcrumbPage]')?.textContent?.trim()).toBe('New citation');
   });
 
   it('names a source in the trail', async () => {

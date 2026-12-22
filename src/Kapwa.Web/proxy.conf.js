@@ -10,7 +10,7 @@ if (!target) {
 
 module.exports = [
   {
-    context: ["/api", "/signin-oidc", "/signout-callback-oidc"],
+    context: ["/api", "/signin-oidc", "/signout-callback-oidc", "/manifest.webmanifest"],
     target,
     secure: false,
     changeOrigin: true,

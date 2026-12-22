@@ -19,9 +19,16 @@ export function asThemeChoice(value: unknown): ThemeChoice | undefined {
 const storageKey = 'kapwa.theme';
 
 /**
+ * The colour a browser gives the title bar or toolbar around the app: `--background` in `styles.css`.
+ * `index.html` repeats both for the page before the app starts, and the API's manifest repeats the light one.
+ */
+const themeColours = { light: '#ffffff', dark: '#0c0a09' };
+
+/**
  * Keeps the `dark` class on the root element in step with the theme chosen: light, dark, or on auto
  * the operating system's setting, which it follows when that changes. The theme's dark values apply
- * under that class. The choice is kept in this browser.
+ * under that class. The page's theme colour, which browsers draw around the app, follows the theme
+ * shown too. The choice is kept in this browser.
  */
 @Injectable({ providedIn: 'root' })
 export class AppTheme {
@@ -61,6 +68,9 @@ export class AppTheme {
     const dark = choice === 'auto' ? this.systemIsDark : choice === 'dark';
     this.shownDark.set(dark);
     document.documentElement.classList.toggle('dark', dark);
+    for (const tag of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+      tag.content = dark ? themeColours.dark : themeColours.light;
+    }
   }
 }
 

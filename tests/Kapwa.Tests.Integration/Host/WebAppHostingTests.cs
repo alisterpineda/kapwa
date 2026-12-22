@@ -54,4 +54,17 @@ public class WebAppHostingTests(PostgresFixture postgres)
         HttpResponseMessage health = await client.GetAsync("/health", ct);
         Assert.Equal("Healthy", await health.Content.ReadAsStringAsync(ct));
     }
+
+    [Fact]
+    public async Task The_app_icons_are_served_to_anyone_at_their_stated_sizes()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using KapwaApiFactory factory = new(postgres.ConnectionString);
+        await using WebApplicationFactory<Program> hosted = WebPublicFolder.ServedBy(factory);
+        using HttpClient anonymous = WebTestClient.Anonymous(hosted);
+
+        Assert.Equal("192x192", await WebPublicFolder.PngSizeAsync(anonymous, "/icon-192.png", ct));
+        Assert.Equal("512x512", await WebPublicFolder.PngSizeAsync(anonymous, "/icon-512.png", ct));
+        Assert.Equal("512x512", await WebPublicFolder.PngSizeAsync(anonymous, "/icon-maskable-512.png", ct));
+    }
 }

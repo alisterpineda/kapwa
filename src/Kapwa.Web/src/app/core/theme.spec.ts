@@ -7,6 +7,7 @@ describe('provideAppTheme', () => {
 
   afterEach(() => {
     document.documentElement.classList.remove('dark');
+    document.head.querySelectorAll('meta[name="theme-color"]').forEach((tag) => tag.remove());
     window.localStorage.clear();
     if (original) {
       Object.defineProperty(window, 'matchMedia', original);
@@ -88,5 +89,41 @@ describe('provideAppTheme', () => {
 
     TestBed.inject(AppTheme).choose('auto');
     expect(document.documentElement.classList.contains('dark')).toBe(false);
+  });
+
+  it('keeps the theme colour in step with the theme shown', async () => {
+    for (const [content, scheme] of [
+      ['#ffffff', 'light'],
+      ['#0c0a09', 'dark'],
+    ]) {
+      const tag = document.createElement('meta');
+      tag.name = 'theme-color';
+      tag.content = content;
+      tag.media = `(prefers-color-scheme: ${scheme})`;
+      document.head.append(tag);
+    }
+    const themeColours = () =>
+      [...document.head.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')].map((tag) => tag.content);
+    let systemChanges: (event: { matches: boolean }) => void = () => undefined;
+    Object.defineProperty(window, 'matchMedia', {
+      value: () => ({
+        matches: false,
+        addEventListener: (_type: string, listener: typeof systemChanges) => (systemChanges = listener),
+      }),
+      configurable: true,
+    });
+
+    await initialise();
+    expect(themeColours()).toEqual(['#ffffff', '#ffffff']);
+
+    const theme = TestBed.inject(AppTheme);
+    theme.choose('dark');
+    expect(themeColours()).toEqual(['#0c0a09', '#0c0a09']);
+
+    theme.choose('auto');
+    expect(themeColours()).toEqual(['#ffffff', '#ffffff']);
+
+    systemChanges({ matches: true });
+    expect(themeColours()).toEqual(['#0c0a09', '#0c0a09']);
   });
 });

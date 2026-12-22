@@ -50,7 +50,7 @@ import { HasUnsavedChanges } from '../core/unsaved-changes.guard';
                   (input)="siteName.set($any($event.target).value)"
                 />
                 <hlm-field-description>
-                  Shown in the sidebar, on the start page and in the browser tab. Leave it empty to show {{ current.value.defaultSiteName }}.
+                  Shown in the sidebar, on the start page, in the browser tab and as the installed app's name. Leave it empty to show {{ current.value.defaultSiteName }}.
                 </hlm-field-description>
               </hlm-field>
               @if (message(); as text) {

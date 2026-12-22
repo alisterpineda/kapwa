@@ -5,6 +5,8 @@ using System.Text.Json;
 using Kapwa.Core.Model;
 using Kapwa.Tests.Integration.Support;
 
+using Microsoft.AspNetCore.Mvc.Testing;
+
 using Xunit;
 
 namespace Kapwa.Tests.Integration.Host;
@@ -69,6 +71,51 @@ public class SystemSettingsTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Forbidden, (await Put(editorWeb, new { siteName = "Mine" }, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PutAsJsonAsync("/api/admin/system", new { siteName = "Mine" }, ct)).StatusCode);
         Assert.Equal("The Reyes Family", await SiteNameAsync());
+    }
+
+    [Fact]
+    public async Task Anyone_reads_a_manifest_that_carries_the_site_name_and_icons_that_exist()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        await using WebApplicationFactory<Program> hosted = WebPublicFolder.ServedBy(factory);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(hosted, admin.Id);
+        using HttpClient anonymous = WebTestClient.Anonymous(hosted);
+
+        async Task<JsonElement> ManifestAsync()
+        {
+            HttpResponseMessage response = await anonymous.GetAsync("/manifest.webmanifest", ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("application/manifest+json", response.Content.Headers.ContentType?.MediaType);
+            Assert.True(response.Headers.CacheControl?.NoCache);
+            return await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        }
+
+        Assert.Equal("Kapwa", (await ManifestAsync()).GetProperty("name").GetString());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, new { siteName = "The Reyes Family" }, ct)).StatusCode);
+        JsonElement manifest = await ManifestAsync();
+        Assert.Equal("The Reyes Family", manifest.GetProperty("name").GetString());
+
+        Assert.Equal("/", manifest.GetProperty("id").GetString());
+        Assert.Equal("/", manifest.GetProperty("start_url").GetString());
+        Assert.Equal("/", manifest.GetProperty("scope").GetString());
+        Assert.Equal("standalone", manifest.GetProperty("display").GetString());
+        Assert.Equal("#ffffff", manifest.GetProperty("theme_color").GetString());
+        Assert.Equal("#ffffff", manifest.GetProperty("background_color").GetString());
+
+        JsonElement[] icons = [.. manifest.GetProperty("icons").EnumerateArray()];
+        Assert.Equal(
+            ["192x192 any", "512x512 any", "512x512 maskable"],
+            icons.Select(i => $"{i.GetProperty("sizes").GetString()} {i.GetProperty("purpose").GetString()}").Order());
+        foreach (JsonElement icon in icons)
+        {
+            Assert.Equal(
+                icon.GetProperty("sizes").GetString(),
+                await WebPublicFolder.PngSizeAsync(anonymous, icon.GetProperty("src").GetString()!, ct));
+        }
     }
 
     private static Task<HttpResponseMessage> Put(HttpClient web, object body, CancellationToken ct) =>

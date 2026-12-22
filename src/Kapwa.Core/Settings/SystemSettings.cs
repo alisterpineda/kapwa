@@ -13,7 +13,7 @@ public sealed class SystemSettings : ISettingsArea
 
     public static string Key => "system";
 
-    // What the instance calls itself, in the web app's sidebar, start page and browser tab. Unset by default.
+    // What the instance calls itself, in the web app's sidebar, start page and browser tab, and as the installed app's name. Unset by default.
     public string? SiteName { get; set; }
 
     // The name shown: the one set, or the default while none is.

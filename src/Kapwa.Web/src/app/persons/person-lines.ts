@@ -3,6 +3,11 @@ import { CitationLinkView, CitationLocatorView, CoupleView, DateView, FactView, 
 import { kinWord, label, unnamedPersonName, valueText } from '../core/labels';
 import { factKind, factOnce, factPeople } from '../core/vocabulary';
 
+/** What a person is called on their page and in the header's trail: their first name as written. */
+export function personName(person: PersonView): string {
+  return person.names[0]?.untrusted?.nameAsWritten ?? unnamedPersonName;
+}
+
 /**
  * Whether a fact is the person's own: true unless the person is on it as a parent, so a parent named on a child's
  * birth never takes that birth as theirs. A fact with no participant for the person counts as their own.

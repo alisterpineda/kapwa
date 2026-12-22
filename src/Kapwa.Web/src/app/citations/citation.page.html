@@ -234,8 +234,8 @@
     </div>
   }
 
-  <!-- Each section folds under a calm heading that sums it up. Open, a section grows with what is typed and lets a
-       search's list hang below it; closed, it clips to nothing. -->
+  <!-- Where it is folds under a calm heading that sums it up. Open, it grows with what is typed and lets a search's
+       list hang below it; closed, it clips to nothing. -->
   <div hlmAccordion type="multiple">
     <div hlmAccordionItem data-section="where" [isOpened]="opened().where" (openedChange)="setOpened('where', $event)">
       <hlm-accordion-trigger triggerClass="items-center py-3.5 hover:no-underline">
@@ -361,54 +361,21 @@
         </fieldset>
       </hlm-accordion-content>
     </div>
-    <div hlmAccordionItem data-section="names" [isOpened]="opened().names" (openedChange)="setOpened('names', $event)">
-      <hlm-accordion-trigger triggerClass="items-center py-3.5 hover:no-underline">
-        <ng-container [ngTemplateOutlet]="sectionHeading" [ngTemplateOutletContext]="{ $implicit: 'Who it names', summary: nameCounts().names, section: 'names', unlinked: nameCounts().unlinked }" />
-      </hlm-accordion-trigger>
-      <hlm-accordion-content class="text-sm data-[state=open]:h-auto! data-[state=open]:overflow-visible!">
-        <fieldset class="grid min-w-0 gap-3 pb-2.5 [&_p:not(:last-child)]:mb-0!" [disabled]="!session.canEdit()">
-        @for (current of [round()]; track current) {
-          <app-name-rows [names]="form().names" [shown]="shownProblems()" (changed)="setNames($event)" />
-        }
-        </fieldset>
-      </hlm-accordion-content>
-    </div>
-    <div hlmAccordionItem data-section="facts" [isOpened]="opened().facts" (openedChange)="setOpened('facts', $event)">
-      <hlm-accordion-trigger triggerClass="items-center py-3.5 hover:no-underline">
-        <ng-container [ngTemplateOutlet]="sectionHeading" [ngTemplateOutletContext]="{ $implicit: 'What it says', summary: factsSummary(), section: 'facts' }" />
-      </hlm-accordion-trigger>
-      <hlm-accordion-content class="text-sm data-[state=open]:h-auto! data-[state=open]:overflow-visible!">
-        <fieldset class="grid min-w-0 gap-3 pb-2.5 [&_p:not(:last-child)]:mb-0!" [disabled]="!session.canEdit()">
-        @for (current of [round()]; track current) {
-          <app-fact-lines
-            [facts]="form().facts"
-            [loaded]="loaded().facts"
-            [names]="form().names"
-            [shown]="shownProblems()"
-            (changed)="setFacts($event)"
-            (removal)="changeRemoval($event)"
-          />
-        }
-        </fieldset>
-      </hlm-accordion-content>
-    </div>
-    <div hlmAccordionItem data-section="relationships" [isOpened]="opened().relationships" (openedChange)="setOpened('relationships', $event)">
-      <hlm-accordion-trigger triggerClass="items-center py-3.5 hover:no-underline">
-        <ng-container [ngTemplateOutlet]="sectionHeading" [ngTemplateOutletContext]="{ $implicit: 'How they are related', summary: relationshipsSummary(), section: 'relationships' }" />
-      </hlm-accordion-trigger>
-      <hlm-accordion-content class="text-sm data-[state=open]:h-auto! data-[state=open]:overflow-visible!">
-        <fieldset class="grid min-w-0 gap-3 pb-2.5 [&_p:not(:last-child)]:mb-0!" [disabled]="!session.canEdit()">
-        <app-family-lines
-          [families]="form().families"
+    <div class="py-3.5" [class.border-b]="existing()" [class.border-border]="existing()">
+      @for (current of [round()]; track current) {
+        <app-citation-people
           [names]="form().names"
+          [form]="form()"
           [shown]="shownProblems()"
-          [stored]="form().storedRelationships"
-          (removal)="changeRemoval($event)"
-          (relationshipEdited)="relationshipEdited()"
+          [alwaysOpen]="!existing()"
+          [blocked]="blockedSaves()"
+          (changed)="setNames($event)"
+          (supportOpened)="openSupport($event)"
+          (unlinkChanged)="setUnlinked($event)"
+          (factsChanged)="setFacts($event)"
           (familiesChanged)="setFamilies($event)"
         />
-        </fieldset>
-      </hlm-accordion-content>
+      }
     </div>
   </div>
 
@@ -418,17 +385,13 @@
 </ng-template>
 
 <!-- A section's heading: its name, what it holds in a few words, and a flag while it holds something to fix. -->
-<ng-template #sectionHeading let-title let-summary="summary" let-section="section" let-unlinked="unlinked">
+<ng-template #sectionHeading let-title let-summary="summary" let-section="section">
   <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
     <span class="text-sm font-semibold">{{ title }}</span>
     <!-- Where it is, open, shows its fields right below, so its summary would only repeat them. -->
     @if (section !== 'where' || !opened().where) {
       <span class="sr-only">, </span>
       <span class="text-muted-foreground text-xs font-normal" data-summary>{{ summary }}</span>
-    }
-    @if (unlinked) {
-      <span class="sr-only">, </span>
-      <span hlmBadge variant="outline" class="border-warning/30 bg-warning/10 text-warning-foreground font-normal">{{ unlinked }} not linked</span>
     }
     @if (troubled().has(section)) {
       <span class="sr-only">, </span>

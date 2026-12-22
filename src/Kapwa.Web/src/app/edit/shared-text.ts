@@ -3,11 +3,11 @@ import { distinctCitations } from '../persons/person-lines';
 import { ConfirmContext } from './confirm-dialog';
 
 /**
- * How many citations support what a fact or relationship dialog edits, going by what it was opened with: its citation
- * links, where one citation can be linked twice, or else the count given.
+ * How many citations support what a fact or relationship dialog edits, going by the citation links it was opened with,
+ * where one citation can be linked twice.
  */
-export function supportingCitations(context: { citations?: CitationLinkView[]; citedByCount?: number }): number {
-  return context.citations ? distinctCitations(context.citations) : (context.citedByCount ?? 0);
+export function supportingCitations(context: { citations?: CitationLinkView[] }): number {
+  return distinctCitations(context.citations ?? []);
 }
 
 /** What a fact or relationship dialog says about who else sees what it changes. */

@@ -4,6 +4,7 @@ import {
   CitationRepositoryRow,
   CitationView,
   CitedView,
+  FactView,
   CitationSaveFact,
   CitationSaveName,
   CitationSaveRelationship,
@@ -11,7 +12,7 @@ import {
   CitationSaveRequest,
   NewCitationFields,
   NewSource,
-  UnsupportedChoice,
+  PersonView,
 } from '../core/models';
 import { label, unnamedPersonName } from '../core/labels';
 import { factBoxes, factPeople, roleFor } from '../core/vocabulary';
@@ -130,16 +131,12 @@ export function withTrailingEmptyName(rows: NameRow[]): NameRow[] {
   return [...rows, emptyName(nextKey(rows))];
 }
 
-/**
- * What the user did to a stored line: nothing, removed it and is being asked what becomes of the fact or relationships
- * only this citation supports, or removed it and chose to keep those uncited or to remove them too.
- */
-export type Removal = null | 'asking' | UnsupportedChoice;
-
 /** A person a stored line is about, with the name it is shown under. */
 export interface CitedPerson {
   personId: string;
   name: string;
+  /** The part the person plays in the fact, `parent` only when they are on it as nothing else; empty when not known. */
+  role: string;
 }
 
 /** A fact the citation states, as typed. */
@@ -165,8 +162,8 @@ export interface FactLine {
   targetId: string | null;
   /** How many citations cite the fact the stored line cites, this one included. */
   citedByCount: number;
-  /** Whether the user removed a stored line, and what becomes of the fact it cites. */
-  removal: Removal;
+  /** Whether the user unlinked a stored line, which the save does; the fact or relationship it cites stays in the tree. */
+  unlinked: boolean;
 }
 
 /** A new line for a fact of this type, about no one yet. */
@@ -184,7 +181,7 @@ export function emptyFact(key: number, type: string): FactLine {
     citedPersons: [],
     targetId: null,
     citedByCount: 0,
-    removal: null,
+    unlinked: false,
   };
 }
 
@@ -193,57 +190,25 @@ export function isStored(line: FactLine): boolean {
   return line.citationLinkId !== null;
 }
 
-/**
- * The stored lines grouped by the people they are about, compared as a set of person IDs, under those people's names,
- * so two people of one name stay apart. Groups about more than one person come first, then single-person groups in
- * the order of the name rows linked to their person, then groups no row links; a stored line with no people goes last
- * under "No one yet". Lines written in this form are left out.
- */
-export function factGroups(facts: readonly FactLine[], names: readonly NameRow[]): { heading: string; lines: FactLine[] }[] {
-  const groups = new Map<string, { heading: string; first: CitedPerson; size: number; lines: FactLine[] }>();
-  const noOne: FactLine[] = [];
-  for (const line of facts) {
-    if (!isStored(line)) continue;
-    if (line.citedPersons.length === 0) {
-      noOne.push(line);
-      continue;
-    }
-    const people = new Set(line.citedPersons.map((person) => person.personId));
-    const key = JSON.stringify([...people].sort());
-    const group = groups.get(key);
-    if (group) {
-      group.lines.push(line);
-    } else {
-      groups.set(key, { heading: citedNames(line).join(' and '), first: line.citedPersons[0], size: people.size, lines: [line] });
-    }
+/** The name of the person a row is linked to, for showing: a person with no name has their ID for one on the row. */
+export function linkedName(row: NameRow): string {
+  return row.personName === '' || row.personName === row.personId ? unnamedPersonName : row.personName;
+}
+
+/** What a select, checkbox or button calls a row: the written name, else the linked person's, or empty with neither. */
+export function rowName(row: NameRow): string {
+  if (row.nameAsWritten.trim() !== '') {
+    return row.nameAsWritten;
   }
-  const position = (first: CitedPerson) => {
-    const at = names.findIndex((n) => n.personId === first.personId);
-    return at < 0 ? Number.MAX_SAFE_INTEGER : at;
-  };
-  const ordered = [...groups.values()].sort((a, b) => {
-    if ((a.size > 1) !== (b.size > 1)) return a.size > 1 ? -1 : 1;
-    return a.size > 1 ? 0 : position(a.first) - position(b.first);
-  });
-  const result = ordered.map(({ heading, lines }) => ({ heading, lines }));
-  if (noOne.length > 0) result.push({ heading: 'No one yet', lines: noOne });
-  return result;
+  return row.link === 'person' ? linkedName(row) : '';
 }
 
-/** The names of the people a stored line is about, in order. */
-export function citedNames(line: FactLine): string[] {
-  return line.citedPersons.map((person) => person.name);
-}
-
-/** Whether a stored line differs from the one loaded with the same link, which is how a line comes to be marked changed. */
-export function factChanged(line: FactLine, loaded: readonly FactLine[]): boolean {
-  const before = loaded.find((l) => l.citationLinkId === line.citationLinkId);
-  return before === undefined || JSON.stringify(before) !== JSON.stringify(line);
-}
-
-/** The name rows a fact can be about: those linked to a person or marked as a new one, and written. */
+/**
+ * The name rows a fact can be about: those linked to a person or marked as a new one, and written. A stored row linked to
+ * a person counts with no written name too.
+ */
 export function namedPeople(rows: NameRow[]): NameRow[] {
-  return rows.filter((row) => row.nameAsWritten.trim() !== '' && row.link !== 'none');
+  return rows.filter((row) => row.link !== 'none' && (row.nameAsWritten.trim() !== '' || (row.id !== null && row.link === 'person')));
 }
 
 /** The keys of the name rows a fact or relationship can be about. */
@@ -267,7 +232,7 @@ export function nameRefs(rows: NameRow[]): Map<number, string> {
 }
 
 /** The name rows a fact line is about that can still be about: a row since cleared or unlinked is dropped. */
-function peopleOf(line: FactLine, rows: NameRow[]): number[] {
+export function peopleOf(line: FactLine, rows: NameRow[]): number[] {
   const open = openKeys(rows);
   return line.people.filter((key) => open.has(key));
 }
@@ -282,10 +247,17 @@ export interface FamilyLine {
   parents: [number, number];
   /** The kind of parent-child relationship, as the tree stores it. */
   type: string;
+  /**
+   * The ID of the relationship in the tree the line cites instead of stating a new one. Such a line names one parent, and
+   * its people and type are the relationship's own.
+   */
+  existingRelationshipId: string | null;
+  /** That relationship's status, which is shown and never sent. */
+  status: string | null;
 }
 
 export function emptyFamily(key: number): FamilyLine {
-  return { key, child: -1, parents: [-1, -1], type: 'birth' };
+  return { key, child: -1, parents: [-1, -1], type: 'birth', existingRelationshipId: null, status: null };
 }
 
 /** The parents a family line names that can still be named: a row since cleared or unlinked is dropped. */
@@ -299,19 +271,65 @@ export function familyChild(line: FamilyLine, rows: NameRow[]): number {
   return openKeys(rows).has(line.child) ? line.child : -1;
 }
 
+/** A parent-child relationship the tree holds between two people: what a line citing it takes from it. */
+export interface HeldTie {
+  id: string;
+  relationshipType: string;
+  status: string | null;
+}
+
 /**
- * The form with its name rows replaced. A fact line that cites a fact a person already has goes back to stating a new
- * fact when its name row no longer stands for that person, since the cited fact is the earlier person's.
+ * The form with each parent of this new family line whose tie to the child the tree already holds moved to a line of its
+ * own, which cites that relationship. The other parents stay on the line, which goes when none is left. A parent whose
+ * tie the form holds already stays too, so what a save finds wrong with it is said on the line that can be changed. The
+ * same form when nothing moves: the line is gone, names no child, repeats a person, or the tree holds none of its ties.
+ */
+export function withTiesLinked(form: CitationForm, key: number, tieOf: (child: number, parent: number) => HeldTie | null): CitationForm {
+  const line = form.families.find((l) => l.key === key && l.existingRelationshipId === null);
+  if (!line) {
+    return form;
+  }
+  const child = familyChild(line, form.names);
+  const parents = familyParents(line, form.names);
+  if (child === -1 || new Set([child, ...parents]).size !== parents.length + 1) {
+    return form;
+  }
+  const held = new Set<string | null>([
+    ...form.storedRelationships.map((relationship) => relationship.relationshipId),
+    ...form.families.map((l) => l.existingRelationshipId),
+  ]);
+  const linked: FamilyLine[] = [];
+  const left: [number, number] = [line.parents[0], line.parents[1]];
+  line.parents.forEach((parent, slot) => {
+    const tie = parents.includes(parent) ? tieOf(child, parent) : null;
+    if (tie && !held.has(tie.id)) {
+      held.add(tie.id);
+      const at = nextKey(form.families) + linked.length;
+      linked.push({ key: at, child, parents: [parent, -1], type: tie.relationshipType, existingRelationshipId: tie.id, status: tie.status });
+      left[slot] = -1;
+    }
+  });
+  if (linked.length === 0) {
+    return form;
+  }
+  const rest = parents.length > linked.length ? [{ ...line, parents: left }] : [];
+  return { ...form, families: form.families.flatMap((l) => (l.key === key ? [...linked, ...rest] : [l])) };
+}
+
+/**
+ * The form with its name rows replaced. A line that cites a fact or relationship already in the tree is dropped when a
+ * name row it was linked through no longer stands for the same person, since what it cites is the earlier person's.
  */
 export function withNames(form: CitationForm, names: NameRow[]): CitationForm {
-  const facts = form.facts.map((line) => {
-    if (line.existingFactId === null) {
-      return line;
-    }
-    const now = line.people.length === 1 ? linkedPersonId(names, line.people[0]) : null;
-    return now !== null && now === linkedPersonId(form.names, line.people[0]) ? line : { ...line, existingFactId: null };
-  });
-  return { ...form, names, facts };
+  const samePerson = (key: number) => {
+    const now = linkedPersonId(names, key);
+    return now !== null && now === linkedPersonId(form.names, key);
+  };
+  const facts = form.facts.filter((line) => line.existingFactId === null || (line.people.length === 1 && samePerson(line.people[0])));
+  const families = form.families.filter(
+    (line) => line.existingRelationshipId === null || [line.child, ...line.parents].filter((key) => key !== -1).every(samePerson),
+  );
+  return { ...form, names, facts, families };
 }
 
 /** A person a stored relationship joins, as the read names them. */
@@ -342,7 +360,7 @@ export interface StoredRelationship {
   notes: string;
   /** How many citations cite the relationship, this one included. */
   citedByCount: number;
-  removal: Removal;
+  unlinked: boolean;
 }
 
 /** A stored relationship with every field blank. */
@@ -356,32 +374,8 @@ export function emptyStoredRelationship(): StoredRelationship {
     status: null,
     notes: '',
     citedByCount: 0,
-    removal: null,
+    unlinked: false,
   };
-}
-
-/** The stored parent-child relationships of one child and type, shown as one line of up to two parents. */
-export interface StoredFamilyLine {
-  key: string;
-  child: StoredPerson;
-  type: string;
-  parents: StoredRelationship[];
-}
-
-/** The stored parent-child relationships grouped by child and type; a third parent starts another line. */
-export function storedFamilyLines(relationships: readonly StoredRelationship[]): StoredFamilyLine[] {
-  const lines: StoredFamilyLine[] = [];
-  for (const relationship of relationships) {
-    const line = lines.find(
-      (l) => l.child.personId === relationship.to.personId && l.type === relationship.relationshipType && l.parents.length < 2,
-    );
-    if (line) {
-      line.parents.push(relationship);
-    } else {
-      lines.push({ key: relationship.citationLinkId, child: relationship.to, type: relationship.relationshipType, parents: [relationship] });
-    }
-  }
-  return lines;
 }
 
 /** A translation of the transcription as typed. */
@@ -514,7 +508,7 @@ export const alreadyCitedFactMessage = 'This citation already cites that fact on
 export const alreadyStatedMessage = 'This citation already states that a parent here is this child\'s parent.';
 export const translationNeedsTranscriptionMessage = 'A translation needs a transcription.';
 export const blankTranslationMessage = 'Write the translation or remove it.';
-export const nameInUseMessage = 'A fact or relationship below still uses this name.';
+export const nameInUseMessage = 'A fact or relationship not saved yet still uses this name.';
 
 export function problems(form: CitationForm): Problems {
   const found: Problems = {};
@@ -549,19 +543,20 @@ export function problems(form: CitationForm): Problems {
   // A citation cites a fact once: a line written here may not point at a fact another line still cites.
   const citedBy = new Map<string, number>();
   for (const line of form.facts) {
-    const factId = line.removal === null ? (isStored(line) ? line.targetId : line.existingFactId) : null;
+    const factId = line.unlinked ? null : citedFactId(line);
     if (factId !== null) {
       citedBy.set(factId, (citedBy.get(factId) ?? 0) + 1);
     }
   }
   for (const line of form.facts) {
-    if (line.deleted !== null || line.removal !== null) {
+    if (line.deleted !== null || line.unlinked) {
       continue;
     }
     if (!isStored(line) && line.existingFactId !== null && (citedBy.get(line.existingFactId) ?? 0) > 1) {
       found[factKey(line)] = alreadyCitedFactMessage;
     }
-    if (!isStored(line)) {
+    // A line citing a fact in the tree names no one: the save sends the fact alone.
+    if (!isStored(line) && line.existingFactId === null) {
       const people = peopleOf(line, form.names);
       if (factPeople(line.type) === 'pair') {
         if (people.length !== 2 || people[0] === people[1]) {
@@ -571,16 +566,17 @@ export function problems(form: CitationForm): Problems {
         found[factKey(line)] = noWhoMessage;
       }
     }
-    const usesDate = isStored(line) || factBoxes(line.type).includes('date');
-    if (line.existingFactId === null && usesDate && textOrNull(line.date) !== null && readableDate(line.date.trim()) === null) {
+    if (!isStored(line) && line.existingFactId === null && factBoxes(line.type).includes('date') && textOrNull(line.date) !== null && readableDate(line.date.trim()) === null) {
       found[factDateKey(line)] = dateFormsMessage;
     }
   }
   // A citation states each parent and child once: a pair is a stored relationship's people, or a name row for a person not
   // in the tree yet.
-  const stated = new Set(form.storedRelationships.filter((r) => r.removal === null).map((r) => `${r.from.personId}>${r.to.personId}`));
+  const stated = new Set(form.storedRelationships.filter((r) => !r.unlinked).map((r) => `${r.from.personId}>${r.to.personId}`));
   const who = (key: number) => linkedPersonId(form.names, key) ?? `row:${key}`;
-  for (const line of form.families) {
+  // The lines citing a relationship in the tree go first, so the one told of a repeat is the line that can be changed.
+  const linkedFirst = [...form.families].sort((a, b) => Number(a.existingRelationshipId === null) - Number(b.existingRelationshipId === null));
+  for (const line of linkedFirst) {
     const child = familyChild(line, form.names);
     const parents = familyParents(line, form.names);
     if (child === -1 || parents.length === 0) {
@@ -616,18 +612,23 @@ function newLinesName(form: CitationForm): Set<number> {
   return keys;
 }
 
+/** The fact of the tree the line cites, stored or linked here, or null for one the save creates. */
+export function citedFactId(line: FactLine): string | null {
+  return isStored(line) ? line.targetId : line.existingFactId;
+}
+
 /** The key under which `problems` reports a family line. */
-export function familyKey(line: FamilyLine): string {
+export function familyKey(line: { key: number }): string {
   return `family:${line.key}`;
 }
 
 /** The key under which `problems` reports who a fact line is about. */
-export function factKey(line: FactLine): string {
+export function factKey(line: { key: number }): string {
   return `fact:${line.key}`;
 }
 
 /** The key under which `problems` reports a fact line's date. */
-export function factDateKey(line: FactLine): string {
+export function factDateKey(line: { key: number }): string {
   return `fact:${line.key}:date`;
 }
 
@@ -666,7 +667,7 @@ function saveNames(rows: NameRow[], refs: Map<number, string>): CitationSaveName
  * same form when no line chose a new place. Lines that will not be saved, and those whose type has no place, create none.
  */
 export function withPlacesCreated(form: CitationForm, create: CreatePlaces): Observable<CitationForm> {
-  const saved = (line: FactLine) => line.deleted === null && line.removal === null && (isStored(line) || factBoxes(line.type).includes('place'));
+  const saved = (line: FactLine) => !isStored(line) && !line.unlinked && factBoxes(line.type).includes('place');
   const chosen = form.facts.map((line) => (saved(line) ? line.place : null));
   if (!chosen.some((place) => place?.kind === 'new')) {
     return of(form);
@@ -679,40 +680,20 @@ export function withPlacesCreated(form: CitationForm, create: CreatePlaces): Obs
   );
 }
 
-/** What a request says of a stored fact line: all three fact fields, so the ones the user cleared are cleared. */
-function saveStoredFact(line: FactLine): CitationSaveFact {
-  const fact: CitationSaveFact = { citationLinkId: line.citationLinkId ?? '' };
-  for (const key of ['value', 'date'] as const) {
-    const text = textOrNull(line[key]);
-    if (text !== null) {
-      fact[key] = text;
-    }
-  }
-  if (line.place?.kind === 'place') {
-    fact.placeId = line.place.id;
-  }
-  return fact;
-}
-
-function saveFacts(form: CitationForm, refs: Map<number, string>, loaded: CitationForm | null): CitationSaveFact[] {
+/** The facts the lines written here state or cite; a stored line's fact is edited in its own dialog, so a save says nothing of it. */
+function saveFacts(form: CitationForm, refs: Map<number, string>): CitationSaveFact[] {
   const facts: CitationSaveFact[] = [];
   for (const line of form.facts) {
-    if (line.deleted !== null || line.removal !== null) {
+    if (isStored(line) || line.unlinked) {
       continue;
     }
-    if (isStored(line)) {
-      if (loaded !== null && factChanged(line, loaded.facts)) {
-        facts.push(saveStoredFact(line));
-      }
+    if (line.existingFactId !== null) {
+      facts.push({ factId: line.existingFactId });
       continue;
     }
     const role = roleFor(line.type);
     const groups = factPeople(line.type) === 'pair' ? [peopleOf(line, form.names)] : peopleOf(line, form.names).map((key) => [key]);
     for (const group of groups) {
-      if (line.existingFactId !== null && group.length === 1) {
-        facts.push({ factId: line.existingFactId });
-        continue;
-      }
       const fact: CitationSaveFact = {
         type: line.type,
         participants: group.map((key) => ({ name: refs.get(key) ?? '', role })),
@@ -817,89 +798,47 @@ function citationFields(locator: LocatorForm, loaded: LocatorForm | null, text: 
   return fields;
 }
 
-/** A citation link of a stored line, with the fact or relationship it cites and what the user did to it. */
-interface StoredCite {
+/** What one line of the form cites, with its citation link, empty for a line linked here, and what the user did to it. */
+export interface Cite {
   linkId: string;
   kind: 'fact' | 'relationship';
   targetId: string;
   count: number;
-  removal: Removal;
+  unlinked: boolean;
 }
 
-/** Every citation link the form holds: stored lines, and lines written here that cite a fact already in the tree. */
-function storedCites(form: CitationForm): StoredCite[] {
-  const cites: StoredCite[] = [];
+/** Everything of the tree the form cites: its stored lines, and the facts and relationships linked here. */
+export function citesOf(form: CitationForm): Cite[] {
+  const cites: Cite[] = [];
   for (const line of form.facts) {
     if (line.citationLinkId !== null && line.targetId !== null) {
-      cites.push({ linkId: line.citationLinkId, kind: line.deleted === 'relationship' ? 'relationship' : 'fact', targetId: line.targetId, count: line.citedByCount, removal: line.removal });
+      cites.push({ linkId: line.citationLinkId, kind: line.deleted === 'relationship' ? 'relationship' : 'fact', targetId: line.targetId, count: line.citedByCount, unlinked: line.unlinked });
     } else if (line.existingFactId !== null) {
-      cites.push({ linkId: '', kind: 'fact', targetId: line.existingFactId, count: 0, removal: null });
+      cites.push({ linkId: '', kind: 'fact', targetId: line.existingFactId, count: 0, unlinked: false });
     }
   }
   for (const r of form.storedRelationships) {
-    cites.push({ linkId: r.citationLinkId, kind: 'relationship', targetId: r.relationshipId, count: r.citedByCount, removal: r.removal });
+    cites.push({ linkId: r.citationLinkId, kind: 'relationship', targetId: r.relationshipId, count: r.citedByCount, unlinked: r.unlinked });
+  }
+  for (const line of form.families) {
+    if (line.existingRelationshipId !== null) {
+      cites.push({ linkId: '', kind: 'relationship', targetId: line.existingRelationshipId, count: 0, unlinked: false });
+    }
   }
   return cites;
 }
 
-/** Whether this citation's only citation of what the link cites is the one the user is removing, so the fact or relationship loses all its evidence. */
-function onlyEvidence(form: CitationForm, linkId: string): boolean {
-  const cites = storedCites(form);
-  const cite = cites.find((c) => c.linkId === linkId);
-  return (
-    cite !== undefined &&
-    cite.count === 1 &&
-    cites.every((c) => c.linkId === linkId || c.kind !== cite.kind || c.targetId !== cite.targetId || c.removal !== null)
-  );
-}
-
-/** What the user does to the stored lines with these citation links. */
-export interface RemovalChange {
-  linkIds: string[];
-  /** `mark` marks them for removal, `keep` and `remove` answer the question that raised, and `undo` brings them back. */
-  action: 'mark' | 'undo' | UnsupportedChoice;
-}
-
-/** The form after the change to its stored lines. */
-export function withRemoval(form: CitationForm, change: RemovalChange): CitationForm {
-  let next = form;
-  for (const linkId of change.linkIds) {
-    const removal = (current: Removal): Removal => {
-      switch (change.action) {
-        case 'mark':
-          return onlyEvidence(next, linkId) ? 'asking' : 'keep';
-        case 'undo':
-          return null;
-        default:
-          return current === 'asking' ? change.action : current;
-      }
-    };
-    next = {
-      ...next,
-      facts: next.facts.map((l) => (l.citationLinkId === linkId ? { ...l, removal: removal(l.removal) } : l)),
-      storedRelationships: next.storedRelationships.map((r) => (r.citationLinkId === linkId ? { ...r, removal: removal(r.removal) } : r)),
-    };
-  }
-  return next;
+/** The form with the stored line of this citation link unlinked, which the save does, or put back. */
+export function withUnlinked(form: CitationForm, citationLinkId: string, unlinked: boolean): CitationForm {
+  const change = <T extends { citationLinkId: string | null }>(line: T): T => (line.citationLinkId === citationLinkId ? { ...line, unlinked } : line);
+  return { ...form, facts: form.facts.map(change), storedRelationships: form.storedRelationships.map(change) };
 }
 
 /** What the request removes, or null for nothing: the names removed, the citations of the lines removed, and the stored copies removed. */
 function removalsOf(form: CitationForm, loaded: CitationForm | null): CitationSaveRemovals | null {
-  const removed = storedCites(form).filter((c) => c.removal !== null);
-  const citationLinkIds: string[] = [];
-  const citationLinkIdsWithFactOrRelationship: string[] = [];
-  const taken = new Set<string>();
-  for (const cite of removed) {
-    const target = `${cite.kind}:${cite.targetId}`;
-    // The fact or relationship goes too only when every line of this citation that cites it is removed.
-    const goes = cite.removal === 'remove' && storedCites(form).filter((c) => c.kind === cite.kind && c.targetId === cite.targetId).every((c) => c.removal !== null);
-    if (goes && !taken.has(target)) {
-      taken.add(target);
-      citationLinkIdsWithFactOrRelationship.push(cite.linkId);
-    } else {
-      citationLinkIds.push(cite.linkId);
-    }
-  }
+  const citationLinkIds = citesOf(form)
+    .filter((cite) => cite.unlinked)
+    .map((cite) => cite.linkId);
   const nameIds = form.names.filter((row) => row.removed && row.id !== null).map((row) => row.id ?? '');
   const keptHoldingIds = new Set(form.locator.repositories.map((row) => row.id).filter((id): id is string => id !== null));
   const citationHoldingIds = (loaded?.locator.repositories ?? [])
@@ -910,7 +849,6 @@ function removalsOf(form: CitationForm, loaded: CitationForm | null): CitationSa
   const found: CitationSaveRemovals = {
     ...(nameIds.length > 0 ? { nameIds } : {}),
     ...(citationLinkIds.length > 0 ? { citationLinkIds } : {}),
-    ...(citationLinkIdsWithFactOrRelationship.length > 0 ? { citationLinkIdsWithFactOrRelationship } : {}),
     ...(citationHoldingIds.length > 0 ? { citationHoldingIds } : {}),
     ...(translationLanguages.length > 0 ? { translationLanguages } : {}),
   };
@@ -927,7 +865,7 @@ export function toSaveRequest(form: CitationForm, loaded: CitationForm | null = 
   const request: CitationSaveRequest = {
     citation: citationFields(form.locator, loaded?.locator ?? null, form.text, loaded?.text ?? null),
     names: saveNames(form.names, refs),
-    facts: saveFacts(form, refs, loaded),
+    facts: saveFacts(form, refs),
     relationships: saveRelationships(form, refs),
   };
   if (loaded === null) {
@@ -946,7 +884,55 @@ export function toSaveRequest(form: CitationForm, loaded: CitationForm | null = 
   return request;
 }
 
-function storedFact(cite: CitedView, key: number): FactLine {
+/** What a line shows of a fact as a read gives it: its value, date and place. */
+function factDetails(fact: Pick<FactView, 'date' | 'place'> & { untrusted: { value: string | null } }): Pick<FactLine, 'value' | 'date' | 'place'> {
+  return {
+    value: fact.untrusted.value ?? '',
+    date: fact.date?.normalized ?? '',
+    place: fact.place ? existingPlace(fact.place.id, fact.place.untrusted.name) : null,
+  };
+}
+
+/** One of a line's people, in the part they play on the fact, `parent` only when they are on it as nothing else. */
+function citedPerson(personId: string, name: string | null, participants: readonly { personId: string; role: string }[]): CitedPerson {
+  const parts = participants.filter((p) => p.personId === personId);
+  const part = parts.find((p) => p.role !== 'parent') ?? parts[0];
+  return { personId, name: name || unnamedPersonName, role: part?.role ?? '' };
+}
+
+/** What a line takes from a fact as a person's read gives it: its details and the people it is about. */
+function linkedDetails(fact: FactView): Pick<FactLine, 'value' | 'date' | 'place' | 'citedPersons'> {
+  const names = new Map(fact.participants.map((p) => [p.personId, p.untrusted.nameAsWritten]));
+  return { ...factDetails(fact), citedPersons: [...names].map(([personId, name]) => citedPerson(personId, name, fact.participants)) };
+}
+
+/** A line that cites a fact the tree already holds, linked through the name row with this key. */
+export function linkedFact(fact: FactView, key: number, rowKey: number): FactLine {
+  return { ...emptyFact(key, fact.type), ...linkedDetails(fact), people: [rowKey], existingFactId: fact.id };
+}
+
+/**
+ * The form with its line linking this fact or relationship given what the person's read holds of it now, or dropped when
+ * the read no longer has it, as when there is no such person any more.
+ */
+export function withLinkedFrom(form: CitationForm, kind: 'fact' | 'relationship', targetId: string, person: PersonView | null): CitationForm {
+  if (kind === 'fact') {
+    const fact = person?.facts.find((f) => f.id === targetId);
+    return {
+      ...form,
+      facts: form.facts.flatMap((line) => (line.existingFactId !== targetId ? [line] : fact ? [{ ...line, ...linkedDetails(fact) }] : [])),
+    };
+  }
+  const found = person?.relationships.find((r) => r.id === targetId);
+  return {
+    ...form,
+    families: form.families.flatMap((line) =>
+      line.existingRelationshipId !== targetId ? [line] : found ? [{ ...line, type: found.relationshipType, status: found.status }] : [],
+    ),
+  };
+}
+
+export function storedFact(cite: CitedView, key: number): FactLine {
   const base = {
     ...emptyFact(key, cite.factOrRelationshipType ?? ''),
     citationLinkId: cite.citationLinkId,
@@ -959,10 +945,8 @@ function storedFact(cite: CitedView, key: number): FactLine {
   const fact = cite.fact;
   return {
     ...base,
-    value: fact.untrusted.value ?? '',
-    date: fact.date?.normalized ?? '',
-    place: fact.place ? existingPlace(fact.place.id, fact.place.untrusted.name) : null,
-    citedPersons: cite.persons.map((person) => ({ personId: person.personId, name: person.untrusted.nameAsWritten || unnamedPersonName })),
+    ...factDetails(fact),
+    citedPersons: cite.persons.map((person) => citedPerson(person.personId, person.untrusted.nameAsWritten, fact.participants)),
   };
 }
 
@@ -980,43 +964,33 @@ function storedRelationship(cite: CitedView): StoredRelationship {
     status: cite.relationship?.status ?? null,
     notes: cite.relationship?.untrusted.notes ?? '',
     citedByCount: cite.citedByCount ?? 0,
-    removal: null,
+    unlinked: false,
   };
 }
 
 /**
- * The form with the type, status, notes and count of each stored relationship taken from a fresh read, and nothing else: what
- * was typed and the removals stay as they were.
+ * The form with everything the stored citation cites taken from the citation as it was read: its stored fact lines,
+ * relationships and associations, each line the user unlinked staying unlinked, then the form's own new lines. A line
+ * linked here goes when the citation now cites what it links. A form kept earlier, or one open while a fact or
+ * relationship was edited, so shows them as they are.
  */
-export function withStoredRelationshipsFrom(form: CitationForm, view: CitationView): CitationForm {
-  const fresh = new Map(view.cites.filter((c) => c.relationship).map((c) => [c.citationLinkId, c]));
+export function withStoredCitesFrom(form: CitationForm, read: CitationForm): CitationForm {
+  const unlinked = new Set([...form.facts, ...form.storedRelationships].filter((l) => l.unlinked).map((l) => l.citationLinkId));
+  const keep = <T extends { citationLinkId: string | null }>(line: T): T & { unlinked: boolean } => ({ ...line, unlinked: unlinked.has(line.citationLinkId) });
+  const stored = read.facts.filter(isStored).map(keep);
+  const relationships = read.storedRelationships.map(keep);
+  const cited = new Set<string | null>([
+    ...stored.filter((line) => !line.unlinked).map((line) => line.targetId),
+    ...relationships.filter((r) => !r.unlinked).map((r) => r.relationshipId),
+  ]);
+  const own = form.facts.filter((line) => !isStored(line) && (line.existingFactId === null || !cited.has(line.existingFactId)));
   return {
     ...form,
-    storedRelationships: form.storedRelationships.map((r) => {
-      const cite = fresh.get(r.citationLinkId);
-      return cite?.relationship
-        ? { ...r, relationshipType: cite.relationship.relationshipType, status: cite.relationship.status, notes: cite.relationship.untrusted.notes ?? '', citedByCount: cite.citedByCount ?? r.citedByCount }
-        : r;
-    }),
+    facts: [...stored, ...own],
+    families: form.families.filter((line) => line.existingRelationshipId === null || !cited.has(line.existingRelationshipId)),
+    storedRelationships: relationships,
+    storedAssociations: read.storedAssociations,
   };
-}
-
-/**
- * The form with the notes of each stored relationship taken from the form as it was read, so that a form kept
- * earlier does not send back notes that have changed since.
- */
-export function withStoredRelationshipNotesFrom(form: CitationForm, read: CitationForm): CitationForm {
-  const notes = new Map(read.storedRelationships.map((r) => [r.citationLinkId, r.notes]));
-  return { ...form, storedRelationships: form.storedRelationships.map((r) => ({ ...r, notes: notes.get(r.citationLinkId) ?? r.notes })) };
-}
-
-/**
- * The form with the people of each stored fact line taken from the form as it was read, since the form never changes
- * them and a draft may hold names that have changed since.
- */
-export function withCitedPersonsFrom(form: CitationForm, read: CitationForm): CitationForm {
-  const persons = new Map(read.facts.filter(isStored).map((line) => [line.citationLinkId, line.citedPersons]));
-  return { ...form, facts: form.facts.map((line) => (isStored(line) ? { ...line, citedPersons: persons.get(line.citationLinkId) ?? line.citedPersons } : line)) };
 }
 
 /**
@@ -1072,7 +1046,8 @@ export function formFromCitation(view: CitationView): CitationForm {
   const facts = [...view.cites]
     .sort((a, b) => a.position - b.position)
     .filter((cite) => cite.targetType === 'fact' || cite.targetDeleted)
-    .map((cite, key) => (cite.targetType === 'fact' ? storedFact(cite, key) : { ...storedFact(cite, key), deleted: 'relationship' as const }));
+    // A stored line's key is below zero, so it never meets the key of a line written here, which counts up from zero.
+    .map((cite, index) => (cite.targetType === 'fact' ? storedFact(cite, -1 - index) : { ...storedFact(cite, -1 - index), deleted: 'relationship' as const }));
   const storedRelationships = [...view.cites]
     .sort((a, b) => a.position - b.position)
     .filter((cite) => cite.targetType === 'relationship' && !cite.targetDeleted && cite.relationship)
@@ -1129,7 +1104,7 @@ export interface DeletionCounts {
 
 export function deletionCounts(stored: CitationForm): DeletionCounts {
   // A cite of something deleted has a count of 0, so it is not among these.
-  const only = new Set(storedCites(stored).filter((cite) => cite.count === 1).map((cite) => `${cite.kind}:${cite.targetId}`));
+  const only = new Set(citesOf(stored).filter((cite) => cite.count === 1).map((cite) => `${cite.kind}:${cite.targetId}`));
   return {
     names: stored.names.filter((row) => row.id !== null).length,
     citationLinks: stored.facts.filter(isStored).length + stored.storedRelationships.length + stored.storedAssociations.length,

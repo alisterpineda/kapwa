@@ -30,8 +30,6 @@ export interface RelationshipContext {
    * relationship, and offers to delete the relationship.
    */
   citations?: CitationLinkView[];
-  /** How many citations support the relationship, for an opener that does not give the citations themselves. */
-  citedByCount?: number;
   /** The two people it joins, whom its citations should name; the first is the one whose citations are suggested. */
   people?: PersonToName[];
 }

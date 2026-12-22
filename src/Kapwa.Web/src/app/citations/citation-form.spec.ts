@@ -1,20 +1,26 @@
-import { CitationView, CitedView } from '../core/models';
+import { CitationView } from '../core/models';
 import {
+  CitationForm,
   FactLine,
+  FamilyLine,
   NameRow,
   alreadyCitedFactMessage,
-  emptyFact,
+  emptyFact, emptyFamily,
   emptyForm,
   emptyName,
   emptyRepositoryRow,
-  factGroups,
+  emptyStoredRelationship,
   factKey,
   formFromCitation,
+  namedPeople,
   noRepositoryMessage,
   nextCitationForm,
   problems,
+  rowName,
   toSaveRequest,
   withPlacesCreated,
+  withUnlinked,
+  withStoredCitesFrom,
   withStoredTextFrom,
 } from './citation-form';
 import { firstValueFrom, of } from 'rxjs';
@@ -26,89 +32,6 @@ function name(key: number, nameAsWritten: string, link: NameRow['link'], removed
 }
 
 describe('citation form', () => {
-  it('groups stored facts by their people, shared facts first, then in the order of the names', () => {
-    const rows = ['Antonio Alagon', 'Aleja Ramasola', 'Eleuterio Alagon'].map((personName, i) => ({
-      ...name(i, personName, 'person'),
-      personName,
-    }));
-    const ids: Record<string, string> = { 'Antonio Alagon': 'p0', 'Aleja Ramasola': 'p1', 'Eleuterio Alagon': 'p2', 'Geronimo Sofranco': 'p9' };
-    const stored = (key: number, type: string, personNames: string[], deleted: FactLine['deleted'] = null): FactLine => ({
-      ...emptyFact(key, type),
-      citationLinkId: `l${key}`,
-      citedPersons: personNames.map((n) => ({ personId: ids[n], name: n })),
-      deleted,
-    });
-    const residenceAleja = stored(1, 'residence', ['Aleja Ramasola']);
-    const birth = stored(2, 'birth', ['Eleuterio Alagon']);
-    const marriage = stored(3, 'marriage', ['Antonio Alagon', 'Aleja Ramasola']);
-    const residenceAntonio = stored(4, 'residence', ['Antonio Alagon']);
-    const occupation = stored(5, 'occupation', ['Geronimo Sofranco']);
-    const deleted = stored(6, 'birth', [], 'fact');
-    const baptism = emptyFact(7, 'baptism');
-    const lines = [residenceAleja, birth, marriage, residenceAntonio, occupation, deleted, baptism];
-
-    expect(factGroups(lines, rows)).toEqual([
-      { heading: 'Antonio Alagon and Aleja Ramasola', lines: [marriage] },
-      { heading: 'Antonio Alagon', lines: [residenceAntonio] },
-      { heading: 'Aleja Ramasola', lines: [residenceAleja] },
-      { heading: 'Eleuterio Alagon', lines: [birth] },
-      { heading: 'Geronimo Sofranco', lines: [occupation] },
-      { heading: 'No one yet', lines: [deleted] },
-    ]);
-  });
-
-  it('keeps apart the facts of two people of one name, and orders them by the rows linked to each', () => {
-    const rows = [
-      { ...name(0, 'Juan Cruz', 'none'), personId: 'son', link: 'person' as const, personName: 'Juan Cruz' },
-      { ...name(1, 'Juan Cruz', 'none'), personId: 'father', link: 'person' as const, personName: 'Juan Cruz' },
-    ];
-    const stored = (key: number, type: string, personIds: string[], personNames: string[]): FactLine => ({
-      ...emptyFact(key, type),
-      citationLinkId: `l${key}`,
-      citedPersons: personIds.map((personId, i) => ({ personId, name: personNames[i] })),
-    });
-    const fatherOccupation = stored(1, 'occupation', ['father'], ['Juan Cruz']);
-    const sonBirth = stored(2, 'birth', ['son'], ['Juan Cruz']);
-    const fatherResidence = stored(3, 'residence', ['father'], ['Juan Cruz']);
-    const unnamedA = stored(4, 'death', ['a'], ['Unnamed person']);
-    const unnamedB = stored(5, 'death', ['b'], ['Unnamed person']);
-    // Two people of one name in a marriage are still two people.
-    const marriage = stored(6, 'marriage', ['x', 'y'], ['Maria Santos', 'Maria Santos']);
-
-    expect(factGroups([fatherOccupation, sonBirth, fatherResidence, unnamedA, unnamedB, marriage], rows)).toEqual([
-      { heading: 'Maria Santos and Maria Santos', lines: [marriage] },
-      { heading: 'Juan Cruz', lines: [sonBirth] },
-      { heading: 'Juan Cruz', lines: [fatherOccupation, fatherResidence] },
-      { heading: 'Unnamed person', lines: [unnamedA] },
-      { heading: 'Unnamed person', lines: [unnamedB] },
-    ]);
-  });
-
-  it('heads a stored fact about a person with no name as written as an unnamed person', () => {
-    const cite: CitedView = {
-      citationLinkId: 'l1',
-      position: 0,
-      targetType: 'fact',
-      targetId: 'f1',
-      factOrRelationshipType: 'birth',
-      targetDeleted: false,
-      persons: [{ personId: 'p1', sex: null, untrusted: { nameAsWritten: null } }],
-      fact: { untrusted: { value: null }, participants: [], date: null, place: null },
-    };
-    const view = {
-      id: 'c1',
-      version: 1,
-      source: { id: 's1', untrusted: { title: 'Baptisms' } },
-      untrusted: { locator: null, notes: null },
-      repositories: [],
-      media: [],
-      names: [],
-      cites: [cite],
-    } as unknown as CitationView;
-    const form = formFromCitation(view);
-    expect(factGroups(form.facts, form.names).map((group) => group.heading)).toEqual(['Unnamed person']);
-  });
-
   it('refuses a new line that points at a fact another line still cites, and lets it once that line is removed', () => {
     const names = [name(0, 'Antonio Alagon', 'person')];
     const stored: FactLine = { ...emptyFact(0, 'birth'), citationLinkId: 'l1', targetId: 'f1', citedByCount: 1 };
@@ -117,8 +40,66 @@ describe('citation form', () => {
     expect(problems(form)[factKey(fresh)]).toBe(alreadyCitedFactMessage);
     expect(problems(form)[factKey(stored)]).toBeUndefined();
 
-    const removed = { ...form, facts: [{ ...stored, removal: 'asking' as const }, fresh] };
-    expect(problems(removed)[factKey(fresh)]).toBeUndefined();
+    const unlinked = { ...form, facts: [{ ...stored, unlinked: true }, fresh] };
+    expect(problems(unlinked)[factKey(fresh)]).toBeUndefined();
+  });
+
+  it('sends every unlinked line by its citation link, leaving what it cites in the tree', () => {
+    const line = (citationLinkId: string, targetId: string) => ({ ...emptyFact(Number(citationLinkId.slice(1)), 'baptism'), citationLinkId, targetId, citedByCount: 1 });
+    const tie = { ...emptyStoredRelationship(), citationLinkId: 'l4', relationshipId: 'r1', citedByCount: 1 };
+    const form: CitationForm = { ...emptyForm(), facts: [line('l1', 'f1'), line('l2', 'f2'), line('l3', 'f2')], storedRelationships: [tie] };
+
+    const next = ['l1', 'l2', 'l4'].reduce((from, linkId) => withUnlinked(from, linkId, true), form);
+    expect(toSaveRequest(next, form).remove).toEqual({ citationLinkIds: ['l1', 'l2', 'l4'] });
+    const back = ['l1', 'l2', 'l4'].reduce((from, linkId) => withUnlinked(from, linkId, false), next);
+    expect(back).toEqual(form);
+    expect(toSaveRequest(back, form).remove).toBeUndefined();
+  });
+
+  it('drops a line linked here once the citation itself cites what it links', () => {
+    const linked = (key: number, factId: string): FactLine => ({ ...emptyFact(key, 'baptism'), people: [0], existingFactId: factId });
+    const family = (key: number, relationshipId: string): FamilyLine => ({ ...emptyFamily(key), existingRelationshipId: relationshipId });
+    const form: CitationForm = { ...emptyForm(), facts: [linked(0, 'f1'), linked(1, 'f2')], families: [family(0, 'r1'), family(1, 'r2'), emptyFamily(2)] };
+    const read: CitationForm = {
+      ...emptyForm(),
+      facts: [{ ...emptyFact(0, 'baptism'), citationLinkId: 'l1', targetId: 'f1' }],
+      storedRelationships: [{ ...emptyStoredRelationship(), citationLinkId: 'l2', relationshipId: 'r1' }],
+    };
+
+    const merged = withStoredCitesFrom(form, read);
+    expect(merged.facts.map((line) => line.existingFactId ?? line.targetId)).toEqual(['f1', 'f2']);
+    expect(merged.facts.map((line) => line.citationLinkId)).toEqual(['l1', null]);
+    expect(merged.families).toEqual([family(1, 'r2'), emptyFamily(2)]);
+  });
+
+  it('takes what the citation now cites into a form, keeping what was unlinked and the lines written here', () => {
+    const line = (key: number, link: string, date: string): FactLine => ({ ...emptyFact(key, 'baptism'), citationLinkId: link, targetId: `f-${link}`, date });
+    const tie = (link: string, status: string | null) => ({ ...emptyStoredRelationship(), citationLinkId: link, status });
+    const written = { ...emptyFact(1, 'residence'), people: [0] };
+    const form: CitationForm = {
+      ...emptyForm(),
+      facts: [{ ...line(-1, 'l1', '1917'), unlinked: true }, written],
+      storedRelationships: [{ ...tie('l2', null), unlinked: true }],
+    };
+    const read: CitationForm = {
+      ...emptyForm(),
+      facts: [line(-1, 'l1', '1918'), line(-2, 'l3', '1919')],
+      storedRelationships: [tie('l2', 'challenged')],
+    };
+
+    const merged = withStoredCitesFrom(form, read);
+    expect(merged.facts).toEqual([{ ...line(-1, 'l1', '1918'), unlinked: true }, line(-2, 'l3', '1919'), written]);
+    expect(merged.storedRelationships).toEqual([{ ...tie('l2', 'challenged'), unlinked: true }]);
+  });
+
+  it('lets a fact be about a stored row linked with no written name, which goes by the person\'s name', () => {
+    const linked: NameRow = { ...emptyName(0), id: 'n1', link: 'person', personId: 'p1', personName: 'Rosa Cruz' };
+    const typed: NameRow = { ...emptyName(1), link: 'person', personId: 'p2', personName: 'Juan Cruz' };
+    expect(namedPeople([linked, typed])).toEqual([linked]);
+    expect(rowName(linked)).toBe('Rosa Cruz');
+    expect(rowName({ ...linked, nameAsWritten: 'Rosita' })).toBe('Rosita');
+    expect(rowName({ ...linked, personName: 'p1' })).toBe('Unnamed person');
+    expect(rowName(emptyName(2))).toBe('');
   });
 
   it('has no problem with no place in the source and no repository rows, and blocks a repository typed but not chosen', () => {
@@ -262,7 +243,7 @@ describe('citation form', () => {
         facts: [
           line(0, 'residence', tinago),
           line(1, 'birth', { ...tinago }),
-          line(2, 'residence', { ...tinago, names: ['Ubay'] }, { removal: 'asking' }),
+          line(2, 'residence', { ...tinago, names: ['Ubay'] }, { unlinked: true }),
           line(3, 'occupation', { ...tinago, names: ['Loon'] }),
           line(4, 'death', existingPlace('pl2', 'Maribojoc')),
         ],

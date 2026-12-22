@@ -1,6 +1,6 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucidePanelLeftClose, lucidePanelLeftOpen, lucidePlus } from '@ng-icons/lucide';
@@ -24,12 +24,15 @@ import { formatDate } from '../core/dates';
 import { imageTypes, notAnImageMessage } from '../core/files';
 import { label } from '../core/labels';
 import { LoadFailed } from '../core/load-failed';
-import { CitationHoldingView, CitationView, MediaView, SearchHit } from '../core/models';
-import { loadByRoute, namePageWhenLoaded, scrollToFragmentWhenReady } from '../core/route-load';
+import { CitationHoldingView, CitationView, MediaView, PersonView, SearchHit } from '../core/models';
+import { isNotFound, loadByRoute, namePageWhenLoaded, scrollToFragmentWhenReady } from '../core/route-load';
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
 import { WebLink } from '../core/web-link';
-import { openEditDialog } from '../edit/open-dialog';
+import { FactDialog, factContext } from '../edit/fact-dialog';
+import { openEditDialog, openReloadingDialog } from '../edit/open-dialog';
+import { RelationshipDialog, relationshipContext } from '../edit/relationship-dialog';
+import { factTitle, personName } from '../persons/person-lines';
 import { LinkedResearch } from '../research/linked-research';
 import { RowMenu } from '../edit/row-menu';
 import {
@@ -37,7 +40,6 @@ import {
   FactLine,
   FamilyLine,
   NameRow,
-  RemovalChange,
   RepositoryRow,
   SourceChoice,
   deletionCounts,
@@ -48,28 +50,26 @@ import {
   nextKey,
   problems,
   toSaveRequest,
-  withCitedPersonsFrom,
+  withLinkedFrom,
   withNames,
   withPlacesCreated,
-  withRemoval,
-  withStoredRelationshipNotesFrom,
-  withStoredRelationshipsFrom,
+  withStoredCitesFrom,
   withStoredRepositoriesFrom,
   withStoredTextFrom,
+  withUnlinked,
   isBlank,
   TextForm,
   sourceChanged,
 } from './citation-form';
+import { CitationPeople } from './citation-people';
 import { CitationText } from './citation-text';
 import { CitationDraft, clearDraft, draftKey, readDraft, saveDraft } from './citation-draft';
 import { DeleteCitationDialog } from './delete-citation-dialog';
 import { CitationPersons } from './citation-persons';
-import { FactLines } from './fact-lines';
-import { FamilyLines } from './family-lines';
 import { ImagePanel } from './image-panel';
 import { ImageCopy, ImageCopyChoice } from './image-viewer';
-import { NameRows } from './name-rows';
-import { Section, counted, factsSummary, nameCounts, isTextProblem, relationshipsSummary, sectionsWith, whereSummary } from './section-summaries';
+import { SupportLine } from './supports';
+import { Section, counted, isTextProblem, sectionsWith, whereSummary } from './section-summaries';
 import { Typeahead } from './typeahead';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmItemImports } from '@spartan-ng/helm/item';
@@ -100,9 +100,9 @@ function writeSplit(key: string, sizes: number[]): void {
   }
 }
 
-/** The sections open when a citation opens: all of them for a new one, all but where it is for a stored one. */
+/** The sections open when a citation opens: where it is for a new one, none for a stored one. */
 function openSections(stored: boolean): Record<Section, boolean> {
-  return { where: !stored, names: true, facts: true, relationships: true };
+  return { where: !stored };
 }
 
 /**
@@ -117,11 +117,9 @@ function openSections(stored: boolean): Record<Section, boolean> {
     DateInput,
     LoadFailed,
     RouterLink,
-    FactLines,
-    FamilyLines,
     CitationText,
     ImagePanel,
-    NameRows,
+    CitationPeople,
     NgIcon,
     NgTemplateOutlet,
     RowMenu,
@@ -188,10 +186,7 @@ export class CitationPage {
   /** Where the citation is in its source, which is its heading, or just that it is a citation when it does not say. */
   protected readonly heading = computed(() => this.loaded().locator.locator.trim() || 'Citation');
 
-  /**
-   * Which sections are open. A new citation opens with all of them; a stored one with where it is folded away, since
-   * that is rarely what is changed.
-   */
+  /** Which sections are open. A stored citation opens with where it is folded away, since that is rarely what is changed. */
   protected readonly opened = signal<Record<Section, boolean>>(openSections(this.citationId() !== null));
   /** The stored citation the open sections were set for. */
   private sectionsFor: string | null = this.citationId();
@@ -200,9 +195,6 @@ export class CitationPage {
     return sourceChanged(this.form().source, this.loaded());
   });
   protected readonly whereSummary = computed(() => whereSummary(this.form(), !this.existing() || this.sourceChanged()));
-  protected readonly nameCounts = computed(() => nameCounts(this.form().names));
-  protected readonly factsSummary = computed(() => factsSummary(this.form().facts));
-  protected readonly relationshipsSummary = computed(() => relationshipsSummary(this.form()));
   private readonly attempted = signal(false);
   /** A new citation's chosen image, held until the citation is saved. */
   private readonly file = signal<File | null>(null);
@@ -273,8 +265,10 @@ export class CitationPage {
   private reading = false;
   protected readonly message = signal<string | null>(null);
 
+  private readonly destroyed = inject(DestroyRef);
+
   constructor() {
-    inject(DestroyRef).onDestroy(() => {
+    this.destroyed.onDestroy(() => {
       this.keepWaiting();
       this.revokePreview();
     });
@@ -365,7 +359,7 @@ export class CitationPage {
       this.attempted.set(false);
       this.nextRound();
       const loaded = this.loaded();
-      this.form.set(withStoredTextFrom(withStoredRepositoriesFrom(withCitedPersonsFrom(withStoredRelationshipNotesFrom(draft.form, loaded), loaded), loaded), loaded));
+      this.form.set(withStoredTextFrom(withStoredRepositoriesFrom(withStoredCitesFrom(draft.form, loaded), loaded), loaded));
     }
   }
 
@@ -521,11 +515,129 @@ export class CitationPage {
     }
   }
 
-  /** Reads the stored citation again and takes one part of it into both the form and the copy it is compared with. */
-  private takeFromStored(take: (form: CitationForm, view: CitationView) => CitationForm): void {
-    this.readAgain((view) => {
-      this.form.update((form) => take(form, view));
-      this.loaded.update((form) => take(form, view));
+  /** Whether the person of a clicked line is being read, during which another click opens nothing. */
+  private opening = false;
+
+  /**
+   * Opens the dialog of the fact or relationship a supported line stands for, which saves on its own. The dialog starts
+   * from the person read now, since the citation's read lacks much of what it edits. A new citation has such lines too,
+   * the ones linked there.
+   */
+  protected openSupport(line: SupportLine): void {
+    const citationId = this.citationId();
+    const { kind, targetId, personId } = line;
+    if (this.opening || targetId === null || personId === null) {
+      return;
+    }
+    this.opening = true;
+    // Discard changes and the next citation start the form over, so what was asked for is no longer wanted.
+    const round = this.round();
+    const moved = () => this.citationId() !== citationId;
+    const takeCitation = () => {
+      if (citationId !== null) {
+        this.takeStored(citationId);
+      } else {
+        this.persons.forget();
+      }
+    };
+    const missing = () => {
+      this.toasts.error(`That ${kind} is no longer in the tree`);
+      takeCitation();
+      if (line.state === 'linked') {
+        this.form.update((form) => withLinkedFrom(form, kind, targetId, null));
+      }
+    };
+    const reload = () => {
+      takeCitation();
+      if (line.state === 'linked') {
+        this.takeLinked(kind, targetId, personId, () => !moved() && this.round() === round);
+      }
+    };
+    this.api
+      .person(personId)
+      .pipe(
+        finalize(() => (this.opening = false)),
+        takeUntilDestroyed(this.destroyed),
+      )
+      .subscribe({
+        next: (person) => {
+          // The address may have moved on to another citation while the person was read.
+          if (moved()) {
+            return;
+          }
+          if (kind === 'fact') {
+            const fact = person.facts.find((f) => f.id === targetId);
+            if (fact) {
+              openReloadingDialog(this.dialogs, FactDialog, factContext(fact, factTitle(person, fact), person.id), reload);
+              return;
+            }
+          } else {
+            const relationship = person.relationships.find((r) => r.id === targetId);
+            if (relationship) {
+              const context = relationshipContext(relationship, { id: person.id, name: personName(person) });
+              openReloadingDialog(this.dialogs, RelationshipDialog, context, reload);
+              return;
+            }
+          }
+          missing();
+        },
+        error: (error: unknown) => {
+          if (isNotFound(error)) {
+            missing();
+          } else {
+            this.toasts.error(`Could not open the ${kind}`, writeMessage(error));
+          }
+        },
+      });
+  }
+
+  /**
+   * Reads the person again after the dialog of a fact or relationship linked here saved, and gives the line what the tree
+   * holds now, or drops it when the person no longer has it. The line is not part of the citation yet, so reading the
+   * citation says nothing of it.
+   */
+  private takeLinked(kind: 'fact' | 'relationship', targetId: string, personId: string, wanted: () => boolean): void {
+    const take = (person: PersonView | null) => {
+      if (wanted()) {
+        this.form.update((form) => withLinkedFrom(form, kind, targetId, person));
+      }
+    };
+    this.api
+      .person(personId)
+      .pipe(takeUntilDestroyed(this.destroyed))
+      .subscribe({
+        next: take,
+        error: (error: unknown) => {
+          if (isNotFound(error)) {
+            take(null);
+          } else {
+            this.toasts.error(`Could not read the ${kind} again`, writeMessage(error));
+          }
+        },
+      });
+  }
+
+  /**
+   * Reads the stored citation again after a fact or relationship it supports changed outside the page's save. With
+   * nothing unsaved the citation is opened whole. Otherwise only what it cites is taken, into both the form and the copy
+   * it is compared with, so what was typed stays and what was changed elsewhere is not counted as unsaved.
+   */
+  private takeStored(citationId: string): void {
+    this.persons.forget();
+    this.api.citation(citationId).subscribe({
+      next: (view) => {
+        if (this.citationId() !== citationId) {
+          return;
+        }
+        if (!this.changed()) {
+          this.openStored(view);
+          return;
+        }
+        const read = formFromCitation(view);
+        this.form.update((form) => withStoredCitesFrom(form, read));
+        this.loaded.update((form) => withStoredCitesFrom(form, read));
+      },
+      error: (error: unknown) => this.toasts.error('Could not read the citation again', writeMessage(error)),
     });
   }
 
@@ -540,13 +652,8 @@ export class CitationPage {
     }
   }
 
-  protected changeRemoval(change: RemovalChange): void {
-    this.form.update((form) => withRemoval(form, change));
-  }
-
-  /** Takes the relationships' new types, statuses and counts, and only those. */
-  protected relationshipEdited(): void {
-    this.takeFromStored(withStoredRelationshipsFrom);
+  protected setUnlinked({ citationLinkId, unlinked }: { citationLinkId: string; unlinked: boolean }): void {
+    this.form.update((form) => withUnlinked(form, citationLinkId, unlinked));
   }
 
   protected setSource(change: Partial<SourceChoice>): void {

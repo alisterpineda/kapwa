@@ -11,6 +11,16 @@ export type Loaded<T> =
   | { status: 'failed' }
   | { status: 'ready'; value: T };
 
+/** Whether a request failed because what it asked for is not there. */
+export function isNotFound(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && error.status === 404;
+}
+
+/** The state a failed fetch leaves: `missing` for a 404, `failed` for anything else. */
+export function failedLoad(error: unknown): { status: 'missing' } | { status: 'failed' } {
+  return isNotFound(error) ? { status: 'missing' } : { status: 'failed' };
+}
+
 /**
  * Fetches again whenever `inputs` emits, dropping the answer to an earlier fetch. The state is
  * `loading` until a fetch answers, and `onError` turns a failed fetch into a state, so a later
@@ -55,7 +65,7 @@ export function loadByRoute<T>(
       (again ?? EMPTY).pipe(map(() => ({ params: route.snapshot.paramMap, quiet: true }))),
     ),
     ({ params }) => fetch(params).pipe(map((value): Loaded<T> => ({ status: 'ready', value }))),
-    (error) => (error instanceof HttpErrorResponse && error.status === 404 ? { status: 'missing' } : { status: 'failed' }),
+    failedLoad,
     { status: 'loading' },
     ({ quiet }) => quiet,
   );

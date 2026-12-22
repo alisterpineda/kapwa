@@ -17,7 +17,7 @@ import { RowMenu } from '../edit/row-menu';
 import { ApiService, photoUrl } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { AssociationView, CoupleView, ExternalIdView, NameView, NewRelative, PersonView, ResearchNoteTableItem } from '../core/models';
-import { label, nameTypeLabel, unnamedPersonName } from '../core/labels';
+import { label, nameTypeLabel } from '../core/labels';
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
 import { loadByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
@@ -35,7 +35,7 @@ import { AssociationsRail } from './associations-rail';
 import { FamilyRail } from './family-rail';
 import { LifeList } from './life-list';
 import { CitationsView } from './citations-view';
-import { citationCount, factTitle, isOwnFact, relatedName, writtenAs } from './person-lines';
+import { citationCount, factTitle, isOwnFact, personName, relatedName, writtenAs } from './person-lines';
 import { PhotoDialog } from './photo-dialog';
 import { PersonNameDialog } from './person-name-dialog';
 import { ExternalIdDialog } from './external-id-dialog';
@@ -237,8 +237,3 @@ export class PersonPage {
 }
 
 type Fact = PersonView['facts'][number];
-
-/** What a person is called on their page and in the header's trail: their first name as written. */
-function personName(person: PersonView): string {
-  return person.names[0]?.untrusted?.nameAsWritten ?? unnamedPersonName;
-}

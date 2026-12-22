@@ -10,7 +10,7 @@ import { emptyFact, emptyForm, emptyName, emptyRepositoryRow, formFromCitation }
 import { CitationView } from '../core/models';
 import { Toasts } from '../core/toasts';
 import { Confirmations } from '../edit/confirm-dialog';
-import { commandItems, dialogDrawn, findButton, menuItem, noContent, openMenuFrom, openPopoverFrom, openRowMenu } from '../testing/dialog';
+import { commandItems, confirmDialog, dialogDrawn, hostConfirmations, findButton, menuItem, noContent, openMenuFrom, openPopoverFrom, openRowMenu } from '../testing/dialog';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
 import { answerLinkedResearch } from '../testing/research-note';
 
@@ -42,10 +42,22 @@ function press(text: string, within: ParentNode = root): void {
   harness.detectChanges();
 }
 
-/** Adds a fact line of the type, from the list the Add fact button opens. */
-function addFact(type: string): void {
-  openPopoverFrom(root.querySelector<HTMLElement>('[data-add-fact]')!)
+/** Starts a new fact of the type from the row, through its panel of things to link. */
+function createFact(row: HTMLElement, type: string): void {
+  findButton(row, 'Link a fact or relationship')!.click();
+  harness.detectChanges();
+  openPopoverFrom(findButton(root.querySelector<HTMLElement>('[data-link-panel]')!, 'Create a new one')!)
     .find((item) => item.textContent?.trim() === type)!
+    .click();
+  harness.detectChanges();
+}
+
+/** Starts a new parent or child of the row's person, through its panel of things to link. */
+function createFamily(row: HTMLElement, role: 'Parent' | 'Child'): void {
+  findButton(row, 'Link a fact or relationship')!.click();
+  harness.detectChanges();
+  openPopoverFrom(findButton(root.querySelector<HTMLElement>('[data-link-panel]')!, 'Create a new one')!)
+    .find((item) => item.hasAttribute('data-family') && item.textContent?.trim() === role)!
     .click();
   harness.detectChanges();
 }
@@ -107,10 +119,8 @@ describe('CitationPage', () => {
     expect(group.querySelector('hlm-resizable-handle')!.getAttribute('role')).toBe('separator');
   });
 
-  it('opens every section on a new citation', () => {
-    for (const section of ['where', 'names', 'facts', 'relationships']) {
-      expect(root.querySelector(`[data-section="${section}"] button[brnAccordionTrigger]`)!.getAttribute('aria-expanded')).toBe('true');
-    }
+  it('opens where it is on a new citation', () => {
+    expect(root.querySelector('[data-section="where"] button[brnAccordionTrigger]')!.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('shows no link to a source on a new citation', () => {
@@ -404,12 +414,6 @@ describe('CitationPage', () => {
     harness.detectChanges();
   }
 
-  /** The line under a name's row, which holds its question, its search, its removed marker and its message. */
-  function nameExtra(index: number): HTMLElement {
-    return nameRow(index).nextElementSibling as HTMLElement;
-  }
-
-
   /** Opens the menu of a new person's sex and gives its choices, in order. */
   function openSexMenu(row: HTMLElement): HTMLButtonElement[] {
     document.body.querySelectorAll('.cdk-overlay-container [data-slot="dropdown-menu"]').forEach((menu) => menu.remove());
@@ -418,7 +422,7 @@ describe('CitationPage', () => {
   }
 
   function changeLink(index: number): void {
-    menuItem(nameRow(index), 'Unlink')!.click();
+    menuItem(nameRow(index), 'Unlink person')!.click();
     harness.detectChanges();
   }
 
@@ -436,9 +440,9 @@ describe('CitationPage', () => {
     expect(findButton(nameRow(0), 'New person · Male')).toBeDefined();
 
     await typeName(1, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
-    expect(nameExtra(1).textContent).toContain('Same person?');
-    pressIn(nameExtra(1), 'Yes, link');
-    expect(nameExtra(1)?.textContent ?? '').not.toContain('Same person?');
+    expect(nameRow(1).textContent).toContain('Same person?');
+    pressIn(nameRow(1), 'Yes, link');
+    expect(nameRow(1)?.textContent ?? '').not.toContain('Same person?');
 
     await typeName(2, 'Vicente Pantillana', [], 'padrino');
     expect(root.querySelectorAll('[data-name-row]').length).toBe(4);
@@ -460,10 +464,10 @@ describe('CitationPage', () => {
     await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
     press('Save citation');
     http.expectNone('/api/citations');
-    expect(nameExtra(0).textContent).toContain('Answer whether this is the same person.');
+    expect(nameRow(0).textContent).toContain('Answer whether this is the same person.');
 
-    pressIn(nameExtra(0), 'No');
-    expect(nameExtra(0)?.textContent ?? '').not.toContain('Same person?');
+    pressIn(nameRow(0), 'No');
+    expect(nameRow(0)?.textContent ?? '').not.toContain('Same person?');
     press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.body.names).toEqual([{ ref: 'n0', nameAsWritten: 'Antonio Alagon' }]);
@@ -475,8 +479,8 @@ describe('CitationPage', () => {
     await chooseFoundSource();
     typeLocators();
     await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon'), personHit('p2', 'antonio alagon'), personHit('p3', 'Antonio Alagon Sr')]);
-    expect(nameExtra(0).textContent).toContain('2 people in the tree have this name');
-    expect(nameExtra(0)?.textContent ?? '').not.toContain('Same person?');
+    expect(nameRow(0).textContent).toContain('2 people in the tree have this name');
+    expect(nameRow(0)?.textContent ?? '').not.toContain('Same person?');
 
     const notesBox = nameRow(1).querySelector<HTMLInputElement>('[data-notes-box]')!;
     notesBox.value = 'padrino';
@@ -484,7 +488,7 @@ describe('CitationPage', () => {
     harness.detectChanges();
     press('Save citation');
     http.expectNone('/api/citations');
-    expect(nameExtra(1).textContent).toContain('Type the name, or clear this row.');
+    expect(nameRow(1).textContent).toContain('Type the name, or clear this row.');
   });
 
   it('Enter in a name box moves to the next row without saving', async () => {
@@ -566,9 +570,7 @@ describe('CitationPage', () => {
     addToTree(nameRow(index));
   }
 
-  function factLine(index: number): HTMLElement {
-    return root.querySelectorAll<HTMLElement>('[data-fact-line]')[index];
-  }
+  const editor = () => root.querySelector<HTMLElement>('[data-fact-editor]')!;
 
   function boxLabels(line: HTMLElement): string[] {
     return Array.from(line.querySelectorAll('label')).map((l) => l.textContent?.trim() ?? '');
@@ -594,9 +596,19 @@ describe('CitationPage', () => {
     harness.detectChanges();
   }
 
-  it('adds a fact from one list of types that narrows as a type is typed', () => {
-    const items = openPopoverFrom(root.querySelector<HTMLElement>('[data-add-fact]')!);
-    expect(items.map((item) => item.textContent?.trim())).toEqual([
+  /** The selects of the open fact that ask who its pair is. */
+  const partners = () => Array.from(editor().querySelectorAll<HTMLSelectElement>('[data-with] select'));
+
+  it('adds a fact from one list of types that narrows as a type is typed', async () => {
+    await newPerson(0, 'Eleuterio Alagon');
+    pressIn(nameRow(0), 'Link a fact or relationship');
+    const panel = root.querySelector<HTMLElement>('[data-link-panel]')!;
+    // Someone not in the tree yet has nothing there to link.
+    expect(panel.textContent).not.toContain('Already in the tree');
+    expect(panel.textContent).not.toContain('Loading');
+    const items = openPopoverFrom(findButton(panel, 'Create a new one')!);
+    expect(items.filter((item) => item.hasAttribute('data-family')).map((item) => item.textContent?.trim())).toEqual(['Parent', 'Child']);
+    expect(items.filter((item) => item.hasAttribute('data-fact-type')).map((item) => item.textContent?.trim())).toEqual([
       'Baptism',
       'Birth',
       'Marriage',
@@ -618,36 +630,90 @@ describe('CitationPage', () => {
     expect(items.filter((item) => !item.hasAttribute('data-hidden')).map((item) => item.textContent?.trim())).toEqual(['Burial']);
     items.find((item) => item.textContent?.trim() === 'Burial')!.click();
     harness.detectChanges();
-    expect(root.querySelectorAll('[data-fact-line]').length).toBe(1);
-    expect(factLine(0).textContent).toContain('Burial');
+    expect(root.querySelectorAll('[data-fact-editor]').length).toBe(1);
+    expect(editor().textContent).toContain('Burial');
+    expect(root.querySelector('[data-link-panel]')).toBeNull();
+    expect(nameRow(0).contains(editor())).toBe(true);
+    expect(nameRow(0).querySelector('[data-support]')!.textContent!.replace(/\s+/g, ' ').trim()).toContain('Burial · new');
   });
 
-  it('a fact line shows only the boxes its type uses', () => {
-    addFact('Baptism');
-    let labels = boxLabels(factLine(0));
+  it('a new fact shows only the boxes its type uses', async () => {
+    await newPerson(0, 'Eleuterio Alagon');
+    createFact(nameRow(0), 'Baptism');
+    let labels = boxLabels(editor());
     expect(labels).toContain('Date');
     expect(labels).not.toContain('Quote');
     expect(labels).not.toContain('Value');
-    expect(factLine(0).querySelector('app-place-picker')).not.toBeNull();
+    expect(editor().querySelector('app-place-picker')).not.toBeNull();
 
-    addFact('Occupation');
-    labels = boxLabels(factLine(0));
+    createFact(nameRow(0), 'Occupation');
+    labels = boxLabels(editor());
     expect(labels).toContain('Occupation');
     expect(labels).toContain('Date');
-    expect(factLine(0).querySelector('app-place-picker')).toBeNull();
+    expect(editor().querySelector('app-place-picker')).toBeNull();
 
-    addFact('Death');
-    expect(boxLabels(factLine(0))).toContain('Cause');
-    expect(boxLabels(factLine(0))).toContain('Date');
+    createFact(nameRow(0), 'Death');
+    expect(boxLabels(editor())).toContain('Cause');
+    expect(boxLabels(editor())).toContain('Date');
   });
 
-  it('labels the value box with what the type\'s value is', () => {
+  it('labels the value box with what the type\'s value is', async () => {
+    await newPerson(0, 'Eleuterio Alagon');
     for (const [button, label] of [['Occupation', 'Occupation'], ['Death', 'Cause']]) {
-      addFact(button);
-      const labels = boxLabels(factLine(0));
+      createFact(nameRow(0), button);
+      const labels = boxLabels(editor());
       expect(labels).toContain(label);
       expect(labels).not.toContain('Value');
     }
+  });
+
+  it('opens a new fact\'s boxes again from its line, and Remove takes the fact away', async () => {
+    await newPerson(0, 'Eleuterio Alagon');
+    await newPerson(1, 'Maria Lopez');
+    createFact(nameRow(0), 'Residence');
+    tick(editor(), 'Maria Lopez');
+    pressIn(editor(), 'Done');
+
+    menuItem(nameRow(1).querySelector<HTMLElement>('[data-support]')!, 'Edit')!.click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(nameRow(1).contains(editor())).toBe(true);
+    expect(root.querySelectorAll('[data-fact-editor]').length).toBe(1);
+    expect(boxLabels(editor())).toContain('Eleuterio Alagon');
+    expect(boxLabels(editor())).not.toContain('Maria Lopez');
+
+    pressIn(editor(), 'Remove');
+    expect(editor()).toBeNull();
+    expect(root.querySelector('[data-support]')).toBeNull();
+  });
+
+  it('shows a new fact no row is left to show after the rows, where everyone is chosen', async () => {
+    await chooseFoundSource();
+    typeLocators();
+    await newPerson(0, 'Eleuterio Alagon');
+    createFact(nameRow(0), 'Birth');
+    changeLink(0);
+    const others = () => root.querySelector<HTMLElement>('[data-others]')!;
+    expect(others().textContent).toContain('Birth');
+    expect(editor()).not.toBeNull();
+    expect(nameRow(0).contains(editor())).toBe(false);
+    expect(editor().textContent).toContain('Link a name or add it to the tree to choose it here.');
+    pressIn(editor(), 'Done');
+
+    press('Save citation');
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    http.expectNone('/api/citations');
+    expect(editor().querySelector('legend')!.textContent!.trim()).toBe('For');
+    expect(editor().textContent).toContain('Choose who this fact is about.');
+
+    addToTree(nameRow(0));
+    expect(nameRow(0).contains(editor())).toBe(false);
+    press('Save citation');
+    const post = http.expectOne('/api/citations');
+    expect(post.request.body.facts).toEqual([{ type: 'birth', participants: [{ name: 'n0', role: 'child' }] }]);
+    post.flush({ citationId: 'c9', sourceId: 's1' });
+    await opened('c9');
   });
 
   it('a fact for two people is saved as one fact each, and a marriage as one fact for both', async () => {
@@ -656,17 +722,14 @@ describe('CitationPage', () => {
     await newPerson(0, 'Eleuterio Alagon');
     await newPerson(1, 'Maria Lopez');
 
-    addFact('Residence');
-    tick(factLine(0), 'Eleuterio Alagon');
-    tick(factLine(0), 'Maria Lopez');
-    typeLabelled(factLine(0), 'Date', '1917');
+    createFact(nameRow(0), 'Residence');
+    tick(editor(), 'Maria Lopez');
+    typeLabelled(editor(), 'Date', '1917');
 
-    addFact('Marriage');
-    const selects = factLine(0).querySelectorAll<HTMLSelectElement>('[data-who] select');
-    expect(selects.length).toBe(2);
-    choose(selects[0], '0');
-    choose(selects[1], '1');
-    typeLabelled(factLine(0), 'Date', '1914-02-03');
+    createFact(nameRow(0), 'Marriage');
+    expect(partners().length).toBe(1);
+    choose(partners()[0], '1');
+    typeLabelled(editor(), 'Date', '1914-02-03');
 
     press('Save citation');
     const post = http.expectOne('/api/citations');
@@ -692,20 +755,15 @@ describe('CitationPage', () => {
     await newPerson(0, 'Eleuterio Alagon');
     await newPerson(1, 'Maria Lopez');
 
-    addFact('Divorce');
-    let selects = factLine(0).querySelectorAll<HTMLSelectElement>('[data-who] select');
-    expect(selects.length).toBe(2);
-    choose(selects[0], '0');
-    choose(selects[1], '1');
-    typeLabelled(factLine(0), 'Date', '1930');
+    createFact(nameRow(0), 'Divorce');
+    choose(partners()[0], '1');
+    typeLabelled(editor(), 'Date', '1930');
 
-    addFact('Marriage');
-    selects = factLine(0).querySelectorAll<HTMLSelectElement>('[data-who] select');
-    choose(selects[0], '0');
-    choose(selects[1], '1');
-    const kind = factLine(0).querySelector<HTMLSelectElement>('select#fact-1-value')!;
+    createFact(nameRow(0), 'Marriage');
+    choose(partners()[0], '1');
+    const kind = editor().querySelector<HTMLSelectElement>('select#fact-1-value')!;
     expect(Array.from(kind.options).map((o) => o.textContent?.trim())).toEqual(['', 'Civil', 'Religious', 'Customary', 'Civil union']);
-    expect(factLine(0).querySelector('input#fact-1-value')).toBeNull();
+    expect(editor().querySelector('input#fact-1-value')).toBeNull();
     choose(kind, 'civil_union');
 
     press('Save citation');
@@ -737,13 +795,11 @@ describe('CitationPage', () => {
     typeLocators();
     await newPerson(0, 'Eleuterio Alagon');
     await newPerson(1, 'Maria Lopez');
-    addFact('Partnership');
-    const selects = factLine(0).querySelectorAll<HTMLSelectElement>('[data-who] select');
-    choose(selects[0], '0');
-    choose(selects[1], '1');
-    expect(boxLabels(factLine(0))).toContain('Kind');
-    expect(factLine(0).querySelector('select#fact-0-value')).toBeNull();
-    typeLabelled(factLine(0), 'Kind', 'common law');
+    createFact(nameRow(0), 'Partnership');
+    choose(partners()[0], '1');
+    expect(boxLabels(editor())).toContain('Kind');
+    expect(editor().querySelector('select#fact-0-value')).toBeNull();
+    typeLabelled(editor(), 'Kind', 'common law');
     press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.body.facts).toEqual([
@@ -760,44 +816,48 @@ describe('CitationPage', () => {
     await opened('c9');
   });
 
-  it('a fact needs someone, and a pair fact two different people', async () => {
+  it('a pair fact needs two different people', async () => {
     await chooseFoundSource();
     typeLocators();
     await newPerson(0, 'Eleuterio Alagon');
-    addFact('Birth');
-    addFact('Divorce');
+    await newPerson(1, 'Maria Lopez');
+    createFact(nameRow(0), 'Divorce');
     press('Save citation');
     http.expectNone('/api/citations');
-    expect(factLine(1).textContent).toContain('Choose who this fact is about.');
-    expect(factLine(0).textContent).toContain('A divorce needs two different people.');
-    const selects = factLine(0).querySelectorAll<HTMLSelectElement>('[data-who] select');
-    choose(selects[0], '0');
-    choose(selects[1], '0');
+    expect(editor().textContent).toContain('A divorce needs two different people.');
+
+    // With the row it was started from no longer a person, no row shows it, and both of the pair are chosen.
+    pressIn(editor(), 'Done');
+    changeLink(0);
+    press('Save citation');
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(boxLabels(editor())).toEqual(expect.arrayContaining(['First person', 'Second person']));
+    choose(partners()[0], '1');
+    choose(partners()[1], '1');
     press('Save citation');
     http.expectNone('/api/citations');
-    expect(factLine(0).textContent).toContain('A divorce needs two different people.');
+    expect(editor().textContent).toContain('A divorce needs two different people.');
   });
 
   it('an unreadable date blocks saving and a readable one is shown in words', async () => {
     await chooseFoundSource();
     typeLocators();
     await newPerson(0, 'Eleuterio Alagon');
-    addFact('Birth');
-    tick(factLine(0), 'Eleuterio Alagon');
-    typeLabelled(factLine(0), 'Date', '1917-10-14');
-    expect(factLine(0).textContent).toContain('Shown as 14 October 1917');
+    createFact(nameRow(0), 'Birth');
+    typeLabelled(editor(), 'Date', '1917-10-14');
+    expect(editor().textContent).toContain('Shown as 14 October 1917');
 
-    typeLabelled(factLine(0), 'Date', '31 Feb 1900');
-    expect(factLine(0).textContent).toContain('Use a date like 1917-10-14, 1917-10, 1917, 14 Oct 1917 or abt 1917.');
+    typeLabelled(editor(), 'Date', '31 Feb 1900');
+    expect(editor().textContent).toContain('Use a date like 1917-10-14, 1917-10, 1917, 14 Oct 1917 or abt 1917.');
     press('Save citation');
     http.expectNone('/api/citations');
 
-    addFact('Occupation');
-    tick(factLine(0), 'Eleuterio Alagon');
-    typeLabelled(factLine(0), 'Date', '1917-10-14');
-    expect(factLine(0).textContent).toContain('Shown as 14 October 1917');
-    typeLabelled(factLine(0), 'Date', '31 Feb 1900');
-    expect(factLine(0).textContent).toContain('Use a date like');
+    createFact(nameRow(0), 'Occupation');
+    typeLabelled(editor(), 'Date', '1917-10-14');
+    expect(editor().textContent).toContain('Shown as 14 October 1917');
+    typeLabelled(editor(), 'Date', '31 Feb 1900');
+    expect(editor().textContent).toContain('Use a date like');
   });
 
   it('saves the record date with the citation and blocks one it cannot read', async () => {
@@ -844,152 +904,66 @@ describe('CitationPage', () => {
     expect(root.querySelector('[data-date-error]')!.textContent).toContain('Use a date like');
   });
 
-  it('a fact the person already has can be cited instead of written again', async () => {
-    await chooseFoundSource();
-    typeLocators();
-    await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
-    pressIn(nameExtra(0), 'Yes, link');
-    await newPerson(1, 'Eleuterio Alagon');
-
-    addFact('Birth');
-    tick(factLine(0), 'Eleuterio Alagon');
-    http.expectNone('/api/persons/p1');
-    expect(factLine(0).textContent).not.toContain('Same as');
-
-    addFact('Birth');
-    tick(factLine(0), 'Antonio Alagon');
-    const read = http.expectOne('/api/persons/p1');
-    read.flush({
-      id: 'p1',
-      sex: 'male',
-      lifeStatus: null,
-      version: 1,
-      names: [],
-      relationships: [],
-      externalIds: [],
-      namedIn: [],
-      facts: [
-        {
-          id: 'f1',
-          type: 'birth',
-          kind: 'event',
-          untrusted: { value: null },
-          date: { normalized: 'abt 1891', sortDate: '1891-01-01', qualifier: 'about', calendar: 'gregorian' },
-          participants: [],
-          order: 0,
-          unsourced: false,
-          citations: [],
-        },
-        {
-          id: 'f2',
-          type: 'death',
-          kind: 'event',
-          untrusted: { value: null },
-          date: { normalized: '1950', sortDate: '1950-01-01', qualifier: 'exact', calendar: 'gregorian' },
-          participants: [],
-          order: 1,
-          unsourced: false,
-          citations: [],
-        },
-      ],
-    });
-    harness.detectChanges();
-    const line = factLine(0);
-    expect(line.textContent).toContain('A new fact');
-    expect(line.textContent).toContain('Same as: abt 1891');
-    expect(line.textContent).not.toContain('1950');
-    const same = Array.from(line.querySelectorAll<HTMLInputElement>('input[type="radio"]'))[1];
-    same.click();
-    harness.detectChanges();
-    expect(boxLabels(line)).not.toContain('Date');
-
-    // A second line for the same person asks nothing more of the server, and does not offer the fact the first line cites:
-    // a citation cites a fact once.
-    addFact('Birth');
-    tick(factLine(0), 'Antonio Alagon');
-    http.expectNone('/api/persons/p1');
-    expect(factLine(0).textContent).not.toContain('Same as: abt 1891');
+  const antonioWithBirth = () => ({
+    id: 'p1',
+    sex: 'male',
+    lifeStatus: null,
+    version: 1,
+    names: [],
+    relationships: [],
+    externalIds: [],
+    namedIn: [],
+    facts: [
+      {
+        id: 'f1',
+        type: 'birth',
+        kind: 'event',
+        untrusted: { value: null },
+        date: { normalized: 'abt 1891', sortDate: '1891-01-01', qualifier: 'about', calendar: 'gregorian' },
+        participants: [],
+        order: 0,
+        unsourced: false,
+        citations: [],
+      },
+    ],
   });
+
+  /** Links the person's birth to the first row, which is linked to Antonio Alagon, from its panel. */
+  async function linkBirth(): Promise<void> {
+    await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
+    pressIn(nameRow(0), 'Yes, link');
+    pressIn(nameRow(0), 'Link a fact or relationship');
+    (await pendingRequest(http, '/api/persons/p1')).flush(antonioWithBirth());
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    pressIn(root.querySelector<HTMLElement>('[data-link-panel]')!, 'Link');
+  }
 
   it('a cited fact is let go when its name stops being that person', async () => {
     await chooseFoundSource();
     typeLocators();
-    await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
-    pressIn(nameExtra(0), 'Yes, link');
-    addFact('Birth');
-    tick(factLine(0), 'Antonio Alagon');
-    http.expectOne('/api/persons/p1').flush({
-      id: 'p1',
-      sex: 'male',
-      lifeStatus: null,
-      version: 1,
-      names: [],
-      relationships: [],
-      externalIds: [],
-      namedIn: [],
-      facts: [
-        {
-          id: 'f1',
-          type: 'birth',
-          kind: 'event',
-          untrusted: { value: null },
-          date: { normalized: 'abt 1891', sortDate: '1891-01-01', qualifier: 'about', calendar: 'gregorian' },
-          participants: [],
-          order: 0,
-          unsourced: false,
-          citations: [],
-        },
-      ],
-    });
-    harness.detectChanges();
-    factLine(0).querySelectorAll<HTMLInputElement>('input[type="radio"]')[1].click();
-    harness.detectChanges();
-    expect(boxLabels(factLine(0))).not.toContain('Date');
+    await linkBirth();
+    expect(nameRow(0).querySelector('[data-support]')!.textContent).toContain('newly linked');
 
     changeLink(0);
     addToTree(nameRow(0));
-    expect(boxLabels(factLine(0))).toContain('Date');
+    expect(root.querySelector('[data-support]')).toBeNull();
     press('Save citation');
     const post = http.expectOne('/api/citations');
-    expect(post.request.body.facts).toEqual([{ type: 'birth', participants: [{ name: 'n0', role: 'child' }] }]);
+    expect(post.request.body.facts).toEqual([]);
     post.flush({ citationId: 'c9', sourceId: 's1' });
     await opened('c9');
   });
 
-  it('saves a cited fact by its ID', async () => {
+  it('saves a cited fact by its ID, and does not offer it twice', async () => {
     await chooseFoundSource();
     typeLocators();
-    await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
-    pressIn(nameExtra(0), 'Yes, link');
-    addFact('Birth');
-    tick(factLine(0), 'Antonio Alagon');
-    http.expectOne('/api/persons/p1').flush({
-      id: 'p1',
-      sex: 'male',
-      lifeStatus: null,
-      version: 1,
-      names: [],
-      relationships: [],
-      externalIds: [],
-      namedIn: [],
-      facts: [
-        {
-          id: 'f1',
-          type: 'birth',
-          kind: 'event',
-          untrusted: { value: null },
-          date: { normalized: 'abt 1891', sortDate: '1891-01-01', qualifier: 'about', calendar: 'gregorian' },
-          participants: [],
-          order: 0,
-          unsourced: false,
-          citations: [],
-        },
-      ],
-    });
+    await linkBirth();
+    pressIn(nameRow(0), 'Link a fact or relationship');
+    await harness.fixture.whenStable();
     harness.detectChanges();
-    typeLabelled(factLine(0), 'Date', '1891');
-    factLine(0).querySelectorAll<HTMLInputElement>('input[type="radio"]')[1].click();
-    harness.detectChanges();
+    expect(root.querySelector('[data-link-panel]')!.textContent).toContain('Everything in the tree for Antonio Alagon is linked here');
+    http.expectNone('/api/persons/p1');
     press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.body.facts).toEqual([{ factId: 'f1' }]);
@@ -997,9 +971,57 @@ describe('CitationPage', () => {
     await opened('c9');
   });
 
-  function familyLine(index: number): HTMLElement {
-    return root.querySelectorAll<HTMLElement>('[data-family-line]')[index];
-  }
+  it('adds a new fact from a person\'s row, also for others', async () => {
+    await chooseFoundSource();
+    typeLocators();
+    await newPerson(0, 'Eleuterio Alagon');
+    await newPerson(1, 'Maria Lopez');
+    await newPerson(2, 'Antonio Alagon');
+
+    createFact(nameRow(1), 'Residence');
+    expect(boxLabels(editor())).not.toContain('Maria Lopez');
+    tick(editor(), 'Antonio Alagon');
+    pressIn(editor(), 'Done');
+    expect(editor()).toBeNull();
+
+    createFact(nameRow(0), 'Marriage');
+    const selects = editor().querySelectorAll<HTMLSelectElement>('[data-with] select');
+    expect(selects.length).toBe(1);
+    choose(selects[0], '1');
+
+    press('Save citation');
+    const post = http.expectOne('/api/citations');
+    expect(post.request.body.facts).toEqual([
+      { type: 'residence', participants: [{ name: 'n1', role: 'subject' }] },
+      { type: 'residence', participants: [{ name: 'n2', role: 'subject' }] },
+      {
+        type: 'marriage',
+        participants: [
+          { name: 'n0', role: 'spouse' },
+          { name: 'n1', role: 'spouse' },
+        ],
+      },
+    ]);
+    post.flush({ citationId: 'c9', sourceId: 's1' });
+    await opened('c9');
+  });
+
+  it('opens the fact that blocks a save', async () => {
+    await chooseFoundSource();
+    typeLocators();
+    await newPerson(0, 'Eleuterio Alagon');
+    createFact(nameRow(0), 'Birth');
+    typeLabelled(editor(), 'Date', '31 Feb 1900');
+    pressIn(editor(), 'Done');
+    expect(editor()).toBeNull();
+
+    press('Save citation');
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(editor().querySelector<HTMLInputElement>('app-date-input input')!.value).toBe('31 Feb 1900');
+    expect(editor().textContent).toContain('Use a date like');
+    http.expectNone('/api/citations');
+  });
 
   function relatedRead(id: string, relationships: unknown[]) {
     return {
@@ -1015,20 +1037,65 @@ describe('CitationPage', () => {
     };
   }
 
+  const relationshipEditor = () => root.querySelector<HTMLElement>('[data-relationship-editor]')!;
+  const childSelect = () => relationshipEditor().querySelector<HTMLSelectElement>('[data-child] select')!;
+  const parentSelects = () => Array.from(relationshipEditor().querySelectorAll<HTMLSelectElement>('[data-parent] select'));
+  const typeSelect = () => relationshipEditor().querySelector<HTMLSelectElement>('[data-type] select')!;
+  const supportLines = (index: number) => Array.from(nameRow(index).querySelectorAll<HTMLElement>('[data-support]'));
+  const supported = (index: number) => supportLines(index).map((line) => line.textContent!.replace(/\s+/g, ' ').trim());
+
+  it('opens the dialog of a newly linked fact on a new citation and takes what it saved', async () => {
+    await chooseFoundSource();
+    await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
+    pressIn(nameRow(0), 'Yes, link');
+    const birth = (date: string) => ({
+      id: 'f1',
+      type: 'birth',
+      kind: 'event',
+      untrusted: { value: null, notes: null },
+      participants: [{ personId: 'p1', sex: 'male', role: 'child', untrusted: { roleAsWritten: null, nameAsWritten: 'Antonio Alagon' } }],
+      date: { normalized: date, sortDate: date, qualifier: 'exact', calendar: 'gregorian' },
+      order: 0,
+      unsourced: true,
+      citations: [],
+    });
+    const antonio = (date: string) => ({ ...relatedRead('p1', []), names: [{ untrusted: { nameAsWritten: 'Antonio Alagon' } }], facts: [birth(date)] });
+
+    pressIn(nameRow(0), 'Link a fact or relationship');
+    (await pendingRequest(http, '/api/persons/p1')).flush(antonio('1891'));
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    pressIn(root.querySelector<HTMLElement>('[data-link-panel]')!, 'Link');
+
+    findButton(nameRow(0), 'Birth, 1891')!.click();
+    harness.detectChanges();
+    (await pendingRequest(http, '/api/persons/p1')).flush(antonio('1891'));
+    await dialogDrawn('app-fact-dialog');
+    document.body.querySelector<HTMLButtonElement>('app-fact-dialog button[type="submit"]')!.click();
+    TestBed.tick();
+    http.expectOne('/api/facts/f1').flush(null, noContent);
+    (await pendingRequest(http, '/api/persons/p1')).flush(antonio('1892'));
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(findButton(nameRow(0), 'Birth, 1892')).toBeDefined();
+    document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
+    window.localStorage.clear();
+  });
+
   it('a family line saves one relationship per parent', async () => {
     await chooseFoundSource();
     typeLocators();
     await newPerson(0, 'Eleuterio Alagon');
     await typeName(1, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
-    pressIn(nameExtra(1), 'Yes, link');
+    pressIn(nameRow(1), 'Yes, link');
     await typeName(2, 'Tomasa Pantillana', [personHit('p2', 'Tomasa Pantillana')]);
-    pressIn(nameExtra(2), 'Yes, link');
+    pressIn(nameRow(2), 'Yes, link');
 
-    press('Add parents');
-    const line = familyLine(0);
+    createFamily(nameRow(0), 'Parent');
+    const line = relationshipEditor();
     expect(boxLabels(line).filter((text) => text === 'Parent').length).toBe(2);
-    choose(line.querySelector<HTMLSelectElement>('[data-child] select')!, '0');
-    const parents = line.querySelectorAll<HTMLSelectElement>('[data-parent] select');
+    expect(childSelect().value).toBe('0');
+    const parents = parentSelects();
     choose(parents[0], '1');
     harness.detectChanges();
     expect(root.textContent).toContain('3 names · 0 facts · 1 relationship');
@@ -1059,10 +1126,8 @@ describe('CitationPage', () => {
     await newPerson(1, 'Antonio Alagon');
 
     expect(Array.from(root.querySelectorAll('button')).map((b) => b.textContent?.trim())).not.toContain('Married couple');
-    press('Add parents');
-    const line = familyLine(0);
-    choose(line.querySelector<HTMLSelectElement>('[data-child] select')!, '0');
-    choose(line.querySelectorAll<HTMLSelectElement>('[data-parent] select')[0], '1');
+    createFamily(nameRow(0), 'Parent');
+    choose(parentSelects()[0], '1');
     press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.body.relationships).toEqual([{ from: 'n1', to: 'n0', relationshipType: 'birth' }]);
@@ -1074,18 +1139,14 @@ describe('CitationPage', () => {
     await chooseFoundSource();
     typeLocators();
     await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
-    pressIn(nameExtra(0), 'Yes, link');
+    pressIn(nameRow(0), 'Yes, link');
     await typeName(1, 'Agustin Alagon', [personHit('p2', 'Agustin Alagon')]);
-    pressIn(nameExtra(1), 'Yes, link');
+    pressIn(nameRow(1), 'Yes, link');
     await newPerson(2, 'Eleuterio Alagon');
 
-    press('Add parents');
-    press('Add parents');
-    choose(familyLine(1).querySelector<HTMLSelectElement>('[data-child] select')!, '0');
-    choose(familyLine(1).querySelectorAll<HTMLSelectElement>('[data-parent] select')[0], '1');
-    choose(familyLine(0).querySelector<HTMLSelectElement>('[data-child] select')!, '2');
-    choose(familyLine(0).querySelectorAll<HTMLSelectElement>('[data-parent] select')[0], '0');
-    expect(familyLine(1).textContent).not.toContain('Already in the tree');
+    createFamily(nameRow(0), 'Parent');
+    choose(parentSelects()[0], '1');
+    expect(relationshipEditor().textContent).not.toContain('Already in the tree');
 
     http.expectOne('/api/persons/p1').flush(
       relatedRead('p1', [
@@ -1103,13 +1164,15 @@ describe('CitationPage', () => {
       ]),
     );
     harness.detectChanges();
-    expect(familyLine(1).textContent).toContain('Already in the tree');
-    const type = familyLine(1).querySelector<HTMLSelectElement>('[data-type] select')!;
-    expect(type.disabled).toBe(true);
-    expect(type.value).toBe('adopted');
-    expect(type.selectedOptions[0].textContent?.trim()).toBe('Adopted');
-    expect(familyLine(0).textContent).toContain('New');
-    expect(familyLine(0).textContent).not.toContain('Already in the tree');
+    expect(relationshipEditor().textContent).toContain('Already in the tree');
+    expect(typeSelect().disabled).toBe(true);
+    expect(typeSelect().value).toBe('adopted');
+    expect(typeSelect().selectedOptions[0].textContent?.trim()).toBe('Adopted');
+
+    createFamily(nameRow(2), 'Parent');
+    choose(parentSelects()[0], '0');
+    expect(relationshipEditor().textContent).toContain('New');
+    expect(relationshipEditor().textContent).not.toContain('Already in the tree');
   });
 
   it('a family line that is incomplete blocks saving', async () => {
@@ -1118,18 +1181,17 @@ describe('CitationPage', () => {
     await newPerson(0, 'Eleuterio Alagon');
     await newPerson(1, 'Maria Lopez');
 
-    press('Add parents');
+    createFamily(nameRow(0), 'Parent');
     press('Save citation');
     http.expectNone('/api/citations');
-    expect(familyLine(0).textContent).toContain('Choose the child and at least one parent.');
+    expect(relationshipEditor().textContent).toContain('Choose the child and at least one parent.');
 
-    choose(familyLine(0).querySelector<HTMLSelectElement>('[data-child] select')!, '0');
-    choose(familyLine(0).querySelectorAll<HTMLSelectElement>('[data-parent] select')[0], '0');
+    choose(parentSelects()[0], '0');
     press('Save citation');
     http.expectNone('/api/citations');
-    expect(familyLine(0).textContent).toContain('A person cannot be on one line twice.');
+    expect(relationshipEditor().textContent).toContain('A person cannot be on one line twice.');
 
-    choose(familyLine(0).querySelectorAll<HTMLSelectElement>('[data-parent] select')[0], '1');
+    choose(parentSelects()[0], '1');
     press('Save citation');
     http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
     await opened('c9');
@@ -1142,14 +1204,163 @@ describe('CitationPage', () => {
     await newPerson(1, 'Maria Lopez');
 
     for (let line = 0; line < 2; line++) {
-      press('Add parents');
-      choose(familyLine(0).querySelector<HTMLSelectElement>('[data-child] select')!, '0');
-      choose(familyLine(0).querySelectorAll<HTMLSelectElement>('[data-parent] select')[0], '1');
+      createFamily(nameRow(0), 'Parent');
+      choose(parentSelects()[0], '1');
     }
     press('Save citation');
     http.expectNone('/api/citations');
-    expect(root.querySelectorAll('[data-family-line]').length).toBe(2);
+    expect(supportLines(0).length).toBe(2);
     expect(root.textContent).toContain("This citation already states that a parent here is this child's parent.");
+  });
+
+  it('adds a parent and a child from a person\'s row', async () => {
+    await chooseFoundSource();
+    typeLocators();
+    await newPerson(0, 'Antonio Alagon');
+    await newPerson(1, 'Eleuterio Alagon');
+    await newPerson(2, 'Agustin Alagon');
+
+    createFamily(nameRow(0), 'Child');
+    expect(parentSelects()[0].value).toBe('0');
+    expect(childSelect().value).toBe('-1');
+    choose(childSelect(), '1');
+    // The boxes stay under the row they were started from, though the line is now on the child's.
+    expect(nameRow(0).contains(relationshipEditor())).toBe(true);
+    pressIn(relationshipEditor(), 'Done');
+    expect(relationshipEditor()).toBeNull();
+    expect(supported(1)).toEqual(['Child of Antonio Alagon · new']);
+    expect(supported(0)).toEqual([]);
+
+    createFamily(nameRow(0), 'Parent');
+    expect(childSelect().value).toBe('0');
+    choose(parentSelects()[0], '2');
+    choose(typeSelect(), 'adopted');
+    pressIn(relationshipEditor(), 'Done');
+    expect(supported(0)).toEqual(['Child of Agustin Alagon (adopted) · new']);
+    expect(openRowMenu(supportLines(0)[0]).map((item) => item.textContent!.trim())).toEqual(['Edit', 'Remove']);
+
+    press('Save citation');
+    const post = http.expectOne('/api/citations');
+    expect(post.request.body.relationships).toEqual([
+      { from: 'n0', to: 'n1', relationshipType: 'birth' },
+      { from: 'n2', to: 'n0', relationshipType: 'adopted' },
+    ]);
+    post.flush({ citationId: 'c9', sourceId: 's1' });
+    await opened('c9');
+  });
+
+  it('opens the relationship that blocks a save', async () => {
+    await chooseFoundSource();
+    typeLocators();
+    await newPerson(0, 'Eleuterio Alagon');
+    await newPerson(1, 'Maria Lopez');
+    createFamily(nameRow(0), 'Parent');
+    pressIn(relationshipEditor(), 'Done');
+    expect(relationshipEditor()).toBeNull();
+
+    press('Save citation');
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(nameRow(0).contains(relationshipEditor())).toBe(true);
+    expect(parentSelects().length).toBe(2);
+    expect(relationshipEditor().textContent).toContain('Choose the child and at least one parent.');
+    http.expectNone('/api/citations');
+  });
+
+  /** A tie to a parent, as the child's read gives it. */
+  const parentTie = (id: string, parentId: string, name: string, relationshipType: string) => ({
+    id,
+    kind: 'parent_child',
+    relationshipType,
+    status: null,
+    role: 'child',
+    otherPerson: { personId: parentId, sex: 'male', untrusted: { nameAsWritten: name } },
+    order: 0,
+    unsourced: false,
+    citations: [],
+  });
+
+  /** The child, then two parents, each linked to a person. */
+  async function linkedFamily(): Promise<void> {
+    await chooseFoundSource();
+    typeLocators();
+    for (const [index, id, name] of [[0, 'p1', 'Eleuterio Alagon'], [1, 'p2', 'Antonio Alagon'], [2, 'p3', 'Tomasa Pantillana']] as const) {
+      await typeName(index, name, [personHit(id, name)]);
+      pressIn(nameRow(index), 'Yes, link');
+    }
+  }
+
+  async function answerRead(id: string, relationships: unknown[]): Promise<void> {
+    (await pendingRequest(http, `/api/persons/${id}`)).flush(relatedRead(id, relationships));
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+  }
+
+  const removeSupport = (index: number) => {
+    openRowMenu(supportLines(index)[0])
+      .find((item) => item.textContent!.trim() === 'Remove')!
+      .click();
+    harness.detectChanges();
+  };
+
+  it('reads a tie the tree already holds as linked', async () => {
+    await linkedFamily();
+
+    createFamily(nameRow(0), 'Parent');
+    await answerRead('p1', [parentTie('r1', 'p2', 'Antonio Alagon', 'adopted')]);
+    choose(parentSelects()[0], '1');
+    expect(relationshipEditor().textContent).toContain('Already in the tree');
+    expect(typeSelect().disabled).toBe(true);
+    expect(typeSelect().value).toBe('adopted');
+    choose(parentSelects()[1], '2');
+    expect(relationshipEditor().textContent).not.toContain('Already in the tree');
+    expect(typeSelect().disabled).toBe(false);
+    pressIn(relationshipEditor(), 'Done');
+    expect(supported(0)).toEqual(['Child of Antonio Alagon (adopted) · newly linked', 'Child of Tomasa Pantillana · new']);
+    removeSupport(0);
+    removeSupport(0);
+    expect(supported(0)).toEqual([]);
+
+    createFamily(nameRow(0), 'Parent');
+    choose(parentSelects()[0], '1');
+    pressIn(relationshipEditor(), 'Done');
+    expect(supported(0)).toEqual(['Child of Antonio Alagon (adopted) · newly linked']);
+
+    createFamily(nameRow(2), 'Parent');
+    choose(parentSelects()[0], '1');
+    pressIn(relationshipEditor(), 'Done');
+    expect(supported(2)).toEqual(['Child of Antonio Alagon · new']);
+    await answerRead('p3', [parentTie('r2', 'p2', 'Antonio Alagon', 'step')]);
+    expect(supported(2)).toEqual(['Child of Antonio Alagon (step) · newly linked']);
+
+    press('Save citation');
+    const post = http.expectOne('/api/citations');
+    expect(post.request.body.relationships).toEqual([
+      { from: 'n1', to: 'n0', relationshipType: 'adopted' },
+      { from: 'n1', to: 'n2', relationshipType: 'step' },
+    ]);
+    post.flush({ citationId: 'c9', sourceId: 's1' });
+    await opened('c9');
+  });
+
+  it('leaves a line reopened or removed before its read arrives', async () => {
+    await linkedFamily();
+    createFamily(nameRow(0), 'Parent');
+    choose(parentSelects()[0], '1');
+    pressIn(relationshipEditor(), 'Done');
+    openRowMenu(supportLines(0)[0])
+      .find((item) => item.textContent!.trim() === 'Edit')!
+      .click();
+    harness.detectChanges();
+    createFamily(nameRow(2), 'Parent');
+    choose(parentSelects()[0], '1');
+    pressIn(relationshipEditor(), 'Done');
+    removeSupport(2);
+
+    await answerRead('p1', [parentTie('r1', 'p2', 'Antonio Alagon', 'adopted')]);
+    await answerRead('p3', [parentTie('r2', 'p2', 'Antonio Alagon', 'step')]);
+    expect(supported(0)).toEqual(['Child of Antonio Alagon · new']);
+    expect(supported(2)).toEqual([]);
   });
 
   describe('starting the next citation', () => {
@@ -1209,18 +1420,16 @@ describe('CitationPage', () => {
       await chooseFoundSource();
       typeLocators();
       await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
-      pressIn(nameExtra(0), 'Yes, link');
-      addFact('Birth');
-      tick(factLine(0), 'Antonio Alagon');
+      pressIn(nameRow(0), 'Yes, link');
+      pressIn(nameRow(0), 'Link a fact or relationship');
       http.expectOne('/api/persons/p1').flush(person);
       press('Save and start the next citation');
       http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
       await settle();
 
       await typeName(0, 'Antonio Alagon', [personHit('p1', 'Antonio Alagon')]);
-      pressIn(nameExtra(0), 'Yes, link');
-      addFact('Birth');
-      tick(factLine(0), 'Antonio Alagon');
+      pressIn(nameRow(0), 'Yes, link');
+      pressIn(nameRow(0), 'Link a fact or relationship');
       http.expectOne('/api/persons/p1').flush(person);
     });
 
@@ -1334,8 +1543,10 @@ describe('CitationPage on an existing citation', () => {
     };
   }
 
-  async function open(search = '', body: CitationView = stored(), role = 'editor'): Promise<void> {
+  async function open(search = '', body: CitationView = stored(), role = 'editor', beforePage?: () => void): Promise<void> {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)] });
+    // What draws beside the page goes up first, since creating it later takes the page out of the document.
+    beforePage?.();
     http = TestBed.inject(HttpTestingController);
     harness = await RouterTestingHarness.create();
     const navigation = harness.navigateByUrl(`/citations/c1${search}`);
@@ -1355,15 +1566,27 @@ describe('CitationPage on an existing citation', () => {
 
   const saveChanges = () => findButton(root, 'Save changes')!;
 
-  /** Opens a stored fact's editor with the line's Edit button, which is an icon named for the fact and its people. */
-  function pressEdit(line: HTMLElement): void {
-    line.querySelector<HTMLButtonElement>('button[aria-label^="Edit "]')!.click();
-    harness.detectChanges();
+  const nameRows = () => Array.from(root.querySelectorAll<HTMLElement>('[data-name-row]'));
+  const nameRow = (index: number) => nameRows()[index];
+
+  /** Opens a name row's boxes with its Edit button. */
+  function pressEdit(row: HTMLElement): void {
+    press('Edit', row);
   }
 
-  /** Removes a stored fact with the Remove in its menu. */
-  function removeFact(line: HTMLElement): void {
-    menuItem(line, 'Remove')!.click();
+  /** Opens the name row's boxes and types another name in it. */
+  function rename(index: number, text: string): void {
+    pressEdit(nameRow(index));
+    type(`#name-${index}`, text);
+  }
+
+  const factEditor = () => root.querySelector<HTMLElement>('[data-fact-editor]')!;
+  const emptyPerson = (id: string) => ({ id, sex: 'male', lifeStatus: null, version: 1, names: [], facts: [], relationships: [], externalIds: [], namedIn: [] });
+
+  /** Starts a new fact from the row of a linked person, answering the read its panel asks for. */
+  function createForLinked(row: HTMLElement, type: string): void {
+    createFact(row, type);
+    http.match('/api/persons/p1').forEach((request) => request.flush(emptyPerson('p1')));
     harness.detectChanges();
   }
 
@@ -1371,6 +1594,126 @@ describe('CitationPage on an existing citation', () => {
   function isOpen(section: string): boolean {
     return root.querySelector(`[data-section="${section}"] button[brnAccordionTrigger]`)!.getAttribute('aria-expanded') === 'true';
   }
+
+  it('opens the row that blocks a save', async () => {
+    await open();
+    press('Add person');
+    await settle();
+    type('[data-name-row]:nth-child(3) [data-notes-box]', 'padrino');
+    press('Done', nameRow(2));
+    expect(nameRow(2).querySelector('input')).toBeNull();
+
+    press('Save changes');
+    await settle();
+    expect(nameRow(2).querySelector('[data-name-box]')).not.toBeNull();
+    expect(nameRow(2).textContent).toContain('Type the name, or clear this row.');
+    http.expectNone((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
+  });
+
+  describe('the People list', () => {
+    const person = (id: string, name: string) => ({ personId: id, sex: null, untrusted: { nameAsWritten: name } });
+
+    /** A bride written under another name, a child written in capitals, and someone linked whose name is not written. */
+    function three(): CitationView {
+      const base = stored();
+      return {
+        ...base,
+        names: [
+          { id: 'n1', position: 0, untrusted: { nameAsWritten: 'Mabel Venthorpe', notes: 'the bride' }, person: person('p5', 'Mabel Aldren') },
+          { id: 'n2', position: 1, untrusted: { nameAsWritten: 'ELEUTERIO ALAGON', notes: 'born at dawn' }, person: person('p1', 'Eleuterio Alagon') },
+          { id: 'n3', position: 2, untrusted: { nameAsWritten: null, notes: null }, person: person('p6', 'Rosa Cruz') },
+        ],
+      };
+    }
+
+    const list = () => root.querySelector<HTMLElement>('app-citation-people')!;
+
+    it('lists each person with what the citation says and supports, and edits a row on request', async () => {
+      await open('', three());
+      expect(list().querySelector('h2')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('People 3');
+      expect(nameRows().length).toBe(3);
+      expect(nameRow(0).querySelector('a[href="/persons/p5"]')!.textContent!.trim()).toBe('Mabel Aldren');
+      expect(nameRow(0).textContent).toContain('written "Mabel Venthorpe"');
+      expect(nameRow(1).querySelector('a[href="/persons/p1"]')!.textContent!.trim()).toBe('Eleuterio Alagon');
+      expect(nameRow(1).textContent).not.toContain('written');
+      expect(nameRow(2).querySelector('a[href="/persons/p6"]')!.textContent!.trim()).toBe('Rosa Cruz');
+      expect(nameRow(2).textContent).not.toContain('written');
+      expect(nameRow(0).textContent).toContain('the bride');
+      expect(nameRow(1).textContent).toContain('born at dawn');
+      expect(nameRow(1).querySelector('[data-support]')!.textContent).toContain('Baptism, 14 October 1917, Jandig');
+      expect(list().querySelector('input')).toBeNull();
+      expect(root.querySelectorAll('#link-l1').length).toBe(1);
+
+      pressEdit(nameRow(0));
+      expect(nameRow(0).querySelector<HTMLInputElement>('[data-name-box]')!.value).toBe('Mabel Venthorpe');
+      expect(nameRow(0).querySelector<HTMLInputElement>('[data-notes-box]')!.value).toBe('the bride');
+      expect(nameRow(0).querySelector('app-person-picker')).not.toBeNull();
+      expect(nameRow(0).querySelector('select')).toBeNull();
+      expect(nameRow(1).querySelector('input')).toBeNull();
+      press('Add role', nameRow(0));
+      expect(nameRow(0).querySelector('[data-role] select')).not.toBeNull();
+      type('#name-0', 'Mabel V. Aldren');
+      press('Done', nameRow(0));
+      expect(list().querySelector('input')).toBeNull();
+      expect(list().querySelector('select')).toBeNull();
+
+      press('Add person');
+      await settle();
+      expect(nameRows().length).toBe(4);
+      expect(document.activeElement).toBe(nameRow(3).querySelector('[data-name-box]'));
+      expect((document.activeElement as HTMLInputElement).value).toBe('');
+
+      press('Save changes');
+      const put = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
+      expect(put.request.body.names.map((n: { nameAsWritten: string | null }) => n.nameAsWritten)).toEqual(['Mabel V. Aldren', 'ELEUTERIO ALAGON', null]);
+    });
+
+    it('opens and focuses the next row on Enter in a name box, the empty one after the last', async () => {
+      await open('', three());
+      const enter = async (index: number): Promise<void> => {
+        nameRow(index).querySelector('[data-name-box]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+        await settle();
+      };
+      pressEdit(nameRow(1));
+      await enter(1);
+      expect(document.activeElement).toBe(nameRow(2).querySelector('[data-name-box]'));
+      await enter(2);
+      expect(nameRows().length).toBe(4);
+      expect(document.activeElement).toBe(nameRow(3).querySelector('[data-name-box]'));
+    });
+
+    it('calls a linked person with no name an unnamed person, never by their ID', async () => {
+      const base = stored();
+      await open('', { ...base, names: [{ id: 'n1', position: 0, untrusted: { nameAsWritten: null, notes: null }, person: { personId: 'p9', sex: null, untrusted: { nameAsWritten: null } } }] });
+      expect(nameRow(0).querySelector('a[href="/persons/p9"]')!.textContent!.trim()).toBe('Unnamed person');
+      expect(nameRow(0).textContent).not.toContain('p9');
+      pressEdit(nameRow(0));
+      expect(findButton(nameRow(0), 'Unnamed person')).toBeDefined();
+      expect(nameRow(0).textContent).not.toContain('p9');
+      expect(nameRow(0).querySelector('button[aria-label="Actions for Unnamed person"]')).not.toBeNull();
+    });
+
+    it('says what other citations support and keeps what is about no one named', async () => {
+      const base = stored();
+      await open('', { ...base, cites: [{ ...base.cites[0], citedByCount: 2 }, ...base.cites.slice(1)] });
+      expect(root.querySelector('#link-l1')!.textContent).toContain('also in 1 other citation');
+      expect(root.querySelector('#link-l2')!.textContent).not.toContain('also in');
+      const others = list().querySelector<HTMLElement>('[data-others]')!;
+      expect(others.querySelector('h3')!.textContent!.trim()).toBe('Not about anyone named here');
+      expect(others.querySelector('#link-l3')!.textContent).toContain('A deleted fact');
+      expect(others.querySelector('#link-l1')).toBeNull();
+      expect(nameRow(1).textContent).toContain('Link this name to a person to add what this citation supports.');
+      expect(nameRow(0).textContent).not.toContain('Link this name');
+    });
+
+    it('shows a viewer the people without controls', async () => {
+      await open('', three(), 'viewer');
+      expect(nameRows().length).toBe(3);
+      expect(nameRow(0).textContent).toContain('Mabel Aldren');
+      expect(nameRow(1).querySelector('[data-support]')!.textContent).toContain('Baptism');
+      expect(list().querySelector('button, input, select, textarea')).toBeNull();
+    });
+  });
 
   it('shows a viewer the citation without a way to change it', async () => {
     await open('', stored(), 'viewer');
@@ -1381,8 +1724,8 @@ describe('CitationPage on an existing citation', () => {
     expect(findButton(root, 'Save changes')).toBeUndefined();
     expect(findButton(root, 'Discard changes')).toBeUndefined();
     expect(root.querySelector('[data-citation-header] button.row-menu')).toBeNull();
-    expect(root.querySelector('[data-add-fact]')).toBeNull();
-    const names = root.querySelector('app-name-rows')!;
+    expect(findButton(root, 'Link a fact or relationship')).toBeUndefined();
+    const names = root.querySelector('app-citation-people')!;
     expect(names.textContent).toContain('Eleuterio Alagon');
     expect(names.querySelector('a[href="/persons/p1"]')).not.toBeNull();
     expect(names.querySelector('app-row-menu')).toBeNull();
@@ -1391,12 +1734,9 @@ describe('CitationPage on an existing citation', () => {
     expect(names.querySelectorAll('[data-name-row]').length).toBe(2);
   });
 
-  it('folds where it is away under a heading that sums it up, and keeps the rest open', async () => {
+  it('folds where it is away under a heading that sums it up', async () => {
     await open();
     expect(isOpen('where')).toBe(false);
-    expect(isOpen('names')).toBe(true);
-    expect(isOpen('facts')).toBe(true);
-    expect(isOpen('relationships')).toBe(true);
     const where = root.querySelector<HTMLElement>('[data-section="where"]')!;
     expect(where.querySelector('h3')!.textContent).toContain('Where it is');
     expect(where.querySelector('[data-summary]')!.textContent).toBe('f. 84, no. 461');
@@ -1413,14 +1753,11 @@ describe('CitationPage on an existing citation', () => {
     expect(where.querySelector('[data-summary]')!.textContent).toBe('f. 85, no. 461');
   });
 
-  it('lays out each accordion section inside its fieldset without inert contentClass attributes', async () => {
+  it('lays out the accordion section inside its fieldset without inert contentClass attributes', async () => {
     await open();
-    for (const section of ['where', 'names', 'facts', 'relationships']) {
-      const content = root.querySelector<HTMLElement>(`[data-section="${section}"] hlm-accordion-content`)!;
-      expect(content.hasAttribute('contentClass')).toBe(false);
-      const fieldset = content.querySelector<HTMLFieldSetElement>('fieldset')!;
-      expect(fieldset.classList.contains('grid')).toBe(true);
-    }
+    const content = root.querySelector<HTMLElement>('[data-section="where"] hlm-accordion-content')!;
+    expect(content.hasAttribute('contentClass')).toBe(false);
+    expect(content.querySelector<HTMLFieldSetElement>('fieldset')!.classList.contains('grid')).toBe(true);
   });
 
   it('opens and flags a folded section when a save finds something to fix in it', async () => {
@@ -1430,14 +1767,12 @@ describe('CitationPage on an existing citation', () => {
     press('Save changes');
     expect(isOpen('where')).toBe(true);
     expect(root.querySelector('[data-section="where"] h3')!.textContent).toContain('Needs attention');
-    expect(root.querySelector('[data-section="names"] h3')!.textContent).not.toContain('Needs attention');
     http.expectNone('/api/citations/c1');
   });
 
-  it('keeps the sections as they were when the citation is read again after a save', async () => {
+  it('keeps the section as it was when the citation is read again after a save', async () => {
     await open();
     root.querySelector<HTMLButtonElement>('[data-section="where"] button[brnAccordionTrigger]')!.click();
-    root.querySelector<HTMLButtonElement>('[data-section="facts"] button[brnAccordionTrigger]')!.click();
     await settle();
     type('#citation-locator', 'f. 85, no. 461');
     press('Save changes');
@@ -1445,7 +1780,6 @@ describe('CitationPage on an existing citation', () => {
     (await pendingRequest(http, '/api/citations/c1')).flush(stored());
     await settle();
     expect(isOpen('where')).toBe(true);
-    expect(isOpen('facts')).toBe(false);
   });
 
   it('pins a save bar only while something is unsaved, and lets the header scroll away', async () => {
@@ -1499,13 +1833,16 @@ describe('CitationPage on an existing citation', () => {
       const base = stored();
       return { ...base, names: base.names.map((name, index) => (index === 0 ? { ...name, role } : name)) };
     };
-    const roleSelect = (index: number) => root.querySelectorAll<HTMLElement>('[data-name-row]')[index].querySelector<HTMLSelectElement>('[data-role] select')!;
+    const roleSelect = (index: number) => nameRow(index).querySelector<HTMLSelectElement>('[data-role] select')!;
     const choose = (select: HTMLSelectElement, value: string) => {
       select.value = value;
       select.dispatchEvent(new Event('change'));
       harness.detectChanges();
     };
     await open('', witnessed('witness'));
+    expect(nameRow(0).querySelector('[data-role-text]')!.textContent).toBe('Witness');
+    pressEdit(nameRow(0));
+    pressEdit(nameRow(1));
     expect(Array.from(roleSelect(0).options).map((o) => [o.value, o.textContent?.trim()])).toEqual([
       ['', ''],
       ['godparent', 'Godparent'],
@@ -1514,6 +1851,8 @@ describe('CitationPage on an existing citation', () => {
       ['other', 'Other'],
     ]);
     expect(roleSelect(0).value).toBe('witness');
+    expect(roleSelect(1)).toBeNull();
+    press('Add role', nameRow(1));
     expect(roleSelect(1).value).toBe('');
 
     choose(roleSelect(0), 'godparent');
@@ -1524,6 +1863,8 @@ describe('CitationPage on an existing citation', () => {
     first.flush(null, noContent);
     (await pendingRequest(http, '/api/citations/c1')).flush(witnessed('godparent'));
     await settle();
+    // The citation read again shows its rows closed.
+    pressEdit(nameRow(0));
     expect(roleSelect(0).value).toBe('godparent');
 
     choose(roleSelect(0), '');
@@ -1534,7 +1875,7 @@ describe('CitationPage on an existing citation', () => {
     await pendingRequest(http, '/api/citations/c1');
   });
 
-  it('shows each name as a table row with its link and moves linking and removing into menus', async () => {
+  it('shows each name as a row with its link and moves unlinking and removing into menus', async () => {
     const linked = { personId: 'p2', sex: 'male', untrusted: { nameAsWritten: 'Antonio Alagon' } };
     await open('', {
       ...stored(),
@@ -1543,41 +1884,32 @@ describe('CitationPage on an existing citation', () => {
         { id: 'n2', position: 1, untrusted: { nameAsWritten: 'Vicente Pantillana', notes: 'padrino' }, person: null },
       ],
     });
-    const table = root.querySelector('table')!;
-    expect(Array.from(table.querySelectorAll('th')).map((h) => h.textContent?.trim())).toEqual(['Name as written & notes', 'Role', 'Person']);
-    const heading = root.querySelector('[data-section="names"] h3')!;
-    expect(heading.querySelector('[data-summary]')!.textContent).toBe('2 names');
-    expect(heading.textContent).toContain('1 not linked');
-    const rows = Array.from(root.querySelectorAll<HTMLElement>('tr[data-name-row]'));
-    expect(rows.length).toBe(3);
+    expect(root.querySelector('app-citation-people h2')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('People 2');
+    expect(nameRows().length).toBe(2);
+    expect(nameRow(0).querySelector('a[href="/persons/p2"]')!.textContent!.trim()).toBe('Antonio Alagon');
+    expect(nameRow(1).querySelector('a')).toBeNull();
 
-    expect(findButton(rows[0], 'Antonio Alagon')).toBeDefined();
-    expect(findButton(rows[1], 'Link person')).toBeDefined();
-    expect(findButton(rows[0], 'Link person')).toBeUndefined();
+    pressEdit(nameRow(0));
+    pressEdit(nameRow(1));
+    expect(findButton(nameRow(0), 'Antonio Alagon')).toBeDefined();
+    expect(findButton(nameRow(1), 'Link person')).toBeDefined();
+    expect(findButton(nameRow(0), 'Link person')).toBeUndefined();
+    expect(nameRow(1).querySelector('[data-name-box]')!.getAttribute('aria-label')).toBe('Name as written, row 2');
+    expect(nameRow(1).querySelector('[data-notes-box]')!.getAttribute('aria-label')).toBe('In this citation, row 2');
 
-    const items = openPopoverFrom(findButton(rows[1], 'Link person')!);
+    const items = openPopoverFrom(findButton(nameRow(1), 'Link person')!);
     expect(items.map((i) => i.textContent?.trim())).toEqual(['Add “Vicente Pantillana” to the tree']);
     items[0].click();
     harness.detectChanges();
-    expect(rows[1].textContent).toContain('New person');
-    expect(findButton(rows[1], 'New person · Sex unknown')).toBeDefined();
+    expect(findButton(nameRow(1), 'New person · Sex unknown')).toBeDefined();
 
-    const menu = rows[0].querySelector<HTMLButtonElement>('button[aria-label="Actions for Antonio Alagon"]')!;
-    expect(menu).not.toBeNull();
-    expect(openRowMenu(rows[0]).map((i) => i.textContent?.trim())).toEqual(['Unlink', 'Remove from this citation']);
-    const page = document.body.querySelector<HTMLAnchorElement>('.cdk-overlay-container a[hlmDropdownMenuItem]')!;
-    expect(page.textContent?.trim()).toBe('Open person page');
-    expect(page.getAttribute('href')).toBe('/persons/p2');
-    expect(page.target).toBe('_blank');
-    for (const row of rows) {
+    expect(nameRow(0).querySelector('button[aria-label="Actions for Antonio Alagon"]')).not.toBeNull();
+    expect(openRowMenu(nameRow(0)).map((i) => i.textContent?.trim())).toEqual(['Unlink person', 'Remove from this citation']);
+    for (const row of nameRows()) {
       const texts = Array.from(row.querySelectorAll('button')).map((b) => b.textContent?.trim());
       expect(texts).not.toContain('Remove');
       expect(texts).not.toContain('Change');
     }
-
-    expect(rows[2].querySelector<HTMLInputElement>('[data-name-box]')!.placeholder).toBe('Add another name…');
-    expect(rows[1].querySelector('[data-name-box]')!.getAttribute('aria-label')).toBe('Name as written, row 2');
-    expect(rows[1].querySelector('[data-notes-box]')!.getAttribute('aria-label')).toBe('Notes, row 2');
   });
 
   it('offers no source editing on a stored citation, only a link to its source', async () => {
@@ -1640,7 +1972,7 @@ describe('CitationPage on an existing citation', () => {
       expect(tabs().find((tab) => tab.getAttribute('aria-selected') === 'true')!.textContent!.trim()).toBe('Spanish');
       expect(shownText().textContent).toBe('El 3 de mayo\nbauticé');
       expect(shownText().classList).toContain('whitespace-pre-wrap');
-      expect(root.querySelectorAll('[data-section]').length).toBe(4);
+      expect(root.querySelectorAll('[data-section]').length).toBe(1);
       expect(root.querySelector('[data-section="text"]')).toBeNull();
       expect(pane.querySelector('textarea')).toBeNull();
     });
@@ -1844,14 +2176,14 @@ describe('CitationPage on an existing citation', () => {
     const imagePane = () => root.querySelector<HTMLElement>('[data-image-pane]')!;
     expect(imagePane().classList).not.toContain('hidden');
 
-    // Advance to image 2, zoom in, and open a stored fact editor before hiding the image pane.
+    // Advance to image 2, zoom in, and open a name row before hiding the image pane.
     root.querySelector<HTMLButtonElement>('button[aria-label="Next"]')!.click();
     root.querySelector<HTMLButtonElement>('button[aria-label="Zoom in"]')!.click();
-    pressEdit(root.querySelector<HTMLElement>('#link-l1')!);
+    pressEdit(nameRow(0));
     await settle();
     expect(root.textContent).toContain('2 of 2');
     expect(root.textContent).toContain('125%');
-    expect(findButton(root.querySelector<HTMLElement>('#link-l1')!, 'Close')).toBeDefined();
+    expect(findButton(nameRow(0), 'Done')).toBeDefined();
 
     const toggle = () => root.querySelector<HTMLButtonElement>('[data-toggle-image-pane]')!;
     expect(toggle().textContent!.trim()).toBe('Hide images (2)');
@@ -1862,7 +2194,7 @@ describe('CitationPage on an existing citation', () => {
     expect(toggle().textContent!.trim()).toBe('Show images (2)');
     expect(toggle().classList).toContain('inline-flex');
     expect(toggle().classList).not.toContain('hidden');
-    expect(findButton(root.querySelector<HTMLElement>('#link-l1')!, 'Close')).toBeDefined();
+    expect(findButton(nameRow(0), 'Done')).toBeDefined();
 
     toggle().click();
     await settle();
@@ -2001,13 +2333,10 @@ describe('CitationPage on an existing citation', () => {
     });
   });
 
-  it('creates the places a stored line typed before it saves the citation, and only once', async () => {
+  it('creates the places a new fact line typed before it saves the citation, and only once', async () => {
     await open();
-    const baptism = root.querySelector<HTMLElement>('#link-l1')!;
-    pressEdit(baptism);
-    baptism.querySelector<HTMLButtonElement>('app-place-picker button.clear')!.click();
-    harness.detectChanges();
-    type('#link-l1 app-place-picker input', 'Tinago, Jandig');
+    createForLinked(nameRow(0), 'Residence');
+    type('[data-fact-editor] app-place-picker input', 'Tinago, Jandig');
     (await pendingRequest(http, '/api/places/match?q=Tinago,%20Jandig')).flush({
       matches: [{ placeId: 'pl1', untrusted: { placeNames: ['Jandig', 'Maribojoc'], newNames: ['Tinago'] } }],
     });
@@ -2025,7 +2354,7 @@ describe('CitationPage on an existing citation', () => {
     harness.detectChanges();
     expect(root.querySelector<HTMLInputElement>('#citation-locator')!.value).toBe('f. 99, no. 461');
     const put = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
-    expect(put.request.body.facts).toEqual([{ citationLinkId: 'l1', date: '1917-10-14', placeId: 'pl9' }]);
+    expect(put.request.body.facts).toEqual([{ type: 'residence', participants: [{ name: 'n0', role: 'subject' }], placeId: 'pl9' }]);
 
     // A refused save leaves the line on the place now created, so saving again creates nothing.
     put.flush({ code: 'invalid_value', message: 'No.' }, { status: 400, statusText: 'Bad Request' });
@@ -2068,17 +2397,13 @@ describe('CitationPage on an existing citation', () => {
     await open();
     expect(root.querySelector('h1')!.textContent).toContain('f. 84, no. 461');
     expect(root.textContent).toContain('Libro de bautismos');
-    expect(root.querySelector<HTMLInputElement>('#name-0')!.value).toBe('Eleuterio Alagon');
-    expect(root.querySelector<HTMLInputElement>('#name-1')!.value).toBe('Vicente Pantillana');
+    expect(nameRow(0).textContent).toContain('Eleuterio Alagon');
+    expect(nameRow(1).textContent).toContain('Vicente Pantillana');
     const baptism = root.querySelector<HTMLElement>('#link-l1')!;
     expect(baptism.textContent).toContain('14 October 1917');
     expect(saveChanges().disabled).toBe(true);
 
-    pressEdit(baptism);
-    type('#fact-0-date', '1917-10-15');
     type('#citation-locator', 'f. 85, no. 461');
-    expect(baptism.textContent).toContain('Changed · not saved yet');
-    expect(root.querySelector('#link-l2')!.textContent).not.toContain('Changed');
     expect(saveChanges().disabled).toBe(false);
 
     press('Save changes');
@@ -2088,9 +2413,7 @@ describe('CitationPage on an existing citation', () => {
     expect('source' in body || 'sourceId' in body).toBe(false);
     expect(body.citation.locator).toBe('f. 85, no. 461');
     expect('repositories' in body.citation).toBe(false);
-    expect(body.facts).toEqual([
-      { citationLinkId: 'l1', value: undefined, date: '1917-10-15', placeId: 'pl1' },
-    ].map((fact) => JSON.parse(JSON.stringify(fact))));
+    expect(body.facts).toEqual([]);
     expect(body.names.map((n: { id: string }) => n.id)).toEqual(['n1', 'n2']);
     expect(body.names[0].personId).toBe('p1');
     put.flush(null, noContent);
@@ -2292,31 +2615,21 @@ describe('CitationPage on an existing citation', () => {
     });
   });
 
-  it('says why beside a closed line whose date cannot be read', async () => {
+  it('says why beside a new line whose date cannot be read', async () => {
     await open();
-    const baptism = root.querySelector<HTMLElement>('#link-l1')!;
-    pressEdit(baptism);
-    type('#fact-0-date', '14 Octo 1917');
-    press('Close', baptism);
+    createForLinked(nameRow(0), 'Birth');
+    type('[data-fact-editor] app-date-input input', '14 Octo 1917');
     press('Save changes');
     http.expectNone((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
-    expect(baptism.querySelector('[role="alert"]')!.textContent).toContain('Use a date like');
-  });
-
-  it('names the parent and child on the button that edits a stored relationship', async () => {
-    await open('', related());
-    const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-edit-relationship]'));
-    expect(buttons.length).toBeGreaterThan(0);
-    expect(buttons[0].getAttribute('aria-label')).toMatch(/^Edit relationship of .+ to .+$/);
-    expect(buttons[0].textContent?.trim()).toBe('');
+    expect(factEditor().textContent).toContain('Use a date like');
   });
 
   it('returns what was loaded when changes are discarded', async () => {
     await open();
-    type('#name-1', 'Someone else');
+    rename(1, 'Someone else');
     expect(saveChanges().disabled).toBe(false);
     press('Discard changes');
-    expect(root.querySelector<HTMLInputElement>('#name-1')!.value).toBe('Vicente Pantillana');
+    expect(nameRow(1).textContent).toContain('Vicente Pantillana');
     expect(saveChanges().disabled).toBe(true);
     http.expectNone(() => true);
   });
@@ -2325,7 +2638,7 @@ describe('CitationPage on an existing citation', () => {
     await open('?imageFailed=1', stored({ repositories: [{ id: 'h1', holdingId: 'hd1', repositoryId: 'r1', untrusted: { repositoryName: 'FamilySearch', locator: null, url: null, holdingUrl: null } }] }));
     const sentence = 'The citation was saved, but its image was not. Add it again in the image panel.';
     expect(root.textContent).toContain(sentence);
-    type('#name-1', 'Someone else');
+    rename(1, 'Someone else');
     const file = new File([new Uint8Array([1, 2, 3])], 'page.png', { type: 'image/png' });
     const area = root.querySelector<HTMLElement>('[data-drop-area]')!;
     const drop = new Event('drop', { bubbles: true, cancelable: true });
@@ -2450,21 +2763,16 @@ describe('CitationPage on an existing citation', () => {
     http.expectOne('/api/citations/c1/media?fileName=page.png');
   });
 
-  it('shows what a stored line holds, and a cite of a deleted fact as a line to remove', async () => {
+  it('shows what a stored fact holds, and a cite of a deleted fact among what is about no one named', async () => {
     await open();
-    const occupation = root.querySelector<HTMLElement>('#link-l2')!;
-    expect(occupation.querySelector('#fact-1-value')).toBeNull();
-    pressEdit(occupation);
-    expect(occupation.querySelector<HTMLInputElement>('#fact-1-value')!.value).toBe('carpenter');
-
-    const deleted = root.querySelector<HTMLElement>('#link-l3')!;
-    expect(deleted.textContent).toContain('Cites a deleted fact');
-    expect(Array.from(deleted.querySelectorAll('button')).map((b) => b.textContent?.trim())).toEqual(['Remove']);
-    press('Remove', deleted);
-    press('Save changes');
-    const body = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT').request.body;
-    expect(body.remove).toEqual({ citationLinkIds: ['l3'] });
-    expect(root.querySelector('#link-l1')).not.toBeNull();
+    expect(root.querySelector('#link-l2')!.textContent!.trim()).toBe('Occupation, carpenter');
+    const deleted = root.querySelector<HTMLElement>('[data-others] #link-l3')!;
+    expect(deleted.textContent!.trim()).toBe('A deleted fact');
+    // A stored fact has no boxes here; its line opens its dialog, which a deleted one has none to open.
+    expect(factEditor()).toBeNull();
+    expect(root.querySelector('[data-support] input')).toBeNull();
+    expect(root.querySelector('#link-l2 button')).not.toBeNull();
+    expect(Array.from(deleted.querySelectorAll('button'))).toEqual([deleted.querySelector('button.row-menu')]);
   });
 
   const person = (id: string, name: string) => ({ personId: id, sex: null, untrusted: { nameAsWritten: name } });
@@ -2499,9 +2807,8 @@ describe('CitationPage on an existing citation', () => {
   }
 
   const compact = (element: Element): string => (element.textContent ?? '').replace(/\s+/g, ' ');
-  const familyLines = () => Array.from(root.querySelectorAll<HTMLElement>('[data-family-line]'));
 
-  it('lists stored facts under the people they are about, each on one line with its edit button', async () => {
+  it('lists each stored fact on the rows of the people it is about', async () => {
     const antonio = person('p2', 'Antonio Alagon');
     const aleja = person('p3', 'Aleja Ramasola');
     const cite = (link: string, type: string, position: number, persons: (typeof antonio)[]) => ({
@@ -2533,28 +2840,13 @@ describe('CitationPage on an existing citation', () => {
         cite('l3', 'birth', 2, [antonio]),
       ],
     });
-    const section = root.querySelector<HTMLElement>('app-fact-lines')!;
-    expect(Array.from(section.querySelectorAll('h3')).map((h) => h.textContent?.trim())).toEqual([
-      'Antonio Alagon and Aleja Ramasola',
-      'Antonio Alagon',
-      'Aleja Ramasola',
-    ]);
-    const birth = root.querySelector<HTMLElement>('#link-l3')!;
-    // The heading names the people, so the line does not name them again.
-    expect(birth.querySelector('[data-summary]')).not.toBeNull();
-    expect(birth.querySelector('[data-summary]')!.textContent).not.toContain('Antonio Alagon');
-    expect(birth.querySelector('input')).toBeNull();
-    birth.querySelector<HTMLButtonElement>('button[aria-label="Edit Birth of Antonio Alagon"]')!.click();
-    harness.detectChanges();
-    expect(birth.querySelector('#fact-2-date')).not.toBeNull();
-    expect(findButton(birth, 'Close')).toBeDefined();
-    expect(birth.textContent).not.toContain('Changed');
-    type('#fact-2-date', '1890');
-    expect(birth.textContent).toContain('Changed · not saved yet');
-    expect(openRowMenu(birth).map((item) => item.textContent?.trim())).toEqual(['Remove']);
+    const lines = (index: number) => Array.from(nameRow(index).querySelectorAll('[data-support]')).map((line) => line.textContent!.trim());
+    expect(lines(0)).toEqual(['Marriage with Aleja Ramasola', 'Birth']);
+    expect(lines(1)).toEqual(['Marriage with Antonio Alagon', 'Residence']);
+    expect(root.querySelectorAll('#link-l1').length).toBe(1);
   });
 
-  it('opens a new fact and a new family right under the buttons that add them, with the cursor in their first field', async () => {
+  it('opens a new fact and a new relationship under their row, with the cursor in their first field', async () => {
     const body = related();
     const vicente = person('p5', 'Vicente Pantillana');
     const names = body.names.map((name) => (name.id === 'n2' ? { ...name, person: vicente } : name));
@@ -2563,51 +2855,33 @@ describe('CitationPage on an existing citation', () => {
     const before = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = scrolled;
     try {
-      const factLines = () => Array.from(root.querySelectorAll<HTMLElement>('[data-fact-line]'));
-      const newFacts = () => factLines().filter((line) => line.hasAttribute('data-new'));
-      expect(factLines().length).toBe(2);
+      expect(factEditor()).toBeNull();
 
-      addFact('Baptism');
+      createForLinked(nameRow(0), 'Baptism');
       await settle();
-      const baptism = factLines()[0];
-      expect(baptism.hasAttribute('data-new')).toBe(true);
-      expect(baptism.textContent).toContain('New · not saved yet');
-      expect(factLines().length).toBe(3);
-      expect(baptism.contains(document.activeElement)).toBe(true);
-      expect(scrolled.mock.contexts).toContain(baptism);
+      expect(nameRow(0).contains(factEditor())).toBe(true);
+      expect(factEditor().contains(document.activeElement)).toBe(true);
+      expect(scrolled.mock.contexts).toContain(factEditor());
 
-      addFact('Birth');
+      createForLinked(nameRow(0), 'Birth');
       await settle();
-      expect(newFacts().map((line) => line.querySelector('.font-medium')!.textContent!.trim().slice(0, 5))).toEqual(['Birth', 'Bapti']);
-      expect(factLines()[0]).toBe(newFacts()[0]);
-      expect(factLines()[0].contains(document.activeElement)).toBe(true);
+      expect(root.querySelectorAll('[data-fact-editor]').length).toBe(1);
+      expect(factEditor().querySelector('.font-medium')!.textContent!.trim()).toBe('Birth');
+      expect(factEditor().contains(document.activeElement)).toBe(true);
 
-      press('Add parents');
+      createFamily(nameRow(0), 'Parent');
       await settle();
-      const lines = Array.from(root.querySelectorAll<HTMLElement>('[data-family-line]'));
-      expect(lines.length).toBe(2);
-      expect(lines[0].hasAttribute('data-stored')).toBe(false);
-      expect(lines[0].contains(document.activeElement)).toBe(true);
-      expect(document.activeElement).toBe(lines[0].querySelector('[data-child] select'));
-      expect(scrolled.mock.contexts).toContain(lines[0]);
+      const added = root.querySelector<HTMLElement>('[data-relationship-editor]')!;
+      expect(factEditor()).toBeNull();
+      expect(nameRow(0).contains(added)).toBe(true);
+      expect(document.activeElement).toBe(added.querySelector('[data-child] select'));
+      expect(scrolled.mock.contexts).toContain(added);
 
-      // The lines are filled in where they now sit, and the page still sends them in the order they were added.
-      for (const line of newFacts()) {
-        const who = Array.from(line.querySelectorAll('label')).find((l) => l.textContent?.trim() === 'Eleuterio Alagon')!;
-        line.querySelector<HTMLButtonElement>(`#${who.getAttribute('for')}`)!.click();
-        harness.detectChanges();
-      }
-      http.match('/api/persons/p1').forEach((request) =>
-        request.flush({ id: 'p1', sex: 'male', lifeStatus: null, version: 1, names: [], facts: [], relationships: [], externalIds: [], namedIn: [] }),
-      );
+      // The line is filled in under its row, and the page still sends the facts in the order they were added.
+      const parent = added.querySelector<HTMLSelectElement>('[data-parent] select')!;
+      parent.value = '1';
+      parent.dispatchEvent(new Event('change'));
       harness.detectChanges();
-      const choose = (select: HTMLSelectElement, value: string) => {
-        select.value = value;
-        select.dispatchEvent(new Event('change'));
-        harness.detectChanges();
-      };
-      choose(lines[0].querySelector<HTMLSelectElement>('[data-child] select')!, '0');
-      choose(lines[0].querySelectorAll<HTMLSelectElement>('[data-parent] select')[0], '1');
       press('Save changes');
       const sent = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT').request.body;
       expect(sent.facts.map((fact: { type: string }) => fact.type)).toEqual(['baptism', 'birth']);
@@ -2617,105 +2891,370 @@ describe('CitationPage on an existing citation', () => {
     }
   });
 
-  describe('its stored relationships', () => {
+  it('says on a row whose child or parent each stored relationship makes them', async () => {
+    await open('', related());
+    const lines = (within: Element) => Array.from(within.querySelectorAll('[data-support]')).map((line) => line.textContent!.trim());
+    expect(lines(nameRow(0))).toEqual(['Baptism, 14 October 1917, Jandig', 'Child of Antonio Alagon', 'Child of Tomasa Pantillana']);
+    expect(lines(root.querySelector('[data-others]')!).map((text) => text.replace(/\s+/g, ' '))).toEqual(['Antonio Alagon, child of Agustin Alagon (adopted) · also in 1 other citation']);
+    for (const link of ['l4', 'l5', 'l6']) {
+      expect(root.querySelectorAll(`#link-${link}`).length).toBe(1);
+    }
+    expect(root.querySelector('[data-relationship-editor]')).toBeNull();
+  });
+
+  const link = (citationLinkId: string, citationId = 'c1') => ({ citationLinkId, citationId, sourceId: 's1', personIds: ['p1', 'p2'], untrusted: { sourceTitle: 'Libro de bautismos' } });
+
+  /** A person as their read gives them, with the facts and relationships given. */
+  const read = (id: string, name: string, facts: unknown[] = [], relationships: unknown[] = []) => ({
+    id,
+    sex: 'male',
+    lifeStatus: null,
+    version: 1,
+    names: [{ untrusted: { nameAsWritten: name } }],
+    facts,
+    relationships,
+    externalIds: [],
+    namedIn: [],
+  });
+
+  /** The citation's baptism as its person's read gives it, with the notes the citation's read lacks. */
+  const baptismRead = (notes: string) => ({
+    id: 'f1',
+    type: 'baptism',
+    kind: 'event',
+    untrusted: { value: null, notes },
+    participants: [{ personId: 'p1', sex: 'male', role: 'child', untrusted: { roleAsWritten: null, nameAsWritten: 'Eleuterio Alagon' } }],
+    date: { normalized: '1917-10-14', sortDate: '1917-10-14', qualifier: 'exact', calendar: 'gregorian' },
+    place: { id: 'pl1', untrusted: { name: 'Jandig' } },
+    order: 0,
+    unsourced: false,
+    citations: [link('l1')],
+  });
+
+  /** The stored citation with its baptism on the date given. */
+  function baptised(date: string): CitationView {
+    const body = stored();
+    const baptism = body.cites[0];
+    return { ...body, cites: [{ ...baptism, fact: { ...baptism.fact!, date: { ...baptism.fact!.date!, normalized: date, sortDate: date } } }, ...body.cites.slice(1)] };
+  }
+
+  /** Clicks the supported line with this citation link and answers the read of its person. */
+  async function openLine(linkId: string, personRead: ReturnType<typeof read>): Promise<void> {
+    root.querySelector<HTMLButtonElement>(`#link-${linkId} button`)!.click();
+    harness.detectChanges();
+    (await pendingRequest(http, `/api/persons/${personRead.id}`)).flush(personRead);
+  }
+
+  const inDialog = <T extends Element>(selector: string) => document.body.querySelector<T>(selector)!;
+
+  async function saveDialog(dialog: string): Promise<void> {
+    inDialog<HTMLButtonElement>(`${dialog} button[type="submit"]`).click();
+    TestBed.tick();
+  }
+
+  describe('a supported line', () => {
     afterEach(() => {
       document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
+      window.localStorage.clear();
     });
 
-    async function editRelationship(line: HTMLElement, type: string, flushed: CitationView, id: string, says: string): Promise<void> {
-      line.querySelector<HTMLButtonElement>('button[data-edit-relationship]')!.click();
-      harness.detectChanges();
-      await dialogDrawn('app-relationship-dialog');
-      expect(document.body.querySelector('app-relationship-dialog')!.textContent).toContain(says);
-      const select = document.body.querySelector<HTMLSelectElement>('#relationship-type')!;
-      select.value = type;
-      select.dispatchEvent(new Event('change'));
-      TestBed.tick();
-      document.body.querySelector<HTMLButtonElement>('app-relationship-dialog button[type="submit"]')!.click();
-      const put = http.expectOne(`/api/relationships/${id}`);
-      expect(put.request.method).toBe('PUT');
-      expect(put.request.body.relationshipType).toBe(type);
-      put.flush(null, noContent);
-      (await pendingRequest(http, '/api/citations/c1')).flush(flushed);
+    it('edits a supported fact in its own dialog and keeps what is unsaved on the page', async () => {
+      await open();
+      rename(1, 'Vicente P. Pantillana');
+      await openLine('l1', read('p1', 'Eleuterio Alagon', [baptismRead('at the parish')]));
+      await dialogDrawn('app-fact-dialog');
+      expect(inDialog<HTMLTextAreaElement>('#fact-notes').value).toBe('at the parish');
+      await saveDialog('app-fact-dialog');
+      const write = http.expectOne('/api/facts/f1');
+      expect(write.request.method).toBe('PUT');
+      write.flush(null, noContent);
+      (await pendingRequest(http, '/api/citations/c1')).flush(baptised('1917-10-20'));
       await settle();
+      expect(root.querySelector('#link-l1')!.textContent).toContain('Baptism, 20 October 1917, Jandig');
+      expect(root.querySelector<HTMLInputElement>('#name-1')!.value).toBe('Vicente P. Pantillana');
+
+      press('Save changes');
+      const body = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT').request.body;
+      expect(body.names[1].nameAsWritten).toBe('Vicente P. Pantillana');
+      expect(body.facts).toEqual([]);
+      expect(body.remove).toBeUndefined();
+    });
+
+    it('sends no stored fact from a restored draft', async () => {
+      const kept = formFromCitation(baptised('1917-10-01'));
+      kept.names[1] = { ...kept.names[1], nameAsWritten: 'Vicente P. Pantillana' };
+      window.localStorage.setItem('kapwa.citationDraft.c1', JSON.stringify({ savedAt: 1, form: kept }));
+      await open('', baptised('1917-10-14'));
+      press('Restore');
+      expect(root.querySelector('#link-l1')!.textContent).toContain('Baptism, 14 October 1917, Jandig');
+      press('Save changes');
+      const body = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT').request.body;
+      expect(body.names[1].nameAsWritten).toBe('Vicente P. Pantillana');
+      expect(body.facts).toEqual([]);
+    });
+
+    /** The tie from Antonio to Eleuterio as Eleuterio's read gives it. */
+    const tieRead = (notes: string, status: string | null = null) => ({
+      id: 'r1',
+      relationshipType: 'birth',
+      status,
+      role: 'child',
+      otherPerson: { personId: 'p2', sex: 'male', untrusted: { nameAsWritten: 'Antonio Alagon' } },
+      coParents: [],
+      untrusted: { notes },
+      order: 0,
+      unsourced: false,
+      citations: [link('l4'), link('l7', 'c2')],
+    });
+
+    /** The stored citation with that tie, and the status given. */
+    function tied(status: string | null = null, notes: string | null = null): CitationView {
+      const body = related(['birth', 'birth', 'adopted'], [2, 1, 1], notes);
+      return { ...body, cites: body.cites.map((c) => (c.citationLinkId === 'l4' ? { ...c, relationship: { ...c.relationship!, status } } : c)) };
     }
 
-    it('shows as one line per family with what the tree holds', async () => {
-      await open('', related());
-      const lines = familyLines();
-      expect(lines.length).toBe(2);
-      for (const name of ['Eleuterio Alagon', 'Antonio Alagon', 'Tomasa Pantillana']) {
-        expect(lines[0].textContent).toContain(name);
-      }
-      expect(compact(lines[0])).toContain('By birth · cited by this citation only');
-      expect(compact(lines[1])).toContain('Adopted · cited by 2 citations');
-      expect(lines[0].querySelector('select')).toBeNull();
-      expect(lines[1].querySelector('select')).toBeNull();
-      expect(root.querySelector('#link-l4')).not.toBeNull();
-      expect(root.querySelector('#link-l5')).not.toBeNull();
-      expect(root.querySelector('#link-l6')).not.toBeNull();
-      expect(lines[0].querySelector('input')).toBeNull();
-      expect(lines[1].querySelector('input')).toBeNull();
-    });
+    const openTie = (notes: string) => openLine('l4', read('p1', 'Eleuterio Alagon', [], [tieRead(notes)]));
 
-    it('sends its notes back when edited from the citation', async () => {
-      await open('', related(['birth', 'birth', 'adopted'], [1, 1, 2], 'kept'));
-      root.querySelector<HTMLButtonElement>('#link-l4 button[data-edit-relationship]')!.click();
-      harness.detectChanges();
+    it('edits a supported relationship in its own dialog, with the notes the tree holds now', async () => {
+      const kept = formFromCitation(tied(null, 'older'));
+      kept.names[1] = { ...kept.names[1], nameAsWritten: 'Vicente P. Pantillana' };
+      window.localStorage.setItem('kapwa.citationDraft.c1', JSON.stringify({ savedAt: 1, form: kept }));
+      await open('', tied(null, 'current'));
+      press('Restore');
+      await openTie('current');
       await dialogDrawn('app-relationship-dialog');
-      expect(document.body.querySelector<HTMLTextAreaElement>('#relationship-notes')!.value).toBe('kept');
-      const status = document.body.querySelector<HTMLSelectElement>('#relationship-status')!;
+      expect(inDialog('app-relationship-dialog').textContent).toContain('2 citations support it, and changes show under each of them.');
+      expect(inDialog<HTMLTextAreaElement>('#relationship-notes').value).toBe('current');
+      const status = inDialog<HTMLSelectElement>('#relationship-status');
       status.value = 'challenged';
       status.dispatchEvent(new Event('change'));
       TestBed.tick();
-      document.body.querySelector<HTMLButtonElement>('app-relationship-dialog button[type="submit"]')!.click();
-      const first = http.expectOne('/api/relationships/r1');
-      expect(first.request.body).toEqual({ relationshipType: 'birth', status: 'challenged', notes: 'kept' });
-      first.flush(null, noContent);
-      (await pendingRequest(http, '/api/citations/c1')).flush(related(['birth', 'birth', 'adopted'], [1, 1, 2], 'newer'));
+      await saveDialog('app-relationship-dialog');
+      const write = http.expectOne('/api/relationships/r1');
+      expect(write.request.body).toMatchObject({ relationshipType: 'birth', status: 'challenged', notes: 'current' });
+      write.flush(null, noContent);
+      (await pendingRequest(http, '/api/citations/c1')).flush(tied('challenged', 'current'));
       await settle();
-
-      root.querySelector<HTMLButtonElement>('#link-l4 button[data-edit-relationship]')!.click();
-      harness.detectChanges();
-      await dialogDrawn('app-relationship-dialog');
-      document.body.querySelector<HTMLButtonElement>('app-relationship-dialog button[type="submit"]')!.click();
-      expect(http.expectOne('/api/relationships/r1').request.body.notes).toBe('newer');
-    });
-
-    it('sends the notes the tree holds, not those of a restored draft', async () => {
-      const kept = formFromCitation(related(['birth', 'birth', 'adopted'], [1, 1, 2], 'older'));
-      window.localStorage.setItem('kapwa.citationDraft.c1', JSON.stringify({ savedAt: 1, form: kept }));
-      try {
-        await open('', related(['birth', 'birth', 'adopted'], [1, 1, 2], 'current'));
-        press('Restore');
-        harness.detectChanges();
-        root.querySelector<HTMLButtonElement>('#link-l4 button[data-edit-relationship]')!.click();
-        harness.detectChanges();
-        await dialogDrawn('app-relationship-dialog');
-        expect(document.body.querySelector<HTMLTextAreaElement>('#relationship-notes')!.value).toBe('current');
-        document.body.querySelector<HTMLButtonElement>('app-relationship-dialog button[type="submit"]')!.click();
-        expect(http.expectOne('/api/relationships/r1').request.body.notes).toBe('current');
-      } finally {
-        window.localStorage.clear();
-      }
-    });
-
-    it('is edited at once and keeps unsaved edits', async () => {
-      await open('', related());
-      type('#name-1', 'Someone else');
-      const cited = '2 citations support it, and changes show under each of them.';
-      await editRelationship(familyLines()[1], 'step', related(['birth', 'birth', 'step']), 'r3', cited);
-      expect(compact(familyLines()[1])).toContain('Step · cited by 2 citations');
-      expect(root.querySelector<HTMLInputElement>('#name-1')!.value).toBe('Someone else');
+      expect(root.querySelector('#link-l4')!.textContent).toContain('Child of Antonio Alagon, challenged');
+      expect(nameRow(1).textContent).toContain('Vicente P. Pantillana');
       expect(saveChanges().disabled).toBe(false);
+    });
 
-      const alone = 'This relationship belongs to the tree. Changes show everywhere it appears.';
-      await editRelationship(root.querySelector<HTMLElement>('#link-l4')!, 'adopted', related(['adopted', 'birth', 'step']), 'r1', alone);
-      expect(familyLines().length).toBe(3);
-      expect(compact(familyLines()[0])).toContain('Antonio Alagon');
-      expect(compact(familyLines()[0])).not.toContain('Tomasa Pantillana');
-      expect(compact(familyLines()[1])).toContain('Tomasa Pantillana');
-      expect(root.querySelector<HTMLInputElement>('#name-1')!.value).toBe('Someone else');
+    it('takes the citation as it is now stored when nothing on the page is unsaved', async () => {
+      await open();
+      await openLine('l1', read('p1', 'Eleuterio Alagon', [baptismRead('')]));
+      await dialogDrawn('app-fact-dialog');
+      await saveDialog('app-fact-dialog');
+      http.expectOne('/api/facts/f1').flush(null, noContent);
+      const body = baptised('1917-10-20');
+      const added = { id: 'n3', position: 2, untrusted: { nameAsWritten: 'Rosa Cruz', notes: null }, person: null };
+      (await pendingRequest(http, '/api/citations/c1')).flush({ ...body, names: [...body.names, added] });
+      await settle();
+      expect(nameRows().length).toBe(3);
+      expect(nameRow(2).textContent).toContain('Rosa Cruz');
+      expect(saveChanges().disabled).toBe(true);
+    });
+
+    it('says when what was clicked is no longer in the tree, and reads the citation again', async () => {
+      await open();
+      const shown = vi.spyOn(TestBed.inject(Toasts), 'error').mockImplementation(() => undefined);
+      await openLine('l1', read('p1', 'Eleuterio Alagon'));
+      expect(shown).toHaveBeenCalledWith('That fact is no longer in the tree');
+      (await pendingRequest(http, '/api/citations/c1')).flush({ ...stored(), cites: stored().cites.slice(1) });
+      await settle();
+      expect(root.querySelector('#link-l1')).toBeNull();
+      expect(document.body.querySelector('app-fact-dialog')).toBeNull();
+    });
+
+    it('says when the person of a clicked line could not be read, and opens no dialog', async () => {
+      await open();
+      const shown = vi.spyOn(TestBed.inject(Toasts), 'error').mockImplementation(() => undefined);
+      root.querySelector<HTMLButtonElement>('#link-l1 button')!.click();
+      (await pendingRequest(http, '/api/persons/p1')).flush({ code: 'error', message: 'No.' }, { status: 500, statusText: 'Server Error' });
+      expect(shown).toHaveBeenCalledWith('Could not open the fact', 'No.');
+      http.expectNone('/api/citations/c1');
+      expect(document.body.querySelector('app-fact-dialog')).toBeNull();
+    });
+  });
+
+  describe('linking what the tree holds', () => {
+    afterEach(() => {
+      document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
+      window.localStorage.clear();
+    });
+
+    const linkName = 'Link a fact or relationship';
+
+    /** A husband and a child, both linked. */
+    function household(): CitationView {
+      const base = stored();
+      const rosa = { personId: 'p6', sex: 'female', untrusted: { nameAsWritten: 'Rosa Cruz' } };
+      return {
+        ...base,
+        names: [base.names[0], { id: 'n2', position: 1, untrusted: { nameAsWritten: 'Rosa Cruz', notes: null }, person: rosa }],
+        cites: [base.cites[0]],
+      };
+    }
+
+    const marriage = (date: string) => ({
+      id: 'f9',
+      type: 'marriage',
+      kind: 'event',
+      untrusted: { value: null, notes: null },
+      participants: [
+        { personId: 'p1', sex: 'male', role: 'spouse', untrusted: { roleAsWritten: null, nameAsWritten: 'Eleuterio Alagon' } },
+        { personId: 'p7', sex: 'female', role: 'spouse', untrusted: { roleAsWritten: null, nameAsWritten: 'Mabel Aldren' } },
+      ],
+      date: { normalized: date, sortDate: date, qualifier: 'exact', calendar: 'gregorian' },
+      place: null,
+      order: 1,
+      unsourced: true,
+      citations: [],
+    });
+
+    const tie = (id: string, role: string, otherId: string, otherName: string, status: string | null = null) => ({
+      id,
+      relationshipType: 'birth',
+      status,
+      role,
+      otherPerson: { personId: otherId, sex: 'male', untrusted: { nameAsWritten: otherName } },
+      coParents: [],
+      untrusted: { notes: null },
+      order: 0,
+      unsourced: true,
+      citations: [],
+    });
+
+    /** The husband as his read gives him: the cited baptism, a marriage, a tie to the child and one to a father. */
+    const husband = (facts: unknown[] = [baptismRead(''), marriage('1940')]) =>
+      read('p1', 'Eleuterio Alagon', facts, [tie('r8', 'parent', 'p6', 'Rosa Cruz', 'challenged'), tie('r9', 'child', 'p2', 'Antonio Alagon')]);
+
+    const panel = () => root.querySelector<HTMLElement>('[data-link-panel]')!;
+    const offered = () => Array.from(panel().querySelectorAll<HTMLElement>('[data-linkable]'));
+    const offer = (text: string) => offered().find((item) => item.textContent!.includes(text))!;
+    const supportTexts = (index: number) => Array.from(nameRow(index).querySelectorAll('[data-support]')).map((line) => line.textContent!.replace(/\s+/g, ' ').trim());
+    const lineButton = (index: number, start: string) =>
+      Array.from(nameRow(index).querySelectorAll<HTMLButtonElement>('[data-support] button')).find((button) => button.textContent!.trim().startsWith(start));
+
+    async function openPanel(index: number, personRead?: ReturnType<typeof read>): Promise<void> {
+      press(linkName, nameRow(index));
+      if (personRead) {
+        (await pendingRequest(http, `/api/persons/${personRead.id}`)).flush(personRead);
+        await settle();
+      }
+    }
+
+    function unlinkPerson(index: number): void {
+      menuItem(nameRow(index), 'Unlink person')!.click();
+      harness.detectChanges();
+    }
+
+    function linkOffer(text: string): void {
+      press('Link', offer(text));
+    }
+
+    const putBody = () => {
+      press('Save changes');
+      return http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT').request.body;
+    };
+
+    it('links what the tree already holds for a person', async () => {
+      await open('', household());
+      await openPanel(0, husband());
+      expect(panel().textContent).toContain('Already in the tree for Eleuterio Alagon');
+      expect(panel().textContent).not.toContain('Baptism');
+      expect(offered().length).toBe(3);
+      expect(findButton(offer('Marriage'), 'Link')).toBeDefined();
+      expect(findButton(offer('Rosa Cruz'), 'Link')).toBeDefined();
+      expect(offer('Antonio Alagon').textContent).toContain('Add Antonio Alagon to this citation to link it.');
+      expect(findButton(offer('Antonio Alagon'), 'Link')).toBeUndefined();
+
+      linkOffer('Marriage');
+      expect(root.querySelector('[data-link-panel]')).toBeNull();
+      await openPanel(0);
+      expect(offered().length).toBe(2);
+      linkOffer('Rosa Cruz');
+      expect(supportTexts(0)).toContain('Marriage with Mabel Aldren, 1940 · newly linked');
+      expect(supportTexts(1)).toEqual(['Child of Eleuterio Alagon, challenged · newly linked']);
+      http.expectNone(() => true);
+
+      const body = putBody();
+      expect(body.facts).toEqual([{ factId: 'f9' }]);
+      expect(body.relationships).toEqual([{ from: 'n0', to: 'n1', relationshipType: 'birth' }]);
+    });
+
+    it('keeps a newly linked fact and relationship true to the tree', async () => {
+      await open('', household(), 'editor', hostConfirmations);
+      await openPanel(0, husband());
+      linkOffer('Marriage');
+      await openPanel(0);
+      linkOffer('Rosa Cruz');
+
+      lineButton(0, 'Marriage')!.click();
+      harness.detectChanges();
+      (await pendingRequest(http, '/api/persons/p1')).flush(husband());
+      await dialogDrawn('app-fact-dialog');
+      await saveDialog('app-fact-dialog');
+      http.expectOne('/api/facts/f9').flush(null, noContent);
+      (await pendingRequest(http, '/api/citations/c1')).flush(household());
+      (await pendingRequest(http, '/api/persons/p1')).flush(husband([baptismRead(''), marriage('1941')]));
+      await settle();
+      expect(supportTexts(0)).toContain('Marriage with Mabel Aldren, 1941 · newly linked');
+
+      lineButton(0, 'Marriage')!.click();
+      harness.detectChanges();
+      (await pendingRequest(http, '/api/persons/p1')).flush(husband([baptismRead(''), marriage('1941')]));
+      await dialogDrawn('app-fact-dialog');
+      findButton(document.body.querySelector('app-fact-dialog')!, 'Delete fact')!.click();
+      await dialogDrawn(confirmDialog);
+      findButton(document.body.querySelector(confirmDialog)!, 'Delete')!.click();
+      TestBed.tick();
+      (await pendingRequest(http, '/api/facts/f9')).flush(null, noContent);
+      (await pendingRequest(http, '/api/citations/c1')).flush(household());
+      (await pendingRequest(http, '/api/persons/p1')).flush(husband([baptismRead('')]));
+      await settle();
+      expect(lineButton(0, 'Marriage')).toBeUndefined();
+
+      unlinkPerson(1);
+      expect(supportTexts(1)).toEqual([]);
+      const body = putBody();
+      expect(body.facts).toEqual([]);
+      expect(body.relationships).toEqual([]);
+    });
+
+    it('says when what the tree holds could not be loaded', async () => {
+      await open('', household());
+      await openPanel(0);
+      expect(panel().textContent).toContain('Loading…');
+      (await pendingRequest(http, '/api/persons/p1')).flush({ code: 'error', message: 'No.' }, { status: 500, statusText: 'Server Error' });
+      await settle();
+      expect(panel().textContent).toContain('Could not load what the tree holds.');
+      expect(panel().textContent).not.toContain('Everything in the tree');
+      expect(findButton(panel(), 'Create a new one')).toBeDefined();
+
+      press('Try again', panel());
+      (await pendingRequest(http, '/api/persons/p1')).flush(read('p1', 'Eleuterio Alagon', [baptismRead('')]));
+      await settle();
+      expect(panel().textContent).toContain('Everything in the tree for Eleuterio Alagon is linked here');
+    });
+
+    it('removes an unsaved line from its menu, and offers no panel on a row linked to no one', async () => {
+      await open('', household());
+      await openPanel(0, husband());
+      linkOffer('Marriage');
+      const line = () => Array.from(nameRow(0).querySelectorAll<HTMLElement>('[data-support]')).find((l) => l.textContent!.includes('Marriage'));
+      const items = openRowMenu(line()!);
+      expect(items.map((item) => item.textContent!.trim())).toEqual(['Remove']);
+      items[0].click();
+      harness.detectChanges();
+      expect(line()).toBeUndefined();
+      expect(saveChanges().disabled).toBe(true);
+      await openPanel(0);
+      expect(offered().length).toBe(3);
+
+      unlinkPerson(0);
+      expect(root.querySelector('[data-link-panel]')).toBeNull();
+      expect(findButton(nameRow(0), linkName)).toBeUndefined();
     });
   });
 
@@ -2800,8 +3339,6 @@ describe('CitationPage on an existing citation', () => {
 
   describe('removing stored rows', () => {
     const marked = (element: Element) => compact(element).includes('Will be removed');
-    const nameRow = (index: number) => root.querySelectorAll<HTMLElement>('[data-name-row]')[index];
-    const nameExtra = (index: number) => nameRow(index).nextElementSibling as HTMLElement;
     const removeName = (index: number) => {
       menuItem(nameRow(index), 'Remove from this citation')!.click();
       harness.detectChanges();
@@ -2810,18 +3347,13 @@ describe('CitationPage on an existing citation', () => {
     it('waits for the save and can be brought back', async () => {
       await open('', related());
       removeName(1);
-      press('Remove', familyLines()[1]);
-      expect(marked(nameExtra(1))).toBe(true);
-      expect(marked(familyLines()[1])).toBe(true);
-      expect(familyLines()[1].textContent).not.toContain('only evidence');
+      expect(marked(nameRow(1))).toBe(true);
+      expect(root.querySelector('app-citation-people h2')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('People 1');
       http.expectNone(() => true);
 
-      press('Undo', nameExtra(1));
-      expect(nameExtra(1)?.textContent ?? '').not.toContain('Will be removed');
-      press('Save changes');
-      const body = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT').request.body;
-      expect(body.remove).toEqual({ citationLinkIds: ['l6'] });
-      expect(body.names.map((n: { id: string }) => n.id)).toEqual(['n1', 'n2']);
+      press('Undo', nameRow(1));
+      expect(marked(nameRow(1))).toBe(false);
+      expect(saveChanges().disabled).toBe(true);
     });
 
     it('sends a removed name by its ID and leaves it out of the names', async () => {
@@ -2833,57 +3365,70 @@ describe('CitationPage on an existing citation', () => {
       expect(body.names.map((n: { id: string }) => n.id)).toEqual(['n1']);
     });
 
-    it('asks what to do with what only this citation supports, and keeps or removes as chosen', async () => {
-      await open('', related());
-      const first = familyLines()[0];
-      press('Remove', first);
-      expect(first.textContent).toContain('This citation is the only evidence for these 2 relationships.');
-      press('Remove them too', first);
-      expect(first.textContent).not.toContain('only evidence');
-      expect(marked(first)).toBe(true);
+    const unlink = (linkId: string) => {
+      menuItem(root.querySelector(`#link-${linkId}`)!, 'Unlink from this citation')!.click();
+      harness.detectChanges();
+    };
+    const lineText = (linkId: string) => compact(root.querySelector(`#link-${linkId}`)!);
 
-      const baptism = root.querySelector<HTMLElement>('#link-l1')!;
-      removeFact(baptism);
-      expect(baptism.textContent).toContain('This citation is the only evidence for this fact.');
-      press('Keep them, uncited', baptism);
-      expect(marked(baptism)).toBe(true);
+    it('unlinks a fact on save and leaves it in the tree', async () => {
+      const body = related();
+      await open('', { ...body, cites: [body.cites[0], body.cites[3], stored().cites[2]] });
+
+      unlink('l1');
+      unlink('l6');
+      unlink('l3');
+      expect(lineText('l1')).toContain('Baptism, 14 October 1917, Jandig: unlinked, still in the tree with no citation');
+      expect(lineText('l6')).toContain('child of Agustin Alagon (adopted): unlinked, still in the tree');
+      expect(lineText('l6')).not.toContain('with no citation');
+      expect(lineText('l3')).toContain('A deleted fact: unlinked');
+      expect(lineText('l3')).not.toContain('still in the tree');
+      expect(root.querySelector('#link-l1 button.row-menu')).toBeNull();
+      expect(findButton(root.querySelector('#link-l1')!, 'Baptism, 14 October 1917, Jandig')).toBeUndefined();
+      expect(document.body.querySelector('[role="alertdialog"], [role="dialog"]')).toBeNull();
+      http.expectNone(() => true);
+
+      press('Undo', root.querySelector('#link-l3')!);
+      press('Undo', root.querySelector('#link-l6')!);
+      expect(lineText('l6')).not.toContain('unlinked');
+      expect(root.querySelector('#link-l6 button.row-menu')).not.toBeNull();
 
       press('Save changes');
-      const body = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT').request.body;
-      expect(body.remove).toEqual({ citationLinkIds: ['l1'], citationLinkIdsWithFactOrRelationship: ['l4', 'l5'] });
-      expect(body.facts).toEqual([]);
+      const put = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT').request.body;
+      expect(put.remove).toEqual({ citationLinkIds: ['l1'] });
+      expect(put.facts).toEqual([]);
     });
 
-    it('puts a line back when its prompt is cancelled', async () => {
-      await open('', related());
-      press('Remove', familyLines()[0]);
-      press('Cancel', familyLines()[0]);
-      expect(marked(familyLines()[0])).toBe(false);
-      expect(saveChanges().disabled).toBe(true);
-    });
-
-    it('does not offer a fact another line of the citation still cites', async () => {
+    it('does not say a fact has no citation while another line here cites it', async () => {
       const body = stored();
       const twice = { ...body.cites[0], citationLinkId: 'l9', position: 5 };
       await open('', { ...body, cites: [...body.cites, twice] });
-      removeFact(root.querySelector<HTMLElement>('#link-l1')!);
-      expect(root.querySelector('#link-l1')!.textContent).not.toContain('only evidence');
+      unlink('l1');
+      expect(lineText('l1')).toContain('unlinked, still in the tree');
+      expect(lineText('l1')).not.toContain('with no citation');
       press('Save changes');
       expect(http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT').request.body.remove).toEqual({ citationLinkIds: ['l1'] });
     });
 
+    it('keeps the Unlink of a removed name\'s lines, and Discard changes puts an unlink back', async () => {
+      await open();
+      removeName(0);
+      unlink('l1');
+      expect(lineText('l1')).toContain('unlinked, still in the tree with no citation');
+      press('Discard changes');
+      expect(lineText('l1')).not.toContain('unlinked');
+      expect(saveChanges().disabled).toBe(true);
+    });
+
     it('does not save while a new line still uses a removed name', async () => {
       await open('', related());
+      pressEdit(nameRow(1));
       addToTree(nameRow(1));
-      addFact('Residence');
-      const line = root.querySelector<HTMLElement>('[data-fact-line][data-new]')!;
-      const who = line.querySelectorAll<HTMLButtonElement>('[role="checkbox"]');
-      who[1].click();
-      harness.detectChanges();
+      createFact(nameRow(1), 'Residence');
       removeName(1);
       press('Save changes');
       http.expectNone((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
-      expect(root.textContent).toContain('A fact or relationship below still uses this name.');
+      expect(root.textContent).toContain('A fact or relationship not saved yet still uses this name.');
     });
   });
 });
@@ -2935,6 +3480,13 @@ describe('CitationPage draft', () => {
     harness.detectChanges();
   }
 
+  /** Opens the first name row of a stored citation and types another name in it. */
+  function rename(text: string): void {
+    press('Edit', root.querySelector<HTMLElement>('[data-name-row]')!);
+    type('#name-0', text);
+  }
+
+  const shownName = () => root.querySelector<HTMLElement>('[data-name-row]')!.textContent;
   const afterDebounce = () => new Promise<void>((resolve) => setTimeout(resolve, 600));
   const nameBox = () => root.querySelector<HTMLInputElement>('[data-name-box]')!;
   const noticeShown = () => root.textContent!.includes('Restore unsaved work from');
@@ -2968,13 +3520,13 @@ describe('CitationPage draft', () => {
 
   it('a draft belongs to its citation', async () => {
     await go('/citations/a', stored('a'));
-    type('#name-0', 'Typed on a');
+    rename('Typed on a');
     await afterDebounce();
 
     await go('/citations/b', stored('b'));
     expect(noticeShown()).toBe(false);
     expect(root.textContent).not.toContain('Typed on a');
-    expect(root.querySelector<HTMLInputElement>('#name-0')!.value).toBe('Name of b');
+    expect(shownName()).toContain('Name of b');
 
     await go('/citations/new');
     expect(noticeShown()).toBe(false);
@@ -3004,14 +3556,14 @@ describe('CitationPage draft', () => {
 
   it('keeps what was typed just before moving to another citation', async () => {
     await go('/citations/a', stored('a'));
-    type('#name-0', 'Typed on a');
+    rename('Typed on a');
     await go('/citations/b', stored('b'));
     expect(noticeShown()).toBe(false);
 
     await go('/citations/a', stored('a'));
     expect(noticeShown()).toBe(true);
     press('Restore');
-    expect(root.querySelector<HTMLInputElement>('#name-0')!.value).toBe('Typed on a');
+    expect(shownName()).toContain('Typed on a');
   });
 
   it('does not offer a draft kept by a screen whose form had other parts', async () => {
@@ -3067,7 +3619,7 @@ describe('CitationPage draft', () => {
     expect(noticeShown()).toBe(false);
 
     await go('/citations/a', stored('a'));
-    type('#name-0', 'Typed on a');
+    rename('Typed on a');
     press('Discard changes');
     await afterDebounce();
     await go('/');

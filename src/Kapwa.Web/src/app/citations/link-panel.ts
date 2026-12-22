@@ -20,8 +20,8 @@ type Linkable =
 /**
  * What can be added to what the citation supports about a row's person. For someone in the tree it lists what the tree
  * already holds and the citation does not cite, each with Link, which adds it to the form for the page's save to cite. A
- * relationship needs its other person on the citation too, since the save names both people by their rows. Under it, a
- * new fact, parent or child can be started, which is all there is for a new person.
+ * relationship needs its other person on the citation too, since its line in the form is about both their rows. Under
+ * it, a new fact, parent or child can be started, which is all there is for a new person.
  */
 @Component({
   selector: 'app-link-panel',

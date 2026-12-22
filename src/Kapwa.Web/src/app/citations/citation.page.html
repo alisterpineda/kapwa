@@ -7,8 +7,9 @@
   }
   @case ('ready') {
 <!-- When the split is open on wide screens the page fills the window under the app's header and the image and form scroll
-     independently. When no image is attached (or the image pane is hidden) the form uses a centered editorial column. -->
-<form novalidate class="flex min-h-[calc(100svh-3.5rem)] flex-col" [class.lg:h-[calc(100svh-3.5rem)]]="showSplit()" (dragover)="onFormDragOver($event)" (drop)="onFormDrop($event)" (submit)="save($event)">
+     independently. When no image is attached (or the image pane is hidden) the form uses a centered editorial column. A
+     problem scrolled to stays clear of the app's header and the save bar. -->
+<form novalidate class="flex min-h-[calc(100svh-3.5rem)] flex-col [&_hlm-field-error]:scroll-mt-64 [&_hlm-field-error]:scroll-mb-20" [class.lg:h-[calc(100svh-3.5rem)]]="showSplit()" (dragover)="onFormDragOver($event)" (drop)="onFormDrop($event)" (submit)="save($event)">
   <div class="border-b border-border px-4 py-3.5 md:px-6" data-citation-header>
     <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-1.5" [class.mx-auto]="!showSplit()" [class.max-w-4xl]="!showSplit()">
       @if (existing()) {
@@ -92,7 +93,7 @@
           <ng-container [ngTemplateOutlet]="saveButtons" />
         </div>
         @if (existing() && session.canEdit()) {
-          <button hlmBtn variant="outline" size="sm" type="button" [disabled]="detailsOpen()" (click)="detailsOpen.set(true)">Edit details</button>
+          <button hlmBtn variant="outline" size="sm" type="button" [disabled]="detailsOpen()" (click)="editDetails()">Edit details</button>
           <app-row-menu label="More for this citation" [menu]="citationMenu" [data]="{}" />
         }
       </div>
@@ -282,7 +283,8 @@
 
 <ng-template #detailBoxes>
   <fieldset class="grid min-w-0 gap-4 [&_p:not(:last-child)]:mb-0!" [disabled]="!session.canEdit()">
-  <div class="grid gap-1.5">
+  <!-- The margins keep it clear of the app's header, and bring some of the boxes under it along when it is scrolled to. -->
+  <div class="grid scroll-mt-20 scroll-mb-64 gap-1.5" data-source-box>
     <app-typeahead
       kind="source"
       label="Source"

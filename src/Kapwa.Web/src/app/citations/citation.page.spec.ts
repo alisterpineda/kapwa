@@ -1390,8 +1390,8 @@ describe('CitationPage', () => {
     press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.body.relationships).toEqual([
-      { from: 'n1', to: 'n0', relationshipType: 'adopted' },
-      { from: 'n1', to: 'n2', relationshipType: 'step' },
+      { relationshipId: 'r1' },
+      { relationshipId: 'r2' },
     ]);
     post.flush({ citationId: 'c9', sourceId: 's1' });
     await opened('c9');
@@ -1820,6 +1820,44 @@ describe('CitationPage on an existing citation', () => {
     press('Save changes');
     await settle();
     expect(root.querySelector('[data-detail-boxes]')!.textContent).toContain('Use a date like');
+    http.expectNone((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
+  });
+
+  /** Runs what is given and answers the elements it scrolled into view. */
+  async function scrolledTo(act: () => void): Promise<unknown[]> {
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => undefined);
+    try {
+      act();
+      await settle();
+      return [...scrolled.mock.contexts];
+    } finally {
+      scrolled.mockRestore();
+    }
+  }
+
+  it('scrolls to the boxes that Edit details opens', async () => {
+    await open('', detailed());
+    const scrolled = await scrolledTo(() => editDetails());
+    expect(scrolled).toEqual([root.querySelector('[data-detail-boxes] [data-source-box]')]);
+  });
+
+  it('scrolls to the problem that blocks a save, in the details or in a row', async () => {
+    await open('', detailed());
+    editDetails();
+    type('#citation-date', 'sometime');
+    press('Done', root.querySelector('[data-detail-boxes]')!);
+    const inDetails = await scrolledTo(() => press('Save changes'));
+    expect(inDetails).toEqual([root.querySelector('[data-detail-boxes] [data-date-error]')]);
+
+    press('Discard changes');
+    press('Add person');
+    await settle();
+    const added = nameRows().length - 1;
+    type(`[data-name-row]:nth-child(${added + 1}) [data-notes-box]`, 'padrino');
+    press('Done', nameRow(added));
+    const inRow = await scrolledTo(() => press('Save changes'));
+    expect(nameRow(added).querySelector('hlm-field-error')).not.toBeNull();
+    expect(inRow).toEqual([nameRow(added).querySelector('hlm-field-error')]);
     http.expectNone((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
   });
 
@@ -3163,6 +3201,28 @@ describe('CitationPage on an existing citation', () => {
       expect(saveChanges().disabled).toBe(true);
     });
 
+    it('keeps what a save stored when a read started before it answers last', async () => {
+      await open();
+      await openLine('l1', read('p1', 'Eleuterio Alagon', [baptismRead('')]));
+      await dialogDrawn('app-fact-dialog');
+      await saveDialog('app-fact-dialog');
+      http.expectOne('/api/facts/f1').flush(null, noContent);
+      const early = await pendingRequest(http, '/api/citations/c1');
+
+      rename(1, 'Vicente P. Pantillana');
+      press('Save changes');
+      http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT').flush(null, noContent);
+      const saved = baptised('1917-10-20');
+      saved.names = saved.names.map((name) => (name.id === 'n2' ? { ...name, untrusted: { ...name.untrusted, nameAsWritten: 'Vicente P. Pantillana' } } : name));
+      (await pendingRequest(http, '/api/citations/c1')).flush(saved);
+      await settle();
+      early.flush(stored());
+      await settle();
+      expect(root.querySelector('#link-l1')!.textContent).toContain('Baptism, 20 October 1917, Jandig');
+      expect(nameRow(1).textContent).toContain('Vicente P. Pantillana');
+      expect(saveChanges().disabled).toBe(true);
+    });
+
     it('says when what was clicked is no longer in the tree, and reads the citation again', async () => {
       await open();
       const shown = vi.spyOn(TestBed.inject(Toasts), 'error').mockImplementation(() => undefined);
@@ -3288,7 +3348,27 @@ describe('CitationPage on an existing citation', () => {
 
       const body = putBody();
       expect(body.facts).toEqual([{ factId: 'f9' }]);
-      expect(body.relationships).toEqual([{ from: 'n0', to: 'n1', relationshipType: 'birth' }]);
+      expect(body.relationships).toEqual([{ relationshipId: 'r8' }]);
+    });
+
+    /** Eleuterio, whose tie to Rosa Cruz the tree holds twice. */
+    const tiedTwice = () =>
+      read('p1', 'Eleuterio Alagon', [baptismRead('')], [tie('r8', 'parent', 'p6', 'Rosa Cruz', 'challenged'), { ...tie('r10', 'parent', 'p6', 'Rosa Cruz'), relationshipType: 'adopted' }]);
+
+    it('links the one chosen of two relationships between the same parent and child, by its ID', async () => {
+      await open('', household());
+      await openPanel(0, tiedTwice());
+      linkOffer('(adopted)');
+      expect(putBody().relationships).toEqual([{ relationshipId: 'r10' }]);
+    });
+
+    it('saves both of two relationships between the same parent and child', async () => {
+      await open('', household());
+      await openPanel(0, tiedTwice());
+      linkOffer('(adopted)');
+      await openPanel(0);
+      linkOffer('challenged');
+      expect(putBody().relationships).toEqual([{ relationshipId: 'r10' }, { relationshipId: 'r8' }]);
     });
 
     it('keeps a newly linked fact and relationship true to the tree', async () => {

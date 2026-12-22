@@ -1,5 +1,5 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
-import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -14,7 +14,7 @@ import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmResizableImports } from '@spartan-ng/helm/resizable';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
-import { Subject, catchError, finalize, map, of, switchMap } from 'rxjs';
+import { Observable, Subject, catchError, filter, finalize, map, of, switchMap } from 'rxjs';
 import { DateInput } from '../edit/date-input';
 import { SourceDate, sourceDateOf } from '../citations/source-dialog';
 import { ApiService } from '../core/api.service';
@@ -65,6 +65,7 @@ import { CitationText } from './citation-text';
 import { CitationDraft, clearDraft, draftKey, readDraft, saveDraft } from './citation-draft';
 import { DeleteCitationDialog } from './delete-citation-dialog';
 import { CitationPersons } from './citation-persons';
+import { scrollToDrawn } from './scroll-to-drawn';
 import { ImagePanel } from './image-panel';
 import { ImageCopy, ImageCopyChoice } from './image-viewer';
 import { SupportLine } from './supports';
@@ -147,6 +148,8 @@ export class CitationPage {
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly dialogs = inject(HlmDialogService);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /** The ID of the stored citation the address names, or null at `/citations/new`. */
   protected readonly citationId = toSignal(this.route.paramMap.pipe(map((params) => params.get('citationId'))), {
@@ -262,6 +265,8 @@ export class CitationPage {
   protected readonly saving = signal(false);
   /** Whether a save of a stored citation went through and the citation is being read again, during which nothing more is saved. */
   private reading = false;
+  /** How many saves of a stored citation went through. A read started before one of them holds what it replaced. */
+  private savesDone = 0;
   protected readonly message = signal<string | null>(null);
 
   private readonly destroyed = inject(DestroyRef);
@@ -386,6 +391,12 @@ export class CitationPage {
     this.sourceDate.set(sourceDateOf(view.source));
   }
 
+  /** Opens the boxes of the details, which may be drawn above or below what is on the screen. */
+  protected editDetails(): void {
+    this.detailsOpen.set(true);
+    scrollToDrawn(this.host, this.injector, '[data-source-box]');
+  }
+
   protected startText(): void {
     this.textStarted.set(true);
   }
@@ -493,11 +504,20 @@ export class CitationPage {
     });
   }
 
+  /**
+   * Reads a stored citation again outside the page's own load. An answer that comes after the address moved on, or after a
+   * save went through, is dropped: the save's own read brings what is stored now.
+   */
+  private readStored(citationId: string): Observable<CitationView> {
+    const savesDone = this.savesDone;
+    return this.api.citation(citationId).pipe(filter(() => this.citationId() === citationId && this.savesDone === savesDone));
+  }
+
   /** Reads the stored citation again without replacing the form, for the part of it that something other than a save changed. */
   private readAgain(take: (view: CitationView) => void): void {
     const id = this.citationId();
     if (id !== null) {
-      this.api.citation(id).subscribe(take);
+      this.readStored(id).subscribe(take);
     }
   }
 
@@ -610,11 +630,8 @@ export class CitationPage {
    */
   private takeStored(citationId: string): void {
     this.persons.forget();
-    this.api.citation(citationId).subscribe({
+    this.readStored(citationId).subscribe({
       next: (view) => {
-        if (this.citationId() !== citationId) {
-          return;
-        }
         if (!this.changed()) {
           this.openStored(view);
           return;
@@ -751,6 +768,7 @@ export class CitationPage {
       if (found.some(isTextProblem)) {
         this.imageHidden.set(false);
       }
+      scrollToDrawn(this.host, this.injector, 'hlm-field-error:not([hidden])');
       return;
     }
     const id = this.citationId();
@@ -823,6 +841,7 @@ export class CitationPage {
         // The form still differs from the loaded copy until the citation is read again, so the save stays closed until then.
         next: () => {
           this.forgetDraft();
+          this.savesDone++;
           this.reading = true;
           this.saved.next();
         },

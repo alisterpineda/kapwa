@@ -343,6 +343,11 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
             throw new WriteRejectedException("invalid_value", "A new line cannot cite a fact the request removes from the tree.");
         }
 
+        if (relationships.Any(r => r.RelationshipId is { } id && relationshipTargets.Contains(id)))
+        {
+            throw new WriteRejectedException("invalid_value", "A new line cannot cite a relationship the request removes from the tree.");
+        }
+
         // The links of a removed fact or relationship go with it, so they are not removed on their own.
         List<Guid> aloneIds = [.. linkIds.Where(id => !Covered(stored.Links[id]))];
         return new Removals(nameIds, factTargets, relationshipTargets, aloneIds);
@@ -493,8 +498,20 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
 
     private static void CheckRelationships(IReadOnlyList<CitationSaveRelationship> relationships, Dictionary<string, NamePerson?> namePeople)
     {
-        foreach (CitationSaveRelationship relationship in relationships)
+        for (int index = 0; index < relationships.Count; index++)
         {
+            CitationSaveRelationship relationship = relationships[index];
+            if (relationship.RelationshipId is not null)
+            {
+                if (relationship.From is not null || relationship.To is not null)
+                {
+                    throw new WriteRejectedException(
+                        "invalid_value", $"Relationship {index} must either name two people or cite an existing one by its ID, not both.");
+                }
+
+                continue;
+            }
+
             EvidenceService.CheckRelationshipKind(relationship.Kind);
             if (PersonOf(relationship.From, namePeople) == PersonOf(relationship.To, namePeople))
             {
@@ -615,7 +632,8 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
         }
     }
 
-    // Writes the relationship lines: each cites the relationship this save already made between the two, else the stored one, else a new one.
+    // Writes the relationship lines: each cites the relationship it gives by ID, else the one this save already made between its two
+    // people, else the stored one between them, else a new one.
     private async Task AddRelationshipsAsync(
         IReadOnlyList<CitationSaveRelationship> relationships, Guid citationId, Dictionary<string, Guid> people, int firstPosition, HashSet<Guid> removedRelationships, CancellationToken ct)
     {
@@ -623,6 +641,12 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
         int position = firstPosition;
         foreach (CitationSaveRelationship item in relationships)
         {
+            if (item.RelationshipId is { } relationshipId)
+            {
+                await writes.CreateCitationLinkAsync(citationId, position++, null, relationshipId, false, ct);
+                continue;
+            }
+
             Guid from = people[item.From!];
             Guid to = people[item.To!];
             Guid? target = made

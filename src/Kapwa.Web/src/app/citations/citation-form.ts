@@ -278,11 +278,23 @@ export interface HeldTie {
   status: string | null;
 }
 
+/** A parent and child as one key: each their person in the tree, or their name row for one not in it yet. */
+function pairKey(names: NameRow[], parent: number, child: number): string {
+  const who = (key: number) => linkedPersonId(names, key) ?? `row:${key}`;
+  return `${who(parent)}>${who(child)}`;
+}
+
+/** The pairs of the stored relationships the form still cites. */
+function storedPairs(form: CitationForm): string[] {
+  return form.storedRelationships.filter((r) => !r.unlinked).map((r) => `${r.from.personId}>${r.to.personId}`);
+}
+
 /**
  * The form with each parent of this new family line whose tie to the child the tree already holds moved to a line of its
  * own, which cites that relationship. The other parents stay on the line, which goes when none is left. A parent whose
- * tie the form holds already stays too, so what a save finds wrong with it is said on the line that can be changed. The
- * same form when nothing moves: the line is gone, names no child, repeats a person, or the tree holds none of its ties.
+ * tie the form holds already, or whose pair with the child it already links or cites, stays too, so what a save finds
+ * wrong with it is said on the line that can be changed. The same form when nothing moves: the line is gone, names no
+ * child, repeats a person, or the tree holds none of its ties.
  */
 export function withTiesLinked(form: CitationForm, key: number, tieOf: (child: number, parent: number) => HeldTie | null): CitationForm {
   const line = form.families.find((l) => l.key === key && l.existingRelationshipId === null);
@@ -298,11 +310,17 @@ export function withTiesLinked(form: CitationForm, key: number, tieOf: (child: n
     ...form.storedRelationships.map((relationship) => relationship.relationshipId),
     ...form.families.map((l) => l.existingRelationshipId),
   ]);
+  const paired = new Set([
+    ...storedPairs(form),
+    ...form.families
+      .filter((l) => l.existingRelationshipId !== null)
+      .flatMap((l) => familyParents(l, form.names).map((parent) => pairKey(form.names, parent, familyChild(l, form.names)))),
+  ]);
   const linked: FamilyLine[] = [];
   const left: [number, number] = [line.parents[0], line.parents[1]];
   line.parents.forEach((parent, slot) => {
     const tie = parents.includes(parent) ? tieOf(child, parent) : null;
-    if (tie && !held.has(tie.id)) {
+    if (tie && !held.has(tie.id) && !paired.has(pairKey(form.names, parent, child))) {
       held.add(tie.id);
       const at = nextKey(form.families) + linked.length;
       linked.push({ key: at, child, parents: [parent, -1], type: tie.relationshipType, existingRelationshipId: tie.id, status: tie.status });
@@ -570,10 +588,10 @@ export function problems(form: CitationForm): Problems {
       found[factDateKey(line)] = dateFormsMessage;
     }
   }
-  // A citation states each parent and child once: a pair is a stored relationship's people, or a name row for a person not
-  // in the tree yet.
-  const stated = new Set(form.storedRelationships.filter((r) => !r.unlinked).map((r) => `${r.from.personId}>${r.to.personId}`));
-  const who = (key: number) => linkedPersonId(form.names, key) ?? `row:${key}`;
+  // A citation cites a relationship once, and a new line may not state a parent and child that a relationship it cites,
+  // or another line, already states. Two relationships in the tree between the same two people may both be cited.
+  const cited = new Set(form.storedRelationships.filter((r) => !r.unlinked).map((r) => r.relationshipId));
+  const stated = new Set(storedPairs(form));
   // The lines citing a relationship in the tree go first, so the one told of a repeat is the line that can be changed.
   const linkedFirst = [...form.families].sort((a, b) => Number(a.existingRelationshipId === null) - Number(b.existingRelationshipId === null));
   for (const line of linkedFirst) {
@@ -584,9 +602,13 @@ export function problems(form: CitationForm): Problems {
     } else if ((parents.length === 2 && parents[0] === parents[1]) || parents.includes(child)) {
       found[familyKey(line)] = samePersonTwiceMessage;
     } else {
-      const pairs = parents.map((parent) => `${who(parent)}>${who(child)}`);
-      if (pairs.some((pair) => stated.has(pair))) {
+      const pairs = parents.map((parent) => pairKey(form.names, parent, child));
+      const id = line.existingRelationshipId;
+      if (id !== null ? cited.has(id) : pairs.some((pair) => stated.has(pair))) {
         found[familyKey(line)] = alreadyStatedMessage;
+      }
+      if (id !== null) {
+        cited.add(id);
       }
       pairs.forEach((pair) => stated.add(pair));
     }
@@ -720,7 +742,14 @@ function saveRelationships(form: CitationForm, refs: Map<number, string>): Citat
   const relationships: CitationSaveRelationship[] = [];
   for (const line of form.families) {
     const child = familyChild(line, form.names);
-    for (const parent of familyParents(line, form.names)) {
+    const parents = familyParents(line, form.names);
+    if (line.existingRelationshipId !== null) {
+      if (child !== -1 && parents.length > 0) {
+        relationships.push({ relationshipId: line.existingRelationshipId });
+      }
+      continue;
+    }
+    for (const parent of parents) {
       const relationship: CitationSaveRelationship = {
         from: refs.get(parent) ?? '',
         to: refs.get(child) ?? '',

@@ -729,6 +729,8 @@ export interface CitationSaveFact {
 }
 
 export interface CitationSaveRelationship {
+  /** The ID of a relationship in the tree to cite, given alone: a line has this or the two people. */
+  relationshipId?: string;
   from?: string;
   to?: string;
   relationshipType?: string;

@@ -28,7 +28,7 @@ import {
   rowName,
   withTrailingEmptyName,
 } from './citation-form';
-import { focusNewLine } from './focus-new-line';
+import { focusNewLine } from './scroll-to-drawn';
 import { HeldTies } from './held-ties';
 import { LinkPanel } from './link-panel';
 import { NameSearches, nameMatch } from './name-searches';

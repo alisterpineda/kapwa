@@ -5,12 +5,14 @@ import {
   FamilyLine,
   NameRow,
   alreadyCitedFactMessage,
+  alreadyStatedMessage,
   emptyFact, emptyFamily,
   emptyForm,
   emptyName,
   emptyRepositoryRow,
   emptyStoredRelationship,
   factKey,
+  familyKey,
   formFromCitation,
   namedPeople,
   noRepositoryMessage,
@@ -19,6 +21,7 @@ import {
   rowName,
   toSaveRequest,
   withPlacesCreated,
+  withTiesLinked,
   withUnlinked,
   withStoredCitesFrom,
   withStoredTextFrom,
@@ -42,6 +45,28 @@ describe('citation form', () => {
 
     const unlinked = { ...form, facts: [{ ...stored, unlinked: true }, fresh] };
     expect(problems(unlinked)[factKey(fresh)]).toBeUndefined();
+  });
+
+  it('lets two relationships between the same two people be cited, each once, and no new line for their pair', () => {
+    const names = [name(0, 'Antonio Alagon', 'person'), name(1, 'Eleuterio Alagon', 'person')];
+    const stored = { ...emptyStoredRelationship(), citationLinkId: 'l1', relationshipId: 'r1', from: { personId: 'p0', name: 'Antonio' }, to: { personId: 'p1', name: 'Eleuterio' } };
+    const line = (key: number, existingRelationshipId: string | null): FamilyLine => ({ ...emptyFamily(key), child: 1, parents: [0, -1], existingRelationshipId });
+    const source = { mode: 'existing' as const, id: 's1', title: 'Libro', notes: '' };
+    const form: CitationForm = { ...emptyForm(), source, names, storedRelationships: [stored], families: [line(0, 'r2')] };
+    expect(problems(form)).toEqual({});
+    expect(toSaveRequest(form).relationships).toEqual([{ relationshipId: 'r2' }]);
+    expect(problems({ ...form, storedRelationships: [], families: [line(0, 'r1'), line(1, 'r2')] })).toEqual({});
+
+    expect(problems({ ...form, families: [line(0, 'r1')] })[familyKey({ key: 0 })]).toBe(alreadyStatedMessage);
+    expect(problems({ ...form, families: [line(0, 'r2'), line(1, 'r2')] })[familyKey({ key: 1 })]).toBe(alreadyStatedMessage);
+    const written = { ...form, storedRelationships: [], families: [line(0, null), line(1, 'r2')] };
+    expect(problems(written)).toEqual({ [familyKey({ key: 0 })]: alreadyStatedMessage });
+
+    // A new line for a pair linked or cited here is not turned into a link to the pair's other relationship.
+    const tie = () => ({ id: 'r3', relationshipType: 'birth', status: null });
+    expect(withTiesLinked(written, 0, tie)).toBe(written);
+    const cited = { ...form, families: [line(0, null)] };
+    expect(withTiesLinked(cited, 0, tie)).toBe(cited);
   });
 
   it('sends every unlinked line by its citation link, leaving what it cites in the tree', () => {

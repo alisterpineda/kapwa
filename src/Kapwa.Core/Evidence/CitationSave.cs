@@ -27,8 +27,9 @@ public sealed record CitationSaveFact(
     Guid? PlaceId,
     string? Notes = null);
 
-// Status and Notes are written only on a relationship the save creates; a live relationship it cites keeps its own.
-public sealed record CitationSaveRelationship(string? Kind, string? From, string? To, string? RelationshipType, string? Status = null, string? Notes = null);
+// A line gives either the two people or the RelationshipId of a relationship to cite. Status and Notes are written only on a
+// relationship the save creates; a live relationship it cites keeps its own.
+public sealed record CitationSaveRelationship(string? Kind, string? From, string? To, string? RelationshipType, string? Status = null, string? Notes = null, Guid? RelationshipId = null);
 
 public sealed record CitationSaveRemovals(IReadOnlyList<Guid>? NameIds, IReadOnlyList<Guid>? CitationLinkIds, IReadOnlyList<Guid>? CitationLinkIdsWithFactOrRelationship, IReadOnlyList<Guid>? CitationHoldingIds = null, IReadOnlyList<string>? TranslationLanguages = null);
 
